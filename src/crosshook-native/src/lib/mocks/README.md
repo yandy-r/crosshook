@@ -47,8 +47,8 @@ lib/mocks/
 └── README.md
 ```
 
-**Total commands registered**: 150 IPC commands (156 `map.set` entries under
-`handlers/`, minus 6 dev-only `_mock_*` helpers) through 22 `register*` calls
+**Total commands registered**: 152 IPC commands (155 `map.set` entries under
+`handlers/`, minus 3 dev-only `_mock_*` helpers) through 22 `register*` calls
 in `index.ts`. `./scripts/check-mock-coverage.sh` reports no missing or
 orphaned handlers against the Rust `#[tauri::command]` surface, and no
 uncovered or orphaned events (see [Keeping mocks in sync with IPC](#keeping-mocks-in-sync-with-ipc)).

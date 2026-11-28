@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => ({
         },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
+    target: 'safari13',
     minify: isDebug ? false : 'oxc',
     sourcemap: isDebug,
   },

@@ -1,16 +1,10 @@
+import type { HealthIssue } from './generated/health';
 import type { OfflineReadinessBrief } from './offline';
 import type { VersionCorrelationStatus } from './version';
 
-export type HealthStatus = 'healthy' | 'stale' | 'broken';
-export type HealthIssueSeverity = 'error' | 'warning' | 'info';
+export type { HealthIssue, HealthIssueSeverity } from './generated/health';
 
-export interface HealthIssue {
-  field: string;
-  path: string;
-  message: string;
-  remediation: string;
-  severity: HealthIssueSeverity;
-}
+export type HealthStatus = 'healthy' | 'stale' | 'broken';
 
 export interface ProfileHealthReport {
   name: string;

@@ -1,7 +1,6 @@
 export const LAUNCH_OPTIMIZATION_CATEGORIES = ['input', 'performance', 'display', 'graphics', 'compatibility'] as const;
 
 export type LaunchOptimizationCategory = (typeof LAUNCH_OPTIMIZATION_CATEGORIES)[number];
-export type LaunchOptimizationGpuVendor = 'nvidia' | 'amd';
 
 export const LAUNCH_OPTIMIZATION_CATEGORY_LABELS: Record<LaunchOptimizationCategory, string> = {
   input: 'Input & Controller',
@@ -13,8 +12,6 @@ export const LAUNCH_OPTIMIZATION_CATEGORY_LABELS: Record<LaunchOptimizationCateg
 
 // Launch methods where profile-scoped optimization toggles apply (direct Proton or Steam copy/paste line).
 export const LAUNCH_OPTIMIZATION_APPLICABLE_METHODS = ['proton_run', 'steam_applaunch'] as const;
-
-export type LaunchOptimizationLaunchMethod = (typeof LAUNCH_OPTIMIZATION_APPLICABLE_METHODS)[number];
 
 export type LaunchOptimizationId = string;
 

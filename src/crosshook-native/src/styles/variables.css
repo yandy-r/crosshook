@@ -121,11 +121,6 @@
   --crosshook-settings-grid-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   --crosshook-community-toolbar-columns: repeat(3, minmax(0, 1fr));
   --crosshook-community-profile-grid-min: 280px;
-  --crosshook-launch-panel-gap: 24px;
-  --crosshook-launch-panel-padding: 28px;
-  --crosshook-launch-panel-action-min-height: 52px;
-  --crosshook-launch-panel-action-padding-inline: 22px;
-  --crosshook-launch-panel-action-secondary-padding-inline: 20px;
   --crosshook-console-drawer-handle-height: 44px;
   /* Breathing room between route scroll content and the horizontal resize / collapsed console strip */
   --crosshook-content-console-gap: 12px;
@@ -224,11 +219,6 @@
   --crosshook-settings-grid-columns: 1fr;
   --crosshook-community-toolbar-columns: 1fr;
   --crosshook-community-profile-grid-min: 340px;
-  --crosshook-launch-panel-gap: 28px;
-  --crosshook-launch-panel-padding: 32px;
-  --crosshook-launch-panel-action-min-height: 60px;
-  --crosshook-launch-panel-action-padding-inline: 26px;
-  --crosshook-launch-panel-action-secondary-padding-inline: 24px;
 }
 
 @media (max-width: 1360px) {
@@ -253,9 +243,6 @@
     --crosshook-touch-target-compact: 44px;
     --crosshook-panel-padding: 16px;
     --crosshook-card-padding: 20px;
-    --crosshook-launch-panel-padding: 20px;
-    --crosshook-launch-panel-gap: 18px;
-    --crosshook-launch-panel-action-min-height: 48px;
   }
 }
 
@@ -263,7 +250,6 @@
   :root[data-crosshook-controller-mode='true'] {
     --crosshook-touch-target-min: 50px;
     --crosshook-touch-target-compact: 38px;
-    --crosshook-launch-panel-action-min-height: 54px;
   }
 }
 
