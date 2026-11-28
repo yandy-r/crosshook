@@ -123,22 +123,6 @@ impl Error for MetadataStoreError {
     }
 }
 
-impl MetadataStoreError {
-    /// `true` when this error means "the store is open read-only because the
-    /// schema is newer than this build". Covers `SQLITE_READONLY` including
-    /// all extended codes (they share primary code 8).
-    pub fn is_read_only_schema(&self) -> bool {
-        matches!(
-            self,
-            Self::NewerSchema { .. } | Self::ReadOnlyNewerSchema | Self::ReadOnlyDisabled { .. }
-        ) || matches!(
-            self,
-            Self::Database { source, .. }
-                if source.sqlite_error_code() == Some(rusqlite::ffi::ErrorCode::ReadOnly)
-        )
-    }
-}
-
 impl From<SqlError> for MetadataStoreError {
     fn from(source: SqlError) -> Self {
         Self::Database {
@@ -289,7 +273,6 @@ impl CacheEntryStatus {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[allow(dead_code)]
 pub struct CommunityProfileRow {
     pub id: i64,
     pub tap_id: String,
@@ -322,7 +305,6 @@ pub struct CollectionRow {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[allow(dead_code)]
 pub struct FailureTrendRow {
     pub profile_name: String,
     pub successes: i64,

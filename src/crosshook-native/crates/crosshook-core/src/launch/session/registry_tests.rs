@@ -23,87 +23,15 @@ fn register_and_deregister_round_trip() {
     assert_eq!(registry.len(), 0);
 }
 
-#[test]
-fn link_to_parent_happy_path() {
-    let registry = LaunchSessionRegistry::new();
-    let (game_id, _game_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (trainer_id, _trainer_rx) = registry.register(SessionKind::Trainer, "profile-a");
-
-    registry
-        .link_to_parent(trainer_id, game_id)
-        .expect("link should succeed");
-}
-
-#[test]
-fn link_to_parent_rejects_missing_parent() {
-    let registry = LaunchSessionRegistry::new();
-    let (trainer_id, _rx) = registry.register(SessionKind::Trainer, "profile-a");
-    let phantom = SessionId::new();
-
-    assert_eq!(
-        registry.link_to_parent(trainer_id, phantom),
-        Err(LinkError::ParentNotFound),
-    );
-}
-
-#[test]
-fn link_to_parent_rejects_missing_child() {
-    let registry = LaunchSessionRegistry::new();
-    let (game_id, _rx) = registry.register(SessionKind::Game, "profile-a");
-    let phantom = SessionId::new();
-
-    assert_eq!(
-        registry.link_to_parent(phantom, game_id),
-        Err(LinkError::ChildNotFound),
-    );
-}
-
-#[test]
-fn link_to_parent_rejects_cross_profile() {
-    let registry = LaunchSessionRegistry::new();
-    let (game_id, _g) = registry.register(SessionKind::Game, "profile-a");
-    let (trainer_id, _t) = registry.register(SessionKind::Trainer, "profile-b");
-
-    assert_eq!(
-        registry.link_to_parent(trainer_id, game_id),
-        Err(LinkError::Incompatible),
-    );
-}
-
-#[test]
-fn link_to_parent_rejects_trainer_as_parent() {
-    let registry = LaunchSessionRegistry::new();
-    let (p, _p_rx) = registry.register(SessionKind::Trainer, "profile-a");
-    let (c, _c_rx) = registry.register(SessionKind::Trainer, "profile-a");
-
-    assert_eq!(registry.link_to_parent(c, p), Err(LinkError::Incompatible),);
-}
-
-#[test]
-fn link_to_parent_rejects_double_link() {
-    let registry = LaunchSessionRegistry::new();
-    let (g1, _g1_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (g2, _g2_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (t, _t_rx) = registry.register(SessionKind::Trainer, "profile-a");
-
-    registry.link_to_parent(t, g1).expect("first link ok");
-    assert_eq!(
-        registry.link_to_parent(t, g2),
-        Err(LinkError::AlreadyLinked),
-    );
-}
-
 #[tokio::test]
 async fn cancel_linked_children_reaches_only_linked_children() {
     let registry = LaunchSessionRegistry::new();
     let (game_id, _game_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (linked_trainer_id, mut linked_rx) = registry.register(SessionKind::Trainer, "profile-a");
+    let (_linked_trainer_id, mut linked_rx, linked_parent) = registry
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, "profile-a", SessionKind::Game);
+    assert_eq!(linked_parent, Some(game_id));
     let (unlinked_trainer_id, mut unlinked_rx) =
         registry.register(SessionKind::Trainer, "profile-a");
-
-    registry
-        .link_to_parent(linked_trainer_id, game_id)
-        .expect("link ok");
 
     let signalled = registry.cancel_linked_children(game_id, TeardownReason::LinkedSessionExit);
     assert_eq!(signalled, 1, "only the linked trainer should be signalled");
@@ -160,10 +88,9 @@ async fn cancel_sessions_for_profile_cancels_all_kinds_for_key() {
 async fn cancel_sessions_for_profile_signals_linked_trainer_exactly_once() {
     let registry = LaunchSessionRegistry::new();
     let (game_id, _game_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (trainer_id, mut trainer_rx) = registry.register(SessionKind::Trainer, "profile-a");
-    registry
-        .link_to_parent(trainer_id, game_id)
-        .expect("link ok");
+    let (_trainer_id, mut trainer_rx, linked_parent) = registry
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, "profile-a", SessionKind::Game);
+    assert_eq!(linked_parent, Some(game_id));
 
     let cancelled = registry.cancel_sessions_for_profile("profile-a", TeardownReason::UserRequest);
     assert_eq!(cancelled, 2);
@@ -428,7 +355,7 @@ fn register_and_link_to_parent_of_kind_rejects_illegal_pairings() {
     let (_existing_trainer, _rx1) = registry.register(SessionKind::Trainer, "profile-a");
     // Attempt a trainer → trainer link via the atomic API. The registry
     // must refuse the link even when a same-kind candidate exists, to
-    // match link_to_parent's validation contract.
+    // keep trainer → game as the only legal pairing.
     let (_new_trainer, _rx2, parent_id) = registry.register_and_link_to_parent_of_kind(
         SessionKind::Trainer,
         "profile-a",

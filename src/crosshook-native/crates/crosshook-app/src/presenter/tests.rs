@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use super::{
-    sanitize_display_path, sanitize_display_path_with_home, sanitize_message_with_home,
-    sanitize_with_home, scrub_generic_home,
+    sanitize_display_path_with_home, sanitize_message_with_home, sanitize_with_home,
+    scrub_generic_home,
 };
 
 #[test]
@@ -140,17 +140,6 @@ fn display_path_falls_back_without_home() {
             sanitize_display_path_with_home(Path::new("/home/other/cache"), home),
             "$HOME/cache"
         );
-    }
-}
-
-#[test]
-fn display_path_env_wrapper_redacts_current_home() {
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = Path::new(&home);
-        if home.as_os_str().len() > 1 && !home.to_string_lossy().ends_with('/') {
-            let sanitized = sanitize_display_path(&home.join("library"));
-            assert!(sanitized.starts_with("$HOME"), "unredacted: {sanitized}");
-        }
     }
 }
 

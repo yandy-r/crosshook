@@ -140,6 +140,7 @@ impl StepLog {
     }
 
     /// Appends an already-built step record.
+    #[cfg(test)]
     pub fn push_record(&mut self, record: StepRecord) {
         self.records.push(record);
     }

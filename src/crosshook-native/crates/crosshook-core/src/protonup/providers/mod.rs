@@ -94,11 +94,6 @@ pub fn registry() -> Vec<Arc<dyn ProtonReleaseProvider>> {
     ]
 }
 
-/// Look up a provider by its stable machine-readable id.
-pub fn find_provider_by_id(id: &str) -> Option<Arc<dyn ProtonReleaseProvider>> {
-    registry().into_iter().find(|p| p.id() == id)
-}
-
 // ── Provider descriptor ───────────────────────────────────────────────────────
 
 /// Serialisable snapshot of a provider's static metadata, for IPC/UI use.
@@ -384,20 +379,6 @@ mod tests {
         assert!(
             ids.contains(&"proton-em"),
             "registry must include proton-em"
-        );
-    }
-
-    #[test]
-    fn find_provider_by_id_returns_known_provider() {
-        let p = find_provider_by_id("ge-proton").expect("ge-proton must be found");
-        assert_eq!(p.id(), "ge-proton");
-    }
-
-    #[test]
-    fn find_provider_by_id_returns_none_for_unknown() {
-        assert!(
-            find_provider_by_id("nonexistent-provider").is_none(),
-            "unknown id must return None"
         );
     }
 

@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use tokio::sync::broadcast;
 
 use super::types::{
-    LinkError, SessionChange, SessionEntry, SessionId, SessionInfo, SessionKind, SessionObserver,
+    SessionChange, SessionEntry, SessionId, SessionInfo, SessionKind, SessionObserver,
     TeardownReason,
 };
 
@@ -138,37 +138,6 @@ impl LaunchSessionRegistry {
         )
     }
 
-    /// Attach a trainer session to its parent game session so a later
-    /// `cancel_linked_children(game_id, …)` call reaches it. Returns a
-    /// [`LinkError`] if the link would be invalid — trainer linking to
-    /// another trainer, mismatched profile keys, missing ids, or double-link.
-    pub fn link_to_parent(
-        &self,
-        child_id: SessionId,
-        parent_id: SessionId,
-    ) -> Result<(), LinkError> {
-        let mut state = self.lock();
-        let guard = &mut state.sessions;
-
-        let (parent_kind, parent_profile) = {
-            let parent = guard.get(&parent_id).ok_or(LinkError::ParentNotFound)?;
-            (parent.kind, parent.profile_key.clone())
-        };
-
-        let child = guard.get_mut(&child_id).ok_or(LinkError::ChildNotFound)?;
-        if child.parent.is_some() {
-            return Err(LinkError::AlreadyLinked);
-        }
-        if child.kind != SessionKind::Trainer
-            || parent_kind != SessionKind::Game
-            || child.profile_key != parent_profile
-        {
-            return Err(LinkError::Incompatible);
-        }
-        child.parent = Some(parent_id);
-        Ok(())
-    }
-
     /// List session ids for a profile, optionally filtered by kind. Results
     /// are ordered **most-recently-registered first** so callers can pick
     /// the newest game as parent via `.into_iter().next()` deterministically,
@@ -194,7 +163,7 @@ impl LaunchSessionRegistry {
     /// for the same profile with the given kind, link to it — all under a
     /// single lock acquisition. Closes the register → lookup → link race
     /// window where a parent could finalize between the trainer's
-    /// `register` and its follow-up `link_to_parent`.
+    /// `register` and a follow-up link.
     ///
     /// Returns `(session_id, cancel_rx, Option<parent_session_id>)`. When no
     /// compatible parent is found (or when the kinds don't form a legal
@@ -204,8 +173,7 @@ impl LaunchSessionRegistry {
     ///
     /// The `parent_kind` is the kind the parent must have. Currently only
     /// the trainer → game pairing is linked; any other combination registers
-    /// the session without attempting a link (consistent with the validation
-    /// in [`link_to_parent`]).
+    /// the session without attempting a link.
     pub fn register_and_link_to_parent_of_kind(
         &self,
         kind: SessionKind,
@@ -222,7 +190,7 @@ impl LaunchSessionRegistry {
         let mut state = self.lock();
         let guard = &mut state.sessions;
 
-        // Only allow trainer → game links, mirroring link_to_parent's validation.
+        // Only trainer → game links are legal.
         let link_is_legal = kind == SessionKind::Trainer && parent_kind == SessionKind::Game;
 
         let parent_id = if link_is_legal {
@@ -295,10 +263,9 @@ impl LaunchSessionRegistry {
 
     /// Cancel every active session registered under `profile_key`, across
     /// all [`SessionKind`]s — the user-initiated "reset" path. Linked
-    /// children always share their parent's profile key (enforced by both
-    /// [`Self::link_to_parent`] and the production trainer-spawn path
-    /// [`Self::register_and_link_to_parent_of_kind`], which applies the same
-    /// profile-key/kind validation atomically), so cancelling each matching
+    /// children always share their parent's profile key (enforced by the
+    /// trainer-spawn path [`Self::register_and_link_to_parent_of_kind`], which
+    /// validates profile key and kind atomically), so cancelling each matching
     /// session directly reaches them exactly once; running the
     /// [`Self::cancel_linked_children`] cascade on top would double-signal
     /// linked trainers. Returns the number of sessions signalled.

@@ -326,8 +326,9 @@ async fn panic_still_publishes_exited_and_tears_down() {
     let harness = Harness::new(Metadata::Enabled);
     let registry = Arc::new(LaunchSessionRegistry::new());
     let (game_id, _game_cancel) = registry.register(SessionKind::Game, PROFILE);
-    let (trainer_id, mut trainer_rx) = registry.register(SessionKind::Trainer, PROFILE);
-    registry.link_to_parent(trainer_id, game_id).unwrap();
+    let (_trainer_id, mut trainer_rx, linked_parent) = registry
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, PROFILE, SessionKind::Game);
+    assert_eq!(linked_parent, Some(game_id));
 
     let (publisher, mut events) = EventPublisher::channel(game_id);
     let ctx = session_context(
@@ -386,8 +387,9 @@ async fn a_session_task_never_polled_still_tears_down() {
     let harness = Harness::new(Metadata::Disabled);
     let registry = Arc::new(LaunchSessionRegistry::new());
     let (game_id, _game_cancel) = registry.register(SessionKind::Game, PROFILE);
-    let (trainer_id, mut trainer_rx) = registry.register(SessionKind::Trainer, PROFILE);
-    registry.link_to_parent(trainer_id, game_id).unwrap();
+    let (_trainer_id, mut trainer_rx, linked_parent) = registry
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, PROFILE, SessionKind::Game);
+    assert_eq!(linked_parent, Some(game_id));
 
     let (publisher, mut events) = EventPublisher::channel(game_id);
     let ctx = session_context(
@@ -434,8 +436,9 @@ async fn finish_and_drop_paths_cascade_the_linked_trainer_exactly_once() {
     let harness = Harness::new(Metadata::Disabled);
     let registry = Arc::new(LaunchSessionRegistry::new());
     let (game_id, _game_cancel) = registry.register(SessionKind::Game, PROFILE);
-    let (trainer_id, mut trainer_rx) = registry.register(SessionKind::Trainer, PROFILE);
-    registry.link_to_parent(trainer_id, game_id).unwrap();
+    let (_trainer_id, mut trainer_rx, linked_parent) = registry
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, PROFILE, SessionKind::Game);
+    assert_eq!(linked_parent, Some(game_id));
 
     let (publisher, _events) = EventPublisher::channel(game_id);
     let ctx = session_context(

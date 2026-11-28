@@ -49,10 +49,12 @@ fn fresh_report() -> DiagnosticReport {
 async fn trainer_exit_leaves_game_session_running() {
     let registry = LaunchSessionRegistry::new();
     let (game_id, mut game_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (trainer_id, _trainer_rx) = registry.register(SessionKind::Trainer, "profile-a");
-    registry
-        .link_to_parent(trainer_id, game_id)
-        .expect("link ok");
+    let (trainer_id, _trainer_rx, linked_parent) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "profile-a",
+        SessionKind::Game,
+    );
+    assert_eq!(linked_parent, Some(game_id));
 
     // Simulate: trainer process exits on its own. Stream finalizer will
     // deregister the trainer session. Game session is untouched.
@@ -79,10 +81,12 @@ async fn trainer_exit_leaves_game_session_running() {
 async fn game_exit_cascades_linked_session_exit_to_trainer() {
     let registry = LaunchSessionRegistry::new();
     let (game_id, _game_rx) = registry.register(SessionKind::Game, "profile-a");
-    let (trainer_id, mut trainer_rx) = registry.register(SessionKind::Trainer, "profile-a");
-    registry
-        .link_to_parent(trainer_id, game_id)
-        .expect("link ok");
+    let (trainer_id, mut trainer_rx, linked_parent) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "profile-a",
+        SessionKind::Game,
+    );
+    assert_eq!(linked_parent, Some(game_id));
 
     // Simulate the stream finalizer for the game session. This is the same
     // helper call the Tauri-side finalize_launch_session performs for game
@@ -176,11 +180,18 @@ async fn sessions_have_isolated_cancel_channels() {
     let registry = LaunchSessionRegistry::new();
     let (game_a, mut game_a_rx) = registry.register(SessionKind::Game, "profile-a");
     let (game_b, mut game_b_rx) = registry.register(SessionKind::Game, "profile-b");
-    let (trainer_a, mut trainer_a_rx) = registry.register(SessionKind::Trainer, "profile-a");
-    let (trainer_b, mut trainer_b_rx) = registry.register(SessionKind::Trainer, "profile-b");
-
-    registry.link_to_parent(trainer_a, game_a).expect("link a");
-    registry.link_to_parent(trainer_b, game_b).expect("link b");
+    let (trainer_a, mut trainer_a_rx, parent_a) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "profile-a",
+        SessionKind::Game,
+    );
+    let (trainer_b, mut trainer_b_rx, parent_b) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "profile-b",
+        SessionKind::Game,
+    );
+    assert_eq!(parent_a, Some(game_a));
+    assert_eq!(parent_b, Some(game_b));
 
     // Finalize game_a — only trainer_a should receive the cascade.
     let signalled = registry.cancel_linked_children(game_a, TeardownReason::LinkedSessionExit);
