@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use super::super::*;
-use super::fixtures::*;
+use crate::launch::test_support::*;
 use crate::profile::TrainerLoadingMode;
 use serde_json::json;
 

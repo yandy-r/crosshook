@@ -1,8 +1,8 @@
 #![cfg(test)]
 
 use super::super::*;
-use super::fixtures::*;
 use crate::launch::request::{LaunchRequest, METHOD_PROTON_RUN};
+use crate::launch::test_support::*;
 
 // Serialize all tests that mutate process-global env vars (HOME, XDG_DATA_HOME, XDG_DATA_DIRS).
 static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

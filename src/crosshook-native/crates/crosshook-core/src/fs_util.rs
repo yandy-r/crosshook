@@ -396,6 +396,52 @@ fn normal_components(path: &Path) -> Vec<OsString> {
         .collect()
 }
 
+/// Replaces `home` in `text` with `placeholder` wherever it appears as a whole
+/// path-component sequence (including mid-string, e.g. after `path=` or a
+/// quote). A longer directory that merely starts with `home` (a neighbour such
+/// as `/home/user2`) is left intact. A trailing separator on `home` is ignored,
+/// and an empty or root `home` redacts nothing. Lexical: no environment or
+/// filesystem access.
+#[must_use]
+pub fn redact_home(text: &str, home: &str, placeholder: &str) -> String {
+    let home = home.trim_end_matches(['/', '\\']);
+    if home.len() < 2 {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0;
+    while let Some(offset) = text[cursor..].find(home) {
+        let start = cursor + offset;
+        let end = start + home.len();
+        let before_ok = !text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(is_path_name_char);
+        // Trailing dots before a non-name char are sentence punctuation.
+        let after_ok = !text[end..]
+            .trim_start_matches('.')
+            .chars()
+            .next()
+            .is_some_and(is_path_name_char);
+        out.push_str(&text[cursor..start]);
+        out.push_str(if before_ok && after_ok {
+            placeholder
+        } else {
+            &text[start..end]
+        });
+        cursor = end;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+/// Characters that can extend a path component; a match adjacent to one is a
+/// partial component and must not be redacted.
+#[must_use]
+pub fn is_path_name_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
+}
+
 #[cfg(test)]
 mod workspace_tests;
 

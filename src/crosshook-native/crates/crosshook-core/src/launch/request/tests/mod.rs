@@ -5,4 +5,3 @@ mod gamescope;
 mod method_validation;
 mod request_helpers;
 mod serde_roundtrip;
-mod support;

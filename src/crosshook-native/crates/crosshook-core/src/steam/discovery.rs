@@ -7,8 +7,7 @@ use super::paths::{canonical_or_raw, trim_path};
 /// Discover Steam roots in priority order.
 ///
 /// The explicit Steam client path wins if it resolves to a valid root. If not,
-/// the native Linux fallbacks are checked in order, followed by the Flatpak Steam root needed for Steam
-/// Deck installs.
+/// the [`default_steam_roots`] are checked in order.
 pub fn discover_steam_root_candidates(
     steam_client_install_path: impl AsRef<Path>,
     diagnostics: &mut Vec<String>,
@@ -18,6 +17,19 @@ pub fn discover_steam_root_candidates(
         env::var_os("HOME").map(PathBuf::from),
         diagnostics,
     )
+}
+
+/// Default Steam client roots under `home`, in priority order: the native
+/// install, the `~/.steam/root` symlink, then the Flatpak Steam root (Steam Deck).
+///
+/// Callers apply their own validity check (`steamapps`, `steam.sh`, ...).
+#[must_use]
+pub fn default_steam_roots(home: &Path) -> [PathBuf; 3] {
+    [
+        home.join(".local/share/Steam"),
+        home.join(".steam/root"),
+        home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
+    ]
 }
 
 pub(super) fn discover_steam_root_candidates_with_home(
@@ -44,27 +56,15 @@ pub(super) fn discover_steam_root_candidates_with_home(
         return candidates;
     };
 
-    add_directory_candidate(
-        &mut candidates,
-        &mut seen_paths,
-        home_path.join(".steam/root"),
-        diagnostics,
-        "Default Steam root",
-    );
-    add_directory_candidate(
-        &mut candidates,
-        &mut seen_paths,
-        home_path.join(".local/share/Steam"),
-        diagnostics,
-        "Default local Steam install",
-    );
-    add_directory_candidate(
-        &mut candidates,
-        &mut seen_paths,
-        home_path.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-        diagnostics,
-        "Flatpak Steam root",
-    );
+    for root in default_steam_roots(&home_path) {
+        add_directory_candidate(
+            &mut candidates,
+            &mut seen_paths,
+            root,
+            diagnostics,
+            "Default Steam root",
+        );
+    }
 
     candidates
 }
@@ -134,7 +134,7 @@ mod tests {
             &mut diagnostics,
         );
 
-        assert_eq!(candidates, vec![steam_root, local_steam, flatpak_steam]);
+        assert_eq!(candidates, vec![local_steam, steam_root, flatpak_steam]);
         assert_eq!(diagnostics.len(), 3);
     }
 }

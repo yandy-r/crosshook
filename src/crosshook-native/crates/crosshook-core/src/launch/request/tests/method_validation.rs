@@ -3,7 +3,7 @@ use std::fs;
 use crate::launch::request::models::LaunchCommandArgumentsRequest;
 use crate::launch::request::{validate, validate_all, ValidationError, METHOD_NATIVE};
 
-use super::support::{native_request, proton_request, steam_request};
+use crate::launch::test_support::{native_request, proton_request, steam_request};
 
 fn with_command_arguments(
     mut request: crate::launch::request::LaunchRequest,

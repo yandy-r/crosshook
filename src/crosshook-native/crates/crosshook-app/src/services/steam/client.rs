@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crosshook_core::steam::{
-    attempt_auto_populate, SteamAutoPopulateRequest, SteamAutoPopulateResult,
+    attempt_auto_populate, default_steam_roots, SteamAutoPopulateRequest, SteamAutoPopulateResult,
 };
 
 use super::SteamService;
@@ -56,11 +56,7 @@ pub(super) fn default_client_install_path_with_env(
     let Some(home) = lookup("HOME").map(PathBuf::from) else {
         return String::new();
     };
-    for candidate in [
-        home.join(".local/share/Steam"),
-        home.join(".steam/root"),
-        home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-    ] {
+    for candidate in default_steam_roots(&home) {
         if candidate.join("steamapps").is_dir() {
             return candidate.to_string_lossy().into_owned();
         }

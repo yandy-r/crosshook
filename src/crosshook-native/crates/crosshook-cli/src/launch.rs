@@ -11,6 +11,7 @@ use crosshook_app::jobs::{create_log_path_in, slugify_target};
 use crosshook_app::log_tail::LogBatch;
 use crosshook_app::services::launch::{read_log_tail, stream_child_log};
 use crosshook_core::launch::diagnostics::MAX_LOG_TAIL_BYTES;
+use crosshook_core::launch::runtime_helpers::resolve_steam_client_install_path;
 use crosshook_core::launch::{
     self, build_launch_preview, LaunchRequest, ValidationSeverity, METHOD_NATIVE,
     METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
@@ -20,6 +21,7 @@ use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::runtime_files::{launch_log_dir, prune_stale, RetentionPolicy};
 use crosshook_core::runtime_helpers::{self, RuntimeHelper};
 use crosshook_core::settings::SettingsStore;
+use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_core::umu_database;
 
 pub(crate) async fn launch_profile(
@@ -44,12 +46,14 @@ pub(crate) async fn launch_profile(
     let settings = settings_store
         .load()
         .map_err(|e| CliError::General(format!("settings load: {e}")))?;
-    let steam_client_install_path =
-        resolve_steam_client_install_path(&profile.steam.compatdata_path);
+    let steam_client_install_path = resolve_steam_client_install_path(
+        &steam_client_install_path_from_compatdata(&profile.steam.compatdata_path),
+    )
+    .unwrap_or_default();
     let mut request = LaunchRequest::from_profile(
         &profile,
         resolve_launch_method(&profile),
-        &steam_client_install_path.to_string_lossy(),
+        &steam_client_install_path,
         &profile_name,
         settings.umu_preference,
     )
@@ -188,41 +192,6 @@ pub(crate) async fn launch_profile(
     }
 
     Ok(())
-}
-
-fn resolve_steam_client_install_path(compatdata_path: &str) -> PathBuf {
-    if let Ok(value) = std::env::var("STEAM_COMPAT_CLIENT_INSTALL_PATH") {
-        let trimmed = value.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed);
-        }
-    }
-
-    let compatdata = Path::new(compatdata_path);
-    for ancestor in compatdata.ancestors() {
-        let candidate = ancestor.join("steam.sh");
-        if candidate.exists() {
-            return ancestor.to_path_buf();
-        }
-    }
-
-    default_steam_roots()
-        .into_iter()
-        .find(|candidate| candidate.join("steam.sh").exists())
-        .unwrap_or_default()
-}
-
-fn default_steam_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-
-    if let Ok(home) = std::env::var("HOME") {
-        let home = PathBuf::from(home);
-        roots.push(home.join(".steam/root"));
-        roots.push(home.join(".local/share/Steam"));
-        roots.push(home.join(".var/app/com.valvesoftware.Steam/data/Steam"));
-    }
-
-    roots
 }
 
 /// C-1 mitigation for a user-supplied `--scripts-dir`: the helper must be a

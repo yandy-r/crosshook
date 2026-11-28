@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use super::super::*;
-use super::fixtures::*;
 use crate::launch::request::{LaunchRequest, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
+use crate::launch::test_support::*;
 use crate::profile::TrainerLoadingMode;
 
 #[test]

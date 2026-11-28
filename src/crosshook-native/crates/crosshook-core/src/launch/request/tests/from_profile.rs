@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use tokio::process::Command;
 
-use super::support::write_executable_file;
 use crate::launch::request::{
     LaunchRequest, LaunchRequestError, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
@@ -12,6 +11,7 @@ use crate::launch::runtime_helpers::host_environment_map;
 use crate::launch::script_runner::{
     build_flatpak_steam_trainer_command, build_proton_trainer_command,
 };
+use crate::launch::test_support::write_executable_file;
 use crate::profile::{resolve_launch_method, GameProfile, GamescopeConfig};
 use crate::settings::UmuPreference;
 

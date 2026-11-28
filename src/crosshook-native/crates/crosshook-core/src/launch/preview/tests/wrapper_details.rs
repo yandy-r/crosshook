@@ -2,9 +2,9 @@
 
 use super::super::details::{build_gamescope_decision, build_wrapper_details, WrapperDetailInputs};
 use super::super::*;
-use super::fixtures::*;
 use crate::launch::optimizations::WrapperOrigin;
 use crate::launch::test_support::ScopedCommandSearchPath;
+use crate::launch::test_support::*;
 use crate::profile::GamescopeConfig;
 
 fn mangohud_origin() -> WrapperOrigin {
