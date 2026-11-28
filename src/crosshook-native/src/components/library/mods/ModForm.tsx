@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from 'react';
 import { ThemedSelectField } from '@/components/ui/ThemedSelectField';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import type { ModCategory, ProfileModInput, ProfileModRecord } from '@/types/mods';
 import { isHttpUrl, MOD_CATEGORY_OPTIONS } from './mods-model';
 
@@ -69,7 +70,7 @@ export function ModForm({ initial, gameExecutablePath, onSubmit, onCancel }: Mod
     try {
       await onSubmit(input);
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : String(e));
+      setFormError(formatInvokeError(e));
     } finally {
       setBusy(false);
     }

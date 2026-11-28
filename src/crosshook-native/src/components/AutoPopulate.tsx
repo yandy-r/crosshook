@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 
 type SteamFieldState = 'Idle' | 'Saved' | 'NotFound' | 'Found' | 'Ambiguous';
@@ -142,7 +143,7 @@ export function AutoPopulate({
 
       setResult(response);
     } catch (invokeError) {
-      setError(invokeError instanceof Error ? invokeError.message : String(invokeError));
+      setError(formatInvokeError(invokeError));
       setResult(null);
     } finally {
       setLoading(false);

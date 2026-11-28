@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { useCapabilityGate } from '../hooks/useCapabilityGate';
 import type { LaunchCommandArguments } from '../types/launch-command-arguments';
@@ -81,7 +82,7 @@ export function SteamLaunchOptionsPanel({
       } catch (err) {
         if (!cancelled) {
           setCommand('');
-          setError(err instanceof Error ? err.message : String(err));
+          setError(formatInvokeError(err));
         }
       } finally {
         if (!cancelled) {

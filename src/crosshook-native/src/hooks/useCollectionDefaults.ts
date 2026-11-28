@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { CollectionDefaults } from '@/types/profile';
 
@@ -61,7 +61,7 @@ export function useCollectionDefaults(collectionId: string | null): UseCollectio
       setDefaultsForCollectionId(targetId);
     } catch (err) {
       if (requestId !== requestSeqRef.current) return;
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       setDefaults(null);
     } finally {
       if (requestId === requestSeqRef.current) {

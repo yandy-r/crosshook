@@ -6,6 +6,7 @@ import type {
   CommandArgumentEntry,
   LaunchCommandArguments,
 } from '../types/launch-command-arguments';
+import { getConflictingLaunchOptimizationIds } from '../types/launch-optimizations';
 import { buildArgumentsById, buildConflictMatrix } from '../utils/command-argument-catalog';
 import { formatCountLabel, joinClasses } from './launch-optimizations/utils';
 import '../styles/launch-pipeline.css';
@@ -69,14 +70,6 @@ function findCommandArgumentConflicts(
   }
 
   return conflicts;
-}
-
-function getConflictingEnabledIds(
-  argumentId: string,
-  enabledIds: readonly string[],
-  conflictMatrix: Readonly<Record<string, readonly string[]>>
-): string[] {
-  return (conflictMatrix[argumentId] ?? []).filter((id) => enabledIds.includes(id));
 }
 
 function getConflictLabels(
@@ -187,7 +180,7 @@ function ArgumentGroup({
         {group.entries.map((entry) => {
           const isEnabled = enabledIds.has(entry.id);
           const isTooltipOpen = tooltipId === entry.id;
-          const conflictingIds = getConflictingEnabledIds(
+          const conflictingIds = getConflictingLaunchOptimizationIds(
             entry.id,
             [...enabledIds].filter((enabledId) => enabledId !== entry.id),
             conflictMatrix

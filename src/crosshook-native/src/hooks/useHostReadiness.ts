@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type { Capability, HostToolCheckResult, HostToolDetails, ReadinessCheckResult } from '../types/onboarding';
 
 const HOST_READINESS_STALE_MS = 24 * 60 * 60 * 1000;
@@ -26,7 +26,7 @@ interface UseHostReadinessResult {
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 function isMissingMockCommandError(error: unknown): boolean {

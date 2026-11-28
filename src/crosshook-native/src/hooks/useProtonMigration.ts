@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type { ApplyMigrationRequest, BatchMigrationResult, MigrationApplyResult, MigrationScanResult } from '../types';
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 /**

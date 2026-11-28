@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { CommunityImportPreview } from '../hooks/useCommunityProfiles';
 import type { LaunchPreview, LaunchValidationIssue } from '../types';
@@ -161,7 +162,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
         return nextProfile;
       });
     } catch (error) {
-      setAutoPopulateError(error instanceof Error ? error.message : String(error));
+      setAutoPopulateError(formatInvokeError(error));
       setAutoPopulateResult(null);
     } finally {
       setAutoPopulating(false);
@@ -195,7 +196,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       setValidationIssues(preview.validation.issues);
       return preview.validation.issues;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = formatInvokeError(error);
       setValidationError(message);
       setValidationIssues([]);
       return [];
@@ -359,7 +360,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
                   setStep(3);
                   return;
                 }
-                setValidationError(error instanceof Error ? error.message : String(error));
+                setValidationError(formatInvokeError(error));
                 setStep(3);
                 return;
               }

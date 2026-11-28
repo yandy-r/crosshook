@@ -2,7 +2,7 @@ import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useSt
 import { callCommand } from '@/lib/ipc';
 import type { BundledOptimizationPreset, GameProfile, LaunchAutoSaveStatus, SerializedGameProfile } from '../../types';
 import { type CommandArgumentEntry, DEFAULT_LAUNCH_COMMAND_ARGUMENTS } from '../../types/launch-command-arguments';
-import type { LaunchOptimizationId } from '../../types/launch-optimizations';
+import { getConflictingLaunchOptimizationIds, type LaunchOptimizationId } from '../../types/launch-optimizations';
 import { buildArgumentsById, buildConflictMatrix } from '../../utils/command-argument-catalog';
 import { resolveLaunchMethod } from '../../utils/launch';
 import type { OptimizationEntry } from '../../utils/optimization-catalog';
@@ -43,14 +43,6 @@ function normalizeCommandArgumentIds(
   }
 
   return normalized;
-}
-
-function getConflictingCommandArgumentIds(
-  argumentId: string,
-  currentIds: readonly string[],
-  conflictMatrix: Readonly<Record<string, readonly string[]>>
-): string[] {
-  return (conflictMatrix[argumentId] ?? []).filter((id) => currentIds.includes(id));
 }
 
 interface UseProfileLaunchAutosaveOptions {
@@ -280,7 +272,7 @@ export function useProfileLaunchAutosave({
       const current = profileRef.current;
       const currentIds = current.launch.command_arguments.enabled_argument_ids;
       const conflictingIds = nextEnabled
-        ? getConflictingCommandArgumentIds(argumentId, currentIds, commandArgumentConflictMatrix)
+        ? getConflictingLaunchOptimizationIds(argumentId, currentIds, commandArgumentConflictMatrix)
         : [];
 
       if (conflictingIds.length > 0) {

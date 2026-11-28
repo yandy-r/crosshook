@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type {
   InstallRootDescriptor,
   ProtonInstallHandle,
@@ -57,7 +57,7 @@ interface UseProtonManagerResult {
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 const KNOWN_PROVIDER_IDS = new Set<ProtonUpProvider>(['ge-proton', 'proton-cachyos', 'proton-em']);

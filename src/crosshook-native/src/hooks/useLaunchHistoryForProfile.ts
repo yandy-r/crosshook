@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { LaunchHistoryEntry } from '@/types/library';
 
@@ -36,7 +37,7 @@ export function useLaunchHistoryForProfile(
         }
       } catch (e) {
         if (active) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(formatInvokeError(e));
           setRows([]);
         }
       }

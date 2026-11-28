@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type { ExternalTrainerSearchResponse } from '../types/discovery';
 import { useDebounce } from './useDebounce';
 
@@ -72,7 +72,7 @@ export function useExternalTrainerSearch(
           return;
         }
 
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         setData(null);
       } finally {
         if (isMountedRef.current && requestIdRef.current === id) {

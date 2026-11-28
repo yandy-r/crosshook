@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type {
   GameProfile,
@@ -76,8 +77,8 @@ export function useLauncherExport({
       const info = await callCommand<LauncherInfo>('check_launcher_exists', { request });
       setLauncherStatus(info);
     } catch (error) {
-      console.error('Failed to refresh launcher status:', error instanceof Error ? error.message : String(error));
-      setErrorMessage(`Failed to check launcher status: ${error instanceof Error ? error.message : String(error)}`);
+      console.error('Failed to refresh launcher status:', formatInvokeError(error));
+      setErrorMessage(`Failed to check launcher status: ${formatInvokeError(error)}`);
       setLauncherStatus(null);
     }
   }, [request]);
@@ -127,7 +128,7 @@ export function useLauncherExport({
       setStatusMessage('Launcher export completed.');
       void refreshLauncherStatus();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatInvokeError(error));
     } finally {
       setIsExporting(false);
     }
@@ -145,7 +146,7 @@ export function useLauncherExport({
       setPreviewDesktopContent(desktop);
       setShowLauncherPreview(true);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatInvokeError(error));
     } finally {
       setPreviewLoading(false);
     }
@@ -178,7 +179,7 @@ export function useLauncherExport({
 
       void refreshLauncherStatus();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatInvokeError(error));
     }
   }, [
     profile.steam?.app_id,

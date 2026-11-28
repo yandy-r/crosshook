@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { subscribeEvent } from '@/lib/events';
 import { callCommand } from '@/lib/ipc';
 import { parseProfilesChanged, profileChangeAffectsHealth } from '@/lib/profileEvents';
 import { fetchStartupReport } from '@/lib/startupReport';
 import type { ProfilesChangedPayload } from '@/types/profile-events';
 import type { StartupJobFinished } from '@/types/startup';
-
 import type { CachedHealthSnapshot, EnrichedHealthSummary, EnrichedProfileHealthReport, HealthStatus } from '../types';
 import { countProfileStatuses } from '../utils/health';
 
@@ -110,7 +110,7 @@ function reducer(state: ProfileHealthState, action: ProfileHealthAction): Profil
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 export function useProfileHealth() {

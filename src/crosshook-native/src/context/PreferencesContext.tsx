@@ -5,6 +5,7 @@
  * paths. Profile CRUD and selection are handled by ProfileContext.
  */
 import React, { createContext, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { AppSettingsData, RecentFilesData } from '../types';
 import type { LibraryViewMode } from '../types/library';
@@ -41,7 +42,7 @@ const EMPTY_RECENT_FILES: RecentFilesData = {
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
 function formatError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 /** Snapshot returned by the initial/refresh preferences load. */

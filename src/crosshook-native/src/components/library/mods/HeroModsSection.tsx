@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useProfileMods } from '@/hooks/useProfileMods';
 import type { ProfileModInput, ProfileModRecord } from '@/types/mods';
 import { ModAdvisoryList } from './ModAdvisoryList';
@@ -80,7 +81,7 @@ export function HeroModsSection({
       await removeMod(modId);
       setAnnouncement('Mod removed.');
     } catch (e) {
-      setAnnouncement(e instanceof Error ? e.message : String(e));
+      setAnnouncement(formatInvokeError(e));
     }
   }
 
@@ -91,7 +92,7 @@ export function HeroModsSection({
         await addMod(input);
         setAnnouncement(`${input.name} registered.`);
       } catch (e) {
-        failures.push({ name: input.name, error: e instanceof Error ? e.message : String(e) });
+        failures.push({ name: input.name, error: formatInvokeError(e) });
       }
     }
     if (inputs.length > failures.length) {

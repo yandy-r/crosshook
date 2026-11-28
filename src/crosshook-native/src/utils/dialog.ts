@@ -1,3 +1,4 @@
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { open, save } from '@/lib/plugin-stubs/dialog';
 
@@ -14,7 +15,7 @@ export type PickedPathUse = 'host' | 'sandbox';
 type DialogFilter = { name: string; extensions: string[] };
 
 function dialogFailureMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  return formatInvokeError(err);
 }
 
 function firstSelection(result: string | string[] | null | undefined): string | null {

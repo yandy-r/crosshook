@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type {
   ProtonUpAvailableVersion,
   ProtonUpCacheMeta,
@@ -40,7 +40,7 @@ interface UseProtonUpResult {
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 const CATALOG_PROVIDERS: ProtonUpProvider[] = ['ge-proton', 'proton-cachyos', 'proton-em'];

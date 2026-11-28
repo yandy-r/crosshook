@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { subscribeEvent } from '@/lib/events';
 import { callCommand } from '@/lib/ipc';
 import { fetchStartupReport } from '@/lib/startupReport';
 import type { StartupJobFinished } from '@/types/startup';
-
 import type {
   CachedOfflineReadinessSnapshot,
   OfflineReadinessReport,
@@ -56,7 +56,7 @@ function reducer(state: OfflineReadinessState, action: OfflineReadinessAction): 
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 function snapshotToReport(row: CachedOfflineReadinessSnapshot): OfflineReadinessReport {

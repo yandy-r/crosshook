@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useCommunityCatalog } from '../hooks/useCommunityCatalog';
 import {
   type CommunityImportPreview,
@@ -101,7 +102,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
       setNotice('Tap saved.');
       void catalog.refresh();
     } catch (tapError) {
-      setError(tapError instanceof Error ? tapError.message : String(tapError));
+      setError(formatInvokeError(tapError));
     }
   }
 
@@ -117,7 +118,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
       setImportDraft(draft);
       setImportDraftSource('file');
     } catch (importError) {
-      setError(importError instanceof Error ? importError.message : String(importError));
+      setError(formatInvokeError(importError));
     }
   }
 
@@ -145,7 +146,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
 
       setLutrisPreview(preview);
     } catch (importError) {
-      setError(importError instanceof Error ? importError.message : String(importError));
+      setError(formatInvokeError(importError));
     }
   }
 
@@ -178,7 +179,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
       setImportDraft(draft);
       setImportDraftSource(entry.tapUrl);
     } catch (importError) {
-      setError(importError instanceof Error ? importError.message : String(importError));
+      setError(formatInvokeError(importError));
     }
   }
 
@@ -216,21 +217,21 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
         }}
         onRefresh={() => {
           void refreshProfiles().catch((refreshError) => {
-            setError(refreshError instanceof Error ? refreshError.message : String(refreshError));
+            setError(formatInvokeError(refreshError));
           });
         }}
         onSync={() => {
           void syncTaps()
             .then(() => catalog.refresh())
             .catch((syncError) => {
-              setError(syncError instanceof Error ? syncError.message : String(syncError));
+              setError(formatInvokeError(syncError));
             });
         }}
         onRemoveTap={(tapToRemove) => {
           void removeTap(tapToRemove)
             .then(() => catalog.refresh())
             .catch((removeError) => {
-              setError(removeError instanceof Error ? removeError.message : String(removeError));
+              setError(formatInvokeError(removeError));
             });
         }}
         onPinTap={(tapToPin) => {
@@ -240,7 +241,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
               setNotice(`Pinned ${tapToPin.url} to ${getTapHeadCommit(tapToPin)?.slice(0, 12) ?? 'current commit'}.`)
             )
             .catch((pinError) => {
-              setError(pinError instanceof Error ? pinError.message : String(pinError));
+              setError(formatInvokeError(pinError));
             });
         }}
         onUnpinTap={(tapToUnpin) => {
@@ -248,7 +249,7 @@ export function CommunityBrowser({ profilesDirectoryPath = DEFAULT_PROFILES_DIRE
           void unpinTap(tapToUnpin)
             .then(() => setNotice(`Unpinned ${tapToUnpin.url}; next sync will track branch head.`))
             .catch((unpinError) => {
-              setError(unpinError instanceof Error ? unpinError.message : String(unpinError));
+              setError(formatInvokeError(unpinError));
             });
         }}
         getTapHeadCommit={getTapHeadCommit}

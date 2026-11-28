@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import type { ScanSource } from '../../hooks/usePrefixStorageManagement';
 import { usePrefixStorageManagement } from '../../hooks/usePrefixStorageManagement';
 import type {
@@ -282,7 +283,7 @@ export function PrefixStorageHealthSection() {
       setConfirmAction(null);
       await scanStorage();
     } catch (cleanupRunError) {
-      setCleanupError(cleanupRunError instanceof Error ? cleanupRunError.message : String(cleanupRunError));
+      setCleanupError(formatInvokeError(cleanupRunError));
     }
   }
 

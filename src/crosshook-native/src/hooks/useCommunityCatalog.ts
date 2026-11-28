@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type { CatalogPage, CatalogQuery } from '../types/discovery';
 import { useDebounce } from './useDebounce';
 
@@ -66,7 +66,7 @@ export function useCommunityCatalog(options?: { enabled?: boolean }): UseCommuni
         return;
       }
 
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       if (!hasDataRef.current) {
         setData(null);
       }

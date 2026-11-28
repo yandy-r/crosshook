@@ -1,5 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { ConfigDiffMode, ConfigDiffResult, ConfigRevisionSummary } from '../types/profile-history';
 import { formatExactDate } from './config-history/helpers';
@@ -95,7 +96,7 @@ export function ConfigHistoryPanel({
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setRevisionsError(err instanceof Error ? err.message : String(err));
+        setRevisionsError(formatInvokeError(err));
         setRevisionsLoading(false);
       });
 
@@ -138,7 +139,7 @@ export function ConfigHistoryPanel({
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setDiffError(err instanceof Error ? err.message : String(err));
+        setDiffError(formatInvokeError(err));
         setDiffLoading(false);
       });
 
@@ -166,7 +167,7 @@ export function ConfigHistoryPanel({
         const data = await fetchConfigHistory(profileName);
         setRevisions(data);
       } catch (refreshErr: unknown) {
-        const detail = refreshErr instanceof Error ? refreshErr.message : String(refreshErr);
+        const detail = formatInvokeError(refreshErr);
         console.warn('Config history list refresh failed after restore:', refreshErr);
         setHistoryRefreshWarning(`Restore completed, but the history list could not be refreshed: ${detail}`);
       }

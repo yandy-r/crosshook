@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
-
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { open as openUrl } from '@/lib/plugin-stubs/shell';
-
 import { useProtonDbLookup } from '../hooks/useProtonDbLookup';
 import type {
   CatalogSuggestionItem,
@@ -158,7 +157,7 @@ export function ProtonDbLookupCard({
     try {
       await onAcceptSuggestion(acceptance);
     } catch (err) {
-      setAcceptError(err instanceof Error ? err.message : String(err));
+      setAcceptError(formatInvokeError(err));
     } finally {
       setAcceptPending(false);
     }

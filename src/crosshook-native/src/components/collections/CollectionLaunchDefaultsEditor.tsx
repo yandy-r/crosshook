@@ -4,6 +4,7 @@ import { useCollectionDefaults } from '@/hooks/useCollectionDefaults';
 import { type CollectionDefaults, isCollectionDefaultsEmpty, type LaunchMethod } from '@/types/profile';
 
 import './CollectionLaunchDefaultsEditor.css';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 
 const LAUNCH_METHOD_OPTIONS: ReadonlyArray<{ value: LaunchMethod; label: string }> = [
   { value: '', label: '(inherit)' },
@@ -106,7 +107,7 @@ export function CollectionLaunchDefaultsEditor({ collectionId }: Props) {
     try {
       await saveDefaults(draftIsEmpty ? null : mergedCollectionDefaults());
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(formatInvokeError(err));
     } finally {
       setSaving(false);
     }

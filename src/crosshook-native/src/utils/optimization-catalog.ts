@@ -49,7 +49,9 @@ export function buildOptionsById(entries: readonly OptimizationEntry[]): Record<
  * Declared `conflicts_with` edges are normalized to be bidirectional so the UI
  * and toggle logic stay consistent when the catalog lists a conflict on only one side.
  */
-export function buildConflictMatrix(entries: readonly OptimizationEntry[]): Record<string, readonly string[]> {
+export function buildConflictMatrix(
+  entries: readonly { id: string; conflicts_with?: readonly string[] }[]
+): Record<string, readonly string[]> {
   const knownIds = new Set(entries.map((e) => e.id));
   const mutable: Record<string, Set<string>> = {};
   for (const id of knownIds) {
