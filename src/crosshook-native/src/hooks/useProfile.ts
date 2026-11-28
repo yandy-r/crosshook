@@ -67,7 +67,7 @@ export interface UseProfileResult {
    *
    * The optional `loadOptions.collectionId` triggers Rust-side merge of that
    * collection's launch defaults via `effective_profile_with`. **EDITOR SAFETY**:
-   * `ProfilesPage` callers MUST NOT pass `collectionId` — the editor must always
+   * Callers that edit a profile MUST NOT pass `collectionId` — the editor must always
    * see the raw storage profile so saves don't persist a merged view.
    */
   selectProfile: (

@@ -1,5 +1,5 @@
 /**
- * Playwright smoke tests for the Profile Collections feature (Phase 5).
+ * Playwright smoke tests for the Profile Collections feature.
  *
  * Mirrors the `smoke.spec.ts` skeleton: `attachConsoleCapture`,
  * `?fixture=populated`, zero-console-error assertion.

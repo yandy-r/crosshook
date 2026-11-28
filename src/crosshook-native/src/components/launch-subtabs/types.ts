@@ -56,7 +56,7 @@ export interface LaunchSubTabsProps {
   onSaveManualPreset?: (presetName: string) => Promise<void>;
   catalog: OptimizationCatalogPayload | null;
 
-  // Command Arguments panel (Task 5.2 UI; state wired in Task 5.1)
+  // Command Arguments panel
   commandArguments?: LaunchCommandArguments;
   onToggleCommandArgument?: (argumentId: string, nextEnabled: boolean) => void;
   onUpdateCommandArgumentsCustomArgs?: (customArgs: readonly string[]) => void;

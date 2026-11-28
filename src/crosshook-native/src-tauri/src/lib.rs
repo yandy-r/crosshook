@@ -167,7 +167,7 @@ pub fn run() {
             commands::run_executable::run_executable,
             commands::run_executable::cancel_run_executable,
             commands::run_executable::stop_run_executable,
-            // Phase 3: Catalog and Intelligence
+            // Catalog and Intelligence
             commands::community::community_list_indexed_profiles,
             commands::collections::collection_list,
             commands::collections::collection_create,

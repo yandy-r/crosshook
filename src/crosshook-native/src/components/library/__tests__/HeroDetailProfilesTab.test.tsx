@@ -192,7 +192,7 @@ type ProfileContextState = {
   setProfileName: typeof setProfileNameSpy;
   persistProfileDraft: typeof persistProfileDraftSpy;
   steamClientInstallPath: string;
-  // Additional fields consumed by HeroDetailProfilesTab (Task 3.2)
+  // Additional fields consumed by HeroDetailProfilesTab
   targetHomePath: string;
   pendingDelete: null;
   deleting: boolean;
@@ -547,7 +547,7 @@ describe('HeroDetailProfilesTab', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Create-profile flow (Task 5 — headline acceptance criterion)
+  // Create-profile flow (headline acceptance criterion)
   // ---------------------------------------------------------------------------
 
   describe('create-profile flow via OnboardingWizard', () => {

@@ -24,7 +24,7 @@ declare const process: { env: Record<string, string | undefined> };
  * Update visual baselines:
  *   npm run test:smoke:update
  *
- * This is a Phase 3 polish tool, not a CI gate. Visual regression baselines
+ * The smoke suite runs in CI (`lint.yml`). Visual regression baselines
  * are opt-in via `test:smoke:update`. Real Tauri behavior must still be
  * verified manually with `./scripts/dev-native.sh` (no flag) before merging
  * UI changes — Playwright in browser dev mode is NOT a parity test for

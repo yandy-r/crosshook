@@ -3,8 +3,7 @@
 # check-legacy-palette.sh — flag legacy Microsoft-blue accent / bg color literals
 # anywhere under src/crosshook-native/src/.
 #
-# Phase 2 of the Unified Desktop Redesign
-# swaps the old `#0078d4 / #2da3ff / #1a1a2e / #20243d / #12172a` palette for the
+# Swaps the old `#0078d4 / #2da3ff / #1a1a2e / #20243d / #12172a` palette for the
 # steel-blue tokens defined in src/crosshook-native/src/styles/variables.css.
 #
 # Once the sweep lands, stylesheets and TSX inline styles must reference the
@@ -40,7 +39,7 @@ usage() {
 Usage: ./scripts/check-legacy-palette.sh [OPTIONS]
 
 Flags legacy Microsoft-blue / old-background color literals under
-src/crosshook-native/src/. Enforces the Phase 2 steel-blue token migration
+src/crosshook-native/src/. Enforces the steel-blue token migration
 (see docs/internal-docs/design-tokens.md).
 
 Options:

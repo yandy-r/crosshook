@@ -904,7 +904,7 @@
  * panel chrome (background gradient, border, box-shadow) — Hero Detail already provides those surfaces.
  *
  * Selectors that neutralise crosshook-panel and crosshook-subtabs-shell
- * are forward declarations for the component embedded by Task 2.1.
+ * are forward declarations for the embedded component.
  */
 
 /* Neutralise the .crosshook-panel base chrome (background, border, radius,

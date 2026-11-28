@@ -16,14 +16,14 @@ export interface CollectionRow {
   updated_at: string;
 }
 
-/** Phase 4: wire-format profile descriptor inside `*.crosshook-collection.toml`. */
+/** Wire-format profile descriptor inside `*.crosshook-collection.toml`. */
 export interface CollectionPresetProfileDescriptor {
   steam_app_id: string;
   game_name: string;
   trainer_community_trainer_sha256: string;
 }
 
-/** Phase 4: parsed preset manifest (Tauri / preview). */
+/** Parsed preset manifest (Tauri / preview). */
 export interface CollectionPresetManifest {
   schema_version: string;
   name: string;
@@ -48,7 +48,7 @@ export interface CollectionPresetAmbiguousEntry {
   candidates: CollectionPresetMatchCandidate[];
 }
 
-/** Phase 4: read-only import preview from `collection_import_from_toml`. */
+/** Read-only import preview from `collection_import_from_toml`. */
 export interface CollectionImportPreview {
   source_path: string;
   manifest: CollectionPresetManifest;

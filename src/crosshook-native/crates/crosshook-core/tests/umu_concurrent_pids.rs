@@ -78,7 +78,7 @@ async fn umu_concurrent_pids_game_and_trainer_both_alive() {
         ..game_request.clone()
     };
 
-    // 5. Build commands via Phase 3 builders.  The stub umu-run is on PATH so
+    // 5. Build commands via the builders.  The stub umu-run is on PATH so
     //    `should_use_umu` returns `(true, Some(stub_path))`.
     let mut game_cmd = build_proton_game_command(&game_request, &log_game)
         .expect("build_proton_game_command must succeed with stub umu-run on PATH");

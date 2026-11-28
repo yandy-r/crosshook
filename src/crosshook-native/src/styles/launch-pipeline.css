@@ -375,7 +375,7 @@
   }
 }
 
-/* --- Launch optimizations tab: command arguments panel (Task 5.2) --- */
+/* --- Launch optimizations tab: command arguments panel --- */
 
 .crosshook-command-arguments {
   display: flex;
