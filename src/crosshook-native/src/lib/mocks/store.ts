@@ -1,7 +1,7 @@
 import type { AppSettingsData, RecentFilesData } from '../../types';
 import type { GameProfile } from '../../types/profile';
 import { DEFAULT_APP_SETTINGS } from '../../types/settings';
-// createDefaultProfile is imported only when seeding profiles in handlers/profile.ts (Task 1.14)
+// createDefaultProfile is imported only when seeding profiles in handlers/profile.ts
 
 export interface MockStore {
   settings: AppSettingsData;

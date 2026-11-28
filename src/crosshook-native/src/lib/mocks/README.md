@@ -151,7 +151,7 @@ resetStore(); // wipes state; next getStore() returns a fresh copy
 **HMR behaviour**: Vite HMR resets the store on any handler edit — you get clean
 state on save. This is intentional: mocks are fixtures, not persistent state.
 If you need a specific starting state for manual testing, seed it directly in
-`getStore()` or add a `?fixture=<name>` switcher (see Phase 3 scope below).
+`getStore()` or add a `?fixture=<name>` switcher.
 
 ---
 

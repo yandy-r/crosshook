@@ -619,7 +619,7 @@
   box-shadow: 0 0 0 3px var(--crosshook-color-accent-soft);
 }
 
-/* ── Toolbar chips + palette trigger (Phase 4) ─────────────────────────── */
+/* ── Toolbar chips + palette trigger ─────────────────────────── */
 
 .crosshook-library-toolbar__chip-group {
   display: flex;

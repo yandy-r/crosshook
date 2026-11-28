@@ -4,11 +4,11 @@
  * Extracts the save / duplicate / delete / TOML-preview / community-export /
  * config-history / mark-verified handlers, their busy flags, error state, and
  * `can*` guard derivations from `useProfilesPageState` so the same logic can be
- * reused by both the legacy ProfilesPage route and the Hero Detail Profiles tab.
+ * reused by the Hero Detail Profiles tab.
  *
  * Design constraints:
  * - Reads from ProfileContext and ProfileHealthContext — no hard dependency on
- *   ProfilesPage-specific state.
+ *   page-specific state.
  * - Accepts `setPendingLauncherReExport` as a parameter since that's caller-owned
  *   cross-cutting UI state (launcher re-export banner after rename).
  * - The rename modal / toast / undo / F2 wiring is delegated to

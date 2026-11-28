@@ -34,7 +34,7 @@ const pendingLaunchTimers = new Set<number>();
 //   error     — fallible commands throw `[dev-mock] forced error for <name>`
 //   loading   — non-shell-critical commands return a never-resolving promise
 //
-// NOTE: Task 3.2's `wrapHandler()` middleware (`lib/mocks/wrapHandler.ts`) is
+// NOTE: The `wrapHandler()` middleware (`lib/mocks/wrapHandler.ts`) is
 // orthogonal to these helpers — it implements `?errors=true` / `?delay=<ms>`
 // toggles, while these implement `?fixture=loading|error`. Both systems are
 // applied to every handler; do NOT remove these helpers.

@@ -16,7 +16,7 @@
  *
  * F2 shortcut: registered via `useProfilesPageNotifications` (called inside
  * `useProfileActions`). The listener attaches to `document` and is cleaned up
- * on component unmount — same lifecycle as the legacy ProfilesPage approach.
+ * on component unmount.
  */
 import type { ComponentProps } from 'react';
 import { useProfileContext } from '@/context/ProfileContext';

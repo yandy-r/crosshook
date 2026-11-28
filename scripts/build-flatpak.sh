@@ -10,10 +10,10 @@
 # assets/icon-128.png, assets/icon-256.png, and assets/icon-512.png are
 # Flatpak packaging inputs generated from SVG sources by scripts/generate-assets.sh.
 #
-# This is the Phase 1 bundle path.
+# This is the bundle path.
 # It uses the manifest's `simple` buildsystem and a pre-built binary so there
 # is no Rust build inside the Flatpak sandbox. A Flathub-ready manifest that
-# builds from source with flatpak-cargo-generator lives in Phase 4 work.
+# builds from source with flatpak-cargo-generator is not in this repo yet.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

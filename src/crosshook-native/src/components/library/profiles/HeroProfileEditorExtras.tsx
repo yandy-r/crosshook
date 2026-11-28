@@ -1,13 +1,12 @@
 /**
- * Supporting UI components for the Hero Detail profile editor that mirror
- * ProfilesPage.tsx affordances:
+ * Supporting UI components for the Hero Detail profile editor:
  *
  * - HeroProfileEditorHealthSection: health issues list + per-card badge scroll
  *   target + stale-check note + trainer-type / version-status / network-isolation
- *   badges (mirrors ProfilesPage.tsx:28-153).
+ *   badges.
  *
  * - HeroProfileEditorSuggestionBanner: community-recommended Proton runtime
- *   suggestion with install CTA (mirrors ProfilesPage.tsx:173-217).
+ *   suggestion with install CTA.
  */
 import type { RefObject } from 'react';
 import {
@@ -45,15 +44,14 @@ interface HeroProfileEditorHealthSectionProps {
   versionStatus?: VersionCorrelationStatus | null;
   /**
    * Ref passed to the health-issues container so that the per-card badge
-   * `onClick` can scroll here — mirrors ProfilesPage.tsx:82.
+   * `onClick` can scroll here.
    */
   healthIssuesRef?: RefObject<HTMLDivElement>;
 }
 
 /**
  * Health badges row + health issues collapsible list for the Hero Detail
- * profile editor. Mirrors the status-badge and issues sections of
- * ProfilesPage.tsx (lines ~28-99, 149-162).
+ * profile editor.
  */
 export function HeroProfileEditorHealthSection({
   selectedReport,
@@ -69,7 +67,7 @@ export function HeroProfileEditorHealthSection({
 }: HeroProfileEditorHealthSectionProps) {
   const hasAnyHealthData = Boolean(selectedReport ?? selectedCachedSnapshot);
 
-  // Version-status badge — mirrors ProfilesPage.tsx:28-46
+  // Version-status badge
   const renderVersionStatusBadge = () => {
     if (!versionStatus || versionStatus === 'untracked' || versionStatus === 'unknown' || versionStatus === 'matched') {
       return null;
@@ -88,7 +86,7 @@ export function HeroProfileEditorHealthSection({
     );
   };
 
-  // Health badge with issue-scroll affordance — mirrors ProfilesPage.tsx:55-98
+  // Health badge with issue-scroll affordance
   const renderHealthBadge = () => {
     if (!hasAnyHealthData) {
       return null;
@@ -128,7 +126,7 @@ export function HeroProfileEditorHealthSection({
     return <HealthBadge status={badgeStatus} trend={selectedTrend} tooltip={issueTooltip} />;
   };
 
-  // Stale-check note — mirrors ProfilesPage.tsx:149-153
+  // Stale-check note
   const renderStaleNote = () => {
     if (!selectedReport && staleInfo?.isStale) {
       return (
@@ -153,7 +151,7 @@ export function HeroProfileEditorHealthSection({
 
   return (
     <div className="crosshook-hero-detail__health-block">
-      {/* Status-badges row — mirrors ProfilesPage.tsx:125-154 */}
+      {/* Status-badges row */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         {renderHealthBadge()}
         {isNonNativeLaunch && hasTrainerPath ? (
@@ -173,7 +171,7 @@ export function HeroProfileEditorHealthSection({
         {renderStaleNote()}
       </div>
 
-      {/* Health issues list — mirrors ProfilesPage.tsx:158-161 (ProfilesHealthIssues) */}
+      {/* Health issues list */}
       {selectedReport &&
       (selectedReport.status === 'broken' || selectedReport.status === 'stale') &&
       selectedReport.issues.length > 0 ? (
@@ -219,7 +217,6 @@ interface HeroProfileEditorSuggestionBannerProps {
 
 /**
  * Runtime suggestion banner — community-recommended Proton version CTA.
- * Mirrors ProfilesPage.tsx:173-217.
  */
 export function HeroProfileEditorSuggestionBanner({
   suggestion,

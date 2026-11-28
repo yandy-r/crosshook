@@ -23,7 +23,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'json-summary'],
-      // PRD Phase 4: Critical surfaces only
+      // Critical surfaces only
       include: [
         'src/hooks/**/*.{ts,tsx}',
         'src/lib/ipc.ts',
@@ -36,11 +36,11 @@ export default defineConfig({
         'src/**/*.spec.{ts,tsx}',
         'src/test/**',
         'src/lib/mocks/**',
-        // Deferred per PRD §4.6 (Phase 4 note)
+        // Deferred per PRD §4.6
         'src/hooks/useProfile.ts',
       ],
       // Thresholds disabled until sufficient tests land (currently ~10% coverage)
-      // See tracking issue for Phase 4b-f implementation plan
+      // See tracking issue for the implementation plan
       // thresholds: {
       //   lines: 60,
       //   functions: 60,

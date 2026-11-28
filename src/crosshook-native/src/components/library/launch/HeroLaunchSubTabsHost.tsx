@@ -32,7 +32,7 @@ export interface HeroLaunchSubTabsHostProps {
   profileMismatch: boolean;
   /**
    * Whether the current gamescope session is already running.
-   * Wired from `useLaunchDepGate` via `HeroLaunchGate` (Task 3.1).
+   * Wired from `useLaunchDepGate` via `HeroLaunchGate`.
    * Defaults to `false` when not provided (same initial value as LaunchPage
    * before `useLaunchDepGate` resolves its first check).
    */
@@ -46,7 +46,7 @@ export interface HeroLaunchSubTabsHostProps {
  * suggestions via `useLaunchSubTabsProps`.
  *
  * `isGamescopeRunning` is wired from `useLaunchDepGate` via `HeroLaunchGate`
- * (Task 3.1). It defaults to `false` when not provided, identical to what
+ * It defaults to `false` when not provided, identical to what
  * LaunchPage passes before `useLaunchDepGate` resolves its first check.
  */
 export function HeroLaunchSubTabsHost({

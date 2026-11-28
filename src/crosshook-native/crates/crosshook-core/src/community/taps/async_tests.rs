@@ -460,7 +460,7 @@ async fn invalid_inputs_are_rejected_before_any_invocation() {
 async fn invalid_pin_passes_normalize_but_fails_at_checkout() {
     let temp = tempdir().unwrap();
     let store = CommunityTapStore::with_base_path(temp.path().join("store"));
-    // No runner is used: normalize no longer rejects the pin, and checkout-time
+    // No runner is used: normalize accepts the pin, and checkout-time
     // validation happens while building the clone steps, before any git run.
     let runner = FakeRunner::new(vec![]);
     let bad_pin = subscription(Some("'; rm -rf /"));

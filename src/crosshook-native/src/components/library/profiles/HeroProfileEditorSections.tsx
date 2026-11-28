@@ -12,7 +12,7 @@
  *   9. PrefixDeps (shown for declared packages or an available prefix repair target)
  *  10. Runtime suggestion banner (community-recommended Proton version)
  *  11. Health section (badges, stale note, issues list)
- *  12. LauncherExport slot (Task 3.2)
+ *  12. LauncherExport slot
  *
  * Trainer-gamescope persistence: GamescopeConfigPanel.onChange is wired to
  * onUpdateProfile so all edits flow through the 350ms draft autosave owned
@@ -63,7 +63,7 @@ interface HeroProfileEditorSectionsProps {
   trainerVersion?: string | null;
   onVersionSet?: () => void;
 
-  // Health affordances (mirrors ProfilesPage health block)
+  // Health affordances
   selectedReport?: EnrichedProfileHealthReport;
   selectedCachedSnapshot?: CachedHealthSnapshot;
   selectedTrend?: TrendDirection | null;
@@ -74,7 +74,7 @@ interface HeroProfileEditorSectionsProps {
   healthIssuesRef?: RefObject<HTMLDivElement>;
   runtimeSectionRef?: RefObject<HTMLDivElement>;
 
-  // Runtime suggestion banner (mirrors ProfilesPage proton suggestion)
+  // Runtime suggestion banner
   suggestion?: ProtonUpSuggestion | null | undefined;
   suggestionDismissed?: boolean;
   suggestionInstallError?: string | null;
@@ -84,7 +84,7 @@ interface HeroProfileEditorSectionsProps {
   onDismissSuggestion?: () => void;
 
   /**
-   * Slot for LauncherExport panel (Task 3.2 — HeroProfileActionsBar).
+   * Slot for LauncherExport panel (HeroProfileActionsBar).
    * Pass a non-null ReactNode to activate; omit/undefined/null to hide.
    */
   launcherExportSlot?: ReactNode;
@@ -218,7 +218,7 @@ export function HeroProfileEditorSections({
         </CollapsibleSection>
       ) : null}
 
-      {/* 10. Runtime suggestion banner — mirrors ProfilesPage.tsx:173-217 */}
+      {/* 10. Runtime suggestion banner */}
       <HeroProfileEditorSuggestionBanner
         suggestion={suggestion ?? null}
         suggestionDismissed={suggestionDismissed}
@@ -243,7 +243,7 @@ export function HeroProfileEditorSections({
         healthIssuesRef={healthIssuesRef}
       />
 
-      {/* 12. LauncherExport slot — Task 3.2 (HeroProfileActionsBar) */}
+      {/* 12. LauncherExport slot (HeroProfileActionsBar) */}
       {launcherExportSlot ?? null}
     </>
   );

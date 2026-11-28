@@ -43,11 +43,11 @@ export type { Handler };
 export function registerMocks(): Map<string, Handler> {
   const map = new Map<string, Handler>();
 
-  // Boot-critical (Phase 1)
+  // Boot-critical
   registerSettings(map);
   registerProfile(map);
 
-  // Phase 2 domain handlers
+  // Domain handlers
   registerLaunch(map);
   registerLaunchSessions(map);
   registerInstall(map);

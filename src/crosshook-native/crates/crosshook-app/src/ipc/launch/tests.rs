@@ -340,7 +340,7 @@ fn xdg_backend_summary_precedes_diagnostic_after_log_lines() {
     assert!(matches!(emits[1], RelayEmit::Diagnostic { .. }));
     assert!(state.summary_emitted);
 
-    // Emitted once: Exited no longer prepends the summary.
+    // Emitted once: Exited does not prepend the summary.
     let emits = map_event(
         &mut state,
         LaunchEvent::Exited {

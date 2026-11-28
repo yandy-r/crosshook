@@ -26,7 +26,7 @@ Run linters across the full stack.
   --ts               TypeScript only (biome + tsc)
   --shell            Shell scripts only (shellcheck)
   --host-gateway     Host-command gateway check only (ADR-0001; always full-tree scan)
-  --legacy-palette   Legacy palette check only (Phase 2 token migration; always full-tree scan)
+  --legacy-palette   Legacy palette check only (token migration; always full-tree scan)
   --schema-version   Schema-version drift check only (SUPPORTED_MAX_VERSION vs docs; always full-tree scan)
   --startup-path     Startup ordering guardrail only (always full-tree scan)
   --async-commands   Async #[tauri::command] guardrail only (src-tauri; always full-tree scan)

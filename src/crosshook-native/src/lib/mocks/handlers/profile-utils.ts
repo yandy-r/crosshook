@@ -22,7 +22,7 @@ import type { Handler } from './types';
 //                          still resolve so the shell renders
 //
 // NOTE: These helpers are NOT subsumed by the `wrapHandler()` middleware
-// added in Task 3.2 (`lib/mocks/wrapHandler.ts`). The middleware implements
+// added in `lib/mocks/wrapHandler.ts`. The middleware implements
 // the orthogonal `?errors=true` / `?delay=<ms>` toggles, while these helpers
 // implement the per-handler `?fixture=loading|error` dispatch. The two
 // systems are deliberately independent — keep both.
