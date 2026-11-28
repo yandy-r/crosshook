@@ -19,6 +19,13 @@ fn redact_home_paths_replaces_home_directory() {
 }
 
 #[test]
+fn redact_home_paths_keeps_neighbour_home_directories() {
+    let home = env::var("HOME").unwrap();
+    let text = format!("path = \"{}2/x\"", home.trim_end_matches('/'));
+    assert_eq!(redact_home_paths(&text), text);
+}
+
+#[test]
 fn redact_home_paths_preserves_text_without_home() {
     let text = "path = \"/opt/games/elden-ring.exe\"";
     let redacted = redact_home_paths(text);

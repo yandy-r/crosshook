@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use crate::launch::request::{LaunchOptimizationsRequest, LaunchRequest, METHOD_PROTON_RUN};
 
-use super::support::proton_request;
+use crate::launch::test_support::proton_request;
 
 #[test]
 fn resolved_trainer_gamescope_uses_explicit_when_enabled() {
@@ -128,7 +128,7 @@ fn log_target_slug_prefers_game_name_for_non_steam_methods() {
 
 #[test]
 fn native_request_fixture_can_be_mutated_to_windows_exe() {
-    let (_temp_dir, mut request) = super::support::native_request();
+    let (_temp_dir, mut request) = crate::launch::test_support::native_request();
     let mut game_path = PathBuf::from(&request.game_path);
     game_path.set_extension("exe");
     request.game_path = game_path.to_string_lossy().into_owned();

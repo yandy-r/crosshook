@@ -249,3 +249,18 @@ fn write_atomic_replaces_content_and_double_write_is_byte_identical() {
     assert_eq!(fs::read(&path).unwrap(), b"v2");
     assert!(temp_files_in(t.path()).is_empty());
 }
+
+#[test]
+fn redact_home_matches_whole_components_and_the_var_home_alias() {
+    let home = "/home/user/";
+    assert_eq!(
+        redact_home("/home/user/x and /home/user", home, "~"),
+        "~/x and ~"
+    );
+    assert_eq!(redact_home("/var/home/user/x", home, "~"), "~/x");
+    assert_eq!(
+        redact_home("/home/user2/x /var/home/user2/x", home, "~"),
+        "/home/user2/x /var/home/user2/x"
+    );
+    assert_eq!(redact_home("/home/user/x", "/", "~"), "/home/user/x");
+}

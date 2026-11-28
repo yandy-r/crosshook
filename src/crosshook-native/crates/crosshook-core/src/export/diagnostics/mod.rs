@@ -25,6 +25,7 @@ use flate2::Compression;
 use serde::{Deserialize, Serialize};
 use tar::Builder;
 
+use crate::fs_util::redact_home;
 use crate::metadata::MetadataStatus;
 use crate::profile::ProfileStore;
 use crate::settings::SettingsStore;
@@ -265,17 +266,7 @@ pub fn export_diagnostic_bundle(
 }
 
 fn redact_home_paths(text: &str) -> String {
-    let home = match env::var("HOME") {
-        Ok(home) if !home.is_empty() => home,
-        _ => return text.to_string(),
-    };
-
-    // Replace both with and without trailing slash.
-    let with_slash = format!("{home}/");
-    let result = text.replace(&with_slash, "~/");
-
-    // Also replace bare home path at end of line / end of value.
-    result.replace(&home, "~")
+    redact_home(text, &env::var("HOME").unwrap_or_default(), "~")
 }
 
 /// Archive writer that scrubs configured secret values from every entry.

@@ -118,11 +118,7 @@ pub(crate) fn resolve_steam_client_install_path_with_home(
     }
 
     let home_path = home_path?;
-    for candidate in [
-        home_path.join(".local/share/Steam"),
-        home_path.join(".steam/root"),
-        home_path.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-    ] {
+    for candidate in crate::steam::default_steam_roots(&home_path) {
         if is_steam_client_install_root(&candidate) {
             return Some(candidate.to_string_lossy().into_owned());
         }

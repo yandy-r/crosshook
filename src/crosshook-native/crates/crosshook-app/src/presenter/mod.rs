@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use crosshook_core::fs_util::{is_path_name_char, redact_home};
+
 /// Renders paths inside the current home directory using the legacy `~/`
 /// form. Lexical path-component matching preserves the health IPC contract.
 pub fn display_path_tilde(path: &str) -> String {
@@ -51,70 +53,16 @@ pub fn sanitize_display_path_with_home(path: &Path, home: Option<&Path>) -> Stri
     let text = path.to_string_lossy();
     match home {
         Some(home) if !home.as_os_str().is_empty() => {
-            let home = home.to_string_lossy();
-            let mut redacted = sanitize_with_home(&text, &home);
-            if let Some(alias) = var_home_alias(&home) {
-                redacted = sanitize_with_home(&redacted, &alias);
-            }
-            redacted
+            sanitize_with_home(&text, &home.to_string_lossy())
         }
         _ => scrub_generic_home(&text),
     }
 }
 
-/// Fedora-style `/var/home/<user>` spelling of a `/home/<user>` home, if any.
-fn var_home_alias(home: &str) -> Option<String> {
-    home.trim_end_matches(['/', '\\'])
-        .strip_prefix("/home/")
-        .filter(|user| !user.is_empty())
-        .map(|user| format!("/var/home/{user}"))
-}
-
-/// Redacts `home` in `message` where it appears as a whole path component
-/// sequence (including mid-string, e.g. after `path=` or a quote). A longer
-/// directory that merely starts with `home` (neighbour such as
-/// `/home/user2`) is left intact. Deterministic: no environment access.
+/// Redacts `home` in `message` at path-component boundaries; see
+/// [`redact_home`]. Deterministic: no environment access.
 pub(crate) fn sanitize_with_home(message: &str, home: &str) -> String {
-    let home = home.trim_end_matches(['/', '\\']);
-    if home.len() < 2 || home == "/" {
-        return message.to_string();
-    }
-    redact_at_boundaries(message, home)
-}
-
-fn redact_at_boundaries(message: &str, needle: &str) -> String {
-    let mut out = String::with_capacity(message.len());
-    let mut cursor = 0;
-    while let Some(offset) = message[cursor..].find(needle) {
-        let start = cursor + offset;
-        let end = start + needle.len();
-        let before_ok = !message[..start]
-            .chars()
-            .next_back()
-            .is_some_and(is_name_char);
-        // Trailing dots before a non-name char are sentence punctuation.
-        let after_ok = !message[end..]
-            .trim_start_matches('.')
-            .chars()
-            .next()
-            .is_some_and(is_name_char);
-        if before_ok && after_ok {
-            out.push_str(&message[cursor..start]);
-            out.push_str(HOME_PLACEHOLDER);
-            cursor = end;
-        } else {
-            out.push_str(&message[cursor..end]);
-            cursor = end;
-        }
-    }
-    out.push_str(&message[cursor..]);
-    out
-}
-
-/// Characters that can extend a path component; a match adjacent to one is a
-/// partial component (e.g. neighbour home suffix) and must not be redacted.
-fn is_name_char(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
+    redact_home(message, home, HOME_PLACEHOLDER)
 }
 
 /// Generic fallback scrubbing `/home/<user>` and its canonical Fedora alias
@@ -137,7 +85,7 @@ fn scrub_generic_home(message: &str) -> String {
         if message[..start]
             .chars()
             .next_back()
-            .is_some_and(is_name_char)
+            .is_some_and(is_path_name_char)
         {
             // Mid-word occurrence such as `x/home/…`; not a home path.
             out.push_str(&message[cursor..home_at + HOME_PREFIX.len()]);
@@ -146,7 +94,7 @@ fn scrub_generic_home(message: &str) -> String {
         }
         let name_start = home_at + HOME_PREFIX.len();
         let name_len = message[name_start..]
-            .find(|c: char| !is_name_char(c))
+            .find(|c: char| !is_path_name_char(c))
             .unwrap_or(message.len() - name_start);
         // Trailing dots are sentence punctuation, not part of the component.
         let name_end = name_start

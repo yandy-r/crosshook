@@ -1,6 +1,6 @@
 use crate::launch::request::validate_all;
 
-use super::support::{native_request, proton_request, steam_request};
+use crate::launch::test_support::{native_request, proton_request, steam_request};
 
 #[test]
 fn gamescope_validation_passes_for_steam_applaunch() {

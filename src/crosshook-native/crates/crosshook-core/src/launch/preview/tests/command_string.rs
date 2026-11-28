@@ -1,9 +1,9 @@
 #![cfg(test)]
 
 use super::super::*;
-use super::fixtures::*;
 use crate::launch::optimizations::{build_steam_launch_options_command, escape_steam_token};
 use crate::launch::request::{LaunchCommandArgumentsRequest, LaunchRequest, METHOD_PROTON_RUN};
+use crate::launch::test_support::*;
 use crate::settings::UmuPreference;
 
 #[test]

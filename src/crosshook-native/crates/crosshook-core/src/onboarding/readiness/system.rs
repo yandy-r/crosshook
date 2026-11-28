@@ -13,16 +13,6 @@ const STEAM_DECK_CAVEATS_DOCS_URL: &str = "https://github.com/ValveSoftware/game
 const STEAM_DECK_CAVEATS_DESCRIPTION: &str =
     "CrossHook works on Steam Deck desktop mode today. In gaming mode you may hit these documented upstream issues on SteamOS 3.7+:";
 
-/// Replace the home directory prefix with `~` for cleaner display paths.
-fn home_to_tilde(path_str: &str) -> String {
-    if let Ok(home) = std::env::var("HOME") {
-        if !home.is_empty() && path_str.starts_with(&home) {
-            return format!("~{}", &path_str[home.len()..]);
-        }
-    }
-    path_str.to_string()
-}
-
 /// Run all system-level first-run readiness checks synchronously.
 pub fn check_system_readiness() -> ReadinessCheckResult {
     let mut diagnostics: Vec<String> = Vec::new();
@@ -71,11 +61,10 @@ pub(super) fn evaluate_checks_inner(
             severity: HealthIssueSeverity::Error,
         });
     } else {
-        let path_display = home_to_tilde(&steam_roots[0].to_string_lossy());
-        tracing::debug!(path = %path_display, "Steam root found");
+        tracing::debug!("Steam root found");
         checks.push(HealthIssue {
             field: "steam_installed".to_string(),
-            path: path_display,
+            path: steam_roots[0].to_string_lossy().into_owned(),
             message: "Steam installation found.".to_string(),
             remediation: String::new(),
             severity: HealthIssueSeverity::Info,
@@ -91,10 +80,9 @@ pub(super) fn evaluate_checks_inner(
             severity: HealthIssueSeverity::Error,
         });
     } else {
-        let path_display = home_to_tilde(&proton_tools[0].path.to_string_lossy());
         checks.push(HealthIssue {
             field: "proton_available".to_string(),
-            path: path_display,
+            path: proton_tools[0].path.to_string_lossy().into_owned(),
             message: format!("{} Proton installation(s) found.", proton_tools.len()),
             remediation: String::new(),
             severity: HealthIssueSeverity::Info,
@@ -141,11 +129,10 @@ pub(super) fn evaluate_checks_inner(
     {
         match umu_path {
             Some(ref p) => {
-                let path_display = home_to_tilde(p);
-                tracing::debug!(path = %path_display, "umu-run resolved");
+                tracing::debug!("umu-run resolved");
                 checks.push(HealthIssue {
                     field: "umu_run_available".to_string(),
-                    path: path_display,
+                    path: p.clone(),
                     message:
                         "umu-run found; CrossHook will use it as the preferred Proton launcher."
                             .to_string(),

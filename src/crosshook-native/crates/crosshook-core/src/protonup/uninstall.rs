@@ -287,12 +287,7 @@ fn steam_roots_for_mapping(
     }
 
     if let Some(home) = home {
-        let candidates = [
-            home.join(".steam/root"),
-            home.join(".local/share/Steam"),
-            home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-        ];
-        for c in candidates {
+        for c in crate::steam::default_steam_roots(home) {
             if c.is_dir() && !roots.contains(&c) {
                 roots.push(c);
             }

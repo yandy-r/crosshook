@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::launch::request::{validate, validate_all, ValidationError};
 
-use super::support::{proton_request, steam_request};
+use crate::launch::test_support::{proton_request, steam_request};
 
 #[test]
 fn proton_run_validates_with_custom_env_vars() {

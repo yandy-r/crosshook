@@ -16,7 +16,7 @@ pub use app_id::{validate_steam_app_id, SteamAppIdValidationError, MAX_STEAM_APP
 pub use auto_populate::attempt_auto_populate;
 pub use client_path::steam_client_install_path_from_compatdata;
 pub use diagnostics::DiagnosticCollector;
-pub use discovery::discover_steam_root_candidates;
+pub use discovery::{default_steam_roots, discover_steam_root_candidates};
 pub use models::{
     ProtonInstall, SteamAutoPopulateFieldState, SteamAutoPopulateRequest, SteamAutoPopulateResult,
     SteamGameMatch, SteamLibrary,
