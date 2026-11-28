@@ -399,15 +399,24 @@ fn normal_components(path: &Path) -> Vec<OsString> {
 /// Replaces `home` in `text` with `placeholder` wherever it appears as a whole
 /// path-component sequence (including mid-string, e.g. after `path=` or a
 /// quote). A longer directory that merely starts with `home` (a neighbour such
-/// as `/home/user2`) is left intact. A trailing separator on `home` is ignored,
-/// and an empty or root `home` redacts nothing. Lexical: no environment or
-/// filesystem access.
+/// as `/home/user2`) is left intact. A `/home/<user>` home also covers its
+/// canonical Fedora alias `/var/home/<user>`. A trailing separator on `home` is
+/// ignored, and an empty or root `home` redacts nothing. Lexical: no
+/// environment or filesystem access.
 #[must_use]
 pub fn redact_home(text: &str, home: &str, placeholder: &str) -> String {
     let home = home.trim_end_matches(['/', '\\']);
     if home.len() < 2 {
         return text.to_string();
     }
+    let redacted = redact_component_run(text, home, placeholder);
+    match home.strip_prefix("/home/").filter(|user| !user.is_empty()) {
+        Some(user) => redact_component_run(&redacted, &format!("/var/home/{user}"), placeholder),
+        None => redacted,
+    }
+}
+
+fn redact_component_run(text: &str, home: &str, placeholder: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     while let Some(offset) = text[cursor..].find(home) {

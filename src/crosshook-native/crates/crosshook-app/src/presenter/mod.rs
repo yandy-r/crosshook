@@ -53,23 +53,10 @@ pub fn sanitize_display_path_with_home(path: &Path, home: Option<&Path>) -> Stri
     let text = path.to_string_lossy();
     match home {
         Some(home) if !home.as_os_str().is_empty() => {
-            let home = home.to_string_lossy();
-            let mut redacted = sanitize_with_home(&text, &home);
-            if let Some(alias) = var_home_alias(&home) {
-                redacted = sanitize_with_home(&redacted, &alias);
-            }
-            redacted
+            sanitize_with_home(&text, &home.to_string_lossy())
         }
         _ => scrub_generic_home(&text),
     }
-}
-
-/// Fedora-style `/var/home/<user>` spelling of a `/home/<user>` home, if any.
-fn var_home_alias(home: &str) -> Option<String> {
-    home.trim_end_matches(['/', '\\'])
-        .strip_prefix("/home/")
-        .filter(|user| !user.is_empty())
-        .map(|user| format!("/var/home/{user}"))
 }
 
 /// Redacts `home` in `message` at path-component boundaries; see

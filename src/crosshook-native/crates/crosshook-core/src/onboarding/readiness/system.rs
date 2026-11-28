@@ -61,11 +61,10 @@ pub(super) fn evaluate_checks_inner(
             severity: HealthIssueSeverity::Error,
         });
     } else {
-        let path_display = steam_roots[0].to_string_lossy().into_owned();
-        tracing::debug!(path = %path_display, "Steam root found");
+        tracing::debug!("Steam root found");
         checks.push(HealthIssue {
             field: "steam_installed".to_string(),
-            path: path_display,
+            path: steam_roots[0].to_string_lossy().into_owned(),
             message: "Steam installation found.".to_string(),
             remediation: String::new(),
             severity: HealthIssueSeverity::Info,
@@ -81,10 +80,9 @@ pub(super) fn evaluate_checks_inner(
             severity: HealthIssueSeverity::Error,
         });
     } else {
-        let path_display = proton_tools[0].path.to_string_lossy().into_owned();
         checks.push(HealthIssue {
             field: "proton_available".to_string(),
-            path: path_display,
+            path: proton_tools[0].path.to_string_lossy().into_owned(),
             message: format!("{} Proton installation(s) found.", proton_tools.len()),
             remediation: String::new(),
             severity: HealthIssueSeverity::Info,
@@ -131,7 +129,7 @@ pub(super) fn evaluate_checks_inner(
     {
         match umu_path {
             Some(ref p) => {
-                tracing::debug!(path = %p, "umu-run resolved");
+                tracing::debug!("umu-run resolved");
                 checks.push(HealthIssue {
                     field: "umu_run_available".to_string(),
                     path: p.clone(),
