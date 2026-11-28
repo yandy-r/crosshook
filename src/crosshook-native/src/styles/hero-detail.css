@@ -901,8 +901,7 @@
 /* ── LaunchSubTabs chrome flattening ──────────────────────────────────────
  * When the legacy LaunchSubTabs component (crosshook-subtabs-shell) is
  * embedded inside Hero Detail's launch tab it must not produce its own
- * panel chrome (background gradient, border, box-shadow)
- * or its cover-art backdrop — Hero Detail already provides those surfaces.
+ * panel chrome (background gradient, border, box-shadow) — Hero Detail already provides those surfaces.
  *
  * Selectors that neutralise crosshook-panel and crosshook-subtabs-shell
  * are forward declarations for the component embedded by Task 2.1.
@@ -916,12 +915,6 @@
   border-radius: 0;
   box-shadow: none;
   padding: 0;
-}
-
-/* Hide the cover-art backdrop entirely — Hero Detail's own hero image
-   already provides the ambient art surface behind the launch tab. */
-.crosshook-hero-detail__launch-tab .crosshook-subtabs-backdrop {
-  display: none;
 }
 
 /* Remove foreground padding so content aligns flush with the host tab

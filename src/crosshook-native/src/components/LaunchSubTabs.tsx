@@ -110,7 +110,7 @@ export function LaunchSubTabs({
     }
   }, [hasOfflineConcern]);
 
-  const { coverArtUrl, loading: coverArtLoading } = useGameCoverArt(steamAppId, customCoverArtPath);
+  const { coverArtUrl } = useGameCoverArt(steamAppId, customCoverArtPath);
   const dominantColor = useImageDominantColor(coverArtUrl);
 
   const gameColorStyle: CSSProperties | undefined = dominantColor
@@ -120,8 +120,6 @@ export function LaunchSubTabs({
         '--crosshook-game-color-b': String(dominantColor[2]),
       } as CSSProperties)
     : undefined;
-
-  const showCoverArt = Boolean(coverArtUrl) || coverArtLoading;
 
   // Render the autosave chip only when visible and non-idle.
   // Passed as `chipSlot` to the active tab's DashboardPanelSection actions.
@@ -153,21 +151,6 @@ export function LaunchSubTabs({
         }}
         style={gameColorStyle}
       >
-        <div
-          className={['crosshook-subtabs-backdrop', !showCoverArt ? 'crosshook-subtabs-backdrop--empty' : '']
-            .filter(Boolean)
-            .join(' ')}
-          aria-hidden="true"
-        >
-          {coverArtUrl ? (
-            <img src={coverArtUrl} className="crosshook-subtabs-backdrop__art" alt="" aria-hidden="true" />
-          ) : null}
-          {coverArtLoading && !coverArtUrl ? (
-            <div className="crosshook-subtabs-backdrop__skeleton crosshook-skeleton" />
-          ) : null}
-          <div className="crosshook-subtabs-backdrop__veil" />
-        </div>
-
         <div className="crosshook-subtabs-foreground">
           <h2 className="crosshook-visually-hidden">Launch configuration</h2>
           <Tabs.List

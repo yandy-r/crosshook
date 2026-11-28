@@ -20,8 +20,6 @@ import type { Handler } from './types';
 // Module-scope state (NOT on MockStore — avoids cross-file write conflicts)
 // ---------------------------------------------------------------------------
 
-let lastLaunchHelperLogPath = '/mock/logs/game-launch-9999001.log';
-let lastTrainerHelperLogPath = '/mock/logs/trainer-launch-9999001.log';
 const pendingLaunchTimers = new Set<number>();
 
 // ---------------------------------------------------------------------------
@@ -433,7 +431,6 @@ export function registerLaunch(map: Map<string, Handler>): void {
     const steamAppId = request.steam?.app_id ?? '9999001';
     const logSuffix = `game-launch-${steamAppId}`;
     const helperLogPath = `/mock/logs/${logSuffix}.log`;
-    lastLaunchHelperLogPath = helperLogPath;
 
     const gameLogLines = [
       '[mock] Preparing launch environment...',
@@ -462,7 +459,6 @@ export function registerLaunch(map: Map<string, Handler>): void {
     const steamAppId = request.steam?.app_id ?? '9999001';
     const logSuffix = `trainer-launch-${steamAppId}`;
     const helperLogPath = `/mock/logs/${logSuffix}.log`;
-    lastTrainerHelperLogPath = helperLogPath;
 
     const trainerLogLines = [
       '[mock] Preparing trainer launch environment...',
@@ -759,23 +755,9 @@ export function registerLaunch(map: Map<string, Handler>): void {
     );
     return appendSteamCommandArguments(base, argumentTokens);
   });
-
-  // -------------------------------------------------------------------------
-  // Expose module-scope state accessors for test introspection
-  // (these are not real Tauri commands — they are dev-only helpers)
-  // -------------------------------------------------------------------------
-  map.set('_mock_get_last_launch_log_path', async (): Promise<string> => {
-    return lastLaunchHelperLogPath;
-  });
-
-  map.set('_mock_get_last_trainer_log_path', async (): Promise<string> => {
-    return lastTrainerHelperLogPath;
-  });
 }
 
 export function resetLaunchMockState(): void {
-  lastLaunchHelperLogPath = '/mock/logs/game-launch-9999001.log';
-  lastTrainerHelperLogPath = '/mock/logs/trainer-launch-9999001.log';
   for (const timerId of pendingLaunchTimers) {
     window.clearTimeout(timerId);
   }
