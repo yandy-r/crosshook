@@ -871,7 +871,6 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--crosshook-color-border);
-  background: var(--crosshook-color-surface-raised, transparent);
 }
 
 .crosshook-game-inspector__launch-line {

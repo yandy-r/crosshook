@@ -747,7 +747,6 @@
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid var(--crosshook-color-border);
-  background: var(--crosshook-color-surface-raised, transparent);
 }
 
 .crosshook-hero-detail__launch-line {

@@ -15,6 +15,7 @@ import {
   VERSION_STATUS_LABELS,
 } from '@/hooks/profile/profileNotificationConstants';
 import type { TrendDirection } from '@/hooks/useProfileHealth';
+import { scrollBehavior } from '@/lib/motion';
 import type { CachedHealthSnapshot, EnrichedProfileHealthReport } from '@/types/health';
 import type { ProtonUpSuggestion } from '@/types/protonup';
 import type { VersionCorrelationStatus } from '@/types/version';
@@ -110,7 +111,7 @@ export function HeroProfileEditorHealthSection({
           tooltip={issueTooltip}
           onClick={
             issueCount > 0
-              ? () => healthIssuesRef?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              ? () => healthIssuesRef?.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
               : undefined
           }
         />
@@ -181,7 +182,7 @@ export function HeroProfileEditorHealthSection({
               {selectedReport.issues.map((issue) => (
                 <li
                   key={`${selectedReport.name}-${issue.field}-${issue.path}-${issue.message}-${issue.severity}`}
-                  style={{ borderLeft: '3px solid var(--crosshook-danger, #ef4444)', paddingLeft: 10 }}
+                  style={{ borderLeft: '3px solid var(--crosshook-color-danger)', paddingLeft: 10 }}
                 >
                   <strong>{issue.field}</strong>
                   {issue.path ? <span className="crosshook-muted"> — {issue.path}</span> : null}

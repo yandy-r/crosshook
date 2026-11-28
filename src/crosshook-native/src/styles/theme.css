@@ -298,6 +298,7 @@ textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .crosshook-subtabs-foreground > .crosshook-subtab-content--fill {
@@ -321,6 +322,7 @@ textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Install route outer: .crosshook-route-stack; body: .crosshook-route-stack__body--fill */
@@ -383,6 +385,7 @@ textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 
@@ -417,6 +420,7 @@ textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .crosshook-install-flow-tabs .crosshook-subtab-content__inner {
@@ -1737,6 +1741,7 @@ textarea {
   gap: 24px;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 
@@ -1799,7 +1804,7 @@ textarea {
   border: 1px solid var(--crosshook-color-border);
   border-left: 3px solid var(--crosshook-color-warning, #d97706);
   border-radius: var(--crosshook-radius-sm, 6px);
-  background: var(--crosshook-color-surface-subtle, rgba(255, 255, 255, 0.04));
+  background: rgba(255, 255, 255, 0.04);
   color: var(--crosshook-color-text-muted, var(--crosshook-color-text));
   font-size: 0.875rem;
   line-height: 1.45;
@@ -1844,6 +1849,7 @@ textarea {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overscroll-behavior: contain;
   padding-bottom: 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--crosshook-color-border) transparent;
@@ -2290,8 +2296,8 @@ textarea {
 .crosshook-launch-optimizations__manual-save-input {
   padding: 8px 10px;
   border-radius: 6px;
-  border: 1px solid var(--crosshook-border-subtle, rgba(255, 255, 255, 0.12));
-  background: var(--crosshook-surface-input, rgba(0, 0, 0, 0.35));
+  border: 1px solid var(--crosshook-color-border-muted);
+  background: rgba(0, 0, 0, 0.35);
   color: inherit;
   font-size: 0.95rem;
 }
@@ -4595,6 +4601,7 @@ textarea {
 
 .crosshook-history-timeline {
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-right: 1px solid var(--crosshook-color-border);
   padding: 8px 0;
   display: flex;
@@ -4662,6 +4669,7 @@ textarea {
 
 .crosshook-history-detail {
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
@@ -4708,6 +4716,7 @@ textarea {
   white-space: pre;
   max-height: 400px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .crosshook-history-diff-line {
@@ -5477,7 +5486,7 @@ textarea {
   background: var(--crosshook-color-surface);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--crosshook-radius-md);
-  box-shadow: var(--crosshook-shadow-lg);
+  box-shadow: var(--crosshook-shadow-soft);
   padding: 8px;
   min-width: 240px;
   max-height: 320px;

@@ -59,14 +59,14 @@ export function InfoTooltip({ content, size = 16 }: InfoTooltipProps) {
             fontSize: '0.85rem',
             lineHeight: 1.4,
             color: 'var(--crosshook-color-text)',
-            background: 'var(--crosshook-color-surface-raised, #2a2a2e)',
+            background: 'var(--crosshook-color-bg-elevated)',
             border: '1px solid var(--crosshook-color-border-strong)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
             zIndex: 9999,
           }}
         >
           {content}
-          <Tooltip.Arrow style={{ fill: 'var(--crosshook-color-surface-raised, #2a2a2e)' }} />
+          <Tooltip.Arrow style={{ fill: 'var(--crosshook-color-bg-elevated)' }} />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
