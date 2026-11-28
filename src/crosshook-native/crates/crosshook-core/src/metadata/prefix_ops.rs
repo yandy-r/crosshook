@@ -115,23 +115,6 @@ impl MetadataStore {
         })
     }
 
-    pub fn load_prefix_dep_state(
-        &self,
-        profile_id: &str,
-        package_name: &str,
-        prefix_path: &str,
-    ) -> Result<Option<PrefixDependencyStateRow>, MetadataStoreError> {
-        self.with_conn("load prefix dep state", |conn| {
-            prefix_deps_store::load_dependency_state(conn, profile_id, package_name, prefix_path)
-        })
-    }
-
-    pub fn clear_stale_prefix_dep_states(&self, ttl_hours: i64) -> Result<u64, MetadataStoreError> {
-        self.with_conn_mut("clear stale prefix dep states", |conn| {
-            prefix_deps_store::clear_stale_states(conn, ttl_hours)
-        })
-    }
-
     pub fn insert_prefix_storage_snapshot(
         &self,
         row: &PrefixStorageSnapshotRow,

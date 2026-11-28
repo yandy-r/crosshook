@@ -86,7 +86,7 @@ impl fmt::Display for TeardownReason {
 
 /// Internal registry entry. The `cancel_tx` lets the registry signal a running
 /// watchdog that its owning launch should tear down (e.g. the parent game
-/// exited). `parent` is set by [`link_to_parent`][super::registry::LaunchSessionRegistry::link_to_parent]
+/// exited). `parent` is set by [`register_and_link_to_parent_of_kind`][super::registry::LaunchSessionRegistry::register_and_link_to_parent_of_kind]
 /// so `cancel_linked_children` can find child sessions.
 ///
 /// `registered_at` records when the entry was inserted so
@@ -185,34 +185,6 @@ impl SessionChange {
 /// deadlock). Publishing to a non-blocking broadcast channel is the intended
 /// use.
 pub type SessionObserver = Arc<dyn Fn(&SessionChange) + Send + Sync>;
-
-/// Error cases for linking a trainer session to its parent game session.
-#[derive(Debug, Eq, PartialEq)]
-pub enum LinkError {
-    /// Child session is not in the registry.
-    ChildNotFound,
-    /// Parent session is not in the registry (e.g. already deregistered).
-    ParentNotFound,
-    /// Linking would cross profiles or session kinds (e.g. trainer → trainer).
-    Incompatible,
-    /// Child is already linked to a parent.
-    AlreadyLinked,
-}
-
-impl fmt::Display for LinkError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::ChildNotFound => f.write_str("child session not found in registry"),
-            Self::ParentNotFound => f.write_str("parent session not found in registry"),
-            Self::Incompatible => {
-                f.write_str("parent/child session kinds or profiles incompatible")
-            }
-            Self::AlreadyLinked => f.write_str("child session already linked to a parent"),
-        }
-    }
-}
-
-impl std::error::Error for LinkError {}
 
 /// Shared slot the gamescope watchdog writes to when it tears down a tree.
 /// The stream finalizer reads this after the child exits so it can mark the

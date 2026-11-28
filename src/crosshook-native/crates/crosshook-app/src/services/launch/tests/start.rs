@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crosshook_core::launch::{LaunchSessionRegistry, LinkError, SessionId, SessionKind};
+use crosshook_core::launch::{LaunchSessionRegistry, SessionId, SessionKind};
 use crosshook_core::profile::{HookStage, LaunchHook};
 use tokio::process::{Child, Command};
 
@@ -416,13 +416,17 @@ struct LinkedAtSpawn {
 
 impl ProcessSpawner for LinkedAtSpawn {
     fn spawn(&self, command: &mut Command) -> io::Result<Child> {
-        let trainers = self
-            .registry
-            .sessions_for_profile("linked-at-spawn", Some(SessionKind::Trainer));
+        let (sessions, _) = self.registry.snapshot();
+        let trainers: Vec<_> = sessions
+            .iter()
+            .filter(|info| {
+                info.profile_key == "linked-at-spawn" && info.kind == SessionKind::Trainer
+            })
+            .collect();
         assert_eq!(trainers.len(), 1, "trainer registered before spawning");
         assert_eq!(
-            self.registry.link_to_parent(trainers[0], self.parent),
-            Err(LinkError::AlreadyLinked),
+            trainers[0].parent,
+            Some(self.parent),
             "parent link already installed before spawning"
         );
         self.inner.spawn(command)

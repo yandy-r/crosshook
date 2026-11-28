@@ -64,31 +64,6 @@ pub struct ExternalTrainerSearchResponse {
     pub offline: bool,
 }
 
-/// Version match status between a trainer and the installed game.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum VersionMatchStatus {
-    Exact,
-    Compatible,
-    NewerAvailable,
-    Outdated,
-    #[default]
-    Unknown,
-}
-
-/// Version match result pairing a status with optional detail strings.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VersionMatchResult {
-    pub status: VersionMatchStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trainer_game_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub installed_game_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-}
-
 // ---------------------------------------------------------------------------
 // External trainer source subscriptions (data-driven, stored in TOML settings)
 // ---------------------------------------------------------------------------

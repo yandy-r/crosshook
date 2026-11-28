@@ -283,28 +283,6 @@ process_visible() {
   linux_process_visible "$process_name"
 }
 
-wait_for_process() {
-  local process_name="$1"
-  local timeout_seconds="$2"
-  local elapsed=0
-
-  while ((elapsed < timeout_seconds)); do
-    if process_visible "$process_name"; then
-      log "Detected process: $process_name after ${elapsed}s"
-      return 0
-    fi
-
-    if ((elapsed > 0)) && ((elapsed % 5 == 0)); then
-      log "Still waiting for $process_name (${elapsed}s elapsed)"
-    fi
-
-    sleep 1
-    elapsed=$((elapsed + 1))
-  done
-
-  return 1
-}
-
 wait_for_startup_delay() {
   local startup_delay_seconds="$1"
   local elapsed=0

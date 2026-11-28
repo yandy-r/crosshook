@@ -61,9 +61,9 @@ pub use request::{
     ValidationSeverity, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 pub use session::{
-    drain_cancel_into_outcome, session_profile_key_for_name, LaunchSessionRegistry, LinkError,
-    SessionChange, SessionId, SessionInfo, SessionKind, SessionObserver, TeardownReason,
-    WatchdogOutcome, ANONYMOUS_PROFILE_KEY,
+    drain_cancel_into_outcome, session_profile_key_for_name, LaunchSessionRegistry, SessionChange,
+    SessionId, SessionInfo, SessionKind, SessionObserver, TeardownReason, WatchdogOutcome,
+    ANONYMOUS_PROFILE_KEY,
 };
 pub use trainer_hash::{
     collect_trainer_hash_launch_warnings, launch_issues_from_trainer_hash_outcome,

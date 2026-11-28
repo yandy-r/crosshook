@@ -39,18 +39,6 @@ pub(crate) fn sanitize_message_with_home(message: &str, home: &str) -> String {
     scrub_generic_home(&sanitize_with_home(message, home))
 }
 
-/// Renders `path` for display with the `HOME` environment directory redacted.
-///
-/// Reads `HOME` once; an unset or empty value falls back to generic
-/// `/home/<user>` scrubbing. Non-UTF-8 components are shown lossily. Lexical:
-/// the path is treated as already resolved; no canonicalization, symlink
-/// resolution, or filesystem access. See [`sanitize_display_path_with_home`]
-/// for the deterministic variant.
-pub fn sanitize_display_path(path: &Path) -> String {
-    let home = std::env::var_os("HOME");
-    sanitize_display_path_with_home(path, home.as_deref().map(Path::new))
-}
-
 /// Renders `path` for display with `home` redacted to `$HOME`.
 ///
 /// Only whole path components match: a neighbour such as `/home/user2` (or

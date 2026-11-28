@@ -114,54 +114,6 @@ pub fn load_dependency_states(
         })
 }
 
-pub fn load_dependency_state(
-    conn: &Connection,
-    profile_id: &str,
-    package_name: &str,
-    prefix_path: &str,
-) -> Result<Option<PrefixDependencyStateRow>, MetadataStoreError> {
-    conn.query_row(
-        "SELECT id, profile_id, package_name, prefix_path, state,
-                checked_at, installed_at, last_error, created_at, updated_at
-         FROM prefix_dependency_state
-         WHERE profile_id = ?1 AND package_name = ?2 AND prefix_path = ?3",
-        params![profile_id, package_name, prefix_path],
-        |row| {
-            Ok(PrefixDependencyStateRow {
-                id: row.get(0)?,
-                profile_id: row.get(1)?,
-                package_name: row.get(2)?,
-                prefix_path: row.get(3)?,
-                state: row.get(4)?,
-                checked_at: row.get(5)?,
-                installed_at: row.get(6)?,
-                last_error: row.get(7)?,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(|source| MetadataStoreError::Database {
-        action: "load single prefix dep state",
-        source,
-    })
-}
-
-pub fn clear_stale_states(conn: &Connection, ttl_hours: i64) -> Result<u64, MetadataStoreError> {
-    let cutoff = (Utc::now() - chrono::Duration::hours(ttl_hours)).to_rfc3339();
-    let count = conn
-        .execute(
-            "DELETE FROM prefix_dependency_state WHERE checked_at < ?1",
-            params![cutoff],
-        )
-        .map_err(|source| MetadataStoreError::Database {
-            action: "clear stale prefix dep states",
-            source,
-        })?;
-    Ok(count as u64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,25 +155,6 @@ mod tests {
     }
 
     #[test]
-    fn clear_stale_removes_old_entries() {
-        let conn = setup_db_with_profile("prof-3");
-        // Insert with an old checked_at timestamp
-        let old_time = (Utc::now() - chrono::Duration::hours(48)).to_rfc3339();
-        conn.execute(
-            "INSERT INTO prefix_dependency_state
-             (profile_id, package_name, prefix_path, state, checked_at, created_at, updated_at)
-             VALUES ('prof-3', 'dotnet48', '/tmp/pfx', 'installed', ?1, ?1, ?1)",
-            params![old_time],
-        )
-        .unwrap();
-
-        let deleted = clear_stale_states(&conn, 24).unwrap();
-        assert_eq!(deleted, 1);
-        let rows = load_dependency_states(&conn, "prof-3").unwrap();
-        assert!(rows.is_empty());
-    }
-
-    #[test]
     fn cascade_delete_on_profile_removal() {
         let conn = setup_db_with_profile("prof-4");
         upsert_dependency_state(&conn, "prof-4", "vcrun2019", "/tmp/pfx", "installed", None)
@@ -230,26 +163,5 @@ mod tests {
             .unwrap();
         let rows = load_dependency_states(&conn, "prof-4").unwrap();
         assert!(rows.is_empty(), "dep states should be cascade-deleted");
-    }
-
-    #[test]
-    fn load_single_dependency_state() {
-        let conn = setup_db_with_profile("prof-5");
-        upsert_dependency_state(&conn, "prof-5", "vcrun2019", "/tmp/pfx", "installed", None)
-            .unwrap();
-        upsert_dependency_state(
-            &conn,
-            "prof-5",
-            "dotnet48",
-            "/tmp/pfx",
-            "missing",
-            Some("download failed"),
-        )
-        .unwrap();
-        let row = load_dependency_state(&conn, "prof-5", "dotnet48", "/tmp/pfx").unwrap();
-        assert!(row.is_some());
-        let row = row.unwrap();
-        assert_eq!(row.state, "missing");
-        assert_eq!(row.last_error.as_deref(), Some("download failed"));
     }
 }

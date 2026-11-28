@@ -84,6 +84,7 @@ impl PreRuntime {
     }
 
     /// Flatpak mode decided by the startup gate.
+    #[cfg(test)]
     pub fn flatpak_mode(&self) -> FlatpakMode {
         self.mode
     }

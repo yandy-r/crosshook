@@ -1,6 +1,4 @@
-//! Token scoring, RSS title normalization, and advisory version matching for discovery.
-
-use super::models::{VersionMatchResult, VersionMatchStatus};
+//! Token scoring and RSS title normalization for discovery.
 
 /// Splits a string on non-alphanumeric characters, lowercases, and filters tokens < 2 chars.
 pub(crate) fn tokenize(value: &str) -> Vec<String> {
@@ -117,18 +115,6 @@ fn looks_like_version(s: &str) -> bool {
         && after_v.chars().all(|c| c.is_ascii_digit() || c == '.')
 }
 
-fn parse_version_segments(version: &str) -> Vec<&str> {
-    version
-        .split('.')
-        .map(str::trim)
-        .filter(|segment| !segment.is_empty())
-        .collect()
-}
-
-fn is_true_prefix(a: &[&str], b: &[&str]) -> bool {
-    a.len() < b.len() && b.starts_with(a)
-}
-
 fn last_ascii_case_insensitive_match(haystack: &str, needle: &str) -> Option<usize> {
     if needle.is_empty() {
         return None;
@@ -171,71 +157,6 @@ pub fn score_fling_result(query: &str, rss_game_name: &str) -> f64 {
     let rss_lower = rss_game_name.to_lowercase();
     let hits = token_hits(&rss_lower, &query_tokens);
     hits as f64 / query_tokens.len() as f64
-}
-
-/// Advisory version comparison between a trainer's target game version and the installed version.
-///
-/// Always advisory, never blocking. Returns `Unknown` when either input is `None`.
-pub fn match_trainer_version(
-    trainer_game_version: Option<&str>,
-    installed_human_game_ver: Option<&str>,
-) -> VersionMatchResult {
-    let (Some(trainer_ver), Some(installed_ver)) = (trainer_game_version, installed_human_game_ver)
-    else {
-        return VersionMatchResult {
-            status: VersionMatchStatus::Unknown,
-            trainer_game_version: trainer_game_version.map(String::from),
-            installed_game_version: installed_human_game_ver.map(String::from),
-            detail: Some("Version information is not available for comparison.".to_string()),
-        };
-    };
-
-    let trainer_trimmed = trainer_ver.trim();
-    let installed_trimmed = installed_ver.trim();
-
-    if trainer_trimmed.is_empty() || installed_trimmed.is_empty() {
-        return VersionMatchResult {
-            status: VersionMatchStatus::Unknown,
-            trainer_game_version: Some(trainer_trimmed.to_string()),
-            installed_game_version: Some(installed_trimmed.to_string()),
-            detail: Some("One or both version strings are empty.".to_string()),
-        };
-    }
-
-    if trainer_trimmed == installed_trimmed {
-        return VersionMatchResult {
-            status: VersionMatchStatus::Exact,
-            trainer_game_version: Some(trainer_trimmed.to_string()),
-            installed_game_version: Some(installed_trimmed.to_string()),
-            detail: Some("Trainer targets the exact installed game version.".to_string()),
-        };
-    }
-
-    // Compatible only when one dot-separated version is a true prefix of the other
-    // (e.g. 1.12 is a prefix of 1.12.3), not generic substring containment.
-    let trainer_segments = parse_version_segments(trainer_trimmed);
-    let installed_segments = parse_version_segments(installed_trimmed);
-    if is_true_prefix(&trainer_segments, &installed_segments)
-        || is_true_prefix(&installed_segments, &trainer_segments)
-    {
-        return VersionMatchResult {
-            status: VersionMatchStatus::Compatible,
-            trainer_game_version: Some(trainer_trimmed.to_string()),
-            installed_game_version: Some(installed_trimmed.to_string()),
-            detail: Some(format!(
-                "Trainer targets {trainer_trimmed}, installed is {installed_trimmed}. Likely compatible."
-            )),
-        };
-    }
-
-    VersionMatchResult {
-        status: VersionMatchStatus::Outdated,
-        trainer_game_version: Some(trainer_trimmed.to_string()),
-        installed_game_version: Some(installed_trimmed.to_string()),
-        detail: Some(format!(
-            "Trainer targets {trainer_trimmed} but installed version is {installed_trimmed}. May not be compatible."
-        )),
-    }
 }
 
 #[cfg(test)]
@@ -384,54 +305,5 @@ mod tests {
     #[test]
     fn score_empty_rss_name_returns_zero() {
         assert!((score_fling_result("Elden Ring", "")).abs() < f64::EPSILON);
-    }
-
-    // -----------------------------------------------------------------------
-    // match_trainer_version
-    // -----------------------------------------------------------------------
-
-    #[test]
-    fn match_exact_version() {
-        let result = match_trainer_version(Some("1.12"), Some("1.12"));
-        assert_eq!(result.status, VersionMatchStatus::Exact);
-    }
-
-    #[test]
-    fn match_compatible_version() {
-        let result = match_trainer_version(Some("1.12"), Some("1.12.3"));
-        assert_eq!(result.status, VersionMatchStatus::Compatible);
-    }
-
-    #[test]
-    fn does_not_mark_substring_only_match_as_compatible() {
-        let result = match_trainer_version(Some("1.1"), Some("1.12"));
-        assert_eq!(result.status, VersionMatchStatus::Outdated);
-    }
-
-    #[test]
-    fn match_outdated_version() {
-        let result = match_trainer_version(Some("1.10"), Some("1.12"));
-        assert_eq!(result.status, VersionMatchStatus::Outdated);
-    }
-
-    #[test]
-    fn match_both_none_returns_unknown() {
-        let result = match_trainer_version(None, None);
-        assert_eq!(result.status, VersionMatchStatus::Unknown);
-    }
-
-    #[test]
-    fn match_one_none_returns_unknown() {
-        let result = match_trainer_version(Some("1.12"), None);
-        assert_eq!(result.status, VersionMatchStatus::Unknown);
-
-        let result = match_trainer_version(None, Some("1.12"));
-        assert_eq!(result.status, VersionMatchStatus::Unknown);
-    }
-
-    #[test]
-    fn match_empty_strings_returns_unknown() {
-        let result = match_trainer_version(Some(""), Some("1.12"));
-        assert_eq!(result.status, VersionMatchStatus::Unknown);
     }
 }

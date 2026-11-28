@@ -9,8 +9,6 @@ pub use models::*;
 mod integration_tests {
     use crate::metadata::{MetadataStore, MetadataStoreError};
     use crate::prefix_deps::validation::validate_protontricks_verbs;
-    use chrono::Utc;
-    use rusqlite::params;
 
     /// Create an in-memory MetadataStore (migrations run internally) and insert a test profile.
     fn setup_store() -> MetadataStore {
@@ -76,47 +74,13 @@ mod integration_tests {
             .unwrap();
 
         let updated = store
-            .load_prefix_dep_state("integ-prof", "d3dx9", "/tmp/pfx")
+            .load_prefix_dep_states("integ-prof")
             .unwrap()
+            .into_iter()
+            .find(|row| row.package_name == "d3dx9")
             .unwrap();
         assert_eq!(updated.state, "installed");
         assert!(updated.installed_at.is_some());
-    }
-
-    #[test]
-    fn stale_cache_cleared_after_ttl() {
-        let store = setup_store();
-
-        // Insert with old checked_at timestamp (48 hours ago)
-        let old_time = (Utc::now() - chrono::Duration::hours(48)).to_rfc3339();
-        store
-            .with_sqlite_conn("insert stale dep state", |conn| {
-                conn.execute(
-                    "INSERT INTO prefix_dependency_state
-                     (profile_id, package_name, prefix_path, state, checked_at, created_at, updated_at)
-                     VALUES ('integ-prof', 'vcrun2019', '/tmp/pfx', 'installed', ?1, ?1, ?1)",
-                    params![old_time],
-                )
-                .map(|_| ())
-                .map_err(|source| MetadataStoreError::Database {
-                    action: "insert stale dep state",
-                    source,
-                })
-            })
-            .unwrap();
-
-        // Insert a fresh one
-        store
-            .upsert_prefix_dep_state("integ-prof", "dotnet48", "/tmp/pfx", "installed", None)
-            .unwrap();
-
-        // Clear stale (24h TTL)
-        let deleted = store.clear_stale_prefix_dep_states(24).unwrap();
-        assert_eq!(deleted, 1, "should delete only the stale entry");
-
-        let remaining = store.load_prefix_dep_states("integ-prof").unwrap();
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].package_name, "dotnet48");
     }
 
     #[test]

@@ -192,11 +192,6 @@ fn schema_status_exact_json_and_extended_readonly_mapping() {
             status
         );
     }
-    let error = MetadataStoreError::from(rusqlite::Error::SqliteFailure(
-        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_READONLY_DBMOVED),
-        None,
-    ));
-    assert!(error.is_read_only_schema());
 }
 
 #[test]

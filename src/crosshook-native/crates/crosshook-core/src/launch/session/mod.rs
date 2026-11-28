@@ -16,6 +16,6 @@ pub use drain::drain_cancel_into_outcome;
 pub use keys::{session_profile_key_for_name, ANONYMOUS_PROFILE_KEY};
 pub use registry::LaunchSessionRegistry;
 pub use types::{
-    LinkError, SessionChange, SessionId, SessionInfo, SessionKind, SessionObserver, TeardownReason,
+    SessionChange, SessionId, SessionInfo, SessionKind, SessionObserver, TeardownReason,
     WatchdogOutcome,
 };
