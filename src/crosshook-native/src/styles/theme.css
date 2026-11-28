@@ -1849,7 +1849,7 @@ textarea {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   padding-bottom: 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--crosshook-color-border) transparent;
@@ -4716,7 +4716,7 @@ textarea {
   white-space: pre;
   max-height: 400px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .crosshook-history-diff-line {
