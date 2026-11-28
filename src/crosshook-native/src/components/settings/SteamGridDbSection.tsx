@@ -70,10 +70,7 @@ export function SteamGridDbSection({ hasApiKey, onApiKeyChange }: SteamGridDbSec
       <div className="crosshook-settings-field-row">
         <span className="crosshook-label">Key status</span>
         {hasApiKey ? (
-          <span
-            className="crosshook-muted crosshook-settings-note"
-            style={{ color: 'var(--crosshook-success, #4caf50)' }}
-          >
+          <span className="crosshook-muted crosshook-settings-note" style={{ color: 'var(--crosshook-color-success)' }}>
             Key is set
           </span>
         ) : (
@@ -125,7 +122,7 @@ export function SteamGridDbSection({ hasApiKey, onApiKeyChange }: SteamGridDbSec
       ) : null}
 
       {saved ? (
-        <p className="crosshook-muted crosshook-settings-note" style={{ color: 'var(--crosshook-success, #4caf50)' }}>
+        <p className="crosshook-muted crosshook-settings-note" style={{ color: 'var(--crosshook-color-success)' }}>
           {lastAction === 'clear' ? 'API key cleared.' : 'API key saved.'}
         </p>
       ) : null}

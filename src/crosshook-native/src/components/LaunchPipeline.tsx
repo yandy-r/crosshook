@@ -39,14 +39,14 @@ const TOOLTIP_CONTENT_STYLE: CSSProperties = {
   fontSize: '0.8rem',
   lineHeight: 1.4,
   color: 'var(--crosshook-color-text)',
-  background: 'var(--crosshook-color-surface-raised, #2a2a2e)',
+  background: 'var(--crosshook-color-bg-elevated)',
   border: '1px solid var(--crosshook-color-border-strong)',
   boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
   zIndex: 9999,
 };
 
 const TOOLTIP_ARROW_STYLE: CSSProperties = {
-  fill: 'var(--crosshook-color-surface-raised, #2a2a2e)',
+  fill: 'var(--crosshook-color-bg-elevated)',
 };
 
 export function LaunchPipeline({ method, profile, preview, phase, compact, omitNodes }: LaunchPipelineProps) {

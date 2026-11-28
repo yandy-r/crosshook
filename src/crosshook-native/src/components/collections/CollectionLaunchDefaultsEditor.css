@@ -2,7 +2,7 @@
   border: 1px solid var(--crosshook-color-border-muted);
   border-radius: var(--crosshook-radius-md);
   padding: 8px 12px;
-  background: var(--crosshook-color-surface-muted, transparent);
+  background: transparent;
 }
 
 .crosshook-collection-launch-defaults-editor__summary {
@@ -19,7 +19,7 @@
   font-weight: 500;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--crosshook-color-accent-muted, rgba(120, 160, 220, 0.18));
+  background: var(--crosshook-color-accent-soft);
   color: var(--crosshook-color-accent, inherit);
 }
 

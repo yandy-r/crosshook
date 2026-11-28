@@ -6,6 +6,7 @@ import { useProfileActions } from '@/hooks/profile/useProfileActions';
 import type { GameDetailsProfileLoadState } from '@/hooks/useGameDetailsProfile';
 import { useProtonInstalls } from '@/hooks/useProtonInstalls';
 import { useTrainerTypeCatalog } from '@/hooks/useTrainerTypeCatalog';
+import { scrollBehavior } from '@/lib/motion';
 import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import { resolveArtAppId } from '@/utils/art';
@@ -129,7 +130,7 @@ export function HeroDetailProfilesTab({
     if (scrollTarget !== 'runtime' || !runtimeSectionRef.current) {
       return;
     }
-    runtimeSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    runtimeSectionRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     onScrollTargetConsumed?.();
   }, [onScrollTargetConsumed, scrollTarget]);
 
