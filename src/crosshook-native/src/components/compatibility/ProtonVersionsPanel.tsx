@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useProtonInstalls } from '../../hooks/useProtonInstalls';
 import { useProtonUp } from '../../hooks/useProtonUp';
 import { classifyInstallProvider, normalizeInstallToTag } from '../../lib/protonup/classifyInstall';
@@ -52,7 +53,7 @@ export function ProtonVersionsPanel() {
         setInstallResult({
           success: false,
           error_kind: 'unknown',
-          error_message: error instanceof Error ? error.message : String(error),
+          error_message: formatInvokeError(error),
         });
       } finally {
         setInstallingVersion(null);

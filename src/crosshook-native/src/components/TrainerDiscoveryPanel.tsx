@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { usePreferencesContext } from '../context/PreferencesContext';
 import { useCommunityCatalog } from '../hooks/useCommunityCatalog';
 import { useExternalTrainerSearch } from '../hooks/useExternalTrainerSearch';
@@ -119,7 +120,7 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
         }
       } catch (err) {
         if (isCurrent()) {
-          setImportError(err instanceof Error ? err.message : String(err));
+          setImportError(formatInvokeError(err));
         }
       } finally {
         if (isCurrent()) {

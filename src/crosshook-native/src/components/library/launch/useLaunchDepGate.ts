@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLaunchStateContext } from '@/context/LaunchStateContext';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useLaunchPrefixDependencyGate } from '@/hooks/useLaunchPrefixDependencyGate';
 import { subscribeEvent } from '@/lib/events';
 import { isPrefixBusy, type PrefixDepCompletePayload, type PrefixVersionRepairStatus } from '@/types/prefix-deps';
@@ -43,7 +44,7 @@ export interface DepGateState {
 }
 
 function normalizeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 export function useLaunchDepGate({

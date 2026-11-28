@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { subscribeEvent } from '@/lib/events';
 import { callCommand } from '@/lib/ipc';
 import { parseProfilesChanged } from '@/lib/profileEvents';
@@ -264,7 +265,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
       });
       await refreshProfiles();
     } catch (syncError) {
-      setError(syncError instanceof Error ? syncError.message : String(syncError));
+      setError(formatInvokeError(syncError));
       throw syncError;
     } finally {
       setSyncing(false);
@@ -284,7 +285,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
         await refreshProfiles();
         return updatedTaps;
       } catch (addError) {
-        setError(addError instanceof Error ? addError.message : String(addError));
+        setError(formatInvokeError(addError));
         throw addError;
       }
     },
@@ -363,7 +364,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
         path: jsonPath,
       });
     } catch (importError) {
-      setError(importError instanceof Error ? importError.message : String(importError));
+      setError(formatInvokeError(importError));
       throw importError;
     } finally {
       setImporting(false);
@@ -382,7 +383,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
         });
         await refreshImportedProfileNames();
       } catch (saveError) {
-        setError(saveError instanceof Error ? saveError.message : String(saveError));
+        setError(formatInvokeError(saveError));
         throw saveError;
       } finally {
         setImporting(false);
@@ -405,7 +406,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
         setError(null);
       } catch (loadError) {
         if (active) {
-          setError(loadError instanceof Error ? loadError.message : String(loadError));
+          setError(formatInvokeError(loadError));
           setTaps([]);
         }
       } finally {
@@ -418,7 +419,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
     void loadInitialState();
     void refreshImportedProfileNames().catch((loadError) => {
       if (active) {
-        setError(loadError instanceof Error ? loadError.message : String(loadError));
+        setError(formatInvokeError(loadError));
       }
     });
 
@@ -439,7 +440,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
       }
 
       void refreshImportedProfileNames().catch((syncError) => {
-        setError(syncError instanceof Error ? syncError.message : String(syncError));
+        setError(formatInvokeError(syncError));
       });
     });
 
@@ -461,7 +462,7 @@ export function useCommunityProfiles(_options: UseCommunityProfilesOptions): Use
     }
 
     void refreshProfiles().catch((refreshError) => {
-      setError(refreshError instanceof Error ? refreshError.message : String(refreshError));
+      setError(formatInvokeError(refreshError));
     });
   }, [loading, refreshProfiles]);
 

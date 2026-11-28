@@ -23,6 +23,7 @@ import {
 const EMPTY_OPTIONS_BY_ID: Record<string, OptimizationEntry> = {};
 const EMPTY_CONFLICT_MATRIX: Record<string, readonly string[]> = {};
 
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import {
   type PendingDelete as PendingDeleteType,
   type PersistProfileDraftResult as PersistProfileDraftResultType,
@@ -210,7 +211,7 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   // empty list, wiping the auto-loaded profile state.
   useEffect(() => {
     void refreshProfilesRef.current().catch((err: unknown) => {
-      setErrorRef.current(err instanceof Error ? err.message : String(err));
+      setErrorRef.current(formatInvokeError(err));
     });
     void loadFavoritesRef.current();
   }, []);
@@ -226,7 +227,7 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
       // resync both. Editor drafts are never reloaded off this event.
       if (parseProfilesChanged(event.payload)?.reason.kind !== 'favorite_toggled') {
         void refreshProfiles().catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : String(err));
+          setError(formatInvokeError(err));
         });
       }
       void loadFavorites();

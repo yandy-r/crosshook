@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { CollectionExportResult, CollectionImportPreview, CollectionRow } from '@/types/collections';
 import { isCollectionDefaultsEmpty } from '@/types/profile';
@@ -69,7 +69,7 @@ function useCollectionsState(): UseCollectionsResult {
       setCollections(result);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
     } finally {
       setIsListing(false);
     }
@@ -89,13 +89,13 @@ function useCollectionsState(): UseCollectionsResult {
               description: description.trim(),
             });
           } catch (err) {
-            descriptionFailed = err instanceof Error ? err.message : String(err);
+            descriptionFailed = formatInvokeError(err);
           }
         }
         await refresh();
         return descriptionFailed !== undefined ? { ok: true, id, descriptionFailed } : { ok: true, id };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       } finally {
@@ -114,7 +114,7 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         return false;
       } finally {
         setDeletingId(null);
@@ -132,7 +132,7 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       } finally {
@@ -150,7 +150,7 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       }
@@ -166,7 +166,7 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       }
@@ -182,7 +182,7 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       }
@@ -194,7 +194,7 @@ function useCollectionsState(): UseCollectionsResult {
     try {
       return await callCommand<string[]>('collection_list_profiles', { collectionId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       return [];
     }
   }, []);
@@ -203,7 +203,7 @@ function useCollectionsState(): UseCollectionsResult {
     try {
       return await callCommand<CollectionRow[]>('collections_for_profile', { profileName });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       return [];
     }
   }, []);
@@ -234,7 +234,7 @@ function useCollectionsState(): UseCollectionsResult {
       try {
         createdId = await callCommand<string>('collection_create', { name: trimmed });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         return { ok: false, error: message };
       }
 
@@ -271,13 +271,13 @@ function useCollectionsState(): UseCollectionsResult {
         await refresh();
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         let rollbackFailure: string | null = null;
         if (createdId !== null) {
           try {
             await callCommand('collection_delete', { collectionId: createdId });
           } catch (rollbackErr) {
-            rollbackFailure = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+            rollbackFailure = formatInvokeError(rollbackErr);
             console.error('collection import rollback failed', rollbackErr);
           }
         }
@@ -314,7 +314,7 @@ function useCollectionsState(): UseCollectionsResult {
         });
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       }

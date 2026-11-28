@@ -19,6 +19,7 @@
  *   event (`useProfileHealth`); handlers here do not revalidate directly.
  */
 import { useCallback, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { useProfileContext } from '../../context/ProfileContext';
 import { useProfileHealthContext } from '../../context/ProfileHealthContext';
@@ -209,7 +210,7 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
       setCommunityExportSuccess(`Community profile saved to ${result.output_path}`);
       setCommunityExportError(null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatInvokeError(err);
       console.error('Community profile export failed:', err);
       setCommunityExportError(message);
       setCommunityExportSuccess(null);
@@ -232,7 +233,7 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
       setPreviewError(null);
       setShowProfilePreview(true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatInvokeError(err);
       console.error('Profile preview failed:', err);
       setPreviewError(message);
     } finally {
@@ -253,7 +254,7 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
       setProfilePreviewHooksStripped(false);
       setPreviewError(null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatInvokeError(err);
       console.error('Profile preview failed:', err);
       setPreviewError(message);
     } finally {

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 
 interface UseSetTrainerVersionResult {
@@ -31,7 +32,7 @@ export function useSetTrainerVersion(profileName: string, onVersionSet?: () => v
         setSuccess(true);
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         return false;
       } finally {
         setSetting(false);

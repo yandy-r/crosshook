@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { mergeInstallGameResultIntoDraft } from '../components/install/mergeInstallGameResultIntoDraft';
 import type {
@@ -77,7 +78,7 @@ function parentDirectory(path: string): string {
 }
 
 function normalizeErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 function createCandidateOptions(result: InstallGameResult | null): InstallGameExecutableCandidate[] {

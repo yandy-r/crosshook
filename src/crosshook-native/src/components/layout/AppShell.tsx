@@ -23,6 +23,7 @@ import { useInspectorSelection } from '@/context/InspectorSelectionContext';
 import { LaunchStateProvider } from '@/context/LaunchStateContext';
 import { PreferencesProvider, usePreferencesContext } from '@/context/PreferencesContext';
 import { useProfileContext } from '@/context/ProfileContext';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useHighContrastTheme, useMotionAttributeSync } from '@/hooks/useAccessibilityPreferences';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useCollections } from '@/hooks/useCollections';
@@ -206,7 +207,7 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
           heroDetailTab,
         });
       } catch (err) {
-        setNavigationToast(err instanceof Error ? err.message : String(err));
+        setNavigationToast(formatInvokeError(err));
       }
     },
     [selectProfile, handleNavigate]

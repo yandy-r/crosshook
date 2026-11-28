@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 
 interface UseCollectionMembersResult {
@@ -49,7 +49,7 @@ export function useCollectionMembers(collectionId: string | null): UseCollection
       if (requestId !== requestSeqRef.current) {
         return;
       }
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       setMemberNames([]);
     } finally {
       if (requestId === requestSeqRef.current) {

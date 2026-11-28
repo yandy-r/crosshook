@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 
 import { BROWSER_DEV_IMPORT_PRESET_PATH } from '@/constants/browserDevPresetPaths';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useCollections } from '@/hooks/useCollections';
 import type { CollectionImportPreview } from '@/types/collections';
 import { chooseFile } from '@/utils/dialog';
-
 import { BrowserDevPresetExplainerModal } from './BrowserDevPresetExplainerModal';
 import { CollectionEditModal } from './CollectionEditModal';
 import { CollectionImportReviewModal } from './CollectionImportReviewModal';
@@ -81,7 +81,7 @@ export function CollectionsSidebar({ onOpenCollection }: CollectionsSidebarProps
       setImportPreview(preview);
       setImportReviewOpen(true);
     } catch (err) {
-      setImportSessionError(err instanceof Error ? err.message : String(err));
+      setImportSessionError(formatInvokeError(err));
     }
   }, [prepareCollectionImportPreview]);
 
@@ -92,7 +92,7 @@ export function CollectionsSidebar({ onOpenCollection }: CollectionsSidebarProps
       setImportPreview(preview);
       setImportReviewOpen(true);
     } catch (err) {
-      setImportSessionError(err instanceof Error ? err.message : String(err));
+      setImportSessionError(formatInvokeError(err));
     }
   }, [prepareCollectionImportPreview]);
 

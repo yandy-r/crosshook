@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { LauncherDeleteResult, LauncherInfo } from '../types';
 
@@ -38,7 +39,7 @@ export function useLauncherManagement({
       setLaunchers(result);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
     } finally {
       setIsListing(false);
     }
@@ -57,7 +58,7 @@ export function useLauncherManagement({
         await listLaunchers();
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         return false;
       } finally {
         setDeletingSlug(null);
@@ -79,7 +80,7 @@ export function useLauncherManagement({
         await listLaunchers();
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         return false;
       } finally {
         setReexportingSlug(null);

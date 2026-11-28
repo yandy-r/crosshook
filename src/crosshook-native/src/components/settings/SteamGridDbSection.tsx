@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { open as openShell } from '@/lib/plugin-stubs/shell';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 
@@ -29,7 +30,7 @@ export function SteamGridDbSection({ hasApiKey, onApiKeyChange }: SteamGridDbSec
       setSaved(true);
       setLastAction('save');
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : String(error));
+      setSaveError(formatInvokeError(error));
     } finally {
       setIsSaving(false);
     }
@@ -48,7 +49,7 @@ export function SteamGridDbSection({ hasApiKey, onApiKeyChange }: SteamGridDbSec
       setSaved(true);
       setLastAction('clear');
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : String(error));
+      setSaveError(formatInvokeError(error));
     } finally {
       setIsSaving(false);
     }

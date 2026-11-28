@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { GameProfile, LauncherInfo, SerializedDuplicateProfileResult, SerializedGameProfile } from '../../types';
 import type { OptimizationEntry } from '../../utils/optimization-catalog';
@@ -152,7 +153,7 @@ export function useProfileCrud({
 
       setLoading(true);
       setError(null);
-      const formatLoadError = (err: unknown) => (err instanceof Error ? err.message : String(err));
+      const formatLoadError = (err: unknown) => formatInvokeError(err);
       const collectionId = loadOptions?.collectionId?.trim() || undefined;
 
       try {
@@ -184,9 +185,7 @@ export function useProfileCrud({
           if (isStale()) {
             return;
           }
-          setError(
-            `Profile loaded, but preferences sync failed: ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`
-          );
+          setError(`Profile loaded, but preferences sync failed: ${formatInvokeError(syncErr)}`);
         }
       } catch (err) {
         if (isStale()) {
@@ -240,7 +239,7 @@ export function useProfileCrud({
         await loadProfile(names[0]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
     }
   }, [autoSelectFirstProfile, loadProfile, selectedProfile, setLastSavedProfileSnapshot]);
 
@@ -360,7 +359,7 @@ export function useProfileCrud({
         await loadProfile(trimmedName, { keepDraftEditedSince: savedDraftRevision });
         return { ok: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
       } finally {
@@ -394,7 +393,7 @@ export function useProfileCrud({
         await refreshProfiles();
         await loadProfile(result.name);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = formatInvokeError(err);
         setError(message);
       } finally {
         setDuplicating(false);
@@ -422,7 +421,7 @@ export function useProfileCrud({
         await loadFavorites();
         return { ok: true, hadLauncher };
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         return { ok: false, hadLauncher: false };
       } finally {
         setRenaming(false);
@@ -449,7 +448,7 @@ export function useProfileCrud({
         return;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
       return;
     }
 
@@ -470,7 +469,7 @@ export function useProfileCrud({
       await callCommand('profile_delete', { name });
       await finalizeProfileDeletion(name);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
     } finally {
       setDeleting(false);
     }

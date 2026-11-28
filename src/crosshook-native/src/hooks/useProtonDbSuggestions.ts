@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type {
   AcceptSuggestionRequest,
   AcceptSuggestionResult,
@@ -60,7 +60,7 @@ export function useProtonDbSuggestions(appId: string, profileName: string): UseP
           return;
         }
 
-        setError(err instanceof Error ? err.message : String(err));
+        setError(formatInvokeError(err));
         setSuggestionSet(null);
       } finally {
         if (requestIdRef.current === id) {

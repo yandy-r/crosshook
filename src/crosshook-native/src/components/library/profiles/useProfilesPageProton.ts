@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import type { CommunityIndexedProfileRow } from '@/hooks/profile/profileNotificationConstants';
 import { resolveProtonUpProviderForVersion, useProtonUp } from '@/hooks/useProtonUp';
 import { callCommand } from '@/lib/ipc';
@@ -67,7 +68,7 @@ export function useProfilesPageProton({
         }
 
         setProtonInstalls([]);
-        setProtonInstallsError(loadError instanceof Error ? loadError.message : String(loadError));
+        setProtonInstallsError(formatInvokeError(loadError));
       }
     }
 

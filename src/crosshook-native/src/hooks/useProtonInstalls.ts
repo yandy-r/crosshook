@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
-
 import type { ProtonInstallOption } from '../types/proton';
 
 interface UseProtonInstallsOptions {
@@ -14,7 +14,7 @@ interface UseProtonInstallsResult {
 }
 
 function normalizeLoadError(loadError: unknown): string {
-  return loadError instanceof Error ? loadError.message : String(loadError);
+  return formatInvokeError(loadError);
 }
 
 function sortProtonInstalls(installs: ProtonInstallOption[]): ProtonInstallOption[] {

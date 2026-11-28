@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { LaunchPreview, LaunchRequest } from '../types';
 
@@ -25,7 +26,7 @@ export function usePreviewState() {
       setPreview(result);
     } catch (err) {
       if (seq !== previewRequestSeq.current) return;
-      setError(err instanceof Error ? err.message : String(err));
+      setError(formatInvokeError(err));
     } finally {
       if (seq === previewRequestSeq.current) {
         setLoading(false);

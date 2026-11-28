@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useProtonManager } from '../../hooks/useProtonManager';
 import { classifyInstallProvider, normalizeInstallToTag } from '../../lib/protonup/classifyInstall';
 import type { ProtonUpAvailableVersion, ProtonUpInstallRequest } from '../../types/protonup';
@@ -99,7 +100,7 @@ export function ProtonManagerPanel({ steamClientInstallPath }: ProtonManagerPane
           return next;
         });
       } catch (err) {
-        setInstallError(err instanceof Error ? err.message : String(err));
+        setInstallError(formatInvokeError(err));
         setKeyToOpId((prev) => {
           if (!prev.has(key)) {
             return prev;
@@ -128,7 +129,7 @@ export function ProtonManagerPanel({ steamClientInstallPath }: ProtonManagerPane
           setCancelError('Cancel request was not accepted. The install may have already completed.');
         }
       } catch (err) {
-        setCancelError(err instanceof Error ? err.message : String(err));
+        setCancelError(formatInvokeError(err));
       }
     },
     [manager]
@@ -159,7 +160,7 @@ export function ProtonManagerPanel({ steamClientInstallPath }: ProtonManagerPane
           );
         }
       } catch (err) {
-        setUninstallError(err instanceof Error ? err.message : String(err));
+        setUninstallError(formatInvokeError(err));
       }
     },
     [manager]
@@ -188,7 +189,7 @@ export function ProtonManagerPanel({ steamClientInstallPath }: ProtonManagerPane
 
         await performUninstall(toolPath, versionLabel, []);
       } catch (err) {
-        setUninstallError(err instanceof Error ? err.message : String(err));
+        setUninstallError(formatInvokeError(err));
       }
     },
     [performUninstall, manager]

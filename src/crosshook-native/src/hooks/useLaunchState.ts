@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { subscribeEvent } from '@/lib/events';
 import { callCommand } from '@/lib/ipc';
 import { MIN_OFFLINE_READINESS_SCORE } from '../constants/offline';
@@ -129,7 +130,7 @@ export function applyLaunchPhase(
 }
 
 function normalizeRuntimeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatInvokeError(error);
 }
 
 async function validateLaunchRequest(request: LaunchRequest): Promise<LaunchValidationIssue | null> {

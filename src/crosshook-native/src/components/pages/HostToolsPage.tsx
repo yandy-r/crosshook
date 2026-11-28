@@ -12,6 +12,7 @@ import { DashboardPanelSection } from '../layout/DashboardPanelSection';
 import { RouteBanner } from '../layout/RouteBanner';
 
 import '../../styles/host-tool-dashboard.css';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 
 function matchesCategory(tool: HostToolCheckResult, filter: HostToolCategoryFilter): boolean {
   if (filter === 'all') return true;
@@ -114,7 +115,7 @@ export function HostToolsPage() {
       await callCommand<void>('dismiss_readiness_nag', { toolId });
       await refresh();
     } catch (nextError) {
-      setDismissError(nextError instanceof Error ? nextError.message : String(nextError));
+      setDismissError(formatInvokeError(nextError));
     }
   };
 

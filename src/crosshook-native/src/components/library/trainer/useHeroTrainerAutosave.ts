@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { launchOptimizationsAutosaveDelayMs } from '@/hooks/profile/constants';
+import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import type { PersistProfileDraft } from '@/hooks/profile/useProfileCrud';
 import type { LaunchAutoSaveStatus } from '@/types/launch';
 import type { GameProfile } from '@/types/profile';
@@ -154,7 +155,7 @@ export function useHeroTrainerAutosave({
             setTrainerAutoSaveStatus({
               tone: 'error',
               label: 'Trainer settings failed to save',
-              detail: err instanceof Error ? err.message : String(err),
+              detail: formatInvokeError(err),
             });
           });
       }, launchOptimizationsAutosaveDelayMs);
