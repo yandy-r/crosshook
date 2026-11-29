@@ -44,6 +44,8 @@ _Facts re-checked against the tree for this revision:_
 
 No toolkit-specific M1 work starts before the ADR is merged.
 
+> **Outcome (2026-11-29):** [ADR-0006](../../architecture/adr-0006-native-ui-framework.md) records **GO-gpui** as an owner-approved override of the gate. Both toolkits failed gate #8 (AccessKit), so the strict outcome was NO-GO. Where this document recommends iced or names iced-specific work, ADR-0006 supersedes it. "ADR-0002" below is the planning label for ADR-0006.
+
 **Relief before the rewrite.** **v0.6.1 "Tuned Tauri + data-compat guards"** ships on **2026-11-11**. It contains:
 
 - the I/O-bound sync commands moved off the GTK main thread;
