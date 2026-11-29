@@ -1,0 +1,51 @@
+//! CrossHook's native UI on gpui (ADR-0006).
+//!
+//! Layering: `bridge` is the only module that reaches `crosshook-app` or
+//! `crosshook-core`; `platform` holds toolkit glue with no app calls; `app`
+//! runs the gpui event loop; `screens` holds views.
+//!
+//! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
+
+pub mod app;
+pub mod bridge;
+pub mod platform;
+mod screens;
+
+use std::process::ExitCode;
+
+use platform::cli::{CliArgs, USAGE};
+
+/// Exit status for a usage error.
+const EXIT_USAGE: u8 = 2;
+/// Exit status when bootstrap failed.
+const EXIT_FATAL: u8 = 1;
+
+/// The `crosshook-ui` entry point: Phase A → Phase B → gpui event loop.
+pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
+    let cli = match CliArgs::parse(args) {
+        Ok(cli) => cli,
+        Err(error) => {
+            eprintln!("crosshook-ui: {error}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    if cli.help {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    match bridge::start(&cli, bridge::StartOptions::production()) {
+        Ok(started) => {
+            app::run(started);
+            ExitCode::SUCCESS
+        }
+        Err(bridge::StartError::AlreadyRunning) => {
+            // Raising the running window is YAN-1939.
+            eprintln!("CrossHook is already running.");
+            ExitCode::SUCCESS
+        }
+        Err(bridge::StartError::Fatal(message)) => {
+            eprintln!("CrossHook could not start: {message}");
+            ExitCode::from(EXIT_FATAL)
+        }
+    }
+}

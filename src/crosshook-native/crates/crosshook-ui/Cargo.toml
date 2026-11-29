@@ -1,0 +1,41 @@
+[package]
+name = "crosshook-ui"
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+publish = false
+description = "CrossHook native UI binary on gpui (ADR-0006). Not shipped or wired into the Flatpak yet."
+
+[[bin]]
+name = "crosshook-ui"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1"
+crosshook-app = { path = "../crosshook-app" }
+crosshook-core = { path = "../crosshook-core" }
+log = "0.4"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui_util.workspace = true # the vendored gpui_tokio uses `defer`
+gpui-kit.workspace = true
+# Listed only to hold the exact ADR-0006 pin: GPUI Kit asks for `^0.11` of these.
+gpui-base.workspace = true
+gpui-component.workspace = true
+gpui-component-macros.workspace = true
+gpui-kit-assets.workspace = true
+
+[dev-dependencies]
+crosshook-app = { path = "../crosshook-app", features = ["test-seams"] }
+tempfile = "3"
+
+[[test]]
+# Re-executes itself so Phase A runs single-threaded (no libtest harness).
+name = "bootstrap_ordering"
+harness = false

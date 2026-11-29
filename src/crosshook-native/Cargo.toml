@@ -4,6 +4,7 @@ members = [
     "crates/crosshook-core",
     "crates/crosshook-cli",
     "crates/crosshook-view-model",
+    "crates/crosshook-ui",
     "src-tauri",
 ]
 resolver = "2"
@@ -12,6 +13,21 @@ resolver = "2"
 version = "0.6.1"
 # MSRV; bumped together with rust-toolchain.toml (docs/internal-docs/dependency-policy.md).
 rust-version = "1.95"
+
+# Native UI toolkit: the ADR-0006 adoption pins (gpui-pre 0.3.14 = zed@f126950,
+# GPUI Kit 0.11.0). Every family member is pinned exactly because GPUI Kit only
+# asks for `^0.11` of its own sub-crates. Move them only with
+# `cargo update -p <crate> --precise <version>` in a dedicated bump PR
+# (docs/architecture/adr-0006-native-ui-framework.md § Upgrade policy).
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["wayland", "x11", "font-kit"] }
+gpui_util = { package = "gpui-pre-util", version = "=0.3.14" }
+gpui-kit = "=0.11.0"
+gpui-base = "=0.11.0"
+gpui-component = "=0.11.0"
+gpui-component-macros = "=0.11.0"
+gpui-kit-assets = "=0.11.0"
 
 [workspace.lints.clippy]
 # Correctness (deny — these are bugs)
@@ -32,3 +48,11 @@ too_many_arguments = "allow"
 field_reassign_with_default = "allow"
 type_complexity = "allow"
 result_large_err = "allow"
+
+# Shipped binaries (crosshook-ui and the Tauri shell): one codegen unit, fat
+# LTO and stripped symbols. Build-time cost is recorded in
+# crates/crosshook-ui/README.md § Release profile.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

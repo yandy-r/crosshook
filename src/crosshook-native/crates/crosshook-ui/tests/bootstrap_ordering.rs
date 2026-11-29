@@ -1,0 +1,174 @@
+//! M1-03 ordering contract, extended to `crosshook-ui` (YAN-880): Phase A
+//! (with the renderer policy) and Phase B complete before gpui's event loop
+//! starts, and every renderer environment write happens single-threaded
+//! inside the env-policy step.
+//!
+//! `harness = false`: the scenario runs in a re-executed child, so no libtest
+//! thread exists when Phase A mutates the environment.
+
+use std::process::Command;
+
+use crosshook_core::platform::trace::{self, TraceEvent};
+use crosshook_ui::bridge::{self, StartOptions, BOOTSTRAP_DONE_MARK, EVENT_LOOP_MARK};
+use crosshook_ui::platform::cli::CliArgs;
+
+const TEST_NAME: &str = "bootstrap_ordering";
+const SCENARIO_FLAG: &str = "--ui-ordering-scenario";
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some(SCENARIO_FLAG) {
+        child().unwrap_or_else(|error| panic!("crosshook-ui bootstrap ordering: {error}"));
+        return;
+    }
+    // libtest flags whose value is a separate argument, not a test filter.
+    const VALUE_FLAGS: [&str; 8] = [
+        "--test-threads",
+        "--format",
+        "--color",
+        "--logfile",
+        "--skip",
+        "--report-time",
+        "--shuffle-seed",
+        "-Z",
+    ];
+    let mut filters: Vec<&String> = Vec::new();
+    let mut rest = args.iter().skip(1);
+    while let Some(arg) = rest.next() {
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            rest.next();
+        } else if !arg.starts_with('-') {
+            filters.push(arg);
+        }
+    }
+    let selected = filters.is_empty() || filters.iter().any(|f| TEST_NAME.contains(f.as_str()));
+    if args.iter().any(|a| a == "--list") {
+        if selected {
+            println!("{TEST_NAME}: test");
+        }
+        return;
+    }
+    if !selected || args.iter().any(|a| a == "--ignored") {
+        return;
+    }
+    let status = Command::new(std::env::current_exe().unwrap())
+        .arg(SCENARIO_FLAG)
+        .status()
+        .unwrap();
+    assert!(status.success(), "crosshook-ui ordering scenario failed");
+    println!("crosshook-ui bootstrap ordering: passed");
+}
+
+fn child() -> Result<(), String> {
+    let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let home = root.path().join("home");
+    let runtime = root.path().join("runtime");
+    let config = home.join("config");
+    let data = home.join("data");
+    for dir in [&home, &config.join("crosshook"), &data] {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::create_dir(&runtime).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(
+        &runtime,
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(
+        config.join("crosshook/settings.toml"),
+        "[ui]\nrenderer = \"gl\"\ngpu_device = \"0x2D18\"\n",
+    )
+    .map_err(|e| e.to_string())?;
+    // SAFETY: harness=false child; no runtime or other thread exists yet.
+    unsafe {
+        std::env::set_var("HOME", &home);
+        std::env::set_var("XDG_RUNTIME_DIR", &runtime);
+        std::env::set_var("XDG_CONFIG_HOME", &config);
+        std::env::set_var("XDG_DATA_HOME", &data);
+        std::env::set_var(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", root.path().join("no-bus").display()),
+        );
+        for key in [
+            "FLATPAK_ID",
+            "CROSSHOOK_RENDERER",
+            "VK_DRIVER_FILES",
+            "VK_ICD_FILENAMES",
+            "ZED_DEVICE_ID",
+            "CROSSHOOK_INSTANCE_HANDOFF",
+        ] {
+            std::env::remove_var(key);
+        }
+    }
+
+    trace::reset();
+    let started = bridge::start(
+        &CliArgs::default(),
+        StartOptions::isolated(config.join("crosshook"), data.join("crosshook")),
+    )
+    .map_err(|e| format!("start failed: {e:?}"))?;
+    // The first thing `app::run` does inside `Application::run`.
+    bridge::mark_event_loop_begin();
+    let events = trace::take();
+
+    let plan = started.session().plan().clone();
+    if plan.renderer.as_str() != "gl" || plan.source.as_str() != "settings" {
+        return Err(format!("settings renderer not applied: {plan:?}"));
+    }
+    for (key, want) in [
+        ("VK_ICD_FILENAMES", "/dev/null"),
+        ("ZED_DEVICE_ID", "0x2d18"),
+    ] {
+        if std::env::var(key).as_deref() != Ok(want) {
+            return Err(format!("{key} is not {want}"));
+        }
+    }
+    check_order(&events)?;
+    if !started.finish() {
+        return Err("shutdown did not finish its jobs in time".into());
+    }
+    Ok(())
+}
+
+fn position(events: &[TraceEvent], name: &str) -> Result<usize, String> {
+    events
+        .iter()
+        .position(|e| matches!(e, TraceEvent::Mark(m) if m == name))
+        .ok_or_else(|| format!("missing mark {name}"))
+}
+
+fn check_order(events: &[TraceEvent]) -> Result<(), String> {
+    let policy_begin = position(events, "env_policy:begin")?;
+    let policy_end = position(events, "env_policy:end")?;
+    let pre_done = position(events, "pre:done")?;
+    let boot_done = position(events, BOOTSTRAP_DONE_MARK)?;
+    let event_loop = position(events, EVENT_LOOP_MARK)?;
+    if !(policy_end < pre_done && pre_done < boot_done && boot_done < event_loop) {
+        return Err(format!("marks out of order: {events:?}"));
+    }
+    let renderer_writes: Vec<(usize, Option<u32>)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            TraceEvent::EnvMutation { key, threads }
+                if ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "ZED_DEVICE_ID"]
+                    .contains(&key.as_str()) =>
+            {
+                Some((i, *threads))
+            }
+            _ => None,
+        })
+        .collect();
+    if renderer_writes.len() != 3 {
+        return Err(format!("expected 3 renderer writes: {events:?}"));
+    }
+    for (index, threads) in renderer_writes {
+        if index < policy_begin || index > policy_end {
+            return Err("renderer env written outside the env-policy step".into());
+        }
+        if threads != Some(1) {
+            return Err(format!("renderer env written with {threads:?} threads"));
+        }
+    }
+    Ok(())
+}
