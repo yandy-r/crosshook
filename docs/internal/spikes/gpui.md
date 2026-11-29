@@ -1,6 +1,6 @@
 # gpui decision spike (M0-05)
 
-Spike for [YAN-836](https://linear.app/itcn/issue/YAN-836) / GitHub #650. It is the control spike for the ADR-0005 native UI framework decision (M0-07, YAN-860), on the same slice as the [iced spike](iced.md) (M0-04). The code is throwaway and lives only on the [`spike/gpui`](https://github.com/yandy-r/crosshook/tree/spike/gpui) branch (head `6c822ca7`), as crate `src/crosshook-native/crates/crosshook-ui-spike-gpui`. It is never merged to `main`. This file and the E1 results under [`../bench/C-gpui/E1/`](../bench/C-gpui/E1/) are the only parts on `main`.
+Spike for [YAN-836](https://linear.app/itcn/issue/YAN-836) / GitHub #650. It is the control spike for the [ADR-0006](../../architecture/adr-0006-native-ui-framework.md) native UI framework decision (M0-07, YAN-860), on the same slice as the [iced spike](iced.md) (M0-04). The code is throwaway and lives only on the [`spike/gpui`](https://github.com/yandy-r/crosshook/tree/spike/gpui) branch (head `6c822ca7`), as crate `src/crosshook-native/crates/crosshook-ui-spike-gpui`. It is never merged to `main`. This file and the E1 results under [`../bench/C-gpui/E1/`](../bench/C-gpui/E1/) are the only parts on `main`.
 
 This is evidence, not a decision.
 

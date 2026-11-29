@@ -1,8 +1,8 @@
 # iced decision spike (M0-04)
 
-Spike for [YAN-773](https://linear.app/itcn/issue/YAN-773) / GitHub #642. It is evidence for the ADR-0005 native UI framework decision (M0-07, YAN-860). The code is throwaway and lives only on the [`spike/iced`](https://github.com/yandy-r/crosshook/tree/spike/iced) branch (head `3cd03955`), as crate `src/crosshook-native/crates/crosshook-ui-spike-iced`. It is never merged to `main`. This file and the E1 results under [`../bench/C-iced/E1/`](../bench/C-iced/E1/) are the only parts on `main`.
+Spike for [YAN-773](https://linear.app/itcn/issue/YAN-773) / GitHub #642. It is evidence for the [ADR-0006](../../architecture/adr-0006-native-ui-framework.md) native UI framework decision (M0-07, YAN-860). The code is throwaway and lives only on the [`spike/iced`](https://github.com/yandy-r/crosshook/tree/spike/iced) branch (head `3cd03955`), as crate `src/crosshook-native/crates/crosshook-ui-spike-iced`. It is never merged to `main`. This file and the E1 results under [`../bench/C-iced/E1/`](../bench/C-iced/E1/) are the only parts on `main`.
 
-This is evidence, not a decision. ADR-0005 still needs the gpui control spike (M0-05), the AccessKit/IME probe (M0-09) and the hardware matrix (M0-06).
+This is evidence, not a decision; the decision is recorded in ADR-0006.
 
 ## Summary
 
