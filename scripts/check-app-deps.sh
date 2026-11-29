@@ -10,6 +10,8 @@
 #     async runtime (tokio, mio, async-std, smol, async-executor,
 #     futures-executor and their families: tokio-util, tokio_stream).
 #   - crosshook-core, crosshook-cli (normal edges): no UI toolkit.
+#   - crosshook-ui (normal edges): gpui is its toolkit (ADR-0006); no other UI
+#     toolkit (tauri, wry, webkit2gtk, gtk, glib, iced, winit and families).
 # Every row also bans the rest of the gtk3 stack (gdk, gio, gobject, pango,
 # cairo, atk, soup3, javascriptcore, rfd, tao, muda and families). deny.toml
 # can only confine those by direct parent; this check is transitive (GitHub #26).
@@ -32,6 +34,11 @@ TOOLKIT_RE='^(tauri|wry|webkit2gtk|gtk|glib|iced|gpui|winit)([-_0-9].*)?$'
 # The rest of the gtk3 stack, same matching rule as TOOLKIT_RE (gdk-pixbuf,
 # cairo-rs, gio-sys). `atkinson`, `taobao`, etc. do not match.
 GTK3_RE='^(gdk|gio|gobject|pango|cairo|atk|soup3|javascriptcore|rfd|tao|muda)([-_0-9].*)?$'
+# TOOLKIT_RE minus gpui: every toolkit except the one ADR-0006 selected.
+# Tauri is matched by its own crate families only, because gpui's
+# notify-rust pulls `tauri-winrt-notification` (a Windows toast crate, not
+# Tauri) on Windows targets.
+OTHER_TOOLKIT_RE='^(tauri|tauri-(runtime|plugin|build|macros|codegen|utils)([-_].*)?|(wry|webkit2gtk|gtk|glib|iced|winit)([-_0-9].*)?)$'
 # Exact name, or name followed by - or _ (tokio-util, tokio_stream,
 # async-std-macros). `tokioz`, `smolder`, `futures-util`, etc. do not match.
 ASYNC_RE='^(tokio|mio|async-std|smol|async-executor|futures-executor)([-_].*)?$'
@@ -43,6 +50,7 @@ CHECKS=(
   "crosshook-view-model|normal,build,dev|$TOOLKIT_RE $GTK3_RE $ASYNC_RE"
   "crosshook-core|normal|$TOOLKIT_RE $GTK3_RE"
   "crosshook-cli|normal|$TOOLKIT_RE $GTK3_RE"
+  "crosshook-ui|normal|$OTHER_TOOLKIT_RE $GTK3_RE"
 )
 
 usage() {
@@ -59,6 +67,9 @@ Fails if a UI-free crate's transitive dependencies include a banned crate:
                         as tokio-util, tokio_stream).
   crosshook-core,       normal edges; no UI toolkit crate.
   crosshook-cli
+  crosshook-ui          normal edges; gpui (ADR-0006) and no other UI
+                        toolkit crate (tauri, wry, webkit2gtk, gtk, glib,
+                        iced, winit and families).
 Every package also rejects the rest of the gtk3 stack (gdk, gio, gobject,
 pango, cairo, atk, soup3, javascriptcore, rfd, tao, muda and families).
 Dependency trees cover every target platform (cargo tree --target all).
@@ -196,6 +207,21 @@ EOF
 1|glib-sys|PKG v0.1.0\nglib-sys v0.18.1
 1|soup3-sys|PKG v0.1.0\nsoup3-sys v0.5.0
 1|iced|PKG v0.1.0\niced v0.15.0
+EOF
+      ;;
+    crosshook-ui)
+      cat <<'EOF'
+0|clean gpui tree (gpui family, tokio, zbus, glibc-compat accepted)|crosshook-ui v0.1.0\ngpui-pre v0.3.14\ngpui-kit v0.11.0\ngpui-component v0.11.0\ntokio v1.40.0\nzbus v5.14.0\nglibc-compat v1.0.0
+1|empty tree|
+1|tauri|crosshook-ui v0.1.0\ntauri v2.0.0
+1|tauri-runtime-wry|crosshook-ui v0.1.0\ntauri-runtime-wry v2.0.0
+1|tauri-plugin-dialog|crosshook-ui v0.1.0\ntauri-plugin-dialog v2.0.0
+0|notify-rust Windows backend is not Tauri|crosshook-ui v0.1.0\nnotify-rust v4.18.2\ntauri-winrt-notification v0.8.1
+1|glib-sys via intermediate|crosshook-ui v0.1.0\nashpd v0.11.0\nglib-sys v0.18.1
+1|gtk|crosshook-ui v0.1.0\ngtk v0.18.2
+1|rfd|crosshook-ui v0.1.0\nrfd v0.16.0
+1|winit|crosshook-ui v0.1.0\nwinit v0.30.0
+1|iced|crosshook-ui v0.1.0\niced v0.15.0
 EOF
       ;;
   esac

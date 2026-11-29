@@ -55,9 +55,7 @@ exceptions = [
     { crate = "dtoa-short", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
     # 0BSD is public-domain-equivalent (no attribution). gpui-component (GPUI Kit)
-    # depends on it. Maintainer-approved per crate for YAN-2481. Pre-staged for
-    # crosshook-ui (M1-13, YAN-880): cargo-deny warns license-exception-not-encountered
-    # until that crate lands. Do not remove as stale before then.
+    # depends on it through crosshook-ui. Maintainer-approved per crate for YAN-2481.
     { crate = "enum-iterator", allow = ["0BSD"] },
     { crate = "enum-iterator-derive", allow = ["0BSD"] },
 ]

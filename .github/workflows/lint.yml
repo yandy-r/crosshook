@@ -40,7 +40,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev librsvg2-dev dbus
+            libayatana-appindicator3-dev librsvg2-dev dbus \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libfontconfig1-dev libfreetype-dev
 
       - name: Check formatting
         run: cargo fmt --manifest-path src/crosshook-native/Cargo.toml --all -- --check
@@ -48,8 +50,8 @@ jobs:
       - name: Run clippy
         run: cargo clippy --manifest-path src/crosshook-native/Cargo.toml --all-targets -- -D warnings
 
-      - name: Run core, application and native bootstrap tests
-        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core -p crosshook-app -p crosshook-native -p crosshook-cli
+      - name: Run core, application, native UI and bootstrap tests
+        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core -p crosshook-app -p crosshook-native -p crosshook-cli -p crosshook-ui
 
       - name: Single-instance D-Bus round trip (private session bus)
         # Without a session bus the test skips; run it on a private bus so the
@@ -82,11 +84,13 @@ jobs:
       - name: Release build must not enable bootstrap-trace
         run: |
           set -euo pipefail
-          tree="$(cargo tree --manifest-path src/crosshook-native/Cargo.toml -e features -p crosshook-native --edges normal)"
-          if grep -F 'bootstrap-trace' <<<"$tree"; then
-            echo "error: bootstrap-trace is enabled in the release (normal-edge) feature graph" >&2
-            exit 1
-          fi
+          for package in crosshook-native crosshook-ui; do
+            tree="$(cargo tree --manifest-path src/crosshook-native/Cargo.toml -e features -p "$package" --edges normal)"
+            if grep -F 'bootstrap-trace' <<<"$tree"; then
+              echo "error: bootstrap-trace is enabled in the $package release (normal-edge) feature graph" >&2
+              exit 1
+            fi
+          done
 
   typescript:
     name: TypeScript (biome + tsc)

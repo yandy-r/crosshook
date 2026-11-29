@@ -12,7 +12,9 @@ Rejects startup sleeps (sleep, sleep_until, Duration::from_millis), the removed
 startup.rs, app-layer process exits (process::exit/abort, bare exit/abort),
 non-centralized app env mutations, and direct BaseDirs construction
 (BaseDirs::new, including BaseDirs::new passed as a function) anywhere in
-crosshook-core, crosshook-app, crosshook-cli and src-tauri.
+crosshook-core, crosshook-app, crosshook-cli, crosshook-ui and src-tauri.
+Startup sleeps are also rejected in the crosshook-ui startup files (lib.rs,
+app.rs, bridge/startup.rs).
 Requires all scan roots/files and rejects symlinked roots and Rust sources.
 This is a single-line lexical guard, not a Rust parser; multiline aliases and
 macros still require review. A trailing // comment is ignored, but a // inside
@@ -101,16 +103,17 @@ is_test_path() {
 }
 
 check_tree() (
-  local root="$1" native app core cli shell file scan_root parent tmp links files count=0
+  local root="$1" native app core cli shell ui file scan_root parent tmp links files count=0
   native="$root/src/crosshook-native"
   app="$native/crates/crosshook-app/src"
   core="$native/crates/crosshook-core/src"
   cli="$native/crates/crosshook-cli/src"
   shell="$native/src-tauri/src"
-  local roots=("$app" "$core" "$cli" "$shell")
+  ui="$native/crates/crosshook-ui/src"
+  local roots=("$app" "$core" "$cli" "$shell" "$ui")
   local required=("$app/bootstrap/mod.rs" "$app/bootstrap/pre_runtime.rs" "$app/bootstrap/env_policy.rs"
     "$core/platform/dirs.rs" "$shell/lib.rs" "$shell/event_bridge.rs" "$shell/env_policy.rs"
-    "$shell/fatal.rs" "$shell/commands/startup.rs")
+    "$shell/fatal.rs" "$shell/commands/startup.rs" "$ui/lib.rs" "$ui/app.rs" "$ui/bridge/startup.rs")
   for scan_root in "${roots[@]}"; do
     [[ -d "$scan_root" && ! -L "$scan_root" ]] || { echo "error: required scan root missing: $scan_root" >&2; return 1; }
   done
@@ -154,7 +157,8 @@ check_tree() (
     fi
   done <"$files"
   (( count > 0 )) || { echo 'error: no bootstrap sources found' >&2; return 1; }
-  for file in "$shell/lib.rs" "$shell/event_bridge.rs" "$shell/env_policy.rs" "$shell/fatal.rs" "$shell/commands/startup.rs"; do
+  for file in "$shell/lib.rs" "$shell/event_bridge.rs" "$shell/env_policy.rs" "$shell/fatal.rs" "$shell/commands/startup.rs" \
+    "$ui/lib.rs" "$ui/app.rs" "$ui/bridge/startup.rs"; do
     scan_file "$file" "$sleep_pattern" 'startup sleep' || return 1
   done
   echo 'startup-path check passed.'
@@ -163,7 +167,7 @@ check_tree() (
 # Every case starts from a freshly rebuilt baseline tree, so no fixture can
 # leak into another, and every negative case must fail with its own label.
 selftest() (
-  local scratch native app core cli shell fixture target
+  local scratch native app core cli shell ui fixture target
   scratch="$(mktemp -d)" || exit 1
   trap 'rm -rf "$scratch"' EXIT
   native="$scratch/src/crosshook-native"
@@ -171,14 +175,15 @@ selftest() (
   core="$native/crates/crosshook-core/src"
   cli="$native/crates/crosshook-cli/src"
   shell="$native/src-tauri/src"
+  ui="$native/crates/crosshook-ui/src"
   local required=("$app/bootstrap/mod.rs" "$app/bootstrap/pre_runtime.rs" "$app/bootstrap/env_policy.rs"
     "$core/platform/dirs.rs" "$shell/lib.rs" "$shell/event_bridge.rs" "$shell/env_policy.rs"
-    "$shell/fatal.rs" "$shell/commands/startup.rs")
+    "$shell/fatal.rs" "$shell/commands/startup.rs" "$ui/lib.rs" "$ui/app.rs" "$ui/bridge/startup.rs")
   die() { echo "selftest FAILED: $1" >&2; exit 1; }
   fresh() {
     local f
     rm -rf "${scratch:?}/src"
-    mkdir -p "$app/bootstrap" "$core/platform" "$cli" "$shell/commands"
+    mkdir -p "$app/bootstrap" "$core/platform" "$cli" "$shell/commands" "$ui/bridge"
     for f in "${required[@]}"; do : >"$f"; done
   }
   expect_pass() {
@@ -201,6 +206,10 @@ selftest() (
   done
   fresh; printf 'sleep_until(x);\n' >"$app/bootstrap/mod.rs"
   expect_fail 'startup sleep' 'sleep in app bootstrap'
+  for target in "$ui/lib.rs" "$ui/app.rs" "$ui/bridge/startup.rs"; do
+    fresh; printf 'std::thread::sleep(d);\n' >"$target"
+    expect_fail 'startup sleep' "sleep in crosshook-ui startup: $target"
+  done
   fresh; printf 'sleep(1); // allow: startup-path\n' >"$shell/lib.rs"
   expect_fail 'startup sleep' 'suppression needs a reason'
   fresh; printf '// sleep(1);\nsleep(1); // allow: startup-path fixture reason\n' >"$shell/lib.rs"
@@ -224,7 +233,7 @@ selftest() (
   for fixture in 'BaseDirs::new();' 'let d = directories::BaseDirs::new();' 'x.or_else(BaseDirs::new)' \
     'let f = BaseDirs::new;' 'BaseDirs :: new ()' 'let u = "https://x"; BaseDirs::new();' \
     'let s = "//"; BaseDirs::new();'; do
-    for target in "$core/other.rs" "$app/other.rs" "$cli/other.rs" "$shell/other.rs"; do
+    for target in "$core/other.rs" "$app/other.rs" "$cli/other.rs" "$shell/other.rs" "$ui/other.rs"; do
       fresh; printf '%s\n' "$fixture" >"$target"
       expect_fail 'BaseDirs bypass' "BaseDirs in $target: $fixture"
     done
