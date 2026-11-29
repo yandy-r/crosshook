@@ -135,10 +135,10 @@ If any condition fails, this ADR is reopened and the iced or NO-GO branch is re-
 ## Pinned versions and upgrade policy
 
 **Benchmarked pins** (the evidence above): `gpui-pre =0.3.8` (zed@279fe07, 2026-10-05) with the `gpui-pre-*` family
-at `=0.3.8`; GPUI Kit family `=0.7.1` (`gpui-kit`, `gpui-base`, `gpui-component`, `gpui-component-macros`,
+at `=0.3.8` (except the separately versioned `gpui-pre-reqwest`, `=0.12.15`); GPUI Kit family `=0.7.1` (`gpui-kit`, `gpui-base`, `gpui-component`, `gpui-component-macros`,
 `gpui-kit-assets`); `gpui_tokio` vendored from zed@279fe07 (104 lines, Apache-2.0).
 
-**Adoption pin for M1-13:** `gpui-pre =0.3.14` (zed@f126950, 2026-11-23) and the GPUI Kit family `=0.11.0`, with
+**Adoption pin for M1-13:** `gpui-pre =0.3.14` (zed@f126950, 2026-11-23; `gpui-pre-reqwest` stays `=0.12.15`) and the GPUI Kit family `=0.11.0`, with
 `gpui_tokio` re-vendored from zed@f126950. This upgrade was measured: zero compile errors and a 4-line source change
 ([gpui report](../internal/spikes/gpui.md#measured-upgrade-gpui-pre-0314--gpui-kit-0110)). The Kit text-input AT-SPI fixes
 (Kit #3818, #3894) are expected in 0.11.0 but were not re-probed. The M1-13 PR re-runs the E1 soak and the E3/E3-sw/E1-mismatch smoke matrix
