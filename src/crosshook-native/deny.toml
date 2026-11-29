@@ -4,10 +4,10 @@
 
 [graph]
 all-features = true
-# CrossHook ships only on Linux (the release is x86_64; aarch64 is audited too so
-# an ARM build is already covered). Auditing only these targets keeps Windows/macOS-only and cfg(fuzzing) crates (dwrote, cbindgen,
-# libfuzzer-sys in the gpui graph) out of the policy. Maintainer-approved for
-# YAN-2481 (ADR-0006 C1); see docs/internal-docs/dependency-policy.md.
+# CrossHook ships only on Linux: the release is x86_64, and aarch64 is audited
+# ahead of an ARM build. Crates reached only on other targets (or under custom
+# cfgs such as cfg(fuzzing)) are not audited. Maintainer-approved for YAN-2481
+# (ADR-0006 C1); see docs/internal-docs/dependency-policy.md § Audit scope.
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
@@ -54,8 +54,10 @@ exceptions = [
     { crate = "cssparser-macros", allow = ["MPL-2.0"] },
     { crate = "dtoa-short", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
-    # 0BSD is public-domain-equivalent (no attribution). gpui-component (GPUI Kit,
-    # native UI) depends on it. Maintainer-approved per crate for YAN-2481.
+    # 0BSD is public-domain-equivalent (no attribution). gpui-component (GPUI Kit)
+    # depends on it. Maintainer-approved per crate for YAN-2481. Pre-staged for
+    # crosshook-ui (M1-13, YAN-880): cargo-deny warns license-exception-not-encountered
+    # until that crate lands. Do not remove as stale before then.
     { crate = "enum-iterator", allow = ["0BSD"] },
     { crate = "enum-iterator-derive", allow = ["0BSD"] },
 ]
@@ -93,6 +95,6 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# The native UI toolkit's pinned git upstream is added here by the crate that
-# first depends on it, once the framework ADR has chosen it.
+# gpui and GPUI Kit come from crates.io with exact pins (ADR-0006). A git
+# upstream is added here only if ADR-0006's exit plan moves to a git pin.
 allow-git = []

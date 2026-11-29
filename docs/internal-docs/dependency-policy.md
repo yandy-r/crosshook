@@ -15,17 +15,23 @@ cargo deny --manifest-path src/crosshook-native/Cargo.toml --locked check
 | Check      | Rule                                                                                                                                                                                                                                                                                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | advisories | Any RustSec vulnerability, unsound or yanked crate fails. An unmaintained crate fails when a workspace crate depends on it directly. Every `ignore` entry needs a reason and an exit condition.                                                                                                                                                |
-| licenses   | Allowed: MIT, Apache-2.0 (also `WITH LLVM-exception`), BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, BSL-1.0, OFL-1.1 (fonts). Anything else, MPL-2.0 and 0BSD included, needs a per-crate exception with a comment saying why.                                                                                                 |
+| licenses   | Allowed: MIT, Apache-2.0 (also `WITH LLVM-exception`), BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, BSL-1.0, OFL-1.1 (fonts). Anything else, MPL-2.0 included, needs a per-crate exception with a comment saying why.                                                                                                          |
 | bans       | `gtk`, `gtk-sys`, `gdk`, `gdk-sys`, `glib`, `glib-sys`, `gobject-sys`, `gio`, `gio-sys`, `webkit2gtk`, `webkit2gtk-sys` and `rfd` may only be depended on by the Tauri/Classic stack listed in each entry's `wrappers`. A new path from `crosshook-core`, `crosshook-app`, `crosshook-view-model`, `crosshook-cli` or a native UI crate fails. |
 | sources    | crates.io only. Git dependencies must be listed in `allow-git`.                                                                                                                                                                                                                                                                                |
 
-**Audit scope.** `[graph] targets` limits every check to Linux:
-`x86_64-unknown-linux-gnu` (the released target) and `aarch64-unknown-linux-gnu`
-(audited ahead of any ARM build). Crates reached only on
-Windows, macOS, Android or under `cfg(fuzzing)` are not audited, because CrossHook
-never builds for those targets. Add a triple before shipping on any other
-target. (Maintainer-approved for YAN-2481; it dropped the then-unused
-`webpki-root-certs` exception, which is only reached on non-Linux targets.)
+### Audit scope
+
+`[graph] targets` limits every check to Linux: `x86_64-unknown-linux-gnu` (the
+released target) and `aarch64-unknown-linux-gnu` (audited ahead of any ARM
+build). Crates reached only on other targets (Windows, macOS, wasm32, Android)
+are not audited, because CrossHook never builds for them. cargo-deny also treats
+custom cfgs such as `cfg(fuzzing)` as false, so fuzzing-only crates are skipped on
+Linux too; re-check that when upgrading cargo-deny. Add a triple before shipping
+on any other target, including a change to `TARGET_TRIPLE` in
+`.github/workflows/release.yml`. Maintainer-approved for YAN-2481. The change made
+the `webpki-root-certs` exception unmatched (it is reached through
+`rustls-platform-verifier` only on non-Linux targets), so it was removed; a future
+Linux path to it fails the licence check instead of passing silently.
 
 The gtk3/glib bans exist because of GitHub #26 (glib 0.18 advisory), which only
 closes when `src-tauri` is removed. Until then the bans keep the advisory confined
@@ -71,22 +77,19 @@ Before adding a crate, the PR description answers:
 `cargo deny check` must pass. A new license or source exception goes into
 `deny.toml` in the same PR, with a reason.
 
-## UI toolkit revision
+## UI toolkit pins
 
-The native UI toolkit is pinned to a git revision (`rev = "<sha>"`, never a branch).
-The crate that first adds it also adds the upstream URL to `allow-git` in
-`deny.toml`, once the framework ADR has chosen the toolkit.
+gpui (`gpui-pre`) and GPUI Kit come from crates.io with exact `=` pins on every
+family member, declared once in `[workspace.dependencies]`.
+[ADR-0006](../architecture/adr-0006-native-ui-framework.md#pinned-versions-and-upgrade-policy)
+owns the pins and the upgrade policy:
 
-- **Scheduled bumps:** once a quarter, in January, April, July and October.
-- **Out-of-cycle bumps:** only for security or crash fixes.
-- **Checklist for every bump:**
-  1. Read the upstream changes between the old and new revision.
-  2. Run the native UI simulator and snapshot suite.
-  3. Run the benchmark gate (`docs/internal/bench/`).
-  4. Run the real-hardware perf checkpoint.
-  5. Record the new revision, and why, in the framework ADR.
-- **Releases:** a release never moves to a new toolkit revision without a bench run
-  on that revision.
+- Move the lockfile only with `cargo update -p <crate> --precise <version>`.
+- Bump at most once per milestone, in a dedicated `build(deps): …` PR that re-runs
+  the M0-06 smoke matrix and `cargo deny`, and re-syncs the vendored `gpui_tokio`.
+- A release never moves to new toolkit pins without a bench run on them.
+- `allow-git` stays empty unless ADR-0006's exit plan moves to a git pin; that PR
+  adds the upstream URL.
 
 ## Review cadence
 
@@ -96,32 +99,41 @@ The crate that first adds it also adds the upstream URL to `allow-git` in
   Otherwise add an `ignore` entry with a reason and file a follow-up issue.
 - **Yearly (January):** set `unmaintained = "all"` locally, review every
   transitive unmaintained crate, and re-check that each `ignore` and license
-  exception is still needed.
+  exception is still needed. Exceptions marked pre-staged in `deny.toml` stay
+  until the crate they wait for lands.
 
 ## gpui adoption audit (YAN-2481)
 
-ADR-0006 condition C1. Run 2026-11-29 with cargo-deny 0.20.2 on an isolated copy
-of `spike/gpui` at `6c822ca7`, moved to the adoption pins (`gpui-pre =0.3.14`,
-GPUI Kit `=0.11.0`; Cargo resolves `wgpu` 30.0.1) and checked against this
-`deny.toml`. The spike branch itself was not changed.
+Historical record of ADR-0006 condition C1, run 2026-11-29. After `crosshook-ui`
+lands, CI's `cargo deny` on the real graph supersedes it.
 
-| Finding                                 | Edge                                                       | Shipped Linux graph | Resolution                                        |
-| --------------------------------------- | ---------------------------------------------------------- | ------------------- | ------------------------------------------------- |
-| `lru 0.16.4`, RUSTSEC-2026-0253         | direct dependency of the UI crate                          | yes                 | Depend on `lru` 0.19 (fixed in 0.18.2); it builds |
-| `cbindgen 0.28.0`, MPL-2.0              | build dependency of `gpui-pre-apple` (macOS/iOS)           | no                  | Audit scope (Linux targets)                       |
-| `dwrote 0.11.5`, MPL-2.0                | `zed-font-kit` on Windows (DirectWrite)                    | no                  | Audit scope (Linux targets)                       |
-| `libfuzzer-sys 0.4.13`, NCSA            | `rav1e` under `cfg(fuzzing)` (`image` → `ravif` → `rav1e`) | no                  | Audit scope (Linux targets)                       |
-| `enum-iterator` 2.3.0 + `-derive`, 0BSD | `gpui-component` (GPUI Kit)                                | yes                 | Per-crate 0BSD exceptions                         |
+**Graph.** An isolated copy of `spike/gpui` at `6c822ca7` (the branch itself was
+not changed), checked against this `deny.toml` with cargo-deny 0.20.2 and Rust
+1.95.0. To reproduce, in `crates/crosshook-ui-spike-gpui/Cargo.toml` change every
+`=0.3.8` to `=0.3.14` and every `=0.7.1` to `=0.11.0`, and change `lru = "0.16"`
+to `lru = "0.19"`. Then, from `src/crosshook-native/`, run
+`cargo update -p gpui-pre -p gpui-kit -p lru` and
+`cargo deny --locked check`. Cargo resolves `wgpu` 30.0.1.
 
-Result: `advisories ok, bans ok, licenses ok, sources ok` on the adoption graph
-with `lru` 0.19, and on `main`. `cargo check --locked -p crosshook-ui-spike-gpui`
-passed with the default Linux features (`wayland`, `x11`, `font-kit`).
+| Finding                                 | Edge                                                       | In the Linux graph | Resolution                                             |
+| --------------------------------------- | ---------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `lru 0.16.4`, RUSTSEC-2026-0253         | direct dependency of the UI crate                          | yes                | `lru` >= 0.18.2 (fixed version); 0.19 verified         |
+| `cbindgen 0.28.0`, MPL-2.0              | build dependency of `gpui-pre-apple` (macOS/iOS)           | no                 | Audit scope (Linux targets)                            |
+| `dwrote 0.11.5`, MPL-2.0                | `zed-font-kit` on Windows (DirectWrite)                    | no                 | Audit scope (Linux targets)                            |
+| `libfuzzer-sys 0.4.13`, NCSA            | `rav1e` under `cfg(fuzzing)` (`image` → `ravif` → `rav1e`) | no                 | Audit scope (custom cfg evaluated false by cargo-deny) |
+| `enum-iterator` 2.3.0 + `-derive`, 0BSD | `gpui-component` (GPUI Kit)                                | yes                | Per-crate 0BSD exceptions                              |
 
-The audited workspace graph and the shipped graph differ in two ways:
-`all-features = true` audits every feature of the workspace crates, and the
-audit covers dev-dependencies. Both only add crates, so the audit is a superset
-of what ships on Linux.
+**Result.** `advisories ok, bans ok, licenses ok, sources ok`, with no warnings, on
+that graph. On `main` the same, plus two `license-exception-not-encountered`
+warnings for the pre-staged enum-iterator exceptions; cargo-deny does not fail on
+warnings. On the same copy, `cargo build --locked -p crosshook-ui-spike-gpui`
+(debug) compiled and linked with the default Linux features (`wayland`, `x11`,
+`font-kit`).
 
-Until `crosshook-ui` lands (M1-13, YAN-880), the two enum-iterator exceptions
-show as `license-exception-not-encountered` warnings; cargo-deny does not fail
-on them. M1-13 must depend on `lru` >= 0.18.2, not the spike's 0.16.
+**Audited graph vs shipped graph.** The audit adds crates that do not ship: every
+feature of the workspace crates (`all-features = true`) and dev-dependencies. It
+leaves out crates reached only on non-Linux targets or under custom cfgs. For the
+Linux release it is a superset of what ships. The graph was the spike's, not the
+final `crosshook-ui` graph (which adds `crosshook-widgets` and the re-vendored
+`gpui_tokio`), so the M1-13 PR must re-run `cargo deny --locked check` on its own
+graph. The two enum-iterator warnings disappearing there is part of that check.
