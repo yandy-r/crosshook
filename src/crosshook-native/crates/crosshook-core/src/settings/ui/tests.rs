@@ -8,7 +8,8 @@ fn populated_ui() -> UiSettings {
         window_height: Some(900),
         ui_scale: 1.25,
         density: UiDensity::Compact,
-        renderer: UiRenderer::TinySkia,
+        renderer: UiRenderer::LlvmpipeGl,
+        gpu_device: Some("0x2d18".into()),
         controller_mode: ControllerMode::On,
         sidebar_collapsed: true,
         inspector_width: 480,
@@ -31,8 +32,9 @@ fn every_ui_key_round_trips_and_second_save_is_stable() -> Result<(), Box<dyn st
 
     assert_eq!(restored, settings);
     assert_eq!(toml::to_string_pretty(&restored)?, serialized);
-    assert!(serialized.contains("renderer = \"tiny-skia\""));
-    assert!(!serialized.contains("tiny_skia"));
+    assert!(serialized.contains("renderer = \"llvmpipe-gl\""));
+    assert!(serialized.contains("gpu_device = \"0x2d18\""));
+    assert!(!serialized.contains("llvmpipe_gl"));
     Ok(())
 }
 
@@ -41,7 +43,12 @@ fn unset_options_are_omitted() -> Result<(), Box<dyn std::error::Error>> {
     let settings = UiSettings::default();
     let serialized = toml::to_string_pretty(&settings)?;
 
-    for key in ["library_view_mode", "window_width", "window_height"] {
+    for key in [
+        "library_view_mode",
+        "window_width",
+        "window_height",
+        "gpu_device",
+    ] {
         assert!(!serialized.contains(key), "unexpected optional key: {key}");
     }
     assert_eq!(toml::from_str::<UiSettings>(&serialized)?, settings);
@@ -80,9 +87,13 @@ fn all_enum_values_have_exact_persisted_spellings() -> Result<(), Box<dyn std::e
     }
     assert_eq!(LibraryViewMode::parse(" Grid"), None);
     assert_eq!(LibraryViewMode::parse("grid "), None);
-    assert_eq!(UiRenderer::parse("tiny_skia"), None);
+    assert_eq!(UiRenderer::parse("llvmpipe_gl"), None);
     check_values!(density, UiDensity, [Compact, Comfortable, Spacious]);
-    check_values!(renderer, UiRenderer, [Auto, Wgpu, Gl, TinySkia]);
+    check_values!(
+        renderer,
+        UiRenderer,
+        [Auto, Vulkan, Gl, Lavapipe, LlvmpipeGl]
+    );
     check_values!(controller_mode, ControllerMode, [Auto, On, Off]);
     Ok(())
 }
@@ -210,4 +221,36 @@ fn debug_reports_counts_without_palette_ids_or_unknown_keys_and_values() {
         assert!(debug.contains("extra: 1"));
         assert!(debug.contains("inspector_width: 480"));
     }
+}
+
+#[test]
+fn legacy_renderer_spellings_read_as_their_adr_0006_equivalents() {
+    assert_eq!(UiRenderer::parse("wgpu"), Some(UiRenderer::Vulkan));
+    assert_eq!(UiRenderer::parse("tiny-skia"), Some(UiRenderer::LlvmpipeGl));
+    assert_eq!(UiRenderer::Vulkan.as_str(), "vulkan");
+    assert_eq!(UiRenderer::LlvmpipeGl.as_str(), "llvmpipe-gl");
+}
+
+#[test]
+fn gpu_device_ids_normalize_to_lowercase_0x_form() {
+    assert_eq!(normalize_gpu_device_id("0x2D18").as_deref(), Some("0x2d18"));
+    assert_eq!(normalize_gpu_device_id("0X7550").as_deref(), Some("0x7550"));
+    assert_eq!(normalize_gpu_device_id("abcd").as_deref(), Some("0xabcd"));
+    for invalid in ["", "0x", "0x123", "0x12345", "zzzz", " 0x2d18", "0x2d1g"] {
+        assert_eq!(normalize_gpu_device_id(invalid), None, "{invalid:?}");
+    }
+}
+
+#[test]
+fn normalize_drops_an_invalid_gpu_device() {
+    let mut settings = UiSettings {
+        gpu_device: Some("nvidia".into()),
+        ..Default::default()
+    };
+    assert!(settings.normalize());
+    assert_eq!(settings.gpu_device, None);
+    settings.gpu_device = Some("0X2D18".into());
+    assert!(settings.normalize());
+    assert_eq!(settings.gpu_device.as_deref(), Some("0x2d18"));
+    assert!(!settings.normalize());
 }

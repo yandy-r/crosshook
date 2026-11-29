@@ -88,8 +88,12 @@ pub struct UiSettings {
     pub ui_scale: f64,
     /// Spacing density.
     pub density: UiDensity,
-    /// Preferred rendering backend.
+    /// Preferred native UI renderer.
     pub renderer: UiRenderer,
+    /// GPU PCI device id preferred by the native UI (`0x` plus four hex
+    /// digits); absent lets gpui choose.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_device: Option<String>,
     /// Controller navigation preference.
     pub controller_mode: ControllerMode,
     /// Whether the sidebar is collapsed.
@@ -114,6 +118,7 @@ impl Default for UiSettings {
             ui_scale: UI_SCALE_DEFAULT,
             density: UiDensity::default(),
             renderer: UiRenderer::default(),
+            gpu_device: None,
             controller_mode: ControllerMode::default(),
             sidebar_collapsed: false,
             inspector_width: UI_INSPECTOR_WIDTH_DEFAULT,
@@ -133,6 +138,7 @@ impl fmt::Debug for UiSettings {
             .field("ui_scale", &self.ui_scale)
             .field("density", &self.density)
             .field("renderer", &self.renderer)
+            .field("gpu_device", &self.gpu_device)
             .field("controller_mode", &self.controller_mode)
             .field("sidebar_collapsed", &self.sidebar_collapsed)
             .field("inspector_width", &self.inspector_width)
@@ -151,7 +157,9 @@ impl UiSettings {
         let ui_scale = clamp_ui_scale(self.ui_scale);
         let inspector_width = clamp_inspector_width(self.inspector_width);
         let console_drawer_height = clamp_console_drawer_height(self.console_drawer_height);
-        let changed = self.window_width != window_width
+        let gpu_device = self.gpu_device.as_deref().and_then(normalize_gpu_device_id);
+        let changed = self.gpu_device != gpu_device
+            || self.window_width != window_width
             || self.window_height != window_height
             || self.ui_scale != ui_scale
             || self.inspector_width != inspector_width
@@ -161,6 +169,7 @@ impl UiSettings {
         self.ui_scale = ui_scale;
         self.inspector_width = inspector_width;
         self.console_drawer_height = console_drawer_height;
+        self.gpu_device = gpu_device;
         let recent_len = self.palette_recent.len();
         palette::sanitize_palette_recent(&mut self.palette_recent);
         changed || self.palette_recent.len() != recent_len

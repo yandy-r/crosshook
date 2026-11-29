@@ -31,6 +31,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             ui_scale: take_scale(&mut table).unwrap_or(UI_SCALE_DEFAULT),
             density: take_enum(&mut table, "density", UiDensity::parse).unwrap_or_default(),
             renderer: take_enum(&mut table, "renderer", UiRenderer::parse).unwrap_or_default(),
+            gpu_device: take_enum(&mut table, "gpu_device", super::normalize_gpu_device_id),
             controller_mode: take_enum(&mut table, "controller_mode", ControllerMode::parse)
                 .unwrap_or_default(),
             sidebar_collapsed: take_bool(&mut table, "sidebar_collapsed").unwrap_or_default(),

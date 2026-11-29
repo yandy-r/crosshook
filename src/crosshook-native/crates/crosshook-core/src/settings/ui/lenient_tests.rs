@@ -32,7 +32,8 @@ window_width = -5
 window_height = 99999
 ui_scale = "big"
 density = 4
-renderer = "vulkan"
+renderer = "metal"
+gpu_device = "nvidia"
 controller_mode = true
 sidebar_collapsed = "yes"
 inspector_width = 1.5
@@ -47,6 +48,7 @@ palette_recent = "x"
     assert_eq!(settings.ui.ui_scale, UI_SCALE_DEFAULT);
     assert_eq!(settings.ui.density, UiDensity::Comfortable);
     assert_eq!(settings.ui.renderer, UiRenderer::Auto);
+    assert_eq!(settings.ui.gpu_device, None);
     assert_eq!(settings.ui.controller_mode, ControllerMode::Auto);
     assert!(!settings.ui.sidebar_collapsed);
     assert_eq!(settings.ui.inspector_width, UI_INSPECTOR_WIDTH_DEFAULT);

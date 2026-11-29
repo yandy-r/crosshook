@@ -27,25 +27,40 @@ table (layout and display preferences).
 The `[ui]` table holds layout and display preferences shared by the Classic
 (Tauri/WebKit) UI and the upcoming native UI.
 
-| Key                     | Type or values                       | Default            | Range          | Used by                                                 |
-| ----------------------- | ------------------------------------ | ------------------ | -------------- | ------------------------------------------------------- |
-| `library_view_mode`     | `grid`, `list`                       | `grid` when absent | –              | Classic Library toggle; native UI library               |
-| `window_width`          | integer (logical pixels)             | absent = centred   | 800–16384      | Native shell                                            |
-| `window_height`         | integer (logical pixels)             | absent = centred   | 600–16384      | Native shell                                            |
-| `ui_scale`              | float                                | `1.0`              | 0.75–2.0       | Native UI; covers gamescope at scale 1.0 and docked TVs |
-| `density`               | `compact`, `comfortable`, `spacious` | `comfortable`      | –              | Native UI spacing                                       |
-| `renderer`              | `auto`, `wgpu`, `gl`, `tiny-skia`    | `auto`             | –              | Native UI backend; `tiny-skia` is the software fallback |
-| `controller_mode`       | `auto`, `on`, `off`                  | `auto`             | –              | Native UI controller navigation                         |
-| `sidebar_collapsed`     | boolean                              | `false`            | –              | Native UI sidebar                                       |
-| `inspector_width`       | integer (logical pixels)             | `320`              | 240–640        | Native UI inspector pane                                |
-| `console_drawer_height` | integer (logical pixels)             | `280`              | 120–800        | Native UI console drawer                                |
-| `palette_recent`        | array of command ids                 | `[]`               | at most 20 ids | Native UI command palette; move-to-front, deduplicated  |
+| Key                     | Type or values                                    | Default             | Range               | Used by                                                 |
+| ----------------------- | ------------------------------------------------- | ------------------- | ------------------- | ------------------------------------------------------- |
+| `library_view_mode`     | `grid`, `list`                                    | `grid` when absent  | –                   | Classic Library toggle; native UI library               |
+| `window_width`          | integer (logical pixels)                          | absent = centred    | 800–16384           | Native shell                                            |
+| `window_height`         | integer (logical pixels)                          | absent = centred    | 600–16384           | Native shell                                            |
+| `ui_scale`              | float                                             | `1.0`               | 0.75–2.0            | Native UI; covers gamescope at scale 1.0 and docked TVs |
+| `density`               | `compact`, `comfortable`, `spacious`              | `comfortable`       | –                   | Native UI spacing                                       |
+| `renderer`              | `auto`, `vulkan`, `gl`, `lavapipe`, `llvmpipe-gl` | `auto`              | –                   | Native UI renderer; see the notes below                 |
+| `gpu_device`            | PCI device id, e.g. `"0x2d18"`                    | absent = gpui picks | `0x` + 4 hex digits | Native UI adapter preference (GPU renderers only)       |
+| `controller_mode`       | `auto`, `on`, `off`                               | `auto`              | –                   | Native UI controller navigation                         |
+| `sidebar_collapsed`     | boolean                                           | `false`             | –                   | Native UI sidebar                                       |
+| `inspector_width`       | integer (logical pixels)                          | `320`               | 240–640             | Native UI inspector pane                                |
+| `console_drawer_height` | integer (logical pixels)                          | `280`               | 120–800             | Native UI console drawer                                |
+| `palette_recent`        | array of command ids                              | `[]`                | at most 20 ids      | Native UI command palette; move-to-front, deduplicated  |
 
 Notes:
 
 - `library_view_mode`, `window_width` and `window_height` are optional: an
   absent key means “not set” and is not written back until a value exists.
   The window size is saved on resize end by the native shell, not by Classic.
+- `renderer` steers the Vulkan and EGL loaders (gpui ignores `WGPU_BACKEND`):
+  `vulkan` changes nothing, `gl` hides every Vulkan driver, `lavapipe` and
+  `llvmpipe-gl` select Mesa's CPU drivers. `--renderer` and the
+  `CROSSHOOK_RENDERER` environment variable override it, and a loader variable
+  you export yourself (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`,
+  `__EGL_VENDOR_LIBRARY_FILENAMES`, `LIBGL_ALWAYS_SOFTWARE`, `ZED_DEVICE_ID`)
+  wins over the setting. An invalid or unavailable value logs a warning and
+  means `auto`. When no window can be opened, the native UI relaunches itself
+  on lavapipe, then llvmpipe-GL, and exits with status 3 if neither works. The
+  earlier spellings `wgpu` and `tiny-skia` are read as `vulkan` and
+  `llvmpipe-gl`. An older CrossHook that does not know a value resets it to
+  `auto` when it next saves settings.
+- `gpu_device` is normalized to lowercase (`0X2D18` → `0x2d18`); an invalid
+  value is dropped with a warning.
 - `palette_recent` ids must match
   `^[a-z][a-z0-9-]{0,31}(:[a-z0-9][a-z0-9-]{0,31}){0,2}$` (at most 98 bytes);
   invalid entries are dropped with a warning that gives only the count.
