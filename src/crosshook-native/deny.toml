@@ -4,6 +4,11 @@
 
 [graph]
 all-features = true
+# CrossHook ships only on Linux (the release is x86_64; aarch64 is audited too so
+# an ARM build is already covered). Auditing only these targets keeps Windows/macOS-only and cfg(fuzzing) crates (dwrote, cbindgen,
+# libfuzzer-sys in the gpui graph) out of the policy. Maintainer-approved for
+# YAN-2481 (ADR-0006 C1); see docs/internal-docs/dependency-policy.md.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
 db-urls = ["https://github.com/rustsec/advisory-db"]
@@ -49,8 +54,10 @@ exceptions = [
     { crate = "cssparser-macros", allow = ["MPL-2.0"] },
     { crate = "dtoa-short", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
-    # Permissive data license for the Mozilla root certificate bundle (rustls)
-    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+    # 0BSD is public-domain-equivalent (no attribution). gpui-component (GPUI Kit,
+    # native UI) depends on it. Maintainer-approved per crate for YAN-2481.
+    { crate = "enum-iterator", allow = ["0BSD"] },
+    { crate = "enum-iterator-derive", allow = ["0BSD"] },
 ]
 
 [licenses.private]
