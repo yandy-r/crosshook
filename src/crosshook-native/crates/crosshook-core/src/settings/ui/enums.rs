@@ -66,22 +66,26 @@ impl UiDensity {
     }
 }
 
-/// Preferred backend for rendering the native UI.
+/// Preferred renderer for the native UI (ADR-0006).
+///
+/// gpui always renders through wgpu, so each value steers the Vulkan and EGL
+/// loaders instead of picking a wgpu backend directly.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
 )]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "kebab-case")]
 pub enum UiRenderer {
-    /// Select a backend automatically.
+    /// Let gpui pick the adapter, with the CPU fallback chain if no window opens.
     #[default]
     Auto,
-    /// Use the wgpu backend.
-    Wgpu,
-    /// Use the OpenGL backend.
+    /// The GPU's Vulkan driver.
+    Vulkan,
+    /// The GPU's GL driver through EGL (Vulkan hidden).
     Gl,
-    /// Use the software tiny-skia backend.
-    #[serde(rename = "tiny-skia")]
-    TinySkia,
+    /// Mesa lavapipe, a CPU Vulkan driver.
+    Lavapipe,
+    /// Mesa llvmpipe through EGL, a CPU GL driver (Vulkan hidden).
+    LlvmpipeGl,
 }
 
 impl UiRenderer {
@@ -89,22 +93,39 @@ impl UiRenderer {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Auto => "auto",
-            Self::Wgpu => "wgpu",
+            Self::Vulkan => "vulkan",
             Self::Gl => "gl",
-            Self::TinySkia => "tiny-skia",
+            Self::Lavapipe => "lavapipe",
+            Self::LlvmpipeGl => "llvmpipe-gl",
         }
     }
 
     /// Parse an exact persisted value, without trimming or case folding.
+    ///
+    /// The pre-ADR-0006 spellings `wgpu` and `tiny-skia` (never written by a
+    /// shipped UI) are read as [`Self::Vulkan`] and [`Self::LlvmpipeGl`].
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "auto" => Some(Self::Auto),
-            "wgpu" => Some(Self::Wgpu),
+            "vulkan" | "wgpu" => Some(Self::Vulkan),
             "gl" => Some(Self::Gl),
-            "tiny-skia" => Some(Self::TinySkia),
+            "lavapipe" => Some(Self::Lavapipe),
+            "llvmpipe-gl" | "tiny-skia" => Some(Self::LlvmpipeGl),
             _ => None,
         }
     }
+}
+
+/// Normalize a GPU PCI device id (`[ui].gpu_device`) to `0x` plus four
+/// lowercase hex digits, the form gpui's `ZED_DEVICE_ID` filter accepts.
+/// Returns `None` for anything else.
+pub fn normalize_gpu_device_id(raw: &str) -> Option<String> {
+    let digits = raw
+        .strip_prefix("0x")
+        .or_else(|| raw.strip_prefix("0X"))
+        .unwrap_or(raw);
+    (digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| format!("0x{}", digits.to_ascii_lowercase()))
 }
 
 /// Preference for controller navigation.

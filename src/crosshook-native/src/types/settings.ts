@@ -15,7 +15,7 @@ export type ReducedMotionPreference = 'auto' | 'reduced' | 'full';
 /** Mirrors Rust `crosshook_core::settings::UiDensity`. */
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 /** Mirrors Rust `crosshook_core::settings::UiRenderer`. */
-export type UiRenderer = 'auto' | 'wgpu' | 'gl' | 'tiny-skia';
+export type UiRenderer = 'auto' | 'vulkan' | 'gl' | 'lavapipe' | 'llvmpipe-gl';
 /** Mirrors Rust `crosshook_core::settings::ControllerMode`. */
 export type ControllerMode = 'auto' | 'on' | 'off';
 
@@ -35,6 +35,8 @@ export interface UiSettings {
   ui_scale: number;
   density: UiDensity;
   renderer: UiRenderer;
+  /** GPU PCI device id (`0x` + four lowercase hex digits); absent lets the native UI choose. */
+  gpu_device?: string;
   controller_mode: ControllerMode;
   sidebar_collapsed: boolean;
   inspector_width: number;

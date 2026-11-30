@@ -138,15 +138,17 @@ if (( RUN_RUST )); then
   fi
 
   echo "=== Rust: release feature graph (no bootstrap-trace) ==="
-  if release_tree="$(cargo tree --manifest-path "$NATIVE_DIR/Cargo.toml" -e features -p crosshook-native --edges normal)"; then
-    if grep -F -q 'bootstrap-trace' <<<"$release_tree"; then
-      echo "error: bootstrap-trace is enabled in the release (normal-edge) feature graph" >&2
+  for package in crosshook-native crosshook-ui; do
+    if release_tree="$(cargo tree --manifest-path "$NATIVE_DIR/Cargo.toml" -e features -p "$package" --edges normal)"; then
+      if grep -F -q 'bootstrap-trace' <<<"$release_tree"; then
+        echo "error: bootstrap-trace is enabled in the $package release (normal-edge) feature graph" >&2
+        EXIT_CODE=1
+      fi
+    else
+      echo "error: cargo tree failed for $package" >&2
       EXIT_CODE=1
     fi
-  else
-    echo "error: cargo tree failed" >&2
-    EXIT_CODE=1
-  fi
+  done
 fi
 
 if (( RUN_TS )); then

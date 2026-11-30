@@ -144,6 +144,17 @@ at `=0.3.8` (except the separately versioned `gpui-pre-reqwest`, `=0.12.15`); GP
 (Kit #3818, #3894) are expected in 0.11.0 but were not re-probed. The M1-13 PR re-runs the E1 soak and the E3/E3-sw/E1-mismatch smoke matrix
 on it, and records any change to these pins here.
 
+**M1-13 adoption run (YAN-880, 2026-11-29).** The pins above are unchanged. On the `crosshook-ui` scaffold release
+build (41.6 MB stripped), the E1 laptop now runs Omarchy (Hyprland, NVIDIA 615.78, Mesa 26.2.5) rather than the Fedora/KWin
+stack in the evidence:
+
+- E1 default (`auto`, NVIDIA Vulkan): 30-minute soak passed; 52 threads throughout; clean exit on window close, SIGTERM and SIGINT.
+- E3 (RX 9070 XT, RADV, selected with `[ui].gpu_device`): window opens.
+- E3-sw (`llvmpipe-gl`): window opens on llvmpipe (GL).
+- C3: `--renderer gl` on NVIDIA reproduces the no-surface failure; the app skips the missing lavapipe ICD, re-execs on llvmpipe-GL and opens a window. With no Mesa manifests it exits with status 3.
+- Not run here: E1-mismatch (`FLATPAK_GL_DRIVERS`; Flatpak is not installed on this host), GNOME and KDE sessions, and the
+  Flatpak bundle size. They are owner checks for M1-26 (YAN-859).
+
 **Upgrade policy:**
 
 - Exact `=` pins on **every** family member: GPUI Kit does not pin its own sub-crates.

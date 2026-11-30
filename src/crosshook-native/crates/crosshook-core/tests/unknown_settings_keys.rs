@@ -173,7 +173,7 @@ fn malformed_known_fields_fail_instead_of_becoming_extras() {
 #[test]
 fn bad_ui_values_do_not_make_settings_unreadable() {
     let loaded: AppSettingsData = toml::from_str(
-        "offline_mode = true\n[ui]\nrenderer = \"vulkan\"\nui_scale = \"big\"\nfuture_ui_key = 1\n",
+        "offline_mode = true\n[ui]\nrenderer = \"metal\"\nui_scale = \"big\"\nfuture_ui_key = 1\n",
     )
     .unwrap();
     assert!(loaded.offline_mode);

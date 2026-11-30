@@ -1,0 +1,182 @@
+//! Startup in the order the bootstrap contract requires:
+//! Phase A (`pre_runtime`, with the renderer policy) → tokio runtime →
+//! Phase B (`App::bootstrap`) → only then gpui's event loop (`crate::app`).
+//!
+//! [`Started`] can only come from [`start`], and `crate::app::run` consumes
+//! it, so the event loop cannot start before bootstrap completed.
+
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use crosshook_app::bootstrap::{
+    pre_runtime, BootstrapError, BootstrapOptions, InstanceBus, LoggingMode, PreRuntimeOptions,
+    PrefixJournalRecovery, StoreRoots, UmuRefresh,
+};
+use crosshook_app::App;
+use crosshook_core::platform::trace;
+
+use super::renderer_policy::RendererEnvPolicy;
+use super::runtime;
+use super::session::{shutdown_app, Session};
+use crate::platform::cli::CliArgs;
+use crate::platform::logging;
+use crate::platform::renderer::{Renderer, RendererPlan, RequestSource};
+
+/// Trace mark recorded once the shell's single-threaded platform setup ran.
+pub const PLATFORM_DONE_MARK: &str = "ui:platform:done";
+/// Trace mark recorded once Phase B returned.
+pub const BOOTSTRAP_DONE_MARK: &str = "ui:bootstrap:done";
+/// How long the runtime may take to wind down after the app shut down.
+const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_secs(1);
+
+/// Phase B choices for [`start`].
+pub struct StartOptions {
+    bootstrap: BootstrapOptions,
+}
+
+impl StartOptions {
+    /// Production: XDG stores, file logging, the session bus and every
+    /// startup job.
+    pub fn production() -> Self {
+        Self {
+            bootstrap: BootstrapOptions::new(),
+        }
+    }
+
+    /// Explicit store roots, no logging, no session bus and no background
+    /// network or recovery jobs (tests).
+    pub fn isolated(config_dir: std::path::PathBuf, data_dir: std::path::PathBuf) -> Self {
+        Self {
+            bootstrap: BootstrapOptions::new()
+                .with_store_roots(StoreRoots::Explicit {
+                    config_dir,
+                    data_dir,
+                })
+                .with_logging(LoggingMode::Skip)
+                .with_umu_refresh(UmuRefresh::Skip {
+                    reason: "isolated start",
+                })
+                .with_prefix_journal_recovery(PrefixJournalRecovery::Skip {
+                    reason: "isolated start",
+                })
+                .with_instance_bus(InstanceBus::Skip {
+                    reason: "isolated start",
+                }),
+        }
+    }
+}
+
+/// Why startup stopped.
+#[derive(Debug)]
+pub enum StartError {
+    /// Another CrossHook instance holds the single-instance lock.
+    AlreadyRunning,
+    /// Bootstrap failed; the message is safe to show (home paths redacted).
+    Fatal(String),
+}
+
+/// A bootstrapped app and the runtime it borrows, ready for the event loop.
+pub struct Started {
+    session: Session,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Started {
+    /// Handle for gpui callbacks.
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    /// Bounded shutdown after the event loop returned: cancels and waits for
+    /// jobs on a tokio worker, then stops the runtime so no thread outlives
+    /// `main`. Returns whether every job finished in time.
+    pub fn finish(self) -> bool {
+        let Self { session, runtime } = self;
+        let app = session.app().clone();
+        drop(session);
+        let finished = runtime
+            .block_on(runtime.spawn(async move { shutdown_app(&app).await }))
+            .unwrap_or(false);
+        runtime.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
+        finished
+    }
+}
+
+/// Second launch: asks the running instance (Classic or native) to raise its
+/// window. `Ok` is the message for exit status 0, `Err` for status 1. Call it
+/// only after [`start`] returned [`StartError::AlreadyRunning`] (no runtime
+/// exists yet). Raising a native window on request is YAN-1939.
+pub fn activate_running_instance() -> Result<&'static str, String> {
+    crosshook_app::instance_lock::activate_second_launch()
+}
+
+/// Runs Phase A, then `before_threads`, then the runtime and Phase B. Must be
+/// called on the main thread before any other thread exists.
+///
+/// `before_threads` is where the shell builds gpui's platform: on Linux its
+/// constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET` from the
+/// environment and requires that no other thread exists yet.
+pub fn start<T>(
+    cli: &CliArgs,
+    options: StartOptions,
+    before_threads: impl FnOnce() -> T,
+) -> Result<(Started, T), StartError> {
+    let slot = Arc::new(OnceLock::new());
+    let policy = RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot));
+    let pre = pre_runtime(PreRuntimeOptions::new().with_env_policy(policy)).map_err(start_error)?;
+    let platform = before_threads();
+    trace::mark(PLATFORM_DONE_MARK);
+    let runtime = runtime::build().map_err(|error| {
+        StartError::Fatal(format!("could not start the async runtime: {error}"))
+    })?;
+    let bootstrap = options
+        .bootstrap
+        .with_runtime_handle(runtime.handle().clone());
+    let (app, _report) = App::bootstrap(pre, bootstrap).map_err(start_error)?;
+    trace::mark(BOOTSTRAP_DONE_MARK);
+    logging::install();
+    let plan = slot.get().cloned().unwrap_or_else(missing_plan);
+    log_plan(&plan);
+    let started = Started {
+        session: Session::new(app, runtime.handle().clone(), Arc::new(plan)),
+        runtime,
+    };
+    Ok((started, platform))
+}
+
+fn start_error(error: BootstrapError) -> StartError {
+    match error {
+        BootstrapError::AlreadyRunning => StartError::AlreadyRunning,
+        other => {
+            tracing::error!(error = %other, "CrossHook startup failed");
+            StartError::Fatal(other.user_message())
+        }
+    }
+}
+
+/// Phase A always runs the policy; this only guards a future refactor.
+fn missing_plan() -> RendererPlan {
+    RendererPlan {
+        renderer: Renderer::Auto,
+        source: RequestSource::Default,
+        attempted: None,
+        fallback_reason: None,
+        applied: Vec::new(),
+        kept_explicit: Vec::new(),
+        warnings: vec!["renderer policy did not run in Phase A".to_owned()],
+    }
+}
+
+fn log_plan(plan: &RendererPlan) {
+    for warning in &plan.warnings {
+        tracing::warn!(%warning, "renderer override");
+    }
+    tracing::info!(
+        renderer = %plan.renderer,
+        source = plan.source.as_str(),
+        applied = ?plan.applied,
+        kept_explicit = ?plan.kept_explicit,
+        fallback_reason = plan.fallback_reason.as_deref().unwrap_or(""),
+        "renderer selected"
+    );
+}

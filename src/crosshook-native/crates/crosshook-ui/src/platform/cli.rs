@@ -1,0 +1,89 @@
+//! Command-line arguments.
+
+use std::ffi::OsString;
+
+/// Parsed command line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CliArgs {
+    /// `--renderer <value>` (validated later, so an invalid value warns and
+    /// means `auto` instead of refusing to start).
+    pub renderer: Option<String>,
+    /// `--help` / `-h`.
+    pub help: bool,
+}
+
+/// Usage text for `--help`.
+pub const USAGE: &str = "\
+Usage: crosshook-ui [--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>]
+
+Native CrossHook UI (preview).
+
+Options:
+  --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
+                      [ui].renderer in settings.toml.
+  -h, --help          Show this help.";
+
+impl CliArgs {
+    /// Parses `args` (including the program name, as `std::env::args_os`).
+    pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
+        let mut parsed = Self::default();
+        let mut args = args.into_iter().skip(1);
+        while let Some(arg) = args.next() {
+            let arg = arg
+                .into_string()
+                .map_err(|_| "arguments must be valid UTF-8".to_owned())?;
+            if let Some(value) = arg.strip_prefix("--renderer=") {
+                if value.is_empty() {
+                    return Err("--renderer needs a value".to_owned());
+                }
+                parsed.renderer = Some(value.to_owned());
+            } else if arg == "--renderer" {
+                let value = args.next().ok_or("--renderer needs a value")?;
+                parsed.renderer = Some(
+                    value
+                        .into_string()
+                        .map_err(|_| "--renderer value must be valid UTF-8".to_owned())?,
+                );
+            } else if arg == "--help" || arg == "-h" {
+                parsed.help = true;
+            } else {
+                return Err(format!("unknown argument {arg:?}; see --help"));
+            }
+        }
+        Ok(parsed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<CliArgs, String> {
+        CliArgs::parse(
+            std::iter::once("crosshook-ui")
+                .chain(args.iter().copied())
+                .map(OsString::from),
+        )
+    }
+
+    #[test]
+    fn parses_both_renderer_forms_and_help() {
+        assert_eq!(
+            parse(&["--renderer", "gl"]).unwrap().renderer.as_deref(),
+            Some("gl")
+        );
+        assert_eq!(
+            parse(&["--renderer=lavapipe"]).unwrap().renderer.as_deref(),
+            Some("lavapipe")
+        );
+        assert!(parse(&["-h"]).unwrap().help);
+        assert_eq!(parse(&[]).unwrap(), CliArgs::default());
+    }
+
+    #[test]
+    fn rejects_missing_values_and_unknown_arguments() {
+        assert!(parse(&["--renderer"]).is_err());
+        assert!(parse(&["--renderer="]).is_err());
+        assert!(parse(&["--bogus"]).is_err());
+    }
+}
