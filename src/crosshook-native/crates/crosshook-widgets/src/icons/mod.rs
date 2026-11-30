@@ -1,8 +1,8 @@
 //! The native UI's icon set (M1-47): a typed [`Icon`] enum over embedded SVGs, an
 //! [`IconAssets`] source that serves them to gpui, and the controller glyph table.
 //!
-//! - **Lucide** (ISC) for UI icons, copied unmodified from the pinned `gpui-kit-assets`
-//!   crate and selected in `assets/icons/lucide.txt`.
+//! - **Lucide** (ISC; MIT for its Feather-derived icons) for UI icons, copied unmodified from
+//!   the pinned `gpui-kit-assets` crate and selected in `assets/icons/lucide.txt`.
 //! - **Custom** SVGs: the filled heart and star (Lucide paths with a fill), the nine route
 //!   banner illustrations and the brand mark (`Art*`, exported from Classic).
 //! - **Kenney Input Prompts** (CC0) for Xbox, PlayStation and Steam Deck controller glyphs.

@@ -33,7 +33,8 @@ fn alpha_mask(renderer: &SvgRenderer, icon: Icon) -> Vec<u8> {
     let image = renderer
         .render_parsed(
             &parsed,
-            SvgSize::ExactSize(size(DevicePixels(CELL), DevicePixels(CELL))),
+            // gpui's `svg()` rasterizes with `SvgSize::Size` (aspect ratio kept); every icon is square.
+            SvgSize::Size(size(DevicePixels(CELL), DevicePixels(CELL))),
         )
         .unwrap_or_else(|e| panic!("{icon:?} does not rasterize: {e}"));
     let bgra = image.as_bytes(0).expect("one frame");
@@ -77,11 +78,46 @@ fn icon_gallery_renders_every_icon() {
         return;
     }
     let expected = std::fs::read_to_string(&path).expect("read the gallery snapshot");
-    assert_eq!(
-        lines, expected,
-        "the icon gallery changed; review it with `--example icon_gallery` and rerun with \
-         UPDATE_ICON_SNAPSHOTS=1"
+    let changed = changed_icons(&lines, &expected);
+    assert!(
+        changed.is_empty(),
+        "the icon gallery changed for {changed:?}; review it with `--example icon_gallery` and \
+         rerun with UPDATE_ICON_SNAPSHOTS=1"
     );
+}
+
+/// Icons whose signature differs from the snapshot by more than one pixel in any cell (so a
+/// rasterizer rounding difference between CPUs does not fail), plus added or removed icons.
+fn changed_icons(actual: &str, expected: &str) -> Vec<String> {
+    let parse = |text: &str| -> std::collections::BTreeMap<String, String> {
+        text.lines()
+            .filter_map(|line| line.split_once(' '))
+            .map(|(name, sig)| (name.to_owned(), sig.to_owned()))
+            .collect()
+    };
+    let (actual, expected) = (parse(actual), parse(expected));
+    let names: BTreeSet<&String> = actual.keys().chain(expected.keys()).collect();
+    names
+        .into_iter()
+        .filter(|name| match (actual.get(*name), expected.get(*name)) {
+            (Some(a), Some(e)) => {
+                a.len() != e.len()
+                    || a.chars().zip(e.chars()).any(|(a, e)| {
+                        let (a, e) = (a.to_digit(17), e.to_digit(17));
+                        a.is_none() || e.is_none() || a.unwrap().abs_diff(e.unwrap()) > 1
+                    })
+            }
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn snapshot_comparison_tolerates_one_pixel_per_cell() {
+    assert!(changed_icons("X 08g\n", "X 19f\n").is_empty());
+    assert_eq!(changed_icons("X 08g\n", "X 0ag\n"), vec!["X"]);
+    assert_eq!(changed_icons("X 0\nY 0\n", "X 0\n"), vec!["Y"]);
 }
 
 #[test]
@@ -170,14 +206,17 @@ fn every_controller_glyph_is_reachable_from_the_pad_table() {
 
 #[test]
 fn icon_map_matches_the_enum() {
+    // Only backticked `Icon::Name` tokens in table rows count as mappings.
     let named: BTreeSet<&str> = ICON_MAP
-        .match_indices("Icon::")
-        .map(|(at, _)| {
-            let rest = &ICON_MAP[at + "Icon::".len()..];
-            let end = rest
-                .find(|c: char| !c.is_ascii_alphanumeric())
-                .unwrap_or(rest.len());
-            &rest[..end]
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+        .filter_map(|code| code.strip_prefix("Icon::"))
+        .inspect(|name| {
+            assert!(
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()),
+                "malformed icon token `Icon::{name}` in icon-map.md"
+            );
         })
         .collect();
     let variants: Vec<String> = Icon::ALL.iter().map(|icon| format!("{icon:?}")).collect();

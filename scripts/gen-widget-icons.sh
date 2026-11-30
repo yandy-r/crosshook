@@ -24,7 +24,7 @@ NATIVE_DIR="$REPO_ROOT/src/crosshook-native"
 CRATE_DIR="$NATIVE_DIR/crates/crosshook-widgets"
 
 usage() {
-  sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # kebab-case -> PascalCase ("hard-drive-download" -> "HardDriveDownload").
@@ -105,7 +105,7 @@ EOF
 
 # Lines of lucide.txt without comments or blanks.
 lucide_selection() {
-  grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$1/lucide.txt" | LC_ALL=C sort
+  { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$1/lucide.txt" || true; } | LC_ALL=C sort
 }
 
 # Fails when lucide/ holds a file not in lucide.txt, or misses one that is.
@@ -133,24 +133,33 @@ print(pkgs[0]["manifest_path"] if len(pkgs)==1 else "")')"
   printf '%s/assets/icons' "$(dirname "$manifest")"
 }
 
+# Validates every name first, so a typo or a pin bump that drops an icon leaves lucide/ untouched.
 sync_lucide() {
-  local icons_dir="$CRATE_DIR/assets/icons" src name
+  local icons_dir="$CRATE_DIR/assets/icons" src name names
   src="$(pinned_lucide_dir)"
-  mkdir -p "$icons_dir/lucide"
-  find "$icons_dir/lucide" -maxdepth 1 -name '*.svg' -delete
+  names="$(lucide_selection "$icons_dir")"
+  if [[ -z "$names" ]]; then
+    echo "error: lucide.txt selects no icons" >&2
+    return 1
+  fi
   while read -r name; do
     if [[ ! -f "$src/$name.svg" ]]; then
       echo "error: lucide.txt names '$name', which the pinned gpui-kit-assets does not ship" >&2
       return 1
     fi
+  done <<<"$names"
+  mkdir -p "$icons_dir/lucide"
+  find "$icons_dir/lucide" -maxdepth 1 -name '*.svg' -delete
+  while read -r name; do
     install -m644 "$src/$name.svg" "$icons_dir/lucide/$name.svg"
-  done < <(lucide_selection "$icons_dir")
+  done <<<"$names"
 }
 
 # check <crate dir>: 0 when generated.rs and lucide/ are up to date.
 check() {
   local crate_dir="$1" icons_dir="$1/assets/icons" out="$1/src/icons/generated.rs"
-  check_lucide_dir "$icons_dir"
+  # Explicit `|| return`: errexit is off when the selftest calls check inside `if`.
+  check_lucide_dir "$icons_dir" || return 1
   if ! diff -q <(render "$icons_dir") "$out" >/dev/null; then
     echo "error: ${out#"$REPO_ROOT"/} is stale; run ./scripts/gen-widget-icons.sh" >&2
     return 1
@@ -158,9 +167,15 @@ check() {
 }
 
 selftest() {
-  local tmp
+  local tmp rc=0
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  selftest_cases "$tmp" || rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+selftest_cases() {
+  local tmp="$1"
   cp -r "$CRATE_DIR/assets" "$tmp/assets"
   mkdir -p "$tmp/src/icons"
   render "$tmp/assets/icons" >"$tmp/src/icons/generated.rs"
@@ -172,8 +187,14 @@ selftest() {
   fi
   rm "$tmp/assets/icons/art/zz-new.svg"
   cp "$tmp/assets/icons/lucide/x.svg" "$tmp/assets/icons/lucide/zz-orphan.svg"
-  if check "$tmp" 2>/dev/null; then
-    echo "selftest: an orphan Lucide file passed the check" >&2
+  if check_lucide_dir "$tmp/assets/icons" 2>/dev/null; then
+    echo "selftest: an orphan Lucide file passed the lucide.txt check" >&2
+    return 1
+  fi
+  rm "$tmp/assets/icons/lucide/zz-orphan.svg"
+  echo "zz-missing" >>"$tmp/assets/icons/lucide.txt"
+  if check_lucide_dir "$tmp/assets/icons" 2>/dev/null || check "$tmp" 2>/dev/null; then
+    echo "selftest: a lucide.txt name without its file passed the check" >&2
     return 1
   fi
   echo "gen-widget-icons selftest: ok"

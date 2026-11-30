@@ -99,10 +99,10 @@ three places: the asset's source directory README, a licence text in
 `packaging/licenses/` (installed by the Flatpak to
 `/app/share/licenses/dev.crosshook.CrossHook/`), and the parity map that lists them.
 
-| Asset                                                     | Licence | Recorded in                                       |
-| --------------------------------------------------------- | ------- | ------------------------------------------------- |
-| Lucide 1.43.0 icons (`crosshook-widgets/assets/icons/`)   | ISC     | `packaging/licenses/Lucide-ISC.txt`               |
-| Kenney Input Prompts 1.5A controller glyphs (same folder) | CC0-1.0 | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
+| Asset                                                     | Licence                                | Recorded in                                       |
+| --------------------------------------------------------- | -------------------------------------- | ------------------------------------------------- |
+| Lucide 1.43.0 icons (`crosshook-widgets/assets/icons/`)   | ISC, and MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`               |
+| Kenney Input Prompts 1.5A controller glyphs (same folder) | CC0-1.0                                | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
 
 Lucide SVGs are copied from the pinned `gpui-kit-assets` crate by
 `scripts/gen-widget-icons.sh --sync`, so they move with the GPUI Kit pin.
