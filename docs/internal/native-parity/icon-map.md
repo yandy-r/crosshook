@@ -2,7 +2,7 @@
 
 Every icon the Classic React UI draws today, and the `crosshook_widgets::icons::Icon` that replaces it in the native UI (M1-47, YAN-862). Paths are relative to `src/crosshook-native/`.
 
-`icons::tests::icon_map_matches_the_enum` reads this file: every `Icon` variant must appear here, and every icon named here must exist. Add a row before adding an icon; remove the row with the icon.
+`icons::tests::icon_map_matches_the_enum` reads this file: every `Icon` variant must appear as a backticked `Icon::Name` in a table row, and every icon named there must exist. Add a row before adding an icon; remove the row with the icon.
 
 ## Decision
 
@@ -10,7 +10,7 @@ Every icon the Classic React UI draws today, and the `crosshook_widgets::icons::
 
 | Option                                        | Size                                                                                                                                       | Licence                                                    | Fit                                                                                                                                                               |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Lucide SVGs (chosen)**                      | Only used icons are embedded: 60 SVGs, 31 KB of source. Lucide icons are 0.2–0.6 KB each.                                                  | ISC (Lucide); CC0 (Kenney glyphs); custom art is ours.     | gpui already ships an SVG rasterizer (`resvg`) and caches the masks. GPUI Kit pins the same Lucide 1.43.0, so there is no new dependency and no network fetch.     |
+| **Lucide SVGs (chosen)**                      | Only used icons are embedded: 60 SVGs, 31 KB of source. Lucide icons are 0.2–0.6 KB each.                                                  | ISC, and MIT for Feather-derived Lucide icons (both texts in one file); CC0 (Kenney glyphs); custom art is ours.     | gpui already ships an SVG rasterizer (`resvg`) and caches the masks. GPUI Kit pins the same Lucide 1.43.0, so there is no new dependency and no network fetch.     |
 | Lucide icon font (`lucide.ttf`) or a subset   | The full font is about 340 KB; a subset needs a font-subsetting toolchain (`fonttools`) in the build and a regenerated codepoint table.    | ISC                                                        | Monochrome glyphs only. The multi-opacity route illustrations and controller glyphs cannot be font glyphs, so a second SVG path would be needed anyway.            |
 
 Icons are single-colour: gpui draws an `svg()` as an alpha mask tinted with the element's `text_color`, which keeps opacity layers (route art) and cut-outs (controller glyphs). Filled variants are separate SVGs.
@@ -69,12 +69,14 @@ These stay custom. Each is exported verbatim from Classic as a standalone 64×64
 | Where                                                    | Glyph                    | Native icon                                     |
 | -------------------------------------------------------- | ------------------------ | ----------------------------------------------- |
 | `AppShell` dismiss buttons, `PrefixDependencyEditor`     | `×`                      | `Icon::X`                                       |
-| `ReadinessChecklist` status                              | `✓`, `✕`, `⚠`            | `Icon::CircleCheck`, `Icon::CircleX`, `Icon::TriangleAlert` |
-| `HealthDashboardPage` favourite column                   | `★`                      | `Icon::StarFilled`                              |
+| `ReadinessChecklist` status, `HostToolCard` status                              | `✓`, `✕`, `⚠`            | `Icon::CircleCheck`, `Icon::CircleX`, `Icon::TriangleAlert` |
+| `HealthDashboardPage` favourite column and sort header, `IssueBreakdownPanel` favourite tag                   | `★`                      | `Icon::StarFilled`                              |
 | `ProfileSelectorField` pin toggle                        | `★`, `☆`                 | `Icon::StarFilled`, `Icon::Star`                |
 | `TableControls` re-check                                 | `↻`                      | `Icon::RefreshCw`                               |
 | `TableControls` sort direction                           | `↑`, `↓`                 | `Icon::ArrowUp`, `Icon::ArrowDown`              |
 | `.crosshook-optional-section__summary` disclosure (CSS)  | `▶`, rotated when open   | `Icon::ChevronRight`                            |
+| `DiscoveryResultCard` expand / collapse | `▼`, `▲` | `Icon::ChevronDown`, `Icon::ChevronUp` |
+| `HeroProfileCardList` selected profile | `✓` | `Icon::Check` |
 
 Not icons, so not mapped: `…` (truncation), `→` inside prose ("Properties → General"), `×` in dimensions ("460×215"), `—` list prefixes.
 
@@ -98,7 +100,7 @@ Bumpers cycle focus zones and triggers cycle routes (M1-23).
 
 | Asset set                                  | Licence | Text                                                     |
 | ------------------------------------------ | ------- | -------------------------------------------------------- |
-| Lucide 1.43.0 (`lucide/`, `custom/*-filled`) | ISC     | `packaging/licenses/Lucide-ISC.txt`                      |
+| Lucide 1.43.0 (`lucide/`, `custom/*-filled`) | ISC; MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`                      |
 | Kenney Input Prompts 1.5A (`controller/`)  | CC0-1.0 | `packaging/licenses/Kenney-Input-Prompts-CC0.txt`        |
 | Route art and brand mark (`art/`)          | MIT (CrossHook) | Repository `LICENSE`                              |
 
