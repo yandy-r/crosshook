@@ -155,12 +155,25 @@ sync_lucide() {
   done <<<"$names"
 }
 
+# Renders into a temporary file and replaces generated.rs only when rendering succeeds.
+write_generated() {
+  local out="$CRATE_DIR/src/icons/generated.rs" tmp
+  tmp="$(mktemp "$out.XXXXXX")"
+  if ! render "$CRATE_DIR/assets/icons" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$out"
+}
+
 # check <crate dir>: 0 when generated.rs and lucide/ are up to date.
 check() {
   local icons_dir="$1/assets/icons" out="$1/src/icons/generated.rs"
   # Explicit `|| return`: errexit is off when the selftest calls check inside `if`.
   check_lucide_dir "$icons_dir" || return 1
-  if ! diff -q <(render "$icons_dir") "$out" >/dev/null; then
+  local rendered
+  rendered="$(render "$icons_dir")" || return 1
+  if ! diff -q <(printf '%s\n' "$rendered") "$out" >/dev/null; then
     echo "error: ${out#"$REPO_ROOT"/} is stale; run ./scripts/gen-widget-icons.sh" >&2
     return 1
   fi
@@ -192,6 +205,13 @@ selftest_cases() {
     return 1
   fi
   rm "$tmp/assets/icons/lucide/zz-orphan.svg"
+  cp "$tmp/assets/icons/lucide/check.svg" "$tmp/assets/icons/custom/check.svg"
+  : >"$tmp/src/icons/generated.rs"
+  if check "$tmp" 2>/dev/null; then
+    echo "selftest: a duplicate variant passed the check against an empty enum" >&2
+    return 1
+  fi
+  rm "$tmp/assets/icons/custom/check.svg"
   echo "zz-missing" >>"$tmp/assets/icons/lucide.txt"
   if check_lucide_dir "$tmp/assets/icons" 2>/dev/null || check "$tmp" 2>/dev/null; then
     echo "selftest: a lucide.txt name without its file passed the check" >&2
@@ -209,9 +229,9 @@ case "${1:-}" in
   --selftest) selftest ;;
   --sync)
     sync_lucide
-    render "$CRATE_DIR/assets/icons" >"$CRATE_DIR/src/icons/generated.rs"
+    write_generated
     ;;
-  "") render "$CRATE_DIR/assets/icons" >"$CRATE_DIR/src/icons/generated.rs" ;;
+  "") write_generated ;;
   *)
     usage >&2
     exit 2

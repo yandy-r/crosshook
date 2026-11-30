@@ -7,8 +7,9 @@
 
 use crosshook_widgets::icons::{Icon, IconAssets};
 use gpui::{
-    div, px, rgb, size, App, AppContext as _, Bounds, Context, IntoElement, ParentElement as _,
-    Render, Styled as _, Window, WindowBounds, WindowOptions,
+    div, px, rgb, size, App, AppContext as _, Bounds, Context, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window,
+    WindowBounds, WindowOptions,
 };
 
 struct Gallery;
@@ -38,7 +39,9 @@ fn cell(icon: Icon) -> impl IntoElement {
 impl Render for Gallery {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
+            .id("icon-gallery")
             .size_full()
+            .overflow_y_scroll()
             .p(px(12.))
             .flex()
             .flex_wrap()
