@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::geometry::Rect;
-use super::item::{A11y, FocusId, FocusItem, Zone};
+use super::item::{A11y, FocusId, FocusItem, Role, Zone};
 use super::layer::{Activate, FocusLayer, ACTIVATE_CONTEXT};
 
 /// The focus-visible ring. The defaults mirror Classic's `--crosshook-color-accent-strong`
@@ -153,6 +153,8 @@ impl Focusable {
         let activate = self.on_activate;
         div()
             .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
+            .role(accessible_role(self.a11y.role))
+            .aria_label(self.a11y.label.clone())
             .relative()
             .rounded(ring.radius)
             .border(ring.width)
@@ -173,5 +175,21 @@ impl Focusable {
             .child(self.child)
             .child(probe)
             .into_any_element()
+    }
+}
+
+/// The AccessKit role gpui reports for `role`.
+fn accessible_role(role: Role) -> gpui::Role {
+    match role {
+        Role::Button => gpui::Role::Button,
+        Role::Checkbox => gpui::Role::CheckBox,
+        Role::Switch => gpui::Role::Switch,
+        Role::ComboBox => gpui::Role::ComboBox,
+        Role::Slider => gpui::Role::Slider,
+        Role::Radio => gpui::Role::RadioButton,
+        Role::TextInput => gpui::Role::TextInput,
+        Role::Link => gpui::Role::Link,
+        Role::Tab => gpui::Role::Tab,
+        Role::ListItem => gpui::Role::ListItem,
     }
 }

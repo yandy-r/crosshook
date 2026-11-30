@@ -37,7 +37,7 @@ A GPUI Kit widget that owns its focus handle (an input, a select) is wrapped wit
 - **The ring is a static border.** No blur, no shadow. Its colours mirror Classic's accent-strong colour and its high-contrast override until the M1-14 theme tokens replace them.
 - **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
 - **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
-- **Every `Focusable` carries an `A11y` role and label.** The accessibility tree (M1-51) reads them.
+- **Every `Focusable` carries an `A11y` role and label.** They are set on the element (gpui `role` and `aria_label`), so AccessKit reports them; the accessibility tree work (M1-51) verifies them with a screen reader.
 
 ### Wiring
 
