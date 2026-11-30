@@ -11,7 +11,7 @@ use gpui::{
 
 use super::geometry::Rect;
 use super::item::{A11y, FocusId, FocusItem, Role, Zone};
-use super::layer::{Activate, FocusLayer, ACTIVATE_CONTEXT};
+use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
 
 /// The focus-visible ring. The defaults mirror Classic's `--crosshook-color-accent-strong`
 /// (`#6ba3d9`) and its high-contrast override (`#f97316`) until the M1-14 theme tokens land.
@@ -46,6 +46,7 @@ impl Default for FocusRing {
 }
 
 type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
+type StepFn = Rc<dyn Fn(i32, &mut Window, &mut App)>;
 
 /// A focusable control. Build it with [`Focusable::new`] and turn it into an element with
 /// [`Focusable::build`] during `render`.
@@ -63,6 +64,7 @@ pub struct Focusable {
     disabled: bool,
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
+    on_step: Option<StepFn>,
     ring: FocusRing,
     child: AnyElement,
 }
@@ -77,6 +79,7 @@ impl Focusable {
             disabled: false,
             external: None,
             on_activate: None,
+            on_step: None,
             ring: FocusRing::default(),
             child: child.into_any_element(),
         }
@@ -105,6 +108,14 @@ impl Focusable {
     /// [`Focusable::handle`].
     pub fn on_activate(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_activate = Some(Rc::new(f));
+        self
+    }
+
+    /// Makes the control a stepper (a slider): while it is focused, Left and Right call `f` with
+    /// -1 and +1 instead of moving focus. Up and Down still move focus. Ignored with
+    /// [`Focusable::handle`].
+    pub fn on_step(mut self, f: impl Fn(i32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_step = Some(Rc::new(f));
         self
     }
 
@@ -151,6 +162,14 @@ impl Focusable {
         let enabled = !self.disabled;
         let activates = enabled && owned;
         let activate = self.on_activate;
+        let step = self.on_step.filter(|_| activates);
+        let context = match (self.a11y.role.activates_on_space(), step.is_some()) {
+            (true, true) => Some(format!("{ACTIVATE_CONTEXT} {STEP_CONTEXT}")),
+            (true, false) => Some(ACTIVATE_CONTEXT.to_owned()),
+            (false, true) => Some(STEP_CONTEXT.to_owned()),
+            (false, false) => None,
+        }
+        .filter(|_| activates);
         div()
             .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
             .role(accessible_role(self.a11y.role))
@@ -164,8 +183,11 @@ impl Focusable {
                 gpui::transparent_black()
             })
             .when(owned && enabled, |el| el.track_focus(&handle))
-            .when(activates && self.a11y.role.activates_on_space(), |el| {
-                el.key_context(ACTIVATE_CONTEXT)
+            .when_some(context, |el, context| el.key_context(context.as_str()))
+            .when_some(step, |el, step| {
+                let up = step.clone();
+                el.on_action(move |_: &StepDown, window, cx| step(-1, window, cx))
+                    .on_action(move |_: &StepUp, window, cx| up(1, window, cx))
             })
             .when_some(activate.filter(|_| activates), |el, activate| {
                 let on_key = activate.clone();

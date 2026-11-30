@@ -48,6 +48,10 @@ actions!(
         PrevZone,
         /// Enter or Space on a focused control.
         Activate,
+        /// Left on a focused stepper (a slider): one step down.
+        StepDown,
+        /// Right on a focused stepper (a slider): one step up.
+        StepUp,
     ]
 );
 
@@ -59,8 +63,12 @@ pub const KEY_CONTEXT: &str = "CrosshookFocus";
 /// not get it, so Space types a space and Enter reaches the field.
 pub const ACTIVATE_CONTEXT: &str = "CrosshookFocusable";
 
-/// Binds the focus keys: Tab/Shift+Tab, the arrows, Home/End, F6/Shift+F6, and Enter/Space for
-/// activation. Call once per app.
+/// Key context of a [`super::Focusable`] with [`super::Focusable::on_step`] (a slider). Left and
+/// Right step its value instead of moving focus; Up and Down still move focus.
+pub const STEP_CONTEXT: &str = "CrosshookFocusStepper";
+
+/// Binds the focus keys: Tab/Shift+Tab, the arrows, Home/End, F6/Shift+F6, Enter/Space for
+/// activation, and Left/Right for steppers. Call once per app.
 pub fn bind_keys(cx: &mut App) {
     let nav = Some(KEY_CONTEXT);
     let activate = Some(ACTIVATE_CONTEXT);
@@ -77,6 +85,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", PrevZone, nav),
         KeyBinding::new("enter", Activate, activate),
         KeyBinding::new("space", Activate, activate),
+        KeyBinding::new("left", StepDown, Some(STEP_CONTEXT)),
+        KeyBinding::new("right", StepUp, Some(STEP_CONTEXT)),
     ]);
 }
 
@@ -102,6 +112,9 @@ pub struct FocusLayer {
     /// Whether the last focus change came from a layer move (a key or the D-pad) rather than gpui
     /// (a click). Rings show for layer moves even when the last raw input was not a keyboard.
     nav_moved: bool,
+    /// Set by a route switch or a modal opening: the last frame predates it, so the next
+    /// [`FocusLayer::begin_frame`] skips repair and asks for one more frame instead.
+    stale: bool,
 }
 
 impl FocusLayer {
@@ -113,6 +126,7 @@ impl FocusLayer {
             handles: HashMap::new(),
             root: cx.focus_handle(),
             nav_moved: false,
+            stale: false,
         }
     }
 
@@ -158,6 +172,13 @@ impl FocusLayer {
     /// a control hidden for one frame keeps its focus.
     pub fn begin_frame(&mut self, window: &mut Window, cx: &mut App) {
         self.follow_gpui_focus(window, cx);
+        if self.stale {
+            // This frame is the first to draw the new route or modal; repair once it is registered.
+            self.stale = false;
+            window.defer(cx, |window, _| window.refresh());
+        } else {
+            self.repair(window, cx);
+        }
         if window.focused(cx).is_none() {
             self.root.focus(window, cx);
         }
@@ -167,6 +188,21 @@ impl FocusLayer {
             .retain(|id, _| frame.contains(id) || focused == Some(id));
         drop(frame);
         self.registry.clear();
+    }
+
+    /// Repairs focus against the last frame: lands a just-opened modal on its first control, gives
+    /// a restored route memory gpui focus, and moves off a control that disappeared. A window
+    /// where nothing was focused yet stays unfocused until the first key.
+    fn repair(&mut self, window: &mut Window, cx: &mut App) {
+        if self.zones.focused().is_none() && self.zones.modal().is_none() {
+            return;
+        }
+        let moved = self.zones.sync(&self.registry.frame().items);
+        let parked = self.root.is_focused(window);
+        if moved.is_some() || parked {
+            let focused = self.zones.focused().cloned();
+            self.apply(focused, window, cx);
+        }
     }
 
     /// Takes focus that gpui moved itself (a click, a widget focusing its own handle) into the
@@ -236,18 +272,20 @@ impl FocusLayer {
     }
 
     /// Switches the route and parks gpui focus on the root, so the old route's focused handle
-    /// cannot overwrite the new route's restored memory. Call [`FocusLayer::sync`] after the first
-    /// frame of the new route.
+    /// cannot overwrite the new route's restored memory. Focus lands on the route's remembered
+    /// control (or the zone's first) once the new route has drawn.
     pub fn set_route(&mut self, route: impl Into<RouteKey>, window: &mut Window, cx: &mut App) {
         self.zones.set_route(route);
         self.root.focus(window, cx);
+        self.stale = true;
     }
 
     /// Opens a modal scope at `layer` and parks gpui focus on the root, off the base controls.
-    /// Call [`FocusLayer::sync`] after the frame that draws the modal.
+    /// Focus lands on the modal's first control once it has drawn.
     pub fn open_modal(&mut self, zone: ModalZone, layer: u32, window: &mut Window, cx: &mut App) {
         self.zones.open_modal(zone, layer);
         self.root.focus(window, cx);
+        self.stale = true;
     }
 
     /// Closes the topmost modal scope and focuses what it saved.

@@ -17,11 +17,14 @@ struct Flags {
     save_disabled: bool,
     hide_launch: bool,
     dialog: bool,
+    slider: bool,
 }
 
 struct Shell {
     focus: FocusLayer,
     activated: Rc<Cell<u32>>,
+    /// The slider's value, stepped by Left and Right while it is focused.
+    volume: Rc<Cell<i32>>,
     flags: Flags,
 }
 
@@ -67,6 +70,12 @@ impl Render for Shell {
         content = content
             .child(search.build(focus, window, cx))
             .child(save.build(focus, window, cx));
+        if flags.slider {
+            let volume = self.volume.clone();
+            let slider = control("card.volume", Zone::Content, Role::Slider)
+                .on_step(move |step, _, _| volume.set(volume.get() + step));
+            content = content.child(slider.build(focus, window, cx));
+        }
         let mut root = div()
             .size_full()
             .flex()
@@ -112,6 +121,7 @@ fn open(cx: &mut TestAppContext, flags: Flags, focus_first: bool) -> Opened {
                 cx.new(|cx| Shell {
                     focus: FocusLayer::new("library", cx),
                     activated: counter,
+                    volume: Rc::default(),
                     flags,
                 })
             },
@@ -280,9 +290,6 @@ fn a_modal_traps_focus_and_restores_the_opener_on_close(cx: &mut TestAppContext)
         shell.flags.dialog = true;
         shell.focus.open_modal(ModalZone::Overlay, 0, window, cx);
     });
-    update(window, cx, |shell, window, cx| {
-        shell.focus.sync(window, cx);
-    });
     assert_eq!(focused(&view, cx).as_deref(), Some("dialog.ok"));
     keys(window, cx, "tab tab f6");
     assert_eq!(
@@ -344,16 +351,10 @@ fn a_route_switch_restores_the_routes_remembered_control(cx: &mut TestAppContext
     update(window, cx, |shell, window, cx| {
         shell.focus.set_route("profiles", window, cx);
     });
-    update(window, cx, |shell, window, cx| {
-        shell.focus.sync(window, cx);
-    });
     keys(window, cx, "left");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
     update(window, cx, |shell, window, cx| {
         shell.focus.set_route("library", window, cx);
-    });
-    update(window, cx, |shell, window, cx| {
-        shell.focus.sync(window, cx);
     });
     assert_eq!(
         focused(&view, cx).as_deref(),
@@ -395,5 +396,36 @@ fn a_key_press_and_release_activates_once_and_never_a_text_field(cx: &mut TestAp
         activated.get(),
         2,
         "a released key does not activate a text field"
+    );
+}
+
+#[gpui::test]
+fn left_and_right_step_a_focused_slider_while_up_down_and_tab_still_move(cx: &mut TestAppContext) {
+    let flags = Flags {
+        slider: true,
+        ..Flags::default()
+    };
+    let (window, view, _) = open(cx, flags, true);
+    keys(window, cx, "right end");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.volume"));
+    keys(window, cx, "right right left");
+    let volume = view.read_with(cx, |shell, _| shell.volume.get());
+    assert_eq!(volume, 1, "Left and Right step the value");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.volume"),
+        "and do not move focus"
+    );
+    keys(window, cx, "shift-tab");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.save"),
+        "Tab still leaves the slider"
+    );
+    keys(window, cx, "right");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.volume"),
+        "arrows still reach it"
     );
 }
