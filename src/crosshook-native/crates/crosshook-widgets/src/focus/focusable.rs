@@ -11,14 +11,14 @@ use gpui::{
 
 use super::geometry::Rect;
 use super::item::{A11y, FocusId, FocusItem, Zone};
-use super::layer::{Activate, FocusLayer, ACTIVATE_CONTEXT, TEXT_CONTEXT};
+use super::layer::{Activate, FocusLayer, ACTIVATE_CONTEXT};
 
 /// The focus-visible ring. The defaults mirror Classic's `--crosshook-color-accent-strong`
 /// (`#6ba3d9`) and its high-contrast override (`#f97316`) until the M1-14 theme tokens land.
 ///
 /// The ring is a border that is always laid out and transparent when unfocused, so focusing a
-/// control repaints it without moving anything. It is drawn only for keyboard or D-pad focus
-/// (gpui's `focus_visible`), not after a mouse click. Static borders only: no blur, no shadow.
+/// control never changes layout. It shows for keyboard and D-pad focus, not after a mouse click.
+/// Static borders only: no blur, no shadow.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FocusRing {
     pub color: Hsla,
@@ -53,7 +53,8 @@ type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
 /// By default the wrapper owns its focus handle (from [`FocusLayer::handle`]), is a Tab stop, and
 /// runs [`Focusable::on_activate`] on Enter, Space and click. A GPUI Kit widget that owns its own
 /// handle (a text input, a select) passes it with [`Focusable::handle`]. The wrapper then only
-/// registers bounds and draws the ring, and the widget keeps its own keys.
+/// registers bounds and draws the ring; the widget keeps its own keys and activation, and
+/// [`Focusable::on_activate`] is ignored.
 pub struct Focusable {
     id: FocusId,
     zone: Zone,
@@ -100,7 +101,8 @@ impl Focusable {
         self
     }
 
-    /// Runs on Enter, Space (not for [`super::Role::TextInput`]) and click.
+    /// Runs on Enter, Space (not for [`super::Role::TextInput`]) and click. Ignored with
+    /// [`Focusable::handle`].
     pub fn on_activate(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_activate = Some(Rc::new(f));
         self
@@ -112,13 +114,14 @@ impl Focusable {
     }
 
     /// Builds the element and registers the control with `layer` for this frame.
-    pub fn build(self, layer: &mut FocusLayer, cx: &mut App) -> AnyElement {
+    pub fn build(self, layer: &mut FocusLayer, window: &Window, cx: &mut App) -> AnyElement {
         let owned = self.external.is_none();
         let handle = match self.external {
             Some(handle) => layer.adopt(&self.id, handle),
             None => layer.handle(&self.id, cx),
         };
         let registry = layer.registry();
+        let ring_on = !self.disabled && layer.ring_visible(&handle, window, cx);
         let item = FocusItem {
             id: self.id.clone(),
             zone: self.zone,
@@ -147,21 +150,20 @@ impl Focusable {
         let ring = self.ring;
         let enabled = !self.disabled;
         let activates = enabled && owned;
-        let context = if self.a11y.role.activates_on_space() {
-            ACTIVATE_CONTEXT
-        } else {
-            TEXT_CONTEXT
-        };
         let activate = self.on_activate;
         div()
             .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
             .relative()
             .rounded(ring.radius)
             .border(ring.width)
-            .border_color(gpui::transparent_black())
-            .focus_visible(move |style| style.border_color(ring.color))
-            .when(owned && enabled, |el| {
-                el.track_focus(&handle).key_context(context)
+            .border_color(if ring_on {
+                ring.color
+            } else {
+                gpui::transparent_black()
+            })
+            .when(owned && enabled, |el| el.track_focus(&handle))
+            .when(activates && self.a11y.role.activates_on_space(), |el| {
+                el.key_context(ACTIVATE_CONTEXT)
             })
             .when_some(activate.filter(|_| activates), |el, activate| {
                 let on_key = activate.clone();

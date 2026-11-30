@@ -100,6 +100,16 @@ pub fn lies_beyond(from: Rect, other: Rect, dir: Dir) -> bool {
     }
 }
 
+/// Whether `to` shares a row (for Left/Right) or a column (for Up/Down) with `from`: their spans
+/// across `dir` overlap. Wrap-around only lands on such an item, so Left in a vertical list does
+/// nothing instead of jumping to another row.
+pub fn overlaps_across(from: Rect, to: Rect, dir: Dir) -> bool {
+    match dir {
+        Dir::Left | Dir::Right => to.y < from.bottom() && from.y < to.bottom(),
+        Dir::Up | Dir::Down => to.x < from.right() && from.x < to.right(),
+    }
+}
+
 /// `from` moved just past the far side of `bounds`, against `dir`, keeping its other coordinate.
 ///
 /// Scoring from this virtual rectangle in `dir` picks the target nearest the opposite edge in
@@ -176,6 +186,24 @@ mod tests {
             !lies_beyond(content, Rect::new(500.0, 0.0, 300.0, 300.0), Dir::Right),
             "overlapping is not beyond"
         );
+    }
+
+    #[test]
+    fn overlaps_across_compares_the_span_across_the_direction() {
+        let from = r(0.0, 0.0);
+        assert!(
+            overlaps_across(from, r(300.0, 20.0), Dir::Right),
+            "same row"
+        );
+        assert!(
+            !overlaps_across(from, r(300.0, 40.0), Dir::Left),
+            "touching rows do not overlap"
+        );
+        assert!(
+            overlaps_across(from, r(50.0, 300.0), Dir::Down),
+            "same column"
+        );
+        assert!(!overlaps_across(from, r(100.0, 300.0), Dir::Up));
     }
 
     #[test]

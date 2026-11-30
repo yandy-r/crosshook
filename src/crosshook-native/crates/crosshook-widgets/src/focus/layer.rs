@@ -1,29 +1,30 @@
-//! The gpui side of the focus layer: actions, key bindings, the per-frame registry of
-//! focusables, and [`FocusLayer`], which applies [`FocusZones`] moves to gpui focus handles.
+//! The gpui side of the focus layer: actions, key bindings, and [`FocusLayer`], which applies
+//! [`FocusZones`] moves to gpui focus handles.
 //!
 //! # Wiring
 //!
 //! A root view owns one [`FocusLayer`] and calls, in this order:
 //!
 //! 1. [`bind_keys`] once at startup.
-//! 2. [`FocusLayer::begin_frame`] at the start of `render`. It clears the registry and follows
-//!    focus that gpui moved on its own (a mouse click).
-//! 3. [`FocusLayer::install`] on the root element. This adds the [`KEY_CONTEXT`] and the action
-//!    handlers.
-//! 4. [`super::Focusable`] for every control. Each one registers its bounds during prepaint.
+//! 2. [`FocusLayer::begin_frame`] at the start of `render`. It follows focus that gpui moved on
+//!    its own (a mouse click), keeps that focus inside an open modal, gives a fresh window focus
+//!    so keys reach the layer, and clears the registry for this frame.
+//! 3. [`super::Focusable::build`] for every control. Each one registers its bounds during
+//!    prepaint.
+//! 4. [`FocusLayer::install`] on the root element. This adds the [`KEY_CONTEXT`], the layer's
+//!    root focus handle and the action handlers.
 //!
-//! Moves run between frames, against the registry the last prepaint filled. They only change
-//! which handle is focused and which focus ring is painted; ring borders are always laid out
-//! (transparent when unfocused), so a focus change repaints without changing layout.
+//! Moves run between frames, against the items the last prepaint registered. A move changes
+//! which handle is focused and which ring is coloured. Ring borders are always laid out
+//! (transparent when unfocused), so a focus change never changes layout.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use gpui::{actions, App, Context, Div, FocusHandle, InteractiveElement as _, KeyBinding, Window};
 
-use super::geometry::Dir;
-use super::item::{FocusId, FocusItem, RouteKey, Zone};
+use super::geometry::{Dir, Rect};
+use super::item::{FocusId, ModalZone, RouteKey};
+use super::registry::Registry;
 use super::zones::FocusZones;
 
 actions!(
@@ -54,12 +55,9 @@ actions!(
 /// focused widget with its own bindings for the same keys (a text field's arrows) wins.
 pub const KEY_CONTEXT: &str = "CrosshookFocus";
 
-/// Key context of a [`super::Focusable`] control that Enter and Space activate. Text fields use
-/// [`TEXT_CONTEXT`] instead, so Space types a space and Enter reaches the field.
+/// Key context of a [`super::Focusable`] control that Enter and Space activate. A text field does
+/// not get it, so Space types a space and Enter reaches the field.
 pub const ACTIVATE_CONTEXT: &str = "CrosshookFocusable";
-
-/// Key context of a [`super::Focusable`] wrapping a text field: no activation keys.
-pub const TEXT_CONTEXT: &str = "CrosshookFocusText";
 
 /// Binds the focus keys: Tab/Shift+Tab, the arrows, Home/End, F6/Shift+F6, and Enter/Space for
 /// activation. Call once per app.
@@ -94,35 +92,27 @@ pub enum Nav {
     PrevZone,
 }
 
-/// Focusables registered during the current frame's prepaint, shared with the
-/// [`super::Focusable`] probes.
-#[derive(Clone, Default)]
-pub(crate) struct Registry(Rc<RefCell<Vec<FocusItem>>>);
-
-impl Registry {
-    pub(crate) fn push(&self, item: FocusItem) {
-        let mut items = self.0.borrow_mut();
-        // A control drawn twice in one frame (a cached and a live copy) keeps its last bounds.
-        items.retain(|existing| existing.id != item.id);
-        items.push(item);
-    }
-}
-
-/// The focus layer of one window: the [`FocusZones`] model, the frame registry and one gpui
-/// [`FocusHandle`] per focusable id.
+/// The focus layer of one window: the [`FocusZones`] model, the frame registry, one gpui
+/// [`FocusHandle`] per focusable id, and a root handle that holds focus when no control does.
 pub struct FocusLayer {
     zones: FocusZones,
     registry: Registry,
     handles: HashMap<FocusId, FocusHandle>,
+    root: FocusHandle,
+    /// Whether the last focus change came from a layer move (a key or the D-pad) rather than gpui
+    /// (a click). Rings show for layer moves even when the last raw input was not a keyboard.
+    nav_moved: bool,
 }
 
 impl FocusLayer {
     /// A layer on `route` with nothing focused.
-    pub fn new(route: impl Into<RouteKey>) -> Self {
+    pub fn new(route: impl Into<RouteKey>, cx: &mut App) -> Self {
         Self {
             zones: FocusZones::new(route),
             registry: Registry::default(),
             handles: HashMap::new(),
+            root: cx.focus_handle(),
+            nav_moved: false,
         }
     }
 
@@ -131,9 +121,10 @@ impl FocusLayer {
         &self.zones
     }
 
-    /// The focusables the last prepaint registered, in Tab order.
-    pub fn items(&self) -> Vec<FocusItem> {
-        self.registry.0.borrow().clone()
+    /// The bounds of the focused control in the last frame, for scrolling it into view.
+    pub fn focused_rect(&self) -> Option<Rect> {
+        let id = self.zones.focused()?;
+        self.registry.frame().get(id).map(|item| item.rect)
     }
 
     /// The stable gpui handle for `id` (created on first use).
@@ -155,105 +146,130 @@ impl FocusLayer {
         self.registry.clone()
     }
 
-    /// Call at the start of `render`: follows focus that gpui moved itself (a click on a control,
-    /// a widget focusing its own handle), then clears the registry for this frame's prepaint.
-    /// Handles of ids that were not drawn last frame are dropped.
-    pub fn begin_frame(&mut self, window: &Window, cx: &App) {
-        let items = self.items();
-        self.follow_gpui_focus(&items, window, cx);
-        if !items.is_empty() {
-            self.handles
-                .retain(|id, _| items.iter().any(|item| &item.id == id));
-        }
-        self.registry.0.borrow_mut().clear();
+    /// Whether the ring of the control owning `handle` shows: it (or a child) has gpui focus, and
+    /// focus came from the keyboard or a layer move rather than a click.
+    pub(crate) fn ring_visible(&self, handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+        handle.contains_focused(window, cx) && (self.nav_moved || window.last_input_was_keyboard())
     }
 
-    fn follow_gpui_focus(&mut self, items: &[FocusItem], window: &Window, cx: &App) {
+    /// Call at the start of `render`. See the [module docs](self).
+    ///
+    /// Handles of controls the last frame did not draw are released, except the focused one, so
+    /// a control hidden for one frame keeps its focus.
+    pub fn begin_frame(&mut self, window: &mut Window, cx: &mut App) {
+        self.follow_gpui_focus(window, cx);
+        if window.focused(cx).is_none() {
+            self.root.focus(window, cx);
+        }
+        let frame = self.registry.frame();
+        let focused = self.zones.focused();
+        self.handles
+            .retain(|id, _| frame.contains(id) || focused == Some(id));
+        drop(frame);
+        self.registry.clear();
+    }
+
+    /// Takes focus that gpui moved itself (a click, a widget focusing its own handle) into the
+    /// model. While a modal is open, focus that landed outside it is moved back.
+    fn follow_gpui_focus(&mut self, window: &mut Window, cx: &mut App) {
         let Some(focused) = window.focused(cx) else {
             return;
         };
-        let id = self
+        let Some(id) = self
             .handles
             .iter()
             .find(|(_, handle)| **handle == focused)
-            .map(|(id, _)| id.clone());
-        if let Some(id) = id {
-            if self.zones.focused() != Some(&id) {
-                self.zones.focus(items, &id);
-            }
+            .map(|(id, _)| id.clone())
+        else {
+            return;
+        };
+        if self.zones.focused() == Some(&id) {
+            return;
+        }
+        let taken = self.zones.focus(&self.registry.frame().items, &id);
+        if taken {
+            self.nav_moved = false;
+        } else if self.zones.modal().is_some() {
+            let current = self.zones.focused().cloned();
+            self.apply(current, window, cx);
         }
     }
 
     /// Applies `nav` to the model and focuses the resulting handle. Returns the new focus.
     pub fn navigate(&mut self, nav: Nav, window: &mut Window, cx: &mut App) -> Option<FocusId> {
-        let items = self.items();
-        self.follow_gpui_focus(&items, window, cx);
-        let moved = match nav {
-            Nav::Next => self.zones.next(&items, true),
-            Nav::Prev => self.zones.next(&items, false),
-            Nav::Arrow(dir) => self.zones.arrow(&items, dir),
-            Nav::First => self.zones.edge(&items, false),
-            Nav::Last => self.zones.edge(&items, true),
-            Nav::NextZone => self.zones.cycle_zone(&items, true),
-            Nav::PrevZone => self.zones.cycle_zone(&items, false),
+        self.follow_gpui_focus(window, cx);
+        let moved = {
+            let frame = self.registry.frame();
+            let items = &frame.items;
+            match nav {
+                Nav::Next => self.zones.next(items, true),
+                Nav::Prev => self.zones.next(items, false),
+                Nav::Arrow(dir) => self.zones.arrow(items, dir),
+                Nav::First => self.zones.edge(items, false),
+                Nav::Last => self.zones.edge(items, true),
+                Nav::NextZone => self.zones.cycle_zone(items, true),
+                Nav::PrevZone => self.zones.cycle_zone(items, false),
+            }
         };
+        if moved.is_some() {
+            self.nav_moved = true;
+        }
         self.apply(moved, window, cx)
     }
 
     /// Focuses `id` if it is reachable. Returns whether it did.
     pub fn focus(&mut self, id: &FocusId, window: &mut Window, cx: &mut App) -> bool {
-        let items = self.items();
-        let focused = self.zones.focus(&items, id);
+        let focused = self.zones.focus(&self.registry.frame().items, id);
         if focused {
             self.apply(Some(id.clone()), window, cx);
         }
         focused
     }
 
-    /// Repairs focus against the last frame (see [`FocusZones::sync`]) and applies it.
+    /// Repairs focus against the last frame (see [`FocusZones::sync`]) and gives the result gpui
+    /// focus, also when the model kept its focus (a restored modal or route memory). Returns the
+    /// focused id.
     pub fn sync(&mut self, window: &mut Window, cx: &mut App) -> Option<FocusId> {
-        let items = self.items();
-        let moved = self.zones.sync(&items);
-        self.apply(moved, window, cx)
+        self.zones.sync(&self.registry.frame().items);
+        let focused = self.zones.focused().cloned();
+        self.apply(focused, window, cx)
     }
 
-    /// Switches the route; focus follows on the next [`FocusLayer::sync`].
+    /// Switches the route. Call [`FocusLayer::sync`] after the first frame of the new route.
     pub fn set_route(&mut self, route: impl Into<RouteKey>) {
         self.zones.set_route(route);
     }
 
-    /// Opens a modal scope ([`Zone::Overlay`] or [`Zone::Palette`]) at `layer`. Call
-    /// [`FocusLayer::sync`] after the frame that draws the modal.
-    pub fn open_modal(&mut self, zone: Zone, layer: u32) {
+    /// Opens a modal scope at `layer` and parks gpui focus on the root, off the base controls.
+    /// Call [`FocusLayer::sync`] after the frame that draws the modal.
+    pub fn open_modal(&mut self, zone: ModalZone, layer: u32, window: &mut Window, cx: &mut App) {
         self.zones.open_modal(zone, layer);
+        self.root.focus(window, cx);
     }
 
     /// Closes the topmost modal scope and focuses what it saved.
     pub fn close_modal(&mut self, window: &mut Window, cx: &mut App) -> bool {
         let closed = self.zones.close_modal();
         if closed {
-            let restored = self.zones.focused().cloned();
-            self.apply(restored, window, cx);
+            self.sync(window, cx);
         }
         closed
     }
 
-    fn apply(
-        &mut self,
-        moved: Option<FocusId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<FocusId> {
-        let id = moved?;
-        if let Some(handle) = self.handles.get(&id) {
-            handle.focus(window, cx);
+    /// Gives `id` gpui focus, or the root handle when there is no id or no handle for it.
+    fn apply(&mut self, id: Option<FocusId>, window: &mut Window, cx: &mut App) -> Option<FocusId> {
+        match id.as_ref().and_then(|id| self.handles.get(id)) {
+            Some(handle) => handle.focus(window, cx),
+            None => self.root.focus(window, cx),
         }
-        Some(id)
+        id
     }
 
-    /// Adds [`KEY_CONTEXT`] and the navigation action handlers to `root`. `layer` picks the
-    /// view's [`FocusLayer`]; every handled move notifies the view so the rings repaint.
+    /// Adds [`KEY_CONTEXT`], the root focus handle and the navigation action handlers to `root`.
+    /// `layer` picks the view's [`FocusLayer`]; every handled move notifies the view so the rings
+    /// repaint.
     pub fn install<V: 'static>(
+        &self,
         root: Div,
         layer: fn(&mut V) -> &mut FocusLayer,
         cx: &mut Context<V>,
@@ -270,7 +286,7 @@ impl FocusLayer {
                 }
             }))
         }
-        let root = root.key_context(KEY_CONTEXT);
+        let root = root.key_context(KEY_CONTEXT).track_focus(&self.root);
         let root = on::<V, FocusNext>(root, Nav::Next, layer, cx);
         let root = on::<V, FocusPrev>(root, Nav::Prev, layer, cx);
         let root = on::<V, FocusUp>(root, Nav::Arrow(Dir::Up), layer, cx);

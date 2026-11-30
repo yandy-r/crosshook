@@ -84,6 +84,22 @@ impl Zone {
     }
 }
 
+/// A modal zone, for [`super::FocusZones::open_modal`]: only these can trap focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModalZone {
+    Overlay,
+    Palette,
+}
+
+impl ModalZone {
+    pub fn zone(self) -> Zone {
+        match self {
+            ModalZone::Overlay => Zone::Overlay,
+            ModalZone::Palette => Zone::Palette,
+        }
+    }
+}
+
 /// The accessibility role of a focusable, consumed by the accessibility tree (M1-51).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {

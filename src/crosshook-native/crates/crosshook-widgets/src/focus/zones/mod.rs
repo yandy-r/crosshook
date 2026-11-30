@@ -1,18 +1,29 @@
 //! [`FocusZones`]: the pure focus model.
 //!
-//! The model owns which item is focused, what each base zone last focused on each route, and
-//! the stack of open modal scopes. Every operation takes the current frame's [`FocusItem`] list
-//! (in registration order, which is the Tab order) and is O(n) in it, with no allocation beyond a
-//! filtered view, so a move among 500 focusables costs microseconds.
+//! The model owns three things:
 //!
-//! The model never focuses a disabled item, an item outside the topmost modal scope, or (with no
-//! modal open) an item in a modal zone. When the focused item disappears or becomes disabled,
-//! [`FocusZones::sync`] repairs focus from the zone's memory.
+//! - which item is focused;
+//! - what each base zone last focused (per route for the content and inspector zones, and
+//!   across routes for the sidebar, which is the same on every route);
+//! - the stack of open modal scopes.
+//!
+//! Every operation takes the current frame's [`FocusItem`] list (in registration order, which
+//! is the Tab order). Each is O(n) in it, at most a few linear passes, so a move among 500
+//! focusables costs microseconds.
+//!
+//! The model never focuses:
+//!
+//! - a disabled item;
+//! - an item outside the topmost modal scope;
+//! - with no modal open, an item in a modal zone.
+//!
+//! When the focused item disappears or becomes disabled, [`FocusZones::sync`] repairs focus from
+//! the zone's memory.
 
 use std::collections::HashMap;
 
-use super::geometry::{lies_beyond, score, wrap_origin, Dir, Rect};
-use super::item::{FocusId, FocusItem, RouteKey, Zone};
+use super::geometry::{lies_beyond, overlaps_across, score, wrap_origin, Dir, Rect};
+use super::item::{FocusId, FocusItem, ModalZone, RouteKey, Zone};
 
 #[cfg(test)]
 mod tests;
@@ -27,7 +38,7 @@ struct ModalScope {
     restore_zone: Zone,
 }
 
-/// The focus model: focused item, per-route zone memory and the modal stack.
+/// The focus model: focused item, zone memory and the modal stack.
 #[derive(Debug, Clone)]
 pub struct FocusZones {
     route: RouteKey,
@@ -35,8 +46,8 @@ pub struct FocusZones {
     /// The zone focus belongs to when nothing valid is focused (after a route switch, a modal
     /// change or a removed item); [`FocusZones::sync`] lands there.
     zone_hint: Zone,
-    /// Last focus of each base zone, per route. Modal zones are not remembered: a dialog starts
-    /// on its first item every time it opens.
+    /// Last focus of each base zone, keyed by [`FocusZones::memory_key`]. Modal zones are not
+    /// remembered: a dialog starts on its first item every time it opens.
     memory: HashMap<(RouteKey, Zone), FocusId>,
     modals: Vec<ModalScope>,
 }
@@ -72,9 +83,18 @@ impl FocusZones {
         self.modals.last().map(|m| (m.zone, m.layer))
     }
 
-    /// What `zone` last focused on the current route.
+    /// The sidebar is the same on every route, so its memory is shared. Every other base zone
+    /// remembers per route.
+    fn memory_key(&self, zone: Zone) -> (RouteKey, Zone) {
+        match zone {
+            Zone::Sidebar => (RouteKey::default(), zone),
+            _ => (self.route.clone(), zone),
+        }
+    }
+
+    /// What `zone` last focused (on the current route, except for the shared sidebar memory).
     pub fn remembered(&self, zone: Zone) -> Option<&FocusId> {
-        self.memory.get(&(self.route.clone(), zone))
+        self.memory.get(&self.memory_key(zone))
     }
 
     /// Whether `item` may be focused now: enabled, and inside the active scope (the topmost modal,
@@ -90,6 +110,14 @@ impl FocusZones {
         items.iter().filter(move |item| in_scope(scope, item))
     }
 
+    fn in_zone<'a>(
+        &self,
+        items: &'a [FocusItem],
+        zone: Zone,
+    ) -> impl Iterator<Item = &'a FocusItem> + 'a {
+        self.reachable(items).filter(move |item| item.zone == zone)
+    }
+
     fn current<'a>(&self, items: &'a [FocusItem]) -> Option<&'a FocusItem> {
         let focused = self.focused.as_ref()?;
         self.reachable(items).find(|item| &item.id == focused)
@@ -97,8 +125,8 @@ impl FocusZones {
 
     fn set(&mut self, item: &FocusItem) -> FocusId {
         if !item.zone.is_modal() {
-            self.memory
-                .insert((self.route.clone(), item.zone), item.id.clone());
+            let key = self.memory_key(item.zone);
+            self.memory.insert(key, item.id.clone());
         }
         self.focused = Some(item.id.clone());
         self.zone_hint = item.zone;
@@ -116,9 +144,15 @@ impl FocusZones {
         }
     }
 
-    /// Repairs focus after the item list changed. If the focused item is still reachable nothing
-    /// happens and `None` is returned. Otherwise focus moves to the zone's remembered item, then
-    /// its first item, then the first reachable item anywhere in scope, and that id is returned.
+    /// Repairs focus after the item list changed.
+    ///
+    /// If the focused item is still reachable, nothing happens and `None` is returned. Otherwise
+    /// focus moves to the first of these that exists, and that id is returned:
+    ///
+    /// 1. the zone's remembered item;
+    /// 2. the zone's first item;
+    /// 3. the first reachable item anywhere in scope.
+    ///
     /// With nothing reachable, focus is cleared.
     pub fn sync(&mut self, items: &[FocusItem]) -> Option<FocusId> {
         if self.current(items).is_some() {
@@ -128,7 +162,7 @@ impl FocusZones {
         let remembered = self.remembered(zone).cloned();
         let target = remembered
             .and_then(|id| self.reachable(items).find(|item| item.id == id))
-            .or_else(|| self.reachable(items).find(|item| item.zone == zone))
+            .or_else(|| self.in_zone(items, zone).next())
             .or_else(|| self.reachable(items).next())
             .cloned();
         match target {
@@ -141,100 +175,116 @@ impl FocusZones {
     }
 
     /// Tab (`forward`) or Shift+Tab: the next reachable item in registration order, wrapping.
+    /// The search starts at the focused item's position even when it just became unreachable
+    /// (disabled, or behind a modal), so Tab from it still moves forward.
     pub fn next(&mut self, items: &[FocusItem], forward: bool) -> Option<FocusId> {
-        let reachable: Vec<&FocusItem> = self.reachable(items).collect();
-        if reachable.is_empty() {
-            return None;
-        }
-        let n = reachable.len();
-        let position = self
+        let scope = self.modal();
+        let n = items.len();
+        let start = self
             .focused
             .as_ref()
-            .and_then(|focused| reachable.iter().position(|item| &item.id == focused));
-        let index = match (position, forward) {
-            (None, true) => 0,
-            (None, false) => n - 1,
-            (Some(p), true) => (p + 1) % n,
-            (Some(p), false) => (p + n - 1) % n,
-        };
-        let item = reachable[index].clone();
+            .and_then(|focused| items.iter().position(|item| &item.id == focused));
+        let index = (0..n)
+            .map(|k| match (start, forward) {
+                (None, true) => k,
+                (None, false) => n - 1 - k,
+                (Some(p), true) => (p + 1 + k) % n,
+                (Some(p), false) => (p + n - 1 - k) % n,
+            })
+            .find(|&i| in_scope(scope, &items[i]))?;
+        let item = items[index].clone();
         Some(self.set(&item))
     }
 
     /// Arrow keys / D-pad.
     ///
     /// 1. The best-scoring item in `dir` within the current zone (see [`score`]).
-    /// 2. Otherwise, with no modal open, hand off across the zone edge: among the base zones that
+    /// 2. Otherwise, with no modal open, hand off across the zone edge. Among the base zones that
     ///    lie wholly in `dir` from the current zone (the sidebar left of the content, say), take
     ///    the best item in `dir`. If its zone's remembered item also lies in `dir`, focus that
     ///    instead.
-    /// 3. Otherwise wrap within the zone, to the item nearest the opposite edge in the same row
-    ///    or column.
+    /// 3. Otherwise wrap within the zone, to the item nearest the opposite edge that shares a row
+    ///    (Left/Right) or a column (Up/Down) with the focused item. With none, focus stays and
+    ///    `None` is returned. Left in a vertical list does nothing.
     ///
     /// With nothing focused, this focuses like [`FocusZones::sync`].
     pub fn arrow(&mut self, items: &[FocusItem], dir: Dir) -> Option<FocusId> {
         let Some(current) = self.current(items).cloned() else {
             return self.sync(items).or_else(|| self.focused.clone());
         };
-        let from = current.rect;
-        let best_in = |candidates: &mut dyn Iterator<Item = &FocusItem>, origin: Rect| {
-            candidates
-                .filter(|item| item.id != current.id)
-                .filter_map(|item| score(origin, item.rect, dir).map(|s| (s, item)))
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, item)| item.clone())
-        };
-        let zone_bounds = |zone: Zone| {
-            self.reachable(items)
-                .filter(|i| i.zone == zone)
-                .map(|i| i.rect)
-                .reduce(|a, b| a.union(&b))
-        };
-        let bounds = zone_bounds(current.zone)?;
+        let target = self
+            .best_from(
+                self.in_zone(items, current.zone),
+                &current,
+                current.rect,
+                dir,
+            )
+            .or_else(|| self.hand_off(items, &current, dir))
+            .or_else(|| self.wrap(items, &current, dir))?;
+        Some(self.set(&target))
+    }
 
-        let in_zone = best_in(
-            &mut self.reachable(items).filter(|i| i.zone == current.zone),
-            from,
-        );
-        if let Some(item) = in_zone {
-            return Some(self.set(&item));
+    /// The best-scoring candidate in `dir` from `origin`, excluding `current`.
+    fn best_from<'a>(
+        &self,
+        candidates: impl Iterator<Item = &'a FocusItem>,
+        current: &FocusItem,
+        origin: Rect,
+        dir: Dir,
+    ) -> Option<FocusItem> {
+        candidates
+            .filter(|item| item.id != current.id)
+            .filter_map(|item| score(origin, item.rect, dir).map(|s| (s, item)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, item)| item.clone())
+    }
+
+    fn zone_bounds(&self, items: &[FocusItem], zone: Zone) -> Option<Rect> {
+        self.in_zone(items, zone)
+            .map(|item| item.rect)
+            .reduce(|a, b| a.union(&b))
+    }
+
+    /// Step 2 of [`FocusZones::arrow`]: the best item in a base zone across the edge in `dir`.
+    fn hand_off(&self, items: &[FocusItem], current: &FocusItem, dir: Dir) -> Option<FocusItem> {
+        if !self.modals.is_empty() {
+            return None;
         }
+        let bounds = self.zone_bounds(items, current.zone)?;
+        let across: Vec<Zone> = Zone::CYCLE
+            .into_iter()
+            .filter(|zone| *zone != current.zone)
+            .filter(|zone| {
+                self.zone_bounds(items, *zone)
+                    .is_some_and(|other| lies_beyond(bounds, other, dir))
+            })
+            .collect();
+        let candidates = self
+            .reachable(items)
+            .filter(|item| across.contains(&item.zone));
+        let best = self.best_from(candidates, current, current.rect, dir)?;
+        let remembered = self
+            .remembered(best.zone)
+            .and_then(|id| self.reachable(items).find(|item| &item.id == id))
+            .filter(|item| score(current.rect, item.rect, dir).is_some())
+            .cloned();
+        Some(remembered.unwrap_or(best))
+    }
 
-        if self.modals.is_empty() {
-            let across: Vec<Zone> = Zone::CYCLE
-                .into_iter()
-                .filter(|zone| *zone != current.zone)
-                .filter(|zone| {
-                    zone_bounds(*zone).is_some_and(|other| lies_beyond(bounds, other, dir))
-                })
-                .collect();
-            let elsewhere = best_in(
-                &mut self.reachable(items).filter(|i| across.contains(&i.zone)),
-                from,
-            );
-            if let Some(best) = elsewhere {
-                let remembered = self
-                    .remembered(best.zone)
-                    .and_then(|id| self.reachable(items).find(|item| &item.id == id))
-                    .filter(|item| score(from, item.rect, dir).is_some())
-                    .cloned();
-                let item = remembered.unwrap_or(best);
-                return Some(self.set(&item));
-            }
-        }
-
-        let origin = wrap_origin(from, bounds, dir);
-        let wrapped = best_in(
-            &mut self.reachable(items).filter(|i| i.zone == current.zone),
-            origin,
-        )?;
-        Some(self.set(&wrapped))
+    /// Step 3 of [`FocusZones::arrow`]: wrap to the far side of the zone in the same row/column.
+    fn wrap(&self, items: &[FocusItem], current: &FocusItem, dir: Dir) -> Option<FocusItem> {
+        let bounds = self.zone_bounds(items, current.zone)?;
+        let origin = wrap_origin(current.rect, bounds, dir);
+        let aligned = self
+            .in_zone(items, current.zone)
+            .filter(|item| overlaps_across(current.rect, item.rect, dir));
+        self.best_from(aligned, current, origin, dir)
     }
 
     /// Home (`last == false`) or End: the first or last reachable item of the current zone.
     pub fn edge(&mut self, items: &[FocusItem], last: bool) -> Option<FocusId> {
         let zone = self.current(items).map_or(self.zone_hint, |item| item.zone);
-        let mut in_zone = self.reachable(items).filter(|item| item.zone == zone);
+        let mut in_zone = self.in_zone(items, zone);
         let item = if last { in_zone.last() } else { in_zone.next() }?.clone();
         Some(self.set(&item))
     }
@@ -256,11 +306,8 @@ impl FocusZones {
             let zone = cycle[index];
             let remembered = self.remembered(zone).cloned();
             let target = remembered
-                .and_then(|id| {
-                    self.reachable(items)
-                        .find(|item| item.id == id && item.zone == zone)
-                })
-                .or_else(|| self.reachable(items).find(|item| item.zone == zone))
+                .and_then(|id| self.in_zone(items, zone).find(|item| item.id == id))
+                .or_else(|| self.in_zone(items, zone).next())
                 .cloned();
             if let Some(item) = target {
                 return Some(self.set(&item));
@@ -269,25 +316,27 @@ impl FocusZones {
         None
     }
 
-    /// Switches the route. Focus moves to what the current zone remembered on the new route; the
-    /// next [`FocusZones::sync`] validates it against the new route's items.
+    /// Switches the route.
+    ///
+    /// Focus moves to what the current zone remembered on the new route. With no such memory
+    /// (a first visit), the focused item is kept, which is the sidebar item that triggered the
+    /// switch. The next [`FocusZones::sync`] validates either choice against the new route's
+    /// items and falls back to the zone's first item.
     pub fn set_route(&mut self, route: impl Into<RouteKey>) {
         let route = route.into();
         if route == self.route {
             return;
         }
         self.route = route;
-        self.focused = self.remembered(self.zone_hint).cloned();
+        if let Some(remembered) = self.remembered(self.zone_hint).cloned() {
+            self.focused = Some(remembered);
+        }
     }
 
-    /// Opens a modal scope (`zone` must be [`Zone::Overlay`] or [`Zone::Palette`]) at `layer`.
-    /// Focus is trapped in that scope until [`FocusZones::close_modal`]; the next
-    /// [`FocusZones::sync`] lands on its first item.
-    pub fn open_modal(&mut self, zone: Zone, layer: u32) {
-        debug_assert!(
-            zone.is_modal(),
-            "open_modal needs a modal zone, got {zone:?}"
-        );
+    /// Opens a modal scope at `layer`. Focus is trapped in it until [`FocusZones::close_modal`];
+    /// the next [`FocusZones::sync`] lands on its first item.
+    pub fn open_modal(&mut self, zone: ModalZone, layer: u32) {
+        let zone = zone.zone();
         self.modals.push(ModalScope {
             zone,
             layer,

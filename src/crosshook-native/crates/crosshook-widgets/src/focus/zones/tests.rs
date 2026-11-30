@@ -2,7 +2,7 @@
 //! form, zone memory across route switches, modal scoping, disabled-skip and zone hand-off.
 
 use super::super::geometry::{Dir, Rect};
-use super::super::item::{A11y, FocusId, FocusItem, Role, Zone};
+use super::super::item::{A11y, FocusId, FocusItem, ModalZone, Role, Zone};
 use super::FocusZones;
 
 fn item(id: &'static str, zone: Zone, x: f32, y: f32) -> FocusItem {
@@ -274,7 +274,7 @@ fn modal_scope_traps_focus_and_restores_the_opener() {
     items.push(item("dialog.cancel", Zone::Overlay, 420.0, 300.0));
     let mut z = FocusZones::new("library");
     z.focus(&items, &id("card.2"));
-    z.open_modal(Zone::Overlay, 0);
+    z.open_modal(ModalZone::Overlay, 0);
     assert_eq!(z.modal(), Some((Zone::Overlay, 0)));
     assert_eq!(
         z.sync(&items),
@@ -318,9 +318,9 @@ fn only_the_topmost_of_stacked_modals_is_reachable() {
     items.push(item("confirm.yes", Zone::Overlay, 320.0, 340.0).layer(1));
     items.push(item("palette.input", Zone::Palette, 300.0, 20.0));
     let mut z = FocusZones::new("library");
-    z.open_modal(Zone::Overlay, 0);
+    z.open_modal(ModalZone::Overlay, 0);
     z.sync(&items);
-    z.open_modal(Zone::Overlay, 1);
+    z.open_modal(ModalZone::Overlay, 1);
     assert_eq!(z.sync(&items), Some(id("confirm.yes")));
     assert!(
         !z.focus(&items, &id("dialog.ok")),
@@ -330,12 +330,102 @@ fn only_the_topmost_of_stacked_modals_is_reachable() {
     z.sync(&items);
     assert_eq!(focused(&z), Some("dialog.ok"));
     z.close_modal();
-    z.open_modal(Zone::Palette, 0);
+    z.open_modal(ModalZone::Palette, 0);
     assert_eq!(z.sync(&items), Some(id("palette.input")));
     z.close_modal();
     assert!(
         !z.focus(&items, &id("palette.input")),
         "modal-zone items are unreachable with no modal open"
+    );
+}
+
+#[test]
+fn a_route_switch_from_the_sidebar_keeps_sidebar_focus_and_its_shared_memory() {
+    let library = shell();
+    let mut z = FocusZones::new("library");
+    z.focus(&library, &id("nav.profiles"));
+    z.set_route("profiles");
+    assert_eq!(
+        focused(&z),
+        Some("nav.profiles"),
+        "the item that switched the route keeps focus"
+    );
+    let mut profiles = form();
+    profiles.extend(library.iter().filter(|i| i.zone == Zone::Sidebar).cloned());
+    assert_eq!(
+        z.sync(&profiles),
+        None,
+        "the sidebar item is drawn on every route"
+    );
+    z.focus(&profiles, &id("form.fps"));
+    z.focus(&profiles, &id("nav.settings"));
+    z.set_route("settings");
+    assert_eq!(
+        z.remembered(Zone::Sidebar),
+        Some(&id("nav.settings")),
+        "one sidebar memory for all routes"
+    );
+    assert_eq!(
+        z.remembered(Zone::Content),
+        None,
+        "content memory is per route"
+    );
+}
+
+#[test]
+fn left_and_right_in_a_single_column_do_nothing() {
+    let items = vec![
+        item("list.0", Zone::Content, 200.0, 0.0),
+        item("list.1", Zone::Content, 200.0, 60.0),
+        item("list.2", Zone::Content, 200.0, 120.0),
+    ];
+    let mut z = FocusZones::new("library");
+    z.focus(&items, &id("list.1"));
+    assert_eq!(z.arrow(&items, Dir::Left), None);
+    assert_eq!(z.arrow(&items, Dir::Right), None);
+    assert_eq!(focused(&z), Some("list.1"));
+    assert_eq!(z.arrow(&items, Dir::Down), Some(id("list.2")));
+    assert_eq!(
+        z.arrow(&items, Dir::Down),
+        Some(id("list.0")),
+        "Down still wraps in the column"
+    );
+}
+
+#[test]
+fn home_and_end_in_an_empty_zone_do_nothing() {
+    let items: Vec<_> = shell()
+        .into_iter()
+        .filter(|i| i.zone != Zone::Content)
+        .collect();
+    let mut z = FocusZones::new("library");
+    assert_eq!(z.zone(), Zone::Content);
+    assert_eq!(z.edge(&items, false), None);
+    assert_eq!(z.edge(&items, true), None);
+    assert_eq!(focused(&z), None);
+}
+
+#[test]
+fn tab_from_an_item_that_became_disabled_moves_on_from_its_position() {
+    let mut items = shell();
+    let mut z = FocusZones::new("library");
+    z.focus(&items, &id("card.1"));
+    items
+        .iter_mut()
+        .find(|i| i.id.as_str() == "card.1")
+        .unwrap()
+        .disabled = true;
+    assert_eq!(z.next(&items, true), Some(id("card.2")));
+    z.focus(&items, &id("card.2"));
+    items
+        .iter_mut()
+        .find(|i| i.id.as_str() == "card.2")
+        .unwrap()
+        .disabled = true;
+    assert_eq!(
+        z.next(&items, false),
+        Some(id("card.0")),
+        "Shift+Tab skips the disabled card.1"
     );
 }
 

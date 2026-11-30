@@ -9,78 +9,92 @@ use gpui::{
     Styled as _, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
 };
 
-use super::{bind_keys, A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use super::{bind_keys, A11y, FocusId, FocusLayer, Focusable, ModalZone, Role, Zone};
+
+/// What the shell draws; tests flip these between frames.
+#[derive(Default, Clone, Copy)]
+struct Flags {
+    save_disabled: bool,
+    hide_launch: bool,
+    dialog: bool,
+}
 
 struct Shell {
     focus: FocusLayer,
     activated: Rc<Cell<u32>>,
-    save_disabled: bool,
+    flags: Flags,
 }
 
-fn cell(label: &'static str) -> impl IntoElement {
-    div().w(px(100.)).h(px(40.)).child(label)
+fn control(id: &'static str, zone: Zone, role: Role) -> Focusable {
+    Focusable::new(
+        id,
+        zone,
+        A11y::new(role, id),
+        div().w(px(100.)).h(px(40.)).child(id),
+    )
+}
+
+fn counting(f: Focusable, counter: &Rc<Cell<u32>>, step: u32) -> Focusable {
+    let counter = counter.clone();
+    f.on_activate(move |_, _| counter.set(counter.get() + step))
 }
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
-        let activated = self.activated.clone();
-        let nav = |id: &'static str, focus: &mut FocusLayer, cx: &mut gpui::App| {
-            Focusable::new(id, Zone::Sidebar, A11y::new(Role::Link, id), cell(id)).build(focus, cx)
-        };
-        let sidebar = div()
-            .flex()
-            .flex_col()
-            .gap(px(20.))
-            .child(nav("nav.library", &mut self.focus, cx))
-            .child(nav("nav.settings", &mut self.focus, cx));
-        let launch = Focusable::new(
-            "card.launch",
-            Zone::Content,
-            A11y::new(Role::Button, "Launch"),
-            cell("Launch"),
-        )
-        .on_activate(move |_, _| activated.set(activated.get() + 1))
-        .build(&mut self.focus, cx);
-        let search = Focusable::new(
-            "card.search",
-            Zone::Content,
-            A11y::new(Role::TextInput, "Search"),
-            cell("Search"),
-        )
-        .on_activate({
-            let activated = self.activated.clone();
-            move |_, _| activated.set(activated.get() + 100)
-        })
-        .build(&mut self.focus, cx);
-        let save = Focusable::new(
-            "card.save",
-            Zone::Content,
-            A11y::new(Role::Button, "Save"),
-            cell("Save"),
-        )
-        .disabled(self.save_disabled)
-        .build(&mut self.focus, cx);
-        let content = div()
-            .flex()
-            .gap(px(20.))
-            .child(launch)
-            .child(search)
-            .child(save);
-        let root = div()
+        let flags = self.flags;
+        let focus = &mut self.focus;
+        let mut sidebar = div().flex().flex_col().gap(px(20.));
+        for id in ["nav.library", "nav.settings"] {
+            sidebar =
+                sidebar.child(control(id, Zone::Sidebar, Role::Link).build(focus, window, cx));
+        }
+        let mut content = div().flex().gap(px(20.));
+        if !flags.hide_launch {
+            let launch = counting(
+                control("card.launch", Zone::Content, Role::Button),
+                &self.activated,
+                1,
+            );
+            content = content.child(launch.build(focus, window, cx));
+        }
+        let search = counting(
+            control("card.search", Zone::Content, Role::TextInput),
+            &self.activated,
+            100,
+        );
+        let save = control("card.save", Zone::Content, Role::Button).disabled(flags.save_disabled);
+        content = content
+            .child(search.build(focus, window, cx))
+            .child(save.build(focus, window, cx));
+        let mut root = div()
             .size_full()
             .flex()
             .gap(px(100.))
             .child(sidebar)
             .child(content);
-        FocusLayer::install(root, |shell: &mut Shell| &mut shell.focus, cx)
+        if flags.dialog {
+            let mut dialog = div()
+                .absolute()
+                .top(px(400.))
+                .left(px(300.))
+                .flex()
+                .gap(px(20.));
+            for id in ["dialog.ok", "dialog.cancel"] {
+                dialog =
+                    dialog.child(control(id, Zone::Overlay, Role::Button).build(focus, window, cx));
+            }
+            root = root.child(dialog);
+        }
+        self.focus
+            .install(root, |shell: &mut Shell| &mut shell.focus, cx)
     }
 }
 
-fn open(
-    cx: &mut TestAppContext,
-    save_disabled: bool,
-) -> (WindowHandle<Shell>, Entity<Shell>, Rc<Cell<u32>>) {
+type Opened = (WindowHandle<Shell>, Entity<Shell>, Rc<Cell<u32>>);
+
+/// Opens the shell. With `focus_first`, Tab-focuses the first control the way a user would.
+fn open(cx: &mut TestAppContext, flags: Flags, focus_first: bool) -> Opened {
     let activated = Rc::new(Cell::new(0));
     let counter = activated.clone();
     let window = cx.update(|cx| {
@@ -95,10 +109,10 @@ fn open(
                 ..Default::default()
             },
             |_, cx| {
-                cx.new(|_| Shell {
-                    focus: FocusLayer::new("library"),
+                cx.new(|cx| Shell {
+                    focus: FocusLayer::new("library", cx),
                     activated: counter,
-                    save_disabled,
+                    flags,
                 })
             },
         )
@@ -106,13 +120,9 @@ fn open(
     });
     cx.run_until_parked();
     let view = window.root(cx).expect("root view");
-    // Something must hold gpui focus inside the root for its key context to receive keys.
-    window
-        .update(cx, |shell, window, cx| {
-            shell.focus.navigate(super::Nav::Next, window, cx);
-        })
-        .unwrap();
-    cx.run_until_parked();
+    if focus_first {
+        keys(window, cx, "tab");
+    }
     (window, view, activated)
 }
 
@@ -131,9 +141,52 @@ fn focused(view: &Entity<Shell>, cx: &mut TestAppContext) -> Option<String> {
     })
 }
 
+/// Runs `f` on the shell, then redraws.
+fn update(
+    window: WindowHandle<Shell>,
+    cx: &mut TestAppContext,
+    f: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>),
+) {
+    window
+        .update(cx, |shell, window, cx| {
+            f(shell, window, cx);
+            cx.notify();
+        })
+        .unwrap();
+    cx.run_until_parked();
+}
+
+/// Moves gpui focus to `id` directly, the way a click or a widget does, then redraws.
+fn focus_directly(window: WindowHandle<Shell>, cx: &mut TestAppContext, id: &'static str) {
+    update(window, cx, |shell, window, cx| {
+        shell.focus.handle(&FocusId::from(id), cx).focus(window, cx);
+    });
+    update(window, cx, |_, _, _| {});
+}
+
+fn gpui_focused(window: WindowHandle<Shell>, cx: &mut TestAppContext, id: &'static str) -> bool {
+    window
+        .update(cx, |shell, window, cx| {
+            shell
+                .focus
+                .handle(&FocusId::from(id), cx)
+                .is_focused(window)
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_fresh_window_takes_keys_without_any_focused_control(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), false);
+    assert_eq!(focused(&view, cx), None);
+    keys(window, cx, "tab");
+    assert_eq!(focused(&view, cx).as_deref(), Some("nav.library"));
+    assert!(gpui_focused(window, cx, "nav.library"));
+}
+
 #[gpui::test]
 fn keyboard_only_traversal_spatial_moves_and_zone_cycling(cx: &mut TestAppContext) {
-    let (window, view, _) = open(cx, false);
+    let (window, view, _) = open(cx, Flags::default(), true);
     assert_eq!(focused(&view, cx).as_deref(), Some("nav.library"));
     keys(window, cx, "tab");
     assert_eq!(
@@ -141,53 +194,44 @@ fn keyboard_only_traversal_spatial_moves_and_zone_cycling(cx: &mut TestAppContex
         Some("nav.settings"),
         "Tab follows registration order"
     );
-    keys(window, cx, "shift-tab");
-    assert_eq!(focused(&view, cx).as_deref(), Some("nav.library"));
     keys(window, cx, "right");
     assert_eq!(
         focused(&view, cx).as_deref(),
         Some("card.launch"),
         "Right hands off to the content zone"
     );
-    keys(window, cx, "right");
-    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
     keys(window, cx, "end");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.save"));
-    keys(window, cx, "home");
-    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    keys(window, cx, "home right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
     keys(window, cx, "f6");
     assert_eq!(
         focused(&view, cx).as_deref(),
-        Some("nav.library"),
-        "F6 wraps past the empty inspector"
+        Some("nav.settings"),
+        "F6 skips the empty inspector and lands on the sidebar's remembered item"
     );
     keys(window, cx, "shift-f6");
     assert_eq!(
         focused(&view, cx).as_deref(),
-        Some("card.launch"),
-        "content remembers its last item"
+        Some("card.search"),
+        "content remembers its last item, not its first"
     );
-    let gpui_focus = window
-        .update(cx, |shell, window, cx| {
-            let handle = shell.focus.handle(&FocusId::from("card.launch"), cx);
-            handle.is_focused(window)
-        })
-        .unwrap();
-    assert!(gpui_focus, "the model's focus is the gpui focus");
+    assert!(
+        gpui_focused(window, cx, "card.search"),
+        "the model's focus is the gpui focus"
+    );
 }
 
 #[gpui::test]
 fn enter_and_space_activate_buttons_but_not_text_fields(cx: &mut TestAppContext) {
-    let (window, view, activated) = open(cx, false);
+    let (window, view, activated) = open(cx, Flags::default(), true);
     keys(window, cx, "right");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
-    keys(window, cx, "enter");
-    keys(window, cx, "space");
+    keys(window, cx, "enter space");
     assert_eq!(activated.get(), 2, "Enter and Space activate a button");
     keys(window, cx, "right");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
-    keys(window, cx, "space");
-    keys(window, cx, "enter");
+    keys(window, cx, "space enter");
     assert_eq!(
         activated.get(),
         2,
@@ -197,7 +241,11 @@ fn enter_and_space_activate_buttons_but_not_text_fields(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn disabled_controls_are_skipped(cx: &mut TestAppContext) {
-    let (window, view, _) = open(cx, true);
+    let flags = Flags {
+        save_disabled: true,
+        ..Flags::default()
+    };
+    let (window, view, _) = open(cx, flags, true);
     keys(window, cx, "right right");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
     keys(window, cx, "right");
@@ -208,4 +256,78 @@ fn disabled_controls_are_skipped(cx: &mut TestAppContext) {
     );
     keys(window, cx, "end");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+}
+
+#[gpui::test]
+fn sync_moves_gpui_focus_off_a_control_that_disappeared(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    update(window, cx, |shell, _, _| shell.flags.hide_launch = true);
+    update(window, cx, |shell, window, cx| {
+        shell.focus.sync(window, cx);
+    });
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+    assert!(gpui_focused(window, cx, "card.search"));
+}
+
+#[gpui::test]
+fn a_modal_traps_focus_and_restores_the_opener_on_close(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+    update(window, cx, |shell, window, cx| {
+        shell.flags.dialog = true;
+        shell.focus.open_modal(ModalZone::Overlay, 0, window, cx);
+    });
+    update(window, cx, |shell, window, cx| {
+        shell.focus.sync(window, cx);
+    });
+    assert_eq!(focused(&view, cx).as_deref(), Some("dialog.ok"));
+    keys(window, cx, "tab tab f6");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("dialog.ok"),
+        "Tab cycles inside the dialog and F6 is inert"
+    );
+    focus_directly(window, cx, "nav.library");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("dialog.ok"),
+        "focus behind the dialog is pulled back"
+    );
+    assert!(gpui_focused(window, cx, "dialog.ok"));
+    update(window, cx, |shell, window, cx| {
+        shell.flags.dialog = false;
+        shell.focus.close_modal(window, cx);
+    });
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+    assert!(
+        gpui_focused(window, cx, "card.search"),
+        "gpui focus is restored too"
+    );
+}
+
+#[gpui::test]
+fn the_ring_follows_focus_and_the_model_follows_clicks(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right");
+    let rings = |cx: &mut TestAppContext| {
+        window
+            .update(cx, |shell, window, cx| {
+                ["nav.library", "card.launch", "card.search"].map(|id| {
+                    let handle = shell.focus.handle(&FocusId::from(id), cx);
+                    shell.focus.ring_visible(&handle, window, cx)
+                })
+            })
+            .unwrap()
+    };
+    assert_eq!(rings(cx), [false, true, false]);
+    focus_directly(window, cx, "card.search");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.search"),
+        "the model follows gpui focus"
+    );
+    assert_eq!(rings(cx), [false, false, true], "the ring moves with it");
 }

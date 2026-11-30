@@ -75,7 +75,7 @@ New native UI crates must add their row to this table, a `CHECKS` row to `script
 
 - **View-model rules** (`crosshook-view-model`): no I/O, no async runtime, no toolkit types. State changes only through pure `ViewModel::reduce` (effects returned as data) and pure selector functions; every reducer and selector ships with unit tests (`testing::Script`).
 - **Native UI rules** (`crosshook-ui`, `crosshook-widgets`): `crosshook-ui/src/bridge/` is the only module that calls `crosshook-app` services or `crosshook_core` and the only place blocking I/O runs; like `src-tauri`, it goes through `crosshook-app` and calls `crosshook_core` directly only for what `crosshook-app` does not expose. Widgets and views never call either. Every subscription is event-driven; no fixed-rate ticks or polling while idle.
-- **Host gateway**: the [Host-tool gateway](#must--must-not) rule applies to every crate in this table; `scripts/check-host-gateway.sh` scans each crate's `src/` (the planned UI crates included), so a crate added to the workspace must be added to its `SCAN_DIRS`.
+- **Host gateway**: the [Host-tool gateway](#must--must-not) rule applies to every crate in this table; `scripts/check-host-gateway.sh` scans each crate's `src/`, so a crate added to the workspace must be added to its `SCAN_DIRS`.
 
 ## SHOULD (implementation)
 
