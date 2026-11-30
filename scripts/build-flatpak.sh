@@ -33,6 +33,7 @@ METAINFO_SRC="$FLATPAK_DIR/$METAINFO_NAME"
 NATIVE_DIR="$ROOT_DIR/src/crosshook-native"
 HELPERS_DIR="$NATIVE_DIR/runtime-helpers"
 ASSETS_DIR="$ROOT_DIR/assets"
+LICENSES_DIR="$ROOT_DIR/packaging/licenses"
 
 TARGET_TRIPLE="${TARGET_TRIPLE:-x86_64-unknown-linux-gnu}"
 RUNTIME_VERSION="${CROSSHOOK_FLATPAK_RUNTIME_VERSION:-50}"
@@ -252,6 +253,10 @@ install -Dm644 "$ASSETS_DIR/icon-512.png" "$STAGE_DIR/icon-512.png"
 install -Dm644 "$DESKTOP_SRC"             "$STAGE_DIR/$DESKTOP_NAME"
 install -Dm644 "$METAINFO_SRC"            "$STAGE_DIR/$METAINFO_NAME"
 install -Dm644 "$MANIFEST_SRC"            "$STAGE_DIR/$MANIFEST_NAME"
+# Third-party asset licences (Lucide, Kenney Input Prompts); see packaging/licenses/.
+for licence in "$LICENSES_DIR"/*.txt; do
+  install -Dm644 "$licence" "$STAGE_DIR/licenses/$(basename "$licence")"
+done
 
 # ---- Build ------------------------------------------------------------
 BUILD_DIR="$STAGE_DIR/.flatpak-build"

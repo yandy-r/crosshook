@@ -1,6 +1,6 @@
 # crosshook-widgets
 
-Reusable widgets for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). This crate is not wired into `crosshook-ui` yet.
+Reusable widgets and the icon set for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). This crate is not wired into `crosshook-ui` yet.
 
 Widgets take plain data and report user intent through callbacks. They never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only `crosshook-ui/src/bridge/` does. `scripts/check-app-deps.sh` enforces this on the dependency tree.
 
@@ -76,3 +76,23 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
 
 - `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
 - `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, and the ring.
+
+## Icon set (`src/icons/`, M1-47)
+
+Every icon is an SVG embedded in the binary, named by a typed `Icon` enum. `docs/internal/native-parity/icon-map.md` maps each one to the Classic icon it replaces and records why Lucide SVGs won over an icon font.
+
+| Source (`assets/icons/`) | What                                                                            | Licence                         |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------- |
+| `lucide/`                | UI icons, unmodified, selected in `lucide.txt`                                  | ISC (Lucide 1.43.0)             |
+| `custom/`                | Filled heart and star (Lucide paths with a fill)                                | ISC (Lucide)                    |
+| `art/`                   | The nine route banner illustrations and the brand mark (`Art*`)                 | MIT (CrossHook)                 |
+| `controller/<pad>/`      | Xbox, PlayStation and Steam Deck glyphs (`Xbox*`, `Playstation*`, `SteamDeck*`) | CC0 (Kenney Input Prompts 1.5A) |
+
+- **Draw** an icon with `Icon::Settings.element().size(px(20.)).text_color(color)`. gpui renders an `svg()` as an alpha mask tinted with `text_color`, so icons are single-colour; opacity layers (route art) and cut-outs (controller glyphs) survive.
+- **Register** `IconAssets` as the application's asset source. `IconAssets::new(gpui_kit_assets::Assets)` serves icons under `crosshook/icons/` and passes every other path to GPUI Kit.
+- **Controller glyphs:** `PadButton::Confirm.glyph(PadLayout::PlayStation)` returns the glyph for a button role on a pad family (M1-23).
+- **Add an icon:** add its Lucide name to `lucide.txt` (or drop an SVG into `custom/`, `art/` or `controller/<pad>/`), run `./scripts/gen-widget-icons.sh --sync`, and add a row to the icon map. Only icons a screen uses are embedded; the budget is 300 KB (today: 60 icons, 31 KB of SVG, about 118 KiB of stripped binary).
+- **Checks:** `./scripts/gen-widget-icons.sh --check` (CI and `lint.sh`) fails when `src/icons/generated.rs` is stale or `lucide/` differs from `lucide.txt`. `cargo test -p crosshook-widgets icons` rasterizes every icon through gpui's `SvgRenderer` against the coverage snapshot in `tests/snapshots/icon_gallery.txt` (refresh with `UPDATE_ICON_SNAPSHOTS=1` after reviewing the change), and checks the icon map, the asset source and the size budget.
+- **Look:** `cargo run -p crosshook-widgets --example icon_gallery` shows every icon on a real display.
+
+Licence texts are in `packaging/licenses/`; the Flatpak installs them to `/app/share/licenses/dev.crosshook.CrossHook/`.

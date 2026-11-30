@@ -1,0 +1,76 @@
+//! Controller glyphs for the legend and gamepad navigation (M1-23): which [`Icon`] shows a
+//! [`PadButton`] on each [`PadLayout`].
+
+use super::Icon;
+
+/// The physical controller family whose button art the legend shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PadLayout {
+    Xbox,
+    PlayStation,
+    SteamDeck,
+}
+
+/// A navigation input, named by its role rather than its label (A on Xbox is Cross on
+/// PlayStation).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PadButton {
+    /// South face button: A, Cross.
+    Confirm,
+    /// East face button: B, Circle.
+    Back,
+    LeftBumper,
+    RightBumper,
+    LeftTrigger,
+    RightTrigger,
+    Dpad,
+}
+
+impl PadLayout {
+    pub const ALL: [PadLayout; 3] = [
+        PadLayout::Xbox,
+        PadLayout::PlayStation,
+        PadLayout::SteamDeck,
+    ];
+}
+
+impl PadButton {
+    pub const ALL: [PadButton; 7] = [
+        PadButton::Confirm,
+        PadButton::Back,
+        PadButton::LeftBumper,
+        PadButton::RightBumper,
+        PadButton::LeftTrigger,
+        PadButton::RightTrigger,
+        PadButton::Dpad,
+    ];
+
+    /// The glyph for this button on `layout`.
+    pub const fn glyph(self, layout: PadLayout) -> Icon {
+        use PadButton as B;
+        use PadLayout as L;
+        match (layout, self) {
+            (L::Xbox, B::Confirm) => Icon::XboxA,
+            (L::Xbox, B::Back) => Icon::XboxB,
+            (L::Xbox, B::LeftBumper) => Icon::XboxLb,
+            (L::Xbox, B::RightBumper) => Icon::XboxRb,
+            (L::Xbox, B::LeftTrigger) => Icon::XboxLt,
+            (L::Xbox, B::RightTrigger) => Icon::XboxRt,
+            (L::Xbox, B::Dpad) => Icon::XboxDpad,
+            (L::PlayStation, B::Confirm) => Icon::PlaystationCross,
+            (L::PlayStation, B::Back) => Icon::PlaystationCircle,
+            (L::PlayStation, B::LeftBumper) => Icon::PlaystationL1,
+            (L::PlayStation, B::RightBumper) => Icon::PlaystationR1,
+            (L::PlayStation, B::LeftTrigger) => Icon::PlaystationL2,
+            (L::PlayStation, B::RightTrigger) => Icon::PlaystationR2,
+            (L::PlayStation, B::Dpad) => Icon::PlaystationDpad,
+            (L::SteamDeck, B::Confirm) => Icon::SteamDeckA,
+            (L::SteamDeck, B::Back) => Icon::SteamDeckB,
+            (L::SteamDeck, B::LeftBumper) => Icon::SteamDeckL1,
+            (L::SteamDeck, B::RightBumper) => Icon::SteamDeckR1,
+            (L::SteamDeck, B::LeftTrigger) => Icon::SteamDeckL2,
+            (L::SteamDeck, B::RightTrigger) => Icon::SteamDeckR2,
+            (L::SteamDeck, B::Dpad) => Icon::SteamDeckDpad,
+        }
+    }
+}

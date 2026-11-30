@@ -91,6 +91,22 @@ owns the pins and the upgrade policy:
 - `allow-git` stays empty unless ADR-0006's exit plan moves to a git pin; that PR
   adds the upstream URL.
 
+## Bundled assets
+
+`cargo deny` checks crate licences only. Third-party files embedded in a binary
+(icons, fonts) follow the same allow-list in `deny.toml` and are recorded in
+three places: the asset's source directory README, a licence text in
+`packaging/licenses/` (installed by the Flatpak to
+`/app/share/licenses/dev.crosshook.CrossHook/`), and the parity map that lists them.
+
+| Asset                                                     | Licence | Recorded in                                       |
+| --------------------------------------------------------- | ------- | ------------------------------------------------- |
+| Lucide 1.43.0 icons (`crosshook-widgets/assets/icons/`)   | ISC     | `packaging/licenses/Lucide-ISC.txt`               |
+| Kenney Input Prompts 1.5A controller glyphs (same folder) | CC0-1.0 | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
+
+Lucide SVGs are copied from the pinned `gpui-kit-assets` crate by
+`scripts/gen-widget-icons.sh --sync`, so they move with the GPUI Kit pin.
+
 ## Review cadence
 
 - **Every manifest or lockfile change:** the `deps.yml` workflow runs `cargo deny check`.
