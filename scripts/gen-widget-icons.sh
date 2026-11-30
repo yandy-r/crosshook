@@ -157,7 +157,7 @@ sync_lucide() {
 
 # check <crate dir>: 0 when generated.rs and lucide/ are up to date.
 check() {
-  local crate_dir="$1" icons_dir="$1/assets/icons" out="$1/src/icons/generated.rs"
+  local icons_dir="$1/assets/icons" out="$1/src/icons/generated.rs"
   # Explicit `|| return`: errexit is off when the selftest calls check inside `if`.
   check_lucide_dir "$icons_dir" || return 1
   if ! diff -q <(render "$icons_dir") "$out" >/dev/null; then
