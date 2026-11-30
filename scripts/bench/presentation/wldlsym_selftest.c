@@ -63,6 +63,15 @@ int main(void) {
         dlclose(probe);
     }
 
+    /* A handle whose own object defines a hooked name keeps that definition, not the hook. */
+    void *own = dlopen("libwldlsym_probe_c.so", RTLD_NOW | RTLD_LOCAL);
+    CHECK(own != NULL);
+    if (own) {
+        void *found = dlsym(own, "wl_proxy_destroy");
+        CHECK(defined_in(found, "libwldlsym_probe_c"));
+        dlclose(own);
+    }
+
     if (g_failures) {
         fprintf(stderr, "wldlsym_selftest: %d check(s) failed\n", g_failures);
         return 1;

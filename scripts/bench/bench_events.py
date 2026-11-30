@@ -11,12 +11,14 @@ Wire contract, one integer-only line per marker:
 Every other line is discarded. A malformed `BENCH_*` line is recorded, never guessed at.
 
 `BENCH_CLOCK_FLOOR` and `BENCH_CONSOLE` describe the app rather than a trial, so an app may send
-them before READY (`bench_capture.launch` keeps those lines for the reader):
+them before READY (`bench_capture.ready` keeps those lines for the reader):
   - `BENCH_CLOCK_FLOOR`: the resolution of the app's `t_perf_us` clock. Classic sends none and
     gets the 1 ms `performance.now()` floor; a native app on CLOCK_MONOTONIC sends 1.
   - `BENCH_CONSOLE`: the console log's bounds in window-local logical pixels at the given window
-    size, sent again whenever they change. An app that sends one is aimed at its console's
-    centre; Classic sends none and keeps the runner's fixed console cursor.
+    size, sent again whenever they change. The first one must come before READY (READY follows
+    painted frames, so the layout exists): the runner decides once, right after READY, whether
+    the app reports its console. Such an app is aimed at its console's centre; Classic sends
+    none and keeps the runner's fixed console cursor.
 """
 from __future__ import annotations
 
@@ -131,7 +133,7 @@ class EventReader:
         # Complete lines the caller already read (READY's chunk and the app markers before it)
         # are parsed now, so a marker sent before READY is visible as soon as launch returns.
         head, sep, initial = initial.rpartition(b"\n")
-        for line in (head + sep).splitlines():
+        for line in head.split(b"\n") if sep else ():
             if len(line) > LINE_CAP:
                 self._record("UNBOUNDED_STDERR_LINE")
             else:

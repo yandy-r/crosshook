@@ -139,7 +139,8 @@ def build(out_dir: Path, target: str) -> ShimBuild:
 
 def _run_dlsym_selftest(tmp: Path, so: Path) -> None:
     """Build the two probe libraries and the dlsym self-test, then run it with the shim preloaded."""
-    for probe, defines in (("a", ("-DPROBE_ID='a'", "-DPROBE_FIRST")), ("b", ("-DPROBE_ID='b'",))):
+    for probe, defines in (("a", ("-DPROBE_ID='a'", "-DPROBE_FIRST")), ("b", ("-DPROBE_ID='b'",)),
+                           ("c", ("-DPROBE_ID='c'", "-DPROBE_DEFINES_DESTROY"))):
         _run(["cc", *CFLAGS, STRICT, *defines, "-shared", "-o", str(tmp / f"libwldlsym_probe_{probe}.so"),
               str(DLSYM_PROBE), "-ldl"])
     selftest = tmp / "wldlsym_selftest"

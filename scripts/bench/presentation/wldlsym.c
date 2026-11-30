@@ -9,8 +9,9 @@
  *
  * Every other lookup must behave as if the shim were absent. glibc resolves RTLD_NEXT and
  * RTLD_DEFAULT relative to the object that called dlsym (its return address), so pass-through
- * calls are tail calls: the real dlsym sees the client's return address, not the shim's.
- * `bench_shim.py --check` runs wldlsym_selftest.c, which fails if that ever stops being true.
+ * calls are guaranteed tail calls (musttail: GCC 15+, clang), so the real dlsym sees the client's
+ * return address, not the shim's. `bench_shim.py --check` runs wldlsym_selftest.c, which fails
+ * if that ever stops being true.
  * dlvsym is not interposed: wayland-sys never uses it.
  */
 #define _GNU_SOURCE
@@ -27,7 +28,7 @@ typedef void *(*dlsym_fn)(void *, const char *);
 #endif
 #endif
 #ifndef WLP_MUSTTAIL
-#define WLP_MUSTTAIL /* -O2 sibling-call optimization; wldlsym_selftest.c proves it */
+#error "the dlsym pass-through needs __attribute__((musttail)) (GCC 15+ or clang)"
 #endif
 
 /* The libwayland entry points the shim defines (wlpresent.c, wlfocus.c) and their hooks. */
@@ -54,7 +55,8 @@ static dlsym_fn real_dlsym(void) {
     dlsym_fn fn = __atomic_load_n(&real, __ATOMIC_ACQUIRE);
     if (!fn) {
         fn = (dlsym_fn)dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.34");
-        if (!fn) fn = (dlsym_fn)dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.2.5");
+        if (!fn) fn = (dlsym_fn)dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.2.5"); /* x86_64 base */
+        if (!fn) fn = (dlsym_fn)dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.17");  /* aarch64 base */
         if (!fn) abort();
         __atomic_store_n(&real, fn, __ATOMIC_RELEASE);
     }

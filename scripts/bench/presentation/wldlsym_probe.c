@@ -1,5 +1,6 @@
 /*
- * wldlsym_probe.c - a probe library for wldlsym_selftest.c, built twice (PROBE_ID 'a' and 'b').
+ * wldlsym_probe.c - a probe library for wldlsym_selftest.c, built three times (PROBE_ID 'a', 'b'
+ * and 'c'; 'c' is dlopened by the test and defines its own wl_proxy_destroy).
  *
  * BENCH TOOLING ONLY; built and run by `bench_shim.py --check`, never loaded into an app. Both
  * copies define wldlsym_probe_id. Copy 'a' (PROBE_FIRST) also asks dlsym for the RTLD_NEXT
@@ -12,6 +13,13 @@
 int wldlsym_probe_id(void) {
     return PROBE_ID;
 }
+
+#ifdef PROBE_DEFINES_DESTROY
+/* An object with its own wl_proxy_destroy: a handle lookup on it must keep this definition. */
+void wl_proxy_destroy(void *proxy) {
+    (void)proxy;
+}
+#endif
 
 #ifdef PROBE_FIRST
 int wldlsym_probe_next(void) {

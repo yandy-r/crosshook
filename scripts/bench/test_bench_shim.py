@@ -121,10 +121,12 @@ class BuildTests(unittest.TestCase):
             self.assertIn(flag, argv[focus])
         self.assertEqual(argv[focus + 1], [argv[focus][argv[focus].index("-o") + 1]])
         self.assertEqual(Path(argv[focus + 1][0]).name, "wlfocus_selftest")
-        # Two probe libraries, probe 'a' first in the link order, then the dlsym self-test.
+        # Three probe libraries ('a' then 'b' linked in that order, 'c' only dlopened), then the dlsym self-test.
         probes = [call for call in argv if str(bench_shim.DLSYM_PROBE) in call]
         self.assertEqual([Path(call[call.index("-o") + 1]).name for call in probes],
-                         ["libwldlsym_probe_a.so", "libwldlsym_probe_b.so"])
+                         ["libwldlsym_probe_a.so", "libwldlsym_probe_b.so", "libwldlsym_probe_c.so"])
+        self.assertIn("-DPROBE_DEFINES_DESTROY", probes[2])
+        self.assertNotIn("-lwldlsym_probe_c", next(call for call in argv if str(bench_shim.DLSYM_SELFTEST) in call))
         self.assertIn("-DPROBE_FIRST", probes[0])
         self.assertNotIn("-DPROBE_FIRST", probes[1])
         link = next(call for call in argv if str(bench_shim.DLSYM_SELFTEST) in call)

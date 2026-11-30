@@ -74,19 +74,24 @@ void rec_geometry(uint64_t ns, uint32_t surface_id_, int w, int h, int activated
     rec("G\t%llu\t%u\t%d\t%d\t%d", ULL(ns), surface_id_, w, h, activated);
 }
 
+/* One K (keyboard) or M (pointer) focus record. */
+static void log_focus(char kind, int enter, struct wl_surface *surface) {
+    rec("%c\t%llu\t%s\t%u", kind, ULL(now_ns()), enter ? "enter" : "leave", surface_id(surface));
+}
+
 /* ---- wl_keyboard ---- */
 
 static void kb_enter(void *data, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *surface,
                      struct wl_array *keys) {
     typedef void (*fn_t)(void *, struct wl_keyboard *, uint32_t, struct wl_surface *, struct wl_array *);
-    rec("K\t%llu\tenter\t%u", ULL(now_ns()), surface_id(surface));
+    log_focus('K', 1, surface);
     fn_t f = (fn_t)orig_slot(kb, KB_ENTER);
     if (f) f(data, kb, serial, surface, keys);
 }
 
 static void kb_leave(void *data, struct wl_keyboard *kb, uint32_t serial, struct wl_surface *surface) {
     typedef void (*fn_t)(void *, struct wl_keyboard *, uint32_t, struct wl_surface *);
-    rec("K\t%llu\tleave\t%u", ULL(now_ns()), surface_id(surface));
+    log_focus('K', 0, surface);
     fn_t f = (fn_t)orig_slot(kb, KB_LEAVE);
     if (f) f(data, kb, serial, surface);
 }
@@ -97,14 +102,14 @@ static void ptr_enter(void *data, struct wl_pointer *ptr, uint32_t serial, struc
                       wl_fixed_t x, wl_fixed_t y) {
     typedef void (*fn_t)(void *, struct wl_pointer *, uint32_t, struct wl_surface *, wl_fixed_t,
                          wl_fixed_t);
-    rec("M\t%llu\tenter\t%u", ULL(now_ns()), surface_id(surface));
+    log_focus('M', 1, surface);
     fn_t f = (fn_t)orig_slot(ptr, PTR_ENTER);
     if (f) f(data, ptr, serial, surface, x, y);
 }
 
 static void ptr_leave(void *data, struct wl_pointer *ptr, uint32_t serial, struct wl_surface *surface) {
     typedef void (*fn_t)(void *, struct wl_pointer *, uint32_t, struct wl_surface *);
-    rec("M\t%llu\tleave\t%u", ULL(now_ns()), surface_id(surface));
+    log_focus('M', 0, surface);
     fn_t f = (fn_t)orig_slot(ptr, PTR_LEAVE);
     if (f) f(data, ptr, serial, surface);
 }
@@ -262,12 +267,11 @@ static int disp_wrap(const void *data, void *target, uint32_t opcode, const stru
         cls = e->cls;
     }
     pthread_mutex_unlock(&g_wrap_lock);
+    /* enter and leave carry (serial, surface, ...) on both interfaces. */
     if (cls == DISP_KB && (opcode == KB_ENTER || opcode == KB_LEAVE))
-        rec("K\t%llu\t%s\t%u", ULL(now_ns()), opcode == KB_ENTER ? "enter" : "leave",
-            surface_id((struct wl_surface *)args[1].o));
+        log_focus('K', opcode == KB_ENTER, (struct wl_surface *)args[1].o);
     else if (cls == DISP_PTR && (opcode == PTR_ENTER || opcode == PTR_LEAVE))
-        rec("M\t%llu\t%s\t%u", ULL(now_ns()), opcode == PTR_ENTER ? "enter" : "leave",
-            surface_id((struct wl_surface *)args[1].o));
+        log_focus('M', opcode == PTR_ENTER, (struct wl_surface *)args[1].o);
     else if (cls == DISP_TL && opcode == TL_CONFIGURE)
         log_configure((struct wl_proxy *)target, args[0].i, args[1].i, args[2].a);
     /* libwayland ignores the result; no entry means the proxy was forgotten mid-dispatch. */
