@@ -1,0 +1,67 @@
+{
+  "binary_sha256": "31ab0d7f514fff6b28baf1953fb6208bee873429b43313f4b3dea3ce09e9705e",
+  "boot_id": "95097024-e112-4c0d-9697-c5c82a854923",
+  "collector": "wlpresent/1",
+  "commit": "bc78b9c57ee4d7739fc00dcbc7758893d17d1227",
+  "dirty": false,
+  "drive_stats": {
+    "G4": {
+      "console": [
+        {
+          "driven_s": 5.902,
+          "injected": 180,
+          "iteration": 1
+        },
+        {
+          "driven_s": 5.902,
+          "injected": 180,
+          "iteration": 2
+        }
+      ],
+      "library": [
+        {
+          "driven_s": 5.902,
+          "injected": 180,
+          "iteration": 1
+        },
+        {
+          "driven_s": 5.902,
+          "injected": 180,
+          "iteration": 2
+        }
+      ],
+      "settings": [
+        {
+          "driven_s": 5.901,
+          "injected": 180,
+          "iteration": 1
+        },
+        {
+          "driven_s": 5.902,
+          "injected": 180,
+          "iteration": 2
+        }
+      ]
+    }
+  },
+  "drivers": "uinput+kwin/1",
+  "environment": "E1",
+  "fixtures_seed": 42,
+  "flatpak": false,
+  "run_id": "d615489614fa4de69325efb424b03b02",
+  "scenarios": {
+    "G4": [
+      "library",
+      "console",
+      "settings"
+    ]
+  },
+  "schema": "crosshook-bench-provenance/1",
+  "shim": {
+    "built_in": "host",
+    "so_sha256": "92b2808038fe1dcfddf0c96f6feec16258257627b97510dd07dbfb8a24694203",
+    "source_sha256": "3e9e03c017c509327c953e92bafe7e26cbbfa0ffe941b8636521705be89709cd"
+  },
+  "status": "captured",
+  "variant": "B"
+}
