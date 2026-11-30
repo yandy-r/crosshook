@@ -170,7 +170,14 @@ impl Focusable {
             .when_some(activate.filter(|_| activates), |el, activate| {
                 let on_key = activate.clone();
                 el.on_action(move |_: &Activate, window, cx| on_key(window, cx))
-                    .on_click(move |_, window, cx| activate(window, cx))
+                    // Keyboard activation comes only from the `Activate` action. gpui also
+                    // synthesizes a click on the key-up of Enter or Space, which would activate
+                    // a text field.
+                    .on_click(move |event, window, cx| {
+                        if !event.is_keyboard() {
+                            activate(window, cx);
+                        }
+                    })
             })
             .child(self.child)
             .child(probe)

@@ -362,3 +362,38 @@ fn a_route_switch_restores_the_routes_remembered_control(cx: &mut TestAppContext
     );
     assert!(gpui_focused(window, cx, "card.search"));
 }
+
+/// Presses and releases `key` (key-down through the keymap, then a real key-up), the way gpui
+/// sees a physical key. gpui synthesizes a keyboard click on the key-up of Enter or Space.
+fn press(window: WindowHandle<Shell>, cx: &mut TestAppContext, key: &'static str) {
+    keys(window, cx, key);
+    let up = gpui::PlatformInput::KeyUp(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse(key).unwrap(),
+    });
+    window
+        .update(cx, |_, window, cx| window.dispatch_event(up, cx))
+        .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_key_press_and_release_activates_once_and_never_a_text_field(cx: &mut TestAppContext) {
+    let (window, view, activated) = open(cx, Flags::default(), true);
+    keys(window, cx, "right");
+    press(window, cx, "enter");
+    press(window, cx, "space");
+    assert_eq!(
+        activated.get(),
+        2,
+        "one activation per key, not one more on release"
+    );
+    keys(window, cx, "right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+    press(window, cx, "space");
+    press(window, cx, "enter");
+    assert_eq!(
+        activated.get(),
+        2,
+        "a released key does not activate a text field"
+    );
+}
