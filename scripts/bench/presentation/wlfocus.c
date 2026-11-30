@@ -1,10 +1,15 @@
 /*
  * wlfocus.c - focus and geometry records for the wlpresent shim.
  *
- * BENCH TOOLING ONLY. wl_proxy_add_listener (hooked in wlpresent.c) hands every
- * wl_keyboard, wl_pointer and xdg_toplevel listener table to wlfocus_wrap(), which
- * returns a copy whose enter/leave/configure slots log a record and then call the
- * client's original callback with unchanged arguments. All other slots are copied as is.
+ * BENCH TOOLING ONLY. wl_proxy_add_listener (hooked below) hands every wl_keyboard,
+ * wl_pointer and xdg_toplevel listener table to wlfocus_wrap(), which returns a copy whose
+ * enter/leave/configure slots log a record and then call the client's original callback with
+ * unchanged arguments. All other slots are copied as is.
+ *
+ * wayland-rs clients (winit, gpui, iced) install a dispatcher instead: wl_proxy_add_dispatcher
+ * (hooked below) swaps in disp_wrap(), which logs the same records and then calls the client's
+ * dispatcher with unchanged arguments. `dispatcher_data` is passed through untouched, because
+ * wayland-rs reads it back (wl_proxy_get_listener) as its ownership tag.
  *
  *   K <ns> enter|leave <surface_wl_id>     wl_keyboard.enter / leave
  *   M <ns> enter|leave <surface_wl_id>     wl_pointer.enter / leave
@@ -22,6 +27,7 @@
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
+#include "wlfocus_dispatch.h"
 #include "wlfocus_slots.h"
 #include "wlpresent.h"
 
@@ -40,6 +46,7 @@ struct wrapped {
 
 static pthread_mutex_t g_wrap_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct wrapped g_wrapped[MAX_WRAPPED];
+static struct disp_entry g_disp[MAX_WRAPPED]; /* dispatcher-based proxies */
 
 /* A wrap failure before the log is live (g_tab_lock guards both): rec() would drop it, so it is
  * kept like a pending configure and flushed after the header. */
@@ -233,12 +240,38 @@ wl_fn *wlfocus_detach(struct wl_proxy *proxy) {
             memset(&g_wrapped[i], 0, sizeof g_wrapped[i]);
             break;
         }
+    disp_forget(g_disp, MAX_WRAPPED, proxy);
     pthread_mutex_unlock(&g_wrap_lock);
     return copy;
 }
 
 void wlfocus_free(wl_fn *copy) {
     free(copy);
+}
+
+/* ---- dispatcher-based clients (wayland-rs) ---- */
+
+static int disp_wrap(const void *data, void *target, uint32_t opcode, const struct wl_message *msg,
+                     union wl_argument *args) {
+    wl_dispatcher_func_t fn = NULL;
+    int cls = DISP_NONE;
+    pthread_mutex_lock(&g_wrap_lock);
+    const struct disp_entry *e = disp_lookup(g_disp, MAX_WRAPPED, target);
+    if (e) {
+        fn = e->fn;
+        cls = e->cls;
+    }
+    pthread_mutex_unlock(&g_wrap_lock);
+    if (cls == DISP_KB && (opcode == KB_ENTER || opcode == KB_LEAVE))
+        rec("K\t%llu\t%s\t%u", ULL(now_ns()), opcode == KB_ENTER ? "enter" : "leave",
+            surface_id((struct wl_surface *)args[1].o));
+    else if (cls == DISP_PTR && (opcode == PTR_ENTER || opcode == PTR_LEAVE))
+        rec("M\t%llu\t%s\t%u", ULL(now_ns()), opcode == PTR_ENTER ? "enter" : "leave",
+            surface_id((struct wl_surface *)args[1].o));
+    else if (cls == DISP_TL && opcode == TL_CONFIGURE)
+        log_configure((struct wl_proxy *)target, args[0].i, args[1].i, args[2].a);
+    /* libwayland ignores the result; no entry means the proxy was forgotten mid-dispatch. */
+    return fn ? fn(data, target, opcode, msg, args) : 0;
 }
 
 /* ---- exported hooks ---- */
@@ -256,6 +289,31 @@ int wl_proxy_add_listener(struct wl_proxy *proxy, void (**implementation)(void),
     }
     if (wlp_tracking()) implementation = wlfocus_wrap(proxy, implementation);
     return fn(proxy, implementation, data);
+}
+
+/* The claim is made before the real call and undone if libwayland refuses the proxy, all under
+ * g_wrap_lock, so no event can reach disp_wrap before its entry exists and a refused duplicate
+ * add keeps the live entry. libwayland's add_dispatcher takes no shim lock and dispatches nothing. */
+int wl_proxy_add_dispatcher(struct wl_proxy *proxy, wl_dispatcher_func_t dispatcher,
+                            const void *dispatcher_data, void *data) {
+    typedef int (*add_fn)(struct wl_proxy *, wl_dispatcher_func_t, const void *, void *);
+    static add_fn real;
+    add_fn fn = __atomic_load_n(&real, __ATOMIC_ACQUIRE);
+    if (!fn) {
+        fn = (add_fn)dlsym(RTLD_NEXT, "wl_proxy_add_dispatcher");
+        if (!fn) abort();
+        __atomic_store_n(&real, fn, __ATOMIC_RELEASE);
+    }
+    int cls = (dispatcher && wlp_tracking()) ? disp_class(wl_proxy_get_class(proxy)) : DISP_NONE;
+    if (cls == DISP_NONE) return fn(proxy, dispatcher, dispatcher_data, data);
+    struct disp_entry saved;
+    pthread_mutex_lock(&g_wrap_lock);
+    int slot = disp_claim(g_disp, MAX_WRAPPED, proxy, dispatcher, cls, &saved);
+    int ret = fn(proxy, slot >= 0 ? disp_wrap : dispatcher, dispatcher_data, data);
+    if (slot >= 0 && ret != 0) disp_restore(g_disp, slot, &saved);
+    pthread_mutex_unlock(&g_wrap_lock);
+    if (slot < 0) note_wrap_failed();
+    return ret;
 }
 
 void wl_proxy_destroy(struct wl_proxy *proxy) {

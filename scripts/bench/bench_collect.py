@@ -162,7 +162,8 @@ def _drive(metric: str, scenario: str, proc, present_dir: Path, tools: Path, dev
            before_prime: Callable[[], None] | None = None):
     kwin = KWinScripts(tools, secrets.token_hex(4))
     if metric == "G4":
-        return drive_g4(proc, scenario, present_dir, kwin, dev, before_prime=before_prime)
+        return drive_g4(proc, scenario, present_dir, kwin, dev, before_prime=before_prime,
+                        events=getattr(proc, "events", None))
     return drive_g9(proc, present_dir, kwin)
 
 
@@ -175,9 +176,10 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
     command_i, env_i = _launch_spec(command_for, env_s, present_dir)
     require_no_instance()  # a CrossHook started since the last check would absorb this launch
     health = metric == "G4" and scenario == G4_HEALTH
-    # The health scenario's app reports through the event stream, so it is launched with events.
-    proc, _ = (ready(command_i, env_i, args.timeout, exit_after=False, events=True) if health
-               else ready(command_i, env_i, args.timeout, exit_after=False))
+    # The health and console scenarios read the event stream (the health page's status, the
+    # console's reported bounds), so they are launched with events.
+    with_events = metric == "G4" and scenario in (G4_HEALTH, "console")
+    proc, _ = ready(command_i, env_i, args.timeout, exit_after=False, events=with_events)
     try:
         before_prime = None
         if health:

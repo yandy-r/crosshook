@@ -36,7 +36,8 @@ WINDOW_W, WINDOW_H = 1280, 900
 # The console log renders only in the wide layout (>= 1440 px wide); at 1280 px the shell shows a
 # status bar instead, so console scenarios (G4 console, G8) use a wider window.
 CONSOLE_WINDOW_W, CONSOLE_WINDOW_H = 1600, 1000
-CONSOLE_CURSOR = (800, 860)       # over the console drawer of the wide layout
+CONSOLE_CURSOR = (800, 860)       # over Classic's console drawer of the wide layout; see aim_console
+CONSOLE_BOUNDS_TIMEOUT_S = 5.0    # an app that reports its console re-reports it after the resize
 CURSOR_OFFSET = {"library": (640, 450), "settings": (640, 450), "health": (640, 450),
                  "console": CONSOLE_CURSOR}
 WINDOW_SIZE = {"library": (WINDOW_W, WINDOW_H), "settings": (WINDOW_W, WINDOW_H),
@@ -254,6 +255,22 @@ def _window(proc, kwin: KWinScripts, dx: int, dy: int, width: int = WINDOW_W, he
     return kwin.place(win, width, height, dx, dy)
 
 
+def aim_console(proc, kwin: KWinScripts, win, events, gate: _LockGate,
+                width: int = CONSOLE_WINDOW_W, height: int = CONSOLE_WINDOW_H):
+    """Put the cursor over the centre of the console the app reports at `width` x `height`.
+
+    Only an app that sends `BENCH_CONSOLE` is re-aimed; Classic sends none and keeps
+    `CONSOLE_CURSOR`, where `_window` already put the cursor. Returns the (re-)placed window.
+    """
+    if events is None or not events.reports_console():
+        return win
+    bounds = wait_sliced(proc, gate, lambda slice_s: events.wait_console(width, height, slice_s),
+                         "CONSOLE_BOUNDS_MISSING", CONSOLE_BOUNDS_TIMEOUT_S,
+                         f"after sizing the window to {width}x{height}")
+    target = bounds.centre()
+    return win if target == CONSOLE_CURSOR else kwin.place(win, width, height, *target)
+
+
 def _key_check(proc, tail: FocusTail, gate: _LockGate, context: str) -> Callable[[], None]:
     """The witness run before every key: app alive, session unlocked, keyboard enter on the toplevel."""
     def check() -> None:
@@ -348,11 +365,12 @@ def _scroll_pattern() -> list[int]:
 def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDevice,
              clock: Callable[[], int] = time.monotonic_ns,
              sleep: Callable[[float], None] = time.sleep,
-             before_prime: Callable[[], None] | None = None) -> DriveResult:
+             before_prime: Callable[[], None] | None = None, events=None) -> DriveResult:
     """Scroll the app window down then up and return the window of the timed notches.
 
     `before_prime` runs after placement and the scenario's own setup, before the priming notch: the
-    health scenario waits there for its page to render and settle.
+    health scenario waits there for its page to render and settle. `events` (the app's marker
+    stream, when it was launched with one) lets the console scenario aim at the reported console.
     """
     if scenario not in SCENARIOS:
         raise CaptureError(f"UNKNOWN_SCENARIO: {scenario[:40]!r}")
@@ -363,6 +381,7 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
         _wait_focus(tail, "keyboard", clock, sleep, lambda: _lost("keyboard", "after placing it"))
         _open_settings(proc, tail, gate, dev, sleep)
     if scenario == "console":
+        win = aim_console(proc, kwin, win, events, gate)
         _wait_idle(proc, log_dir, clock, sleep)
     if before_prime is not None:
         before_prime()

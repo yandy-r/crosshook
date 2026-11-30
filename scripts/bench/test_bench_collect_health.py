@@ -60,8 +60,9 @@ class HealthCollectTests(unittest.TestCase):
         self.hook_error: BaseException | None = None
         FakeDevice.instances, FakeKWin.instances = [], []
 
-        def drive_g4(proc, scenario, log_dir, kwin, dev, before_prime=None):
-            self.drives.append({"scenario": scenario, "log_dir": log_dir, "before_prime": before_prime})
+        def drive_g4(proc, scenario, log_dir, kwin, dev, before_prime=None, events=None):
+            self.drives.append({"scenario": scenario, "log_dir": log_dir, "before_prime": before_prime,
+                                "events": events})
             if before_prime is not None:
                 before_prime()
             times = self.fake.times()
@@ -132,6 +133,13 @@ class HealthCollectTests(unittest.TestCase):
         self.assertEqual(self.awaited, [])
         for _command, env, _exit in self.fake.calls:
             self.assertNotIn(bench_guard.ENV_SCENARIO, env)
+
+    def test_the_console_scenario_launches_with_events_and_hands_them_to_the_driver(self):
+        self.args.scenarios = {"G4": ["console"]}
+        self.rows()
+        self.assertEqual([call["events"] for call in self.fake.kwargs], [True, True])
+        self.assertEqual([drive["before_prime"] for drive in self.drives], [None, None])
+        self.assertTrue(all(drive["events"] is not None for drive in self.drives))
 
     def test_flatpak_receives_the_app_scenario_only_through_env_and_a_scaled_mark_timeout(self):
         self.args.flatpak = True

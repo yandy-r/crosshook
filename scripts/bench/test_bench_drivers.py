@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_drivers as bd
 import bench_input as bi
 from bench_capture import CaptureError
+from bench_events import ConsoleBounds
 from bench_kwin import WindowInfo
 from bench_present import Geometry, PresentLog
 
@@ -109,6 +110,23 @@ class FakeDev:
                 self.world.set_focus("keyboard", False)
 
 
+class ConsoleEvents:
+    """The marker stream's console side: the `BENCH_CONSOLE` reports the app sent."""
+
+    def __init__(self, consoles):
+        self.consoles, self.waits = consoles, []
+
+    def reports_console(self):
+        return bool(self.consoles)
+
+    def wait_console(self, win_w, win_h, timeout_s):
+        self.waits.append((win_w, win_h))
+        matching = [bounds for bounds in self.consoles if (bounds.win_w, bounds.win_h) == (win_w, win_h)]
+        if not matching:
+            raise CaptureError("CONSOLE_BOUNDS_MISSING")
+        return matching[-1]
+
+
 class FakeKwin:
     def __init__(self, world, show_resizes=True):
         self.world, self.show_resizes, self.placed, self.resizes = world, show_resizes, [], []
@@ -166,9 +184,9 @@ class DriverTestCase(unittest.TestCase):
         self.world.lock_calls.append(self.world.now)
         return self.world.locked
 
-    def g4(self, scenario="library"):
+    def g4(self, scenario="library", events=None):
         return bd.drive_g4(self.proc, scenario, self.log_dir, self.kwin, self.dev,
-                           self.world.clock, self.world.sleep)
+                           self.world.clock, self.world.sleep, events=events)
 
     def g9(self):
         return bd.drive_g9(self.proc, self.log_dir, self.kwin, self.world.clock, self.world.sleep)
@@ -307,6 +325,28 @@ class G4ConsoleIdleTests(DriverTestCase):
         self.last_frame = lambda: min(self.world.now, busy_until)
         result = self.g4("console")
         self.assertGreaterEqual(result.start_ns, busy_until + 1_000_000_000)
+
+    def test_a_console_reported_by_the_app_is_aimed_at_before_the_replay_wait(self):
+        events = ConsoleEvents([ConsoleBounds(1, 1600, 1000, 0, 520, 1600, 480)])
+        self.g4("console", events=events)
+        self.assertEqual(self.kwin.placed, [(1600, 1000, 800, 860), (1600, 1000, 800, 760)])
+        self.assertEqual(events.waits, [(1600, 1000)])
+
+    def test_a_console_at_the_classic_cursor_is_not_placed_twice(self):
+        self.g4("console", events=ConsoleEvents([ConsoleBounds(1, 1600, 1000, 600, 760, 400, 200)]))
+        self.assertEqual(self.kwin.placed, [(1600, 1000, 800, 860)])
+
+    def test_an_app_without_console_reports_keeps_the_fixed_cursor(self):
+        events = ConsoleEvents([])
+        self.g4("console", events=events)
+        self.assertEqual(self.kwin.placed, [(1600, 1000, 800, 860)])
+        self.assertEqual(events.waits, [])
+
+    def test_other_scenarios_never_aim_at_the_console(self):
+        events = ConsoleEvents([ConsoleBounds(1, 1280, 900, 0, 500, 1280, 400)])
+        self.g4("library", events=events)
+        self.assertEqual(self.kwin.placed, [(1280, 900, 640, 450)])
+        self.assertEqual(events.waits, [])
 
     def test_console_that_never_settles_fails_before_any_timed_notch(self):
         self.last_frame = lambda: self.world.now

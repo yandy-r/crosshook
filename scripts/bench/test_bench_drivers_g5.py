@@ -38,6 +38,7 @@ class World:
         self.keyboard_enter = True
         self.keyboard_leaves_after_keys: int | None = None
         self.focus_lost_at: int | None = None     # a focus_lost mark exists from this clock value on
+        self.clock_floor_ns: int | None = None    # the app's BENCH_CLOCK_FLOOR, None when it sent none
         self.no_armed_seq: int | None = None
         self.no_render = False
         self.status_phase: str | None = None      # a replay/health status mark the app sent
@@ -135,6 +136,9 @@ class FakeEvents:
 
     def clock_samples(self):
         return list(self.world.samples)
+
+    def clock_floor_ns(self, default_ns):
+        return default_ns if self.world.clock_floor_ns is None else self.world.clock_floor_ns
 
     def focus_lost(self, scenario, since_ns):
         w = self.world
@@ -241,6 +245,16 @@ class EstimateOffsetTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, "^CLOCK_SYNC_FAILED: best round trip 4.50 ms"):
             g5.estimate_offset(clock_samples(rtt_us=4500))
 
+    def test_a_microsecond_floor_tightens_the_fast_pairs_and_the_uncertainty(self):
+        result = g5.estimate_offset(clock_samples(rtt_us=20), floor_ns=1000)
+        self.assertEqual(result.offset_ns, OFFSET)
+        self.assertEqual(result.uncertainty_ns, 10_000 + 1000)  # half the 20 us round trip + the 1 us floor
+        busy = clock_samples(rtt_us=30, count=12)
+        start = busy[-1].t_perf_us + 20
+        fast = [ClockSample(OFFSET + (start + i * 20) * 1000 + 10_000, 12 + i, start + i * 20) for i in range(3)]
+        with self.assertRaisesRegex(CaptureError, "^CLOCK_SYNC_FAILED: 3 clock sample pairs within 0.001 ms"):
+            g5.estimate_offset(busy + fast, floor_ns=1000)
+
     def test_the_limit_itself_passes(self):
         g5.estimate_offset(clock_samples(rtt_us=4000))
 
@@ -258,7 +272,7 @@ class EstimateOffsetTests(unittest.TestCase):
     def test_backwards_stamps_fail(self):
         samples = clock_samples()
         samples[7] = ClockSample(samples[7].ns, 7, samples[6].t_perf_us - 1)
-        with self.assertRaisesRegex(CaptureError, "^CLOCK_SYNC_FAILED: performance.now"):
+        with self.assertRaisesRegex(CaptureError, "^CLOCK_SYNC_FAILED: the app clock went backwards"):
             g5.estimate_offset(samples)
 
 
@@ -340,6 +354,21 @@ class TrialTests(G5TestCase):
         (record,) = self.drive(trials=1).records
         self.assertEqual(record.trial.status, AMBIGUOUS)
         self.assertIsNone(record.trial.latency_ms)
+
+    def test_a_native_clock_floor_measures_a_frame_the_millisecond_floor_calls_ambiguous(self):
+        # A native app commits its change frame 0.5 ms after its render mark, with 20 us round trips.
+        self.world.samples = clock_samples(rtt_us=20)
+        self.world.commit_delay_ns = self.world.render_delay_ns + 500_000
+        (classic,) = self.drive(trials=1).records  # no BENCH_CLOCK_FLOOR: the 1 ms default
+        self.assertEqual(classic.trial.status, AMBIGUOUS)
+        self.assertEqual(classic.uncertainty_ns, 10_000 + 1 * MS)
+        self.setUp()
+        self.world.samples = clock_samples(rtt_us=20)
+        self.world.commit_delay_ns = self.world.render_delay_ns + 500_000
+        self.world.clock_floor_ns = 1000  # BENCH_CLOCK_FLOOR 1 (us)
+        (native,) = self.drive(trials=1).records
+        self.assertEqual(native.trial.status, MEASURED)
+        self.assertEqual(native.uncertainty_ns, 10_000 + 1000)
 
     def test_no_frame_before_the_deadline_is_a_timeout_trial_not_an_error(self):
         self.world.suppress_commit = True

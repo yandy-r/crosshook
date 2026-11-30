@@ -19,6 +19,10 @@ class CaptureError(RuntimeError):
     """Missing evidence, invalid capture, or unsuccessful application run."""
 
 
+# Markers that describe the app, not a trial: an app may send them before READY (bench_events).
+APP_MARKERS = ("BENCH_CLOCK_FLOOR ", "BENCH_CONSOLE ")
+APP_MARKERS_CAP = 65536
+
 def stats(values: list[float]) -> dict[str, float]:
     if not values:
         raise CaptureError("EMPTY_CAPTURE")
@@ -138,7 +142,8 @@ def drain_stderr(proc: subprocess.Popen) -> None:
 
 def ready(command: list[str], env: dict[str, str], timeout: float,
           exit_after: bool, events: bool = False, stdin: bool = False) -> tuple[subprocess.Popen, float]:
-    """Launch and wait for READY. With `events`, `proc.events` reads the BENCH_* markers after READY.
+    """Launch and wait for READY. With `events`, `proc.events` reads the BENCH_* markers after READY,
+    plus the app markers (`APP_MARKERS`) the app sent before it.
 
     With `stdin`, the app's stdin is a pipe the caller keeps as `proc.stdin` (the G8 go signal) and
     closes; otherwise the app inherits the runner's stdin as before.
@@ -177,6 +182,7 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
         assert proc.stderr is not None
         os.set_blocking(proc.stderr.fileno(), False)
         pending = b""
+        app_markers = b""  # app markers seen before READY, handed to the EventReader
         recent: list[str] = []
         with selectors.DefaultSelector() as selector:
             selector.register(proc.stderr, selectors.EVENT_READ)
@@ -194,6 +200,8 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
                         recent = recent[-5:]
                         if text.startswith("BENCH_ERROR:"):
                             raise CaptureError(text)
+                        if events and text.startswith(APP_MARKERS) and len(app_markers) < APP_MARKERS_CAP:
+                            app_markers += line + b"\n"
                         if text.startswith("READY "):
                             try:
                                 ns = int(text[6:])
@@ -207,7 +215,7 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
                             if events:
                                 from bench_events import EventReader
                                 os.set_blocking(proc.stderr.fileno(), True)
-                                proc.events = EventReader(proc.stderr, start, initial=pending)
+                                proc.events = EventReader(proc.stderr, start, initial=app_markers + pending)
                             else:
                                 drain_stderr(proc)
                             if exit_after:

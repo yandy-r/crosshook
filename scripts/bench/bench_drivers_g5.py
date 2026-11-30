@@ -58,9 +58,11 @@ G5_KEYS = {"search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE),
            "health_table": (KEY_ENTER,)}
 CURSOR_DX, CURSOR_DY = 640, 450
 CLOCK_MAX_HALF_RTT_NS = 2_000_000    # a best round trip above 4 ms cannot support a frame-level mapping
-CLOCK_FLOOR_NS = 1_000_000           # performance.now() is floored to 1 ms, added to the uncertainty
+# The app's `t_perf_us` resolution, added to the uncertainty and the fast-pair tolerance. Classic's
+# performance.now() is floored to 1 ms; a native app declares its own with BENCH_CLOCK_FLOOR.
+CLOCK_FLOOR_NS = 1_000_000
 MIN_CLOCK_PAIRS = 10                 # adjacent pairs the app's samples must form (it sends at least 20)
-MIN_FAST_CLOCK_PAIRS = 5             # pairs within CLOCK_FLOOR_NS of the best round trip the offset uses
+MIN_FAST_CLOCK_PAIRS = 5             # pairs within the clock floor of the best round trip the offset uses
 CLOCK_SYNC_BUDGET_S = 35             # the app samples for up to 30 s while it is busy after READY
 QUIET_MIN_NS = 250_000_000
 QUIET_FRAME_FACTOR = 2
@@ -112,14 +114,14 @@ class G5Result:
         return stamps[-1] - stamps[0] if stamps else 0
 
 
-def estimate_offset(samples: list[ClockSample]) -> ClockOffset:
+def estimate_offset(samples: list[ClockSample], floor_ns: int = CLOCK_FLOOR_NS) -> ClockOffset:
     """NTP-style offset from the app's sequential `bench_clock` samples.
 
     Sample N+1's JS stamp is taken after call N returned, so for each adjacent pair the round trip
     is at most `t[N+1] - t[N]` and the Rust stamp lies between them: the offset is
-    `rust_ns - midpoint`. Only the fast pairs count (round trip within `CLOCK_FLOOR_NS` of the
-    best), because a pair taken while the app was busy has a wide midpoint; the result is their
-    median offset and the uncertainty is half the slowest fast round trip plus the floor.
+    `rust_ns - midpoint`. Only the fast pairs count (round trip within `floor_ns`, the app's clock
+    resolution, of the best), because a pair taken while the app was busy has a wide midpoint; the
+    result is their median offset and the uncertainty is half the slowest fast round trip plus the floor.
     `CLOCK_SYNC_FAILED` when there are too few pairs or fast pairs, the stamps go backwards or even
     the best round trip is too slow.
     """
@@ -130,7 +132,7 @@ def estimate_offset(samples: list[ClockSample]) -> ClockOffset:
             continue
         rtt_us = following.t_perf_us - current.t_perf_us
         if rtt_us < 0:
-            raise CaptureError("CLOCK_SYNC_FAILED: performance.now() went backwards between samples")
+            raise CaptureError("CLOCK_SYNC_FAILED: the app clock went backwards between samples")
         pairs.append((rtt_us * 1000, current.ns - (current.t_perf_us + following.t_perf_us) * 500))
     if len(pairs) < MIN_CLOCK_PAIRS:
         raise CaptureError(f"CLOCK_SYNC_FAILED: {len(pairs)} usable clock sample pairs, need {MIN_CLOCK_PAIRS}")
@@ -138,12 +140,12 @@ def estimate_offset(samples: list[ClockSample]) -> ClockOffset:
     if best / 2 > CLOCK_MAX_HALF_RTT_NS:
         raise CaptureError(f"CLOCK_SYNC_FAILED: best round trip {best / 1e6:.2f} ms, "
                            f"half of it is above {CLOCK_MAX_HALF_RTT_NS / 1e6:.0f} ms")
-    fast = [(rtt, offset) for rtt, offset in pairs if rtt <= best + CLOCK_FLOOR_NS]
+    fast = [(rtt, offset) for rtt, offset in pairs if rtt <= best + floor_ns]
     if len(fast) < MIN_FAST_CLOCK_PAIRS:
         raise CaptureError(f"CLOCK_SYNC_FAILED: {len(fast)} clock sample pairs within "
-                           f"{CLOCK_FLOOR_NS / 1e6:.0f} ms of the best round trip, need {MIN_FAST_CLOCK_PAIRS}")
+                           f"{floor_ns / 1e6:g} ms of the best round trip, need {MIN_FAST_CLOCK_PAIRS}")
     offset = round(statistics.median(offset for _, offset in fast))
-    return ClockOffset(offset, max(rtt for rtt, _ in fast) // 2 + CLOCK_FLOOR_NS)
+    return ClockOffset(offset, max(rtt for rtt, _ in fast) // 2 + floor_ns)
 
 
 def _quiet_ns(logs) -> tuple[int, int]:
@@ -238,7 +240,7 @@ def drive_g5(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
     kwin.arm_under_cursor(win)  # active and on top, so the keys reach it
     marks = _Marks(proc, events, scenario, gate, clock(), mark_timeout)
     events.wait_begin(mark_timeout + CLOCK_SYNC_BUDGET_S)  # BEGIN follows the clock samples
-    clock_offset = estimate_offset(events.clock_samples())
+    clock_offset = estimate_offset(events.clock_samples(), events.clock_floor_ns(CLOCK_FLOOR_NS))
     check_key = _key_check(proc, tail, gate, "before a G5 key")
     keys = G5_KEYS[scenario]
     records: list[TrialRecord] = []

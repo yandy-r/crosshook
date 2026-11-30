@@ -64,7 +64,7 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("-Werror", cc)  # a new compiler warning must not break a measurement
         for source in bench_shim.SOURCES:
             self.assertIn(str(source), cc)
-        self.assertEqual([path.name for path in bench_shim.SOURCES], ["wlpresent.c", "wlfocus.c"])
+        self.assertEqual([path.name for path in bench_shim.SOURCES], ["wlpresent.c", "wlfocus.c", "wldlsym.c"])
         self.assertEqual(cc[-1], "-ldl")
         self.assertTrue(all(call[1]["timeout"] == 120 for call in runner.calls))
         self.assertEqual((result.built_in, result.path), ("host", self.out / "libwlpresent.so"))
@@ -96,38 +96,63 @@ class BuildTests(unittest.TestCase):
                         bench_shim.build(self.out / name, "flatpak")
                 self.assertEqual(runner.calls, [])
 
-    def test_check_keeps_werror_with_the_shared_flags(self):
-        runner = Runner(self.out)
+    def _check(self, runner):
         with patch.object(bench_shim.subprocess, "run", runner), \
-                patch.object(bench_shim.shutil, "which", lambda tool: f"/usr/bin/{tool}"):
-            self.assertEqual(bench_shim.check(), 0)
+                patch.object(bench_shim.shutil, "which", lambda tool: f"/usr/bin/{tool}"), \
+                patch("sys.stderr") as stderr:
+            code = bench_shim.check()
+        return code, "".join(call.args[0] for call in stderr.write.call_args_list)
+
+    def test_check_builds_the_shim_strictly_and_runs_both_selftests(self):
+        runner = Runner(self.out)
+        with patch.dict(os.environ, {"CROSSHOOK_BENCH": "1", "CROSSHOOK_BENCH_PRESENT_DIR": "/x"}):
+            self.assertEqual(self._check(runner)[0], 0)
         argv = [call[0] for call in runner.calls]
-        cc = next(call for call in argv if call[0] == "cc")
-        for flag in ("-fsyntax-only", "-Werror", *bench_shim.CFLAGS, *map(str, bench_shim.SOURCES)):
-            self.assertIn(flag, cc)
-        build, run = argv[-2:]  # the self-test is compiled, linked against libwayland, then run
-        self.assertEqual(build[0], "cc")
-        self.assertNotIn("-fsyntax-only", build)
-        for flag in ("-Werror", "-o", str(bench_shim.SELFTEST), "-I/usr/include/x", "-lwayland-client",
-                     *bench_shim.CFLAGS):
-            self.assertIn(flag, build)
-        self.assertEqual(build[build.index("-o") + 1], run[0])
-        self.assertEqual(Path(run[0]).name, "wlfocus_selftest")
-        self.assertEqual(len(run), 1)
-        self.assertEqual(bench_shim.SELFTEST.name, "wlfocus_selftest.c")
-        self.assertNotIn(bench_shim.SELFTEST, bench_shim.SOURCES)
+        shim = next(call for call in argv if call[0] == "cc" and "-o" in call
+                    and Path(call[call.index("-o") + 1]).name == "libwlpresent.so")
+        for flag in ("-Werror", *bench_shim.CFLAGS, *map(str, bench_shim.SOURCES), "-lwayland-client", "-ldl"):
+            self.assertIn(flag, shim)
+        self.assertNotIn("-fsyntax-only", shim)
+        so = shim[shim.index("-o") + 1]
+        self.assertEqual(Path(so).name, "libwlpresent.so")
+        # The focus self-test is compiled against libwayland, then run.
+        focus = argv.index(next(call for call in argv if str(bench_shim.SELFTEST) in call))
+        for flag in ("-Werror", "-o", "-I/usr/include/x", "-lwayland-client", *bench_shim.CFLAGS):
+            self.assertIn(flag, argv[focus])
+        self.assertEqual(argv[focus + 1], [argv[focus][argv[focus].index("-o") + 1]])
+        self.assertEqual(Path(argv[focus + 1][0]).name, "wlfocus_selftest")
+        # Two probe libraries, probe 'a' first in the link order, then the dlsym self-test.
+        probes = [call for call in argv if str(bench_shim.DLSYM_PROBE) in call]
+        self.assertEqual([Path(call[call.index("-o") + 1]).name for call in probes],
+                         ["libwldlsym_probe_a.so", "libwldlsym_probe_b.so"])
+        self.assertIn("-DPROBE_FIRST", probes[0])
+        self.assertNotIn("-DPROBE_FIRST", probes[1])
+        link = next(call for call in argv if str(bench_shim.DLSYM_SELFTEST) in call)
+        self.assertLess(link.index("-lwldlsym_probe_a"), link.index("-lwldlsym_probe_b"))
+        self.assertLess(link.index("-Wl,--no-as-needed"), link.index("-lwldlsym_probe_a"))
+        run, kwargs = runner.calls[-1]
+        self.assertEqual(run, [link[link.index("-o") + 1]])
+        self.assertEqual(kwargs["env"]["LD_PRELOAD"], so)  # the shim under test, not the host's
+        self.assertFalse([key for key in kwargs["env"] if key.startswith("CROSSHOOK_BENCH")])
+        for path in (bench_shim.SELFTEST, bench_shim.DLSYM_SELFTEST, bench_shim.DLSYM_PROBE):
+            self.assertNotIn(path, bench_shim.SOURCES)
 
     def test_check_fails_when_the_selftest_fails(self):
         def selftest_fails(argv):
             if argv[0].endswith("wlfocus_selftest"):
                 return done(argv, 1, stderr="wlfocus_selftest: 2 check(s) failed\n")
-        runner = Runner(self.out, fail=selftest_fails)
-        with patch.object(bench_shim.subprocess, "run", runner), \
-                patch.object(bench_shim.shutil, "which", lambda tool: f"/usr/bin/{tool}"), \
-                patch("sys.stderr") as stderr:
-            self.assertEqual(bench_shim.check(), 1)
-        written = "".join(call.args[0] for call in stderr.write.call_args_list)
+        code, written = self._check(Runner(self.out, fail=selftest_fails))
+        self.assertEqual(code, 1)
         self.assertIn("wlfocus_selftest: 2 check(s) failed", written)
+
+    def test_check_fails_when_the_dlsym_selftest_fails(self):
+        def selftest_fails(argv):
+            if argv[0].endswith("wldlsym_selftest"):
+                return done(argv, 1, stderr="wldlsym_selftest: line 39: x\nwldlsym_selftest: 1 check(s) failed\n")
+        code, written = self._check(Runner(self.out, fail=selftest_fails))
+        self.assertEqual(code, 1)
+        self.assertIn("SHIM_SELFTEST_FAILED: wldlsym_selftest: line 39: x | wldlsym_selftest: 1 check(s) failed",
+                      written)
 
     def test_missing_tool(self):
         with self.assertRaisesRegex(CaptureError, "^MISSING_TOOL: cc$"):
@@ -204,19 +229,18 @@ class RealBuildTests(unittest.TestCase):
 
 
 class SourceDigestTests(unittest.TestCase):
-    def test_digest_covers_both_sources_and_the_headers(self):
+    def test_digest_covers_every_source_and_header(self):
         baseline = bench_shim.source_sha256()
         self.assertRegex(baseline, r"^[0-9a-f]{64}$")
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ("wlpresent.c", "wlfocus.c", "wlpresent.h", "wlfocus_slots.h"):
-                copy = Path(tmp) / name
-                copy.write_bytes((bench_shim.SOURCE_DIR / name).read_bytes())
+            for path in (*bench_shim.SOURCES, *bench_shim.HEADERS):
+                (Path(tmp) / path.name).write_bytes(path.read_bytes())
             sources = tuple(Path(tmp) / path.name for path in bench_shim.SOURCES)
-            header, slots = Path(tmp) / "wlpresent.h", Path(tmp) / "wlfocus_slots.h"
-            with patch.object(bench_shim, "SOURCES", sources), patch.object(bench_shim, "HEADER", header), \
-                    patch.object(bench_shim, "SLOTS_HEADER", slots):
+            headers = tuple(Path(tmp) / path.name for path in bench_shim.HEADERS)
+            self.assertEqual([path.name for path in headers], ["wlpresent.h", "wlfocus_slots.h", "wlfocus_dispatch.h"])
+            with patch.object(bench_shim, "SOURCES", sources), patch.object(bench_shim, "HEADERS", headers):
                 self.assertEqual(bench_shim.source_sha256(), baseline)
-                for path in (*sources, header, slots):
+                for path in (*sources, *headers):
                     with self.subTest(path=path.name):
                         original = path.read_bytes()
                         path.write_bytes(original + b"\n/* edit */\n")

@@ -176,7 +176,7 @@ class FakeDrivenReady:
             out.append(now)
         return out
 
-    def __call__(self, command, env, timeout, exit_after):
+    def __call__(self, command, env, timeout, exit_after, events=False):
         self.calls.append((list(command), dict(env), exit_after))
         flag = "--env=CROSSHOOK_BENCH_PRESENT_DIR="
         present = Path(env.get("CROSSHOOK_BENCH_PRESENT_DIR") or
@@ -217,7 +217,7 @@ class DrivenTests(unittest.TestCase):
         self.settings = self.root / "config/crosshook/settings.toml"
         self.settings_seen: list[tuple[str, bool]] = []  # (scenario, settings.toml present while driving)
 
-        def drive_g4(proc, scenario, log_dir, kwin, dev, before_prime=None):
+        def drive_g4(proc, scenario, log_dir, kwin, dev, before_prime=None, events=None):
             self.drive_calls.append(("G4", scenario, log_dir, kwin, dev))
             self.settings_seen.append((scenario, self.settings.is_file()))
             return self.bounds()

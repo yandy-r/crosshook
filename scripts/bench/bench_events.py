@@ -5,8 +5,18 @@ Wire contract, one integer-only line per marker:
   BENCH_MARK <ns> <scenario> <seq> <phase> <t_perf_us>
   BENCH_CLOCK <ns> <seq> <t_perf_us>
   BENCH_REPLAY <ns> start|done <lines>
+  BENCH_CLOCK_FLOOR <ns> <floor_us>
+  BENCH_CONSOLE <ns> <win_w> <win_h> <x> <y> <w> <h>
   BENCH_ERROR: <text>
 Every other line is discarded. A malformed `BENCH_*` line is recorded, never guessed at.
+
+`BENCH_CLOCK_FLOOR` and `BENCH_CONSOLE` describe the app rather than a trial, so an app may send
+them before READY (`bench_capture.launch` keeps those lines for the reader):
+  - `BENCH_CLOCK_FLOOR`: the resolution of the app's `t_perf_us` clock. Classic sends none and
+    gets the 1 ms `performance.now()` floor; a native app on CLOCK_MONOTONIC sends 1.
+  - `BENCH_CONSOLE`: the console log's bounds in window-local logical pixels at the given window
+    size, sent again whenever they change. An app that sends one is aimed at its console's
+    centre; Classic sends none and keeps the runner's fixed console cursor.
 """
 from __future__ import annotations
 
@@ -31,6 +41,10 @@ HEALTH_MIN_ROWS = 300
 HEALTH_WAIT_S = 60
 REPLAY_KINDS = ("start", "done")
 REPLAY_MAX_LINES = 50000
+CLOCK_FLOOR_MAX_US = 1000  # coarser than performance.now() cannot support a frame-level mapping
+WINDOW_MAX_PX = 16384
+MARKER_FIELDS = {"BENCH_BEGIN": 3, "BENCH_MARK": 6, "BENCH_CLOCK": 4, "BENCH_REPLAY": 4,
+                 "BENCH_CLOCK_FLOOR": 3, "BENCH_CONSOLE": 8}
 _INT = re.compile(r"-?[0-9]+")
 
 
@@ -64,6 +78,28 @@ class ReplayEvent:
 
 
 @dataclass(frozen=True)
+class ClockFloor:
+    """A `BENCH_CLOCK_FLOOR` marker: the app's `t_perf_us` resolution."""
+    ns: int
+    floor_us: int
+
+
+@dataclass(frozen=True)
+class ConsoleBounds:
+    """A `BENCH_CONSOLE` marker: the console log's window-local bounds at a window size."""
+    ns: int
+    win_w: int
+    win_h: int
+    x: int
+    y: int
+    w: int
+    h: int
+
+    def centre(self) -> tuple[int, int]:
+        return self.x + self.w // 2, self.y + self.h // 2
+
+
+@dataclass(frozen=True)
 class _Replay:
     kind: str
     event: ReplayEvent
@@ -87,9 +123,19 @@ class EventReader:
         self._status_marks: list[Mark] = []
         self._replay: dict[str, ReplayEvent] = {}
         self._clocks: list[ClockSample] = []
+        self._floor: ClockFloor | None = None
+        self._consoles: list[ConsoleBounds] = []
         self._errors: list[str] = []
         self._eof = False
         self._closed = False
+        # Complete lines the caller already read (READY's chunk and the app markers before it)
+        # are parsed now, so a marker sent before READY is visible as soon as launch returns.
+        head, sep, initial = initial.rpartition(b"\n")
+        for line in (head + sep).splitlines():
+            if len(line) > LINE_CAP:
+                self._record("UNBOUNDED_STDERR_LINE")
+            else:
+                self._handle(line.decode("utf-8", errors="replace").rstrip("\r"))
         self._thread = threading.Thread(target=self._run, args=(initial,), daemon=True)
         self._thread.start()
 
@@ -136,7 +182,7 @@ class EventReader:
             return
         fields = text.split()
         kind = fields[0] if fields else ""
-        if kind not in ("BENCH_BEGIN", "BENCH_MARK", "BENCH_CLOCK", "BENCH_REPLAY"):
+        if kind not in MARKER_FIELDS:
             return
         try:
             record = self._parse(kind, fields)
@@ -152,6 +198,12 @@ class EventReader:
                     self._replay[record.kind] = record.event
             elif isinstance(record, Begin):
                 self._begin = self._begin or record
+            elif isinstance(record, ClockFloor):
+                if self._floor is not None and self._floor.floor_us != record.floor_us:
+                    self._errors.append("BENCH_EVENT_MALFORMED: conflicting clock floor: " + text[:80])
+                self._floor = self._floor or record
+            elif isinstance(record, ConsoleBounds):
+                self._consoles.append(record)
             elif isinstance(record, Mark) and record.phase in STATUS_PHASES:
                 self._status_marks.append(record)
             elif isinstance(record, Mark) and record.phase == "focus_lost":
@@ -179,13 +231,19 @@ class EventReader:
             raise ValueError(token)
         return value
 
-    def _parse(self, kind: str, fields: list[str]) -> Begin | Mark | ClockSample | _Replay:
-        count = {"BENCH_BEGIN": 3, "BENCH_MARK": 6, "BENCH_CLOCK": 4, "BENCH_REPLAY": 4}[kind]
-        if len(fields) != count:
+    def _parse(self, kind: str, fields: list[str]):
+        if len(fields) != MARKER_FIELDS[kind]:
             raise ValueError("field count")
         ns = self._number(fields[1])
         if not self._launch_ns <= ns <= self._clock():
             raise ValueError("ns outside the launch window")
+        if kind == "BENCH_CLOCK_FLOOR":
+            floor_us = self._number(fields[2], minimum=1)
+            if floor_us > CLOCK_FLOOR_MAX_US:
+                raise ValueError("clock floor")
+            return ClockFloor(ns, floor_us)
+        if kind == "BENCH_CONSOLE":
+            return self._console(ns, [self._number(token) for token in fields[2:]])
         if kind == "BENCH_REPLAY":
             if fields[2] not in REPLAY_KINDS:
                 raise ValueError("replay kind")
@@ -202,6 +260,15 @@ class EventReader:
         if fields[4] not in PHASES:
             raise ValueError("phase")
         return Mark(ns, fields[2], self._number(fields[3]), fields[4], self._number(fields[5]))
+
+    @staticmethod
+    def _console(ns: int, values: list[int]) -> ConsoleBounds:
+        bounds = ConsoleBounds(ns, *values)
+        if not (0 < bounds.win_w <= WINDOW_MAX_PX and 0 < bounds.win_h <= WINDOW_MAX_PX):
+            raise ValueError("console window size")
+        if bounds.w < 1 or bounds.h < 1 or bounds.x + bounds.w > bounds.win_w or bounds.y + bounds.h > bounds.win_h:
+            raise ValueError("console bounds outside the window")
+        return bounds
 
     # -- runner API -----------------------------------------------------------------------------
     def _wait(self, found: Callable[[], object | None], timeout_s: float, code: str, detail: str = ""):
@@ -250,6 +317,23 @@ class EventReader:
         with self._cond:
             lost = [mark for mark in self._focus_lost if mark.scenario == scenario and mark.ns >= since_ns]
         return min(lost, key=lambda mark: mark.ns) if lost else None
+
+    def clock_floor_ns(self, default_ns: int) -> int:
+        """The app's declared `t_perf_us` resolution in ns, or `default_ns` when it sent none."""
+        with self._cond:
+            return self._floor.floor_us * 1000 if self._floor else default_ns
+
+    def reports_console(self) -> bool:
+        """Whether the app sent any `BENCH_CONSOLE` marker (Classic sends none)."""
+        with self._cond:
+            return bool(self._consoles)
+
+    def wait_console(self, win_w: int, win_h: int, timeout_s: float) -> ConsoleBounds:
+        """The newest console bounds the app reported at window size `win_w` x `win_h`."""
+        def found() -> ConsoleBounds | None:
+            matching = [bounds for bounds in self._consoles if (bounds.win_w, bounds.win_h) == (win_w, win_h)]
+            return max(matching, key=lambda bounds: bounds.ns) if matching else None
+        return self._wait(found, timeout_s, "CONSOLE_BOUNDS_MISSING", f"no console bounds at {win_w}x{win_h}")
 
     def clock_samples(self) -> list[ClockSample]:
         with self._cond:
