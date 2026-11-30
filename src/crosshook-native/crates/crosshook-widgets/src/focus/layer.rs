@@ -115,6 +115,10 @@ pub struct FocusLayer {
     /// Set by a route switch or a modal opening: the last frame predates it, so the next
     /// [`FocusLayer::begin_frame`] skips repair and asks for one more frame instead.
     stale: bool,
+    /// Set by a route switch or a modal opening, which park gpui focus on the root until the
+    /// layer can land it. A click that parks focus on the root (empty background) does not set
+    /// it, so repair leaves such a blur alone.
+    parked: bool,
 }
 
 impl FocusLayer {
@@ -127,6 +131,7 @@ impl FocusLayer {
             root: cx.focus_handle(),
             nav_moved: false,
             stale: false,
+            parked: false,
         }
     }
 
@@ -198,8 +203,15 @@ impl FocusLayer {
             return;
         }
         let moved = self.zones.sync(&self.registry.frame().items);
-        let parked = self.root.is_focused(window);
-        if moved.is_some() || parked {
+        // Never pull focus out of a widget the layer does not manage.
+        let foreign = window.focused(cx).is_some_and(|handle| {
+            handle != self.root && !self.handles.values().any(|own| *own == handle)
+        });
+        if foreign {
+            return;
+        }
+        if moved.is_some() || self.parked {
+            self.parked = false;
             let focused = self.zones.focused().cloned();
             self.apply(focused, window, cx);
         }
@@ -262,10 +274,15 @@ impl FocusLayer {
         focused
     }
 
-    /// Repairs focus against the last frame (see [`FocusZones::sync`]) and gives the result gpui
-    /// focus, also when the model kept its focus (a restored modal or route memory). Returns the
-    /// focused id.
+    /// Repairs focus against the last frame at once (see [`FocusZones::sync`]) and gives the
+    /// result gpui focus, also when the model kept its focus. Returns the focused id.
+    ///
+    /// [`FocusLayer::begin_frame`] already repairs on every frame, so this is only for repairing
+    /// between frames. Do not call it right after [`FocusLayer::set_route`] or
+    /// [`FocusLayer::open_modal`]: the last frame predates them, and the layer lands focus itself
+    /// once they have drawn.
     pub fn sync(&mut self, window: &mut Window, cx: &mut App) -> Option<FocusId> {
+        self.parked = false;
         self.zones.sync(&self.registry.frame().items);
         let focused = self.zones.focused().cloned();
         self.apply(focused, window, cx)
@@ -274,18 +291,28 @@ impl FocusLayer {
     /// Switches the route and parks gpui focus on the root, so the old route's focused handle
     /// cannot overwrite the new route's restored memory. Focus lands on the route's remembered
     /// control (or the zone's first) once the new route has drawn.
+    /// Switching to the current route does nothing.
     pub fn set_route(&mut self, route: impl Into<RouteKey>, window: &mut Window, cx: &mut App) {
+        let route = route.into();
+        if &route == self.zones.route() {
+            return;
+        }
         self.zones.set_route(route);
-        self.root.focus(window, cx);
-        self.stale = true;
+        self.park(window, cx);
     }
 
     /// Opens a modal scope at `layer` and parks gpui focus on the root, off the base controls.
     /// Focus lands on the modal's first control once it has drawn.
     pub fn open_modal(&mut self, zone: ModalZone, layer: u32, window: &mut Window, cx: &mut App) {
         self.zones.open_modal(zone, layer);
+        self.park(window, cx);
+    }
+
+    /// Parks gpui focus on the root until the next frame has drawn the new route or modal.
+    fn park(&mut self, window: &mut Window, cx: &mut App) {
         self.root.focus(window, cx);
         self.stale = true;
+        self.parked = true;
     }
 
     /// Closes the topmost modal scope and focuses what it saved.

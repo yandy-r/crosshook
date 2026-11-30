@@ -25,6 +25,8 @@ struct Shell {
     activated: Rc<Cell<u32>>,
     /// The slider's value, stepped by Left and Right while it is focused.
     volume: Rc<Cell<i32>>,
+    /// A focusable widget the layer does not manage.
+    foreign: gpui::FocusHandle,
     flags: Flags,
 }
 
@@ -81,7 +83,12 @@ impl Render for Shell {
             .flex()
             .gap(px(100.))
             .child(sidebar)
-            .child(content);
+            .child(content)
+            .child(
+                gpui::InteractiveElement::track_focus(div(), &self.foreign)
+                    .w(px(50.))
+                    .h(px(20.)),
+            );
         if flags.dialog {
             let mut dialog = div()
                 .absolute()
@@ -122,6 +129,7 @@ fn open(cx: &mut TestAppContext, flags: Flags, focus_first: bool) -> Opened {
                     focus: FocusLayer::new("library", cx),
                     activated: counter,
                     volume: Rc::default(),
+                    foreign: cx.focus_handle(),
                     flags,
                 })
             },
@@ -428,4 +436,58 @@ fn left_and_right_step_a_focused_slider_while_up_down_and_tab_still_move(cx: &mu
         Some("card.volume"),
         "arrows still reach it"
     );
+}
+
+#[gpui::test]
+fn a_click_on_the_background_blurs_without_focus_snapping_back(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right right");
+    assert!(gpui_focused(window, cx, "card.search"));
+    let mut vcx = gpui::VisualTestContext::from_window(window.into(), cx);
+    vcx.simulate_click(gpui::point(px(1200.), px(700.)), gpui::Modifiers::none());
+    update(window, cx, |_, _, _| {});
+    update(window, cx, |_, _, _| {});
+    assert!(
+        !gpui_focused(window, cx, "card.search"),
+        "the click blurred the field"
+    );
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.search"),
+        "the model remembers it"
+    );
+    keys(window, cx, "right");
+    assert!(
+        gpui_focused(window, cx, "card.save"),
+        "the next key moves on from it"
+    );
+}
+
+#[gpui::test]
+fn repair_never_takes_focus_from_a_widget_the_layer_does_not_manage(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    update(window, cx, |shell, window, cx| {
+        shell.foreign.focus(window, cx);
+    });
+    update(window, cx, |shell, _, _| shell.flags.hide_launch = true);
+    update(window, cx, |_, _, _| {});
+    let foreign = window
+        .update(cx, |shell, window, _| shell.foreign.is_focused(window))
+        .unwrap();
+    assert!(
+        foreign,
+        "the foreign widget keeps focus while the model repairs"
+    );
+}
+
+#[gpui::test]
+fn switching_to_the_current_route_keeps_focus(cx: &mut TestAppContext) {
+    let (window, _, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right right");
+    update(window, cx, |shell, window, cx| {
+        shell.focus.set_route("library", window, cx);
+    });
+    assert!(gpui_focused(window, cx, "card.search"));
 }
