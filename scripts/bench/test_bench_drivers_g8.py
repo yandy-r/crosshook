@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_drivers as bd
 import bench_drivers_g8 as g8
 from bench_capture import CaptureError
-from bench_events import Begin, Mark, ReplayEvent
+from bench_events import Begin, ConsoleBounds, Mark, ReplayEvent
 from bench_kwin import WindowInfo
 from bench_memory import MemoryBenchError, MemoryRow
 
@@ -41,6 +41,7 @@ class World:
         self.stream_end_exit_code: int | None = None        # ... and the process exit it comes with (None: alive)
         self.pointer_leaves_at: int | None = None
         self.focus_lost_at: int | None = None
+        self.consoles: list[ConsoleBounds] = []  # the BENCH_CONSOLE markers the app sent
         self.stdin_broken = False
         self.go_ns: int | None = None
         self.done_ns: int | None = None
@@ -189,6 +190,16 @@ class FakeEvents:
     def check(self):
         self.world.step("check")
 
+    def reports_console(self):
+        return bool(self.world.consoles)
+
+    def wait_console(self, win_w, win_h, timeout_s):
+        matching = [bounds for bounds in self.world.consoles if (bounds.win_w, bounds.win_h) == (win_w, win_h)]
+        if not matching:
+            self.world.step("console_wait")
+            raise CaptureError(f"CONSOLE_BOUNDS_MISSING: no console bounds at {win_w}x{win_h}")
+        return matching[-1]
+
 
 class FakeSampler:
     def __init__(self, world):
@@ -258,8 +269,24 @@ class SequenceTests(G8TestCase):
 
     def test_the_window_is_placed_at_1600_by_1000_with_the_cursor_over_the_console(self):
         self.drive()
-        self.assertIn(("place", 1600, 1000, 800, 860), self.world.trace)
+        self.assertEqual([item for item in self.world.trace if item[0] == "place"], [("place", 1600, 1000, 800, 860)])
         self.assertEqual((g8.WINDOW_W, g8.WINDOW_H, g8.CURSOR_DX, g8.CURSOR_DY), (1600, 1000, 800, 860))
+
+    def test_an_app_that_reports_its_console_is_aimed_at_its_centre_at_the_placed_size(self):
+        # The startup size's report is ignored; the one at 1600x1000 sets the cursor.
+        self.world.consoles = [ConsoleBounds(1, 1280, 800, 0, 500, 1280, 300),
+                               ConsoleBounds(2, 1600, 1000, 0, 560, 1600, 440)]
+        self.drive()
+        places = [item for item in self.world.trace if item[0] == "place"]
+        self.assertEqual(places, [("place", 1600, 1000, 800, 860), ("place", 1600, 1000, 800, 780)])
+        names = self.world.names()
+        self.assertLess(names.index("place", names.index("place") + 1), names.index("arm"))
+
+    def test_an_app_whose_console_never_reports_the_placed_size_fails_before_go(self):
+        self.world.consoles = [ConsoleBounds(1, 1280, 800, 0, 500, 1280, 300)]
+        with self.assertRaisesRegex(CaptureError, "^CONSOLE_BOUNDS_MISSING: not seen within 5 s after sizing"):
+            self.drive()
+        self.assertNotIn("go", self.world.names())
 
     def test_phases_are_tagged_in_order(self):
         self.drive()

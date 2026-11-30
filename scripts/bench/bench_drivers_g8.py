@@ -42,6 +42,7 @@ from bench_drivers import (
     _wait_focus,
     _wait_idle,
     _window,
+    aim_console,
     prepare_scenario,
     wait_sliced,
 )
@@ -192,6 +193,7 @@ def _drive(proc, log_dir: Path, kwin: KWinScripts, dev: InputDevice, events, sam
     _notice()
     win = _window(proc, kwin, CURSOR_DX, CURSOR_DY, WINDOW_W, WINDOW_H)
     tail, gate = FocusTail(log_dir), _LockGate(clock)
+    win = aim_console(proc, kwin, win, events, gate, WINDOW_W, WINDOW_H)
     since_ns = clock()
     wait_sliced(proc, gate, events.wait_begin, "BEGIN_TIMEOUT", mark_timeout + BEGIN_EXTRA_S,
                  "while waiting for the app to begin", lambda: _require_console(events))

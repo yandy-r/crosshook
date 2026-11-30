@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_capture
 import bench_events
 from bench_capture import CaptureError
-from bench_events import (HEALTH_MIN_ROWS, HEALTH_WAIT_S, LINE_CAP, Begin, ClockSample, EventReader, Mark,
-                          require_probe_ok)
+from bench_events import (HEALTH_MIN_ROWS, HEALTH_WAIT_S, LINE_CAP, Begin, ClockSample, ConsoleBounds, EventReader,
+                          Mark, require_probe_ok)
 
 LAUNCH = 1_000
 NOW = 5_000
@@ -222,6 +222,41 @@ class LineCapTests(unittest.TestCase):
         reader_for(b"z" * LINE_CAP + b"\nBENCH_BEGIN 2000 search\n").check()
 
 
+class AppMarkerTests(unittest.TestCase):
+    def test_no_clock_floor_marker_keeps_the_default(self):
+        self.assertEqual(reader_for(b"BENCH_CLOCK 2000 0 1\n").clock_floor_ns(1_000_000), 1_000_000)
+
+    def test_a_clock_floor_marker_sets_the_floor_in_ns(self):
+        reader = reader_for(b"BENCH_CLOCK_FLOOR 2000 1\nBENCH_CLOCK_FLOOR 2100 1\n")
+        reader.check()  # the same value twice is not a conflict
+        self.assertEqual(reader.clock_floor_ns(1_000_000), 1000)
+
+    def test_a_conflicting_or_out_of_range_clock_floor_is_malformed(self):
+        for data in (b"BENCH_CLOCK_FLOOR 2000 1\nBENCH_CLOCK_FLOOR 2100 5\n", b"BENCH_CLOCK_FLOOR 2000 0\n",
+                     b"BENCH_CLOCK_FLOOR 2000 1001\n", b"BENCH_CLOCK_FLOOR 2000 -1\n", b"BENCH_CLOCK_FLOOR 2000\n"):
+            with self.subTest(data=data), self.assertRaisesRegex(CaptureError, "^BENCH_EVENT_MALFORMED"):
+                reader_for(data).check()
+
+    def test_console_bounds_are_matched_by_window_size_and_the_newest_wins(self):
+        reader = reader_for(b"BENCH_CONSOLE 2000 1280 800 0 500 1280 300\n"
+                            b"BENCH_CONSOLE 3000 1600 1000 0 600 1600 400\n"
+                            b"BENCH_CONSOLE 4000 1600 1000 0 560 1600 440\n")
+        reader.check()
+        self.assertTrue(reader.reports_console())
+        bounds = reader.wait_console(1600, 1000, 0)
+        self.assertEqual(bounds, ConsoleBounds(4000, 1600, 1000, 0, 560, 1600, 440))
+        self.assertEqual(bounds.centre(), (800, 780))
+        with self.assertRaisesRegex(CaptureError, "CONSOLE_BOUNDS_MISSING: no console bounds at 1440x900$"):  # the stream ended
+            reader.wait_console(1440, 900, 0)
+        self.assertFalse(reader_for(b"").reports_console())
+
+    def test_console_bounds_outside_the_window_are_malformed(self):
+        for line in (b"0 0 0 0 1 1", b"1600 1000 0 600 1601 400", b"1600 1000 0 700 1600 301",
+                     b"1600 1000 0 0 0 10", b"1600 1000 -1 0 10 10", b"99999 1000 0 0 10 10", b"1600 1000 0 0 10"):
+            with self.subTest(line=line), self.assertRaisesRegex(CaptureError, "^BENCH_EVENT_MALFORMED"):
+                reader_for(b"BENCH_CONSOLE 2000 " + line + b"\n").check()
+
+
 class HandoffTests(unittest.TestCase):
     def test_initial_bytes_are_read_before_the_stream(self):
         reader = EventReader(io.BytesIO(b"ed 7\nBENCH_CLOCK 2100 0 1\n"), LAUNCH, clock=lambda: NOW,
@@ -249,6 +284,46 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(proc.events.wait_begin(5).scenario, "dpad")
         self.assertEqual(proc.events.wait_mark("dpad", 0, "armed", 5).t_perf_us, 5)
         self.assertEqual(proc.events.wait_mark("dpad", 0, "render", 5).t_perf_us, 6)
+
+    def test_app_markers_sent_before_ready_are_visible_when_ready_returns(self):
+        code = ("import sys,time\n"
+                "t=time.clock_gettime_ns(time.CLOCK_MONOTONIC)\n"
+                "sys.stderr.write('BENCH_CLOCK_FLOOR %d 1\\nBENCH_CONSOLE %d 1280 800 0 500 1280 300\\n"
+                "BENCH_MARK %d dpad 0 armed 5\\n' % (t, t, t))\n"
+                "sys.stderr.flush()\n"
+                "time.sleep(.2)\n"
+                "t=time.clock_gettime_ns(time.CLOCK_MONOTONIC)\n"
+                "sys.stderr.write('READY %d\\n' % t)\n"
+                "sys.stderr.flush()\n"
+                "time.sleep(30)\n")
+        proc, _ = bench_capture.ready([sys.executable, "-c", code], dict(os.environ), 5, False, events=True)
+        self.addCleanup(proc.stderr.close)
+        self.addCleanup(bench_capture.stop, proc)
+        self.addCleanup(proc.events.close)
+        # No wait: the reader parsed the kept lines before launch returned.
+        self.assertEqual(proc.events.clock_floor_ns(1_000_000), 1000)
+        self.assertTrue(proc.events.reports_console())
+        # A trial marker before READY is still not a marker the run can use.
+        with self.assertRaisesRegex(CaptureError, "^MARK_TIMEOUT"):
+            proc.events.wait_mark("dpad", 0, "armed", 0)
+
+    def test_too_many_app_markers_before_ready_fail_the_launch(self):
+        code = ("import sys,time\n"
+                "t=time.clock_gettime_ns(time.CLOCK_MONOTONIC)\n"
+                "sys.stderr.write(('BENCH_CLOCK_FLOOR %d 1\\n' % t) * 3000)\n"
+                "sys.stderr.flush()\n"
+                "time.sleep(30)\n")
+        with self.assertRaisesRegex(CaptureError, "^UNBOUNDED_APP_MARKERS"):
+            bench_capture.ready([sys.executable, "-c", code], dict(os.environ), 5, False, events=True)
+
+    def test_initial_complete_lines_are_parsed_before_the_reader_thread_starts(self):
+        stream = io.BytesIO(b"")
+        reader = EventReader(stream, LAUNCH, clock=lambda: NOW,
+                             initial=b"BENCH_CLOCK_FLOOR 2000 1\nBENCH_CONSOLE 2000 1600 1000 0 560 1600 440\nBENCH_BE")
+        self.assertEqual(reader.clock_floor_ns(1), 1000)
+        self.assertTrue(reader.reports_console())
+        reader._thread.join(5)
+        reader.check()  # the partial tail is the thread's, and an incomplete line at EOF is not a marker
 
     def test_ready_without_events_keeps_the_drain(self):
         code = ("import sys,time;t=time.clock_gettime_ns(time.CLOCK_MONOTONIC);"

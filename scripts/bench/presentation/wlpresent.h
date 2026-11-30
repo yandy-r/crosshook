@@ -40,8 +40,9 @@ WLP_HIDDEN struct surf *surf_find_toplevel(uint32_t toplevel_id);
 /* Returns the table to hand to the real wl_proxy_add_listener: a wrapped copy for
  * wl_keyboard/wl_pointer/xdg_toplevel proxies, otherwise impl itself. */
 WLP_HIDDEN wl_fn *wlfocus_wrap(struct wl_proxy *proxy, wl_fn *impl);
-/* Forgets a proxy that is about to be destroyed and returns its copied table (or NULL).
- * Call before the real destroy; pass the result to wlfocus_free after it returns. */
+/* Forgets a proxy that is about to be destroyed (its listener copy and its dispatcher entry)
+ * and returns its copied table (or NULL). Call before the real destroy; pass the result to
+ * wlfocus_free after it returns. */
 WLP_HIDDEN wl_fn *wlfocus_detach(struct wl_proxy *proxy);
 WLP_HIDDEN void wlfocus_free(wl_fn *copy);
 /* Writes a wrap_failed queued before the log existed; the caller holds g_tab_lock. */
