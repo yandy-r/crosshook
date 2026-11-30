@@ -38,11 +38,16 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
             app::run(platform, started);
             ExitCode::SUCCESS
         }
-        Err(bridge::StartError::AlreadyRunning) => {
-            // Raising the running window is YAN-1939.
-            eprintln!("CrossHook is already running.");
-            ExitCode::SUCCESS
-        }
+        Err(bridge::StartError::AlreadyRunning) => match bridge::activate_running_instance() {
+            Ok(message) => {
+                eprintln!("{message}");
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                ExitCode::from(EXIT_FATAL)
+            }
+        },
         Err(bridge::StartError::Fatal(message)) => {
             eprintln!("CrossHook could not start: {message}");
             ExitCode::from(EXIT_FATAL)

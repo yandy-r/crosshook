@@ -16,6 +16,7 @@ mod bus;
 mod file;
 mod guard;
 mod relay;
+mod second_launch;
 
 use file::{attempt, open_all, watch_closes, Attempt, OpenedLock};
 
@@ -29,6 +30,7 @@ pub use bus::{
 };
 pub use guard::{HandoffError, InstanceGuard};
 pub(crate) use relay::ActivationRelay;
+pub use second_launch::{activate_second_launch, second_launch_failure_message, ACTIVATED_MESSAGE};
 
 /// Application id: the session-bus name and the Flatpak runtime directory.
 pub const APP_ID: &str = crosshook_core::app_id_migration::CURRENT_TAURI_APP_ID_DIR;

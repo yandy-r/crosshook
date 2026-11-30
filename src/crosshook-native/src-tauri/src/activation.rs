@@ -5,8 +5,7 @@
 //! to do so and exits.
 
 use crosshook_app::instance_lock::{
-    activate_running_instance, ActivationError, ActivationHandler, ActivationRequest,
-    ActivationStatus, ACTIVATE_TIMEOUT,
+    activate_second_launch, ActivationHandler, ActivationRequest, ActivationStatus,
 };
 use std::sync::mpsc;
 use std::time::Duration;
@@ -94,45 +93,15 @@ fn raise_main_window(handle: &AppHandle, request: &ActivationRequest) -> Activat
 /// Second launch: activates the running instance and exits 0, or prints why
 /// it could not and exits 1.
 pub(crate) fn exit_second_instance() -> ! {
-    match activate_running_instance(ActivationRequest::from_env(), ACTIVATE_TIMEOUT) {
-        Ok(()) => {
-            eprintln!("CrossHook is already running; activated the existing window.");
+    match activate_second_launch() {
+        Ok(message) => {
+            eprintln!("{message}");
             std::process::exit(0);
         }
-        Err(error) => {
-            eprintln!("{}", failure_message(&error));
+        Err(message) => {
+            eprintln!("{message}");
             std::process::exit(1);
         }
-    }
-}
-
-/// What a failed second launch tells the user.
-fn failure_message(error: &ActivationError) -> String {
-    const RETRY: &str = "close it or end the process and try again.";
-    match error {
-        ActivationError::TimedOut => format!(
-            "CrossHook is already running but did not respond within {} s; {RETRY}",
-            ACTIVATE_TIMEOUT.as_secs()
-        ),
-        ActivationError::ShuttingDown => {
-            "The existing CrossHook is shutting down; try again in a few seconds.".to_owned()
-        }
-        // The name is claimed after the lock, so no owner also covers a first
-        // start that is still migrating.
-        ActivationError::NoOwner | ActivationError::Starting => {
-            "The existing CrossHook is starting up or shutting down; try again in a few seconds."
-                .to_owned()
-        }
-        ActivationError::RaiseFailed => {
-            "CrossHook is already running but could not bring its window to the front.".to_owned()
-        }
-        ActivationError::Rejected(detail) => format!(
-            "CrossHook is already running but the activation request was rejected ({detail}); {RETRY}"
-        ),
-        ActivationError::Bus(detail) => format!(
-            "CrossHook is already running but could not be reached over the session bus \
-             ({detail}); {RETRY}"
-        ),
     }
 }
 

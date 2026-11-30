@@ -85,12 +85,17 @@ them. The scaffold launches nothing; YAN-2521 scrubs them before M2-07.
 
 ## Exit statuses
 
-| Status | Meaning                                                    |
-| ------ | ---------------------------------------------------------- |
-| 0      | Normal exit, or another CrossHook instance already running |
-| 1      | Bootstrap failed                                           |
-| 2      | Invalid command line                                       |
-| 3      | No window could be opened (no renderer, or no display)     |
+A second launch asks the running instance (Classic or native) to raise its
+window over D-Bus and prints the same messages as Classic. The native UI does
+not raise its own window on such a request yet (YAN-1939), so launching
+CrossHook again while the native UI runs reports that it is starting up.
+
+| Status | Meaning                                                             |
+| ------ | ------------------------------------------------------------------- |
+| 0      | Normal exit, or another CrossHook was running and raised its window |
+| 1      | Bootstrap failed, or the running instance could not be activated    |
+| 2      | Invalid command line                                                |
+| 3      | No window could be opened (no renderer, or no display)              |
 
 ## Release profile
 

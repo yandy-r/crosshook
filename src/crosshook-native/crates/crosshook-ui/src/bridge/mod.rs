@@ -18,7 +18,8 @@ pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER}
 pub use session::Session;
 pub use signals::quit_on_termination;
 pub use startup::{
-    start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK, PLATFORM_DONE_MARK,
+    activate_running_instance, start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK,
+    PLATFORM_DONE_MARK,
 };
 
 /// Trace mark recorded as gpui's event loop starts (ordering test).
