@@ -50,7 +50,7 @@ The root view owns one `FocusLayer`.
 
 For routes and modals:
 
-- On a route change, call `set_route`, then `sync` after the new route's first frame.
+- On a route change, call `set_route(route, window, cx)`, then `sync` after the new route's first frame.
 - Use `open_modal(ModalZone::..., layer, window, cx)`, `sync` after the frame that draws it, and `close_modal` to restore the opener.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
 

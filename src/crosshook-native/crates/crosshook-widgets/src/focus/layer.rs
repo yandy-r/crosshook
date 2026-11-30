@@ -195,7 +195,8 @@ impl FocusLayer {
         }
     }
 
-    /// Applies `nav` to the model and focuses the resulting handle. Returns the new focus.
+    /// Applies `nav` to the model and focuses the resulting handle. Returns the new focus, or
+    /// `None` when nothing moved (F6 in a modal, Left in a single column); gpui focus then stays.
     pub fn navigate(&mut self, nav: Nav, window: &mut Window, cx: &mut App) -> Option<FocusId> {
         self.follow_gpui_focus(window, cx);
         let moved = {
@@ -211,9 +212,8 @@ impl FocusLayer {
                 Nav::PrevZone => self.zones.cycle_zone(items, false),
             }
         };
-        if moved.is_some() {
-            self.nav_moved = true;
-        }
+        moved.as_ref()?;
+        self.nav_moved = true;
         self.apply(moved, window, cx)
     }
 
@@ -235,9 +235,12 @@ impl FocusLayer {
         self.apply(focused, window, cx)
     }
 
-    /// Switches the route. Call [`FocusLayer::sync`] after the first frame of the new route.
-    pub fn set_route(&mut self, route: impl Into<RouteKey>) {
+    /// Switches the route and parks gpui focus on the root, so the old route's focused handle
+    /// cannot overwrite the new route's restored memory. Call [`FocusLayer::sync`] after the first
+    /// frame of the new route.
+    pub fn set_route(&mut self, route: impl Into<RouteKey>, window: &mut Window, cx: &mut App) {
         self.zones.set_route(route);
+        self.root.focus(window, cx);
     }
 
     /// Opens a modal scope at `layer` and parks gpui focus on the root, off the base controls.

@@ -290,6 +290,10 @@ fn a_modal_traps_focus_and_restores_the_opener_on_close(cx: &mut TestAppContext)
         Some("dialog.ok"),
         "Tab cycles inside the dialog and F6 is inert"
     );
+    assert!(
+        gpui_focused(window, cx, "dialog.ok"),
+        "an inert key keeps gpui focus"
+    );
     focus_directly(window, cx, "nav.library");
     assert_eq!(
         focused(&view, cx).as_deref(),
@@ -330,4 +334,31 @@ fn the_ring_follows_focus_and_the_model_follows_clicks(cx: &mut TestAppContext) 
         "the model follows gpui focus"
     );
     assert_eq!(rings(cx), [false, false, true], "the ring moves with it");
+}
+
+#[gpui::test]
+fn a_route_switch_restores_the_routes_remembered_control(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right right");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
+    update(window, cx, |shell, window, cx| {
+        shell.focus.set_route("profiles", window, cx);
+    });
+    update(window, cx, |shell, window, cx| {
+        shell.focus.sync(window, cx);
+    });
+    keys(window, cx, "left");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    update(window, cx, |shell, window, cx| {
+        shell.focus.set_route("library", window, cx);
+    });
+    update(window, cx, |shell, window, cx| {
+        shell.focus.sync(window, cx);
+    });
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("card.search"),
+        "library remembers its control"
+    );
+    assert!(gpui_focused(window, cx, "card.search"));
 }
