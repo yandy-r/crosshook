@@ -1,0 +1,5 @@
+scenario,p50_ms,p95_ms,p99_ms,measured,ambiguous,timeout,early,status
+search,195.812775,211.36983095,213.65939129,40,0,0,0,captured
+toggle_favorite,30.0673765,42.35413314999996,57.5254954,40,0,0,0,captured
+dpad,49.294556,58.98676914999997,70.34523756,40,0,0,0,captured
+route_switch,138.5753655,168.17152395,174.305033,40,0,0,0,captured

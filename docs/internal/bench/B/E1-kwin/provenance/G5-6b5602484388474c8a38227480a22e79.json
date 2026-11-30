@@ -1,0 +1,89 @@
+{
+  "binary_sha256": "31ab0d7f514fff6b28baf1953fb6208bee873429b43313f4b3dea3ce09e9705e",
+  "boot_id": "95097024-e112-4c0d-9697-c5c82a854923",
+  "collector": "wlpresent/1",
+  "commit": "bc78b9c57ee4d7739fc00dcbc7758893d17d1227",
+  "dirty": false,
+  "drive_stats": {
+    "G5": {
+      "dpad": [
+        {
+          "driven_s": 9.212,
+          "injected": 20,
+          "iteration": 1,
+          "uncertainty_ms": 1.5
+        },
+        {
+          "driven_s": 9.562,
+          "injected": 20,
+          "iteration": 2,
+          "uncertainty_ms": 1.5
+        }
+      ],
+      "route_switch": [
+        {
+          "driven_s": 21.873,
+          "injected": 20,
+          "iteration": 1,
+          "uncertainty_ms": 1.5
+        },
+        {
+          "driven_s": 21.88,
+          "injected": 20,
+          "iteration": 2,
+          "uncertainty_ms": 1.5
+        }
+      ],
+      "search": [
+        {
+          "driven_s": 14.231,
+          "injected": 20,
+          "iteration": 1,
+          "uncertainty_ms": 1.5
+        },
+        {
+          "driven_s": 14.064,
+          "injected": 20,
+          "iteration": 2,
+          "uncertainty_ms": 1.5
+        }
+      ],
+      "toggle_favorite": [
+        {
+          "driven_s": 8.956,
+          "injected": 20,
+          "iteration": 1,
+          "uncertainty_ms": 1.5
+        },
+        {
+          "driven_s": 8.958,
+          "injected": 20,
+          "iteration": 2,
+          "uncertainty_ms": 1.5
+        }
+      ]
+    }
+  },
+  "drivers": "uinput+kwin/1",
+  "environment": "E1",
+  "fixtures_seed": 42,
+  "flatpak": false,
+  "run_id": "6b5602484388474c8a38227480a22e79",
+  "scenarios": {
+    "G5": [
+      "search",
+      "toggle_favorite",
+      "dpad",
+      "route_switch"
+    ]
+  },
+  "schema": "crosshook-bench-provenance/1",
+  "shim": {
+    "built_in": "host",
+    "so_sha256": "92b2808038fe1dcfddf0c96f6feec16258257627b97510dd07dbfb8a24694203",
+    "source_sha256": "3e9e03c017c509327c953e92bafe7e26cbbfa0ffe941b8636521705be89709cd"
+  },
+  "status": "captured",
+  "trials": 20,
+  "variant": "B"
+}
