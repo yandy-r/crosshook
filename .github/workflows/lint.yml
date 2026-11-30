@@ -51,7 +51,7 @@ jobs:
         run: cargo clippy --manifest-path src/crosshook-native/Cargo.toml --all-targets -- -D warnings
 
       - name: Run core, application, native UI and bootstrap tests
-        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core -p crosshook-app -p crosshook-native -p crosshook-cli -p crosshook-ui
+        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core -p crosshook-app -p crosshook-native -p crosshook-cli -p crosshook-ui -p crosshook-widgets
 
       - name: Single-instance D-Bus round trip (private session bus)
         # Without a session bus the test skips; run it on a private bus so the

@@ -1,0 +1,202 @@
+//! [`Focusable`]: wraps any control (button, checkbox, switch, select, slider, radio, card) as a
+//! focus target with a focus-visible ring, activation, and an accessible role and label.
+
+use std::rc::Rc;
+
+use gpui::{
+    canvas, div, prelude::FluentBuilder as _, px, rgb, AnyElement, App, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    StatefulInteractiveElement as _, Styled as _, Window,
+};
+
+use super::geometry::Rect;
+use super::item::{A11y, FocusId, FocusItem, Role, Zone};
+use super::layer::{Activate, FocusLayer, ACTIVATE_CONTEXT};
+
+/// The focus-visible ring. The defaults mirror Classic's `--crosshook-color-accent-strong`
+/// (`#6ba3d9`) and its high-contrast override (`#f97316`) until the M1-14 theme tokens land.
+///
+/// The ring is a border that is always laid out and transparent when unfocused, so focusing a
+/// control never changes layout. It shows for keyboard and D-pad focus, not after a mouse click.
+/// Static borders only: no blur, no shadow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FocusRing {
+    pub color: Hsla,
+    pub width: Pixels,
+    pub radius: Pixels,
+}
+
+impl FocusRing {
+    pub fn high_contrast() -> Self {
+        Self {
+            color: rgb(0xf97316).into(),
+            ..Self::default()
+        }
+    }
+}
+
+impl Default for FocusRing {
+    fn default() -> Self {
+        Self {
+            color: rgb(0x6ba3d9).into(),
+            width: px(2.),
+            radius: px(6.),
+        }
+    }
+}
+
+type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A focusable control. Build it with [`Focusable::new`] and turn it into an element with
+/// [`Focusable::build`] during `render`.
+///
+/// By default the wrapper owns its focus handle (from [`FocusLayer::handle`]), is a Tab stop, and
+/// runs [`Focusable::on_activate`] on Enter, Space and click. A GPUI Kit widget that owns its own
+/// handle (a text input, a select) passes it with [`Focusable::handle`]. The wrapper then only
+/// registers bounds and draws the ring; the widget keeps its own keys and activation, and
+/// [`Focusable::on_activate`] is ignored.
+pub struct Focusable {
+    id: FocusId,
+    zone: Zone,
+    layer: u32,
+    a11y: A11y,
+    disabled: bool,
+    external: Option<FocusHandle>,
+    on_activate: Option<ActivateFn>,
+    ring: FocusRing,
+    child: AnyElement,
+}
+
+impl Focusable {
+    pub fn new(id: impl Into<FocusId>, zone: Zone, a11y: A11y, child: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            zone,
+            layer: 0,
+            a11y,
+            disabled: false,
+            external: None,
+            on_activate: None,
+            ring: FocusRing::default(),
+            child: child.into_any_element(),
+        }
+    }
+
+    /// A disabled control is drawn but never focused or activated.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The modal layer of an [`Zone::Overlay`] or [`Zone::Palette`] control (a stacked dialog
+    /// uses a higher layer).
+    pub fn layer(mut self, layer: u32) -> Self {
+        self.layer = layer;
+        self
+    }
+
+    /// Use the widget's own focus handle instead of one from the layer.
+    pub fn handle(mut self, handle: FocusHandle) -> Self {
+        self.external = Some(handle);
+        self
+    }
+
+    /// Runs on Enter, Space (not for [`super::Role::TextInput`]) and click. Ignored with
+    /// [`Focusable::handle`].
+    pub fn on_activate(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_activate = Some(Rc::new(f));
+        self
+    }
+
+    pub fn ring(mut self, ring: FocusRing) -> Self {
+        self.ring = ring;
+        self
+    }
+
+    /// Builds the element and registers the control with `layer` for this frame.
+    pub fn build(self, layer: &mut FocusLayer, window: &Window, cx: &mut App) -> AnyElement {
+        let owned = self.external.is_none();
+        let handle = match self.external {
+            Some(handle) => layer.adopt(&self.id, handle),
+            None => layer.handle(&self.id, cx),
+        };
+        let registry = layer.registry();
+        let ring_on = !self.disabled && layer.ring_visible(&handle, window, cx);
+        let item = FocusItem {
+            id: self.id.clone(),
+            zone: self.zone,
+            rect: Rect::default(),
+            disabled: self.disabled,
+            layer: self.layer,
+            a11y: self.a11y.clone(),
+        };
+        let probe = canvas(
+            move |bounds, _: &mut Window, _: &mut App| {
+                let rect = Rect::new(
+                    bounds.origin.x.as_f32(),
+                    bounds.origin.y.as_f32(),
+                    bounds.size.width.as_f32(),
+                    bounds.size.height.as_f32(),
+                );
+                registry.push(FocusItem { rect, ..item });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+
+        let ring = self.ring;
+        let enabled = !self.disabled;
+        let activates = enabled && owned;
+        let activate = self.on_activate;
+        div()
+            .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
+            .role(accessible_role(self.a11y.role))
+            .aria_label(self.a11y.label.clone())
+            .relative()
+            .rounded(ring.radius)
+            .border(ring.width)
+            .border_color(if ring_on {
+                ring.color
+            } else {
+                gpui::transparent_black()
+            })
+            .when(owned && enabled, |el| el.track_focus(&handle))
+            .when(activates && self.a11y.role.activates_on_space(), |el| {
+                el.key_context(ACTIVATE_CONTEXT)
+            })
+            .when_some(activate.filter(|_| activates), |el, activate| {
+                let on_key = activate.clone();
+                el.on_action(move |_: &Activate, window, cx| on_key(window, cx))
+                    // Keyboard activation comes only from the `Activate` action. gpui also
+                    // synthesizes a click on the key-up of Enter or Space, which would activate
+                    // a text field.
+                    .on_click(move |event, window, cx| {
+                        if !event.is_keyboard() {
+                            activate(window, cx);
+                        }
+                    })
+            })
+            .child(self.child)
+            .child(probe)
+            .into_any_element()
+    }
+}
+
+/// The AccessKit role gpui reports for `role`.
+fn accessible_role(role: Role) -> gpui::Role {
+    match role {
+        Role::Button => gpui::Role::Button,
+        Role::Checkbox => gpui::Role::CheckBox,
+        Role::Switch => gpui::Role::Switch,
+        Role::ComboBox => gpui::Role::ComboBox,
+        Role::Slider => gpui::Role::Slider,
+        Role::Radio => gpui::Role::RadioButton,
+        Role::TextInput => gpui::Role::TextInput,
+        Role::Link => gpui::Role::Link,
+        Role::Tab => gpui::Role::Tab,
+        Role::ListItem => gpui::Role::ListItem,
+    }
+}

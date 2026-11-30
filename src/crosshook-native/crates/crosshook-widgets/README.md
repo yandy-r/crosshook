@@ -1,0 +1,64 @@
+# crosshook-widgets
+
+Reusable widgets for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). This crate is not wired into `crosshook-ui` yet.
+
+Widgets take plain data and report user intent through callbacks. They never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only `crosshook-ui/src/bridge/` does. `scripts/check-app-deps.sh` enforces this on the dependency tree.
+
+## Focus layer (`src/focus/`, M1-15)
+
+Every control can take focus, for keyboard use and Steam Deck D-pad navigation. gpui already has `FocusHandle`, Tab stops and `focus_visible`; the layer adds zones, focus memory, spatial moves and modal traps.
+
+| Part        | What it does                                                                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `geometry`  | `Rect`, `Dir`, and `score` (distance along the key plus 2× the offset across it). `lies_beyond` decides zone hand-off; `overlaps_across` limits wrap to the same row or column.      |
+| `item`      | `FocusId`, `RouteKey`, `Zone` (`Sidebar`, `Content`, `Inspector`, and the modal `Overlay` and `Palette`), `ModalZone`, `Role`, `A11y` and `FocusItem`.                               |
+| `zones`     | `FocusZones`, the pure model: Tab order, arrows (in zone, then across a zone edge, then wrap), Home/End, F6 cycling, per-route memory, modal stack, disabled-skip and `sync` repair. |
+| `layer`     | `FocusLayer`, the actions and `bind_keys`. Each frame's prepaint registers the controls (`registry`), and keys run model moves on gpui handles.                                      |
+| `focusable` | `Focusable`, one generic wrapper for any control (button, checkbox, switch, select, slider, radio, card, text field): a ring, activation, and an `A11y` role and label.              |
+
+### Keys
+
+The navigation keys are bound in the `CrosshookFocus` context on the root element:
+
+- Tab and Shift+Tab: the next or previous control in Tab order;
+- the arrows: spatial moves;
+- Home and End: the first or last control of the current zone;
+- F6 and Shift+F6: the next or previous zone.
+
+Enter and Space activate a control and are bound in `CrosshookFocusable`, which every owned non-text control carries. A text field does not carry it, so it keeps Space and Enter. A focused widget's own bindings (a text field's arrows) win because they sit deeper in the key context path.
+
+A GPUI Kit widget that owns its focus handle (an input, a select) is wrapped with `Focusable::handle`. It then keeps its own keys and activation, and `on_activate` is ignored. Per-widget semantics, such as a slider's arrow steps, stay with the widget.
+
+### Rules
+
+- **Moves are O(n) in the drawn focusables.** A move among 500 of them takes well under 1 ms; a test asserts the median.
+- **A focus change never changes layout.** Ring borders are always laid out and transparent when unfocused, so nothing moves.
+- **The ring shows for keyboard and D-pad focus**, not after a click. It follows the focused handle, including a widget-owned one.
+- **The ring is a static border.** No blur, no shadow. Its colours mirror Classic's accent-strong colour and its high-contrast override until the M1-14 theme tokens replace them.
+- **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
+- **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
+- **Every `Focusable` carries an `A11y` role and label.** They are set on the element (gpui `role` and `aria_label`), so AccessKit reports them; the accessibility tree work (M1-51) verifies them with a screen reader.
+
+### Wiring
+
+The root view owns one `FocusLayer`.
+
+1. Create it with `FocusLayer::new(route, cx)` and call `bind_keys(cx)` once at startup.
+2. Call `focus.begin_frame(window, cx)` at the start of `render`. A window with nothing focused gets the layer's root handle, so keys arrive before any control has focus.
+3. Build every control with `Focusable::new(...).build(&mut focus, window, cx)`.
+4. Wrap the root element with `focus.install(root, |view| &mut view.focus, cx)`.
+
+For routes and modals:
+
+- On a route change, call `set_route(route, window, cx)`, then `sync` after the new route's first frame.
+- Use `open_modal(ModalZone::..., layer, window, cx)`, `sync` after the frame that draws it, and `close_modal` to restore the opener.
+- `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
+
+## Tests
+
+```sh
+cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
+```
+
+- `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
+- `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, sync repair, the modal trap and restore, and the ring.

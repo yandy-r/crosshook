@@ -5,6 +5,7 @@ members = [
     "crates/crosshook-cli",
     "crates/crosshook-view-model",
     "crates/crosshook-ui",
+    "crates/crosshook-widgets",
     "src-tauri",
 ]
 resolver = "2"

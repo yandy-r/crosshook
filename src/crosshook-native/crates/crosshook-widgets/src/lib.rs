@@ -1,0 +1,7 @@
+//! Reusable native widgets for the CrossHook gpui UI (ADR-0006).
+//!
+//! Widgets never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only
+//! `crosshook-ui/src/bridge/` does (`scripts/check-app-deps.sh` enforces the dependency side).
+//! They take plain data and report user intent through callbacks.
+
+pub mod focus;
