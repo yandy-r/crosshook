@@ -200,8 +200,11 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
                         recent = recent[-5:]
                         if text.startswith("BENCH_ERROR:"):
                             raise CaptureError(text)
-                        if events and text.startswith(APP_MARKERS) and len(app_markers) < APP_MARKERS_CAP:
+                        if events and text.startswith(APP_MARKERS):
                             app_markers += line + b"\n"
+                            if len(app_markers) > APP_MARKERS_CAP:  # dropping them would look like an app that sent none
+                                raise CaptureError(f"UNBOUNDED_APP_MARKERS: more than {APP_MARKERS_CAP} bytes of "
+                                                   "app markers before READY")
                         if text.startswith("READY "):
                             try:
                                 ns = int(text[6:])

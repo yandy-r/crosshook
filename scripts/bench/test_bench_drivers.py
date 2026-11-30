@@ -113,8 +113,13 @@ class FakeDev:
 class ConsoleEvents:
     """The marker stream's console side: the `BENCH_CONSOLE` reports the app sent."""
 
-    def __init__(self, consoles):
-        self.consoles, self.waits = consoles, []
+    def __init__(self, consoles, error=None):
+        self.consoles, self.waits, self.error, self.checks = consoles, [], error, 0
+
+    def check(self):
+        self.checks += 1
+        if self.error:
+            raise CaptureError(self.error)
 
     def reports_console(self):
         return bool(self.consoles)
@@ -341,6 +346,17 @@ class G4ConsoleIdleTests(DriverTestCase):
         self.g4("console", events=events)
         self.assertEqual(self.kwin.placed, [(1600, 1000, 800, 860)])
         self.assertEqual(events.waits, [])
+
+    def test_a_malformed_console_marker_fails_instead_of_falling_back_to_classic(self):
+        events = ConsoleEvents([], error="BENCH_EVENT_MALFORMED: BENCH_CONSOLE 1 1600 1000 0 0 0 0")
+        with self.assertRaisesRegex(CaptureError, "^BENCH_EVENT_MALFORMED"):
+            self.g4("console", events=events)
+        self.assertEqual(self.wheels(), [])
+
+    def test_the_event_stream_is_checked_after_the_drive(self):
+        events = ConsoleEvents([])
+        self.g4("library", events=events)
+        self.assertEqual(events.checks, 1)
 
     def test_other_scenarios_never_aim_at_the_console(self):
         events = ConsoleEvents([ConsoleBounds(1, 1280, 900, 0, 500, 1280, 400)])

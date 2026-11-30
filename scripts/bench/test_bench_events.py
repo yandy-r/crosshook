@@ -307,6 +307,15 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, "^MARK_TIMEOUT"):
             proc.events.wait_mark("dpad", 0, "armed", 0)
 
+    def test_too_many_app_markers_before_ready_fail_the_launch(self):
+        code = ("import sys,time\n"
+                "t=time.clock_gettime_ns(time.CLOCK_MONOTONIC)\n"
+                "sys.stderr.write(('BENCH_CLOCK_FLOOR %d 1\\n' % t) * 3000)\n"
+                "sys.stderr.flush()\n"
+                "time.sleep(30)\n")
+        with self.assertRaisesRegex(CaptureError, "^UNBOUNDED_APP_MARKERS"):
+            bench_capture.ready([sys.executable, "-c", code], dict(os.environ), 5, False, events=True)
+
     def test_initial_complete_lines_are_parsed_before_the_reader_thread_starts(self):
         stream = io.BytesIO(b"")
         reader = EventReader(stream, LAUNCH, clock=lambda: NOW,

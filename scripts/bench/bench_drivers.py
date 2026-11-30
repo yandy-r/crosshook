@@ -262,7 +262,10 @@ def aim_console(proc, kwin: KWinScripts, win, events, gate: _LockGate,
     Only an app that sends `BENCH_CONSOLE` is re-aimed; Classic sends none and keeps
     `CONSOLE_CURSOR`, where `_window` already put the cursor. Returns the (re-)placed window.
     """
-    if events is None or not events.reports_console():
+    if events is None:
+        return win
+    events.check()  # a malformed BENCH_CONSOLE must not pass for an app that sent none
+    if not events.reports_console():
         return win
     bounds = wait_sliced(proc, gate, lambda slice_s: events.wait_console(width, height, slice_s),
                          "CONSOLE_BOUNDS_MISSING", CONSOLE_BOUNDS_TIMEOUT_S,
@@ -410,6 +413,8 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
         start_ns = start_ns or last_ns
     end_ns = last_ns + TAIL_NS
     _finish(end_ns, clock, sleep)
+    if events is not None:
+        events.check()  # a malformed marker line or BENCH_ERROR no wait reached
     return DriveResult(start_ns, end_ns, 2 * SCROLL_NOTCHES, last_ns - start_ns)
 
 
