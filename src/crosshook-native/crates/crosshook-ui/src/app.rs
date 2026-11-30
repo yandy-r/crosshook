@@ -6,6 +6,8 @@ use crate::bridge::{self, Session, Started};
 use crate::platform::logging;
 use crate::screens::Placeholder;
 
+/// gpui's compositor name when no display server is reachable.
+const HEADLESS: &str = "headless";
 /// Default window size, in logical pixels.
 pub const DEFAULT_WINDOW: Size<f32> = Size {
     width: 1280.0,
@@ -21,27 +23,37 @@ pub const MIN_WINDOW: Size<f32> = Size {
 ///
 /// Consumes [`Started`], which only [`bridge::start`] creates, so the event
 /// loop cannot start before Phase A and Phase B have completed.
-pub fn run(started: Started) {
+/// Builds gpui's platform. Call it before any other thread exists (it edits
+/// the environment); `bridge::start` runs it between Phase A and the runtime.
+pub fn platform() -> gpui::Application {
+    gpui_platform::application().with_assets(gpui_kit_assets::Assets)
+}
+
+pub fn run(platform: gpui::Application, started: Started) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
-    gpui_platform::application()
-        .with_assets(gpui_kit_assets::Assets)
-        .run(move |cx| {
-            bridge::mark_event_loop_begin();
-            session.attach(cx);
-            bridge::quit_on_termination(cx);
-            gpui_kit::init(cx);
-            gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            if let Err(error) = open_main_window(&session, cx) {
-                bridge::after_window_failure(&session, &format!("{error:#}"));
+    platform.run(move |cx| {
+        bridge::mark_event_loop_begin();
+        session.attach(cx);
+        bridge::quit_on_termination(cx);
+        gpui_kit::init(cx);
+        gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
             }
-        });
+        })
+        .detach();
+        // With no Wayland or X11 display gpui starts headless and every
+        // window "opens" invisibly; never keep running like that.
+        if cx.compositor_name() == HEADLESS {
+            bridge::exit_without_display(&session);
+            return;
+        }
+        if let Err(error) = open_main_window(&session, cx) {
+            bridge::after_window_failure(&session, &format!("{error:#}"));
+        }
+    });
     if !started.finish() {
         tracing::warn!("CrossHook exited before every job finished");
     }

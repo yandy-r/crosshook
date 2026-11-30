@@ -9,7 +9,9 @@
 use std::process::Command;
 
 use crosshook_core::platform::trace::{self, TraceEvent};
-use crosshook_ui::bridge::{self, StartOptions, BOOTSTRAP_DONE_MARK, EVENT_LOOP_MARK};
+use crosshook_ui::bridge::{
+    self, StartOptions, BOOTSTRAP_DONE_MARK, EVENT_LOOP_MARK, PLATFORM_DONE_MARK,
+};
 use crosshook_ui::platform::cli::CliArgs;
 
 const TEST_NAME: &str = "bootstrap_ordering";
@@ -102,9 +104,10 @@ fn child() -> Result<(), String> {
     }
 
     trace::reset();
-    let started = bridge::start(
+    let (started, ()) = bridge::start(
         &CliArgs::default(),
         StartOptions::isolated(config.join("crosshook"), data.join("crosshook")),
+        || (),
     )
     .map_err(|e| format!("start failed: {e:?}"))?;
     // The first thing `app::run` does inside `Application::run`.
@@ -141,9 +144,14 @@ fn check_order(events: &[TraceEvent]) -> Result<(), String> {
     let policy_begin = position(events, "env_policy:begin")?;
     let policy_end = position(events, "env_policy:end")?;
     let pre_done = position(events, "pre:done")?;
+    let platform_done = position(events, PLATFORM_DONE_MARK)?;
     let boot_done = position(events, BOOTSTRAP_DONE_MARK)?;
     let event_loop = position(events, EVENT_LOOP_MARK)?;
-    if !(policy_end < pre_done && pre_done < boot_done && boot_done < event_loop) {
+    if !(policy_end < pre_done
+        && pre_done < platform_done
+        && platform_done < boot_done
+        && boot_done < event_loop)
+    {
         return Err(format!("marks out of order: {events:?}"));
     }
     let renderer_writes: Vec<(usize, Option<u32>)> = events

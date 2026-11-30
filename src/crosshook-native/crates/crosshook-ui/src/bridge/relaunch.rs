@@ -57,21 +57,20 @@ pub(crate) fn next_attempt(
     }
 }
 
-/// The next attempt after `plan` failed. A fallback attempt that ran as
-/// `auto` (its CPU renderer was unavailable in that process) ends the chain,
-/// so an inconsistent environment cannot make the relaunches cycle.
+/// The next attempt after `plan` failed. The chain only moves forward from
+/// the renderer an attempt was launched for, so relaunches cannot cycle.
 pub(crate) fn decide_next(
     plan: &RendererPlan,
     xdg_data_dirs: Option<&str>,
     probe: &impl loader::FileProbe,
 ) -> NextAttempt {
-    if plan.source == RequestSource::Fallback && !plan.renderer.is_cpu() {
-        return NextAttempt {
-            renderer: None,
-            skipped: Vec::new(),
-        };
-    }
-    next_attempt(plan.renderer, xdg_data_dirs, probe)
+    // A fallback attempt whose CPU renderer was unavailable ran as `auto`;
+    // continue after the renderer it was meant to use, never from `auto`.
+    let failed = match plan.attempted {
+        Some(attempted) if plan.source == RequestSource::Fallback => attempted,
+        _ => plan.renderer,
+    };
+    next_attempt(failed, xdg_data_dirs, probe)
 }
 
 /// Called on gpui's foreground thread when `open_window` failed. Shuts the
@@ -119,6 +118,21 @@ fn exec_attempt(plan: &RendererPlan, renderer: Renderer, reason: &str) -> ! {
     };
     tracing::error!(%error, "could not relaunch CrossHook on a CPU renderer");
     give_up(reason)
+}
+
+/// gpui started headless (no Wayland or X11 display): shut down on tokio and
+/// exit with [`EXIT_NO_RENDERER`] instead of running without a window.
+pub fn exit_without_display(session: &Session) {
+    tracing::error!("no Wayland or X11 display is available; not starting headless");
+    let app = session.app().clone();
+    let shutdown = session.handle().spawn(async move {
+        shutdown_app(&app).await;
+    });
+    session.handle().spawn(async move {
+        let _ = shutdown.await;
+        eprintln!("CrossHook needs a Wayland or X11 display (WAYLAND_DISPLAY or DISPLAY).");
+        std::process::exit(EXIT_NO_RENDERER)
+    });
 }
 
 /// The command that re-runs this binary on `renderer`: same arguments, the
@@ -183,6 +197,7 @@ mod tests {
         RendererPlan {
             renderer,
             source,
+            attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
             kept_explicit: Vec::new(),
@@ -191,14 +206,19 @@ mod tests {
     }
 
     #[test]
-    fn a_fallback_that_ran_as_auto_ends_the_chain() {
+    fn a_fallback_that_ran_as_auto_continues_after_its_attempted_renderer() {
         let mesa = Files(
             [PathBuf::from("/usr/share/glvnd/egl_vendor.d/50_mesa.json")]
                 .into_iter()
                 .collect(),
         );
-        let stuck = decide_next(&plan(Renderer::Auto, RequestSource::Fallback), None, &mesa);
-        assert_eq!(stuck.renderer, None);
+        let mut lavapipe_ran_as_auto = plan(Renderer::Auto, RequestSource::Fallback);
+        lavapipe_ran_as_auto.attempted = Some(Renderer::Lavapipe);
+        let next = decide_next(&lavapipe_ran_as_auto, None, &mesa);
+        assert_eq!(next.renderer, Some(Renderer::LlvmpipeGl));
+        let mut last_ran_as_auto = plan(Renderer::Auto, RequestSource::Fallback);
+        last_ran_as_auto.attempted = Some(Renderer::LlvmpipeGl);
+        assert_eq!(decide_next(&last_ran_as_auto, None, &mesa).renderer, None);
         let first = decide_next(&plan(Renderer::Auto, RequestSource::Default), None, &mesa);
         assert_eq!(first.renderer, Some(Renderer::LlvmpipeGl));
     }

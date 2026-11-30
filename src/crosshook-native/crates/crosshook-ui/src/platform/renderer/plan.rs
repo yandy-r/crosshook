@@ -12,7 +12,12 @@
 
 use std::ffi::OsString;
 
-use super::loader::{self, FileProbe, LOADER_KEYS, ZED_DEVICE_ID};
+use super::loader::{
+    self, FileProbe, LOADER_KEYS, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID,
+};
+
+/// The Vulkan loader's driver-list variables, overridden as one group.
+const VULKAN_KEYS: [&str; 2] = [VK_DRIVER_FILES, VK_ICD_FILENAMES];
 use super::{Renderer, RequestSource};
 use crate::platform::text::one_line;
 
@@ -57,6 +62,9 @@ pub struct RendererPlan {
     pub renderer: Renderer,
     /// Where the request came from.
     pub source: RequestSource,
+    /// The renderer a fallback relaunch was launched for. It differs from
+    /// `renderer` when that driver turned out unavailable (then `auto`).
+    pub attempted: Option<Renderer>,
     /// Why the previous attempt failed, on a fallback relaunch.
     pub fallback_reason: Option<String>,
     /// Loader variables this process set (and a relaunch must clear).
@@ -83,6 +91,7 @@ pub fn apply(
     if attempt.is_some() && forced.is_none() {
         warnings.push("ignoring an invalid internal renderer fallback marker".to_owned());
     }
+    let attempted = forced;
     let (mut renderer, source) = match forced {
         Some(renderer) => (renderer, RequestSource::Fallback),
         None => resolve_request(inputs, env, &mut warnings),
@@ -103,9 +112,19 @@ pub fn apply(
         }
     };
     let (mut applied, mut kept_explicit) = (Vec::new(), Vec::new());
+    // The Vulkan loader prefers VK_DRIVER_FILES over VK_ICD_FILENAMES, so an
+    // exported value in either one keeps both untouched.
+    let vulkan_exported = VULKAN_KEYS.iter().any(|key| env.get(key).is_some());
     for (key, value) in pairs {
-        if !forced && env.get(key).is_some() {
-            kept_explicit.push(key);
+        let exported = if VULKAN_KEYS.contains(&key) {
+            vulkan_exported
+        } else {
+            env.get(key).is_some()
+        };
+        if !forced && exported {
+            if env.get(key).is_some() {
+                kept_explicit.push(key);
+            }
         } else {
             env.set(key, &value);
             applied.push(key);
@@ -126,6 +145,7 @@ pub fn apply(
     RendererPlan {
         renderer,
         source,
+        attempted,
         fallback_reason: fallback_reason
             .map(|r| one_line(&r.to_string_lossy(), FALLBACK_REASON_MAX)),
         applied,

@@ -14,10 +14,12 @@ mod session;
 mod signals;
 pub mod startup;
 
-pub use relaunch::{after_window_failure, EXIT_NO_RENDERER};
+pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use session::Session;
 pub use signals::quit_on_termination;
-pub use startup::{start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK};
+pub use startup::{
+    start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK, PLATFORM_DONE_MARK,
+};
 
 /// Trace mark recorded as gpui's event loop starts (ordering test).
 pub const EVENT_LOOP_MARK: &str = "ui:event_loop:begin";

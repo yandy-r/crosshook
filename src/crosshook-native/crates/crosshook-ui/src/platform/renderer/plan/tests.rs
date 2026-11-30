@@ -110,12 +110,20 @@ fn invalid_value_warns_without_echoing_it_and_falls_back_to_auto() {
 
 #[test]
 fn explicit_loader_variables_win_over_the_mapping() {
+    // Either Vulkan variable keeps both: VK_DRIVER_FILES would otherwise
+    // shadow the user's VK_ICD_FILENAMES.
     let mut env = Env::with(&[(VK_ICD_FILENAMES, "/custom.json")]);
-    let plan = apply(&inputs(Some("gl"), None), &mut env, &mesa());
+    let plan = apply(&inputs(Some("lavapipe"), None), &mut env, &mesa());
     assert_eq!(env.value(VK_ICD_FILENAMES), Some("/custom.json"));
-    assert_eq!(env.value(VK_DRIVER_FILES), Some("/dev/null"));
+    assert_eq!(env.value(VK_DRIVER_FILES), None);
     assert_eq!(plan.kept_explicit, [VK_ICD_FILENAMES]);
-    assert_eq!(plan.applied, [VK_DRIVER_FILES]);
+    assert!(plan.applied.is_empty());
+
+    let mut env = Env::with(&[(LIBGL_ALWAYS_SOFTWARE, "0")]);
+    let plan = apply(&inputs(Some("llvmpipe-gl"), None), &mut env, &mesa());
+    assert_eq!(env.value(LIBGL_ALWAYS_SOFTWARE), Some("0"));
+    assert_eq!(env.value(VK_DRIVER_FILES), Some("/dev/null"));
+    assert_eq!(plan.kept_explicit, [LIBGL_ALWAYS_SOFTWARE]);
 }
 
 #[test]
@@ -131,6 +139,7 @@ fn fallback_marker_forces_its_renderer_and_is_consumed() {
         (plan.renderer, plan.source),
         (Renderer::LlvmpipeGl, RequestSource::Fallback)
     );
+    assert_eq!(plan.attempted, Some(Renderer::LlvmpipeGl));
     assert_eq!(plan.fallback_reason.as_deref(), Some("lavapipe: no window"));
     assert_eq!(env.value(VK_ICD_FILENAMES), Some("/dev/null"));
     assert_eq!(env.value(LIBGL_ALWAYS_SOFTWARE), Some("1"));
@@ -188,11 +197,11 @@ fn forced_fallback_drops_an_exported_gpu_preference() {
 
 #[test]
 fn relaunch_clears_only_what_this_process_set() {
-    let mut env = Env::with(&[(VK_ICD_FILENAMES, "/custom.json")]);
-    let plan = apply(&inputs(Some("gl"), None), &mut env, &mesa());
+    let mut env = Env::with(&[(LIBGL_ALWAYS_SOFTWARE, "0")]);
+    let plan = apply(&inputs(Some("llvmpipe-gl"), None), &mut env, &mesa());
     assert_eq!(
         relaunch_clears(&plan).collect::<Vec<_>>(),
-        [VK_DRIVER_FILES]
+        [VK_DRIVER_FILES, VK_ICD_FILENAMES, EGL_VENDOR_FILES]
     );
 }
 

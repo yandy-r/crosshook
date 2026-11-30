@@ -35,8 +35,12 @@ the general async bridge).
 1. `crosshook_app::bootstrap::pre_runtime` (Phase A) with the renderer
    `EnvPolicy`: instance lock, Flatpak gate, migrations, then the renderer
    variables, before any CrossHook thread exists.
-2. A two-worker tokio runtime, then `App::bootstrap` (Phase B) on it.
-3. gpui `Application::run`; the runtime handle goes to `gpui_tokio`.
+2. gpui's platform (`app::platform`), still single-threaded: on Linux its
+   constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET`.
+3. A two-worker tokio runtime, then `App::bootstrap` (Phase B) on it.
+4. gpui `Application::run`; the runtime handle goes to `gpui_tokio`. With no
+   Wayland or X11 display gpui would start headless; the app exits with
+   status 3 instead.
 
 `bridge::Started` only comes from `bridge::start`, and `app::run` consumes it,
 so the event loop cannot start before bootstrap. `tests/bootstrap_ordering.rs`
@@ -86,7 +90,7 @@ them. The scaffold launches nothing; YAN-2521 scrubs them before M2-07.
 | 0      | Normal exit, or another CrossHook instance already running |
 | 1      | Bootstrap failed                                           |
 | 2      | Invalid command line                                       |
-| 3      | No renderer could open a window                            |
+| 3      | No window could be opened (no renderer, or no display)     |
 
 ## Release profile
 

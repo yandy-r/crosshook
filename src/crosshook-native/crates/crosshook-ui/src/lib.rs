@@ -33,9 +33,9 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    match bridge::start(&cli, bridge::StartOptions::production()) {
-        Ok(started) => {
-            app::run(started);
+    match bridge::start(&cli, bridge::StartOptions::production(), app::platform) {
+        Ok((started, platform)) => {
+            app::run(platform, started);
             ExitCode::SUCCESS
         }
         Err(bridge::StartError::AlreadyRunning) => {

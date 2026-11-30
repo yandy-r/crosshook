@@ -22,6 +22,8 @@ use crate::platform::cli::CliArgs;
 use crate::platform::logging;
 use crate::platform::renderer::{Renderer, RendererPlan, RequestSource};
 
+/// Trace mark recorded once the shell's single-threaded platform setup ran.
+pub const PLATFORM_DONE_MARK: &str = "ui:platform:done";
 /// Trace mark recorded once Phase B returned.
 pub const BOOTSTRAP_DONE_MARK: &str = "ui:bootstrap:done";
 /// How long the runtime may take to wind down after the app shut down.
@@ -100,12 +102,22 @@ impl Started {
     }
 }
 
-/// Runs Phase A and Phase B. Must be called on the main thread before any
-/// other thread exists.
-pub fn start(cli: &CliArgs, options: StartOptions) -> Result<Started, StartError> {
+/// Runs Phase A, then `before_threads`, then the runtime and Phase B. Must be
+/// called on the main thread before any other thread exists.
+///
+/// `before_threads` is where the shell builds gpui's platform: on Linux its
+/// constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET` from the
+/// environment and requires that no other thread exists yet.
+pub fn start<T>(
+    cli: &CliArgs,
+    options: StartOptions,
+    before_threads: impl FnOnce() -> T,
+) -> Result<(Started, T), StartError> {
     let slot = Arc::new(OnceLock::new());
     let policy = RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot));
     let pre = pre_runtime(PreRuntimeOptions::new().with_env_policy(policy)).map_err(start_error)?;
+    let platform = before_threads();
+    trace::mark(PLATFORM_DONE_MARK);
     let runtime = runtime::build().map_err(|error| {
         StartError::Fatal(format!("could not start the async runtime: {error}"))
     })?;
@@ -117,10 +129,11 @@ pub fn start(cli: &CliArgs, options: StartOptions) -> Result<Started, StartError
     logging::install();
     let plan = slot.get().cloned().unwrap_or_else(missing_plan);
     log_plan(&plan);
-    Ok(Started {
+    let started = Started {
         session: Session::new(app, runtime.handle().clone(), Arc::new(plan)),
         runtime,
-    })
+    };
+    Ok((started, platform))
 }
 
 fn start_error(error: BootstrapError) -> StartError {
@@ -138,6 +151,7 @@ fn missing_plan() -> RendererPlan {
     RendererPlan {
         renderer: Renderer::Auto,
         source: RequestSource::Default,
+        attempted: None,
         fallback_reason: None,
         applied: Vec::new(),
         kept_explicit: Vec::new(),
