@@ -27,7 +27,12 @@ The navigation keys are bound in the `CrosshookFocus` context on the root elemen
 
 Enter and Space activate a control and are bound in `CrosshookFocusable`, which every owned non-text control carries. A text field does not carry it, so it keeps Space and Enter. A focused widget's own bindings (a text field's arrows) win because they sit deeper in the key context path.
 
-A GPUI Kit widget that owns its focus handle (an input, a select) is wrapped with `Focusable::handle`. It then keeps its own keys and activation, and `on_activate` is ignored. Per-widget semantics, such as a slider's arrow steps, stay with the widget.
+A GPUI Kit widget that owns its focus handle (an input, a select) is wrapped with `Focusable::handle`. It then keeps its own keys and activation, and `on_activate` is ignored.
+
+Per-role arrow semantics:
+
+- **Sliders** use `Focusable::on_step`. While a slider is focused, Left and Right step its value (bound in `CrosshookFocusStepper`), as on the Steam Deck; Up, Down and Tab still move focus. Arrows cannot move sideways past a slider, so **give a slider a row of its own**.
+- **Radio groups** need nothing extra. Arrows move focus between the radios without changing the selection, and Enter or Space selects. Selecting on every arrow move would change settings whenever a D-pad user passes through the group.
 
 ### Rules
 
@@ -50,9 +55,18 @@ The root view owns one `FocusLayer`.
 
 For routes and modals:
 
-- On a route change, call `set_route(route, window, cx)`, then `sync` after the new route's first frame.
-- Use `open_modal(ModalZone::..., layer, window, cx)`, `sync` after the frame that draws it, and `close_modal` to restore the opener.
+- On a route change, call `set_route(route, window, cx)`. Focus lands on the route's remembered control (or the zone's first) once the new route has drawn.
+- Use `open_modal(ModalZone::..., layer, window, cx)` and `close_modal(window, cx)`. Focus lands on the modal's first control once it has drawn, and `close_modal` restores the opener.
+- When an update hides or disables the focused control, the layer asks for one more frame and moves focus to the zone's remembered or first control. Call `sync` only to repair at once, between frames.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
+
+## Gallery
+
+`examples/focus_gallery.rs` lays out every role in the three zones, plus a dialog. It prints `focus <id>`, `activate <id>` and `step volume <n>` for each event:
+
+```sh
+cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example focus_gallery
+```
 
 ## Tests
 
@@ -61,4 +75,4 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
 ```
 
 - `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
-- `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, sync repair, the modal trap and restore, and the ring.
+- `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, and the ring.

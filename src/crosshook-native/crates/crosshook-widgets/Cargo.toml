@@ -14,3 +14,5 @@ gpui.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+# The `focus_gallery` example opens a real window.
+gpui_platform.workspace = true
