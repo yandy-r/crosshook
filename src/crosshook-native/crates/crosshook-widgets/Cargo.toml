@@ -1,0 +1,16 @@
+[package]
+name = "crosshook-widgets"
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+publish = false
+description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): focus layer. Not wired into crosshook-ui yet."
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

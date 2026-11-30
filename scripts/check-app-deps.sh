@@ -12,6 +12,8 @@
 #   - crosshook-core, crosshook-cli (normal edges): no UI toolkit.
 #   - crosshook-ui (normal edges): gpui is its toolkit (ADR-0006); no other UI
 #     toolkit (tauri, wry, webkit2gtk, gtk, glib, iced, winit and families).
+#   - crosshook-widgets (normal edges): as crosshook-ui, and no crosshook-app or
+#     crosshook-core (widgets never call either; only crosshook-ui/src/bridge/ does).
 # Every row also bans the rest of the gtk3 stack (gdk, gio, gobject, pango,
 # cairo, atk, soup3, javascriptcore, rfd, tao, muda and families). deny.toml
 # can only confine those by direct parent; this check is transitive (GitHub #26).
@@ -39,6 +41,8 @@ GTK3_RE='^(gdk|gio|gobject|pango|cairo|atk|soup3|javascriptcore|rfd|tao|muda)([-
 # notify-rust pulls `tauri-winrt-notification` (a Windows toast crate, not
 # Tauri) on Windows targets.
 OTHER_TOOLKIT_RE='^(tauri|tauri-(runtime|plugin|build|macros|codegen|utils)([-_].*)?|(wry|webkit2gtk|gtk|glib|iced|winit)([-_0-9].*)?)$'
+# The workspace crates a reusable widget must never reach (exact names).
+SERVICE_RE='^(crosshook-app|crosshook-core)$'
 # Exact name, or name followed by - or _ (tokio-util, tokio_stream,
 # async-std-macros). `tokioz`, `smolder`, `futures-util`, etc. do not match.
 ASYNC_RE='^(tokio|mio|async-std|smol|async-executor|futures-executor)([-_].*)?$'
@@ -51,6 +55,7 @@ CHECKS=(
   "crosshook-core|normal|$TOOLKIT_RE $GTK3_RE"
   "crosshook-cli|normal|$TOOLKIT_RE $GTK3_RE"
   "crosshook-ui|normal|$OTHER_TOOLKIT_RE $GTK3_RE"
+  "crosshook-widgets|normal|$OTHER_TOOLKIT_RE $GTK3_RE $SERVICE_RE"
 )
 
 usage() {
@@ -70,6 +75,8 @@ Fails if a UI-free crate's transitive dependencies include a banned crate:
   crosshook-ui          normal edges; gpui (ADR-0006) and no other UI
                         toolkit crate (tauri, wry, webkit2gtk, gtk, glib,
                         iced, winit and families).
+  crosshook-widgets     as crosshook-ui, and no crosshook-app or
+                        crosshook-core.
 Every package also rejects the rest of the gtk3 stack (gdk, gio, gobject,
 pango, cairo, atk, soup3, javascriptcore, rfd, tao, muda and families).
 Dependency trees cover every target platform (cargo tree --target all).
@@ -222,6 +229,18 @@ EOF
 1|rfd|crosshook-ui v0.1.0\nrfd v0.16.0
 1|winit|crosshook-ui v0.1.0\nwinit v0.30.0
 1|iced|crosshook-ui v0.1.0\niced v0.15.0
+EOF
+      ;;
+    crosshook-widgets)
+      cat <<'EOF'
+0|clean gpui tree (gpui family, crosshook-appx, crosshook-core-types accepted)|crosshook-widgets v0.1.0\ngpui-pre v0.3.14\ngpui-pre-util v0.3.14\nsmol v2.0.0\ncrosshook-appx v0.1.0\ncrosshook-core-types v0.1.0
+1|empty tree|
+1|crosshook-app|crosshook-widgets v0.1.0\ncrosshook-app v0.1.0 (/x/crates/crosshook-app)
+1|crosshook-core via intermediate|crosshook-widgets v0.1.0\nfoo v1.0.0\ncrosshook-core v0.1.0
+1|tauri|crosshook-widgets v0.1.0\ntauri v2.0.0
+1|gtk|crosshook-widgets v0.1.0\ngtk v0.18.2
+1|rfd|crosshook-widgets v0.1.0\nrfd v0.16.0
+1|iced|crosshook-widgets v0.1.0\niced v0.15.0
 EOF
       ;;
   esac
