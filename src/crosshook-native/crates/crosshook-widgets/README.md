@@ -57,7 +57,7 @@ For routes and modals:
 
 - On a route change, call `set_route(route, window, cx)`. Focus lands on the route's remembered control (or the zone's first) once the new route has drawn.
 - Use `open_modal(ModalZone::..., layer, window, cx)` and `close_modal(window, cx)`. Focus lands on the modal's first control once it has drawn, and `close_modal` restores the opener.
-- `begin_frame` repairs focus that points at a control that disappeared; call `sync` to repair at once, between frames.
+- When an update hides or disables the focused control, the layer asks for one more frame and moves focus to the zone's remembered or first control. Call `sync` only to repair at once, between frames.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
 
 ## Gallery

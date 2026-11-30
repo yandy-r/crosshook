@@ -277,16 +277,23 @@ fn disabled_controls_are_skipped(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn sync_moves_gpui_focus_off_a_control_that_disappeared(cx: &mut TestAppContext) {
+fn focus_moves_off_a_control_that_disappeared_without_a_sync(cx: &mut TestAppContext) {
     let (window, view, _) = open(cx, Flags::default(), true);
     keys(window, cx, "right");
     assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
     update(window, cx, |shell, _, _| shell.flags.hide_launch = true);
-    update(window, cx, |shell, window, cx| {
-        shell.focus.sync(window, cx);
-    });
     assert_eq!(focused(&view, cx).as_deref(), Some("card.search"));
     assert!(gpui_focused(window, cx, "card.search"));
+}
+
+#[gpui::test]
+fn focus_moves_off_a_control_that_became_disabled(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    keys(window, cx, "right end");
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.save"));
+    update(window, cx, |shell, _, _| shell.flags.save_disabled = true);
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    assert!(gpui_focused(window, cx, "card.launch"));
 }
 
 #[gpui::test]

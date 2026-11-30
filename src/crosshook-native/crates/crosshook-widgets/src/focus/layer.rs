@@ -18,14 +18,16 @@
 //! which handle is focused and which ring is coloured. Ring borders are always laid out
 //! (transparent when unfocused), so a focus change never changes layout.
 
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use gpui::{actions, App, Context, Div, FocusHandle, InteractiveElement as _, KeyBinding, Window};
 
 use super::geometry::{Dir, Rect};
 use super::item::{FocusId, ModalZone, RouteKey};
 use super::registry::Registry;
-use super::zones::FocusZones;
+use super::zones::{in_scope, FocusZones};
 
 actions!(
     crosshook_focus,
@@ -119,6 +121,9 @@ pub struct FocusLayer {
     /// layer can land it. A click that parks focus on the root (empty background) does not set
     /// it, so repair leaves such a blur alone.
     parked: bool,
+    /// Set when the post-frame check asked for one more frame, so a focus the layer cannot
+    /// repair (a foreign widget holds gpui focus) costs one frame, not a loop.
+    rechecking: Rc<Cell<bool>>,
 }
 
 impl FocusLayer {
@@ -132,6 +137,7 @@ impl FocusLayer {
             nav_moved: false,
             stale: false,
             parked: false,
+            rechecking: Rc::default(),
         }
     }
 
@@ -177,12 +183,16 @@ impl FocusLayer {
     /// a control hidden for one frame keeps its focus.
     pub fn begin_frame(&mut self, window: &mut Window, cx: &mut App) {
         self.follow_gpui_focus(window, cx);
+        let rechecked = self.rechecking.replace(false);
         if self.stale {
             // This frame is the first to draw the new route or modal; repair once it is registered.
             self.stale = false;
             window.defer(cx, |window, _| window.refresh());
         } else {
             self.repair(window, cx);
+            if !rechecked {
+                self.recheck_after_frame(window, cx);
+            }
         }
         if window.focused(cx).is_none() {
             self.root.focus(window, cx);
@@ -215,6 +225,25 @@ impl FocusLayer {
             let focused = self.zones.focused().cloned();
             self.apply(focused, window, cx);
         }
+    }
+
+    /// After this frame registers, checks that the focused control is still drawn and reachable.
+    /// If an update hid or disabled it, asks for one more frame, whose `begin_frame` repairs focus.
+    fn recheck_after_frame(&self, window: &mut Window, cx: &mut App) {
+        let Some(id) = self.zones.focused().cloned() else {
+            return;
+        };
+        let registry = self.registry.clone();
+        let scope = self.zones.modal();
+        let rechecking = self.rechecking.clone();
+        window.defer(cx, move |window, _| {
+            let frame = registry.frame();
+            let reachable = frame.get(&id).is_some_and(|item| in_scope(scope, item));
+            if !reachable {
+                rechecking.set(true);
+                window.refresh();
+            }
+        });
     }
 
     /// Takes focus that gpui moved itself (a click, a widget focusing its own handle) into the

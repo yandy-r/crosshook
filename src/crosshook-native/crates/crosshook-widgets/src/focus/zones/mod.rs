@@ -360,7 +360,7 @@ impl FocusZones {
 
 /// Whether `item` is focusable under `scope` (the topmost modal as `(zone, layer)`, or `None` for
 /// the base zones).
-fn in_scope(scope: Option<(Zone, u32)>, item: &FocusItem) -> bool {
+pub(crate) fn in_scope(scope: Option<(Zone, u32)>, item: &FocusItem) -> bool {
     if item.disabled {
         return false;
     }
