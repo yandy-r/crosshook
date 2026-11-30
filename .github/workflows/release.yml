@@ -149,6 +149,11 @@ jobs:
           install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.desktop" "$stage_dir/dev.crosshook.CrossHook.desktop"
           install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml" "$stage_dir/dev.crosshook.CrossHook.metainfo.xml"
 
+          # Third-party asset licences; the manifest installs licenses/*.txt (keep in step with scripts/build-flatpak.sh).
+          for licence in packaging/licenses/*.txt; do
+            install -Dm644 "$licence" "$stage_dir/licenses/$(basename "$licence")"
+          done
+
       - name: Upload Flatpak staging assets
         uses: actions/upload-artifact@v4
         with:

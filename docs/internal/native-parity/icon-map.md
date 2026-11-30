@@ -1,0 +1,107 @@
+# Icon map: Classic → native UI
+
+Every icon the Classic React UI draws today, and the `crosshook_widgets::icons::Icon` that replaces it in the native UI (M1-47, YAN-862). Paths are relative to `src/crosshook-native/`.
+
+`icons::tests::icon_map_matches_the_enum` reads this file: every `Icon` variant must appear as a backticked `Icon::Name` in a table row, and every icon named there must exist. Add a row before adding an icon; remove the row with the icon.
+
+## Decision
+
+**Lucide SVGs, embedded per icon, drawn with gpui's `svg()` element.** Not an icon font.
+
+| Option                                      | Size                                                                                                                                    | Licence                                                                                                          | Fit                                                                                                                                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Lucide SVGs (chosen)**                    | Only used icons are embedded: 60 SVGs, 31 KB of source. Lucide icons are 0.2–0.6 KB each.                                               | ISC, and MIT for Feather-derived Lucide icons (both texts in one file); CC0 (Kenney glyphs); custom art is ours. | gpui already ships an SVG rasterizer (`resvg`) and caches the masks. GPUI Kit pins the same Lucide 1.43.0, so there is no new dependency and no network fetch. |
+| Lucide icon font (`lucide.ttf`) or a subset | The full font is about 340 KB; a subset needs a font-subsetting toolchain (`fonttools`) in the build and a regenerated codepoint table. | ISC                                                                                                              | Monochrome glyphs only. The multi-opacity route illustrations and controller glyphs cannot be font glyphs, so a second SVG path would be needed anyway.        |
+
+Icons are single-colour: gpui draws an `svg()` as an alpha mask tinted with the element's `text_color`, which keeps opacity layers (route art) and cut-outs (controller glyphs). Filled variants are separate SVGs.
+
+## Sidebar and command-palette icons (`src/components/icons/SidebarIcons.tsx`)
+
+| Classic component   | Used by                                               | Native icon               |
+| ------------------- | ----------------------------------------------------- | ------------------------- |
+| `LibraryIcon`       | Sidebar, command palette                              | `Icon::LayoutGrid`        |
+| `ProfilesIcon`      | Command palette                                       | `Icon::User`              |
+| `LaunchIcon`        | Command palette                                       | `Icon::Play`              |
+| `PlayIcon`          | Sidebar "Currently Playing" filter                    | `Icon::Play`              |
+| `InstallIcon`       | Sidebar, command palette                              | `Icon::Download`          |
+| `BrowseIcon`        | Sidebar (Community), command palette                  | `Icon::Globe`             |
+| `CompatibilityIcon` | Sidebar, command palette                              | `Icon::ShieldCheck`       |
+| `SettingsIcon`      | Sidebar footer, command palette, hook list panels     | `Icon::Settings`          |
+| `InfoCircleIcon`    | `InfoTooltip`, `PinnedProfilesStrip`, command palette | `Icon::Info`              |
+| `DiscoverIcon`      | Sidebar, command palette                              | `Icon::Compass`           |
+| `HealthIcon`        | Sidebar, command palette                              | `Icon::HeartPulse`        |
+| `HeartIcon`         | Sidebar "Favorites" filter                            | `Icon::Heart`             |
+| `HostToolsIcon`     | Sidebar, command palette                              | `Icon::Wrench`            |
+| `ProtonManagerIcon` | Sidebar, command palette                              | `Icon::HardDriveDownload` |
+
+## Route banner illustrations (`src/components/layout/PageBanner.tsx`) and brand mark
+
+These stay custom. Each is exported verbatim from Classic as a standalone 64×64 SVG under `crates/crosshook-widgets/assets/icons/art/`.
+
+| Classic component                   | Native icon                |
+| ----------------------------------- | -------------------------- |
+| `LibraryArt`                        | `Icon::ArtLibrary`         |
+| `InstallArt`                        | `Icon::ArtInstall`         |
+| `CommunityArt`                      | `Icon::ArtCommunity`       |
+| `DiscoverArt`                       | `Icon::ArtDiscover`        |
+| `CompatibilityArt`                  | `Icon::ArtCompatibility`   |
+| `SettingsArt`                       | `Icon::ArtSettings`        |
+| `HealthDashboardArt`                | `Icon::ArtHealthDashboard` |
+| `HostToolsArt`                      | `Icon::ArtHostTools`       |
+| `ProtonManagerArt`                  | `Icon::ArtProtonManager`   |
+| Sidebar brand crosshair (`Sidebar`) | `Icon::ArtBrandCrosshair`  |
+
+## Inline SVGs in components
+
+| Where                                     | Classic drawing          | Native icon                            |
+| ----------------------------------------- | ------------------------ | -------------------------------------- |
+| `LibraryCard`, `LibraryListRow` favourite | Heart, outline or filled | `Icon::Heart`, `Icon::HeartFilled`     |
+| `LibraryListRow` favourite badge          | Filled heart             | `Icon::HeartFilled`                    |
+| `LibraryCard`, `LibraryListRow` details   | Small info circle        | `Icon::Info`                           |
+| `LibraryCard`, `LibraryListRow` edit      | Pencil                   | `Icon::Pencil`                         |
+| `LibraryToolbar` grid view                | 2×2 filled squares       | `Icon::LayoutGrid`                     |
+| `LibraryToolbar` list view                | Three bars               | `Icon::List`                           |
+| `ThemedSelect` closed / open              | Chevron down / up        | `Icon::ChevronDown`, `Icon::ChevronUp` |
+| `ThemedSelect` selected option            | Check                    | `Icon::Check`                          |
+
+## Text glyphs used as icons
+
+| Where                                                                                       | Glyph                  | Native icon                                                 |
+| ------------------------------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
+| `AppShell` dismiss buttons, `PrefixDependencyEditor`                                        | `×`                    | `Icon::X`                                                   |
+| `ReadinessChecklist` status, `HostToolCard` status                                          | `✓`, `✕`, `⚠`          | `Icon::CircleCheck`, `Icon::CircleX`, `Icon::TriangleAlert` |
+| `HealthDashboardPage` favourite column and sort header, `IssueBreakdownPanel` favourite tag | `★`                    | `Icon::StarFilled`                                          |
+| `ProfileSelectorField` pin toggle                                                           | `★`, `☆`               | `Icon::StarFilled`, `Icon::Star`                            |
+| `TableControls` re-check                                                                    | `↻`                    | `Icon::RefreshCw`                                           |
+| `TableControls` sort direction                                                              | `↑`, `↓`               | `Icon::ArrowUp`, `Icon::ArrowDown`                          |
+| `.crosshook-optional-section__summary` disclosure (CSS)                                     | `▶`, rotated when open | `Icon::ChevronRight`                                        |
+| `DiscoveryResultCard` expand / collapse                                                     | `▼`, `▲`               | `Icon::ChevronDown`, `Icon::ChevronUp`                      |
+| `HeroProfileCardList` selected profile                                                      | `✓`                    | `Icon::Check`                                               |
+
+Not icons, so not mapped: `…` (truncation), `→` inside prose ("Properties → General"), `×` in dimensions ("460×215"), `—` list prefixes.
+
+## Controller glyphs (Kenney Input Prompts, CC0)
+
+The Classic `ControllerPrompts` legend draws the text "A", "B" and "LB / RB". The native legend (M1-23) picks glyphs by pad type through `PadButton::glyph(PadLayout)`.
+
+| Button role   | Xbox             | PlayStation               | Steam Deck            |
+| ------------- | ---------------- | ------------------------- | --------------------- |
+| Confirm       | `Icon::XboxA`    | `Icon::PlaystationCross`  | `Icon::SteamDeckA`    |
+| Back          | `Icon::XboxB`    | `Icon::PlaystationCircle` | `Icon::SteamDeckB`    |
+| Left bumper   | `Icon::XboxLb`   | `Icon::PlaystationL1`     | `Icon::SteamDeckL1`   |
+| Right bumper  | `Icon::XboxRb`   | `Icon::PlaystationR1`     | `Icon::SteamDeckR1`   |
+| Left trigger  | `Icon::XboxLt`   | `Icon::PlaystationL2`     | `Icon::SteamDeckL2`   |
+| Right trigger | `Icon::XboxRt`   | `Icon::PlaystationR2`     | `Icon::SteamDeckR2`   |
+| D-pad         | `Icon::XboxDpad` | `Icon::PlaystationDpad`   | `Icon::SteamDeckDpad` |
+
+Bumpers cycle focus zones and triggers cycle routes (M1-23).
+
+## Licences
+
+| Asset set                                    | Licence                            | Text                                              |
+| -------------------------------------------- | ---------------------------------- | ------------------------------------------------- |
+| Lucide 1.43.0 (`lucide/`, `custom/*-filled`) | ISC; MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`               |
+| Kenney Input Prompts 1.5A (`controller/`)    | CC0-1.0                            | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
+| Route art and brand mark (`art/`)            | MIT (CrossHook)                    | Repository `LICENSE`                              |
+
+The Flatpak installs `packaging/licenses/` to `/app/share/licenses/dev.crosshook.CrossHook/`.

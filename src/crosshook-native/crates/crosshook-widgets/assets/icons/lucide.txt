@@ -1,0 +1,31 @@
+# Lucide icons embedded in crosshook-widgets (one name per line, no extension).
+# Copied unmodified from the pinned gpui-kit-assets crate (Lucide 1.43.0, ISC) by
+# `scripts/gen-widget-icons.sh --sync`. Add a name here only when a screen uses it,
+# and map it in docs/internal/native-parity/icon-map.md.
+arrow-down
+arrow-up
+check
+chevron-down
+chevron-right
+chevron-up
+circle-check
+circle-x
+compass
+download
+globe
+hard-drive-download
+heart
+heart-pulse
+info
+layout-grid
+list
+pencil
+play
+refresh-cw
+settings
+shield-check
+star
+triangle-alert
+user
+wrench
+x

@@ -4,7 +4,7 @@ version.workspace = true
 edition = "2021"
 rust-version.workspace = true
 publish = false
-description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): focus layer. Not wired into crosshook-ui yet."
+description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): focus layer and icon set. Not wired into crosshook-ui yet."
 
 [lints]
 workspace = true

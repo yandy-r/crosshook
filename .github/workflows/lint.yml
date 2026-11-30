@@ -147,6 +147,12 @@ jobs:
       - name: Check legacy palette
         run: ./scripts/check-legacy-palette.sh
 
+      - name: Check widget icons are generated
+        run: ./scripts/gen-widget-icons.sh --check
+
+      - name: Widget icon generator self-test
+        run: ./scripts/gen-widget-icons.sh --selftest
+
       - name: Check schema-version drift
         run: ./scripts/check-schema-version.sh
 
