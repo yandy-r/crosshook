@@ -13,7 +13,7 @@ use super::pane_prefs::{PaneState, PaneWriter};
 use super::renderer_policy::StartupUi;
 use super::runtime;
 use super::streams::JobStream;
-use super::theme_prefs::resolve_contrast;
+use super::theme_prefs::{resolve_contrast, resolve_reduced_motion, PortalAppearance};
 use crosshook_widgets::theme::ThemeOptions;
 
 use crate::platform::renderer::RendererPlan;
@@ -55,15 +55,17 @@ impl Session {
         }
     }
 
-    /// The theme options before the portal's initial contrast value arrives.
+    /// The theme options before the portal's initial appearance arrives.
     pub fn theme_options(&self) -> ThemeOptions {
-        self.theme_options_with_portal_contrast(false)
+        self.theme_options_with_portal(PortalAppearance::default())
     }
 
-    /// The startup options with the persisted auto/on/off choice resolved against the OS.
-    pub fn theme_options_with_portal_contrast(&self, portal_high_contrast: bool) -> ThemeOptions {
+    /// The startup options with the persisted `auto` contrast and motion choices resolved
+    /// against the OS; explicit choices are unaffected.
+    pub fn theme_options_with_portal(&self, portal: PortalAppearance) -> ThemeOptions {
         ThemeOptions {
-            contrast: resolve_contrast(self.ui.high_contrast, portal_high_contrast),
+            contrast: resolve_contrast(self.ui.high_contrast, portal.high_contrast),
+            reduced_motion: resolve_reduced_motion(self.ui.reduced_motion, portal.reduced_motion),
             ..self.ui.theme
         }
     }

@@ -261,3 +261,28 @@ Every primitive is a `Focusable` with an accessible role, label and state (`aria
 `Focusable::tab_stop(false)` removes a control from the Tab order while arrows still reach it, for roving groups such as the tab strip. Spatial scoring counts the offset across a move only as a tie-break when the two controls' spans overlap. Otherwise a full-width field straight below a small button would lose to a small control further away.
 
 Gallery: `cargo run -p crosshook-widgets --features gallery --example form_gallery [-- --controller]` shows every primitive on one `Form`. `form::tests::gallery` snapshots the layout of its focus stops, in default and controller mode, to `tests/snapshots/form_gallery.txt`; regenerate it with `UPDATE_FORM_SNAPSHOTS=1`. The other `form::tests` modules drive each primitive with real keystrokes. `form_flow` covers Tab and arrow traversal across all of them, validation display after a failed submit (client and backend), tab switching, and that a typed secret never reaches `Debug` output.
+
+## Motion, skeletons and selectable text (`src/motion/`, `src/skeleton/`, `src/selectable/`, M1-44)
+
+- **Motion** (`motion`): one `MotionPreset` per Classic `@keyframes` rule (nine) plus the two token
+  transitions (`Transition::Fast`, `Transition::Standard`). `animate` and `spin_svg` draw the final
+  state, with no animation element, whenever `motion_allowed` is false: the theme's reduced motion
+  (the `[ui]` preference; `auto` follows the portal's `reduced-motion` key, resolved in
+  `crosshook-ui`'s bridge) or gpui's `reduce_motion`. Nothing here starts a timer, so a window with
+  nothing animating requests no frames.
+- **Skeletons** (`skeleton`): `Skeleton::block`, `line` and `card`, on the `SkeletonColorTo`
+  token. The opacity shimmer runs only while the owner marks it `visible` and motion is allowed.
+  The module docs hold the adoption table of Classic's skeleton sites and their native owners.
+- **Selectable text** (`selectable`): read-only text with drag, Shift+click, Shift+arrows,
+  Shift+Home/End and Ctrl+A selection, as one `Role::Text` focus stop. Ctrl+C and the optional
+  context menu report the exact text to `on_copy`; the owner writes it through the shell's
+  clipboard seam. Call `selectable::bind_keys` once per app. Many-row text uses `LogView`'s
+  row-range selection instead; `LogView::on_copy` routes its copies through the same seam.
+
+### Tests
+
+`cargo test -p crosshook-widgets -- motion:: skeleton:: selectable::` covers every preference mode
+on a fake clock (frame requests counted with `simulate_next_frame`), the 60 s idle gate, mouse and
+keyboard selection through the real keymap, a 5,000-line copy from a virtualized log, and the
+reduced-motion snapshot `tests/snapshots/selectable_skeleton_reduced.txt` (update with
+`UPDATE_SELECTABLE_SNAPSHOTS=1`).

@@ -14,6 +14,7 @@ const PORTAL_DESKTOP_PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS_INTERFACE: &str = "org.freedesktop.portal.Settings";
 const APPEARANCE_NAMESPACE: &str = "org.freedesktop.appearance";
 const CONTRAST_KEY: &str = "contrast";
+const REDUCED_MOTION_KEY: &str = "reduced-motion";
 const COLOR_SCHEME_KEY: &str = "color-scheme";
 
 /// The OS contrast preference. Unknown values mean no preference, as required by the portal.
@@ -22,6 +23,14 @@ pub enum PortalContrast {
     #[default]
     NoPreference,
     High,
+}
+
+/// The OS reduced-motion preference. Unknown values mean no preference, as required by the portal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PortalReducedMotion {
+    #[default]
+    NoPreference,
+    Reduced,
 }
 
 /// The OS color-scheme preference. CrossHook currently renders its dark theme in either case.
@@ -37,6 +46,7 @@ pub enum PortalColorScheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Appearance {
     pub contrast: PortalContrast,
+    pub reduced_motion: PortalReducedMotion,
     pub color_scheme: PortalColorScheme,
 }
 
@@ -44,6 +54,7 @@ impl Appearance {
     pub fn apply(&mut self, change: AppearanceChange) {
         match change {
             AppearanceChange::Contrast(value) => self.contrast = value,
+            AppearanceChange::ReducedMotion(value) => self.reduced_motion = value,
             AppearanceChange::ColorScheme(value) => self.color_scheme = value,
         }
     }
@@ -52,6 +63,7 @@ impl Appearance {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppearanceChange {
     Contrast(PortalContrast),
+    ReducedMotion(PortalReducedMotion),
     ColorScheme(PortalColorScheme),
 }
 
@@ -78,7 +90,7 @@ impl SettingsPortal {
         .await?)
     }
 
-    /// Reads both appearance keys in one version-stable round trip.
+    /// Reads every appearance key in one version-stable round trip.
     pub async fn read_appearance(&self) -> Result<Appearance, SettingsPortalError> {
         let values: HashMap<String, HashMap<String, OwnedValue>> = self
             .proxy()
@@ -106,6 +118,11 @@ pub fn parse_appearance(values: &HashMap<String, HashMap<String, OwnedValue>>) -
             .get(CONTRAST_KEY)
             .and_then(unsigned)
             .map(portal_contrast)
+            .unwrap_or_default(),
+        reduced_motion: appearance
+            .get(REDUCED_MOTION_KEY)
+            .and_then(unsigned)
+            .map(portal_reduced_motion)
             .unwrap_or_default(),
         color_scheme: appearance
             .get(COLOR_SCHEME_KEY)
@@ -135,6 +152,8 @@ pub fn parse_setting_changed(
         CONTRAST_KEY => {
             unsigned(value).map(|value| AppearanceChange::Contrast(portal_contrast(value)))
         }
+        REDUCED_MOTION_KEY => unsigned(value)
+            .map(|value| AppearanceChange::ReducedMotion(portal_reduced_motion(value))),
         COLOR_SCHEME_KEY => {
             unsigned(value).map(|value| AppearanceChange::ColorScheme(portal_color_scheme(value)))
         }
@@ -150,6 +169,13 @@ fn portal_contrast(value: u32) -> PortalContrast {
     match value {
         1 => PortalContrast::High,
         _ => PortalContrast::NoPreference,
+    }
+}
+
+fn portal_reduced_motion(value: u32) -> PortalReducedMotion {
+    match value {
+        1 => PortalReducedMotion::Reduced,
+        _ => PortalReducedMotion::NoPreference,
     }
 }
 
@@ -207,12 +233,14 @@ mod tests {
 
     fn appearance_map(
         contrast: u32,
+        reduced_motion: u32,
         color_scheme: u32,
     ) -> HashMap<String, HashMap<String, OwnedValue>> {
         HashMap::from([(
             APPEARANCE_NAMESPACE.to_owned(),
             HashMap::from([
                 (CONTRAST_KEY.to_owned(), owned(contrast)),
+                (REDUCED_MOTION_KEY.to_owned(), owned(reduced_motion)),
                 (COLOR_SCHEME_KEY.to_owned(), owned(color_scheme)),
             ]),
         )])
@@ -221,21 +249,23 @@ mod tests {
     #[test]
     fn appearance_parser_handles_known_unknown_missing_and_wrong_types() {
         assert_eq!(
-            parse_appearance(&appearance_map(1, 2)),
+            parse_appearance(&appearance_map(1, 1, 2)),
             Appearance {
                 contrast: PortalContrast::High,
+                reduced_motion: PortalReducedMotion::Reduced,
                 color_scheme: PortalColorScheme::PreferLight,
             }
         );
         assert_eq!(
-            parse_appearance(&appearance_map(0, 1)),
+            parse_appearance(&appearance_map(0, 0, 1)),
             Appearance {
                 contrast: PortalContrast::NoPreference,
+                reduced_motion: PortalReducedMotion::NoPreference,
                 color_scheme: PortalColorScheme::PreferDark,
             }
         );
         assert_eq!(
-            parse_appearance(&appearance_map(7, 9)),
+            parse_appearance(&appearance_map(7, 5, 9)),
             Appearance::default()
         );
         assert_eq!(parse_appearance(&HashMap::new()), Appearance::default());
@@ -248,6 +278,15 @@ mod tests {
             )]),
         )]);
         assert_eq!(parse_appearance(&wrong), Appearance::default());
+
+        let wrong_motion = HashMap::from([(
+            APPEARANCE_NAMESPACE.to_owned(),
+            HashMap::from([(
+                REDUCED_MOTION_KEY.to_owned(),
+                Value::from("reduced").try_into().unwrap(),
+            )]),
+        )]);
+        assert_eq!(parse_appearance(&wrong_motion), Appearance::default());
     }
 
     #[test]
@@ -259,6 +298,28 @@ mod tests {
         assert_eq!(
             parse_setting_changed(APPEARANCE_NAMESPACE, COLOR_SCHEME_KEY, &owned(1)),
             Some(AppearanceChange::ColorScheme(PortalColorScheme::PreferDark))
+        );
+        assert_eq!(
+            parse_setting_changed(APPEARANCE_NAMESPACE, REDUCED_MOTION_KEY, &owned(1)),
+            Some(AppearanceChange::ReducedMotion(
+                PortalReducedMotion::Reduced
+            ))
+        );
+        assert_eq!(
+            parse_setting_changed(APPEARANCE_NAMESPACE, REDUCED_MOTION_KEY, &owned(0)),
+            Some(AppearanceChange::ReducedMotion(
+                PortalReducedMotion::NoPreference
+            ))
+        );
+        assert_eq!(
+            parse_setting_changed(APPEARANCE_NAMESPACE, REDUCED_MOTION_KEY, &owned(4)),
+            Some(AppearanceChange::ReducedMotion(
+                PortalReducedMotion::NoPreference
+            ))
+        );
+        assert_eq!(
+            parse_setting_changed("org.example", REDUCED_MOTION_KEY, &owned(1)),
+            None
         );
         assert_eq!(
             parse_setting_changed(APPEARANCE_NAMESPACE, CONTRAST_KEY, &owned(8)),
@@ -275,10 +336,14 @@ mod tests {
 
         let mut appearance = Appearance::default();
         appearance.apply(AppearanceChange::Contrast(PortalContrast::High));
+        appearance.apply(AppearanceChange::ReducedMotion(
+            PortalReducedMotion::Reduced,
+        ));
         appearance.apply(AppearanceChange::ColorScheme(
             PortalColorScheme::PreferLight,
         ));
         assert_eq!(appearance.contrast, PortalContrast::High);
+        assert_eq!(appearance.reduced_motion, PortalReducedMotion::Reduced);
         assert_eq!(appearance.color_scheme, PortalColorScheme::PreferLight);
     }
 
@@ -287,7 +352,7 @@ mod tests {
     #[zbus::interface(name = "org.freedesktop.portal.Settings")]
     impl MockSettings {
         fn read_all(&self, _namespaces: Vec<&str>) -> HashMap<String, HashMap<String, OwnedValue>> {
-            appearance_map(0, 1)
+            appearance_map(0, 1, 1)
         }
     }
 
@@ -350,6 +415,7 @@ mod tests {
                 .expect("ReadAll mock response"),
             Appearance {
                 contrast: PortalContrast::NoPreference,
+                reduced_motion: PortalReducedMotion::Reduced,
                 color_scheme: PortalColorScheme::PreferDark,
             }
         );

@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
 use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
 use crosshook_core::settings::{
-    AppSettingsData, HighContrastPreference, SettingsStore, UiRenderer,
+    AppSettingsData, HighContrastPreference, ReducedMotionPreference, SettingsStore, UiRenderer,
 };
 use crosshook_widgets::theme::ThemeOptions;
 
@@ -27,6 +27,7 @@ use crate::shell::LayoutPrefs;
 pub(super) struct StartupUi {
     pub theme: ThemeOptions,
     pub high_contrast: HighContrastPreference,
+    pub reduced_motion: ReducedMotionPreference,
     pub layout: LayoutPrefs,
     /// `[ui.panes]`, handed to the pane writer when the session starts.
     pub panes: BTreeMap<String, PaneState>,
@@ -70,6 +71,7 @@ impl EnvPolicy for RendererEnvPolicy {
         let _ = self.ui.set(StartupUi {
             theme: prefs.theme,
             high_contrast: prefs.high_contrast,
+            reduced_motion: prefs.reduced_motion,
             layout: prefs.layout,
             panes: prefs.panes,
         });
@@ -95,6 +97,7 @@ pub(super) struct UiPrefs {
     /// Defaults when the file is missing or unreadable.
     theme: ThemeOptions,
     high_contrast: HighContrastPreference,
+    reduced_motion: ReducedMotionPreference,
     pub(super) layout: LayoutPrefs,
     pub(super) panes: BTreeMap<String, PaneState>,
     warning: Option<String>,
@@ -107,6 +110,7 @@ impl Default for UiPrefs {
             gpu_device: None,
             theme: ThemeOptions::default(),
             high_contrast: HighContrastPreference::default(),
+            reduced_motion: ReducedMotionPreference::default(),
             layout: layout_prefs(&AppSettingsData::default()),
             panes: BTreeMap::new(),
             warning: None,
@@ -140,6 +144,7 @@ pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
                 .then(|| settings.ui.renderer.as_str().to_owned()),
             theme: theme_options(&settings),
             high_contrast: settings.high_contrast,
+            reduced_motion: settings.reduced_motion,
             layout: layout_prefs(&settings),
             panes: pane_prefs(&settings),
             gpu_device: settings.ui.gpu_device,

@@ -1,0 +1,7 @@
+# reduced motion
+preview          Text   22.0   22.0 1492.0x78.0  
+skeleton-block     20.0  110.0  120.0x180.0 
+skeleton-line      20.0  298.0  240.0x14.0  
+skeleton-card      20.0  320.0  240.0x100.0 
+selection        0..61
+frames/1s        0
