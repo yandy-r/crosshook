@@ -1,11 +1,16 @@
 //! The [`Route`] enum and its registration table: one [`RouteInfo`] per route, the single source
-//! of truth for the sidebar, the header, the page banner and the focus zones a route offers.
+//! of truth for the sidebar, the header, the page banner, the focus zones a route offers and its
+//! gamepad contract (default focus and B, see [`GamepadRouteContract`]).
 //!
 //! The text matches Classic's `routeMetadata.ts`, so both UIs name and describe pages the same
 //! way while Classic ships.
 
 use crosshook_widgets::focus::{RouteKey, Zone};
 use crosshook_widgets::icons::Icon;
+
+/// Focus id of the main control of an unported page ("Open in Classic UI"): the declared default
+/// focus of every route the native UI does not have yet.
+pub const OPEN_CLASSIC_ID: &str = "page.open-classic";
 
 /// A top-level page. The order of [`Route::ALL`] is the sidebar order (Settings is drawn in the
 /// sidebar footer).
@@ -55,6 +60,29 @@ impl SidebarSection {
     }
 }
 
+/// What gamepad B does once every overlay is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GamepadBackBehavior {
+    /// B outside the content zone returns focus to the content zone first (its remembered item,
+    /// else its default, else its first item); B at the content root goes back in the route
+    /// history. The shell's current behavior, made explicit.
+    ContentThenHistory,
+}
+
+/// The gamepad contract of a route: where focus lands when the route has no valid memory, and
+/// what B does. The shell registers the default with its focus layer at runtime; nothing here is
+/// persisted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GamepadRouteContract {
+    /// The focus id that `default_zone` lands on when it has no valid remembered item. It must
+    /// be drawn in that zone; a missing or disabled target falls back to the zone's first item.
+    pub default_focus: &'static str,
+    /// The zone `default_focus` is drawn in: one of the route's zones, never a modal zone.
+    pub default_zone: Zone,
+    /// What B does once every overlay is closed.
+    pub back: GamepadBackBehavior,
+}
+
 /// What the shell needs to know about a route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteInfo {
@@ -75,6 +103,8 @@ pub struct RouteInfo {
     /// Whether the native UI has this page. Unported routes show the "Open in Classic UI"
     /// placeholder (so does a ported page whose host the shell was not given).
     pub ported: bool,
+    /// The default focus and B behavior (see [`GamepadRouteContract`]).
+    pub gamepad: GamepadRouteContract,
 }
 
 impl RouteInfo {
@@ -86,6 +116,20 @@ impl RouteInfo {
 
 const WITH_INSPECTOR: &[Zone] = &[Zone::Sidebar, Zone::Content, Zone::Inspector];
 const NO_INSPECTOR: &[Zone] = &[Zone::Sidebar, Zone::Content];
+
+/// The contract of every route the native UI does not have yet: the page's Classic button, and
+/// B going back from the content root. A ported route declares its own.
+const UNPORTED: GamepadRouteContract = GamepadRouteContract {
+    default_focus: OPEN_CLASSIC_ID,
+    default_zone: Zone::Content,
+    back: GamepadBackBehavior::ContentThenHistory,
+};
+
+/// Library's safe native entry point, independent of whether any cards are loaded.
+const LIBRARY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "library.search",
+    ..UNPORTED
+};
 
 impl Route {
     pub const ALL: [Route; 9] = [
@@ -131,6 +175,75 @@ impl Route {
     }
 }
 
+/// Checks the zone and gamepad contract of `route`, panicking with the route named on the first
+/// violation. Every [`Route::ALL`] entry must pass; a ported route (M2+) runs it in its own
+/// tests too.
+///
+/// - `route` is registered exactly once in [`Route::ALL`];
+/// - its zones are nonempty, unique, base zones only, in [`Zone::CYCLE`] order, and begin with
+///   the sidebar and the content;
+/// - its default focus id is nonempty, and its zone is one of the route's zones and not modal;
+/// - [`GamepadBackBehavior::ContentThenHistory`] declares the content zone;
+/// - a ported route does not keep the "Open in Classic UI" button as its default focus.
+///
+/// This proves the table, not the drawing: whether each default is drawn and reachable on its
+/// route is an integration check (the shell's headless tests).
+pub fn assert_zone_contract(route: Route) {
+    assert_eq!(
+        Route::ALL.iter().filter(|r| **r == route).count(),
+        1,
+        "{route:?} is registered exactly once"
+    );
+    assert_info_contract(route.info());
+}
+
+/// The contract checks on one registration entry; failures name its id.
+fn assert_info_contract(info: &RouteInfo) {
+    let id = info.id;
+    let zones = info.zones;
+    assert!(!zones.is_empty(), "{id}: declares its zones");
+    let cycle_position = |zone: Zone| Zone::CYCLE.iter().position(|cycle| *cycle == zone);
+    for (i, zone) in zones.iter().enumerate() {
+        assert!(
+            cycle_position(*zone).is_some(),
+            "{id}: {zone:?} is a base zone"
+        );
+        for before in &zones[..i] {
+            assert_ne!(before, zone, "{id}: {zone:?} is declared once");
+            assert!(
+                cycle_position(*before) < cycle_position(*zone),
+                "{id}: zones are in F6 order"
+            );
+        }
+    }
+    assert!(
+        zones.starts_with(&[Zone::Sidebar, Zone::Content]),
+        "{id}: begins with the sidebar and the content"
+    );
+    let gamepad = info.gamepad;
+    assert!(
+        !gamepad.default_focus.is_empty(),
+        "{id}: declares a default focus"
+    );
+    assert!(
+        zones.contains(&gamepad.default_zone) && !gamepad.default_zone.is_modal(),
+        "{id}: the default zone {:?} is a declared base zone",
+        gamepad.default_zone
+    );
+    if gamepad.back == GamepadBackBehavior::ContentThenHistory {
+        assert!(
+            zones.contains(&Zone::Content),
+            "{id}: ContentThenHistory needs the content zone"
+        );
+    }
+    if info.ported {
+        assert_ne!(
+            gamepad.default_focus, OPEN_CLASSIC_ID,
+            "{id}: a ported route does not default to the Classic button"
+        );
+    }
+}
+
 const LIBRARY: RouteInfo = RouteInfo {
     id: "library",
     nav_label: "Library",
@@ -142,6 +255,7 @@ const LIBRARY: RouteInfo = RouteInfo {
     art: Icon::ArtLibrary,
     zones: WITH_INSPECTOR,
     ported: true,
+    gamepad: LIBRARY_GAMEPAD,
 };
 
 const INSTALL: RouteInfo = RouteInfo {
@@ -156,6 +270,7 @@ const INSTALL: RouteInfo = RouteInfo {
     art: Icon::ArtInstall,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const HEALTH: RouteInfo = RouteInfo {
@@ -169,6 +284,7 @@ const HEALTH: RouteInfo = RouteInfo {
     art: Icon::ArtHealthDashboard,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const HOST_TOOLS: RouteInfo = RouteInfo {
@@ -183,6 +299,7 @@ const HOST_TOOLS: RouteInfo = RouteInfo {
     art: Icon::ArtHostTools,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const PROTON_MANAGER: RouteInfo = RouteInfo {
@@ -197,6 +314,7 @@ const PROTON_MANAGER: RouteInfo = RouteInfo {
     art: Icon::ArtProtonManager,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const COMMUNITY: RouteInfo = RouteInfo {
@@ -210,6 +328,7 @@ const COMMUNITY: RouteInfo = RouteInfo {
     art: Icon::ArtCommunity,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const DISCOVER: RouteInfo = RouteInfo {
@@ -223,6 +342,7 @@ const DISCOVER: RouteInfo = RouteInfo {
     art: Icon::ArtDiscover,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const COMPATIBILITY: RouteInfo = RouteInfo {
@@ -236,6 +356,7 @@ const COMPATIBILITY: RouteInfo = RouteInfo {
     art: Icon::ArtCompatibility,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 const SETTINGS: RouteInfo = RouteInfo {
@@ -249,6 +370,7 @@ const SETTINGS: RouteInfo = RouteInfo {
     art: Icon::ArtSettings,
     zones: NO_INSPECTOR,
     ported: false,
+    gamepad: UNPORTED,
 };
 
 #[cfg(test)]
@@ -277,13 +399,84 @@ mod tests {
     }
 
     #[test]
-    fn zone_contracts_start_with_the_sidebar_and_content() {
+    fn every_route_passes_its_zone_and_gamepad_contract() {
         for route in Route::ALL {
-            let zones = route.info().zones;
-            assert_eq!(&zones[..2], &[Zone::Sidebar, Zone::Content], "{route:?}");
-            assert!(zones.iter().all(|z| !z.is_modal()), "{route:?}");
+            assert_zone_contract(route);
         }
         assert!(Route::Library.info().has_inspector());
         assert!(!Route::Settings.info().has_inspector());
+    }
+
+    #[test]
+    fn every_unported_route_shares_the_classic_button_contract() {
+        for route in Route::ALL.into_iter().filter(|route| !route.info().ported) {
+            assert_eq!(route.info().gamepad, UNPORTED, "{route:?}");
+        }
+        assert_eq!(UNPORTED.default_focus, OPEN_CLASSIC_ID);
+        assert_eq!(UNPORTED.default_zone, Zone::Content);
+        assert_eq!(UNPORTED.back, GamepadBackBehavior::ContentThenHistory);
+        assert_eq!(LIBRARY_GAMEPAD.default_focus, "library.search");
+        assert_eq!(LIBRARY_GAMEPAD.default_zone, Zone::Content);
+    }
+
+    #[test]
+    fn the_shared_classic_button_id_keeps_its_value() {
+        assert_eq!(OPEN_CLASSIC_ID, "page.open-classic");
+        // The view keeps its own spelling until the shell wires the contract.
+        assert_eq!(OPEN_CLASSIC_ID, crate::shell::view::OPEN_CLASSIC_ID);
+    }
+
+    /// A copy of the Library entry with `zones`, `ported` and the gamepad contract replaced. The
+    /// contract is pinned to [`UNPORTED`] so the fixture does not track Library's own default.
+    fn entry(zones: &'static [Zone], ported: bool) -> RouteInfo {
+        RouteInfo {
+            zones,
+            ported,
+            gamepad: UNPORTED,
+            ..*Route::Library.info()
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "zones are in F6 order")]
+    fn the_contract_rejects_zones_out_of_f6_order() {
+        assert_info_contract(&entry(&[Zone::Content, Zone::Sidebar], false));
+    }
+
+    #[test]
+    #[should_panic(expected = "is declared once")]
+    fn the_contract_rejects_a_duplicated_zone() {
+        assert_info_contract(&entry(
+            &[Zone::Sidebar, Zone::Content, Zone::Content],
+            false,
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "is a base zone")]
+    fn the_contract_rejects_a_modal_zone() {
+        assert_info_contract(&entry(
+            &[Zone::Sidebar, Zone::Content, Zone::Overlay],
+            false,
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "declared base zone")]
+    fn the_contract_rejects_a_default_outside_the_declared_zones() {
+        let info = RouteInfo {
+            gamepad: GamepadRouteContract {
+                default_zone: Zone::Inspector,
+                ..UNPORTED
+            },
+            ..entry(&[Zone::Sidebar, Zone::Content], false)
+        };
+        assert_info_contract(&info);
+    }
+
+    #[test]
+    #[should_panic(expected = "Classic button")]
+    fn the_contract_rejects_a_ported_route_that_still_defaults_to_the_classic_button() {
+        assert_info_contract(&entry(NO_INSPECTOR, true));
     }
 }

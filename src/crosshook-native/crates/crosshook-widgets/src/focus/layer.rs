@@ -31,7 +31,7 @@ use gpui::{
 };
 
 use super::geometry::{Dir, Rect};
-use super::item::{FocusId, ModalZone, RouteKey};
+use super::item::{FocusId, ModalZone, RouteKey, Zone};
 use super::registry::Registry;
 use super::scroll::Scrolls;
 use super::zones::{in_scope, FocusZones};
@@ -198,6 +198,18 @@ impl FocusLayer {
     pub fn adopt(&mut self, id: &FocusId, handle: FocusHandle) -> FocusHandle {
         self.handles.insert(id.clone(), handle.clone());
         handle
+    }
+
+    /// Declares `id` as where `zone` on `route` lands when the zone has no valid remembered
+    /// item (see [`FocusZones::register_default`]). The shell registers each route's gamepad
+    /// contract this way, before the route is first drawn.
+    pub fn register_default(
+        &mut self,
+        route: impl Into<RouteKey>,
+        zone: Zone,
+        id: impl Into<FocusId>,
+    ) {
+        self.zones.register_default(route, zone, id.into());
     }
 
     pub(crate) fn registry(&self) -> Registry {
@@ -417,6 +429,13 @@ impl FocusLayer {
     /// click. The tooltip trigger shows on keyboard focus only.
     pub(crate) fn nav_moved(&self) -> bool {
         self.nav_moved
+    }
+
+    /// Marks the next focus landing as a navigation input: gamepad B returning to the content,
+    /// or a trigger switching routes, neither of which goes through [`FocusLayer::navigate`].
+    /// The landed control then shows its ring like after a key move; a click still clears it.
+    pub fn mark_navigation_input(&mut self) {
+        self.nav_moved = true;
     }
 
     /// Parks gpui focus on the root until the next frame has drawn the new route or modal.

@@ -4,7 +4,8 @@
 //!
 //! - which item is focused;
 //! - what each base zone last focused (per route for the content and inspector zones, and
-//!   across routes for the sidebar, which is the same on every route);
+//!   across routes for the sidebar, which is the same on every route), and the default each
+//!   route may declare for a zone ([`FocusZones::register_default`]);
 //! - the stack of open modal scopes.
 //!
 //! Every operation takes the current frame's [`FocusItem`] list (in registration order, which
@@ -18,13 +19,17 @@
 //! - with no modal open, an item in a modal zone.
 //!
 //! When the focused item disappears or becomes disabled, [`FocusZones::sync`] repairs focus from
-//! the zone's memory.
+//! the zone's remembered item, then the current route's declared default, then the zone's first
+//! reachable item. Zone cycling and route switches resolve the same way. A remembered or default
+//! target that is gone or disabled is skipped the same as any other unreachable item.
 
 use std::collections::HashMap;
 
 use super::geometry::{lies_beyond, overlaps_across, score, wrap_origin, Dir, Rect};
 use super::item::{FocusId, FocusItem, ModalZone, RouteKey, Zone};
 
+#[cfg(test)]
+mod default_tests;
 #[cfg(test)]
 mod modal_tests;
 #[cfg(test)]
@@ -40,7 +45,7 @@ struct ModalScope {
     restore_zone: Zone,
 }
 
-/// The focus model: focused item, zone memory and the modal stack.
+/// The focus model: focused item, zone memory, declared defaults and the modal stack.
 #[derive(Debug, Clone)]
 pub struct FocusZones {
     route: RouteKey,
@@ -51,6 +56,9 @@ pub struct FocusZones {
     /// Last focus of each base zone, keyed by [`FocusZones::memory_key`]. Modal zones are not
     /// remembered: a dialog starts on its first item every time it opens.
     memory: HashMap<(RouteKey, Zone), FocusId>,
+    /// The focus each route declared for a zone ([`FocusZones::register_default`]), used when the
+    /// zone has no valid memory there. Runtime-only trusted metadata, never persisted.
+    defaults: HashMap<(RouteKey, Zone), FocusId>,
     modals: Vec<ModalScope>,
 }
 
@@ -62,6 +70,7 @@ impl FocusZones {
             focused: None,
             zone_hint: Zone::Content,
             memory: HashMap::new(),
+            defaults: HashMap::new(),
             modals: Vec::new(),
         }
     }
@@ -97,6 +106,35 @@ impl FocusZones {
     /// What `zone` last focused (on the current route, except for the shared sidebar memory).
     pub fn remembered(&self, zone: Zone) -> Option<&FocusId> {
         self.memory.get(&self.memory_key(zone))
+    }
+
+    /// Declares `id` as where `zone` on `route` lands when it has no valid remembered item there
+    /// (see [`FocusZones::sync`]). A later registration for the same route and zone replaces an
+    /// earlier one. The target is still validated like any other: a default that is missing or
+    /// disabled falls back to the zone's first item.
+    pub fn register_default(
+        &mut self,
+        route: impl Into<RouteKey>,
+        zone: Zone,
+        id: impl Into<FocusId>,
+    ) {
+        self.defaults.insert((route.into(), zone), id.into());
+    }
+
+    /// The current route's declared default for `zone`, if any.
+    fn default_for(&self, zone: Zone) -> Option<&FocusId> {
+        self.defaults.get(&(self.route.clone(), zone))
+    }
+
+    /// Where focus lands when it enters `zone` with nothing valid focused there: the zone's
+    /// remembered item, then the current route's declared default, then the zone's first
+    /// reachable item. Like [`FocusZones::reachable`], the result borrows only `items`.
+    fn landing<'a>(&self, items: &'a [FocusItem], zone: Zone) -> Option<&'a FocusItem> {
+        self.remembered(zone)
+            .into_iter()
+            .chain(self.default_for(zone))
+            .find_map(|id| self.in_zone(items, zone).find(|item| &item.id == id))
+            .or_else(|| self.in_zone(items, zone).next())
     }
 
     /// Whether `item` may be focused now: enabled, and inside the active scope (the topmost modal,
@@ -152,19 +190,17 @@ impl FocusZones {
     /// focus moves to the first of these that exists, and that id is returned:
     ///
     /// 1. the zone's remembered item;
-    /// 2. the zone's first item;
-    /// 3. the first reachable item anywhere in scope.
+    /// 2. the current route's declared default for the zone;
+    /// 3. the zone's first item;
+    /// 4. the first reachable item anywhere in scope.
     ///
     /// With nothing reachable, focus is cleared.
     pub fn sync(&mut self, items: &[FocusItem]) -> Option<FocusId> {
         if self.current(items).is_some() {
             return None;
         }
-        let zone = self.zone_hint;
-        let remembered = self.remembered(zone).cloned();
-        let target = remembered
-            .and_then(|id| self.reachable(items).find(|item| item.id == id))
-            .or_else(|| self.in_zone(items, zone).next())
+        let target = self
+            .landing(items, self.zone_hint)
             .or_else(|| self.reachable(items).next())
             .cloned();
         match target {
@@ -292,7 +328,8 @@ impl FocusZones {
     }
 
     /// F6 (`forward`) or Shift+F6: the next base zone that has a reachable item, landing on its
-    /// remembered item or its first one. Does nothing while a modal is open (the trap holds).
+    /// remembered item, else the current route's declared default, else its first one. Does
+    /// nothing while a modal is open (the trap holds).
     pub fn cycle_zone(&mut self, items: &[FocusItem], forward: bool) -> Option<FocusId> {
         if !self.modals.is_empty() {
             return None;
@@ -305,14 +342,8 @@ impl FocusZones {
                 Some(c) => (c + cycle.len() * 2 - step) % cycle.len(),
                 None => step - 1,
             };
-            let zone = cycle[index];
-            let remembered = self.remembered(zone).cloned();
-            let target = remembered
-                .and_then(|id| self.in_zone(items, zone).find(|item| item.id == id))
-                .or_else(|| self.in_zone(items, zone).next())
-                .cloned();
-            if let Some(item) = target {
-                return Some(self.set(&item));
+            if let Some(item) = self.landing(items, cycle[index]) {
+                return Some(self.set(item));
             }
         }
         None
@@ -320,18 +351,24 @@ impl FocusZones {
 
     /// Switches the route.
     ///
-    /// Focus moves to what the current zone remembered on the new route. With no such memory
-    /// (a first visit), the focused item is kept, which is the sidebar item that triggered the
-    /// switch. The next [`FocusZones::sync`] validates either choice against the new route's
-    /// items and falls back to the zone's first item.
+    /// Focus moves to what the current zone remembered on the new route, or else to the new
+    /// route's declared default for that zone. With neither (a first visit), the focused item is
+    /// kept, which is the sidebar item that triggered the switch. The next [`FocusZones::sync`]
+    /// validates either choice against the new route's items and falls back to the zone's first
+    /// item.
     pub fn set_route(&mut self, route: impl Into<RouteKey>) {
         let route = route.into();
         if route == self.route {
             return;
         }
         self.route = route;
-        if let Some(remembered) = self.remembered(self.zone_hint).cloned() {
-            self.focused = Some(remembered);
+        let zone = self.zone_hint;
+        if let Some(id) = self
+            .remembered(zone)
+            .or_else(|| self.default_for(zone))
+            .cloned()
+        {
+            self.focused = Some(id);
         }
     }
 
