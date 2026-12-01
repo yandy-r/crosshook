@@ -1,20 +1,37 @@
 //! Maps the persisted display preferences to the widgets theme's options.
 //!
-//! `auto` values resolve to off until their detectors land: OS high contrast and reduced motion
-//! with M1-46, Steam Deck controller detection with M1-41.
+//! OS high contrast is supplied by the portal listener. Automatic reduced motion still resolves
+//! to off until its own detector lands; Steam Deck controller detection is M1-41.
 
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference, UiDensity,
 };
 use crosshook_widgets::theme::{Contrast, Density, ThemeOptions};
 
-/// The theme options `settings` asks for.
+/// The theme options `settings` asks for before the portal's initial value arrives.
 pub(super) fn theme_options(settings: &AppSettingsData) -> ThemeOptions {
+    theme_options_with_portal_contrast(settings, false)
+}
+
+/// Resolves explicit contrast first; only `auto` follows the OS portal value.
+pub(super) fn resolve_contrast(
+    preference: HighContrastPreference,
+    portal_high_contrast: bool,
+) -> Contrast {
+    match preference {
+        HighContrastPreference::On => Contrast::High,
+        HighContrastPreference::Off => Contrast::Standard,
+        HighContrastPreference::Auto if portal_high_contrast => Contrast::High,
+        HighContrastPreference::Auto => Contrast::Standard,
+    }
+}
+
+pub(super) fn theme_options_with_portal_contrast(
+    settings: &AppSettingsData,
+    portal_high_contrast: bool,
+) -> ThemeOptions {
     ThemeOptions {
-        contrast: match settings.high_contrast {
-            HighContrastPreference::On => Contrast::High,
-            HighContrastPreference::Auto | HighContrastPreference::Off => Contrast::Standard,
-        },
+        contrast: resolve_contrast(settings.high_contrast, portal_high_contrast),
         controller_mode: settings.ui.controller_mode == ControllerMode::On,
         reduced_motion: settings.reduced_motion == ReducedMotionPreference::Reduced,
         density: match settings.ui.density {
@@ -37,6 +54,20 @@ mod tests {
             theme_options(&AppSettingsData::default()),
             ThemeOptions::default()
         );
+    }
+
+    #[test]
+    fn contrast_resolution_honours_explicit_choices_and_auto() {
+        for (preference, portal, expected) in [
+            (HighContrastPreference::Auto, false, Contrast::Standard),
+            (HighContrastPreference::Auto, true, Contrast::High),
+            (HighContrastPreference::On, false, Contrast::High),
+            (HighContrastPreference::On, true, Contrast::High),
+            (HighContrastPreference::Off, false, Contrast::Standard),
+            (HighContrastPreference::Off, true, Contrast::Standard),
+        ] {
+            assert_eq!(resolve_contrast(preference, portal), expected);
+        }
     }
 
     #[test]

@@ -15,7 +15,7 @@ mod cover;
 mod cover_art;
 mod decode;
 mod image_cache;
-mod lru;
+pub(crate) mod lru;
 mod placeholder;
 
 pub use colour::Rgb;

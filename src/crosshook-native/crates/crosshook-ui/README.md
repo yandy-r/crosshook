@@ -229,11 +229,22 @@ crosshook-native` with sources pre-fetched:
 
 At startup `app.rs` registers the embedded fonts, builds the `crosshook_widgets::theme::Theme`
 from the options Phase A read with the renderer preference (`bridge/theme_prefs.rs`:
-`high_contrast`, `reduced_motion`, `[ui].controller_mode`, `density` and `ui_scale`; `auto`
-means off until OS and Steam Deck detection land in M1-46 and M1-41), sets it as a gpui global,
-and points GPUI Kit's theme at the same tokens and fonts (`platform/kit_theme.rs`). The root
-view calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings changes
-take effect at the next start until the Settings page (M3-06) applies them live.
+`high_contrast`, `reduced_motion`, `[ui].controller_mode`, `density` and `ui_scale`), sets it as
+a gpui global, and points GPUI Kit's theme at the same tokens and fonts (`platform/kit_theme.rs`).
+`bridge/appearance.rs` then reads `org.freedesktop.appearance` through the Settings portal and
+follows `SettingChanged`: `high_contrast = "auto"` follows the portal's contrast live, while
+explicit `on`/`off` remains authoritative. Portal absence or invalid values mean normal contrast
+and debug-only logging. Automatic reduced motion is still off until its detector lands;
+controller detection remains M1-41. The root view calls `Theme::sync_viewport` so Classic's
+window-size breakpoints apply. Settings-file changes take effect at the next start until the
+Settings page (M3-06) applies them live.
+
+`theme/backdrop.rs` records every historical Classic blur occurrence and its native substitute;
+art-backed fills use M1-21's byte-weighted LRU populated by `spawn_blocking`, never a live blur
+shader. `format.rs` ports Classic's relative-time and byte-size rules and uses `LC_ALL`, `LC_TIME`
+and `LANG` (with `en-US` fallback) for chrono-localized dates and times. Portal values, locale and
+backdrop textures are runtime-only; the only persisted datum is the existing TOML contrast
+preference.
 
 ## Focus keys for GPUI Kit widgets
 

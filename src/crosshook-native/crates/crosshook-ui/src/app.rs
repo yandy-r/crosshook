@@ -63,6 +63,7 @@ pub fn run(
         bridge::quit_on_termination(cx);
         gpui_kit::init(cx);
         install_theme(&session, cx);
+        bridge::follow_system_appearance(&session, cx);
         // The focus keys plus the GPUI Kit overrides; after `gpui_kit::init`.
         kit_focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
@@ -100,7 +101,11 @@ fn install_theme(session: &Session, cx: &mut gpui::App) {
 }
 
 pub(crate) fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
-    let theme = Theme::new(options);
+    // Live contrast changes keep the current viewport and its breakpoint owner.
+    let theme = cx.try_global::<Theme>().map_or_else(
+        || Theme::new(options),
+        |current| current.with_options(options),
+    );
     // gpui's own animations (`with_animation`, GPUI Kit spinners) follow it too.
     cx.set_reduce_motion(theme.options().reduced_motion);
     gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);

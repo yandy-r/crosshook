@@ -243,6 +243,35 @@ Added for YAN-855 (picked host path resolution). A file or folder picked through
 
 ---
 
+## § Settings portal contract
+
+Added for YAN-857 (native OS appearance detection). `crosshook-core/src/platform/portals/settings.rs`
+owns the client for `org.freedesktop.portal.Settings` at the usual Desktop bus name and object path.
+Unlike the Background portal, it is **not** Flatpak-gated: native GNOME and KDE sessions expose the
+same read-only settings service.
+
+- **Initial snapshot:** `ReadAll(["org.freedesktop.appearance"])`, introduced in interface v1, reads
+  `contrast` and `color-scheme` in one call. The deprecated `Read` double-variant behavior and the
+  v2-only `ReadOne` method are deliberately avoided.
+- **Live updates:** the native UI bridge subscribes to `SettingChanged` before that read, then
+  forwards coalesced runtime snapshots through a watch channel. There is no timer, idle polling or
+  retry loop; a closed stream resumes only on the next app start.
+- **Values:** contrast `0` is normal/no preference and `1` is high contrast. Color scheme `0` is no
+  preference, `1` dark and `2` light. Unknown values, missing namespaces/keys and wrong types use
+  `0`. Color scheme is informational while the native theme is dark-only.
+- **Preference resolution:** the existing TOML `high_contrast = "auto" | "on" | "off"` setting is
+  authoritative. Only `auto` follows the portal; explicit `on` and `off` never do.
+- **Degraded behavior:** no bus, portal, key or valid signal payload means normal/no preference and
+  debug-only logging. It is not a startup degradation and does not block the UI thread.
+- **Storage:** the existing user preference remains TOML. Portal values and subscriptions are
+  runtime-only; there is no SQLite or migration change.
+
+The unit suite covers value parsing and the resolution inputs. A zbus interface mock exercises a
+real `ReadAll` plus `SettingChanged` round trip on a session bus; it skips cleanly without a bus or
+when the real desktop portal already owns its name, so tests never replace a desktop service.
+
+---
+
 ## Consequences
 
 ### Positive

@@ -17,6 +17,7 @@
 //! [`AppCoverArt`], the cover-art loader `media::CoverArt` runs on. Every
 //! subscription is event-driven: no tick or interval.
 
+mod appearance;
 mod call;
 mod cover_art;
 mod crash;
@@ -47,6 +48,7 @@ mod theme_prefs;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
+pub use appearance::follow_system_appearance;
 pub use call::{call, stream, EventSource, LocalFuture};
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};

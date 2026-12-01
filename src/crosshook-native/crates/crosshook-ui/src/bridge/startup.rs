@@ -142,6 +142,7 @@ pub fn start<T>(
     log_plan(&plan);
     let ui = ui.get().copied().unwrap_or_else(|| StartupUi {
         theme: Default::default(),
+        high_contrast: Default::default(),
         layout: read_ui_prefs_defaults(),
     });
     let started = Started {

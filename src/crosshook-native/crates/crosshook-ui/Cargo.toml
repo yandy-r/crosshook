@@ -28,12 +28,16 @@ anyhow = "1"
 # xdg-desktop-portal FileChooser and OpenURI (M1-22): the same ashpd gpui links,
 # portal-only (no gtk3/glib, GitHub #26), on the async-io zbus backend.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "open_uri"] }
+# Classic-compatible localized date/time names without an ICU dependency. The
+# `unstable-locales` data is pure Rust and MIT/Apache-2.0 licensed.
+chrono = { version = "0.4", features = ["unstable-locales"] }
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
 crosshook-view-model = { path = "../crosshook-view-model", features = ["app"] }
 crosshook-widgets = { path = "../crosshook-widgets" }
-# Cover-art decoding (M1-21). Already in the graph through gpui; only the
-# formats the art service accepts are named here.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# Cover-art decoding (M1-21) and CPU pre-blur/downscale for art-backed
+# backdrops. Already in the graph through gpui; only accepted formats are named.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 tempfile = { version = "3", optional = true }
 log = "0.4"
