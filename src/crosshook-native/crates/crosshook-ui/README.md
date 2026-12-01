@@ -173,11 +173,25 @@ and points GPUI Kit's theme at the same tokens and fonts (`platform/kit_theme.rs
 view calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings changes
 take effect at the next start until the Settings page (M3-06) applies them live.
 
+## Focus keys for GPUI Kit widgets
+
+`platform/kit_focus.rs` binds the `crosshook-widgets` focus keys plus one override for GPUI
+Kit: Up and Down on a closed `Select` move focus instead of opening the menu (Enter or Space
+opens it). Without it, Down opens the menu and also moves focus on, leaving the menu open
+behind the next control. `app.rs` calls `kit_focus::bind_keys` once, after `gpui_kit::init`,
+because a binding at the same key-context depth wins only when it is bound later.
+
+`examples/focus_kit/` is a form of a Kit `Input` and `Select` in the focus layer. The
+`focus_kit` tests drive it headless (typed spaces, opening and picking from the Select, arrows
+passing it); the example opens it on a real display and logs every focus change, activation,
+menu change and text change.
+
 ## Commands
 
 ```bash
 cargo run -p crosshook-ui -- --renderer llvmpipe-gl
 cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (debug feature)
 cargo test -p crosshook-ui
+cargo run -p crosshook-ui --example focus_kit                # GPUI Kit widgets in the focus layer
 cargo build --release -p crosshook-ui
 ```
