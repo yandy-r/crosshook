@@ -1,3 +1,7 @@
+// Test driver: fixture files, child processes and snapshot I/O on test threads,
+// never a UI thread.
+#![allow(clippy::disallowed_methods)]
+
 mod support;
 
 use std::rc::Rc;

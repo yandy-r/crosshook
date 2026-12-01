@@ -20,6 +20,8 @@ mod crash;
 mod effects;
 mod events;
 #[cfg(feature = "test-support")]
+// Test harness: builds fixture stores and drives the app from test threads, never a UI thread.
+#[allow(clippy::disallowed_methods)]
 pub(crate) mod fixture;
 mod gpui_tokio;
 pub mod handoff;

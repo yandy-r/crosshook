@@ -1,6 +1,10 @@
 //! Offscreen pixel checks. Tests use a child process because Vulkan driver
 //! selection is process-wide and must happen before gpui initializes.
 
+// Test driver: fixture files, child processes and snapshot I/O on test threads,
+// never a UI thread.
+#![allow(clippy::disallowed_methods)]
+
 mod support;
 
 use std::{
