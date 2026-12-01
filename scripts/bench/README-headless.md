@@ -40,6 +40,9 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
 
 The committed runner-class baseline takes the larger measured median per metric across the two
 complete [Ubuntu 26.04 calibration attempts](https://github.com/yandy-r/crosshook/actions/runs/46685902489).
+Startup medians also include the two attempts on the
+[second hosted machine](https://github.com/yandy-r/crosshook/actions/runs/46692664857)
+to account for the observed difference between runners.
 CI requires that baseline and checks for median regressions over 10%. Results from a different
 runner class are smoke evidence. Use the hardware recipes for the Classic comparison and release
 checkpoints.
