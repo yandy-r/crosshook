@@ -255,6 +255,37 @@ fn launch_output_matches_frozen_baseline() {
     }
 }
 
+/// Registers `case` with one config revision in the metadata database, as the
+/// GUI does for a saved profile.
+fn register_profile(root: &Path, case: &str) -> (MetadataStore, String) {
+    let database = root.join("home/.local/share/crosshook/metadata.db");
+    fs::create_dir_all(database.parent().unwrap()).expect("create data dir");
+    let store = MetadataStore::with_path(&database).expect("create metadata");
+    store
+        .observe_profile_write(
+            case,
+            &GameProfile::default(),
+            &root.join(format!("profiles/{case}.toml")),
+            SyncSource::AppWrite,
+            None,
+        )
+        .expect("register profile");
+    let profile_id = store.lookup_profile_id(case).unwrap().expect("profile id");
+    let revision = store
+        .insert_config_revision(
+            &profile_id,
+            case,
+            ConfigRevisionSource::ManualSave,
+            "hash-1",
+            "toml = true",
+            None,
+            MAX_CONFIG_REVISIONS_PER_PROFILE,
+        )
+        .expect("insert revision");
+    assert!(revision.is_some());
+    (store, profile_id)
+}
+
 /// A launch of a profile the metadata database knows has the same effects as
 /// a GUI launch: history, a version snapshot, the known-good tag, and the
 /// profile's post-exit hooks have run by the time the CLI exits.
@@ -281,31 +312,7 @@ fn launch_records_the_same_effects_as_the_gui() {
         );
     fs::write(&profile_path, &profile).expect("add post-exit hook");
 
-    let database = root.join("home/.local/share/crosshook/metadata.db");
-    fs::create_dir_all(database.parent().unwrap()).expect("create data dir");
-    let store = MetadataStore::with_path(&database).expect("create metadata");
-    store
-        .observe_profile_write(
-            case,
-            &GameProfile::default(),
-            &profile_path,
-            SyncSource::AppWrite,
-            None,
-        )
-        .expect("register profile");
-    let profile_id = store.lookup_profile_id(case).unwrap().expect("profile id");
-    let revision = store
-        .insert_config_revision(
-            &profile_id,
-            case,
-            ConfigRevisionSource::ManualSave,
-            "hash-1",
-            "toml = true",
-            None,
-            MAX_CONFIG_REVISIONS_PER_PROFILE,
-        )
-        .expect("insert revision");
-    assert!(revision.is_some());
+    let (store, profile_id) = register_profile(root, case);
 
     let output = command(root, case).output().expect("run CLI");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -337,17 +344,31 @@ fn launch_from_another_profiles_directory_records_nothing() {
     }
     let root = tempfile::tempdir().expect("isolated case root");
     prepare(root.path(), "p1");
-    fs::remove_file(root.path().join("home/.config/crosshook/profiles"))
-        .expect("unlink configured profiles directory");
+    // A registered `p1` in the configured directory, another one elsewhere.
+    let configured = root.path().join("home/.config/crosshook/profiles");
+    fs::remove_file(&configured).expect("unlink configured profiles directory");
+    fs::create_dir(&configured).expect("create configured profiles directory");
+    fs::copy(
+        root.path().join("profiles/p1.toml"),
+        configured.join("p1.toml"),
+    )
+    .expect("install configured profile");
+    let (store, profile_id) = register_profile(root.path(), "p1");
 
     let output = command(root.path(), "p1").output().expect("run CLI");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let database = root.path().join("home/.local/share/crosshook/metadata.db");
-    let store = MetadataStore::with_path(&database).expect("open fixture metadata");
     assert!(store
         .query_launch_history_for_profile("p1", 100)
         .expect("query launch history")
         .is_empty());
+    assert!(store
+        .lookup_latest_version_snapshot(&profile_id)
+        .expect("query version snapshot")
+        .is_none());
+    let revisions = store
+        .list_config_revisions(&profile_id, Some(1))
+        .expect("list revisions");
+    assert!(!revisions[0].is_last_known_working);
 }
 
 /// A helper that exists but fails the trust check is refused before it runs.
