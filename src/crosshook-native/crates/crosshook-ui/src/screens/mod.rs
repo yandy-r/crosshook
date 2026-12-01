@@ -3,4 +3,5 @@
 //! bridge's UI-owned API.
 
 pub mod launch;
+pub mod library;
 pub mod profiles;

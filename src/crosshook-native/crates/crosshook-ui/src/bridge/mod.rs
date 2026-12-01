@@ -56,7 +56,7 @@ pub use events::{app_events, AppEvents, UiEvent};
 pub use handoff::open_classic;
 pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};
-pub use library::{library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
 pub use profile_editor::{
     AppProfileEditor, FileChooser, ProfileBase, ProfileEditorEffects, ProfileEditorIntent,
     ProfileEditorModel, ProfileEditorPort, UnavailableChooser, CHOOSER_UNAVAILABLE,
