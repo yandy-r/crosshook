@@ -650,16 +650,17 @@ for prefix: …` for prefix deps); different prefixes run in parallel.
   not start (a game running on it, a manual `winecfg`). Survivors are
   reported in the run log as a count of processes that still use the
   prefix. The safety rules of `kill_processes_using_prefix` apply
-  (see _Jobs_): never CrossHook or its ancestors, skipped under Flatpak,
-  where only `--watch-bus` tears down the host side.
+  (see _Jobs_): never CrossHook or its ancestors; under Flatpak the sweep
+  runs on the host.
 - **Throwaway prefixes.** A run without a prefix gets a unique
   `_run-adhoc/<slug>-<suffix>` directory, so same-stem runs never share or
   delete one prefix. The job sweeps it (also after a natural exit, since a
   lingering wineserver must not outlive its prefix) and removes it before
   sending its completion, still holding the key. If processes survive the
   sweep, the prefix is kept and the run log says `The temporary prefix was
-not cleaned up because processes still use it.`; under Flatpak the sweep is
-  skipped and the prefix is removed as before. Only a direct child of the
+not cleaned up because processes still use it.`. Under Flatpak the host
+  sweep decides the same way, and a host sweep that cannot run or report keeps
+  the prefix. Only a direct child of the
   `_run-adhoc` root is deleted, symlinks are never followed, and a failed
   attempt gets a kill sweep and at most two retries (no shell `rm`); if all
   fail, the log says the prefix could not be removed.
@@ -775,17 +776,33 @@ returns the path plus the open handle the child's stdio is attached to), `create
 `slugify_target`, `processes_using_prefix` (`/proc/*/environ` scan, no
 signals), `kill_processes_using_prefix` (one pass, between throwaway-prefix
 removal retries) and `sweep_prefix_until_clear(prefix, grace)` (kill and
-rescan until clear; returns `PrefixSweep::{Clear, Incomplete { survivors },
-Skipped}`, used after every process-job cancel or stop and before a
+rescan until clear; returns `PrefixSweep::{Clear, Incomplete { survivors }}`,
+used after every process-job cancel or stop and before a
 throwaway prefix is deleted). The scan matches only the values of `WINEPREFIX`
 and `STEAM_COMPAT_DATA_PATH`, compared as canonical paths: the prefix itself
 or a compat-data root whose `pfx` is the prefix (symlinked aliases match;
 siblings, relative values and variables such as `HOME` never do). The sweep
-`SIGKILL`s those pids locally with `nix::sys::signal::kill`, never signals
-CrossHook's own pid or any of its ancestors, and is skipped under Flatpak,
-where only the sandbox `/proc` is visible and host pids cannot be
-addressed; there the process-group kill plus `--watch-bus` is the real
-teardown. Startup recovery's in-use probe uses the same scan but fails
+`SIGKILL`s those pids locally with `nix::sys::signal::kill` and never
+signals CrossHook's own pid or any of its ancestors. Under Flatpak the
+sandbox sees only its own `/proc` and cannot address host pids, while the
+jobs' Wine processes run on the host, so both sweeps run there instead: the
+POSIX `sh` script `jobs/process/host_sweep/sweep.sh` is started through the
+gateway (`host_std_command_lifecycle("sh")`, i.e. `flatpak-spawn --host
+--watch-bus`) with the prefix (in host form, through
+`normalize_flatpak_host_path`) and a pass count. It applies the same matching
+on the host `/proc`, rescans every 50 ms (bounded by passes and wall-clock
+seconds), and prints one `killed <pid>` line per process killed and then a
+verdict (`clear` or `survivors <n>`). It never signals itself, its ancestors,
+or any process carrying `FLATPAK_ID` (a sandboxed process: CrossHook itself
+or another Flatpak app). CrossHook's host-side launcher chain (`flatpak run`,
+`bwrap`) is not protected by pid; it is spared because it does not carry the
+job's prefix. The script fails with `error <reason>` instead of a verdict
+when a host tool it needs is missing or it cannot read environ blocks. A host
+sweep that cannot start, exits non-zero or without a verdict, or outlives the
+grace plus 1 s (it is then killed, and `--watch-bus` ends the host side) is
+`Incomplete { survivors: 0 }`, so callers fail closed; the 1 s fits the slack
+in the app's shutdown bound. ShellCheck lints the script (`lint.sh`, CI).
+Startup recovery's in-use probe uses the same scan but fails
 closed under Flatpak (the prefix counts as in use). Log files are created
 with `create_new` plus a `-N` uniqueness suffix, so two same-millisecond
 runs never share or truncate one log, and a symlink planted at a log name

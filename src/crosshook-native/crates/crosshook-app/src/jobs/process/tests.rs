@@ -380,15 +380,25 @@ async fn kill_sweep_signals_locally_and_spares_protected_pids() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn kill_sweep_is_skipped_under_flatpak() {
+async fn kill_sweep_runs_on_the_host_under_flatpak() {
     let dir = tempfile::tempdir().unwrap();
     let (prefix, _) = prefix_with_alias(dir.path());
     let mut user = spawn_with_env("WINEPREFIX", &prefix).await;
 
-    kill_processes_using_prefix_with(&prefix, true, &Default::default());
+    // Outside a sandbox the gateway's host command is local, so the host
+    // sweep reaches this process.
+    tokio::task::spawn_blocking({
+        let prefix = prefix.clone();
+        move || kill_processes_using_prefix_with(&prefix, true, &Default::default())
+    })
+    .await
+    .unwrap();
 
-    assert!(processes_using_prefix(&prefix).contains(&user.id().expect("pid")));
-    assert!(user.try_wait().unwrap().is_none(), "swept under Flatpak");
+    let status = tokio::time::timeout(TIMEOUT, user.wait())
+        .await
+        .expect("swept process exits")
+        .unwrap();
+    assert_eq!(status.signal(), Some(libc_sigkill()));
 }
 
 #[test]
@@ -453,22 +463,30 @@ async fn sweep_until_clear_reports_survivors_when_the_grace_runs_out() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sweep_until_clear_is_skipped_under_flatpak() {
+async fn sweep_until_clear_runs_on_the_host_under_flatpak() {
     let dir = tempfile::tempdir().unwrap();
     let (prefix, _) = prefix_with_alias(dir.path());
     let mut user = spawn_with_env("WINEPREFIX", &prefix).await;
 
-    let sweep = sweep_prefix_until_clear_with(&prefix, true, &Default::default(), TIMEOUT);
+    let sweep = tokio::task::spawn_blocking({
+        let prefix = prefix.clone();
+        move || sweep_prefix_until_clear_with(&prefix, true, &Default::default(), TIMEOUT)
+    })
+    .await
+    .unwrap();
 
-    assert_eq!(sweep, PrefixSweep::Skipped);
-    assert!(user.try_wait().unwrap().is_none(), "swept under Flatpak");
+    assert_eq!(sweep, PrefixSweep::Clear);
+    let status = tokio::time::timeout(TIMEOUT, user.wait())
+        .await
+        .expect("swept process exits")
+        .unwrap();
+    assert_eq!(status.signal(), Some(libc_sigkill()));
 }
 
 #[test]
 fn sweep_until_clear_fails_closed_when_proc_is_unreadable() {
     let sweep = sweep_with_scan(
         Path::new("/prefix"),
-        false,
         &Default::default(),
         Duration::ZERO,
         |_| None,
