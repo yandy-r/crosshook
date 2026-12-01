@@ -108,7 +108,7 @@ Every capture on E1, native and Flatpak. The per-metric sections below explain w
 
 ### Prerequisites
 
-- [ ] **Release build.** Native runs need `./scripts/build-release-binary.sh`; use the path it prints after `Built release binary:` as `--binary`. Flatpak runs need `./scripts/build-flatpak.sh --rebuild --strict --install`, which rebuilds the binary and installs the bundle as a user install (the runner shares that installation through `FLATPAK_USER_DIR`). The build must carry the bench markers and probes of the tree under test: a build without them ends in `BEGIN_TIMEOUT`.
+- [ ] **Release build.** Host runs for Classic use `./scripts/build-release-binary.sh --only-tauri` and pass the staged `crosshook-native` path as `--binary`. Flatpak runs need `./scripts/build-flatpak.sh --rebuild --strict --install`, which rebuilds the binary and installs the bundle as a user install (the runner shares that installation through `FLATPAK_USER_DIR`). The build must carry the bench markers and probes of the tree under test. A build without them ends in `BEGIN_TIMEOUT`.
 - [ ] **Fixtures.** Generate the canonical tree with the command in [Fixture and app contract](#fixture-and-app-contract), `--seed 42` and no `--empty`, so it holds 500 profiles. The health scenarios need at least 300 live health rows.
 - [ ] **Clean working tree.** A dirty tree is recorded in `meta.json` and provenance, and the run is then no `--capture-csv` evidence.
 - [ ] **KWin and `gdbus`** on the session bus (G4/G5/G8/G9; `UNSUPPORTED_COMPOSITOR`, `MISSING_TOOL: gdbus`).
@@ -123,7 +123,7 @@ Every capture on E1, native and Flatpak. The per-metric sections below explain w
 ### Setup
 
 ```sh
-BIN=<release binary>   # printed after "Built release binary:"
+BIN=<release binary>   # staged path from the build summary
 FIX=<fixtures>         # bench_fixtures output, seed 42, 500 profiles
 BUNDLE=<bundle>        # G10 only: printed after "bundle ready:"
 OUT=<out>              # results directory
