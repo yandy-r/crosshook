@@ -49,6 +49,9 @@ struct Backend {
     sessions: Vec<mpsc::UnboundedSender<SessionUpdate>>,
     install: Option<mpsc::UnboundedSender<InstallUpdate>>,
     starts: u32,
+    /// Hold the next repair-status reply until the test sends it.
+    hold_repair: bool,
+    held_repair: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, Default)]
@@ -134,6 +137,15 @@ impl LaunchPort for Fake {
 impl DepGatePort for Fake {
     fn repair_status(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         self.log(format!("repair-status {prefix}"));
+        let mut backend = self.0.borrow_mut();
+        if backend.hold_repair {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            backend.held_repair = Some(tx);
+            return Box::pin(async move {
+                rx.await.ok();
+                Ok(RepairStatus::default())
+            });
+        }
         Box::pin(ready(Ok(RepairStatus::default())))
     }
     fn dependency_status(
@@ -548,6 +560,34 @@ fn a_launch_requested_while_the_profile_loads_runs_once_it_arrives(cx: &mut Test
     assert!(o.fake.calls().contains(&"target Other Quest".to_owned()));
     assert!(
         o.fake.calls().iter().any(|c| c.starts_with("start")),
+        "{:?}",
+        o.fake.calls()
+    );
+}
+
+#[gpui::test]
+fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.fake.0.borrow_mut().hold_repair = true;
+    o.launch(LaunchAction::Game);
+    assert!(matches!(o.gate(), GateState::Checking { .. }));
+    o.flow.update(o.cx, LaunchFlow::reset);
+    o.cx.run_until_parked();
+    let held = o
+        .fake
+        .0
+        .borrow_mut()
+        .held_repair
+        .take()
+        .expect("held reply");
+    held.send(()).unwrap();
+    o.cx.run_until_parked();
+    assert_eq!(o.gate(), GateState::Idle);
+    assert!(
+        !o.fake
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("validate") || c.starts_with("start")),
         "{:?}",
         o.fake.calls()
     );

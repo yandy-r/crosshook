@@ -349,6 +349,10 @@ impl LaunchFlow {
     /// Resets the launch and cancels this profile's own sessions (after confirmation).
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.warnings.reduce(WarningsIntent::Clear);
+        // A gate check still in flight must not launch after the reset: Cancel drops its
+        // operation, so a late reply is ignored. (A running install keeps its modal.)
+        self.pending_launch = None;
+        self.gate_intent(GateIntent::Cancel, cx);
         self.panel
             .update(cx, |panel, cx| panel.apply(LaunchIntent::ResetSession, cx));
         cx.notify();
