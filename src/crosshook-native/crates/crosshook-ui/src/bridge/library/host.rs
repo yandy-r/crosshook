@@ -8,8 +8,8 @@ use super::{library_intents, AppLibrary, LibraryEffects};
 use crate::bridge::{app_events, AppCoverArt, Session};
 
 /// The production host: effects through [`AppLibrary`], app events through one bus
-/// subscription mapped by [`library_intents`], covers through [`AppCoverArt`]. Hero Detail is
-/// not ported yet (M2-03), so `open_detail` is `None`.
+/// subscription mapped by [`library_intents`], covers through [`AppCoverArt`]. `open_detail`
+/// is `None` here: the shell fills it with Hero Detail when it is given a hero host.
 pub fn library_host(session: &Session) -> LibraryHost {
     let port = AppLibrary::new(session.clone());
     let favorites_available = port.favorites_available();

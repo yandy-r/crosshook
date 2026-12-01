@@ -70,6 +70,7 @@ pub fn run(
         crosshook_widgets::r#virtual::bind_keys(cx);
         shell::actions::bind_keys(cx);
         crate::screens::library::bind_keys(cx);
+        crate::screens::hero::bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -192,6 +193,7 @@ fn shell_host(session: &Session) -> ShellHost {
         }),
         detail: Default::default(),
         library: Some(bridge::library_host(session)),
+        hero: Some(bridge::hero_host(session)),
     }
 }
 
