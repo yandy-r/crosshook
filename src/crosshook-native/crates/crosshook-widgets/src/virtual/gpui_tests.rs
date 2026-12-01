@@ -262,6 +262,10 @@ fn the_grid_culls_whole_rows_and_moves_by_row(cx: &mut TestAppContext) {
         built_now.len() <= 4 * 4 && built_now.iter().all(|&ix| ix < 16),
         "only the cards in view are built: {built_now:?}"
     );
+    assert!(
+        built_now.contains(&5) && built_now.contains(&11),
+        "the first frame's column change redraws with four cards per row: {built_now:?}"
+    );
     keys(window, cx, "tab tab");
     assert_eq!(state.cursor(), Some(0));
     keys(window, cx, "down right right right");
@@ -346,6 +350,27 @@ fn the_log_follows_the_tail_pauses_on_scroll_up_and_resumes(cx: &mut TestAppCont
     assert!(
         log.is_following(),
         "scrolling back to the bottom resumes follow-tail"
+    );
+}
+
+#[gpui::test]
+fn a_scroll_up_sticks_while_lines_stream_in(cx: &mut TestAppContext) {
+    let log = LogViewState::default();
+    let (window, _, mut visual) = open(cx, Widget::Log(log.clone()));
+    log.push(lines(0..1000));
+    redraw(window, cx);
+    redraw(window, cx);
+    assert!(log.is_following());
+    wheel(&mut visual, 200.);
+    // Output arrives in the same frame as the scroll-up.
+    log.push(lines(1000..1010));
+    redraw(window, cx);
+    redraw(window, cx);
+    assert!(!log.is_following(), "the scroll-up pauses follow-tail");
+    assert!(
+        log.list().visible_range().end < 1000,
+        "the view stays where the user scrolled: {:?}",
+        log.list().visible_range()
     );
 }
 

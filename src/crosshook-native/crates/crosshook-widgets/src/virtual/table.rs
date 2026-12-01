@@ -89,19 +89,20 @@ struct TableInner<T> {
     sort: Option<SortState>,
 }
 
-impl<T> TableInner<T> {
-    fn resort(&mut self) {
-        let order: Vec<usize> = match self.sort.and_then(|s| {
-            self.columns
-                .get(s.column)
-                .and_then(|c| c.compare.clone())
-                .map(|cmp| (s, cmp))
-        }) {
-            Some((s, cmp)) => sort::order(&self.rows, s.direction, |a, b| cmp(a, b)),
-            None => (0..self.rows.len()).collect(),
-        };
-        self.order = order.into();
-    }
+/// Source row indices in display order. Runs the user's comparator, so it is called with no
+/// borrow of the table state held.
+fn sorted_order<T>(columns: &[Column<T>], rows: &[T], sort: Option<SortState>) -> Rc<[usize]> {
+    let compare = sort.and_then(|s| {
+        columns
+            .get(s.column)
+            .and_then(|c| c.compare.clone())
+            .map(|cmp| (s, cmp))
+    });
+    let order: Vec<usize> = match compare {
+        Some((s, cmp)) => sort::order(rows, s.direction, |a, b| cmp(a, b)),
+        None => (0..rows.len()).collect(),
+    };
+    order.into()
 }
 
 /// The rows, columns and sort of one [`VirtualTable`], kept by the view. Cloning shares it.
@@ -122,13 +123,15 @@ impl<T> Clone for VirtualTableState<T> {
 impl<T: 'static> VirtualTableState<T> {
     pub fn new(columns: Vec<Column<T>>, rows: Vec<T>, row_height: Pixels) -> Self {
         let count = rows.len();
-        let mut inner = TableInner {
-            columns: columns.into(),
-            rows: rows.into(),
-            order: Rc::from([]),
+        let columns: Rc<[Column<T>]> = columns.into();
+        let rows: Rc<[T]> = rows.into();
+        let order = sorted_order(&columns, &rows, None);
+        let inner = TableInner {
+            columns,
+            rows,
+            order,
             sort: None,
         };
-        inner.resort();
         Self {
             inner: Rc::new(RefCell::new(inner)),
             list: VirtualListState::new(Layout::Rows { height: row_height }, count),
@@ -138,10 +141,16 @@ impl<T: 'static> VirtualTableState<T> {
     /// Replaces the rows, keeping the sort.
     pub fn set_rows(&self, rows: Vec<T>) {
         let count = rows.len();
+        let rows: Rc<[T]> = rows.into();
+        let (columns, sort) = {
+            let inner = self.inner.borrow();
+            (inner.columns.clone(), inner.sort)
+        };
+        let order = sorted_order(&columns, &rows, sort);
         {
             let mut inner = self.inner.borrow_mut();
-            inner.rows = rows.into();
-            inner.resort();
+            inner.rows = rows;
+            inner.order = order;
         }
         self.list.set_count(count);
     }
@@ -153,15 +162,27 @@ impl<T: 'static> VirtualTableState<T> {
     /// Sorts by `column` (see [`sort::toggle`]). The cursor stays on the same row. Does nothing
     /// for a column that is not sortable.
     pub fn toggle_sort(&self, column: usize) {
-        let mut inner = self.inner.borrow_mut();
-        if !inner.columns.get(column).is_some_and(Column::is_sortable) {
+        let (columns, rows, old_order, sort) = {
+            let inner = self.inner.borrow();
+            (
+                inner.columns.clone(),
+                inner.rows.clone(),
+                inner.order.clone(),
+                inner.sort,
+            )
+        };
+        if !columns.get(column).is_some_and(Column::is_sortable) {
             return;
         }
-        let focused_row = self.list.cursor().and_then(|c| inner.order.get(c).copied());
-        inner.sort = Some(sort::toggle(inner.sort, column));
-        inner.resort();
-        let cursor = focused_row.and_then(|row| inner.order.iter().position(|&r| r == row));
-        drop(inner);
+        let focused_row = self.list.cursor().and_then(|c| old_order.get(c).copied());
+        let sort = Some(sort::toggle(sort, column));
+        let order = sorted_order(&columns, &rows, sort);
+        let cursor = focused_row.and_then(|row| order.iter().position(|&r| r == row));
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.sort = sort;
+            inner.order = order;
+        }
         if cursor.is_some() {
             self.list.set_cursor(cursor);
         }
@@ -281,7 +302,11 @@ impl<T: 'static> VirtualTable<T> {
         let rows = {
             let columns = columns.clone();
             move |ctx: super::ItemContext, _: &mut Window, _: &mut App| {
-                let inner = state.inner.borrow();
+                // Cell callbacks run with no borrow of the table state held.
+                let (rows, order) = {
+                    let inner = state.inner.borrow();
+                    (inner.rows.clone(), inner.order.clone())
+                };
                 let mut row = div()
                     .flex()
                     .size_full()
@@ -292,8 +317,8 @@ impl<T: 'static> VirtualTable<T> {
                     ))
                     .role(gpui::Role::Row)
                     .when(ctx.cursor, |el| el.bg(theme.color(ColorToken::AccentSoft)));
-                if let Some(source) = inner.order.get(ctx.index).copied() {
-                    let data = &inner.rows[source];
+                if let Some(source) = order.get(ctx.index).copied() {
+                    let data = &rows[source];
                     for column in columns.iter() {
                         row = row.child(
                             body_text

@@ -99,7 +99,7 @@ impl VirtualList {
         {
             let mut inner = state.0.borrow_mut();
             if has_focus && inner.cursor.is_none() && inner.count > 0 {
-                inner.cursor = Some(inner.visible.start.min(inner.count - 1));
+                inner.cursor = Some(inner.first_on_screen());
             }
             inner.measured_seen = None;
         }
@@ -251,7 +251,8 @@ impl VirtualList {
                         if columns != inner.columns || cell != inner.cell_width {
                             inner.columns = columns;
                             inner.cell_width = cell;
-                            window.refresh();
+                            // `refresh` is a no-op during prepaint; ask for the next frame.
+                            window.defer(cx, |window, _| window.refresh());
                         }
                     }
                     let visible = inner.visible.clone();

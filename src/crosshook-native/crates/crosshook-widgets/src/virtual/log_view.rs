@@ -12,7 +12,7 @@ use gpui::{
 
 use super::keys::{CopyLines, SelectAllLines, LOG_CONTEXT};
 use super::list::{ItemContext, Layout, VirtualList, VirtualListState};
-use super::ring::{LevelFilter, LineKind, LogChunk, LogLevel, LogLine, LogRing};
+use super::ring::{cut_line, LevelFilter, LineKind, LogChunk, LogLevel, LogLine, LogRing};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::theme::styles::{button, text, ButtonSize, ButtonVariant, TextRole};
 use crate::theme::{ColorToken, Theme};
@@ -25,6 +25,7 @@ struct LogInner {
     /// Chunks pushed since the last frame, appended together by the next frame.
     pending: VecDeque<LogChunk>,
     pending_lines: usize,
+    pending_bytes: usize,
     following: bool,
     /// Shown lines appended while follow-tail was paused.
     new_while_paused: usize,
@@ -52,30 +53,46 @@ impl LogViewState {
     /// A view over `ring` (use [`LogRing::new`] for other caps). Starts following the tail.
     pub fn new(ring: LogRing) -> Self {
         let count = ring.shown_len();
-        Self {
+        let state = Self {
             inner: Rc::new(RefCell::new(LogInner {
                 ring,
                 pending: VecDeque::new(),
                 pending_lines: 0,
+                pending_bytes: 0,
                 following: true,
                 new_while_paused: 0,
                 selection: None,
             })),
             list: VirtualListState::new(Layout::Rows { height: px(20.) }, count),
+        };
+        if count > 0 {
+            state.list.scroll_to_end();
         }
+        state
     }
 
-    /// Queues `chunk` for the next frame. A backlog larger than the ring is appended at once, so
-    /// pending output never holds more than one ring's worth of lines.
-    pub fn push(&self, chunk: LogChunk) {
+    /// Queues `chunk` for the next frame. Lines are cut to [`super::ring::MAX_LINE_BYTES`] here,
+    /// and a backlog bigger than the ring (in lines or bytes) is appended at once, so pending
+    /// output never holds more than one ring's worth.
+    pub fn push(&self, mut chunk: LogChunk) {
+        let (lines, bytes) = match &mut chunk {
+            LogChunk::Lines(lines) => {
+                let mut bytes = 0;
+                for line in lines.iter_mut() {
+                    cut_line(line);
+                    bytes += LogRing::line_cost(line);
+                }
+                (lines.len(), bytes)
+            }
+            _ => (1, LogRing::line_cost("")),
+        };
         let over = {
             let mut inner = self.inner.borrow_mut();
-            inner.pending_lines += match &chunk {
-                LogChunk::Lines(lines) => lines.len(),
-                _ => 1,
-            };
+            inner.pending_lines += lines;
+            inner.pending_bytes += bytes;
             inner.pending.push_back(chunk);
-            inner.pending_lines > super::ring::DEFAULT_MAX_LINES
+            inner.pending_lines > inner.ring.max_lines()
+                || inner.pending_bytes > inner.ring.max_bytes()
         };
         if over {
             self.flush();
@@ -90,6 +107,7 @@ impl LogViewState {
                 return;
             }
             inner.pending_lines = 0;
+            inner.pending_bytes = 0;
             let (mut evicted, mut shown) = (0, 0);
             while let Some(chunk) = inner.pending.pop_front() {
                 let appended = inner.ring.append(chunk);
@@ -183,13 +201,16 @@ impl LogViewState {
     pub fn selection_text(&self) -> Option<String> {
         let inner = self.inner.borrow();
         let (a, b) = inner.selection?;
-        let text = inner.ring.text_of(a.min(b)..=a.max(b));
-        (!text.is_empty()).then_some(text)
+        inner.ring.text_of(a.min(b)..=a.max(b))
     }
 
     /// The text of every shown line.
     pub fn shown_text(&self) -> String {
-        self.inner.borrow().ring.text_of(0..=u64::MAX)
+        self.inner
+            .borrow()
+            .ring
+            .text_of(0..=u64::MAX)
+            .unwrap_or_default()
     }
 
     /// The list under the toolbar (cursor, visible range, scrolling).
@@ -267,7 +288,8 @@ impl LogView {
         let line_height = (mono.size * LINE_HEIGHT).round();
         let state = self.state.clone();
         state.list.set_row_height(line_height);
-        state.flush();
+        // Read the wheel before appending: a flush while following queues a scroll to the end,
+        // which would undo a scroll-up made this frame.
         if state.list.take_user_scrolled() {
             if state.list.is_at_end() {
                 state.jump_to_latest();
@@ -275,6 +297,7 @@ impl LogView {
                 state.pause();
             }
         }
+        state.flush();
 
         let toolbar = self.toolbar(&theme, focus, window, cx);
         let colors = LevelColors::from_theme(&theme);

@@ -31,6 +31,21 @@ const LINE_OVERHEAD: usize = 64;
 /// How far into a line the level is looked for.
 const LEVEL_SCAN_BYTES: usize = 96;
 
+/// Cuts `text` to [`MAX_LINE_BYTES`] at a character boundary and appends [`CUT_MARKER`].
+/// Returns whether it cut.
+pub fn cut_line(text: &mut String) -> bool {
+    if text.len() <= MAX_LINE_BYTES {
+        return false;
+    }
+    let mut cut = MAX_LINE_BYTES;
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    text.truncate(cut);
+    text.push_str(CUT_MARKER);
+    true
+}
+
 /// A line's severity, guessed from its text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LogLevel {
@@ -181,6 +196,21 @@ impl LogRing {
         self.bytes
     }
 
+    /// The line cap.
+    pub fn max_lines(&self) -> usize {
+        self.max_lines
+    }
+
+    /// The byte budget.
+    pub fn max_bytes(&self) -> usize {
+        self.max_bytes
+    }
+
+    /// Bytes `text` costs against the budget once kept.
+    pub fn line_cost(text: &str) -> usize {
+        text.len() + LINE_OVERHEAD
+    }
+
     /// Lines evicted since the ring was created.
     pub fn evicted(&self) -> u64 {
         self.evicted
@@ -259,14 +289,7 @@ impl LogRing {
     }
 
     fn push(&mut self, mut text: String, kind: LineKind, first_new: u64, appended: &mut Appended) {
-        if text.len() > MAX_LINE_BYTES {
-            let mut cut = MAX_LINE_BYTES;
-            while !text.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            text.truncate(cut);
-            text.push_str(CUT_MARKER);
-        }
+        cut_line(&mut text);
         let level = match kind {
             LineKind::Output => LogLevel::classify(&text),
             LineKind::Notice => LogLevel::Warn,
@@ -304,15 +327,19 @@ impl LogRing {
         }
     }
 
-    /// The text of the shown lines whose sequence numbers fall in `seqs`, joined by newlines.
-    pub fn text_of(&self, seqs: RangeInclusive<u64>) -> String {
-        let mut out = String::new();
+    /// The text of the shown lines whose sequence numbers fall in `seqs`, joined by newlines, or
+    /// `None` when no shown line falls in it. Blank lines are kept.
+    pub fn text_of(&self, seqs: RangeInclusive<u64>) -> Option<String> {
+        let mut out: Option<String> = None;
         for seq in self.shown.iter().filter(|seq| seqs.contains(seq)) {
             if let Some(line) = self.by_seq(*seq) {
-                if !out.is_empty() {
-                    out.push('\n');
+                match &mut out {
+                    Some(text) => {
+                        text.push('\n');
+                        text.push_str(&line.text);
+                    }
+                    None => out = Some(line.text.to_string()),
                 }
-                out.push_str(&line.text);
             }
         }
         out
@@ -471,7 +498,23 @@ mod tests {
             "warn c".into(),
         ]));
         ring.set_filter(LevelFilter::at_least(LogLevel::Warn));
-        assert_eq!(ring.text_of(0..=2), "warn a\nwarn c");
-        assert_eq!(ring.text_of(5..=9), "");
+        assert_eq!(ring.text_of(0..=2).as_deref(), Some("warn a\nwarn c"));
+        assert_eq!(ring.text_of(5..=9), None);
+    }
+
+    #[test]
+    fn copied_text_keeps_blank_lines() {
+        let mut ring = LogRing::default();
+        ring.append(LogChunk::Lines(vec![
+            String::new(),
+            String::new(),
+            "x".into(),
+        ]));
+        assert_eq!(ring.text_of(0..=2).as_deref(), Some("\n\nx"));
+        assert_eq!(
+            ring.text_of(0..=0).as_deref(),
+            Some(""),
+            "a blank line is still a line"
+        );
     }
 }

@@ -106,7 +106,8 @@ impl VirtualListState {
             if count > old {
                 state.splice(old..old, count - old);
             } else {
-                state.reset(count);
+                // Splicing (not `reset`) keeps the scroll anchor.
+                state.splice(count..old, 0);
             }
         }
     }
@@ -172,7 +173,7 @@ impl VirtualListState {
                 return None;
             }
             match inner.cursor {
-                None => Some(inner.visible.start.min(inner.count - 1)),
+                None => Some(inner.first_on_screen()),
                 Some(c) => cursor::step(c, inner.count, inner.columns, inner.page_rows(), step),
             }
         };
@@ -194,7 +195,7 @@ impl VirtualListState {
                 if let Some(state) = &inner.measured {
                     // Revealing needs the heights of the rows in between, and only built rows
                     // are measured: a jump past them puts the row at the top instead.
-                    if inner.visible.contains(&index) || inner.visible.end == index {
+                    if inner.visible.contains(&index) {
                         state.scroll_to_reveal_item(index);
                     } else {
                         state.scroll_to(gpui::ListOffset {
@@ -236,7 +237,8 @@ impl VirtualListState {
     pub fn is_at_end(&self) -> bool {
         let inner = self.0.borrow();
         match &inner.measured {
-            Some(state) => state.is_scrolled_to_end().unwrap_or(true),
+            // gpui answers `None` while rows are unmeasured, which says nothing about the end.
+            Some(state) => inner.count == 0 || state.is_scrolled_to_end().unwrap_or(false),
             None => inner.scroll.is_scrolled_to_end().unwrap_or(true),
         }
     }
@@ -259,11 +261,21 @@ impl VirtualListState {
 }
 
 impl Inner {
+    /// The first item on screen (for measured rows, not the overdraw above it).
+    pub(super) fn first_on_screen(&self) -> usize {
+        let first = match &self.measured {
+            Some(state) => state.logical_scroll_top().item_ix,
+            None => self.visible.start,
+        };
+        first.min(self.count.saturating_sub(1))
+    }
+
     fn page_rows(&self) -> usize {
         let row = match self.layout {
             Layout::Rows { height } => height,
             Layout::Grid(spec) => spec.row_height + spec.gap,
-            Layout::Measured => return self.visible.len().max(1),
+            // The built range includes the overdraw above and below; take half as a page.
+            Layout::Measured => return (self.visible.len() / 2).max(1),
         };
         if row <= px(0.) {
             return 1;
