@@ -60,8 +60,9 @@ pub type EventsFn = Rc<dyn Fn(&mut Context<LaunchFlow>) -> Task<()>>;
 const RESET_TITLE: &str = "Reset launch session?";
 const RESET_BUSY: &str = "A launch is starting; reset again once it has started.";
 const TARGET_FAILED: &str = "This profile could not be loaded for launching.";
-const RESET_BODY: &str = "This stops the game and trainer CrossHook launched for this profile \
-     and clears the launch status. Sessions started by other programs are not touched.";
+const RESET_BODY: &str = "This tears down the sessions CrossHook launched for this profile \
+     and clears the launch status: their gamescope sessions close. A game or trainer running \
+     without gamescope keeps running. Other profiles and programs are not touched.";
 
 /// The launch flows of the profile Hero Detail shows.
 pub struct LaunchFlow {

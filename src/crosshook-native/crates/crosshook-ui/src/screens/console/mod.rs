@@ -322,6 +322,8 @@ fn toggle_button(
     let label = if open { "Hide" } else { "Show" };
     let element = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
         .apply(div())
+        .flex()
+        .items_center()
         .child(label);
     let target = console.clone();
     Focusable::new(
