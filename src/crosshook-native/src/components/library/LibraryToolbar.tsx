@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import type { LibraryFilterKey, LibrarySortKey, LibraryViewMode } from '../../types/library';
 
 /** Sort/filter keys exposed in the toolbar (others stay in the type union for persisted state). */
@@ -25,6 +26,9 @@ interface LibraryToolbarProps {
   onOpenCommandPalette?: (restoreFocusTo?: HTMLElement | null) => void;
   onAddGame?: (restoreFocusTo?: HTMLElement | null) => void;
   addGameDisabled?: boolean;
+  onImportSteam?: (restoreFocusTo?: HTMLElement | null) => void;
+  /** Lets the page restore focus here after the Steam import dialog closes. */
+  importSteamButtonRef?: Ref<HTMLButtonElement>;
 }
 
 export function LibraryToolbar({
@@ -39,6 +43,8 @@ export function LibraryToolbar({
   onOpenCommandPalette,
   onAddGame,
   addGameDisabled = false,
+  onImportSteam,
+  importSteamButtonRef,
 }: LibraryToolbarProps) {
   return (
     <div className="crosshook-library-toolbar">
@@ -107,8 +113,18 @@ export function LibraryToolbar({
           </svg>
         </button>
       </div>
-      {onAddGame || onOpenCommandPalette ? (
+      {onAddGame || onImportSteam || onOpenCommandPalette ? (
         <div className="crosshook-library-toolbar__trailing">
+          {onImportSteam ? (
+            <button
+              ref={importSteamButtonRef}
+              type="button"
+              className="crosshook-button crosshook-button--secondary crosshook-library-toolbar__import-steam"
+              onClick={(event) => onImportSteam(event.currentTarget)}
+            >
+              Import from Steam
+            </button>
+          ) : null}
           {onAddGame ? (
             <button
               type="button"

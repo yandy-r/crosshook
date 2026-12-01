@@ -16,6 +16,7 @@ interface LibraryListProps {
   launchingName?: string;
   onNavigate?: (route: AppRoute, options?: AppNavigateOptions) => void;
   onAddGame?: (restoreFocusTo?: HTMLElement | null) => void;
+  onImportSteam?: (restoreFocusTo?: HTMLElement | null) => void;
   /** True when the library has zero profiles (not merely zero after search/filter). */
   hasNoProfiles?: boolean;
   onContextMenu?: (position: { x: number; y: number }, profileName: string, restoreFocusTo: HTMLElement) => void;
@@ -32,6 +33,7 @@ export function LibraryList({
   launchingName,
   onNavigate: _onNavigate,
   onAddGame,
+  onImportSteam,
   hasNoProfiles = false,
   onContextMenu,
 }: LibraryListProps) {
@@ -44,14 +46,27 @@ export function LibraryList({
             CrossHook builds your library from saved game profiles. Add a game profile to choose its executable, runner,
             trainer, and artwork.
           </p>
-          {onAddGame ? (
-            <button
-              type="button"
-              className="crosshook-button crosshook-button--primary crosshook-library-empty__cta"
-              onClick={(event) => onAddGame(event.currentTarget)}
-            >
-              Add game
-            </button>
+          {onAddGame || onImportSteam ? (
+            <div className="crosshook-library-empty__actions">
+              {onAddGame ? (
+                <button
+                  type="button"
+                  className="crosshook-button crosshook-button--primary crosshook-library-empty__cta"
+                  onClick={(event) => onAddGame(event.currentTarget)}
+                >
+                  Add game
+                </button>
+              ) : null}
+              {onImportSteam ? (
+                <button
+                  type="button"
+                  className="crosshook-button crosshook-button--secondary crosshook-library-empty__cta"
+                  onClick={(event) => onImportSteam(event.currentTarget)}
+                >
+                  Import from Steam
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       );

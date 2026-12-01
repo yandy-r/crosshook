@@ -98,4 +98,41 @@ describe('LibraryGrid', () => {
     expect(screen.getByTestId('card-Synthetic Quest')).toHaveAttribute('data-selected', 'true');
     expect(screen.getByTestId('card-Dev Test Game')).toHaveAttribute('data-launching', 'true');
   });
+
+  it('offers Import from Steam in the empty state and invokes onImportSteam', async () => {
+    const user = userEvent.setup();
+    const onImportSteam = vi.fn();
+
+    render(
+      <LibraryGrid
+        profiles={[]}
+        hasNoProfiles
+        onAddGame={vi.fn()}
+        onImportSteam={onImportSteam}
+        onOpenDetails={vi.fn()}
+        onLaunch={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Add game' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import from Steam' }));
+    expect(onImportSteam).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Import from Steam when filters (not an empty library) produce no results', () => {
+    render(
+      <LibraryGrid
+        profiles={[]}
+        onImportSteam={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onLaunch={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Import from Steam' })).not.toBeInTheDocument();
+  });
 });
