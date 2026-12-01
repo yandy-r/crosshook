@@ -146,6 +146,10 @@ pub struct AutosaveDriver<B> {
     /// A new profile's first save: its post-save reload has not replaced
     /// this base revision yet, so the machine waits for it.
     first_reload: Option<RevisionHash>,
+    /// "Keep my changes" followed an outside rename `(from, to)`: the
+    /// machine targets `to` while the editor still shows `from` until the
+    /// write is adopted.
+    pending_rename: Option<(String, String)>,
     /// Changes that arrived while a "Keep my changes" write ran; replayed
     /// once it lands, when its committed revision identifies its own echo.
     deferred: Vec<ExternalChange>,
@@ -164,6 +168,7 @@ impl<B: Clone> AutosaveDriver<B> {
             keep_mine: false,
             conflict: None,
             first_reload: None,
+            pending_rename: None,
             deferred: Vec::new(),
         }
     }
@@ -197,6 +202,26 @@ impl<B: Clone> AutosaveDriver<B> {
 
     /// Feeds the editor's state after an update.
     pub fn observe(&mut self, editor: EditorSnapshot<'_, B>, now: AutosaveInstant) -> Step<B> {
+        // While a write follows an outside rename, read the editor under the
+        // name the machine targets, so no observation resets the machine.
+        let renamed_draft;
+        let target;
+        let editor = match &self.pending_rename {
+            Some((from, to)) if editor.name == Some(from.as_str()) => {
+                target = to.clone();
+                let mut draft = editor.draft.clone();
+                if draft.identity.name.trim() == from {
+                    draft.identity.name.clone_from(&target);
+                }
+                renamed_draft = draft;
+                EditorSnapshot {
+                    name: Some(target.as_str()),
+                    draft: &renamed_draft,
+                    ..editor
+                }
+            }
+            _ => editor,
+        };
         let mut effects = Vec::new();
         if !editor.ready {
             self.loading = true;
@@ -241,6 +266,7 @@ impl<B: Clone> AutosaveDriver<B> {
                 _ => None,
             };
             if renamed {
+                self.pending_rename = None;
                 self.in_flight.clear();
                 self.keep_mine = false;
                 self.deferred.clear();
@@ -325,6 +351,16 @@ impl<B: Clone> AutosaveDriver<B> {
         let effects = self
             .machine
             .apply(AutosaveEvent::ResolveConflict(resolution), now);
+        let target = self.machine.scope().profile_name().to_owned();
+        self.pending_rename = match editor.name {
+            Some(from) if self.keep_mine && !target.is_empty() && from != target => {
+                Some((from.to_owned(), target))
+            }
+            _ => None,
+        };
+        if let (Some((_, to)), Some(seen)) = (&self.pending_rename, self.seen.as_mut()) {
+            seen.name = Some(to.clone());
+        }
         self.finish(effects, &editor)
     }
 
@@ -368,6 +404,7 @@ impl<B: Clone> AutosaveDriver<B> {
         if let Some(seen) = self.seen.as_mut() {
             seen.name = Some(name.to_owned());
         }
+        self.pending_rename = None;
     }
 
     /// The ids of the writes running now.

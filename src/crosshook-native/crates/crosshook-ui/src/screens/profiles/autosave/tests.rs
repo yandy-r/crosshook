@@ -488,3 +488,40 @@ fn keep_mine_after_an_outside_rename_adopts_the_new_name_without_a_new_conflict(
     assert_eq!(driver.conflict(), None);
     assert!(!driver.has_unsaved());
 }
+
+#[test]
+fn a_failed_keep_mine_write_after_an_outside_rename_stays_unsaved() {
+    let mut editor = Editor::alpha();
+    let mut driver = loaded(&editor);
+    edit(&mut driver, &mut editor, "Mine", 0);
+    let renamed = ExternalChange {
+        profile_name: Some("Beta".to_owned()),
+        reason: ProfileChangeKind::Renamed {
+            from: "Alpha".to_owned(),
+        },
+        revision: Some(rev(&Editor::alpha().draft)),
+        origin_save_id: None,
+    };
+    driver.external(renamed, editor.snap(), at(100));
+    let save = driver
+        .resolve(ConflictResolution::KeepMine, editor.snap(), at(200))
+        .saves
+        .remove(0);
+
+    // Switching sections re-observes the editor, still named Alpha.
+    let step = driver.observe(editor.snap(), at(205));
+    assert!(step.saves.is_empty());
+    assert!(driver.is_saving(), "the write is still tracked");
+
+    driver.failed(
+        save.id,
+        ServiceError::new(ServiceErrorKind::Io, "busy"),
+        editor.snap(),
+        at(210),
+    );
+    assert!(driver.has_unsaved());
+    assert_eq!(driver.status().tone, AutosaveTone::Error);
+    let retry = driver.retry(editor.snap(), at(300)).saves.remove(0);
+    assert_eq!(retry.name, "Beta");
+    assert!(retry.keep_mine);
+}
