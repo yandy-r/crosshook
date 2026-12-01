@@ -69,7 +69,7 @@ export interface StartRoute {
 
 export interface StartupReport {
   auto_load_profile: string | null;
-  /** When set, the shell opens this page and `auto_load_profile` is null. */
+  /** Opened once per webview session (`startRouteToOpen`). */
   start_route: StartRoute | null;
   onboarding: OnboardingStartup;
   flatpak: FlatpakStartup;

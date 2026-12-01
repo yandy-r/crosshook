@@ -9,7 +9,7 @@
  * cannot miss the auto-load.
  */
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { claimStartupAction, fetchStartupReport } from '@/lib/startupReport';
+import { claimStartupAction, fetchStartupReport, startRouteToOpen } from '@/lib/startupReport';
 
 import { type UseProfileResult, useProfile } from '../hooks/useProfile';
 import { type ResolvedLaunchMethod, resolveLaunchMethod } from '../utils/launch';
@@ -56,6 +56,10 @@ export function ProfileProvider({ children }: ProfileProviderProps) {
         }
         const name = report.auto_load_profile;
         if (name === null || name.trim() === '') {
+          return;
+        }
+        // The shell opens (and loads) the start route's profile instead.
+        if (startRouteToOpen(report) !== null) {
           return;
         }
         if (!claimStartupAction('auto_load_profile')) {

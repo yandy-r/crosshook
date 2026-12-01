@@ -207,7 +207,7 @@ pub struct StartupJobs {
 pub struct StartupReport {
     /// Profile to auto-load on mount, when settings and the store agree.
     ///
-    /// `None` while [`Self::start_route`] is set: that profile is the one to load.
+    /// The shell skips it on the page load that opens [`Self::start_route`].
     ///
     /// Live field.
     pub auto_load_profile: Option<String>,

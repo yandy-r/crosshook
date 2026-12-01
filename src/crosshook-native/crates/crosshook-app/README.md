@@ -93,10 +93,10 @@ passed by Classic to `BootstrapOptions::with_start_route`. Runtime-only.
   length. Anything else is no route.
 - Each snapshot reports it only while the profile exists and loads. Otherwise
   `start_route` is `null` and Classic opens its Library; it is never an error.
-- While it is set, `auto_load_profile` is `null`: the shell loads the routed
-  profile, and two loads must not race.
-- The React shell opens it once per webview session, so a reload stays on the
-  Library.
+- The React shell opens it once per webview session and skips the auto-load on
+  that page load, so two profile loads never race. A reload behaves like a
+  normal start: the Library, with the auto-load (`startRouteToOpen` in
+  `src/lib/startupReport.ts`).
 - A second Classic start with a route only raises the running window. The route
   is dropped: an activation must not move a window the user is working in.
 

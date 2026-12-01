@@ -7,8 +7,7 @@ import { HostReadinessProvider } from '@/context/HostReadinessContext';
 import { InspectorSelectionProvider } from '@/context/InspectorSelectionContext';
 import { ProfileProvider } from '@/context/ProfileContext';
 import { ProfileHealthProvider } from '@/context/ProfileHealthContext';
-import { START_ROUTE_SESSION_KEY } from '@/hooks/useStartRoute';
-import { fetchStartupReport, resetStartupReportForTests } from '@/lib/startupReport';
+import { fetchStartupReport, resetStartupReportForTests, START_ROUTE_SESSION_KEY } from '@/lib/startupReport';
 import { makeProfileDraft } from '@/test/fixtures';
 import { renderWithMocks } from '@/test/render';
 import { makeStartupReport } from '@/test/startupReportFixture';
@@ -104,21 +103,32 @@ describe('AppShell startup', () => {
     );
   });
 
-  it('stays on the Library after a webview reload', async () => {
+  it('skips the auto-load for the route, and after a webview reload auto-loads on the Library', async () => {
+    const AUTO = 'Dev Game Beta';
+    const profileLoad = vi.fn(async (args: unknown) => {
+      const { name } = args as { name: string };
+      return makeProfileDraft({ game: { name, executable_path: '/mock/game.exe' } });
+    });
+    const loaded = () => profileLoad.mock.calls.map(([args]) => (args as { name: string }).name);
     const handlerOverrides = {
       get_startup_report: async () =>
-        makeStartupReport({ start_route: { profile: 'Test Game Alpha', tab: 'history' } }),
+        makeStartupReport({
+          auto_load_profile: AUTO,
+          start_route: { profile: 'Test Game Alpha', tab: 'history' },
+        }),
+      profile_load: profileLoad,
     };
     const { unmount } = renderWithMocks(<AppShellInAppProviders />, { handlerOverrides });
     await screen.findByTestId('game-detail');
+    await waitFor(() => expect(loaded()).toContain('Test Game Alpha'));
+    expect(loaded()).not.toContain(AUTO);
     unmount();
     resetStartupReportForTests();
+    profileLoad.mockClear();
 
     renderWithMocks(<AppShellInAppProviders />, { handlerOverrides });
-    expect((await screen.findAllByText('Test Game Alpha')).length).toBeGreaterThan(0);
-    await act(async () => {
-      await fetchStartupReport();
-    });
+    await waitFor(() => expect(loaded()).toContain(AUTO));
+    expect(loaded()).not.toContain('Test Game Alpha');
     expect(screen.queryByTestId('game-detail')).toBeNull();
   });
 

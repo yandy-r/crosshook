@@ -249,8 +249,8 @@ async fn live_fields_recompute_after_settings_save() {
     assert_eq!(after.auto_load_profile.as_deref(), Some("elden-ring"));
 }
 
-/// A start route opens only while its profile exists and loads; then it replaces the auto-load,
-/// and a stale or unreadable one leaves the Library (and the auto-load) as usual.
+/// A start route opens only while its profile exists and loads; a
+/// stale or unreadable one is dropped. The auto-load is reported either way.
 #[tokio::test]
 async fn start_route_is_live_and_dropped_when_stale() {
     let dir = tempdir().unwrap();
@@ -274,7 +274,7 @@ async fn start_route_is_live_and_dropped_when_stale() {
     profiles.save("hades", &Default::default()).unwrap();
     let known = app.startup().snapshot();
     assert_eq!(known.start_route, route);
-    assert_eq!(known.auto_load_profile, None);
+    assert_eq!(known.auto_load_profile.as_deref(), Some("elden-ring"));
 
     let path = profiles.base_path.join("hades.toml");
     std::fs::write(&path, "not = [toml").unwrap();

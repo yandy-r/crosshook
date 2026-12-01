@@ -119,11 +119,7 @@ impl StartupHandle {
             &profiles,
             &self.inner.stores.profiles,
         );
-        // The routed game is the profile to load; auto-loading another would race it.
-        let auto_load_profile = match start_route {
-            Some(_) => None,
-            None => resolve_auto_load_profile(&settings, &profiles),
-        };
+        let auto_load_profile = resolve_auto_load_profile(&settings, &profiles);
         let onboarding = derive_onboarding(&settings, &profiles);
         self.inner
             .state

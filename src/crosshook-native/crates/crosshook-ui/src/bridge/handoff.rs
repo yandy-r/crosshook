@@ -63,9 +63,10 @@ fn classic_binary(exe: &Path) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Starts the handoff; Classic opens at `target`, or on its Library without one. On success gpui quits (the usual bounded shutdown follows and the lock
-/// passes to Classic when this process exits); on failure `on_error` gets a message to show and
-/// the native UI keeps running with the lock.
+/// Starts the handoff; Classic opens at `target`, or on its Library without one. On success gpui
+/// quits (the usual bounded shutdown follows and the lock passes to Classic when this process
+/// exits); on failure `on_error` gets a message to show and the native UI keeps running with the
+/// lock.
 pub fn open_classic(
     session: &Session,
     target: Option<ClassicTarget>,

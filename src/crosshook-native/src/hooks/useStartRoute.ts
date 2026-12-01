@@ -1,19 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { claimStartupAction, fetchStartupReport } from '@/lib/startupReport';
+import { claimStartupAction, fetchStartupReport, startRouteToOpen } from '@/lib/startupReport';
 import type { StartRoute } from '@/types/startup';
-
-// sessionStorage: survives a webview reload (the process keeps its arguments), not a restart.
-export const START_ROUTE_SESSION_KEY = 'crosshook.startRoute.opened';
-
-function claimForSession(): boolean {
-  try {
-    if (sessionStorage.getItem(START_ROUTE_SESSION_KEY) === '1') return false;
-    sessionStorage.setItem(START_ROUTE_SESSION_KEY, '1');
-  } catch {
-    // Storage unavailable — the per-page-load claim still applies.
-  }
-  return true;
-}
 
 /**
  * Opens the page Classic was started at (`--route`, "Switch to Classic at this tab"), once per
@@ -27,9 +14,10 @@ export function useStartRoute(onStartRoute: (route: StartRoute) => void): void {
     let active = true;
     void fetchStartupReport()
       .then((report) => {
-        if (!active || !report.start_route || !claimStartupAction('start_route')) return;
-        if (!claimForSession()) return;
-        onStartRouteRef.current(report.start_route);
+        if (!active) return;
+        const route = startRouteToOpen(report);
+        if (route === null || !claimStartupAction('start_route')) return;
+        onStartRouteRef.current(route);
       })
       .catch(() => {
         // Startup report unavailable — the Library stays open.
