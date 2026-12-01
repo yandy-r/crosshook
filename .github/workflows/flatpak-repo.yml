@@ -1,0 +1,309 @@
+# Publishes a release to CrossHook's GPG-signed Flatpak repository on GitHub
+# Pages (branches `stable` and `beta`) and replaces the release's bundle with a
+# repo-linked one. See packaging/flatpak/README.md § "Flatpak repository".
+#
+# Inert until the owner sets the repository variable
+# CROSSHOOK_FLATPAK_REPO_ENABLED=true (after committing
+# packaging/flatpak/crosshook.gpg, creating the protected `release`
+# environment with its two secrets, and setting Pages to "GitHub Actions").
+# Never runs on pull requests.
+#
+# The `main`-only checks below live in this file, which a branch author can
+# edit and dispatch. The security boundary is the `release` environment
+# (required reviewer, deployment branches limited to `main`) and the
+# `github-pages` environment's branch policy; set both before enabling.
+
+name: Flatpak repo
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (vX.Y.Z or vX.Y.Z-pre)
+        required: true
+        type: string
+      branch:
+        description: Repository branch (auto = stable for vX.Y.Z, beta for pre-releases)
+        type: choice
+        options: [auto, stable, beta]
+        default: auto
+      history:
+        description: >-
+          keep = extend the live repository; bootstrap = first publish only;
+          reset = new history after a signing key revocation
+        type: choice
+        options: [keep, bootstrap, reset]
+        default: keep
+      allow_downgrade:
+        description: Publish even if the tag is not newer than the branch's current version
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One publish at a time: each publish rebuilds the site from the live one.
+# Runs that will not publish (failed Release, repo disabled) get their own
+# group, so they never evict a queued publish.
+concurrency:
+  group: >-
+    ${{ vars.CROSSHOOK_FLATPAK_REPO_ENABLED == 'true' &&
+    (github.event_name == 'workflow_dispatch' ||
+    (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    && 'flatpak-repo' || format('flatpak-repo-noop-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve release
+    if: >-
+      vars.CROSSHOOK_FLATPAK_REPO_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      branch: ${{ steps.release.outputs.branch }}
+      run_id: ${{ steps.release.outputs.run_id }}
+      history: ${{ steps.release.outputs.history }}
+      allow_downgrade: ${{ steps.release.outputs.allow_downgrade }}
+    steps:
+      - name: Resolve tag, branch and Release run
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_HISTORY: ${{ inputs.history }}
+          INPUT_ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$REF" == refs/heads/main ]] || { echo "::error::dispatch from main only"; exit 1; }
+            tag="$INPUT_TAG" branch="$INPUT_BRANCH" history="$INPUT_HISTORY"
+            allow_downgrade="$INPUT_ALLOW_DOWNGRADE"
+          else
+            tag="$RUN_TAG" branch=auto history=keep allow_downgrade=false
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+            || { echo "::error::not a release tag: $tag"; exit 1; }
+          channel=stable
+          [[ "$tag" == *-* ]] && channel=beta
+          [[ "$branch" == auto ]] && branch="$channel"
+          [[ "$branch" == "$channel" ]] \
+            || { echo "::error::$tag is a $channel release; it cannot go to $branch"; exit 1; }
+          # Resolve the tag itself (not a same-named branch), peeling annotated tags.
+          read -r obj_type tag_sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" \
+            --jq '"\(.object.type) \(.object.sha)"')
+          if [[ "$obj_type" == tag ]]; then
+            tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" --jq .object.sha)"
+          fi
+          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot resolve tag $tag"; exit 1; }
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$tag_sha" --jq .status)"
+          [[ "$status" == behind || "$status" == identical ]] \
+            || { echo "::error::$tag ($tag_sha) is not on main"; exit 1; }
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&status=success&head_sha=$tag_sha" \
+              --jq '[.workflow_runs[] | select(.head_branch == "'"$tag"'")][0].id // empty')"
+            [[ -n "$RUN_ID" ]] || { echo "::error::no successful Release run for $tag"; exit 1; }
+          else
+            [[ "$RUN_SHA" == "$tag_sha" ]] || { echo "::error::Release run commit does not match $tag"; exit 1; }
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "branch=$branch"
+            echo "run_id=$RUN_ID"
+            echo "history=$history"
+            echo "allow_downgrade=$allow_downgrade"
+          } >>"$GITHUB_OUTPUT"
+          echo "Publishing $tag to branch $branch from Release run $RUN_ID" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build (unsigned)
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - name: Download the release's Flatpak staging assets
+        uses: actions/download-artifact@v4
+        with:
+          name: flatpak-staging-assets
+          path: flatpak-staging
+          run-id: ${{ needs.resolve.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Build and finish the app
+        run: |
+          set -euo pipefail
+          flatpak-builder --disable-rofiles-fuse --force-clean builddir \
+            flatpak-staging/dev.crosshook.CrossHook.yml
+          tar -C builddir -cf builddir.tar files metadata export
+
+      - name: Upload build directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-repo-builddir
+          path: builddir.tar
+          # Outlives a slow approval of the protected release environment.
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+  sign:
+    name: Sign and assemble repository
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    # Protected environment: holds the signing key and passphrase.
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      head: ${{ steps.publish.outputs.head }}
+      summary_sha256: ${{ steps.publish.outputs.summary_sha256 }}
+    container:
+      # Pinned: this job holds the signing key. Bump with the release image.
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:78d76be2bc92dec9f793c5183e3a0fe0b6b04c2827d8ed2c5425d9643b5eab98
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download build directory
+        uses: actions/download-artifact@v4
+        with:
+          name: flatpak-repo-builddir
+
+      - name: Unpack the build directory (no secrets in this step)
+        run: |
+          set -euo pipefail
+          # Listings go to files first: `grep -q` on a pipe can hide a match
+          # behind SIGPIPE under pipefail.
+          list="$RUNNER_TEMP/builddir.list"
+          tar -tf builddir.tar >"$list"
+          tar -tvf builddir.tar >"$list.long"
+          if grep -Ev '^(\./)?(files|metadata|export)(/|$)' "$list" >/dev/null \
+            || grep -E '(^/|(^|/)\.\.(/|$))' "$list" >/dev/null \
+            || grep -E ' (->|link to) (/|(.*/)?\.\.(/|$))' "$list.long" >/dev/null; then
+            echo "::error::unexpected or unsafe paths in builddir.tar"
+            exit 1
+          fi
+          # Outside the checkout, so nothing in the archive can reach the scripts.
+          mkdir "$RUNNER_TEMP/builddir"
+          tar -C "$RUNNER_TEMP/builddir" --no-same-owner -xf builddir.tar
+
+      - name: Sign, update and prune the repository
+        id: publish
+        env:
+          CROSSHOOK_FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.CROSSHOOK_FLATPAK_GPG_PRIVATE_KEY }}
+          CROSSHOOK_FLATPAK_GPG_PASSPHRASE: ${{ secrets.CROSSHOOK_FLATPAK_GPG_PASSPHRASE }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          HISTORY: ${{ needs.resolve.outputs.history }}
+          ALLOW_DOWNGRADE: ${{ needs.resolve.outputs.allow_downgrade }}
+        run: |
+          set -euo pipefail
+          extra=()
+          [[ "$ALLOW_DOWNGRADE" == true ]] && extra+=(--allow-downgrade)
+          case "$HISTORY" in
+            keep) ;;
+            bootstrap | reset) extra+=("--$HISTORY") ;;
+            *) echo "::error::unknown history mode: $HISTORY"; exit 1 ;;
+          esac
+          ./scripts/flatpak-repo.sh publish --builddir "$RUNNER_TEMP/builddir" --branch "$BRANCH" \
+            --version "$VERSION" --site-out site \
+            --bundle-out "bundle/CrossHook_${VERSION}_amd64.flatpak" "${extra[@]}"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Upload repo-linked bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-repo-bundle
+          path: bundle
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify-live:
+    name: Wait for the live site
+    # Keeps the concurrency lock until the CDN serves this publish, so the next
+    # publish mirrors it rather than a stale copy.
+    needs: [resolve, sign, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify the live head and summary
+        env:
+          BRANCH: ${{ needs.resolve.outputs.branch }}
+          HEAD_COMMIT: ${{ needs.sign.outputs.head }}
+          SUMMARY_SHA256: ${{ needs.sign.outputs.summary_sha256 }}
+        run: |
+          ./scripts/flatpak-repo.sh verify-live --branch "$BRANCH" --head "$HEAD_COMMIT" \
+            --summary-sha256 "$SUMMARY_SHA256"
+
+  attach-bundle:
+    name: Attach repo-linked bundle to the release
+    needs: [resolve, verify-live]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download repo-linked bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: flatpak-repo-bundle
+          path: bundle
+
+      - name: Replace the release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "bundle/CrossHook_${VERSION}_amd64.flatpak" \
+            --clobber --repo "$GITHUB_REPOSITORY"
