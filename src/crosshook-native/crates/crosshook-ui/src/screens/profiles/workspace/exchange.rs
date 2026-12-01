@@ -377,7 +377,7 @@ impl ProfileWorkspaceView {
         let Some(host) = &self.exchange else {
             return;
         };
-        let open = host.port.open_folder(path);
+        let open = host.port.open_folder(path, cx);
         let overlays = self.overlays.clone();
         cx.spawn(async move |_, cx: &mut gpui::AsyncApp| {
             if let Err(error) = open.await {

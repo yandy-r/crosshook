@@ -10,10 +10,13 @@
 //! `CommunityService::export_profile_file` (the same manifest, written
 //! atomically after the same target checks as the TOML export). Paths
 //! come from the portal dialogs (`bridge::dialogs`), already resolved to host
-//! paths; "Open folder" asks the OpenURI portal's `OpenDirectory`.
+//! paths; "Open folder" asks the OpenURI portal's `OpenDirectory`, parented
+//! to the focused CrossHook window (read on gpui's thread, like links).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use gpui::App;
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::profile::GameProfile;
@@ -21,6 +24,7 @@ use crosshook_view_model::profile::exchange::LegacyReview;
 use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
+use super::portal_parent::{parent_for_active_window, ParentWindow};
 use super::portals::{AshpdPortals, FolderOpener, PortalError};
 use super::session::run_on;
 use super::Session;
@@ -54,8 +58,9 @@ pub trait ProfileExchangePort: 'static {
     ) -> LocalFuture<Result<PathBuf, ServiceError>>;
     /// Marks the newest config revision of `profile` known-good.
     fn mark_known_good(&self, profile: String) -> LocalFuture<Result<(), ServiceError>>;
-    /// Shows the folder holding `file` in the file manager.
-    fn open_folder(&self, file: PathBuf) -> LocalFuture<Result<(), LinkOpenError>>;
+    /// Shows the folder holding `file` in the file manager. Any chooser the
+    /// desktop shows is parented to the focused window (`cx` reads it).
+    fn open_folder(&self, file: PathBuf, cx: &mut App) -> LocalFuture<Result<(), LinkOpenError>>;
 }
 
 /// The production port over `crosshook-app`.
@@ -166,16 +171,30 @@ impl ProfileExchangePort for AppProfileExchange {
         })
     }
 
-    fn open_folder(&self, file: PathBuf) -> LocalFuture<Result<(), LinkOpenError>> {
+    fn open_folder(&self, file: PathBuf, cx: &mut App) -> LocalFuture<Result<(), LinkOpenError>> {
+        let parent = parent_for_active_window(cx);
         let folders = self.folders.clone();
-        let spawned = run_on(&self.app, async move { folders.open_folder(&file).await });
+        let app = self.app.clone();
         Box::pin(async move {
-            match spawned.await {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(PortalError::Missing)) => Err(LinkOpenError::PortalUnavailable),
-                Ok(Err(PortalError::Failed)) | Err(_) => Err(LinkOpenError::Failed),
-            }
+            let parent = parent.await;
+            let work = run_on(&app, async move {
+                open_folder_with(&*folders, &file, parent).await
+            });
+            work.await.unwrap_or(Err(LinkOpenError::Failed))
         })
+    }
+}
+
+/// Asks `folders` to show the folder holding `file`, parented to `parent`.
+async fn open_folder_with(
+    folders: &dyn FolderOpener,
+    file: &Path,
+    parent: Option<ParentWindow>,
+) -> Result<(), LinkOpenError> {
+    match folders.open_folder(file, parent.as_ref()).await {
+        Ok(()) => Ok(()),
+        Err(PortalError::Missing) => Err(LinkOpenError::PortalUnavailable),
+        Err(PortalError::Failed) => Err(LinkOpenError::Failed),
     }
 }
 
