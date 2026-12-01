@@ -7,6 +7,16 @@
 //! rejected with a [`HostPathError`]. A pick meant for sandbox use keeps its
 //! document-portal path, which is the one the sandbox can read.
 //!
+//! Every rule is applied to the lexically cleaned path (duplicate separators
+//! and `.` components removed), so a non-canonical spelling of a portal or
+//! `/run/host` path is classified like its canonical form. A host pick with a
+//! `..` component is rejected rather than resolved lexically: lexical `..`
+//! resolution disagrees with the kernel whenever an earlier component is a
+//! symlink, so it cannot prove where the path points. `/var/run` is treated as
+//! the `/run` alias that both the sandbox and systemd hosts provide. Other
+//! symlinks are not followed; a pick is a host path, which the sandbox cannot
+//! canonicalize.
+//!
 //! Compare [`normalize_flatpak_host_path`], the best-effort, infallible repair
 //! applied to already-persisted paths.
 
@@ -16,10 +26,11 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(doc)]
+use super::detect::normalize_flatpak_host_path;
 use super::detect::{
     document_portal_tail, is_document_portal_path, nested_document_portal_host_path,
-    normalize_flatpak_host_path, parse_document_portal_tail,
-    read_document_portal_host_path_xattr_bytes, DocumentPortalPath, FLATPAK_HOST_ROOT,
+    parse_document_portal_tail, read_document_portal_host_path_xattr_bytes, DocumentPortalPath,
 };
 use super::portals::documents::{DocumentsPortal, ZbusDocumentsPortal};
 
@@ -67,8 +78,17 @@ pub enum HostPathError {
         /// Last component of the picked path.
         file_name: String,
     },
+    /// An absolute path with a `..` component outside a document-portal
+    /// mount. It is rejected because it cannot be resolved lexically.
+    ParentDirectoryComponent {
+        /// Last component of the picked path.
+        file_name: String,
+    },
+    /// The picked path contains a NUL character.
+    ContainsNul,
     /// The document portal answered with a host path that is not absolute,
-    /// contains NUL bytes, or is not UTF-8.
+    /// contains NUL bytes, is not UTF-8, contains `..`, or still names a
+    /// document-portal location.
     InvalidPortalReply {
         /// Last component of the picked path.
         file_name: String,
@@ -79,6 +99,7 @@ impl fmt::Display for HostPathError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Empty => f.write_str("the selected path is empty"),
+            Self::ContainsNul => f.write_str("the selected path contains a NUL character"),
             Self::UnresolvedDocumentPortalPath { file_name } => write!(
                 f,
                 "CrossHook could not find the real location of \"{file_name}\". Grant CrossHook \
@@ -91,6 +112,11 @@ impl fmt::Display for HostPathError {
                  desktop document portal did not answer (it needs xdg-desktop-portal 1.19 or \
                  newer). Update xdg-desktop-portal, or grant CrossHook access to the file's \
                  folder (for example with Flatseal) and pick it again."
+            ),
+            Self::ParentDirectoryComponent { file_name } => write!(
+                f,
+                "CrossHook cannot use the location of \"{file_name}\" because it contains \"..\". \
+                 Pick it again, or enter its full path without \"..\"."
             ),
             Self::InvalidPortalReply { file_name } => write!(
                 f,
@@ -172,53 +198,117 @@ impl XattrReader for PrefetchedXattr {
 }
 
 /// A trimmed, non-empty pick, classified before any I/O.
-enum ClassifiedPick<'a> {
+enum ClassifiedPick {
     /// Already a host path (or Windows-style / relative input passed through).
     Resolved(PathBuf),
-    /// A well-formed document-portal path that needs the xattr or the portal.
-    DocumentPortal(DocumentPortalPath<'a>),
+    /// A well-formed document-portal path in canonical form, which needs the
+    /// xattr or the portal.
+    DocumentPortal(String),
 }
 
-/// Applies every purely lexical rule: empty input, `/run/host` stripping,
-/// malformed document-portal rejection and lexical cleanup.
-fn classify_pick(trimmed: &str) -> Result<ClassifiedPick<'_>, HostPathError> {
-    if trimmed.is_empty() {
-        return Err(HostPathError::Empty);
-    }
+/// An absolute POSIX path after lexical cleanup: empty and `.` components
+/// dropped, `..` kept.
+struct CleanedPick<'a> {
+    components: Vec<&'a str>,
+}
 
-    if let Some(host_rest) = trimmed.strip_prefix(FLATPAK_HOST_ROOT) {
-        if host_rest.is_empty() || host_rest.starts_with('/') {
-            return Ok(ClassifiedPick::Resolved(clean_absolute(&format!(
-                "/{host_rest}"
-            ))));
+impl<'a> CleanedPick<'a> {
+    fn new(path: &'a str) -> Self {
+        Self {
+            components: path
+                .split('/')
+                .filter(|component| !matches!(*component, "" | "."))
+                .collect(),
         }
     }
 
-    if let Some(tail) = document_portal_tail(trimmed) {
-        return parse_document_portal_tail(tail)
-            .map(ClassifiedPick::DocumentPortal)
-            .ok_or_else(|| HostPathError::UnresolvedDocumentPortalPath {
-                file_name: file_name(trimmed),
-            });
+    fn has_parent_component(&self) -> bool {
+        self.components.contains(&"..")
     }
 
-    // Any path starting with `/` is a POSIX path; Windows-style input
-    // (`C:\…`, `Z:/…`) never does, so it falls through unchanged.
-    if trimmed.starts_with('/') {
-        return Ok(ClassifiedPick::Resolved(clean_absolute(trimmed)));
+    /// The components after every leading `/run/host` (or its `/var/run/host`
+    /// alias), so the result never starts with one.
+    fn host_components(&self) -> &[&'a str] {
+        let mut rest = self.components.as_slice();
+        loop {
+            match rest {
+                ["run", "host", tail @ ..] | ["var", "run", "host", tail @ ..] => rest = tail,
+                _ => return rest,
+            }
+        }
     }
-    Ok(ClassifiedPick::Resolved(PathBuf::from(trimmed)))
+
+    /// The cleaned path with every leading `/run/host` stripped.
+    fn host_path(&self) -> String {
+        join_absolute(self.host_components())
+    }
+
+    /// The canonical document-portal path this pick names after `/run/host`
+    /// stripping, with a leading `/var/run` read as `/run`, or `None` outside
+    /// both portal mounts.
+    fn document_portal_path(&self) -> Option<String> {
+        let path = match self.host_components() {
+            ["var", "run", rest @ ..] => format!("/run{}", join_absolute(rest)),
+            components => join_absolute(components),
+        };
+        is_document_portal_path(&path).then_some(path)
+    }
 }
 
-/// Last non-empty `/` component of `path`, for user-facing messages.
+fn join_absolute(components: &[&str]) -> String {
+    format!("/{}", components.join("/"))
+}
+
+/// Applies every purely lexical rule to a trimmed pick: empty input, NUL
+/// rejection, lexical cleanup, `/run/host` stripping, document-portal detection (rejecting
+/// malformed portal paths), and `..` rejection.
+fn classify_pick(trimmed: &str) -> Result<ClassifiedPick, HostPathError> {
+    if trimmed.is_empty() {
+        return Err(HostPathError::Empty);
+    }
+    if trimmed.contains('\0') {
+        return Err(HostPathError::ContainsNul);
+    }
+    // Any path starting with `/` is a POSIX path; Windows-style input
+    // (`C:\…`, `Z:/…`) never does, so it passes through unchanged.
+    if !trimmed.starts_with('/') {
+        return Ok(ClassifiedPick::Resolved(PathBuf::from(trimmed)));
+    }
+
+    let cleaned = CleanedPick::new(trimmed);
+    if let Some(portal_path) = cleaned.document_portal_path() {
+        return match parse_portal_path(&portal_path) {
+            Some(_) => Ok(ClassifiedPick::DocumentPortal(portal_path)),
+            None => Err(HostPathError::UnresolvedDocumentPortalPath {
+                file_name: file_name(trimmed),
+            }),
+        };
+    }
+    if cleaned.has_parent_component() {
+        return Err(HostPathError::ParentDirectoryComponent {
+            file_name: file_name(trimmed),
+        });
+    }
+    Ok(ClassifiedPick::Resolved(PathBuf::from(cleaned.host_path())))
+}
+
+/// Parses a canonical document-portal path; `None` when it is malformed (no
+/// document id, no entry, or `..` components).
+fn parse_portal_path(path: &str) -> Option<DocumentPortalPath<'_>> {
+    document_portal_tail(path).and_then(parse_document_portal_tail)
+}
+
+/// Last component of `path` that is not empty, `.` or `..`, for user-facing
+/// messages; `/` when there is none.
 fn file_name(path: &str) -> String {
     path.rsplit('/')
-        .find(|segment| !segment.is_empty())
-        .unwrap_or(path)
+        .find(|segment| !matches!(*segment, "" | "." | ".."))
+        .unwrap_or("/")
         .to_string()
 }
 
-/// Collapses duplicate slashes and drops `.` components. `..` is kept as-is.
+/// Collapses duplicate slashes and drops `.` components of an absolute host
+/// path read from the xattr or the portal. `..` is kept as-is.
 fn clean_absolute(path: &str) -> PathBuf {
     Path::new(path).components().collect()
 }
@@ -236,18 +326,32 @@ fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
         .filter(|path| path.starts_with('/'))
 }
 
+/// `true` when a host path from the xattr or the portal still has a `..`
+/// component or names a document-portal location, so it cannot be trusted as
+/// a host path.
+fn is_unusable_portal_reply(host_path: &Path) -> bool {
+    let text = host_path.to_string_lossy();
+    let cleaned = CleanedPick::new(&text);
+    cleaned.has_parent_component() || cleaned.document_portal_path().is_some()
+}
+
 /// Resolves a freshly picked path to a path valid on the host.
 ///
-/// Order: trim → empty is [`HostPathError::Empty`] → `/run/host` is `/` →
-/// `/run/host/…` is stripped → malformed document-portal paths are rejected →
-/// document-portal paths resolve through the `user.document-portal.host-path`
-/// xattr of the full path (appending the remainder inside an exported
-/// directory when the value does not already end with it, see
+/// Order: trim → empty is [`HostPathError::Empty`] → Windows-style and
+/// relative input passes through trimmed → the rest is lexically cleaned
+/// (duplicate slashes and `.` removed) → a NUL is
+/// [`HostPathError::ContainsNul`] → every leading `/run/host` (or
+/// `/var/run/host`) is stripped (`/run/host` alone is `/`) → a leading
+/// `/var/run` is read as `/run` for portal detection → malformed document-portal paths (including any `..`
+/// below the mount) are rejected → any other `..` is
+/// [`HostPathError::ParentDirectoryComponent`] → document-portal paths resolve
+/// through the `user.document-portal.host-path` xattr of the canonical path
+/// (appending the remainder inside an exported directory when the value does
+/// not already end with it, see
 /// [`nested_document_portal_host_path`]), then through `GetHostPaths`
-/// (appending the remainder inside an exported directory) → anything else
-/// passes through.
-/// Absolute Unix results are lexically cleaned (duplicate slashes and `.`
-/// removed, `..` kept); Windows-style and relative input is returned trimmed.
+/// (appending the remainder inside an exported directory); a reply that still
+/// has `..` or names a portal location is not trusted → anything else is
+/// returned cleaned.
 ///
 /// A document-portal path is never returned as-is: it resolves or fails with
 /// a [`HostPathError`].
@@ -256,26 +360,36 @@ pub(crate) async fn resolve_picked_host_path(
     xattr: &dyn XattrReader,
     portal: &dyn DocumentsPortal,
 ) -> Result<PathBuf, HostPathError> {
-    let trimmed = path.trim();
-    match classify_pick(trimmed)? {
+    match classify_pick(path.trim())? {
         ClassifiedPick::Resolved(resolved) => Ok(resolved),
-        ClassifiedPick::DocumentPortal(parsed) => {
-            resolve_document_portal_path(trimmed, parsed, xattr, portal).await
+        ClassifiedPick::DocumentPortal(portal_path) => {
+            resolve_document_portal_path(&portal_path, xattr, portal).await
         }
     }
 }
 
+/// Resolves a canonical, well-formed document-portal `path`.
 async fn resolve_document_portal_path(
     path: &str,
-    parsed: DocumentPortalPath<'_>,
     xattr: &dyn XattrReader,
     portal: &dyn DocumentsPortal,
 ) -> Result<PathBuf, HostPathError> {
+    let parsed =
+        parse_portal_path(path).ok_or_else(|| HostPathError::UnresolvedDocumentPortalPath {
+            file_name: file_name(path),
+        })?;
     if let Some(raw) = xattr.document_portal_host_path(path) {
         match decode_portal_host_path(&raw) {
             Some(host_path) => {
                 let host_path = clean_absolute(host_path);
-                return Ok(nested_document_portal_host_path(&host_path, &parsed.rest).into_owned());
+                let host_path = nested_document_portal_host_path(&host_path, &parsed.rest);
+                if !is_unusable_portal_reply(&host_path) {
+                    return Ok(host_path.into_owned());
+                }
+                tracing::debug!(
+                    doc_id = parsed.doc_id,
+                    "document-portal xattr is not a usable host path; asking the portal"
+                );
             }
             None => tracing::debug!(
                 doc_id = parsed.doc_id,
@@ -311,6 +425,11 @@ async fn resolve_document_portal_path(
 
     let mut host_path = clean_absolute(entry_host_path);
     host_path.extend(parsed.rest);
+    if is_unusable_portal_reply(&host_path) {
+        return Err(HostPathError::InvalidPortalReply {
+            file_name: file_name(path),
+        });
+    }
     Ok(host_path)
 }
 
@@ -318,14 +437,14 @@ async fn resolve_document_portal_path(
 /// document portal.
 ///
 /// Lexical rules run first, so non-portal and malformed portal paths make no
-/// syscall. For a well-formed portal path the xattr is read on a blocking
-/// thread with a 1 s timeout, because a FUSE `getxattr` can stall on the
-/// portal daemon.
+/// syscall. For a well-formed portal path the xattr of its canonical form is
+/// read on a blocking thread with a 1 s timeout, because a FUSE `getxattr` can
+/// stall on the portal daemon.
 pub async fn resolve_picked_host_path_default(path: &str) -> Result<PathBuf, HostPathError> {
     let trimmed = path.trim();
     let xattr = match classify_pick(trimmed)? {
         ClassifiedPick::Resolved(resolved) => return Ok(resolved),
-        ClassifiedPick::DocumentPortal(_) => PrefetchedXattr::read(trimmed).await,
+        ClassifiedPick::DocumentPortal(portal_path) => PrefetchedXattr::read(&portal_path).await,
     };
     // Re-classifying is a cheap string scan and keeps a single code path
     // shared with the unit-tested resolver.
@@ -334,13 +453,24 @@ pub async fn resolve_picked_host_path_default(path: &str) -> Result<PathBuf, Hos
 
 /// Resolves a freshly picked path for use inside the sandbox.
 ///
-/// Document-portal paths are returned trimmed but otherwise unchanged, since
-/// that is the path the sandbox can read. Everything else gets the
-/// [`normalize_flatpak_host_path`] repair (for example `/run/host` stripping).
+/// Lexically cleaned like a host pick. A document-portal path (in any
+/// spelling, `/run/host` and `/var/run` prefixes included) is returned in its
+/// canonical form, since that is the path the sandbox can read; another
+/// absolute path is returned cleaned with every leading `/run/host` stripped.
+/// A path with a `..` component is returned cleaned but not rewritten: the
+/// kernel resolves it inside the sandbox, and stripping `/run/host` before it
+/// would change its meaning. Windows-style and relative input is returned
+/// trimmed. Nothing is read from disk.
 pub fn resolve_picked_sandbox_path(path: &str) -> String {
     let trimmed = path.trim();
-    if is_document_portal_path(trimmed) {
+    if !trimmed.starts_with('/') {
         return trimmed.to_string();
     }
-    normalize_flatpak_host_path(trimmed)
+    let cleaned = CleanedPick::new(trimmed);
+    if cleaned.has_parent_component() {
+        return join_absolute(&cleaned.components);
+    }
+    cleaned
+        .document_portal_path()
+        .unwrap_or_else(|| cleaned.host_path())
 }
