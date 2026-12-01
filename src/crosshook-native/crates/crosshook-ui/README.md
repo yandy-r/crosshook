@@ -163,9 +163,14 @@ Hero Detail's Launch button and its Launch options tab drive
   (`LaunchService::preview` on the profile's full request, as Classic's
   Dry-run; nothing spawns). The result feeds the pipeline detail and opens the
   preview modal (`screens::launch::preview_modal`): the highlighted command
-  (the view-model `command_tokens`, pinned to Classic by the `command_preview`
-  parity fixture), the wrapper chain and the environment, each as selectable
-  text, with Copy Command. A failed dry-run shows a fixed, path-free toast.
+  (the bridge maps core's `highlight_launch_preview`, the one Rust port of
+  Classic's `commandTokens`, to view-model `CommandToken`s), the wrapper chain
+  and the environment, each as selectable text, with Copy Command (control
+  characters become spaces, so a paste never runs a second line). Drawn
+  preview text is stripped of control and invisible characters and bounded,
+  in the modal and in the pipeline detail. A failed dry-run shows a fixed,
+  path-free toast; a profile reload that drops one in flight says so, and a
+  profile switch or closing Hero Detail drops it silently.
 - **Diagnostic report.** The `Diagnostic` event of an own, current launch is
   kept by the flow (a new launch, a reset or a profile switch clears it); View
   diagnostic report opens `screens::launch::diagnostic_modal` (summary, exit,

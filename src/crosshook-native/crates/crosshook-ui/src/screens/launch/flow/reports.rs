@@ -15,6 +15,8 @@ use crate::screens::launch::{diagnostic_modal, preview_modal, PipelineInputs};
 
 /// The dry-run failure toast's fixed, path-free text.
 pub const PREVIEW_FAILED: &str = "The launch preview could not be built.";
+/// Shown when a profile reload drops a dry-run in flight.
+pub const PREVIEW_STALE: &str = "The profile changed; run Dry-run again.";
 
 impl LaunchFlow {
     /// The diagnostic report of the latest own launch, once its session sent one.
@@ -82,16 +84,16 @@ impl LaunchFlow {
                 }
                 flow.preview_loading = false;
                 match result {
-                    Ok(preview) => {
+                    Ok(dry_run) => {
                         flow.panel.update(cx, |panel, cx| {
                             let inputs = PipelineInputs {
-                                preview: Some(preview.clone()),
+                                preview: Some(dry_run.preview.clone()),
                                 ..panel.inputs().clone()
                             };
                             panel.set_inputs(inputs, cx);
                         });
                         let clipboard = flow.host.clipboard.clone();
-                        if preview_modal::open(preview, clipboard, &flow.overlays, cx).is_none() {
+                        if preview_modal::open(dry_run, clipboard, &flow.overlays, cx).is_none() {
                             tracing::warn!("launch preview could not open: overlay stack full");
                         }
                     }
@@ -106,9 +108,17 @@ impl LaunchFlow {
         .detach();
     }
 
-    /// Drops a dry-run in flight (profile switch or reload): its reply is ignored.
-    pub(super) fn cancel_preview(&mut self) {
+    /// Drops a dry-run in flight (profile switch, reload, Hero Detail closed): its reply is
+    /// ignored. Returns whether one was in flight.
+    pub(super) fn cancel_preview(&mut self) -> bool {
         self.preview_generation += 1;
-        self.preview_loading = false;
+        std::mem::take(&mut self.preview_loading)
+    }
+
+    /// Hero Detail closed: a dry-run in flight no longer opens its modal.
+    pub fn hero_closed(&mut self, cx: &mut Context<Self>) {
+        if self.cancel_preview() {
+            cx.notify();
+        }
     }
 }

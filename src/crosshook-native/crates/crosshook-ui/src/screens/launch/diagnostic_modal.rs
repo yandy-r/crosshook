@@ -2,7 +2,7 @@
 //! report of the launch's last session, with Show Details and Copy Report.
 //!
 //! Report text comes from the game's log, so every line is flattened and bounded before it
-//! is drawn; the text is selectable. Copy Report writes the report as JSON through the
+//! is drawn. Copy Report writes the report as JSON through the
 //! clipboard seam, only when activated.
 
 use std::cell::Cell;

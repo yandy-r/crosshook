@@ -43,7 +43,7 @@ mod reports;
 mod sessions;
 
 pub use gate::install_error_text;
-pub use reports::PREVIEW_FAILED;
+pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
 
 /// What the flow needs from outside.
 #[derive(Clone)]
@@ -232,7 +232,7 @@ impl LaunchFlow {
         self.pending_launch = None;
         self.warnings.reduce(WarningsIntent::Clear);
         self.diagnostic = None;
-        self.cancel_preview();
+        let _ = self.cancel_preview();
         self.target_generation += 1;
         let generation = self.target_generation;
         let scope = GateScope {
@@ -313,7 +313,9 @@ impl LaunchFlow {
             _ => false,
         };
         if reload {
-            self.cancel_preview();
+            if self.cancel_preview() {
+                self.toast_info(reports::PREVIEW_STALE, cx);
+            }
             if let Some(name) = self.profile.clone() {
                 self.target_generation += 1;
                 self.load_target(name, self.target_generation, cx);

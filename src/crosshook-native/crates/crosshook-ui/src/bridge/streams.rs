@@ -11,7 +11,6 @@
 use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
 use crosshook_app::services::launch::{InjectionLevel, LaunchEvent, LaunchEvents};
-use crosshook_core::launch::request::ValidationSeverity;
 use crosshook_core::launch::DiagnosticReport as CoreDiagnosticReport;
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
@@ -148,7 +147,7 @@ fn session_update(event: LaunchEvent) -> SessionUpdate {
 /// The report modal's view of a core diagnostic report. `copy_text` is the report as pretty
 /// JSON, as Classic's Copy Report writes it.
 pub(super) fn diagnostic_report(report: &CoreDiagnosticReport) -> DiagnosticReport {
-    let severity = |s: ValidationSeverity| Severity::from(s);
+    let severity = Severity::from;
     let failure_mode = serde_json::to_value(&report.exit_info.failure_mode)
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))
@@ -285,6 +284,35 @@ mod tests {
             job_id: JobId::from_string("job-1"),
             kind,
         }
+    }
+
+    #[test]
+    fn a_diagnostic_report_keeps_its_fields_and_copies_as_pretty_json() {
+        let core: CoreDiagnosticReport = serde_json::from_str(
+            r#"{
+                "severity": "fatal",
+                "summary": "The game crashed.",
+                "exit_info": {
+                    "code": null, "signal": 11, "signal_name": "SIGSEGV", "core_dumped": false,
+                    "failure_mode": "segfault", "description": "Killed by SIGSEGV",
+                    "severity": "fatal"
+                },
+                "pattern_matches": [],
+                "suggestions": [],
+                "launch_method": "proton_run",
+                "log_tail_path": null,
+                "analyzed_at": "2026-01-01T00:00:00Z"
+            }"#,
+        )
+        .expect("report parses");
+        let report = diagnostic_report(&core);
+        assert_eq!(report.severity, Severity::Fatal);
+        assert_eq!(report.failure_mode, "segfault");
+        assert_eq!(report.signal, Some(11));
+        assert_eq!(report.exit_description, "Killed by SIGSEGV");
+        assert!(report
+            .copy_text
+            .contains("\n  \"summary\": \"The game crashed.\""));
     }
 
     #[test]

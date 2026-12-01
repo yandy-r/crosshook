@@ -53,7 +53,7 @@ struct Backend {
     hold_repair: bool,
     held_repair: Option<tokio::sync::oneshot::Sender<()>>,
     /// The dry-run result; `None` fails it.
-    preview: Option<crosshook_view_model::launch::LaunchPreview>,
+    preview: Option<crate::bridge::DryRun>,
 }
 
 #[derive(Clone, Default)]
@@ -127,10 +127,7 @@ impl LaunchPort for Fake {
             warnings,
         })))
     }
-    fn preview(
-        &self,
-        name: String,
-    ) -> LocalFuture<Result<crosshook_view_model::launch::LaunchPreview, ServiceError>> {
+    fn preview(&self, name: String) -> LocalFuture<Result<crate::bridge::DryRun, ServiceError>> {
         self.log(format!("preview {name}"));
         let preview = self.0.borrow().preview.clone();
         Box::pin(ready(preview.ok_or_else(|| {

@@ -80,8 +80,11 @@ pub(super) fn create(
                     .view_model()
                     .active_profile()
                     .map(str::to_owned);
-                if let Some(profile) = profile {
-                    flow.update(cx, |flow, cx| flow.set_profile(Some(&profile), cx));
+                match profile {
+                    Some(profile) => {
+                        flow.update(cx, |flow, cx| flow.set_profile(Some(&profile), cx));
+                    }
+                    None => flow.update(cx, LaunchFlow::hero_closed),
                 }
             })
             .detach();

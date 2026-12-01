@@ -11,13 +11,13 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crosshook_view_model::launch::pipeline_detail::{env_groups, wrapper_chain};
-use crosshook_view_model::launch::{command_tokens, LaunchPreview, TokenTone};
+use crosshook_view_model::launch::{CommandToken, LaunchPreview, TokenTone};
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::overlay::{
     DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Overlays,
 };
 use crosshook_widgets::selectable::{SelectableText, SelectableTextState};
-use crosshook_widgets::text::one_line;
+use crosshook_widgets::text::{one_line, visible};
 use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -25,6 +25,7 @@ use gpui::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use crate::bridge::DryRun;
 use crate::platform::clipboard::Clipboard;
 use crate::screens::profiles::dialogs;
 
@@ -42,35 +43,35 @@ const MAX_PIECE: usize = 400;
 /// Height of the scrolling body, before UI scale.
 const BODY_HEIGHT: f32 = 420.0;
 
-/// `text` without control characters (each becomes a space), capped at [`MAX_PIECE`] chars.
-fn printable(text: &str) -> String {
-    let mut out: String = text
-        .chars()
-        .take(MAX_PIECE)
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    if text.chars().nth(MAX_PIECE).is_some() {
-        out.push('…');
-    }
-    out
-}
-
-/// The highlighted command as one text and its coloured byte ranges.
+/// The highlighted command as one text and its coloured byte ranges. Each token is stripped
+/// of control and invisible characters (bidi overrides, zero-width) and bounded; only the
+/// separator after the comment line stays a line break.
 #[must_use]
-pub fn command_block(preview: &LaunchPreview) -> (String, Vec<(Range<usize>, TokenTone)>) {
+pub fn command_block(tokens: &[CommandToken]) -> (String, Vec<(Range<usize>, TokenTone)>) {
     let mut text = String::new();
     let mut runs = Vec::new();
-    for token in command_tokens(preview) {
-        let piece = if token.text == "\n" {
+    for (index, token) in tokens.iter().enumerate() {
+        let separator = index <= 2 && token.tone == TokenTone::Comment && token.text == "\n";
+        let piece = if separator {
             "\n".to_owned()
         } else {
-            printable(&token.text)
+            visible(&token.text, MAX_PIECE)
         };
         let start = text.len();
         text.push_str(&piece);
         runs.push((start..text.len(), token.tone));
     }
     (text, runs)
+}
+
+/// What Copy Command copies: the effective command with control characters (line breaks
+/// included) turned into spaces, so a paste never runs a second line.
+#[must_use]
+pub fn copy_text(effective_command: &str) -> String {
+    effective_command
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// The wrapper chain, one line per wrapper (`WrapperChain.tsx`).
@@ -141,8 +142,9 @@ struct Content {
 }
 
 impl Content {
-    fn new(preview: &LaunchPreview) -> Self {
-        let (command, runs) = command_block(preview);
+    fn new(dry_run: &DryRun) -> Self {
+        let preview = &dry_run.preview;
+        let (command, runs) = command_block(&dry_run.command);
         let gameid = preview
             .umu_decision
             .as_ref()
@@ -156,8 +158,9 @@ impl Content {
             environment: environment_lines(preview),
             effective_command: preview
                 .effective_command
-                .clone()
-                .filter(|c| !c.trim().is_empty()),
+                .as_deref()
+                .filter(|c| !c.trim().is_empty())
+                .map(copy_text),
         }
     }
 }
@@ -168,14 +171,14 @@ struct Blocks {
     environment: SelectableTextState,
 }
 
-/// Opens the preview of `preview`; `None` when the overlay stack is full.
+/// Opens the preview of `dry_run`; `None` when the overlay stack is full.
 pub fn open(
-    preview: LaunchPreview,
+    dry_run: DryRun,
     clipboard: Rc<dyn Clipboard>,
     overlays: &Overlays,
     cx: &mut App,
 ) -> Option<ModalId> {
-    let content = Rc::new(Content::new(&preview));
+    let content = Rc::new(Content::new(&dry_run));
     let blocks = Rc::new(Blocks {
         command: SelectableTextState::default(),
         wrappers: SelectableTextState::default(),
@@ -188,9 +191,10 @@ pub fn open(
         .description("The command, wrappers and environment this profile launches with.")
         .initial_focus(CLOSE);
     let weak = overlays.downgrade();
-    let selection_overlays = overlays.clone();
     let render = move |mcx: &ModalCx, focus: &mut FocusLayer, window: &mut Window, cx: &mut App| {
         let theme = Theme::global(cx).clone();
+        // Upgraded per frame: the host stores this closure, so it holds no strong handle.
+        let selection_overlays = weak.upgrade();
         let block = |suffix: &str,
                      label: &str,
                      text: &str,
@@ -200,7 +204,7 @@ pub fn open(
                      window: &mut Window,
                      cx: &mut App| {
             let clipboard = clipboard.clone();
-            let selectable = SelectableText::new(
+            let mut selectable = SelectableText::new(
                 mcx.focus_id(suffix).to_string(),
                 label.to_owned(),
                 text.to_owned(),
@@ -209,9 +213,11 @@ pub fn open(
             .zone(Zone::Overlay)
             .layer(mcx.layer)
             .highlights(runs)
-            .on_copy(move |selected, _, cx| clipboard.write_text(&selected, cx))
-            .context_menu(&selection_overlays)
-            .build(focus, window, cx);
+            .on_copy(move |selected, _, cx| clipboard.write_text(&selected, cx));
+            if let Some(overlays) = &selection_overlays {
+                selectable = selectable.context_menu(overlays);
+            }
+            let selectable = selectable.build(focus, window, cx);
             section(
                 &theme,
                 label,
@@ -341,10 +347,21 @@ fn section(theme: &Theme, caption: &str, child: gpui::Div) -> AnyElement {
         .into_any_element()
 }
 
-/// A proton_run preview for tests: one custom env var with a secret-looking value, a wrapper,
+/// A proton_run dry-run for tests: one custom env var with a secret-looking value, a wrapper,
 /// Proton and two flags.
 #[cfg(test)]
-pub fn sample_preview() -> LaunchPreview {
+pub fn sample_dry_run() -> DryRun {
+    DryRun {
+        command: vec![CommandToken {
+            text: "# proton_run launch preview".into(),
+            tone: TokenTone::Comment,
+        }],
+        preview: sample_preview(),
+    }
+}
+
+#[cfg(test)]
+fn sample_preview() -> LaunchPreview {
     use crosshook_view_model::launch::preview::{
         EnvVar, EnvVarSource, PreviewValidation, ProtonSetup,
     };
@@ -382,15 +399,31 @@ pub fn sample_preview() -> LaunchPreview {
 mod tests {
     use super::*;
 
+    fn token(text: &str, tone: TokenTone) -> CommandToken {
+        CommandToken {
+            text: text.into(),
+            tone,
+        }
+    }
+
     #[test]
-    fn the_command_block_keeps_classics_tokens_and_strips_control_characters() {
-        let mut preview = sample_preview();
-        preview.game_executable = "/games/q\u{1b}[31muest.exe".into();
-        let (text, runs) = command_block(&preview);
-        assert!(text.starts_with("# proton_run launch preview for quest.exe\n"));
-        assert!(text.contains("API_TOKEN=\"s3cret\" gamemoderun /proton run "));
-        assert!(text.contains("/games/q [31muest.exe --windowed -dx11 "));
-        assert!(!text.chars().any(|c| c.is_control() && c != '\n'));
+    fn the_command_block_strips_control_and_invisible_characters() {
+        let tokens = [
+            token("# proton_run launch preview", TokenTone::Comment),
+            token(" for quest.exe", TokenTone::Comment),
+            token("\n", TokenTone::Comment),
+            token("KEY", TokenTone::EnvKey),
+            token("=", TokenTone::Comment),
+            token("\"a\u{202E}b\u{200B}\"", TokenTone::Value),
+            token(" ", TokenTone::Comment),
+            token("/games/q\u{1b}[31m\nuest.exe", TokenTone::Binary),
+            token("\n", TokenTone::Comment),
+        ];
+        let (text, runs) = command_block(&tokens);
+        assert_eq!(
+            text,
+            "# proton_run launch preview for quest.exe\nKEY=\"a b \" /games/q [31m uest.exe "
+        );
         let mut end = 0;
         for (range, _) in &runs {
             assert_eq!(range.start, end, "runs are contiguous");
@@ -401,10 +434,22 @@ mod tests {
     }
 
     #[test]
+    fn copy_command_never_carries_a_line_break() {
+        assert_eq!(
+            copy_text("run game.exe\nrm -rf x\t-y"),
+            "run game.exe rm -rf x -y"
+        );
+    }
+
+    #[test]
     fn environment_lines_group_by_source() {
-        let text = environment_lines(&sample_preview());
+        let text = environment_lines(&sample_dry_run().preview);
         assert!(text.contains("API_TOKEN=s3cret"), "{text}");
         assert!(text.lines().any(|l| l.starts_with("# ")));
-        assert!(wrapper_lines(&sample_preview()).contains("unavailable"));
+    }
+
+    #[test]
+    fn wrapper_lines_say_when_details_are_missing() {
+        assert!(wrapper_lines(&sample_dry_run().preview).contains("unavailable"));
     }
 }

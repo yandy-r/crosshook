@@ -10,20 +10,22 @@ use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::ipc::process::prefix_deps::complete_payload;
 use crosshook_app::services::RunEvent;
 use crosshook_app::AppError;
-use crosshook_core::launch::LaunchRequest;
+use crosshook_core::launch::{highlight_launch_preview, CommandHighlightRole, LaunchRequest};
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
 use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_view_model::launch::preview::ValidationIssue;
 use crosshook_view_model::launch::{
-    DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchMethod,
-    LaunchPreview, LaunchWarning, PipelineProfile, RepairStatus, ValidationOutcome,
+    CommandToken, DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext,
+    LaunchMethod, LaunchPreview, LaunchWarning, PipelineProfile, RepairStatus, TokenTone,
+    ValidationOutcome,
 };
 use crosshook_view_model::library::{running_snapshot, RunningSession, SessionId};
 use crosshook_view_model::ServiceError;
 use futures_util::stream::{self, StreamExt as _};
 
 use super::{
-    DepGatePort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
+    DepGatePort, DryRun, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget, SessionFeed,
+    StartedLaunch,
 };
 use crate::bridge::call::{EventSource as _, LocalFuture};
 use crate::bridge::session::run_on;
@@ -112,6 +114,32 @@ pub(super) fn validation_outcome(
         Ok(Ok(())) => ValidationOutcome::Passed,
         Ok(Err(issue)) => ValidationOutcome::Blocked(vec![issue]),
         Err(error) => ValidationOutcome::Failed(error.to_string()),
+    }
+}
+
+/// The view of a core preview: its fields and its highlighted command.
+pub(super) fn dry_run(preview: &crosshook_core::launch::preview::LaunchPreview) -> DryRun {
+    let command = highlight_launch_preview(preview)
+        .into_iter()
+        .map(|span| CommandToken {
+            tone: tone(span.role),
+            text: span.text,
+        })
+        .collect();
+    DryRun {
+        preview: LaunchPreview::from(preview),
+        command,
+    }
+}
+
+/// The modal's tone of a core highlight role (the preview highlighter emits the first five).
+fn tone(role: CommandHighlightRole) -> TokenTone {
+    match role {
+        CommandHighlightRole::EnvKey => TokenTone::EnvKey,
+        CommandHighlightRole::Value | CommandHighlightRole::Placeholder => TokenTone::Value,
+        CommandHighlightRole::Binary => TokenTone::Binary,
+        CommandHighlightRole::Flag => TokenTone::Flag,
+        CommandHighlightRole::Comment | CommandHighlightRole::Plain => TokenTone::Comment,
     }
 }
 
@@ -205,12 +233,12 @@ impl LaunchPort for AppLaunch {
         })
     }
 
-    fn preview(&self, name: String) -> LocalFuture<Result<LaunchPreview, ServiceError>> {
+    fn preview(&self, name: String) -> LocalFuture<Result<DryRun, ServiceError>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
             let request = build_request(&app, name, None).await?;
             let preview = app.services().launch.preview(request).await?;
-            Ok::<_, AppError>(LaunchPreview::from(&preview))
+            Ok::<_, AppError>(dry_run(&preview))
         });
         Box::pin(async move { Ok(work.await??) })
     }

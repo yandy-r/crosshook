@@ -13,7 +13,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { commandTokens } from '@/components/library/commandPreviewTokens';
 import {
   displayPath,
   HERO_DETAIL_DEFAULT_TAB,
@@ -553,59 +552,7 @@ function heroFixtures() {
   };
 }
 
-/** `HighlightedCommandBlock` token cases: its Vitest inputs plus edge cases. */
-function commandPreviewFixtures() {
-  const flags = Array.from({ length: 10 }, (_, index) => `--opt${index}`).join(' ');
-  const custom = [
-    { key: 'DXVK_HUD', value: 'fps', source: 'profile_custom' as const },
-    {
-      key: 'MALICIOUS',
-      value: '<script>alert("x")</script> $()\nnext\ttab "q" \\ é',
-      source: 'profile_custom' as const,
-    },
-    { key: 'HOME', value: '/home/devuser', source: 'host' as const },
-  ];
-  const cases: Array<[string, LaunchPreview]> = [
-    ['default', makeLaunchPreview()],
-    [
-      'custom env, wrappers and flags',
-      makeLaunchPreview({
-        environment: custom,
-        wrappers: ['gamescope', 'mangohud'],
-        effective_command: 'gamescope -- mangohud /usr/bin/proton run /games/synthetic quest/game.exe --flag -=bad',
-      }),
-    ],
-    ['flag cap', makeLaunchPreview({ wrappers: [], effective_command: `/games/game.exe ${flags}` })],
-    [
-      'native without proton',
-      makeLaunchPreview({
-        resolved_method: 'native',
-        environment: null,
-        wrappers: null,
-        proton_setup: null,
-        effective_command: null,
-        game_executable: '/games/native/run.sh',
-        game_executable_name: '',
-      }),
-    ],
-    [
-      'display fields are printable and capped',
-      makeLaunchPreview({
-        game_executable_name: `Ünïcode\u0007 ${'x'.repeat(80)}`,
-        wrappers: ['  ', ' gamemoderun '],
-        effective_command: '  --a  -b=1 -- --x.y -',
-      }),
-    ],
-  ];
-  return cases.map(([name, preview]) => ({
-    name,
-    preview,
-    tokens: commandTokens(preview).map(({ text, tone }) => ({ text, tone })),
-  }));
-}
-
 describe('TS parity fixtures for crosshook-view-model', () => {
-  it('command preview', () => checkFixture('command_preview', commandPreviewFixtures()));
   it('pipeline', () => checkFixture('pipeline', pipelineFixtures()));
   it('pipeline detail', () => checkFixture('pipeline_detail', detailFixtures()));
   it('validation map', () => checkFixture('validation_map', validationFixtures()));

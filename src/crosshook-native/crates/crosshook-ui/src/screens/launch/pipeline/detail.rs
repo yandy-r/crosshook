@@ -6,6 +6,7 @@ use crosshook_view_model::launch::pipeline_detail::{
     env_groups, summary_meta, wrapper_chain, EnvGroup, WrapperChainItem,
 };
 use crosshook_view_model::launch::LaunchPreview;
+use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{div, AnyElement, Div, ParentElement as _, Styled as _};
@@ -52,6 +53,16 @@ pub fn copied_status(group: &EnvGroup) -> String {
         group.label,
         if n == 1 { "" } else { "s" }
     )
+}
+
+/// Longest drawn piece of preview text (env values, reasons, errors).
+const MAX_DRAWN: usize = 240;
+/// Most variables drawn per group; Copy still copies them all.
+const MAX_DRAWN_VARS: usize = 200;
+
+/// Preview text as drawn: one line, no control or invisible characters, bounded.
+fn drawn(text: &str) -> String {
+    one_line(text, MAX_DRAWN)
 }
 
 /// Element id of the toggle.
@@ -118,7 +129,7 @@ pub fn panel(
             styles::text(theme, TextRole::Body)
                 .apply(div())
                 .text_color(theme.color(ColorToken::Danger))
-                .child(error.clone()),
+                .child(drawn(error)),
         );
     }
     panel = panel.child(heading(theme, "Wrapper chain"));
@@ -172,7 +183,7 @@ fn chain_row(theme: &Theme, item: &WrapperChainItem) -> Div {
         .child(
             styles::text(theme, TextRole::Mono)
                 .apply(div())
-                .child(item.token.clone()),
+                .child(drawn(&item.token)),
         )
         .child(
             styles::text(theme, TextRole::Caption)
@@ -183,13 +194,13 @@ fn chain_row(theme: &Theme, item: &WrapperChainItem) -> Div {
         .child(
             styles::text(theme, TextRole::Muted)
                 .apply(div())
-                .child(item.reason.clone()),
+                .child(drawn(&item.reason)),
         );
     if let Some(folded) = item.folded_into.as_deref().filter(|f| !f.is_empty()) {
-        row = row.child(muted(theme, &format!("folded into {folded}")));
+        row = row.child(muted(theme, &drawn(&format!("folded into {folded}"))));
     }
     if let Some(detail) = &item.detail {
-        row = row.child(muted(theme, detail));
+        row = row.child(muted(theme, &drawn(detail)));
     }
     row
 }
@@ -211,7 +222,7 @@ fn env_group(theme: &Theme, group: &EnvGroup, copy: AnyElement) -> Div {
                 .child(format!("{n} var{}", if n == 1 { "" } else { "s" })),
         )
         .child(copy);
-    group.vars.iter().fold(
+    group.vars.iter().take(MAX_DRAWN_VARS).fold(
         div()
             .flex()
             .flex_col()
@@ -221,7 +232,7 @@ fn env_group(theme: &Theme, group: &EnvGroup, copy: AnyElement) -> Div {
             let value = if group.is_cleared() {
                 "unset".to_owned()
             } else {
-                var.value.clone().unwrap_or_default()
+                drawn(var.value.as_deref().unwrap_or_default())
             };
             list.child(
                 div()
@@ -230,7 +241,7 @@ fn env_group(theme: &Theme, group: &EnvGroup, copy: AnyElement) -> Div {
                     .child(
                         styles::text(theme, TextRole::Mono)
                             .apply(div())
-                            .child(var.key.clone()),
+                            .child(drawn(&var.key)),
                     )
                     .child(
                         styles::text(theme, TextRole::Muted)

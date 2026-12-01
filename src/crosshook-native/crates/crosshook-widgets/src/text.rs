@@ -56,6 +56,34 @@ pub fn one_line(raw: &str, max: usize) -> String {
     out
 }
 
+/// Like [`one_line`] but keeps the spacing: control characters and invisible Unicode each
+/// become one space and nothing is collapsed or trimmed, so token boundaries (a command's
+/// separators) survive. Stacked combining marks are capped and the result is cut to `max`
+/// characters (with `…` when cut).
+pub fn visible(raw: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut kept = 0usize;
+    let mut marks = 0usize;
+    for c in raw.chars() {
+        let c = if is_unsafe(c) { ' ' } else { c };
+        if is_combining_mark(c) {
+            if kept == 0 || marks >= MAX_COMBINING_RUN {
+                continue;
+            }
+            marks += 1;
+        } else {
+            marks = 0;
+        }
+        if kept >= max {
+            out.push('…');
+            return out;
+        }
+        out.push(c);
+        kept += 1;
+    }
+    out
+}
+
 /// [`one_line`], or `placeholder` when nothing printable is left.
 pub fn sanitize(raw: &str, max: usize, placeholder: &str) -> String {
     let flat = one_line(raw, max);
@@ -135,6 +163,13 @@ fn is_unsafe(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_keeps_spacing_but_drops_invisible_and_control_characters() {
+        assert_eq!(visible(" run ", 10), " run ");
+        assert_eq!(visible("a\u{202E}b\u{200B}c\nd", 20), "a b c d");
+        assert_eq!(visible("abcdef", 3), "abc…");
+    }
 
     #[test]
     fn overlay_copy_catches_local_paths_in_debug_builds() {

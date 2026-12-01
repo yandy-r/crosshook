@@ -25,7 +25,7 @@ pub mod warnings;
 #[cfg(test)]
 mod parity_tests;
 
-pub use command_preview::{command_text, command_tokens, CommandToken, TokenTone};
+pub use command_preview::{CommandToken, TokenTone};
 pub use console::{
     ConsoleEffect, ConsoleIntent, ConsoleModel, ConsoleSession, ConsoleTab, StreamStatus,
 };
