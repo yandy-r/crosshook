@@ -87,6 +87,10 @@ add the Native Preview launcher to Steam as a non-Steam game, enable Steam
 Input, and choose a controller layout that sends keyboard keys. Map movement
 to the arrow keys and actions to Enter and Escape.
 
+### Accessibility access
+
+Native Preview uses `--talk-name=org.a11y.Bus` to read `org.a11y.Status.IsEnabled` on the session bus. Flatpak supplies the separate AT-SPI connection through `AT_SPI_BUS_ADDRESS`, which Classic's GTK accessibility support also uses.
+
 ## CI Build Flow (Phase 2)
 
 Release automation is defined in `.github/workflows/release.yml`. Tags pushed to GitHub
