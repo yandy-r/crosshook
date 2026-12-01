@@ -96,6 +96,26 @@ If you find yourself adding a suppression, consider refactoring the literal into
 
 ---
 
+## Native theme parity
+
+The native UI (`crosshook-widgets/src/theme/`, M1-14) does not copy these values by hand.
+`scripts/gen-theme-tokens.sh` generates `theme/tokens.rs` from `variables.css`, and
+`--check` (CI and `./scripts/lint.sh --theme-tokens`) fails when the two diverge. When you
+add or change a token here, run the script and commit `tokens.rs` with the CSS change.
+
+- Every `--crosshook-*` value must be a colour (hex, `rgb()`/`rgba()`, `transparent`,
+  `color-mix(in srgb, …)`), a `px` length, a `ms`/`s` duration, a single box shadow, or a
+  `var()` of one of those. Anything else fails generation unless it is added to `SKIP` in
+  `scripts/lib/gen_theme_tokens.py` with a reason (grid templates and font stacks are today).
+- Override blocks may only override tokens `:root` declares. Supported selectors are `:root`,
+  the high-contrast and controller-mode attributes, and `max-width`/`max-height` media queries;
+  `forced-colors` is skipped.
+- The Rust side applies the blocks in CSS cascade order (specificity, then source order) and
+  resolves `var()` and `color-mix()` afterwards, so overrides flow into derived tokens as they
+  do in the browser.
+
+This check replaces `check-legacy-palette.sh` when Classic is removed (M7).
+
 ## Path note
 
 The canonical path is **`docs/internal-docs/design-tokens.md`** (this file).

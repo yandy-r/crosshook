@@ -14,9 +14,9 @@ until M1-26 adds a NativePreview launcher.
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
 | `main.rs`   | Calls `crosshook_ui::run`.                                                                                        |
 | `lib.rs`    | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                          |
-| `app.rs`    | gpui event loop: theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.              |
+| `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.    |
 | `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio). |
-| `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, `log` → `tracing` bridge.                                |
+| `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.        |
 | `screens/`  | Views. Only the placeholder until the navigation shell (M1-19).                                                   |
 | `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                    |
 
@@ -113,10 +113,21 @@ crosshook-native` with sources pre-fetched:
 11.9 MB with `xz -9` as a bundle-size estimate. The Flatpak bundle (target
 ≤ 12 MB) is measured once M1-26 packages the binary.
 
+## Theme
+
+At startup `app.rs` registers the embedded fonts, builds the `crosshook_widgets::theme::Theme`
+from the options Phase A read with the renderer preference (`bridge/theme_prefs.rs`:
+`high_contrast`, `reduced_motion`, `[ui].controller_mode`, `density` and `ui_scale`; `auto`
+means off until OS and Steam Deck detection land in M1-46 and M1-41), sets it as a gpui global,
+and points GPUI Kit's theme at the same tokens and fonts (`platform/kit_theme.rs`). The root
+view calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings changes
+take effect at the next start until the Settings page (M3-06) applies them live.
+
 ## Commands
 
 ```bash
 cargo run -p crosshook-ui -- --renderer llvmpipe-gl
+cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (debug feature)
 cargo test -p crosshook-ui
 cargo build --release -p crosshook-ui
 ```
