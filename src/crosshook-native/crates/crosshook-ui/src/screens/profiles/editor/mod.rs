@@ -187,6 +187,9 @@ impl ProfileEditorView {
 
     /// Opens a saved profile, or a new one.
     pub fn open(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
+        if let Some(host) = self.autosave.as_mut() {
+            host.suspended = false;
+        }
         self.send(ProfileEditorIntent::Open(target), cx);
     }
 

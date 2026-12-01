@@ -442,7 +442,11 @@ impl<B: Clone> AutosaveDriver<B> {
         editor: EditorSnapshot<'_, B>,
         now: AutosaveInstant,
     ) -> Step<B> {
-        self.take_in_flight(id);
+        // A failed "Keep my changes" write keeps its mode: the retry replays
+        // the same merge (or restores a deleted profile) again.
+        if self.take_in_flight(id).is_some_and(|job| job.keep_mine) {
+            self.keep_mine = true;
+        }
         let mut effects = self
             .machine
             .apply(AutosaveEvent::SaveFailed { id, error }, now);

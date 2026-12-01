@@ -50,6 +50,8 @@ pub(super) struct AutosaveHost {
     waiters: Vec<Waiter>,
     /// Work waiting only for the dropped writes to finish (delete).
     idle_waiters: Vec<Waiter>,
+    /// After a discard: no observation or write until the next open.
+    pub(super) suspended: bool,
     /// Writes still running for a machine that was dropped.
     orphans: std::collections::HashSet<crosshook_view_model::profile::autosave::SaveId>,
 }
@@ -91,6 +93,7 @@ impl ProfileEditorView {
             waiters: Vec::new(),
             idle_waiters: Vec::new(),
             orphans: std::collections::HashSet::new(),
+            suspended: false,
         });
         self.after_update(cx);
     }
@@ -190,6 +193,8 @@ impl ProfileEditorView {
             loaded: loaded_revision,
         });
         host.orphans.extend(running);
+        // Nothing is observed or written until the host opens a profile.
+        host.suspended = true;
         // Work waiting for those edits to land is told they will not.
         for waiter in waiters {
             waiter(self, false, cx);
@@ -290,6 +295,9 @@ impl ProfileEditorView {
         let Some(host) = self.autosave.as_mut() else {
             return;
         };
+        if host.suspended {
+            return;
+        }
         let step = f(&mut host.driver, snapshot(&self.editor), now);
         self.apply_step(step, cx);
     }

@@ -427,3 +427,23 @@ fn changes_during_a_keep_mine_write_wait_for_its_result() {
     assert_eq!(step.conflict, None, "the replayed echo is recognised");
     assert_eq!(driver.conflict(), None);
 }
+
+#[test]
+fn a_failed_keep_mine_write_retries_as_keep_mine() {
+    let mut editor = Editor::alpha();
+    let mut driver = loaded(&editor);
+    edit(&mut driver, &mut editor, "Mine", 0);
+    driver.external(theirs("Theirs"), editor.snap(), at(100));
+    let save = driver
+        .resolve(ConflictResolution::KeepMine, editor.snap(), at(200))
+        .saves
+        .remove(0);
+    driver.failed(
+        save.id,
+        ServiceError::new(ServiceErrorKind::Io, "busy"),
+        editor.snap(),
+        at(210),
+    );
+    let retry = driver.retry(editor.snap(), at(300)).saves.remove(0);
+    assert!(retry.keep_mine);
+}
