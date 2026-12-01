@@ -3,7 +3,8 @@
 //!
 //! A target must be absolute, carry the export's extension, sit in an
 //! existing folder, be a regular file if it exists (after following
-//! symlinks), and resolve outside every CrossHook store: the profiles,
+//! symlinks), and both the entry (its folder resolved) and what it resolves
+//! to lie outside every CrossHook store: the profiles,
 //! config, data and state directories. A store root that exists but cannot
 //! be resolved fails closed. The write is atomic (`write_atomic`: a temp
 //! file renamed over the target, so a FIFO is replaced, never opened).
@@ -70,7 +71,13 @@ pub(crate) fn check_export_target(
     let (Some(parent), Some(file_name)) = (output.parent(), output.file_name()) else {
         return Err(invalid("the export path must name a file"));
     };
-    let resolved = match fs::canonicalize(output) {
+    // The entry's folder: a symlink entry inside a store (say a profile
+    // linked to an outside file) must not be written through.
+    let entry = fs::canonicalize(parent)
+        .map_err(|error| io_error(&error, "find the folder for"))?
+        .join(file_name);
+    // What a write lands on after following a symlink entry.
+    let target = match fs::canonicalize(output) {
         Ok(target) => {
             let meta = fs::metadata(&target).map_err(|error| io_error(&error, "inspect"))?;
             if !meta.is_file() {
@@ -78,9 +85,7 @@ pub(crate) fn check_export_target(
             }
             target
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => fs::canonicalize(parent)
-            .map_err(|error| io_error(&error, "find the folder for"))?
-            .join(file_name),
+        Err(error) if error.kind() == ErrorKind::NotFound => entry.clone(),
         Err(error) => return Err(io_error(&error, "resolve")),
     };
     for root in roots {
@@ -90,7 +95,7 @@ pub(crate) fn check_export_target(
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => return Err(io_error(&error, "check the folder for")),
         };
-        if resolved.starts_with(&root) {
+        if entry.starts_with(&root) || target.starts_with(&root) {
             return Err(invalid(
                 "choose a folder outside CrossHook's own folders for exports",
             ));
@@ -121,11 +126,15 @@ mod tests {
         std::os::unix::fs::symlink(config.join("settings.toml"), out.join("link.toml")).unwrap();
         fs::create_dir(out.join("dir.toml")).unwrap();
         nix::unistd::mkfifo(&out.join("pipe.toml"), nix::sys::stat::Mode::S_IRWXU).unwrap();
+        // A profile entry that links to an outside file.
+        fs::write(out.join("outside.toml"), "kept").unwrap();
+        std::os::unix::fs::symlink(out.join("outside.toml"), profiles.join("linked.toml")).unwrap();
         let roots = vec![profiles.clone(), config.clone(), dir.path().join("missing")];
 
         for target in [
             config.join("settings.toml"),
             profiles.join("planted.toml"),
+            profiles.join("linked.toml"),
             out.join("alias/settings.toml"),
             out.join("link.toml"),
             out.join("dir.toml"),
