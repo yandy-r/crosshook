@@ -52,9 +52,11 @@ may run on the foreground thread; anything that can block goes through
 
 Enforcement: `scripts/check-ui-layering.sh` (with `--selftest`) rejects
 `crosshook_core::`, `crosshook_app::`, `std::fs`, `std::process` (except
-`ExitCode`), `rusqlite` and `reqwest` outside `src/bridge/`; `clippy.toml`
-bans `block_on`, `std::thread::sleep` and blocking `std::fs` calls in the whole
-crate (the post-loop shutdown and tests carry reasoned `allow`s).
+`ExitCode`), `rusqlite` and `reqwest` outside `src/bridge/`, including
+multi-line and nested `use std::{...}` groups; `clippy.toml` bans `block_on`,
+`std::thread::sleep`, blocking `std::fs` and `Path` stat calls, running or
+waiting on processes, and blocking joins or channel receives in the whole
+crate (Phase A, the post-loop shutdown and tests carry reasoned `allow`s).
 
 ## Navigation shell
 

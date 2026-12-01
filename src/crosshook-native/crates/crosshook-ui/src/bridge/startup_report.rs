@@ -12,7 +12,6 @@ use crosshook_app::bootstrap::{JobState, StartupJobs, StartupReport};
 use crosshook_app::StartupJobKind;
 use crosshook_view_model::ServiceError;
 
-use super::runtime;
 use super::Session;
 
 /// A startup task whose result the report retains.
@@ -119,10 +118,7 @@ impl Session {
         &self,
     ) -> impl Future<Output = Result<StartupSnapshot, ServiceError>> + 'static {
         let app = self.app().clone();
-        self.run(async move {
-            runtime::assert_off_ui_thread();
-            StartupSnapshot::from(&app.startup_report())
-        })
+        self.run(async move { StartupSnapshot::from(&app.startup_report()) })
     }
 }
 

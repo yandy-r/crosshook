@@ -8,7 +8,7 @@
 //! ([`super::Session::job_stream`]) yields live events, or the retained
 //! `Finished` once.
 
-use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, Outcome};
+use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
 use crosshook_app::services::launch::{InjectionLevel, LaunchEvent, LaunchEvents};
 use crosshook_view_model::ServiceError;
@@ -144,14 +144,24 @@ pub struct JobStream {
     events: JobEvents,
 }
 
-impl JobStream {
-    pub(super) fn new(events: JobEvents) -> Self {
+impl From<JobEvents> for JobStream {
+    fn from(events: JobEvents) -> Self {
         Self {
             id: events.job_id().as_str().to_owned(),
             events,
         }
     }
+}
 
+/// Handle-first: the handle `JobRegistry::start` returns is already
+/// subscribed, so even an instantly finishing job is observed.
+impl From<JobHandle> for JobStream {
+    fn from(handle: JobHandle) -> Self {
+        handle.into_events().into()
+    }
+}
+
+impl JobStream {
     /// The job's stable id: the subscription identity.
     pub fn id(&self) -> &str {
         &self.id
@@ -172,16 +182,18 @@ pub struct SessionStream {
     events: LaunchEvents,
 }
 
-impl SessionStream {
-    // Built by the launch flows (M2-07); the type exists so views can hold one.
-    #[allow(dead_code)]
-    pub(super) fn new(events: LaunchEvents) -> Self {
+/// Handle-first: a `LaunchSession`'s events were subscribed before the
+/// child spawned (the launch flows wire this in M2-07).
+impl From<LaunchEvents> for SessionStream {
+    fn from(events: LaunchEvents) -> Self {
         Self {
             id: events.session_id().to_string(),
             events,
         }
     }
+}
 
+impl SessionStream {
     /// The session's stable id: the subscription identity.
     pub fn id(&self) -> &str {
         &self.id

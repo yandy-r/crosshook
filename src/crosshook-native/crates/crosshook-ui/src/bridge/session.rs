@@ -80,15 +80,19 @@ impl Session {
         &self.handle
     }
 
-    /// Runs `work` on the app runtime (`App::spawn`) and returns a future
-    /// that resolves to its output; await it from [`super::call`]. `work`
-    /// must start with [`runtime::assert_off_ui_thread`] before any app or
-    /// core call. App shutdown resolves it to a `Cancelled` error.
+    /// Runs `work` on the app runtime (`App::spawn`), after
+    /// [`runtime::assert_off_ui_thread`], and returns a future that resolves
+    /// to its output; await it from [`super::call`]. Build `work` as an
+    /// `async` block so no app or core call runs before it is spawned. App
+    /// shutdown resolves it to a `Cancelled` error.
     pub(super) fn run<T: Send + 'static>(
         &self,
         work: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, ServiceError>> + 'static {
-        let spawned = self.app.spawn(work);
+        let spawned = self.app.spawn(async move {
+            runtime::assert_off_ui_thread();
+            work.await
+        });
         async move { spawned.await.map_err(ServiceError::from) }
     }
 
@@ -99,11 +103,8 @@ impl Session {
         job_id: String,
     ) -> impl Future<Output = Result<JobStream, ServiceError>> + 'static {
         let app = self.app.clone();
-        let subscribed = self.run(async move {
-            runtime::assert_off_ui_thread();
-            app.jobs().subscribe(&JobId::from_string(job_id))
-        });
-        async move { Ok(JobStream::new(subscribed.await??)) }
+        let subscribed = self.run(async move { app.jobs().subscribe(&JobId::from_string(job_id)) });
+        async move { Ok(JobStream::from(subscribed.await??)) }
     }
 }
 

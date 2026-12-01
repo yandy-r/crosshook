@@ -100,6 +100,7 @@ fn read_ui_prefs() -> UiPrefs {
 pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
     // Never create the config directory from Phase A: a missing file means
     // no preference, and Phase B's stores create it as usual.
+    #[allow(clippy::disallowed_methods)] // Phase A: single-threaded, before gpui exists
     if !store.settings_path().is_file() {
         return UiPrefs::default();
     }
@@ -142,6 +143,8 @@ impl EnvAccess for GuardedEnv<'_, '_> {
 pub(super) struct SystemFiles;
 
 impl FileProbe for SystemFiles {
+    // Phase A, and the window-failure path when no window exists to stall.
+    #[allow(clippy::disallowed_methods)]
     fn is_file(&self, path: &Path) -> bool {
         path.is_file()
     }

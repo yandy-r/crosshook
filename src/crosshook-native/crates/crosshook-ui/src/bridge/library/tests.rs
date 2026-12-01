@@ -16,22 +16,26 @@ use crate::bridge::call::LocalFuture;
 use crate::bridge::effects::{dispatch, EffectRunner};
 use crate::bridge::events::UiEvent;
 
-/// A port answering from memory; `fail_saves` injects a save error.
+type LoadReply = tokio::sync::oneshot::Sender<Result<Vec<ProfileCard>, ServiceError>>;
+
+/// A port answering from memory; `fail_saves` injects a save error, and with
+/// `deferred_loads` each load waits until the test answers it.
 #[derive(Clone, Default)]
 struct FakePort {
     fail_saves: bool,
+    deferred_loads: Option<Rc<RefCell<Vec<LoadReply>>>>,
     saves: Rc<RefCell<Vec<(String, bool)>>>,
     snapshots: Rc<Cell<usize>>,
 }
 
 impl LibraryPort for FakePort {
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
-        Box::pin(ready(Ok(vec![ProfileCard {
-            name: "alpha".into(),
-            game_name: "Alpha".into(),
-            steam_app_id: String::new(),
-            is_favorite: false,
-        }])))
+        if let Some(pending) = &self.deferred_loads {
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            pending.borrow_mut().push(reply);
+            return Box::pin(async move { answer.await.expect("answered") });
+        }
+        Box::pin(ready(Ok(vec![card("alpha")])))
     }
 
     fn set_favorite(&self, name: String, favorite: bool) -> LocalFuture<Result<(), ServiceError>> {
@@ -50,6 +54,15 @@ impl LibraryPort for FakePort {
     fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>> {
         self.snapshots.set(self.snapshots.get() + 1);
         Box::pin(ready(Ok((Vec::new(), 0))))
+    }
+}
+
+fn card(name: &str) -> ProfileCard {
+    ProfileCard {
+        name: name.into(),
+        game_name: name.into(),
+        steam_app_id: String::new(),
+        is_favorite: false,
     }
 }
 
@@ -145,6 +158,39 @@ fn resync_refetches_the_running_snapshot(cx: &mut TestAppContext) {
         send(&screen, intent, cx);
     }
     assert_eq!(snapshots.get(), 2, "Resync asks for a new snapshot");
+}
+
+/// Two reloads in flight (e.g. a delete then a rename): the older answer
+/// arriving last must not overwrite the newer list.
+#[gpui::test]
+fn an_older_profile_load_never_overwrites_a_newer_one(cx: &mut TestAppContext) {
+    let pending = Rc::new(RefCell::new(Vec::new()));
+    let screen = screen(
+        FakePort {
+            deferred_loads: Some(pending.clone()),
+            ..FakePort::default()
+        },
+        cx,
+    );
+    send(&screen, LibraryIntent::Refresh, cx);
+    let (older, newer) = {
+        let mut pending = pending.borrow_mut();
+        assert_eq!(pending.len(), 2, "both loads in flight");
+        let newer = pending.pop().expect("newer");
+        (pending.pop().expect("older"), newer)
+    };
+    let _ = newer.send(Ok(vec![card("renamed")]));
+    cx.run_until_parked();
+    let _ = older.send(Ok(vec![card("deleted")]));
+    cx.run_until_parked();
+    let names = screen.read_with(cx, |screen, _| {
+        screen
+            .library
+            .visible_names()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(names, ["renamed"]);
 }
 
 #[test]

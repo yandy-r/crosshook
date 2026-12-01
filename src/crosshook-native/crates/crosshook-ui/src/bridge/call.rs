@@ -11,6 +11,8 @@ use std::pin::Pin;
 
 use gpui::{Context, Task};
 
+use super::stall;
+
 /// A boxed future polled on gpui's foreground thread.
 pub type LocalFuture<T> = Pin<Box<dyn Future<Output = T>>>;
 
@@ -29,7 +31,9 @@ where
     cx.spawn(async move |view, cx| {
         let output = work.await;
         // An error only means the view was released; the result is moot.
-        let _ = view.update(cx, |view, cx| apply(view, output, cx));
+        let _ = view.update(cx, |view, cx| {
+            stall::time_update(std::any::type_name::<V>(), || apply(view, output, cx));
+        });
     })
 }
 
@@ -45,6 +49,9 @@ pub trait EventSource: 'static {
 
 /// Feeds every event of `source` to the view with `on_event` until the stream
 /// ends or the view is released. Event-driven: the task sleeps between events.
+/// Job and session streams end after their terminal event (`Finished`,
+/// `Exited`); remove the id from its [`super::Keyed`] then, so a later
+/// re-attach under the same id can start.
 pub fn stream<V, S>(
     cx: &mut Context<V>,
     mut source: S,
@@ -57,7 +64,9 @@ where
     cx.spawn(async move |view, cx| {
         while let Some(event) = source.next().await {
             if view
-                .update(cx, |view, cx| on_event(view, event, cx))
+                .update(cx, |view, cx| {
+                    stall::time_update(std::any::type_name::<V>(), || on_event(view, event, cx));
+                })
                 .is_err()
             {
                 break;

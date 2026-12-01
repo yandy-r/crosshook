@@ -13,9 +13,11 @@ Usage: ./scripts/check-ui-layering.sh [OPTIONS]
 
 Fails when a Rust file under crates/crosshook-ui/src outside src/bridge/
 mentions crosshook_core::, crosshook_app::, std::fs, std::process, rusqlite or
-reqwest, including grouped imports (use std::{fs, process}). The one exception
-is std::process::ExitCode (exit statuses, no process control). Comments are
-scanned too: the rule is lexical and deliberately strict.
+reqwest, including grouped imports (use std::{fs, process}), also when rustfmt
+spreads a group over several lines or nests it (use std::{io::{Read}, fs}).
+The one exception is std::process::ExitCode (exit statuses, no process
+control). Comments are scanned too: the rule is lexical and deliberately
+strict.
 
 Requires src/ and src/bridge/ as real directories and rejects symlinked Rust
 sources or directories, so nothing can be hidden behind a link.
@@ -36,10 +38,27 @@ BANNED='crosshook_(core|app)::|std::(fs|process)([^[:alnum:]_]|$)|std::\{([^}]*[
 ALLOWED_PATH='std::process::ExitCode'
 SUPPRESS='//[[:space:]]*allow:[[:space:]]ui-layering[[:space:]]+[^[:space:]]'
 
+# Prints the starting line of every `use std::{...};` group (multi-line and
+# nested included) that names fs or process, other than process::ExitCode.
+# A group carrying a reasoned suppression anywhere is skipped.
+grouped_std_imports() {
+  perl -0777 -ne '
+    while (/\buse\s+(?:::)?std\s*::\s*\{(.*?)\}\s*;/sg) {
+      my ($body, $start) = ($1, $-[0]);
+      next if $body =~ m{//\s*allow:\sui-layering\s+\S};
+      $body =~ s{//[^\n]*}{}g;
+      $body =~ s/process\s*::\s*ExitCode\b//g;
+      if ($body =~ /(?:^|[^\w:])(fs|process)\b/) {
+        print 1 + (substr($_, 0, $start) =~ tr/\n//), "\n";
+      }
+    }' "$1"
+}
+
 check_tree() (
   local src="$1" bridge file line number hits=0 links files tmp
-  bridge="$src/bridge"
   [[ -d "$src" && ! -L "$src" ]] || { echo "error: crosshook-ui src missing: $src" >&2; return 1; }
+  src="$(cd "$src" && pwd -P)" || return 1
+  bridge="$src/bridge"
   [[ -d "$bridge" && ! -L "$bridge" ]] || { echo "error: bridge directory missing: $bridge" >&2; return 1; }
   tmp="$(mktemp -d)" || return 1
   trap 'rm -rf "$tmp"' EXIT
@@ -61,6 +80,10 @@ check_tree() (
         hits=$((hits + 1))
       fi
     done <"$file"
+    while IFS= read -r number; do
+      printf '%s:%s: app/core call or blocking I/O outside bridge/: grouped std import\n' "${file#"$src"/}" "$number" >&2
+      hits=$((hits + 1))
+    done < <(grouped_std_imports "$file")
   done <"$files"
   if (( hits > 0 )); then
     echo "ui-layering check failed: move the call into crates/crosshook-ui/src/bridge/." >&2
@@ -98,13 +121,20 @@ selftest() (
     'let _ = std::fs::read("x");' 'use std::fs;' 'use std::process::Command;' \
     'std::process::exit(1);' 'use std::{fs, io};' 'use std::{io, process::Command};' \
     'use rusqlite::Connection;' 'let c = reqwest::Client::new();' \
-    'use std::process::{Command, ExitCode};' '/// Calls std::fs::read first.'; do
+    'use std::process::{Command, ExitCode};' '/// Calls std::fs::read first.' \
+    $'use std::{\n    fs,\n    io,\n};' $'use std::{\n    io,\n    process::Command,\n};' \
+    'use std::{io::{self, Read}, fs};' 'use std::{io::{Read}, process::Command};'; do
     fresh; printf '%s\n' "$fixture" >"$src/screens/library.rs"
     expect_fail 'outside bridge/' "violation: $fixture"
   done
 
   fresh; printf 'use std::io;\nlet fsx = 1; let processed = 2;\nlet name = "reqwestish";\nuse my_fs::read;\n' >"$src/screens/clean.rs"
   expect_pass 'similar names are not violations'
+  fresh; printf 'use std::{\n    io::{self, Read},\n    process::ExitCode,\n};\n' >"$src/screens/clean.rs"
+  expect_pass 'a multi-line group with ExitCode only'
+  fresh; printf 'use std::{\n    // allow: ui-layering fixture reason\n    fs,\n};\n' >"$src/screens/clean.rs"
+  expect_pass 'reasoned suppression inside a group'
+  fresh; (cd "$scratch" && CROSSHOOK_UI_SRC_DIR=src check_tree "src") >/dev/null 2>&1 || die 'relative src path scans bridge/'
   fresh; printf 'let _ = std::fs::read("x"); // allow: ui-layering\n' >"$src/screens/library.rs"
   expect_fail 'outside bridge/' 'suppression needs a reason'
   fresh; printf 'let _ = std::fs::read("x"); // allow: ui-layering fixture reason\n' >"$src/screens/library.rs"

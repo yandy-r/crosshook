@@ -5,19 +5,25 @@
 //! inject their own (e.g. a failing favorite save). [`library_intents`] maps
 //! app events to library intents, with `Resync` refetching both the cards and
 //! the running-sessions snapshot.
+//!
+//! Order on mount: start [`super::app_events`] first (it subscribes before
+//! returning), then dispatch `LibraryIntent::Refresh` and
+//! `LibraryIntent::Start`, so no session change falls between the snapshot
+//! and the subscription.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use crosshook_view_model::library::{
     running_snapshot, LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard, RunningSession,
     SessionEvent,
 };
-use crosshook_view_model::ServiceError;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::events::UiEvent;
-use super::{runtime, Session};
+use super::Session;
 
 /// The service calls the Library needs. Every future resolves off the
 /// foreground thread's critical path (the production port runs the work on
@@ -31,15 +37,27 @@ pub trait LibraryPort: 'static {
     fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>>;
 }
 
+/// How many failed running-sessions snapshots in a row are retried.
+const SNAPSHOT_RETRIES: u32 = 2;
+
 /// Runs Library effects through a port.
 pub struct LibraryEffects<P> {
     port: P,
+    /// Generation of the latest profile load. Loads run in parallel on the
+    /// app runtime and may finish out of order; only the newest is applied.
+    load_generation: Rc<Cell<u64>>,
+    /// Snapshot failures since the last success.
+    snapshot_failures: Rc<Cell<u32>>,
 }
 
 impl<P: LibraryPort> LibraryEffects<P> {
     /// Wraps `port`, ready for [`super::dispatch`].
     pub fn runner(port: P) -> Rc<dyn EffectRunner<LibraryViewModel>> {
-        Rc::new(Self { port })
+        Rc::new(Self {
+            port,
+            load_generation: Rc::default(),
+            snapshot_failures: Rc::default(),
+        })
     }
 }
 
@@ -47,8 +65,15 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
     fn run(&self, effect: LibraryEffect) -> LocalFuture<Option<LibraryIntent>> {
         match effect {
             LibraryEffect::LoadProfiles => {
+                let generation = self.load_generation.get() + 1;
+                self.load_generation.set(generation);
+                let latest = self.load_generation.clone();
                 let load = self.port.load_profiles();
-                Box::pin(async move { Some(LibraryIntent::ProfilesLoaded(load.await)) })
+                Box::pin(async move {
+                    let result = load.await;
+                    // A newer load is in flight; its answer will apply.
+                    (latest.get() == generation).then_some(LibraryIntent::ProfilesLoaded(result))
+                })
             }
             LibraryEffect::SetFavorite { name, favorite } => {
                 let save = self.port.set_favorite(name.clone(), favorite);
@@ -63,17 +88,28 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
             }
             LibraryEffect::RequestRunningSessions { token } => {
                 let snapshot = self.port.running_sessions();
+                let failures = self.snapshot_failures.clone();
                 Box::pin(async move {
                     match snapshot.await {
-                        Ok((sessions, seq)) => Some(LibraryIntent::RunningSnapshot {
-                            token,
-                            sessions,
-                            seq,
-                        }),
-                        // Only shutdown fails a snapshot; nothing to show.
+                        Ok((sessions, seq)) => {
+                            failures.set(0);
+                            Some(LibraryIntent::RunningSnapshot {
+                                token,
+                                sessions,
+                                seq,
+                            })
+                        }
+                        // Shutting down: nothing left to show.
+                        Err(error) if error.kind == ServiceErrorKind::Cancelled => None,
+                        // The read panicked. A resync requests a new snapshot
+                        // (the tracker buffers events until one applies);
+                        // bounded so a persistent failure cannot spin.
                         Err(error) => {
-                            tracing::debug!(%error, "running-sessions snapshot not taken");
-                            None
+                            let failed = failures.get() + 1;
+                            failures.set(failed);
+                            tracing::warn!(%error, failed, "running-sessions snapshot failed");
+                            (failed <= SNAPSHOT_RETRIES)
+                                .then_some(LibraryIntent::Session(SessionEvent::Resync))
                         }
                     }
                 })
@@ -90,7 +126,8 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
             LibraryIntent::Session(SessionEvent::Resync),
         ],
         // The view-model's pending-save bookkeeping keeps an optimistic flag
-        // shown while its save is in flight, so reloading is always safe.
+        // shown while its save is in flight, and only the newest load applies,
+        // so reloading on every change (favorites included) is safe.
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
         UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
         UiEvent::StartupJobFinished(_) => Vec::new(),
@@ -114,7 +151,6 @@ impl LibraryPort for AppLibrary {
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
         let app = self.session.app().clone();
         let work = self.session.run(async move {
-            runtime::assert_off_ui_thread();
             let services = app.services();
             let collections = services.collections.clone();
             let summaries = services
@@ -137,7 +173,6 @@ impl LibraryPort for AppLibrary {
     fn set_favorite(&self, name: String, favorite: bool) -> LocalFuture<Result<(), ServiceError>> {
         let app = self.session.app().clone();
         let work = self.session.run(async move {
-            runtime::assert_off_ui_thread();
             app.services()
                 .profiles
                 .set_favorite(name, favorite)
@@ -150,7 +185,6 @@ impl LibraryPort for AppLibrary {
     fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>> {
         let app = self.session.app().clone();
         let work = self.session.run(async move {
-            runtime::assert_off_ui_thread();
             running_snapshot(&app.services().launch.running_sessions_snapshot())
         });
         Box::pin(work)

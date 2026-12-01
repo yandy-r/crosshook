@@ -158,8 +158,11 @@ mod tests {
         let mut events = AppEvents {
             receiver: bus.subscribe(),
         };
-        for missed in 0..3 {
-            bus.publish(AppEvent::Resync { missed });
+        for _ in 0..3 {
+            bus.publish(AppEvent::ProfilesChanged {
+                reason: ProfileChangeReason::Saved,
+                names: Vec::new(),
+            });
         }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
