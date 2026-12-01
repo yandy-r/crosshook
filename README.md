@@ -159,7 +159,8 @@ regular Linux processes alongside the game.
 ## Build
 
 CrossHook is built with [Tauri v2](https://v2.tauri.app/) (Rust backend + React/TypeScript
-frontend). Building from source requires Rust, Node.js 24.22.1 or newer, and system libraries for WebKitGTK. CI pins 24.22.1 (`engines` in `src/crosshook-native/package.json`). Node.js 20 is end of life and does not include the October 2026 security fixes. See [CONTRIBUTING.md](CONTRIBUTING.md).
+frontend). Building from source requires Rust, Node.js 24.22.1 or newer, and system libraries for WebKitGTK;
+the native UI (`crosshook-ui`, gpui) also needs xkbcommon, Wayland, Vulkan, fontconfig, XCB and udev. CI pins 24.22.1 (`engines` in `src/crosshook-native/package.json`). Node.js 20 is end of life and does not include the October 2026 security fixes. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Prerequisites
 
@@ -171,8 +172,8 @@ npm run flatpak:setup
 npm run flatpak:setup -- --yes
 ```
 
-Setup detects the host distribution through `/etc/os-release` and installs the native
-Tauri development libraries, compiler tools, Flatpak tools, icon tools, metadata validators,
+Setup detects the host distribution through `/etc/os-release` and installs the
+native Tauri development libraries, compiler tools, Flatpak tools, icon tools, metadata validators,
 and GNOME runtime/SDK before building. Supported hosts are mutable Debian/Ubuntu, Fedora,
 Arch, and openSUSE systems, including derivatives identified by `ID_LIKE`. Cairo, GLib,
 Pango, ATK, and GDK development packages are resolved by the package manager as dependencies
@@ -182,17 +183,32 @@ The binary build checks required tools and library versions with `pkg-config` be
 compilation and reports missing dependencies together. Unsupported distributions and immutable
 OSTree hosts need a supported mutable build environment (such as Toolbox/Distrobox).
 
-To install just the native binary build dependencies, or check the current environment:
+To install the build dependencies for both binaries (Classic and the native UI), or check the
+current environment:
 
 ```bash
-# Supports pacman, apt, dnf, and zypper
+# Supports pacman, apt, dnf, and zypper; --only-tauri or --only-native narrows it to one binary
 ./scripts/install-native-build-deps.sh
 ./scripts/install-native-build-deps.sh --check
 ```
 
 Or install manually. You need: `cargo`, `npm`, `flatpak`, `flatpak-builder`, and development
-libraries for GTK3, libsoup3, WebKitGTK 4.1, and OpenSSL. Flatpak packaging also uses ImageMagick
+libraries for GTK3, libsoup3, WebKitGTK 4.1, and OpenSSL; the native UI adds xkbcommon
+(`libxkbcommon`, `libxkbcommon-x11`), Wayland, the Vulkan loader and Mesa drivers, fontconfig,
+XCB and udev development libraries. Flatpak packaging also uses ImageMagick
 for regenerating icons from `assets/*.svg` before bundling.
+
+### Build the Release Binaries
+
+```bash
+./scripts/build-release-binary.sh
+```
+
+Builds the production Classic binary (`crosshook-native`, with the frontend embedded) and the
+native UI binary (`crosshook-ui`) into `DIST_DIR` (`~/.local/share/crosshook/artifacts` by
+default; `./scripts/build-release-binary.sh --print-paths` shows the paths) and prints their
+stripped sizes. `--only-tauri` or `--only-native` builds and checks one of them; the Flatpak
+release packages Classic. The opt-in Native Preview bundle builds its own GNOME SDK artifact.
 
 ### Build the Flatpak Bundle
 
@@ -218,6 +234,20 @@ flatpak run dev.crosshook.CrossHook
 ```
 
 This starts the Tauri dev server with hot-reload for the React frontend and Rust backend.
+
+### Native UI Dev Mode
+
+```bash
+./scripts/dev-native.sh --native
+./scripts/dev-native.sh --native --renderer llvmpipe-gl   # force a renderer
+./scripts/dev-native.sh --native --release                # release profile
+```
+
+Runs the native UI (`cargo run -p crosshook-ui`) with none of the WebKit settings. It needs
+the native UI libraries from `./scripts/install-native-build-deps.sh`. The renderers are
+`auto`, `vulkan`, `gl`, `lavapipe` and `llvmpipe-gl`; without `--renderer` the `[ui].renderer`
+setting applies. The app logs to `~/.local/share/crosshook/logs/crosshook.log` instead of the
+terminal; `RUST_LOG` defaults to a dev filter and an exported value wins.
 
 ### Browser Dev Mode
 

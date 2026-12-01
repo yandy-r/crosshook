@@ -10,7 +10,7 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'USAGE'
 Usage: ./scripts/build-native-preview-binary.sh
 
-Build crosshook-ui inside the GNOME SDK and copy it to DIST_DIR/crosshook-ui.
+Build crosshook-ui inside the GNOME SDK and copy it to DIST_DIR/crosshook-ui-gnome-sdk.
 Install the SDK and its rust-stable extension first (see packaging/flatpak/README.md).
 Honors DIST_DIR, CARGO_TARGET_DIR, CARGO_BUILD_JOBS, and TARGET_TRIPLE.
 USAGE
@@ -68,5 +68,5 @@ staged_binary="$(mktemp "$DIST_DIR/.crosshook-ui.XXXXXX")"
 trap 'rm -f -- "$staged_binary"' EXIT
 install -m755 "$sdk_cache/target/$target_triple/release/crosshook-ui" "$staged_binary"
 "$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_binary" "$runtime_glibc"
-mv -fT -- "$staged_binary" "$DIST_DIR/crosshook-ui"
-printf 'Built Native Preview release binary at %s/crosshook-ui\n' "$DIST_DIR"
+mv -fT -- "$staged_binary" "$DIST_DIR/crosshook-ui-gnome-sdk"
+printf 'Built Native Preview release binary at %s/crosshook-ui-gnome-sdk\n' "$DIST_DIR"

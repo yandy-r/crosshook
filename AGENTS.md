@@ -168,11 +168,12 @@ Pre-commit setup: `./scripts/setup-dev-hooks.sh` (installs [Lefthook](https://le
 ## Commands (short reference)
 
 ```bash
-./scripts/dev-native.sh
-./scripts/dev-native.sh --browser    # browser-only dev mode (no Rust toolchain), loopback only
-./scripts/build-release-binary.sh     # production Tauri binary used as Flatpak input
+./scripts/dev-native.sh                 # Classic (Tauri) dev app
+./scripts/dev-native.sh --native        # native UI dev app (crosshook-ui); --release, --renderer <value>
+./scripts/dev-native.sh --browser       # browser-only dev mode (no Rust toolchain), loopback only
+./scripts/build-release-binary.sh       # production Classic and native UI host binaries
 ./scripts/build-flatpak.sh --rebuild --strict
-./scripts/install-native-build-deps.sh
+./scripts/install-native-build-deps.sh  # host build deps for both binaries (--only-tauri, --only-native)
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core
 ./scripts/lint.sh                    # check all linters
 ./scripts/lint.sh --fix              # auto-fix all linters

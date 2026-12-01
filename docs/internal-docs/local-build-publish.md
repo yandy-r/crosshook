@@ -43,14 +43,15 @@ code before release assets are staged.
 
 ## Release Binary
 
-Build the production Tauri binary used by Flatpak packaging:
+Build the production Classic binary used by Flatpak packaging and the host native UI binary:
 
 ```bash
 ./scripts/build-release-binary.sh
 ```
 
-The helper runs `tauri build --no-bundle` so the production frontend is embedded
-in `DIST_DIR/crosshook-native`. By default, build outputs go to XDG locations.
+The helper embeds the production frontend in `DIST_DIR/crosshook-native` and
+stages the host native UI as `DIST_DIR/crosshook-ui`. Pass `--only-tauri` for
+Classic or `--only-native` for the native UI. By default, outputs go to XDG locations.
 Use `./scripts/build-release-binary.sh --print-paths` to inspect the resolved
 `DIST_DIR` and `CARGO_TARGET_DIR`.
 
@@ -105,8 +106,8 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core
 ./scripts/build-flatpak.sh --rebuild --strict
 ```
 
-Use the Flatpak build for packaging changes. Use the release-binary build when
-you only need to verify the production Tauri binary that Flatpak consumes.
+Use the Flatpak build for packaging changes. Use `build-release-binary.sh --only-tauri`
+to verify the Classic binary that Flatpak consumes.
 
 ## CI/CD
 

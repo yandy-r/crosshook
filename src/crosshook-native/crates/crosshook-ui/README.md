@@ -295,6 +295,8 @@ running; without them dialogs fall back to the typed path and links fail with a 
 ## Commands
 
 ```bash
+./scripts/dev-native.sh --native                      # from the repo root: cargo run -p crosshook-ui
+./scripts/dev-native.sh --native --renderer llvmpipe-gl
 cargo run -p crosshook-ui -- --renderer llvmpipe-gl
 cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (debug feature)
 cargo test -p crosshook-ui
@@ -303,5 +305,8 @@ cargo test -p crosshook-ui bridge          # the async bridge
 ./scripts/check-ui-layering.sh              # from the repo root
 cargo build --release -p crosshook-ui
 ```
+
+`./scripts/install-native-build-deps.sh` installs the native UI build dependencies.
+`./scripts/build-release-binary.sh --only-native` stages the host-built binary in `DIST_DIR`.
 
 See [Testing a ported native screen](../../../../docs/internal/native-parity/README.md) for the headless behavior harness and the lavapipe snapshot suite.

@@ -111,7 +111,8 @@ jobs:
         env:
           DIST_DIR: ${{ github.workspace }}/dist
           CARGO_TARGET_DIR: /tmp/crosshook-native-release-target
-        run: ./scripts/build-release-binary.sh
+        # The release bundle stages the host-built Classic binary.
+        run: ./scripts/build-release-binary.sh --only-tauri
 
       - name: Verify no mock code in production bundle
         run: |
