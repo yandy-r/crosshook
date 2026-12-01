@@ -1,5 +1,5 @@
 import type { LaunchAutoSaveStatus } from '../../types';
-import type { ResolvedLaunchMethod } from '../../utils/launch';
+import type { ResolvedLaunchMethod } from '../../types/launch';
 
 export function buildLaunchOptimizationsStatus(
   method: ResolvedLaunchMethod,

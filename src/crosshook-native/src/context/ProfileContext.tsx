@@ -12,7 +12,8 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 import { claimStartupAction, fetchStartupReport, startRouteToOpen } from '@/lib/startupReport';
 
 import { type UseProfileResult, useProfile } from '../hooks/useProfile';
-import { type ResolvedLaunchMethod, resolveLaunchMethod } from '../utils/launch';
+import type { ResolvedLaunchMethod } from '../types/launch';
+import { configuredLaunchMethod } from '../utils/launch';
 import { deriveSteamClientInstallPath, deriveTargetHomePath } from '../utils/steam';
 
 interface ProfileContextValue extends UseProfileResult {
@@ -31,7 +32,7 @@ const ProfileContext = createContext<ProfileContextValue | null>(null);
 
 export function ProfileProvider({ children }: ProfileProviderProps) {
   const profileState = useProfile({ autoSelectFirstProfile: false });
-  const launchMethod = resolveLaunchMethod(profileState.profile);
+  const launchMethod = configuredLaunchMethod(profileState.profile.launch.method) ?? 'native';
   const steamClientInstallPath = deriveSteamClientInstallPath(profileState.profile.steam.compatdata_path);
   const targetHomePath = deriveTargetHomePath(steamClientInstallPath);
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);

@@ -117,6 +117,7 @@ pub fn run() {
             commands::launch::launch_game,
             commands::launch::launch_trainer,
             commands::launch::launch_reset_sessions,
+            commands::launch::queries::build_launch_request,
             commands::launch::validate_launch,
             commands::launch::preview_launch,
             commands::launch::build_steam_launch_options_command,

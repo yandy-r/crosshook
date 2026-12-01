@@ -278,6 +278,7 @@ test.describe('library steam import', () => {
     await waitForCrosshookDevIpc(page);
 
     await page.getByRole('tab', { name: 'Library', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'View details for Test Game Alpha' })).toBeVisible();
     await page.getByRole('button', { name: 'Import from Steam', exact: true }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Import from Steam' });

@@ -10,6 +10,7 @@ import { createDefaultProfile } from '../../../types/profile';
 import { getActiveFixture } from '../../fixture';
 import { getStore } from '../store';
 import { getMockCollectionDefaults } from './collections';
+import { resolveMockLaunchMethod } from './launchRequest';
 import { applyMockCollectionDefaults, forcedError, neverResolving } from './profile-utils';
 import type { Handler } from './types';
 
@@ -110,12 +111,8 @@ export function registerProfileCore(map: Map<string, Handler>): void {
     const { name, collectionId } = args as { name: string; collectionId?: string };
     const profile = getStore().profiles.get(name) ?? null;
     if (profile === null) return null;
-    // No collection context → return raw storage profile (matches Rust shim path).
-    if (collectionId === undefined || collectionId === null || collectionId.trim() === '') {
-      return profile;
-    }
-    const defaults = getMockCollectionDefaults(collectionId);
-    if (!defaults) return profile;
-    return applyMockCollectionDefaults(profile, defaults);
+    const defaults = collectionId?.trim() ? getMockCollectionDefaults(collectionId) : null;
+    const effective = defaults ? applyMockCollectionDefaults(profile, defaults) : profile;
+    return { ...effective, launch: { ...effective.launch, method: resolveMockLaunchMethod(effective) } };
   });
 }

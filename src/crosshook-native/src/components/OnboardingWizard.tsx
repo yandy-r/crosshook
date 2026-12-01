@@ -4,7 +4,7 @@ import { usePreferencesContext } from '../context/PreferencesContext';
 import { useProfileContext } from '../context/ProfileContext';
 import { useOnboarding } from '../hooks/useOnboarding';
 import { useProtonInstalls } from '../hooks/useProtonInstalls';
-import { resolveLaunchMethod } from '../utils/launch';
+import { configuredLaunchMethod } from '../utils/launch';
 import { bundledOptimizationTomlKey } from '../utils/launchOptimizationPresets';
 import { OnboardingIdentityStageBody } from './onboarding/OnboardingIdentityStageBody';
 import { OnboardingMediaStageBody } from './onboarding/OnboardingMediaStageBody';
@@ -138,7 +138,7 @@ export function OnboardingWizard({
     }
   }, [open, mode, selectProfile]);
 
-  const launchMethod = resolveLaunchMethod(profile);
+  const launchMethod = configuredLaunchMethod(profile.launch.method) ?? 'native';
 
   const effectiveSteamClientInstallPath = useMemo(
     () => defaultSteamClientInstallPath || steamClientInstallPath,

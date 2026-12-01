@@ -16,7 +16,6 @@ import { usePreferencesContext } from '@/context/PreferencesContext';
 import { useProfileContext } from '@/context/ProfileContext';
 import { LaunchPhase } from '@/types';
 import { copyToClipboard } from '@/utils/clipboard';
-import { resolveLaunchMethod } from '@/utils/launch';
 import { LaunchPipeline } from '../../LaunchPipeline';
 import { LaunchPanelFeedback } from '../../launch-panel/LaunchPanelFeedback';
 import { PipelineDetailPanel } from '../../launch-pipeline/PipelineDetailPanel';
@@ -67,7 +66,7 @@ export function HeroLaunchGate({
   profileMismatch,
   displayProfileName,
 }: HeroLaunchGateProps) {
-  const { profile, selectedProfile, profiles, selectProfile, activeCollectionId } = useProfileContext();
+  const { profile, selectedProfile, profiles, selectProfile, activeCollectionId, launchMethod } = useProfileContext();
   const { settings } = usePreferencesContext();
 
   const {
@@ -161,7 +160,6 @@ export function HeroLaunchGate({
 
   // ── Derived flags ──────────────────────────────────────────────────────────
   const isIdle = phase === LaunchPhase.Idle;
-  const launchMethod = resolveLaunchMethod(profile);
 
   // Gate canLaunchGame/canLaunchTrainer on profileSelectable — buttons are
   // disabled when the profile is a read-only fallback that cannot be selected.

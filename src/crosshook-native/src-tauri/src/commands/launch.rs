@@ -3,6 +3,8 @@
 //! The `launch-*` events are emitted by `crate::event_bridge`; the result and
 //! payload DTOs live in `crosshook_app::ipc::launch`.
 
+pub(crate) mod queries;
+
 use std::collections::BTreeMap;
 
 use crosshook_app::ipc::launch::LaunchResult;

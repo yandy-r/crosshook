@@ -9,10 +9,14 @@ import type {
   PreviewWrapperDetail,
 } from '../../../types/launch';
 import type { LaunchHistoryEntry } from '../../../types/library';
+import type { GameProfile } from '../../../types/profile';
+import type { UmuPreference } from '../../../types/settings';
 import { getActiveFixture } from '../../fixture';
 import { emitMockEvent } from '../eventBus';
 import { getStore } from '../store';
+import { buildMockLaunchRequest, resolveMockLaunchMethod } from './launchRequest';
 import { endMockSession, startMockSession } from './launchSessions';
+import { seedDemoProfiles } from './profile-core';
 import { mockCommandArgumentCatalogEntries } from './system';
 import type { Handler } from './types';
 
@@ -473,6 +477,34 @@ export function registerLaunch(map: Map<string, Handler>): void {
     scheduleLaunchLogSequence(trainerLogLines, helperLogPath, 200, 250, sessionId, true);
 
     return makeLaunchResult('Trainer launch started.', logSuffix, sessionId);
+  });
+
+  map.set('build_launch_request', async (args) => {
+    const fixture = getActiveFixture();
+    if (fixture === 'empty') return null;
+    if (fixture === 'error') throw forcedError('build_launch_request');
+    if (fixture === 'loading') return neverResolving<LaunchRequest | null>();
+    const { profileName, draft, methodOverride, steamClientInstallPath, umuDefault } = (args ?? {}) as {
+      profileName?: string;
+      draft?: GameProfile;
+      methodOverride?: string;
+      steamClientInstallPath?: string;
+      umuDefault?: UmuPreference;
+    };
+    if (!draft) seedDemoProfiles();
+    const profile = draft ?? getStore().profiles.get(profileName?.trim() ?? '');
+    if (!profile) throw new Error('[dev-mock] profile not found');
+    const method = methodOverride?.trim() ?? resolveMockLaunchMethod(profile);
+    if (method !== 'native' && method !== 'proton_run' && method !== 'steam_applaunch') {
+      throw new Error('[dev-mock] unsupported launch method');
+    }
+    return buildMockLaunchRequest(
+      profile,
+      method,
+      steamClientInstallPath ?? '',
+      profileName ?? '',
+      umuDefault ?? 'auto'
+    );
   });
 
   // -------------------------------------------------------------------------

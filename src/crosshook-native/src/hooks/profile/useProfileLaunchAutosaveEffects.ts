@@ -1,9 +1,9 @@
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect } from 'react';
 import { callCommand } from '@/lib/ipc';
 import type { BundledOptimizationPreset, GameProfile, LaunchAutoSaveStatus } from '../../types';
+import type { ResolvedLaunchMethod } from '../../types/launch';
 import { DEFAULT_LAUNCH_COMMAND_ARGUMENTS } from '../../types/launch-command-arguments';
 import { DEFAULT_GAMESCOPE_CONFIG, DEFAULT_MANGOHUD_CONFIG } from '../../types/profile';
-import { type ResolvedLaunchMethod, resolveLaunchMethod } from '../../utils/launch';
 import { launchOptimizationsAutosaveDelayMs } from './constants';
 import { formatInvokeError } from './formatInvokeError';
 import { areLaunchOptimizationIdsEqual } from './launchOptimizationIds';
@@ -110,7 +110,7 @@ export function useLaunchOptimizationsAutosaveEffect({
   lastSavedLaunchOptimizationIdsRef,
 }: LaunchOptimizationAutosaveEffectOptions) {
   useEffect(() => {
-    const method = resolveLaunchMethod(profile);
+    const method = profile.launch.method || 'native';
     const currentIds = profile.launch.optimizations.enabled_option_ids;
 
     if (launchOptimizationsAutosaveTimerRef.current !== null) {
@@ -421,7 +421,7 @@ export function useCommandArgumentsAutosaveEffect({
   setCommandArgumentsAutoSaveStatus,
 }: CommandArgumentsEffectOptions) {
   useEffect(() => {
-    const method = resolveLaunchMethod(profile);
+    const method = profile.launch.method || 'native';
     const commandArguments = profile.launch.command_arguments ?? DEFAULT_LAUNCH_COMMAND_ARGUMENTS;
     const normalizedCommandArguments = normalizeCommandArgumentsForSave(commandArguments);
     const currentJson = JSON.stringify(normalizedCommandArguments);

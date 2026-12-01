@@ -10,6 +10,7 @@ import type {
 import { createDefaultProfile } from '../../../types/profile';
 import type { CommunityTapSubscription } from '../../../types/settings';
 import { getStore } from '../store';
+import { resolveMockLaunchMethod } from './launchRequest';
 import { appendRevision } from './profile-history';
 import { emitProfilesChanged } from './profile-utils';
 import type { Handler } from './types';
@@ -166,7 +167,10 @@ export function registerCommunity(map: Map<string, Handler>): void {
     return {
       profile_name: 'synthetic-quest',
       source_path: path ?? entry.manifest_path,
-      profile: entry.manifest.profile,
+      profile: {
+        ...entry.manifest.profile,
+        launch: { ...entry.manifest.profile.launch, method: resolveMockLaunchMethod(entry.manifest.profile) },
+      },
       manifest: entry.manifest,
       required_prefix_deps: [],
     };

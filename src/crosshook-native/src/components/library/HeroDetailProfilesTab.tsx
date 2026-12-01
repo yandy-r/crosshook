@@ -10,7 +10,7 @@ import { scrollBehavior } from '@/lib/motion';
 import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import { resolveArtAppId } from '@/utils/art';
-import { resolveLaunchMethod } from '@/utils/launch';
+import { configuredLaunchMethod } from '@/utils/launch';
 import { LauncherExport } from '../LauncherExport';
 import type { HeroDetailProfilesScrollTarget } from './hero-detail-model';
 import { HeroProfileActionsBar } from './profiles/HeroProfileActionsBar';
@@ -74,7 +74,7 @@ export function HeroDetailProfilesTab({
   const singletonOwnsGame = ownsProfile(profileNames, selectedProfile);
   const selectedTrimmed = selectedProfile.trim();
   const profileExists = selectedTrimmed.length > 0 && profiles.includes(selectedTrimmed);
-  const launchMethod = resolveLaunchMethod(profile);
+  const launchMethod = configuredLaunchMethod(profile.launch.method) ?? 'native';
   const effectiveSteamClientInstallPath = useMemo(
     () => defaultSteamClientInstallPath || steamClientInstallPath,
     [defaultSteamClientInstallPath, steamClientInstallPath]

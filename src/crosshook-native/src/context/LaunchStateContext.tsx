@@ -8,7 +8,7 @@
 import { createContext, type ReactNode, useContext } from 'react';
 
 import { useLaunchState } from '../hooks/useLaunchState';
-import { buildProfileLaunchRequest } from '../utils/launch';
+import { useProfileLaunchRequest } from '../hooks/useProfileLaunchRequest';
 import { usePreferencesContext } from './PreferencesContext';
 import { useProfileContext } from './ProfileContext';
 
@@ -22,9 +22,8 @@ export function LaunchStateProvider({ children }: { children: ReactNode }) {
   const selectedName = profileState.selectedProfile || '';
   const profileId = profileState.profileName.trim() || selectedName || 'new-profile';
   const effectiveSteamClientInstallPath = defaultSteamClientInstallPath || profileState.steamClientInstallPath;
-  const request = buildProfileLaunchRequest(
+  const { request, error } = useProfileLaunchRequest(
     profileState.profile,
-    profileState.launchMethod,
     effectiveSteamClientInstallPath,
     selectedName,
     settings.umu_preference
@@ -33,7 +32,8 @@ export function LaunchStateProvider({ children }: { children: ReactNode }) {
   const launchState = useLaunchState({
     profileId,
     profileName: selectedName,
-    method: profileState.launchMethod,
+    method: request?.method ?? profileState.launchMethod,
+    requestError: error,
     request,
   });
 

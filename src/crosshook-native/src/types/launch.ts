@@ -1,9 +1,10 @@
-import type { ResolvedLaunchMethod } from '../utils/launch';
 import type { DiagnosticReport } from './diagnostics';
 import type { LaunchCommandArguments } from './launch-command-arguments';
 import type { LaunchOptimizations } from './launch-optimizations';
 import type { GamescopeConfig, LaunchHook, LaunchMethod, MangoHudConfig, TrainerLoadingMode } from './profile';
 import type { UmuPreference } from './settings';
+
+export type ResolvedLaunchMethod = Exclude<LaunchMethod, ''>;
 
 /** Tone for the auto-save status indicator shared across Launch page tabs. */
 type LaunchAutoSaveStatusTone = 'idle' | 'saving' | 'success' | 'warning' | 'error';
@@ -252,8 +253,6 @@ export interface UmuDatabaseRefreshStatus {
   source_url: string;
   reason: string;
 }
-
-export type { ResolvedLaunchMethod } from '../utils/launch';
 
 export interface LaunchPreview {
   resolved_method: ResolvedLaunchMethod;

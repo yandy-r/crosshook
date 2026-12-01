@@ -12,7 +12,7 @@ import type {
 } from '../types/install';
 import type { GameProfile } from '../types/profile';
 import { createDefaultProfile } from '../types/profile';
-import { resolveLaunchMethod } from '../utils/launch';
+
 import { buildInstallGameRequest } from './install/installRequestBuild';
 import { deriveHintText, deriveResultStage, deriveStatusText } from './install/installStatusText';
 import { mapValidationErrorToField } from './install/installValidationMapping';
@@ -229,7 +229,7 @@ export function useInstallGame(): UseInstallGameResult {
       setDefaultPrefixPathState('ready');
 
       setDraftProfileState((current) => {
-        const launchMethod = resolveLaunchMethod(current);
+        const launchMethod = current.launch.method;
         const currentPrefixPath =
           launchMethod === 'steam_applaunch'
             ? current.steam.compatdata_path.trim()

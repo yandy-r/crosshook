@@ -4,7 +4,7 @@ import { callCommand } from '@/lib/ipc';
 import type { CommunityImportPreview } from '../hooks/useCommunityProfiles';
 import type { LaunchPreview, LaunchValidationIssue } from '../types';
 import type { GameProfile } from '../types/profile';
-import { resolveLaunchMethod } from '../utils/launch';
+import { configuredLaunchMethod, requestProfileLaunch } from '../utils/launch';
 import AutoResolveStep from './community-import/AutoResolveStep';
 import ManualAdjustmentStep from './community-import/ManualAdjustmentStep';
 import ProfileDetailsStep from './community-import/ProfileDetailsStep';
@@ -15,12 +15,7 @@ import type {
   SteamAutoPopulateRequest,
   SteamAutoPopulateResult,
 } from './community-import/types';
-import {
-  buildLaunchRequest,
-  isStrictLaunchValidationIssue,
-  MISSING_GAME_PATH_ISSUE,
-  normalizeProfile,
-} from './community-import/utils';
+import { isStrictLaunchValidationIssue, MISSING_GAME_PATH_ISSUE, normalizeProfile } from './community-import/utils';
 import ValidationStep from './community-import/ValidationStep';
 import WizardStepper from './community-import/WizardStepper';
 import ProfileReviewModal from './ProfileReviewModal';
@@ -182,8 +177,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       return [];
     }
 
-    const request = buildLaunchRequest(profile, steamClientInstallPath);
-    if (!request) {
+    if (!profile.game.executable_path.trim()) {
       setValidationError(null);
       setValidationIssues([MISSING_GAME_PATH_ISSUE]);
       return [MISSING_GAME_PATH_ISSUE];
@@ -192,6 +186,11 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
     setValidating(true);
     setValidationError(null);
     try {
+      const request = await requestProfileLaunch({ draft: profile, steamClientInstallPath });
+      if (!request) {
+        setValidationIssues([MISSING_GAME_PATH_ISSUE]);
+        return [MISSING_GAME_PATH_ISSUE];
+      }
       const preview = await callCommand<LaunchPreview>('preview_launch', { request });
       setValidationIssues(preview.validation.issues);
       return preview.validation.issues;
@@ -272,7 +271,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
           draft={draft}
           profile={profile}
           profileName={profileName}
-          launchMethod={resolveLaunchMethod(profile)}
+          launchMethod={configuredLaunchMethod(profile.launch.method) ?? 'native'}
           onProfileNameChange={setProfileName}
         />
       );
@@ -345,14 +344,15 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
               return;
             }
             void (async () => {
-              const request = buildLaunchRequest(profile, steamClientInstallPath);
               setValidationError(null);
-              if (!request) {
-                setValidationIssues([MISSING_GAME_PATH_ISSUE]);
-                setStep(3);
-                return;
-              }
+              setValidating(true);
               try {
+                const request = await requestProfileLaunch({ draft: profile, steamClientInstallPath });
+                if (!request) {
+                  setValidationIssues([MISSING_GAME_PATH_ISSUE]);
+                  setStep(3);
+                  return;
+                }
                 await callCommand<void>('validate_launch', { request });
               } catch (error) {
                 if (isStrictLaunchValidationIssue(error)) {
@@ -363,6 +363,8 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
                 setValidationError(formatInvokeError(error));
                 setStep(3);
                 return;
+              } finally {
+                setValidating(false);
               }
 
               await onSave(profileName.trim(), profile, {

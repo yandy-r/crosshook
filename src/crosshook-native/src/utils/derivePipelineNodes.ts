@@ -1,3 +1,4 @@
+import type { ResolvedLaunchMethod } from '../types/launch';
 import {
   LaunchPhase,
   type LaunchPreview,
@@ -6,7 +7,6 @@ import {
   type PipelineNodeStatus,
 } from '../types/launch';
 import type { GameProfile } from '../types/profile';
-import type { ResolvedLaunchMethod } from './launch';
 import { groupIssuesByNode, type PipelineNodeId } from './mapValidationToNode';
 
 interface DerivePipelineNodesOptions {

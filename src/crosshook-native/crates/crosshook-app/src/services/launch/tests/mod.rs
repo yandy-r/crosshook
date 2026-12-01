@@ -10,6 +10,7 @@ mod helpers;
 mod inherited_env;
 mod parity;
 mod queries;
+mod request_golden;
 mod sessions;
 mod snapshot;
 mod start;

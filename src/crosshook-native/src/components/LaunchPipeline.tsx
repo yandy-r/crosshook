@@ -1,10 +1,15 @@
 import * as Tooltip from '@radix-ui/react-tooltip';
 import type { CSSProperties } from 'react';
 import { useMemo } from 'react';
-import type { LaunchPhase, LaunchPreview, PipelineNodeId, PipelineNodeStatus } from '../types/launch';
+import type {
+  LaunchPhase,
+  LaunchPreview,
+  PipelineNodeId,
+  PipelineNodeStatus,
+  ResolvedLaunchMethod,
+} from '../types/launch';
 import type { GameProfile } from '../types/profile';
 import { derivePipelineNodes } from '../utils/derivePipelineNodes';
-import type { ResolvedLaunchMethod } from '../utils/launch';
 import '../styles/launch-pipeline.css';
 
 interface LaunchPipelineProps {

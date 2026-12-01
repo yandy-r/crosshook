@@ -5,12 +5,13 @@ import { useGameCoverArt } from '@/hooks/useGameCoverArt';
 import { useGameDetailsProfile } from '@/hooks/useGameDetailsProfile';
 import { useGameMetadata } from '@/hooks/useGameMetadata';
 import { usePreviewState } from '@/hooks/usePreviewState';
+import { useProfileLaunchRequest } from '@/hooks/useProfileLaunchRequest';
 import { useProfileSummaries } from '@/hooks/useProfileSummaries';
 import type { OfflineReadinessReport } from '@/types';
 import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData } from '@/types/library';
 import type { GameProfile } from '@/types/profile';
-import { buildProfileLaunchRequest, resolveLaunchMethod } from '@/utils/launch';
+import { configuredLaunchMethod } from '@/utils/launch';
 import { effectiveGameArtPath } from '@/utils/profile-art';
 import { HeroDetailHeader } from './HeroDetailHeader';
 import { HeroDetailTabs } from './HeroDetailTabs';
@@ -134,7 +135,8 @@ export function GameDetail({
   const [portraitImgBroken, setPortraitImgBroken] = useState(false);
 
   const displayName = summary.gameName || summary.name;
-  const methodLabel = profile && loadState === 'ready' ? resolveLaunchMethod(profile) : null;
+  const readyProfile = loadState === 'ready' ? profile : null;
+  const methodLabel = readyProfile ? configuredLaunchMethod(readyProfile.launch.method) : null;
 
   const updateProfile = useMemo(
     () => async (draft: GameProfile) => {
@@ -146,21 +148,16 @@ export function GameDetail({
     [ctx.persistProfileDraft, displayProfileName]
   );
 
-  const launchRequest = useMemo(() => {
-    if (!profile || loadState !== 'ready') {
-      return null;
-    }
-    const method = resolveLaunchMethod(profile);
-    return buildProfileLaunchRequest(
-      profile,
-      method,
-      defaultSteamClientInstallPath || '',
-      summary.name,
-      settings.umu_preference
-    );
-  }, [profile, loadState, defaultSteamClientInstallPath, summary.name, settings.umu_preference]);
+  const {
+    request: launchRequest,
+    error: requestError,
+    loading: requestLoading,
+  } = useProfileLaunchRequest(readyProfile, defaultSteamClientInstallPath || '', summary.name, settings.umu_preference);
 
-  const { loading: previewLoading, preview, error: previewError, requestPreview, clearPreview } = usePreviewState();
+  const { loading: previewing, preview, error: previewFailure, requestPreview, clearPreview } = usePreviewState();
+
+  const previewLoading = requestLoading || previewing;
+  const previewError = requestError ?? previewFailure;
 
   useEffect(() => {
     if (!launchRequest) {
