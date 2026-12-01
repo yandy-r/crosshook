@@ -14,7 +14,12 @@
 //! - **Tabs.** Overview and Profiles are ported. Launch options (M3-08), Trainer (M2-10),
 //!   History (M4-13) and Compatibility (M4-14) show an "Open in Classic" placeholder naming
 //!   the owning issue. Ctrl+PgUp/PgDn cycle the visible tabs ([`PrevHeroTab`] /
-//!   [`NextHeroTab`]; the gamepad bridge maps LB/RB to the same actions).
+//!   [`NextHeroTab`]; the gamepad layer (YAN-839) is to map LB/RB to the same actions).
+//! - **Scrolling.** The whole page (header, strip and panel) is one scroll container the
+//!   shell registers with the focus layer, so a keyboard or gamepad move reveals the focused
+//!   control, and a deck-height window keeps most of its height for the panel.
+//! - **Untrusted text.** Store metadata, health messages and game names are flattened and
+//!   bounded with [`crosshook_widgets::text::one_line`] before they are drawn.
 //! - **Editor slot.** The Profiles tab lists the game's profiles with the active-profile
 //!   selector; the embedded profile editor is mounted by M2-05 (autosave), which also makes
 //!   the Classic handoff flush pending edits first.
@@ -40,8 +45,8 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     actions, div, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
-    InteractiveElement as _, IntoElement as _, KeyBinding, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    InteractiveElement as _, IntoElement as _, KeyBinding, ParentElement as _, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
 
 use crate::bridge::{call, stall, EffectRunner};
@@ -133,6 +138,7 @@ pub struct HeroScreen {
     vm: HeroDetailViewModel,
     runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
     covers: Entity<CoverArt>,
+    scroll: ScrollHandle,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -149,6 +155,7 @@ impl HeroScreen {
             vm: HeroDetailViewModel::default(),
             runner: host.runner,
             covers,
+            scroll: ScrollHandle::new(),
             _events: events,
             _subscriptions: subscriptions,
         }
@@ -157,6 +164,11 @@ impl HeroScreen {
     /// The view-model (tests, the shell).
     pub fn view_model(&self) -> &HeroDetailViewModel {
         &self.vm
+    }
+
+    /// The page's scroll container, which the shell registers with the focus layer.
+    pub fn scroll_handle(&self) -> &ScrollHandle {
+        &self.scroll
     }
 
     /// Opens the game of library card `card` on `tab`.
@@ -189,6 +201,10 @@ impl HeroScreen {
     /// Reduces `intent`: load effects run through the runner and feed their answer back;
     /// launch and the handoff go to the shell as events.
     pub fn send(&mut self, intent: HeroIntent, cx: &mut Context<Self>) {
+        // A reload (resync) also asks again for art that was missing, e.g. offline before.
+        if intent == HeroIntent::Refresh {
+            self.covers.update(cx, |covers, _| covers.retry_missing());
+        }
         let effects = stall::time_update(std::any::type_name::<HeroDetailViewModel>(), || {
             self.vm.reduce(intent)
         });
@@ -234,10 +250,10 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let (tab, tabs) = {
-        let vm = &screen.read(cx).vm;
-        match vm.tab() {
-            Some(tab) => (tab, vm.visible_tabs()),
+    let (tab, tabs, scroll) = {
+        let s = screen.read(cx);
+        match s.vm.tab() {
+            Some(tab) => (tab, s.vm.visible_tabs(), s.scroll.clone()),
             None => return div().into_any_element(),
         }
     };
@@ -262,6 +278,8 @@ pub fn build(
     div()
         .id("hero.page")
         .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&scroll)
         .flex()
         .flex_col()
         .gap(theme.spacing(16.0))
@@ -283,11 +301,8 @@ pub fn build(
         )
         .child(
             div()
-                .id("hero.panel")
                 .debug_selector(|| "hero.panel".into())
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
+                .flex_none()
                 .child(panel),
         )
         .into_any_element()
@@ -355,6 +370,11 @@ fn button(
         element,
     )
     .on_activate(on_activate)
+}
+
+/// Untrusted text (network, health checks, imported names) on one bounded line.
+fn safe(raw: &str, max: usize) -> String {
+    crosshook_widgets::text::one_line(raw, max)
 }
 
 /// A muted status line.

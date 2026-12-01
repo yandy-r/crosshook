@@ -58,6 +58,12 @@ impl Render for Shell {
         let header = self.build_all(header, window, cx);
         let page = self.build_all(page, window, cx);
         let hero = self.hero_page(cx).cloned();
+        if let Some(hero) = &hero {
+            let scroll = hero.read(cx).scroll_handle().clone();
+            self.focus
+                .track_scroll(&scroll, |id| id.as_str().starts_with("hero."));
+            self.close_hero_if_gone(window, cx);
+        }
         let banner = hero.is_none();
         let ported = match hero {
             Some(hero) => {

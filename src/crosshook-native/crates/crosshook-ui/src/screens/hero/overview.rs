@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::header::{chip, display_name, health_tone, method_id};
-use super::{button, kv, muted, section, HeroContext, HeroScreen};
+use super::{button, kv, muted, safe, section, HeroContext, HeroScreen};
 
 /// Focus ids of the Overview controls.
 pub const LAUNCH_CTA_ID: &str = "hero.overview.launch";
@@ -220,14 +220,14 @@ fn store_section(theme: &Theme, ctx: &HeroContext, metadata: &Load<StoreMetadata
             }
             card = card.child(kv(theme, "Steam App ID", app_id, true));
             if let Some(name) = &meta.name {
-                card = card.child(kv(theme, "Steam title", name.clone(), false));
+                card = card.child(kv(theme, "Steam title", safe(name, 120), false));
             }
             if !meta.genres.is_empty() {
                 card = card.child(
                     div().flex().flex_wrap().gap(theme.spacing(6.0)).children(
                         meta.genres
                             .iter()
-                            .map(|g| chip(theme, styles::Tone::Neutral, g.clone())),
+                            .map(|g| chip(theme, styles::Tone::Neutral, safe(g, 40))),
                     ),
                 );
             }
@@ -235,7 +235,7 @@ fn store_section(theme: &Theme, ctx: &HeroContext, metadata: &Load<StoreMetadata
                 card = card.child(
                     styles::text(theme, TextRole::Body)
                         .apply(div())
-                        .child(description.clone()),
+                        .child(safe(description, 600)),
                 );
             }
         }
@@ -271,11 +271,12 @@ fn health_section(
                     false,
                 ))
                 .child(kv(theme, "Checked", report.checked_at.clone(), false))
-                .children(
-                    report.issues.iter().map(|issue| {
-                        muted(theme, format!("{}: {}", issue.severity, issue.message))
-                    }),
-                );
+                .children(report.issues.iter().map(|issue| {
+                    muted(
+                        theme,
+                        format!("{}: {}", issue.severity, safe(&issue.message, 300)),
+                    )
+                }));
         }
         _ => card = card.child(muted(theme, format!("No health data for {profile} yet."))),
     }
@@ -293,7 +294,7 @@ fn health_section(
                     offline
                         .blocking_reasons
                         .iter()
-                        .map(|reason| muted(theme, reason.clone())),
+                        .map(|reason| muted(theme, safe(reason, 300))),
                 );
         }
         None => {

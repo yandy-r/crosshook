@@ -516,3 +516,53 @@ fn layout_snapshots_at_deck_and_desk_widths(cx: &mut TestAppContext) {
         "hero layout changed; review and rerun with UPDATE_HERO_SNAPSHOTS=1"
     );
 }
+
+#[gpui::test]
+fn keyboard_moves_reveal_controls_below_the_fold_at_deck_size(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    // Reduced motion: the reveal jumps instead of animating.
+    cx.update(|_, cx| {
+        let options = crosshook_widgets::theme::ThemeOptions {
+            reduced_motion: true,
+            ..crosshook_widgets::theme::ThemeOptions::default()
+        };
+        Theme::set_global(Theme::new(options), cx);
+    });
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    enter_alpha(&view, cx);
+    let offset = |view: &Entity<Shell>, cx: &mut VisualTestContext| {
+        hero(view, cx).read_with(cx, |s, _| f32::from(s.scroll_handle().offset().y))
+    };
+    assert_eq!(offset(&view, cx), 0.0);
+    focus(&view, cx, super::overview::LAUNCH_CTA_ID);
+    // Launch, Open runtime, Open profile, Edit launch config, Manage hooks.
+    cx.simulate_keystrokes("tab tab tab tab");
+    settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some(super::overview::HOOKS_ID)
+    );
+    assert!(
+        offset(&view, cx) < 0.0,
+        "the page scrolled to reveal the focused control"
+    );
+}
+
+#[gpui::test]
+fn the_hero_closes_when_its_game_leaves_the_library(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    enter_alpha(&view, cx);
+    let library = view.read_with(cx, |shell, _| shell.library().cloned().expect("library"));
+    library.update(cx, |screen, cx| {
+        screen.send(
+            crosshook_view_model::library::LibraryIntent::ProfilesLoaded(Ok(vec![card(
+                "beta",
+                "Beta Racer",
+                "",
+            )])),
+            cx,
+        );
+    });
+    settle(cx);
+    assert!(!hero(&view, cx).read_with(cx, |s, _| s.view_model().is_open()));
+}

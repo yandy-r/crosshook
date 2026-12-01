@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use crosshook_view_model::hero::TabRequest;
-use crosshook_view_model::library::LibraryIntent;
+use crosshook_view_model::library::{LibraryIntent, LoadState};
 use crosshook_widgets::focus::FocusId;
 use crosshook_widgets::overlay::ToastSpec;
 use gpui::{App, Context, Entity, WeakEntity, Window};
@@ -16,7 +16,6 @@ use gpui::{App, Context, Entity, WeakEntity, Window};
 use super::Shell;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{DetailTab, OpenDetailFn};
-use crate::shell::route::Route;
 
 /// Frames a pending focus request waits for its control to be drawn before it is dropped.
 const FOCUS_ATTEMPTS: u8 = 3;
@@ -30,10 +29,10 @@ pub(super) struct PendingFocus {
 
 /// The Library's `open_detail` callback: opens Hero Detail in this shell.
 pub(super) fn open_detail_fn(shell: WeakEntity<Shell>) -> OpenDetailFn {
-    Rc::new(move |name, tab, window, cx| {
+    Rc::new(move |name, tab, _, cx| {
         let name = name.to_owned();
         shell
-            .update(cx, |shell, cx| shell.open_hero(&name, tab, window, cx))
+            .update(cx, |shell, cx| shell.open_hero(&name, tab, cx))
             .ok();
     })
 }
@@ -54,13 +53,7 @@ impl Shell {
 
     /// Opens Hero Detail for library card `name`: the card becomes the Library's selection (so
     /// Back returns to it) and the shown tab gets focus once drawn.
-    pub(super) fn open_hero(
-        &mut self,
-        name: &str,
-        tab: DetailTab,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn open_hero(&mut self, name: &str, tab: DetailTab, cx: &mut Context<Self>) {
         let (Some(hero), Some(library)) = (self.hero.clone(), self.library.clone()) else {
             return;
         };
@@ -86,12 +79,38 @@ impl Shell {
             }
         };
         hero.update(cx, |screen, cx| screen.open(&card, request, cx));
-        if self.route() != Route::Library {
-            self.navigate(Route::Library, window, cx);
-        }
+        self.handoff_error = None;
         let id = hero::selected_tab_focus_id(hero.read(cx));
         self.request_focus(id);
         cx.notify();
+    }
+
+    /// Closes Hero Detail when its game left the library (deleted or renamed) once the Library
+    /// has loaded, with a toast. Runs from `render`, deferred out of the frame.
+    pub(super) fn close_hero_if_gone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(hero), Some(library)) = (&self.hero, &self.library) else {
+            return;
+        };
+        let Some(game) = hero.read(cx).view_model().game().map(str::to_owned) else {
+            return;
+        };
+        let library = library.read(cx).view_model();
+        let gone = library.load_state() == LoadState::Loaded
+            && library.same_game_profiles(&game).is_empty();
+        if !gone {
+            return;
+        }
+        cx.defer_in(window, move |shell, _, cx| {
+            let still_open = shell
+                .hero
+                .as_ref()
+                .is_some_and(|h| h.read(cx).view_model().game() == Some(game.as_str()));
+            if still_open && shell.close_hero(cx) {
+                let mut spec = ToastSpec::info("This game is no longer in the library");
+                spec.body = Some(format!("{game} was renamed or deleted."));
+                shell.overlays.toast(spec, cx);
+            }
+        });
     }
 
     /// Closes Hero Detail when it is shown. Returns whether it was.

@@ -51,12 +51,13 @@ pub(super) fn health_tone(level: HealthLevel) -> Tone {
 
 /// The game's display name: the card's game name, else the profile name.
 pub(super) fn display_name(ctx: &HeroContext, game: &str) -> String {
-    ctx.card
+    let name = ctx
+        .card
         .as_ref()
         .map(|card| card.game_name.trim())
         .filter(|name| !name.is_empty())
-        .unwrap_or(game)
-        .to_owned()
+        .unwrap_or(game);
+    super::safe(name, 120)
 }
 
 pub(super) fn build(

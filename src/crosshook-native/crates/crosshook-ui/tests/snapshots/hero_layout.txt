@@ -2,7 +2,7 @@
 hero.header 834x244+91+87
 hero.portrait 120x180+91+151
 hero.tabs 834x42+91+347
-hero.panel 834x325+91+405
+hero.panel 834x853+91+405
 tab:hero.tab.0 94x38+93+349
 tab:hero.tab.1 94x38+195+349
 tab:hero.tab.2 146x38+297+349
@@ -19,7 +19,7 @@ hero.section:Health and offline readiness 411x271+514+986
 hero.header 1214x244+325+113
 hero.portrait 120x180+325+177
 hero.tabs 1214x42+325+373
-hero.panel 1214x309+325+431
+hero.panel 1214x603+325+431
 tab:hero.tab.0 94x38+327+375
 tab:hero.tab.1 94x38+429+375
 tab:hero.tab.2 146x38+531+375
@@ -36,7 +36,7 @@ hero.section:Health and offline readiness 601x248+938+786
 hero.header 834x244+91+87
 hero.portrait 120x180+91+151
 hero.tabs 834x42+91+347
-hero.panel 834x325+91+405
+hero.panel 834x245+91+405
 tab:hero.tab.0 94x38+93+349
 tab:hero.tab.1 94x38+195+349
 tab:hero.tab.2 146x38+297+349
@@ -48,7 +48,7 @@ hero.placeholder 834x245+91+405
 hero.header 1214x244+325+113
 hero.portrait 120x180+325+177
 hero.tabs 1214x42+325+373
-hero.panel 1214x309+325+431
+hero.panel 1214x245+325+431
 tab:hero.tab.0 94x38+327+375
 tab:hero.tab.1 94x38+429+375
 tab:hero.tab.2 146x38+531+375
