@@ -144,10 +144,6 @@ impl ProfileEditorPort for FakePort {
         ))))
     }
 
-    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>> {
-        Box::pin(ready(Ok(path)))
-    }
-
     fn import_art(&self, path: String, kind: ArtKind) -> LocalFuture<Result<String, ServiceError>> {
         self.log.borrow_mut().imports.push((path, kind));
         Box::pin(ready(Ok(format!("/managed/media/{}.png", kind.as_str()))))

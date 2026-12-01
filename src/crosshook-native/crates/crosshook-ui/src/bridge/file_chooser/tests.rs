@@ -80,7 +80,8 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
     use ProfileField as F;
 
     let exe = [FileFilter::new("Windows Executable", &["exe"])];
-    let images = [FileFilter::new("Images", &["png", "jpg", "jpeg"])];
+    let images = [FileFilter::new("Images", &["png", "jpg", "jpeg"])
+        .with_mime_types(&["image/png", "image/jpeg"])];
     let file = DialogKind::OpenFile { multiple: false };
     let dir = DialogKind::OpenDirectory;
     for (field, method, title, kind, filters) in [

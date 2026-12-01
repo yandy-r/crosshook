@@ -30,7 +30,8 @@ use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect,
-    EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption, TrainerTypeOption,
+    EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption,
+    TrainerTypeOption,
 };
 use crosshook_view_model::ServiceError;
 
