@@ -14,6 +14,7 @@ use gpui::{
 
 use super::{bind_keys, SelectableText, SelectableTextState};
 use crate::focus::{self, FocusLayer};
+use crate::overlay::{self, Overlays};
 use crate::r#virtual::{self, LogChunk, LogView, LogViewState};
 use crate::skeleton::Skeleton;
 use crate::theme::{Theme, ThemeOptions};
@@ -33,54 +34,72 @@ struct Harness {
     state: SelectableTextState,
     text: SharedString,
     copied: Rc<RefCell<Vec<String>>>,
+    overlays: Overlays,
 }
 
 impl Render for Harness {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
         let copied = self.copied.clone();
-        let text = SelectableText::new("preview", "Launch preview", self.text.clone(), &self.state)
-            .on_copy(move |text, _, _| copied.borrow_mut().push(text))
-            .build(&mut self.focus, window, cx);
+        let text = |h: &mut Harness, window: &mut Window, cx: &mut Context<Harness>| {
+            SelectableText::new("preview", "Launch preview", h.text.clone(), &h.state)
+                .on_copy(move |text, _, _| copied.borrow_mut().push(text))
+                .context_menu(&h.overlays)
+                .build(&mut h.focus, window, cx)
+        };
         let body = match &self.body {
-            Body::Text => text,
+            Body::Text => text(self, window, cx),
             Body::Log(state) => {
-                LogView::new("log", "Launch log", state).build(&mut self.focus, window, cx)
+                let state = state.clone();
+                let copied = self.copied.clone();
+                LogView::new("log", "Launch log", &state)
+                    .on_copy(move |text, _, _| copied.borrow_mut().push(text))
+                    .build(&mut self.focus, window, cx)
             }
             Body::Gallery => {
+                let text = text(self, window, cx);
                 let theme = Theme::global(cx).clone();
+                // Each skeleton sits in a row so its probe measures the skeleton, not a
+                // stretched wrapper.
+                let probe = |name: &'static str, skeleton| {
+                    div()
+                        .flex()
+                        .child(div().debug_selector(move || name.into()).child(skeleton))
+                };
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(8.))
                     .child(text)
-                    .child(
-                        div().debug_selector(|| "skeleton-block".into()).child(
-                            Skeleton::block("b")
-                                .size(px(120.), px(180.))
-                                .build(&theme, cx),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .w(px(240.))
-                            .debug_selector(|| "skeleton-line".into())
-                            .child(Skeleton::line("l").build(&theme, cx)),
-                    )
-                    .child(
-                        div()
-                            .w(px(240.))
-                            .debug_selector(|| "skeleton-card".into())
-                            .child(Skeleton::card("c").lines(2).build(&theme, cx)),
-                    )
+                    .child(probe(
+                        "skeleton-block",
+                        Skeleton::block("b")
+                            .size(px(120.), px(180.))
+                            .build(&theme, cx),
+                    ))
+                    .child(probe(
+                        "skeleton-line",
+                        Skeleton::line("l").width(px(240.)).build(&theme, cx),
+                    ))
+                    .child(probe(
+                        "skeleton-card",
+                        Skeleton::card("c")
+                            .width(px(240.))
+                            .lines(2)
+                            .build(&theme, cx),
+                    ))
                     .into_any_element()
             }
         };
-        let root = div()
+        let mut root = div()
             .size_full()
             .p(px(20.))
             .child(div().h(px(300.)).child(body));
-        self.focus.install(root, |h: &mut Harness| &mut h.focus, cx)
+        if let Some(layers) = self.overlays.render(&mut self.focus, window, cx) {
+            root = root.child(layers);
+        }
+        let root = self.focus.install(root, |h: &mut Harness| &mut h.focus, cx);
+        self.overlays.install(root, cx)
     }
 }
 
@@ -98,16 +117,22 @@ fn open(cx: &mut TestAppContext, body: Body, theme: ThemeOptions) -> Opened {
     let window = cx.update(|cx| {
         focus::bind_keys(cx);
         r#virtual::bind_keys(cx);
+        overlay::bind_keys(cx);
         bind_keys(cx);
         cx.set_reduce_motion(theme.reduced_motion);
         Theme::set_global(Theme::new(theme), cx);
-        cx.open_window(Default::default(), |_, cx| {
-            cx.new(|cx| Harness {
-                focus: FocusLayer::new("test", cx),
-                body,
-                state: window_state,
-                text: PREVIEW.into(),
-                copied: window_copied,
+        cx.open_window(Default::default(), |window, cx| {
+            cx.new(|cx| {
+                let overlays = Overlays::new(cx);
+                overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
+                Harness {
+                    focus: FocusLayer::new("test", cx),
+                    body,
+                    state: window_state,
+                    text: PREVIEW.into(),
+                    copied: window_copied,
+                    overlays,
+                }
             })
         })
         .expect("open window")
@@ -199,6 +224,72 @@ fn shift_arrows_and_select_all_work_from_the_keyboard(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_context_menu_copies_the_selection_or_selects_all(cx: &mut TestAppContext) {
+    let (window, _, log, state) = open(cx, Body::Text, ThemeOptions::default());
+    keys(window, cx, "tab");
+    // Nothing selected: the menu offers only Select all.
+    keys(window, cx, "shift-f10 enter");
+    assert_eq!(state.selected_text().as_deref(), Some(PREVIEW));
+    assert!(copied(&log).is_empty(), "selecting copies nothing");
+    // With a selection, Copy comes first.
+    keys(window, cx, "shift-f10 enter");
+    assert_eq!(copied(&log), [PREVIEW]);
+}
+
+#[gpui::test]
+fn shift_down_onto_a_shorter_line_stops_at_its_end(cx: &mut TestAppContext) {
+    let (window, _, _, state) = open(cx, Body::Text, ThemeOptions::default());
+    window
+        .update(cx, |h, _, cx| {
+            h.text = "a long first line\nshort\nend".into();
+            cx.notify();
+        })
+        .unwrap();
+    cx.run_until_parked();
+    keys(window, cx, "tab");
+    state.select(10, 10);
+    keys(window, cx, "shift-down");
+    assert_eq!(state.selected_text().as_deref(), Some("st line\nshort"));
+    keys(window, cx, "shift-down");
+    assert_eq!(
+        state.selected_text().as_deref(),
+        Some("st line\nshort\nend")
+    );
+    keys(window, cx, "shift-down");
+    assert_eq!(
+        state.selected_text().as_deref(),
+        Some("st line\nshort\nend"),
+        "past the last line: the end of the text"
+    );
+}
+
+#[gpui::test]
+fn a_drag_keeps_following_the_pointer_outside_the_text(cx: &mut TestAppContext) {
+    let (_, mut visual, _, state) = open(cx, Body::Text, ThemeOptions::default());
+    let from = PREVIEW.find("proton").unwrap();
+    let outside = point(px(900.), px(290.));
+    visual.simulate_mouse_down(at(&state, from), MouseButton::Left, Modifiers::default());
+    visual.simulate_mouse_move(
+        at(&state, from + 2),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    visual.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
+    assert_eq!(
+        state.selected_text().as_deref(),
+        Some(&PREVIEW[from..]),
+        "below the text: to its end"
+    );
+    visual.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
+    assert!(
+        !state.0.borrow().dragging,
+        "a release anywhere ends the drag"
+    );
+    visual.simulate_mouse_move(at(&state, 0), None, Modifiers::default());
+    assert_eq!(state.selected_text().as_deref(), Some(&PREVIEW[from..]));
+}
+
+#[gpui::test]
 fn a_selection_is_clamped_when_the_text_shrinks(cx: &mut TestAppContext) {
     let (window, _, _, state) = open(cx, Body::Text, ThemeOptions::default());
     state.select_all();
@@ -217,16 +308,24 @@ fn a_selection_is_clamped_when_the_text_shrinks(cx: &mut TestAppContext) {
 #[gpui::test]
 fn five_thousand_selected_log_lines_copy_exactly_without_rendering_them(cx: &mut TestAppContext) {
     let log = LogViewState::default();
-    let (window, _, _, _) = open(cx, Body::Log(log.clone()), ThemeOptions::default());
+    let (window, _, log_copies, _) = open(cx, Body::Log(log.clone()), ThemeOptions::default());
     let lines: Vec<String> = (0..5_000).map(|i| format!("line {i} — ✓ ok")).collect();
     log.push(LogChunk::Lines(lines.clone()));
     window.update(cx, |_, _, cx| cx.notify()).unwrap();
     cx.run_until_parked();
 
-    // Tab past the preview text to the log, then select everything and copy.
-    keys(window, cx, "tab tab ctrl-a ctrl-c");
-    let clipboard = cx.read_from_clipboard().and_then(|c| c.text());
-    assert_eq!(clipboard.as_deref(), Some(lines.join("\n").as_str()));
+    // Focus the log, then select everything and copy.
+    keys(window, cx, "tab ctrl-a ctrl-c");
+    assert_eq!(
+        copied(&log_copies),
+        [lines.join("\n")],
+        "exact, through on_copy"
+    );
+    assert_eq!(
+        cx.read_from_clipboard(),
+        None,
+        "the owner's seam got the copy, not gpui's clipboard"
+    );
     let visible = log.list().visible_range();
     assert!(
         visible.len() < 100,

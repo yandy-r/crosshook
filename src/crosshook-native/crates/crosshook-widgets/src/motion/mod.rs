@@ -76,7 +76,7 @@ pub fn transition_animation(transition: Transition, theme: &Theme, cx: &App) -> 
 /// so the animation keeps its clock.
 ///
 /// [`MotionPreset::OfflineSpin`] rotates and only applies to an SVG; use [`spin_svg`] for it.
-/// Passed here it draws the element static.
+/// Passed here it draws the element static (a div cannot rotate).
 pub fn animate<E>(
     element: E,
     id: impl Into<ElementId>,
@@ -87,10 +87,6 @@ pub fn animate<E>(
 where
     E: IntoElement + Styled + 'static,
 {
-    debug_assert!(
-        preset.kind() != MotionKind::Spin,
-        "spin presets rotate an SVG; use spin_svg"
-    );
     let Some(animation) = preset_animation(preset, theme, cx) else {
         return element.into_any_element();
     };

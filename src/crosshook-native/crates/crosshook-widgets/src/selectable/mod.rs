@@ -21,6 +21,11 @@
 //! - Ctrl+C, or Copy in the context menu ([`SelectableText::context_menu`]), reports the exact
 //!   selected text to `on_copy`. With nothing selected, Ctrl+C propagates to the parent.
 //!
+//! # Untrusted text
+//!
+//! The widget draws and copies its text exactly. Owners showing untrusted text (game names,
+//! process output) sanitize it first with [`crate::text`].
+//!
 //! # Many rows
 //!
 //! For text in a virtualized list, select whole rows instead: [`crate::r#virtual::LogView`] keeps
@@ -65,9 +70,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    div, px, AnyElement, App, HighlightStyle, InteractiveElement as _, IntoElement as _,
-    MouseButton, ParentElement as _, Pixels, Point, SharedString, Styled as _, StyledText,
-    TextLayout, Window,
+    canvas, div, AnyElement, App, DispatchPhase, HighlightStyle, InteractiveElement as _,
+    IntoElement as _, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
+    SharedString, Styled as _, StyledText, TextLayout, Window,
 };
 
 pub use keys::{
@@ -88,7 +93,9 @@ const MENU_SELECT_ALL: &str = "select-all";
 struct Inner {
     text: SharedString,
     selection: TextSelection,
-    /// The layout of the last frame, for mapping pointer positions to offsets.
+    /// The layout of the last frame that was laid out, for mapping pointer positions to offsets.
+    /// Set during prepaint, so it is never an unmeasured layout (a built but undrawn element
+    /// leaves the previous one in place).
     layout: Option<TextLayout>,
     dragging: bool,
 }
@@ -166,13 +173,19 @@ impl SelectableTextState {
         if target.y < bounds.top() || target.y > bounds.bottom() {
             return None;
         }
-        layout.index_for_position(target).ok().or_else(|| {
-            // Right of a shorter line: the end of that line.
-            layout
-                .index_for_position(Point::new(bounds.right() - px(1.), target.y))
-                .ok()
-                .map(|i| i + 1)
-        })
+        // Right of a shorter line, gpui answers `Err` with the end of that line: take it.
+        Some(layout.index_for_position(target).unwrap_or_else(|i| i))
+    }
+
+    /// Extends the selection to the pointer while a drag is in progress.
+    fn drag_to(&self, position: Point<Pixels>, window: &mut Window) {
+        if !self.0.borrow().dragging {
+            return;
+        }
+        if let Some(offset) = self.offset_at(position) {
+            self.update(|selection, text| selection.extend_to(offset, text));
+            window.refresh();
+        }
     }
 }
 
@@ -226,7 +239,8 @@ impl SelectableText {
         self
     }
 
-    /// Adds a context menu (right click, Shift+F10 or the Menu key) with Copy and Select all.
+    /// Adds a context menu (right click, Shift+F10 or the Menu key) with Select all, and Copy
+    /// while something is selected and [`SelectableText::on_copy`] is set.
     pub fn context_menu(mut self, overlays: &Overlays) -> Self {
         self.overlays = Some(overlays.clone());
         self
@@ -248,13 +262,43 @@ impl SelectableText {
                 },
             )]);
         }
-        state.0.borrow_mut().layout = Some(styled.layout().clone());
+        let layout = styled.layout().clone();
 
         let down = state.clone();
-        let moved = state.clone();
-        let up = state.clone();
+        let laid_out = state.clone();
+        let dragged = state.clone();
+        // Prepaints after `styled`, so the layout it records has been measured. While a drag is in
+        // progress, it listens to the whole window: the selection keeps following the pointer
+        // past the text and a release anywhere ends the drag.
+        let probe = canvas(
+            move |_, _, _| laid_out.0.borrow_mut().layout = Some(layout),
+            move |_, _, window, _| {
+                if !dragged.0.borrow().dragging {
+                    return;
+                }
+                let moved = dragged.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, _| {
+                    if phase == DispatchPhase::Bubble {
+                        if event.pressed_button == Some(MouseButton::Left) {
+                            moved.drag_to(event.position, window);
+                        } else {
+                            moved.0.borrow_mut().dragging = false;
+                        }
+                    }
+                });
+                let released = dragged.clone();
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, _| {
+                    if phase == DispatchPhase::Bubble {
+                        released.0.borrow_mut().dragging = false;
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full();
         let text = div()
             .id(SharedString::from(format!("{}.text", self.id)))
+            .relative()
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |event, window, _| {
                 let Some(offset) = down.offset_at(event.position) else {
@@ -271,24 +315,15 @@ impl SelectableText {
                 down.0.borrow_mut().dragging = true;
                 window.refresh();
             })
-            .on_mouse_move(move |event, window, _| {
-                if !moved.0.borrow().dragging || event.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                if let Some(offset) = moved.offset_at(event.position) {
-                    moved.update(|selection, text| selection.extend_to(offset, text));
-                    window.refresh();
-                }
-            })
-            .on_mouse_up(MouseButton::Left, move |_, _, _| {
-                up.0.borrow_mut().dragging = false;
-            })
-            .child(styled);
+            .child(styled)
+            .child(probe);
 
         let focusable = Focusable::new(
             FocusId::new(self.id.clone()),
             self.zone,
-            A11y::new(Role::Text, self.label.clone()),
+            // The text is the node's value, so a screen reader reads the content, not only the
+            // label.
+            A11y::new(Role::Text, self.label.clone()).value(self.text.to_string()),
             text,
         )
         .build(focus, window, cx);
@@ -343,6 +378,7 @@ impl SelectableText {
             Some(overlays) => {
                 let menu_state = state.clone();
                 let chosen_state = state.clone();
+                let can_copy = self.on_copy.is_some();
                 let menu_copy = copier(&state, self.on_copy);
                 context_menu(
                     &overlays,
@@ -350,7 +386,7 @@ impl SelectableText {
                     element,
                     move |_, _| {
                         let mut items = Vec::with_capacity(2);
-                        if menu_state.selected_text().is_some() {
+                        if can_copy && menu_state.selected_text().is_some() {
                             items.push(MenuItem::action(MENU_COPY, "Copy"));
                         }
                         items.push(MenuItem::action(MENU_SELECT_ALL, "Select all"));

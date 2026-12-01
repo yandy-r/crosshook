@@ -1,18 +1,16 @@
 //! The active-node pulse, gated by the motion preference.
 //!
-//! Seam for the shared animation layer (YAN-841): until it lands, this is the
-//! one place that decides whether the pipeline animates, with the same gate
-//! as the overlay enter (`crosshook_widgets::overlay::motion`).
+//! The pulse is the shared animation layer's [`MotionPreset::LaunchPulse`]
+//! (Classic's `crosshook-pulse`: opacity 1 → 0.45 → 1 over 2 s), so the
+//! reduced-motion gate and the timing live in one place.
 
-use std::time::Duration;
-
+use crosshook_widgets::motion::{preset_animation, MotionPreset};
 use crosshook_widgets::theme::Theme;
 use gpui::{Animation, App};
 
-/// One pulse cycle.
-pub const PULSE_PERIOD: Duration = Duration::from_millis(1400);
-
 /// The repeating pulse for the active node, or `None` when nothing animates.
+/// Its easing yields the opacity directly, so callers apply it with
+/// `Styled::opacity`.
 ///
 /// `launching` is true only while a launch step is in flight (validating or
 /// starting the game or trainer): the active node of a running game or
@@ -21,8 +19,8 @@ pub const PULSE_PERIOD: Duration = Duration::from_millis(1400);
 /// Callers draw the static state when it is `None`, and no animation frame is
 /// requested.
 pub fn pulse(theme: &Theme, launching: bool, cx: &App) -> Option<Animation> {
-    if !launching || !theme.animates() || cx.reduce_motion() {
+    if !launching {
         return None;
     }
-    Some(Animation::new(PULSE_PERIOD).repeat())
+    preset_animation(MotionPreset::LaunchPulse, theme, cx)
 }

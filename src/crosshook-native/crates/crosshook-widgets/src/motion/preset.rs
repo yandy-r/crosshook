@@ -14,7 +14,8 @@ pub enum MotionKind {
     Pulse { low: f32, high: f32 },
     /// One full clockwise turn per cycle, looping (an SVG icon; see [`super::spin_svg`]).
     Spin,
-    /// A one-shot enter: opacity 0 → 1 while rising `rise` logical pixels into place.
+    /// A one-shot enter: opacity 0 → 1 while moving `rise` logical pixels into place. Positive
+    /// starts below and rises (a toast); negative starts above and drops (a dropdown).
     Enter { rise: f32 },
 }
 
@@ -117,7 +118,7 @@ impl MotionPreset {
                 high: 0.9,
             },
             MotionPreset::OfflineSpin => MotionKind::Spin,
-            MotionPreset::SelectIn => MotionKind::Enter { rise: 4.0 },
+            MotionPreset::SelectIn => MotionKind::Enter { rise: -4.0 },
             MotionPreset::ToastSlideIn => MotionKind::Enter { rise: 12.0 },
         }
     }

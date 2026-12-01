@@ -212,18 +212,33 @@ fn the_spinner_is_static_without_motion(cx: &mut TestAppContext) {
     }
 }
 
-/// The bench idle gate: with nothing animating, a window requests no frame and does not redraw
-/// for a full minute, whatever the motion mode.
+/// The bench idle gate: once the last animation has finished, a window requests no frame and
+/// does not redraw for a full minute, whatever the motion mode. The window still draws the
+/// animated element, so a preset that kept requesting frames would fail here.
 #[gpui::test]
-fn an_idle_window_requests_no_frames_for_sixty_seconds(cx: &mut TestAppContext) {
+fn after_the_last_animation_a_window_requests_no_frames_for_sixty_seconds(cx: &mut TestAppContext) {
     for mode in Mode::ALL {
-        let draw: Draw = Box::new(|theme, _, _| {
+        let draw: Draw = Box::new(|theme, _, cx| {
             div()
-                .size(px(40.))
-                .bg(theme.color(crate::theme::ColorToken::BgElevated))
+                .child(animate(
+                    div().size(px(8.)),
+                    "select",
+                    MotionPreset::SelectIn,
+                    theme,
+                    cx,
+                ))
+                .child(animate(
+                    div().size(px(8.)),
+                    "toast",
+                    MotionPreset::ToastSlideIn,
+                    theme,
+                    cx,
+                ))
                 .into_any_element()
         });
         let (window, renders) = open(cx, mode, draw);
+        // Let both enters finish (200 ms at most).
+        frames_over(window, cx, 1);
         let parked = renders.get();
         assert_eq!(frames_over(window, cx, 60), 0, "{mode:?}");
         assert_eq!(renders.get(), parked, "{mode:?}: no redraw while idle");

@@ -194,7 +194,7 @@ fn node_element(
             .with_animation(
                 SharedString::from(format!("{}.pulse", node_key(node.id))),
                 animation,
-                |el, delta| el.opacity(0.55 + 0.45 * (1.0 - (delta * 2.0 - 1.0).abs())),
+                gpui::Styled::opacity,
             )
             .into_any_element(),
         _ => indicator.into_any_element(),

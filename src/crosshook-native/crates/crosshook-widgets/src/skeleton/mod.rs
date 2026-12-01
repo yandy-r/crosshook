@@ -42,10 +42,10 @@
 //!
 //! | # | Classic site | Shape | Motion | Native owner |
 //! | --- | --- | --- | --- | --- |
-//! | 1 | `library/LibraryCard.tsx` cover (`.crosshook-library-card__image`) | block | `SkeletonShimmer` | `crosshook-ui` `media::placeholder` via `screens/library/card.rs` (M2-01, YAN-854; done) |
-//! | 2 | `library/LibraryListRow.tsx` thumbnail | block | `SkeletonShimmer` | `media::placeholder` via `screens/library/list.rs` (M2-01, YAN-854; done) |
+//! | 1 | `library/LibraryCard.tsx` cover (`.crosshook-library-card__image`) | block | `SkeletonShimmer` | `crosshook-ui` `media::placeholder` via `screens/library/card.rs` (M2-01, YAN-854): ported with its own reduced-motion-aware pulse; not yet on `Skeleton` |
+//! | 2 | `library/LibraryListRow.tsx` thumbnail | block | `SkeletonShimmer` | `media::placeholder` via `screens/library/list.rs` (M2-01, YAN-854): as row 1 |
 //! | 3 | `library/HeroDetailHeader.tsx` hero backdrop | block | `SkeletonShimmer` | Hero Detail (M2-03, YAN-872); backdrop art M1-46 (YAN-857) |
-//! | 4 | `library/HeroDetailHeader.tsx` portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` `portrait()` (M2-03, YAN-872) |
+//! | 4 | `library/HeroDetailHeader.tsx` portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` `portrait()` (M2-03, YAN-872): static loading surface; not yet on `Skeleton` |
 //! | 5 | `UpdateGamePanel.tsx` hero art fallback | block | `SkeletonShimmer` | Install / Update port (M3) |
 //! | 6 | `health-dashboard/SummaryCards.tsx` card | card | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
 //! | 7 | `health-dashboard/SummaryCards.tsx` count | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
@@ -171,13 +171,12 @@ impl Skeleton {
         self
     }
 
-    /// The pulse to use (default [`MotionPreset::SkeletonShimmer`]); only opacity pulses apply.
+    /// The pulse to use (default [`MotionPreset::SkeletonShimmer`]). A skeleton only pulses, so
+    /// a preset that is not an opacity pulse is ignored.
     pub fn preset(mut self, preset: MotionPreset) -> Self {
-        debug_assert!(
-            matches!(preset.kind(), crate::motion::MotionKind::Pulse { .. }),
-            "a skeleton only pulses"
-        );
-        self.preset = preset;
+        if matches!(preset.kind(), crate::motion::MotionKind::Pulse { .. }) {
+            self.preset = preset;
+        }
         self
     }
 

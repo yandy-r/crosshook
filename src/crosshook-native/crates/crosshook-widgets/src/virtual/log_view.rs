@@ -262,6 +262,18 @@ pub struct LogView {
     label: SharedString,
     zone: Zone,
     state: LogViewState,
+    on_copy: Option<CopyFn>,
+}
+
+/// Receives copied text; see [`LogView::on_copy`].
+type CopyFn = Rc<dyn Fn(String, &mut Window, &mut App)>;
+
+/// Hands `text` to `on_copy`, or writes gpui's clipboard when the owner set none.
+fn deliver(on_copy: Option<&CopyFn>, text: String, window: &mut Window, cx: &mut App) {
+    match on_copy {
+        Some(on_copy) => on_copy(text, window, cx),
+        None => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+    }
 }
 
 impl LogView {
@@ -275,7 +287,15 @@ impl LogView {
             label: label.into(),
             zone: Zone::Content,
             state: state.clone(),
+            on_copy: None,
         }
+    }
+
+    /// Receives the copied text (Ctrl+C or the Copy button), so the owner writes it through the
+    /// shell's clipboard seam. Without it, the view writes gpui's clipboard itself.
+    pub fn on_copy(mut self, f: impl Fn(String, &mut Window, &mut App) + 'static) -> Self {
+        self.on_copy = Some(Rc::new(f));
+        self
     }
 
     pub fn zone(mut self, zone: Zone) -> Self {
@@ -334,6 +354,7 @@ impl LogView {
         .build(focus, window, cx);
 
         let copy_state = state.clone();
+        let copy_to = self.on_copy.clone();
         let all_state = state.clone();
         div()
             .key_context(LOG_CONTEXT)
@@ -341,8 +362,8 @@ impl LogView {
             .flex_col()
             .size_full()
             .on_action(
-                move |_: &CopyLines, _, cx| match copy_state.selection_text() {
-                    Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                move |_: &CopyLines, window, cx| match copy_state.selection_text() {
+                    Some(text) => deliver(copy_to.as_ref(), text, window, cx),
                     None => cx.propagate(),
                 },
             )
@@ -404,12 +425,13 @@ impl LogView {
             );
         }
         let state = self.state.clone();
+        let copy_to = self.on_copy.clone();
         bar = bar.child(
             tool_button(theme, ButtonVariant::Ghost, "Copy")
                 .id(format!("{id}.copy"), self.zone)
-                .on_activate(move |_, cx| {
+                .on_activate(move |window, cx| {
                     let text = state.selection_text().unwrap_or_else(|| state.shown_text());
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    deliver(copy_to.as_ref(), text, window, cx);
                 })
                 .build(focus, window, cx),
         );

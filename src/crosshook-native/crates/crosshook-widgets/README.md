@@ -277,7 +277,7 @@ Gallery: `cargo run -p crosshook-widgets --features gallery --example form_galle
   Shift+Home/End and Ctrl+A selection, as one `Role::Text` focus stop. Ctrl+C and the optional
   context menu report the exact text to `on_copy`; the owner writes it through the shell's
   clipboard seam. Call `selectable::bind_keys` once per app. Many-row text uses `LogView`'s
-  row-range selection instead.
+  row-range selection instead; `LogView::on_copy` routes its copies through the same seam.
 
 ### Tests
 
