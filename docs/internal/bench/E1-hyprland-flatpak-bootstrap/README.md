@@ -8,10 +8,10 @@ E1 hardware with the RTX 5070 Laptop GPU, NVIDIA 615.78.08, kernel `7.2.15-4-oma
 
 Both bundles were built with `./scripts/build-flatpak.sh --rebuild --strict`:
 
-| Label | Source                                                           | Bundle sha256 (prefix) |
-| ----- | ---------------------------------------------------------------- | ---------------------- |
-| A     | `v0.6.1` (`948a415d`), before the bootstrap move                 | `ab2c1e49`             |
-| main  | `0ba6659c` plus the fatal-dialog fix in this change (`f797df2b`) | `e2f9e058`             |
+| Label | Source                                              | Bundle sha256 (prefix) |
+| ----- | --------------------------------------------------- | ---------------------- |
+| A     | `v0.6.1` (`948a415d`), before the bootstrap move    | `ab2c1e49`             |
+| main  | `0ba6659c` plus the fatal-dialog fix recorded below | `e2f9e058`             |
 
 Both ran from a separate Flatpak user installation (`FLATPAK_USER_DIR`) and an isolated launcher `HOME`, so neither the host's installed CrossHook nor its data was touched.
 
