@@ -120,7 +120,7 @@ fn reads_xattr_of_canonical_document_portal_path() {
         let requested = RefCell::new(Vec::new());
         let normalized = normalize_flatpak_host_path_with(spelling, &|portal_path| {
             requested.borrow_mut().push(portal_path.to_string());
-            Some("/home/user/Games/game.exe".to_string())
+            Some(b"/home/user/Games/game.exe".to_vec())
         });
         assert_eq!(normalized, "/home/user/Games/game.exe", "for `{spelling}`");
         assert_eq!(
@@ -135,7 +135,7 @@ fn reads_xattr_of_canonical_document_portal_path() {
 fn applies_nested_entry_rule_to_non_canonical_portal_paths() {
     let normalized =
         normalize_flatpak_host_path_with("//run/flatpak/doc/abc/Games/./sub/game.exe", &|_| {
-            Some("/home/user/Games".to_string())
+            Some(b"/home/user/Games".to_vec())
         });
     assert_eq!(normalized, "/home/user/Games/sub/game.exe");
 }
@@ -207,7 +207,7 @@ fn untrusted_xattr_values_count_as_unreadable() {
         "/run/host/run/flatpak/doc/other/game.exe",
         "/home/user/game\0.exe",
     ] {
-        let read = |_: &str| Some(value.to_string());
+        let read = |_: &str| Some(value.as_bytes().to_vec());
         assert_eq!(
             normalize_flatpak_host_path_with("/run/flatpak/doc/abc/game.exe", &read),
             "/run/flatpak/doc/abc/game.exe",
@@ -242,5 +242,49 @@ fn unreadable_portal_results_are_stable() {
         let (once, _) = normalize_recording(path);
         let (twice, _) = normalize_recording(&once);
         assert_eq!(twice, once, "for `{path}`");
+    }
+}
+
+/// YAN-2716: the xattr value is decoded strictly, like the picked-path
+/// resolver: one trailing NUL is stripped, nothing is trimmed.
+#[test]
+fn xattr_values_are_decoded_strictly() {
+    for (raw, expected) in [
+        (&b"/home/user/game.exe\0"[..], "/home/user/game.exe"),
+        (b"/home/user/game.exe ", "/home/user/game.exe "),
+        (b"/home/user/ game.exe\n\0", "/home/user/ game.exe\n"),
+    ] {
+        assert_eq!(
+            normalize_flatpak_host_path_with("/run/flatpak/doc/abc/game.exe", &|_| Some(
+                raw.to_vec()
+            )),
+            expected,
+            "for xattr {raw:?}"
+        );
+    }
+}
+
+/// YAN-2716: a value that is not strictly decodable counts as unreadable, so
+/// the documented fallback applies instead of a guessed path.
+#[test]
+fn undecodable_xattr_values_count_as_unreadable() {
+    for raw in [
+        &b"/home/user/game\xff.exe"[..],
+        b"/home/user/game.exe\0\0",
+        b"/home/user/ga\0me.exe",
+        b" /home/user/game.exe",
+        b"\0",
+    ] {
+        let read = |_: &str| Some(raw.to_vec());
+        assert_eq!(
+            normalize_flatpak_host_path_with("/run/flatpak/doc/abc/game.exe", &read),
+            "/run/flatpak/doc/abc/game.exe",
+            "for xattr {raw:?}"
+        );
+        assert_eq!(
+            normalize_flatpak_host_path_with("/run/host/run/flatpak/doc/abc/game.exe", &read),
+            "/run/flatpak/doc/abc/game.exe",
+            "for xattr {raw:?} under /run/host"
+        );
     }
 }

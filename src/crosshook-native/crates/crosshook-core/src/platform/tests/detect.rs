@@ -6,10 +6,11 @@ use tempfile::tempdir;
 
 use super::super::detect::{
     is_flatpak_with, nested_document_portal_host_path, normalize_flatpak_host_path,
-    read_document_portal_host_path_xattr, read_document_portal_host_path_xattr_bytes,
-    DOCUMENT_PORTAL_HOST_PATH_XATTR,
 };
 use super::super::document_portal_path::{document_portal_tail, parse_document_portal_tail};
+use super::super::portal_xattr::{
+    read_document_portal_host_path_xattr_bytes, DOCUMENT_PORTAL_HOST_PATH_XATTR,
+};
 use super::common::{ScopedEnv, TEST_ENV_KEY};
 
 #[test]
@@ -126,7 +127,7 @@ fn normalize_flatpak_host_path_keeps_unreadable_portal_paths() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn normalize_flatpak_host_path_resolves_document_portal_host_path_xattr() {
+fn read_document_portal_host_path_xattr_bytes_reads_a_real_xattr() {
     let temp_dir = tempdir().unwrap();
     let portal_file = temp_dir.path().join("proton");
     std::fs::write(&portal_file, b"test").unwrap();
@@ -148,11 +149,6 @@ fn normalize_flatpak_host_path_resolves_document_portal_host_path_xattr() {
         )
     };
     assert_eq!(rc, 0, "setxattr should succeed for test portal path");
-
-    assert_eq!(
-        read_document_portal_host_path_xattr(&portal_file.to_string_lossy()),
-        Some(target_host_path.to_string())
-    );
     assert_eq!(
         read_document_portal_host_path_xattr_bytes(&portal_file.to_string_lossy()),
         Some(target_host_path.as_bytes().to_vec())
@@ -187,11 +183,6 @@ fn read_document_portal_host_path_xattr_bytes_returns_raw_value() {
     assert_eq!(
         read_document_portal_host_path_xattr_bytes(&path),
         Some(raw_value.to_vec())
-    );
-    // The lossy form strips one trailing NUL, then trims whitespace.
-    assert_eq!(
-        read_document_portal_host_path_xattr(&path),
-        Some("/home/user/game.exe".to_string())
     );
 }
 

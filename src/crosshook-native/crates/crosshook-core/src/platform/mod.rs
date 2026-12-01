@@ -17,6 +17,7 @@ mod gpu;
 mod host_fs;
 pub mod inherited_env;
 mod picked_path;
+mod portal_xattr;
 mod steam_deck;
 #[doc(hidden)]
 pub mod trace;
