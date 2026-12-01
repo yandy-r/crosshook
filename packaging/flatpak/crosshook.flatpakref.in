@@ -1,0 +1,11 @@
+[Flatpak Ref]
+Name=@APP_ID@
+Branch=@BRANCH@
+Title=@REPO_TITLE@ (@BRANCH@)
+Comment=@REPO_COMMENT@
+Url=@REPO_URL@
+SuggestRemoteName=@REMOTE_NAME@
+Homepage=@HOMEPAGE@
+RuntimeRepo=@RUNTIME_REPO@
+IsRuntime=false
+GPGKey=@GPG_KEY@
