@@ -29,24 +29,24 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | Runtime  | umu store / umu codename → `runtime.umu_store` / `umu_codename`      | text                                        | ✅                                                            |
 | Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅                                                            |
 | Runtime  | Runner → `runtime.umu_preference` (proton_run)                       | select with "Use global default (…)"        | ✅                                                            |
-| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                                    |
+| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                                   |
 | Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅                                                            |
-| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                                     |
+| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                                    |
 | Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅                                                            |
 | Trainer  | Trainer type (offline scoring) → `trainer.trainer_type`              | select over the catalog, Classic fallback   | ✅                                                            |
-| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                                     |
+| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                                    |
 | Trainer  | Trainer Loading Mode → `trainer.loading_mode`                        | select                                      | ✅                                                            |
-| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)                        |
+| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)                       |
 | Trainer  | Network isolation → `launch.network_isolation`                       | checkbox, forced off for network trainers   | ✅                                                            |
-| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891                        |
-| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                                     |
-| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819                         |
+| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891                       |
+| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                                    |
+| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819                        |
 | Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅                                                            |
-| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                                     |
+| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                                    |
 | Other    | Load Profile selector and pin (Classic page only)                    | select + pin                                | ➖ the Library selects profiles; favorites YAN-861 (✅ below) |
-| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                                    |
-| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                                    |
-| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                            |
+| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                                   |
+| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                                   |
+| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                           |
 | Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ✅ see [Workspace](#workspace-yan-887)                        |
 
 ## Validation
