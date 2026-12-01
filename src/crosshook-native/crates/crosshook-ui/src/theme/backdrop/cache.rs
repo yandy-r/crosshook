@@ -326,6 +326,13 @@ mod tests {
         assert_eq!(texture.decoded_bytes(), 16);
         assert_eq!(cache.cached_texture_count(), 0);
         assert_eq!(cache.ready_bytes(), 0);
+        let weak = Arc::downgrade(&texture);
+        drop(texture);
+        drop(lookup);
+        assert!(
+            weak.upgrade().is_none(),
+            "the cache must not retain oversized pixels"
+        );
         let next = cache.request(BackdropKey::new("large", 2, 2), source(4, 4));
         assert!(matches!(next.state, BackdropState::Failed));
     }
