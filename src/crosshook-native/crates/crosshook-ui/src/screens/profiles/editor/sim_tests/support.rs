@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crosshook_view_model::profile::editor::{
-    ArtKind, AutoPopulateResult, EditorContext, EditorSection, LoadState, OpenTarget, PickerSpec,
-    ProfileField, ProtonInstallOption, ProtonInstalls, UmuPreference,
+    ArtKind, AutoPopulateResult, EditorContext, EditorSection, LoadState, LoadedProfile,
+    OpenTarget, PickerSpec, ProfileField, ProtonInstallOption, ProtonInstalls, UmuPreference,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::overlay::Politeness;
@@ -22,8 +22,8 @@ use image::{Frame, Rgba, RgbaImage};
 use tokio::sync::oneshot;
 
 use crate::bridge::{
-    FileChooser, LocalFuture, ProfileEditorArtHost, ProfileEditorEffects, ProfileEditorIntent,
-    ProfileEditorPort,
+    FileChooser, LocalFuture, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects,
+    ProfileEditorIntent, ProfileEditorPort,
 };
 use crate::media::{ContentHash, Cover, CoverFailure, CoverKey, CoverSource, CoverState, Rgb};
 use crate::screens::profiles::editor::{field_focus_id, ProfileEditorView};
@@ -326,6 +326,35 @@ pub(super) fn action_id(field: ProfileField, action: &str) -> String {
 pub(super) fn blur(h: &Harness, cx: &mut TestAppContext, field: ProfileField) {
     h.view.update(cx, |view, cx| {
         view.send(ProfileEditorIntent::Blur(field), cx);
+    });
+    h.sim.render(cx);
+}
+
+/// Sends an ordinary autosave acknowledgement with the current draft. No
+/// media value changed, so this must not refresh art while the user types.
+pub(super) fn persist_current(h: &Harness, cx: &mut TestAppContext) {
+    let (name, draft) = h.read(cx, |view| {
+        (
+            view.editor().saved_name().unwrap_or("Alpha").to_owned(),
+            view.editor().draft().clone(),
+        )
+    });
+    h.view.update(cx, |view, cx| {
+        view.send(
+            ProfileEditorIntent::Persisted {
+                name: name.clone(),
+                renamed_from: None,
+                saved: Box::new(draft.clone()),
+                loaded: Box::new(LoadedProfile {
+                    name: Some(name),
+                    base: ProfileBase::new_for_test(
+                        crosshook_view_model::profile::editor::empty_profile(),
+                    ),
+                    draft,
+                }),
+            },
+            cx,
+        );
     });
     h.sim.render(cx);
 }

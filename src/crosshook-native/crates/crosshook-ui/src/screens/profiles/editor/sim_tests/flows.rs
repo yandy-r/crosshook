@@ -10,8 +10,8 @@ use crosshook_widgets::overlay::Politeness;
 use gpui::TestAppContext;
 
 use super::support::{
-    action_id, blur, harness, keyed, profile, replace_text, Harness, Script, APP_ID, AUTO, COVER,
-    CUSTOM,
+    action_id, blur, harness, keyed, persist_current, profile, replace_text, Harness, Script,
+    APP_ID, AUTO, COVER, CUSTOM,
 };
 use crate::media::{CoverState, TextureSize};
 use crate::screens::profiles::editor::art::preview_dimensions;
@@ -236,6 +236,11 @@ fn typing_art_inputs_loads_nothing_until_blur(cx: &mut TestAppContext) {
     h.covers.reset();
     replace_text(&h, cx, ProfileField::RuntimeSteamAppId, APP_ID);
     assert!(h.covers.loads().is_empty(), "typing an app id loads no art");
+    persist_current(&h, cx);
+    assert!(
+        h.covers.loads().is_empty(),
+        "an ordinary autosave acknowledgement must not refresh the focused app id"
+    );
     blur(&h, cx, ProfileField::RuntimeSteamAppId);
     h.settle(cx, |cx| h.backdrop(cx));
     let loads = h.covers.loads();
@@ -253,6 +258,11 @@ fn typing_art_inputs_loads_nothing_until_blur(cx: &mut TestAppContext) {
     assert!(
         h.covers.loads().is_empty(),
         "typing an art path loads no art"
+    );
+    persist_current(&h, cx);
+    assert!(
+        h.covers.loads().is_empty(),
+        "an ordinary autosave acknowledgement must not refresh the focused art path"
     );
     blur(&h, cx, COVER);
     h.settle(cx, |cx| h.backdrop(cx) && h.colour(cx) == Some(CUSTOM));

@@ -94,11 +94,7 @@ impl ProfileEditorView {
     pub(super) fn note_art_intent(&mut self, intent: &ProfileEditorIntent) {
         use ProfileEditorIntent as I;
         self.art_refresh |= match intent {
-            I::Open(_)
-            | I::Loaded { .. }
-            | I::Persisted { .. }
-            | I::SetLaunchMethod(_)
-            | I::ApplyAutoPopulate(_) => true,
+            I::Open(_) | I::Loaded { .. } | I::SetLaunchMethod(_) | I::ApplyAutoPopulate(_) => true,
             I::ArtImported { .. } => true,
             I::SetText { field, value } => field.art_kind().is_some() && value.trim().is_empty(),
             I::Blur(field) => {

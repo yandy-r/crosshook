@@ -47,6 +47,14 @@ use crosshook_app::{AppErrorKind, AppEvent};
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileBase(pub(super) GameProfile);
 
+impl ProfileBase {
+    /// Creates the opaque backend carrier for an editor fixture.
+    #[cfg(feature = "test-support")]
+    pub fn new_for_test(profile: GameProfile) -> Self {
+        Self(profile)
+    }
+}
+
 /// Type-only profile fixture input for the editor's bridge-port fake. This
 /// alias exists only with test-support and exposes no app/core operation.
 #[cfg(feature = "test-support")]
