@@ -1,0 +1,349 @@
+//! [`VirtualTable`]: sortable columns and a sticky header over a culled [`VirtualList`].
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::rc::Rc;
+
+use gpui::{
+    div, prelude::FluentBuilder as _, AnyElement, App, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+};
+
+use super::list::{Layout, VirtualList, VirtualListState};
+use super::sort::{self, SortDirection, SortState};
+use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crate::theme::styles::{text, TextRole};
+use crate::theme::{ColorToken, Theme};
+
+type CellFn<T> = Rc<dyn Fn(&T) -> SharedString>;
+type CompareFn<T> = Rc<dyn Fn(&T, &T) -> Ordering>;
+
+/// How wide a column is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ColumnWidth {
+    Fixed(Pixels),
+    /// Shares the width left over by fixed columns.
+    Fill,
+}
+
+/// One table column: a title, the text of each cell, and optionally how rows compare.
+pub struct Column<T> {
+    title: SharedString,
+    width: ColumnWidth,
+    cell: CellFn<T>,
+    compare: Option<CompareFn<T>>,
+}
+
+impl<T> Clone for Column<T> {
+    fn clone(&self) -> Self {
+        Self {
+            title: self.title.clone(),
+            width: self.width,
+            cell: self.cell.clone(),
+            compare: self.compare.clone(),
+        }
+    }
+}
+
+impl<T: 'static> Column<T> {
+    /// A fill-width column that is not sortable.
+    pub fn new(
+        title: impl Into<SharedString>,
+        cell: impl Fn(&T) -> SharedString + 'static,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            width: ColumnWidth::Fill,
+            cell: Rc::new(cell),
+            compare: None,
+        }
+    }
+
+    pub fn width(mut self, width: ColumnWidth) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Makes the column sortable with `compare`.
+    pub fn sortable_by(mut self, compare: impl Fn(&T, &T) -> Ordering + 'static) -> Self {
+        self.compare = Some(Rc::new(compare));
+        self
+    }
+
+    /// Makes the column sortable by its cell text.
+    pub fn sortable(self) -> Self {
+        let cell = self.cell.clone();
+        self.sortable_by(move |a, b| cell(a).cmp(&cell(b)))
+    }
+
+    pub fn is_sortable(&self) -> bool {
+        self.compare.is_some()
+    }
+}
+
+struct TableInner<T> {
+    columns: Rc<[Column<T>]>,
+    rows: Rc<[T]>,
+    /// Source row of each displayed row.
+    order: Rc<[usize]>,
+    sort: Option<SortState>,
+}
+
+impl<T> TableInner<T> {
+    fn resort(&mut self) {
+        let order: Vec<usize> = match self.sort.and_then(|s| {
+            self.columns
+                .get(s.column)
+                .and_then(|c| c.compare.clone())
+                .map(|cmp| (s, cmp))
+        }) {
+            Some((s, cmp)) => sort::order(&self.rows, s.direction, |a, b| cmp(a, b)),
+            None => (0..self.rows.len()).collect(),
+        };
+        self.order = order.into();
+    }
+}
+
+/// The rows, columns and sort of one [`VirtualTable`], kept by the view. Cloning shares it.
+pub struct VirtualTableState<T> {
+    inner: Rc<RefCell<TableInner<T>>>,
+    list: VirtualListState,
+}
+
+impl<T> Clone for VirtualTableState<T> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            list: self.list.clone(),
+        }
+    }
+}
+
+impl<T: 'static> VirtualTableState<T> {
+    pub fn new(columns: Vec<Column<T>>, rows: Vec<T>, row_height: Pixels) -> Self {
+        let count = rows.len();
+        let mut inner = TableInner {
+            columns: columns.into(),
+            rows: rows.into(),
+            order: Rc::from([]),
+            sort: None,
+        };
+        inner.resort();
+        Self {
+            inner: Rc::new(RefCell::new(inner)),
+            list: VirtualListState::new(Layout::Rows { height: row_height }, count),
+        }
+    }
+
+    /// Replaces the rows, keeping the sort.
+    pub fn set_rows(&self, rows: Vec<T>) {
+        let count = rows.len();
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.rows = rows.into();
+            inner.resort();
+        }
+        self.list.set_count(count);
+    }
+
+    pub fn sort(&self) -> Option<SortState> {
+        self.inner.borrow().sort
+    }
+
+    /// Sorts by `column` (see [`sort::toggle`]). The cursor stays on the same row. Does nothing
+    /// for a column that is not sortable.
+    pub fn toggle_sort(&self, column: usize) {
+        let mut inner = self.inner.borrow_mut();
+        if !inner.columns.get(column).is_some_and(Column::is_sortable) {
+            return;
+        }
+        let focused_row = self.list.cursor().and_then(|c| inner.order.get(c).copied());
+        inner.sort = Some(sort::toggle(inner.sort, column));
+        inner.resort();
+        let cursor = focused_row.and_then(|row| inner.order.iter().position(|&r| r == row));
+        drop(inner);
+        if cursor.is_some() {
+            self.list.set_cursor(cursor);
+        }
+    }
+
+    /// Source row indices in display order.
+    pub fn order(&self) -> Rc<[usize]> {
+        self.inner.borrow().order.clone()
+    }
+
+    /// The source row under the cursor.
+    pub fn focused_row(&self) -> Option<usize> {
+        let cursor = self.list.cursor()?;
+        self.inner.borrow().order.get(cursor).copied()
+    }
+
+    /// The list under the header (cursor, visible range, scrolling).
+    pub fn list(&self) -> &VirtualListState {
+        &self.list
+    }
+}
+
+type RowFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// A table with a sticky header: the header sits outside the scrolled rows, so it stays put.
+/// Sortable column headers are buttons; activating one sorts by that column, then flips the
+/// direction. The rows are a [`VirtualList`]: one focus stop with a row cursor.
+pub struct VirtualTable<T> {
+    id: FocusId,
+    label: SharedString,
+    zone: Zone,
+    state: VirtualTableState<T>,
+    on_activate: Option<RowFn>,
+}
+
+impl<T: 'static> VirtualTable<T> {
+    pub fn new(
+        id: impl Into<FocusId>,
+        label: impl Into<SharedString>,
+        state: &VirtualTableState<T>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            zone: Zone::Content,
+            state: state.clone(),
+            on_activate: None,
+        }
+    }
+
+    pub fn zone(mut self, zone: Zone) -> Self {
+        self.zone = zone;
+        self
+    }
+
+    /// Runs with the source row index on Enter, Space or a click on a row.
+    pub fn on_activate(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_activate = Some(Rc::new(f));
+        self
+    }
+
+    pub fn build(self, focus: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = cx.try_global::<Theme>().cloned().unwrap_or_default();
+        let (columns, sort_state) = {
+            let inner = self.state.inner.borrow();
+            (inner.columns.clone(), inner.sort)
+        };
+        let caption = text(&theme, TextRole::Caption);
+        let body_text = text(&theme, TextRole::Body);
+        let border = theme.color(ColorToken::BorderMuted);
+        let cell_padding = theme.spacing(8.0);
+
+        let mut header = div()
+            .flex()
+            .flex_none()
+            .w_full()
+            .border_b_1()
+            .border_color(border)
+            .id(gpui::ElementId::Name(
+                format!("{}.header", self.id.as_str()).into(),
+            ))
+            .role(gpui::Role::Row);
+        for (index, column) in columns.iter().enumerate() {
+            let arrow = match sort_state {
+                Some(s) if s.column == index => match s.direction {
+                    SortDirection::Ascending => " ▲",
+                    SortDirection::Descending => " ▼",
+                },
+                _ => "",
+            };
+            let title = format!("{}{arrow}", column.title);
+            let cell = caption
+                .apply(div().w_full())
+                .px(cell_padding)
+                .py(theme.spacing(6.0))
+                .child(title.clone());
+            let cell = if column.is_sortable() {
+                let state = self.state.clone();
+                Focusable::new(
+                    format!("{}.sort.{index}", self.id.as_str()),
+                    self.zone,
+                    A11y::new(Role::Button, format!("Sort by {}", column.title)),
+                    cell,
+                )
+                .on_activate(move |window, _| {
+                    state.toggle_sort(index);
+                    window.refresh();
+                })
+                .build(focus, window, cx)
+            } else {
+                cell.into_any_element()
+            };
+            header = header.child(sized(div(), column.width).child(cell));
+        }
+
+        let state = self.state.clone();
+        let rows = {
+            let columns = columns.clone();
+            move |ctx: super::ItemContext, _: &mut Window, _: &mut App| {
+                let inner = state.inner.borrow();
+                let mut row = div()
+                    .flex()
+                    .size_full()
+                    .items_center()
+                    .id(gpui::ElementId::NamedInteger(
+                        "crosshook-table-row".into(),
+                        ctx.index as u64,
+                    ))
+                    .role(gpui::Role::Row)
+                    .when(ctx.cursor, |el| el.bg(theme.color(ColorToken::AccentSoft)));
+                if let Some(source) = inner.order.get(ctx.index).copied() {
+                    let data = &inner.rows[source];
+                    for column in columns.iter() {
+                        row = row.child(
+                            body_text
+                                .apply(sized(div(), column.width))
+                                .px(cell_padding)
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child((column.cell)(data)),
+                        );
+                    }
+                }
+                row.into_any_element()
+            }
+        };
+        let mut list = VirtualList::new(
+            format!("{}.rows", self.id.as_str()),
+            self.label.clone(),
+            &self.state.list,
+            rows,
+        )
+        .zone(self.zone);
+        if let Some(f) = self.on_activate {
+            let state = self.state.clone();
+            list = list.on_activate(move |index, window, cx| {
+                let source = state.inner.borrow().order.get(index).copied();
+                if let Some(source) = source {
+                    f(source, window, cx);
+                }
+            });
+        }
+        let body = list.build(focus, window, cx);
+        div()
+            .id(gpui::ElementId::Name(
+                format!("{}.table", self.id.as_str()).into(),
+            ))
+            .role(gpui::Role::Table)
+            .aria_label(self.label)
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(header)
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+}
+
+fn sized(el: gpui::Div, width: ColumnWidth) -> gpui::Div {
+    match width {
+        ColumnWidth::Fixed(w) => el.w(w).flex_none(),
+        ColumnWidth::Fill => el.flex_1().min_w_0(),
+    }
+}
