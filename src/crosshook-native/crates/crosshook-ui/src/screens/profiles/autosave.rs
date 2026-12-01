@@ -115,6 +115,7 @@ struct InFlight {
     id: SaveId,
     name: String,
     draft: ProfileDraft,
+    keep_mine: bool,
 }
 
 /// The autosave driver for one editor. See the module docs.
@@ -128,6 +129,12 @@ pub struct AutosaveDriver<B> {
     in_flight: Vec<InFlight>,
     keep_mine: bool,
     conflict: Option<ConflictDetails>,
+    /// A new profile's first save: its post-save reload has not replaced
+    /// this base revision yet, so the machine waits for it.
+    first_reload: Option<RevisionHash>,
+    /// Changes that arrived while a "Keep my changes" write ran; replayed
+    /// once it lands, when its committed revision identifies its own echo.
+    deferred: Vec<ExternalChange>,
 }
 
 impl<B: Clone> AutosaveDriver<B> {
@@ -142,6 +149,8 @@ impl<B: Clone> AutosaveDriver<B> {
             in_flight: Vec::new(),
             keep_mine: false,
             conflict: None,
+            first_reload: None,
+            deferred: Vec::new(),
         }
     }
 
@@ -154,6 +163,12 @@ impl<B: Clone> AutosaveDriver<B> {
     /// conflict).
     pub fn has_unsaved(&self) -> bool {
         self.machine.is_dirty()
+    }
+
+    /// Whether a new profile's first save is waiting for its re-read; the
+    /// Save button then saves through the editor, not the autosave.
+    pub fn awaiting_first_reload(&self) -> bool {
+        self.first_reload.is_some()
     }
 
     /// Whether a write is running.
@@ -181,7 +196,28 @@ impl<B: Clone> AutosaveDriver<B> {
             .seen
             .as_ref()
             .is_none_or(|seen| seen.name.as_deref() != editor.name);
-        if std::mem::take(&mut self.loading) || renamed {
+        let first_save = !self.loading
+            && renamed
+            && editor.name.is_some()
+            && self.seen.as_ref().is_some_and(|seen| seen.name.is_none());
+        if first_save {
+            // The editor names the profile when its first save lands and
+            // re-reads it a moment later; the base it holds until then is
+            // not what is on disk.
+            self.first_reload = Some((self.revisions.loaded)(base));
+            self.remember(&editor);
+            return self.finish(effects, &editor);
+        }
+        let mut loaded = std::mem::take(&mut self.loading) || renamed;
+        if let Some(pending) = &self.first_reload {
+            if *pending == (self.revisions.loaded)(base) {
+                self.remember(&editor);
+                return self.finish(effects, &editor);
+            }
+            self.first_reload = None;
+            loaded = true;
+        }
+        if loaded {
             let reload_id = match &self.reload {
                 Some((id, name)) if editor.name == Some(name.as_str()) => {
                     let id = *id;
@@ -193,6 +229,7 @@ impl<B: Clone> AutosaveDriver<B> {
             if renamed {
                 self.in_flight.clear();
                 self.keep_mine = false;
+                self.deferred.clear();
             }
             self.conflict = None;
             effects.extend(self.machine.apply(
@@ -203,6 +240,17 @@ impl<B: Clone> AutosaveDriver<B> {
                 },
                 now,
             ));
+            // Edits the load kept (made while it ran) are still to save.
+            let revision = (self.revisions.draft)(base, editor.draft);
+            if revision != (self.revisions.loaded)(base) {
+                effects.extend(self.machine.apply(
+                    AutosaveEvent::Edit {
+                        section: AutosaveSection::ProfileDraft,
+                        revision,
+                    },
+                    now,
+                ));
+            }
             self.remember(&editor);
         }
         let seen = self.seen.as_ref();
@@ -273,10 +321,35 @@ impl<B: Clone> AutosaveDriver<B> {
         editor: EditorSnapshot<'_, B>,
         now: AutosaveInstant,
     ) -> Step<B> {
+        if self.in_flight.iter().any(|job| job.keep_mine) {
+            self.deferred.push(change);
+            return self.finish(Vec::new(), &editor);
+        }
         let effects = self
             .machine
             .apply(AutosaveEvent::ExternalChange(change), now);
         self.finish(effects, &editor)
+    }
+
+    /// Replays changes deferred behind a "Keep my changes" write once none
+    /// runs.
+    fn replay_deferred(&mut self, now: AutosaveInstant) -> Vec<AutosaveEffect> {
+        if self.in_flight.iter().any(|job| job.keep_mine) {
+            return Vec::new();
+        }
+        let mut effects = Vec::new();
+        for change in std::mem::take(&mut self.deferred) {
+            effects.extend(
+                self.machine
+                    .apply(AutosaveEvent::ExternalChange(change), now),
+            );
+        }
+        effects
+    }
+
+    /// The ids of the writes running now.
+    pub fn in_flight_ids(&self) -> Vec<SaveId> {
+        self.in_flight.iter().map(|job| job.id).collect()
     }
 
     /// The name and draft snapshot write `id` carries, while it is current.
@@ -297,13 +370,14 @@ impl<B: Clone> AutosaveDriver<B> {
         now: AutosaveInstant,
     ) -> (Option<(String, ProfileDraft)>, Step<B>) {
         let written = self.take_in_flight(id).map(|job| (job.name, job.draft));
-        let effects = self.machine.apply(
+        let mut effects = self.machine.apply(
             AutosaveEvent::SaveSucceeded {
                 id,
                 committed_rev: revision,
             },
             now,
         );
+        effects.extend(self.replay_deferred(now));
         (written, self.finish(effects, &editor))
     }
 
@@ -338,6 +412,7 @@ impl<B: Clone> AutosaveDriver<B> {
             },
             now,
         ));
+        effects.extend(self.replay_deferred(now));
         self.finish(effects, &editor)
     }
 
@@ -350,9 +425,10 @@ impl<B: Clone> AutosaveDriver<B> {
         now: AutosaveInstant,
     ) -> Step<B> {
         self.take_in_flight(id);
-        let effects = self
+        let mut effects = self
             .machine
             .apply(AutosaveEvent::SaveFailed { id, error }, now);
+        effects.extend(self.replay_deferred(now));
         self.finish(effects, &editor)
     }
 
@@ -407,10 +483,12 @@ impl<B: Clone> AutosaveDriver<B> {
     ) -> Option<SaveCommand<B>> {
         let base = editor.base?.clone();
         let draft = editor.draft.clone();
+        let keep_mine = std::mem::take(&mut self.keep_mine);
         self.in_flight.push(InFlight {
             id,
             name: name.clone(),
             draft: draft.clone(),
+            keep_mine,
         });
         Some(SaveCommand {
             id,
@@ -418,7 +496,7 @@ impl<B: Clone> AutosaveDriver<B> {
             base,
             draft,
             expected: self.machine.base_revision().cloned(),
-            keep_mine: std::mem::take(&mut self.keep_mine),
+            keep_mine,
         })
     }
 }

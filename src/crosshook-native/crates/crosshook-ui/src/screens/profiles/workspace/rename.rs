@@ -92,7 +92,7 @@ impl ProfileWorkspaceView {
                         if idle {
                             *view.rename.borrow_mut() = None;
                             if view.busy == Some(Busy::Renaming) {
-                                view.busy = None;
+                                view.set_busy(None, cx);
                             }
                         }
                         cx.notify();
@@ -227,7 +227,7 @@ impl ProfileWorkspaceView {
             dialog.renaming = true;
             (dialog.original.clone(), new)
         };
-        self.busy = Some(Busy::Renaming);
+        self.set_busy(Some(Busy::Renaming), cx);
         cx.notify();
         let weak = cx.weak_entity();
         self.editor.update(cx, |editor, cx| {
@@ -259,7 +259,7 @@ impl ProfileWorkspaceView {
                     }
                     view.close_rename(cx);
                     *view.rename.borrow_mut() = None;
-                    view.busy = None;
+                    view.set_busy(None, cx);
                     view.editor.update(cx, |editor, cx| {
                         editor.open(OpenTarget::Existing(new.clone()), cx);
                         // The reload disables the bar; focus returns to the
@@ -292,23 +292,38 @@ impl ProfileWorkspaceView {
     }
 
     fn refuse_rename(&mut self, message: String, cx: &mut Context<Self>) {
-        self.busy = None;
-        if let Some(dialog) = self.rename.borrow_mut().as_mut() {
-            dialog.renaming = false;
-            dialog.refused = Some((dialog.value.clone(), message));
+        self.set_busy(None, cx);
+        let shown = self
+            .rename
+            .borrow()
+            .as_ref()
+            .and_then(|dialog| dialog.modal);
+        if shown.is_some_and(|id| self.overlays.is_open(id, cx)) {
+            if let Some(dialog) = self.rename.borrow_mut().as_mut() {
+                dialog.renaming = false;
+                dialog.refused = Some((dialog.value.clone(), message));
+            }
+        } else {
+            // The dialog was closed while the rename ran: say why here.
+            *self.rename.borrow_mut() = None;
+            self.toast_error(message, cx);
         }
         cx.notify();
     }
 
     /// The rename toast's Undo: renames back, without another toast.
     pub(super) fn undo_rename(&mut self, toast: ToastId, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
+            self.toast_error(
+                "Another profile action is running; Undo was not applied.".to_owned(),
+                cx,
+            );
+            return;
+        }
         let Some((current, previous)) = self.undo.remove(&toast) else {
             return;
         };
-        if self.busy.is_some() {
-            return;
-        }
-        self.busy = Some(Busy::Renaming);
+        self.set_busy(Some(Busy::Renaming), cx);
         cx.notify();
         let weak = cx.weak_entity();
         self.editor.update(cx, |editor, cx| {
@@ -323,7 +338,7 @@ impl ProfileWorkspaceView {
 
     fn run_undo(&mut self, current: String, previous: String, saved: bool, cx: &mut Context<Self>) {
         if !saved {
-            self.busy = None;
+            self.set_busy(None, cx);
             self.toast_error(
                 "Pending edits could not be saved; the rename was kept.".to_owned(),
                 cx,
@@ -333,7 +348,7 @@ impl ProfileWorkspaceView {
         }
         let rename = self.actions.rename(current.clone(), previous.clone());
         call(cx, rename, move |view: &mut Self, result, cx| {
-            view.busy = None;
+            view.set_busy(None, cx);
             match result {
                 Ok(_) => {
                     view.editor.update(cx, |editor, cx| {

@@ -109,12 +109,16 @@ pub(super) fn reopen(view: &mut ProfileEditorView, cx: &mut Context<ProfileEdito
         .role(DialogRole::AlertDialog)
         .dismiss(DismissPolicy::DIALOG)
         .description(&body(&details))
-        .initial_focus("keep")
-        .on_dismiss(move |_, _, _, cx| {
+        // It can open while the user types: start on "Decide later", so a
+        // stray Enter or Space never picks a side.
+        .initial_focus("later")
+        .on_dismiss(move |closed, _, _, cx| {
             on_close
                 .update(cx, |view, _| {
                     if let Some(host) = view.autosave.as_mut() {
-                        host.conflict_modal = None;
+                        if host.conflict_modal == Some(closed) {
+                            host.conflict_modal = None;
+                        }
                     }
                 })
                 .ok();
@@ -146,6 +150,22 @@ pub(super) fn reopen(view: &mut ProfileEditorView, cx: &mut Context<ProfileEdito
                 window,
                 cx,
             );
+            let later_view = weak.clone();
+            let later = dialogs::button(
+                mcx,
+                focus,
+                "later",
+                "Decide later",
+                ButtonVariant::Ghost,
+                true,
+                move |_, cx| {
+                    later_view
+                        .update(cx, ProfileEditorView::close_conflict)
+                        .ok();
+                },
+                window,
+                cx,
+            );
             let keep = dialogs::button(
                 mcx,
                 focus,
@@ -164,7 +184,7 @@ pub(super) fn reopen(view: &mut ProfileEditorView, cx: &mut Context<ProfileEdito
                     dialogs::paragraph(&theme, body(&details)),
                     dialogs::paragraph(&theme, summary),
                 ],
-                vec![reload, keep],
+                vec![later, reload, keep],
             )
         },
         cx,
@@ -185,6 +205,17 @@ impl ProfileEditorView {
         }
         self.conflict_details = None;
         self.resolve_conflict(resolution, cx);
+    }
+
+    /// "Decide later": closes the dialog; the conflict stays open and the
+    /// chip's Resolve shows it again.
+    fn close_conflict(&mut self, cx: &mut Context<Self>) {
+        if let Some(host) = self.autosave.as_mut() {
+            if let (Some(overlays), Some(id)) = (host.overlays.clone(), host.conflict_modal.take())
+            {
+                overlays.close(id, cx);
+            }
+        }
     }
 
     /// The chip's Resolve: reopens the conflict dialog.

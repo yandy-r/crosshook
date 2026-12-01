@@ -48,7 +48,7 @@ impl ProfileWorkspaceView {
         let Some(name) = self.actionable(cx) else {
             return;
         };
-        self.busy = Some(Busy::Duplicating);
+        self.set_busy(Some(Busy::Duplicating), cx);
         cx.notify();
         let weak = cx.weak_entity();
         self.editor.update(cx, |editor, cx| {
@@ -63,7 +63,7 @@ impl ProfileWorkspaceView {
 
     fn duplicate(&mut self, name: String, saved: bool, cx: &mut Context<Self>) {
         if !saved {
-            self.busy = None;
+            self.set_busy(None, cx);
             self.toast_error(UNSAVED.to_owned(), cx);
             cx.notify();
             return;
@@ -72,7 +72,7 @@ impl ProfileWorkspaceView {
             cx,
             self.actions.duplicate(name.clone()),
             move |view: &mut Self, result, cx| {
-                view.busy = None;
+                view.set_busy(None, cx);
                 match result {
                     Ok(copy) => {
                         view.editor.update(cx, |editor, cx| {
@@ -101,7 +101,7 @@ impl ProfileWorkspaceView {
         let Some(name) = self.actionable(cx) else {
             return;
         };
-        self.busy = Some(Busy::Deleting);
+        self.set_busy(Some(Busy::Deleting), cx);
         cx.notify();
         call(
             cx,
@@ -109,7 +109,7 @@ impl ProfileWorkspaceView {
             move |view: &mut Self, result, cx| match result {
                 Ok(has_launcher) => view.confirm_delete(name, has_launcher, cx),
                 Err(_) => {
-                    view.busy = None;
+                    view.set_busy(None, cx);
                     view.toast_error(
                         format!(
                             "Could not check ‘{}’ for exported launchers.",
@@ -138,14 +138,14 @@ impl ProfileWorkspaceView {
                     if confirmed {
                         view.delete(name, cx);
                     } else {
-                        view.busy = None;
+                        view.set_busy(None, cx);
                         cx.notify();
                     }
                 })
                 .ok();
             });
         if opened.is_none() {
-            self.busy = None;
+            self.set_busy(None, cx);
             cx.notify();
         }
     }
@@ -172,7 +172,7 @@ impl ProfileWorkspaceView {
             cx,
             self.actions.delete(name.clone()),
             move |view: &mut Self, result, cx| {
-                view.busy = None;
+                view.set_busy(None, cx);
                 match result {
                     Ok(()) => {
                         let next = next_after_delete(&names, &name);
@@ -206,9 +206,18 @@ impl ProfileWorkspaceView {
             cx,
             self.actions.list(),
             move |view: &mut Self, names, cx| {
-                let taken = names
-                    .map(|names| names.contains(&request.name))
-                    .unwrap_or(false);
+                let taken = match names {
+                    Ok(names) => names.contains(&request.name),
+                    Err(_) => {
+                        // Unknown: never replace a saved profile unreviewed.
+                        view.toast_error(
+                            "Could not check for a saved profile with this name; nothing was saved."
+                                .to_owned(),
+                            cx,
+                        );
+                        return;
+                    }
+                };
                 if !taken {
                     (request.proceed)(cx);
                     return;

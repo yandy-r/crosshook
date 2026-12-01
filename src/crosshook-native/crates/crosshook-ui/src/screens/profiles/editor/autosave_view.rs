@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crosshook_view_model::profile::autosave::{
-    AutosaveInstant, AutosaveStatus, AutosaveTone, ConflictResolution, ExternalChange,
+    AutosaveInstant, AutosaveStatus, AutosaveTone, ConflictResolution, ExternalChange, SaveId,
 };
 use crosshook_view_model::profile::editor::{EditorIntent, LoadState, OpenTarget, ProfileField};
 use crosshook_view_model::ServiceError;
@@ -48,8 +48,10 @@ pub(super) struct AutosaveHost {
     pub(super) overlays: Option<Overlays>,
     pub(super) conflict_modal: Option<ModalId>,
     waiters: Vec<Waiter>,
-    /// Work waiting only for the running write to finish (delete).
+    /// Work waiting only for the dropped writes to finish (delete).
     idle_waiters: Vec<Waiter>,
+    /// Writes still running for a machine that was dropped.
+    orphans: std::collections::HashSet<crosshook_view_model::profile::autosave::SaveId>,
 }
 
 fn snapshot(editor: &ProfileEditorModel) -> EditorSnapshot<'_, ProfileBase> {
@@ -88,6 +90,7 @@ impl ProfileEditorView {
             conflict_modal: None,
             waiters: Vec::new(),
             idle_waiters: Vec::new(),
+            orphans: std::collections::HashSet::new(),
         });
         self.after_update(cx);
     }
@@ -173,29 +176,44 @@ impl ProfileEditorView {
             then(self, cx);
             return;
         };
-        host.waiters.clear();
+        let waiters = std::mem::take(&mut host.waiters);
         host.timer = None;
         if let (Some(overlays), Some(id)) = (host.overlays.clone(), host.conflict_modal.take()) {
             overlays.close(id, cx);
         }
         self.conflict_details = None;
-        let running = host.driver.is_saving();
-        let waiter: Waiter = Box::new(move |view, _, cx| {
-            if let Some(host) = view.autosave.as_mut() {
-                host.driver = AutosaveDriver::new(Revisions {
-                    draft: draft_revision,
-                    loaded: loaded_revision,
-                });
-                host.timer = None;
-            }
-            cx.notify();
-            then(view, cx);
+        // Drop the machine now, so nothing it holds is written again; the
+        // writes already running are only waited for.
+        let running = host.driver.in_flight_ids();
+        host.driver = AutosaveDriver::new(Revisions {
+            draft: draft_revision,
+            loaded: loaded_revision,
         });
-        if running {
-            host.idle_waiters.push(waiter);
-        } else {
-            waiter(self, true, cx);
+        host.orphans.extend(running);
+        // Work waiting for those edits to land is told they will not.
+        for waiter in waiters {
+            waiter(self, false, cx);
         }
+        cx.notify();
+        let Some(host) = self.autosave.as_mut() else {
+            return;
+        };
+        let waiter: Waiter = Box::new(move |view, _, cx| then(view, cx));
+        if host.orphans.is_empty() {
+            waiter(self, true, cx);
+        } else {
+            host.idle_waiters.push(waiter);
+        }
+    }
+
+    /// Whether Save on a saved profile goes through the autosave (not while
+    /// a new profile's first save waits for its re-read).
+    pub(super) fn autosave_owns_save(&self) -> bool {
+        self.editor.saved_name().is_some()
+            && self
+                .autosave
+                .as_ref()
+                .is_some_and(|host| !host.driver.awaiting_first_reload())
     }
 
     /// Whether an autosave write is running.
@@ -358,10 +376,11 @@ impl ProfileEditorView {
             expected,
             keep_mine,
         });
-        call(
-            cx,
-            write,
-            move |view: &mut Self, outcome, cx| match outcome {
+        call(cx, write, move |view: &mut Self, outcome, cx| {
+            if view.finish_orphan(id, cx) {
+                return;
+            }
+            match outcome {
                 SaveOutcome::Committed { loaded, revision } => {
                     // Adopt the write first, so a save the machine starts
                     // right after (edits made meanwhile) uses the new base.
@@ -391,9 +410,26 @@ impl ProfileEditorView {
                 SaveOutcome::Failed(error) => {
                     view.autosave_step(cx, |driver, snap, now| driver.failed(id, error, snap, now));
                 }
-            },
-        )
+            }
+        })
         .detach();
+    }
+
+    /// Whether `id` was a write of a dropped machine; runs the delete
+    /// waiting on it once the last one finished.
+    fn finish_orphan(&mut self, id: SaveId, cx: &mut Context<Self>) -> bool {
+        let Some(host) = self.autosave.as_mut() else {
+            return false;
+        };
+        if !host.orphans.remove(&id) {
+            return false;
+        }
+        if host.orphans.is_empty() {
+            for waiter in std::mem::take(&mut host.idle_waiters) {
+                waiter(self, true, cx);
+            }
+        }
+        true
     }
 
     fn announce_status(&mut self, status: &AutosaveStatus, cx: &mut Context<Self>) {
@@ -415,15 +451,9 @@ impl ProfileEditorView {
         let Some(host) = self.autosave.as_mut() else {
             return;
         };
-        if host.driver.is_saving() {
+        if host.driver.is_saving() || host.waiters.is_empty() {
             return;
         }
-        for waiter in std::mem::take(&mut host.idle_waiters) {
-            waiter(self, true, cx);
-        }
-        let Some(host) = self.autosave.as_mut() else {
-            return;
-        };
         if host.waiters.is_empty() {
             return;
         }

@@ -86,6 +86,9 @@ pub struct ProfileEditorView {
     /// A control to focus once the open profile is ready and it is enabled
     /// (a host returning focus after its action reloaded the editor).
     focus_when_ready: Option<FocusId>,
+    /// A host action (rename, duplicate, delete) is running: edits are
+    /// refused.
+    locked: bool,
 }
 
 /// Builds the host's toolbar; `actionable` is whether a saved profile is
@@ -106,6 +109,28 @@ pub struct SaveReviewRequest {
     pub method: &'static str,
     /// Saves the profile.
     pub proceed: Box<dyn FnOnce(&mut gpui::App)>,
+}
+
+/// Whether `intent` changes the draft or saves it.
+fn is_edit(intent: &ProfileEditorIntent) -> bool {
+    use ProfileEditorIntent as I;
+    matches!(
+        intent,
+        I::SetText { .. }
+            | I::SetLaunchMethod(_)
+            | I::SetUmuPreference(_)
+            | I::SetTrainerType(_)
+            | I::SetLoadingMode(_)
+            | I::SetNetworkIsolation(_)
+            | I::SetTrainerGamescope(_)
+            | I::ChooseProtonInstall(_)
+            | I::AddDependency
+            | I::RemoveDependency(_)
+            | I::Browse(_)
+            | I::RunAutoPopulate
+            | I::ApplyAutoPopulate(_)
+            | I::Save
+    )
 }
 
 /// The host's review hook (see [`ProfileEditorView::set_save_review`]).
@@ -154,6 +179,7 @@ impl ProfileEditorView {
             toolbar: None,
             root_overlays: None,
             focus_when_ready: None,
+            locked: false,
         };
         view.send(ProfileEditorIntent::Mount, cx);
         view
@@ -188,8 +214,12 @@ impl ProfileEditorView {
     /// saved profile writes pending edits through the autosave instead, so
     /// the two never write at once.
     pub fn send(&mut self, intent: ProfileEditorIntent, cx: &mut Context<Self>) {
+        if self.locked && is_edit(&intent) {
+            cx.notify();
+            return;
+        }
         if matches!(intent, ProfileEditorIntent::Save) {
-            if self.autosave.is_some() && self.editor.saved_name().is_some() {
+            if self.autosave_owns_save() {
                 self.flush(cx);
                 return;
             }
@@ -202,6 +232,12 @@ impl ProfileEditorView {
             }
         }
         self.reduce_and_run(intent, cx);
+    }
+
+    /// Refuses edits while `locked` (a host action runs on the profile).
+    pub fn set_locked(&mut self, locked: bool, cx: &mut Context<Self>) {
+        self.locked = locked;
+        cx.notify();
     }
 
     /// Draws `toolbar` above the header.

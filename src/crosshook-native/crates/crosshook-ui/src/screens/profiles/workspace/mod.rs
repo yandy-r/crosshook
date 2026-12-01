@@ -155,6 +155,15 @@ impl ProfileWorkspaceView {
         self.editor.read(cx).focused().cloned()
     }
 
+    /// Marks `busy` and keeps the editor read-only while an action runs, so
+    /// no edit lands on a profile being renamed, copied or deleted.
+    pub(super) fn set_busy(&mut self, busy: Option<Busy>, cx: &mut Context<Self>) {
+        self.busy = busy;
+        self.editor
+            .update(cx, |editor, cx| editor.set_locked(busy.is_some(), cx));
+        cx.notify();
+    }
+
     /// The lifecycle action in flight.
     pub fn busy(&self) -> Option<Busy> {
         self.busy

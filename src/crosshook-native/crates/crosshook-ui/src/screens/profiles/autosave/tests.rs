@@ -374,3 +374,56 @@ fn a_new_profile_never_autosaves() {
     assert_eq!(step.timer, None);
     assert!(driver.flush(editor.snap(), at(10)).saves.is_empty());
 }
+
+#[test]
+fn a_new_profile_starts_autosaving_only_after_its_first_save_is_re_read() {
+    let mut editor = Editor::alpha();
+    editor.name = None;
+    let mut driver = loaded(&editor);
+    edit(&mut driver, &mut editor, "Typed", 0);
+
+    // The first save lands: the editor names it; the base is still empty.
+    editor.name = Some("Alpha".to_owned());
+    let step = driver.observe(editor.snap(), at(10));
+    assert!(step.saves.is_empty());
+    assert!(driver.awaiting_first_reload());
+
+    // The re-read replaces the base; an edit made meanwhile is kept dirty.
+    editor.base = editor.draft.clone();
+    editor.draft.identity.game_name = "Typed more".to_owned();
+    let step = driver.observe(editor.snap(), at(20));
+    assert!(!driver.awaiting_first_reload());
+    assert_eq!(step.timer, Some(at(370)));
+    let save = driver.tick(editor.snap(), at(370)).saves.remove(0);
+    assert_eq!(save.draft.identity.game_name, "Typed more");
+    assert_eq!(save.expected, Some(rev(&editor.base)));
+}
+
+#[test]
+fn changes_during_a_keep_mine_write_wait_for_its_result() {
+    let mut editor = Editor::alpha();
+    let mut driver = loaded(&editor);
+    edit(&mut driver, &mut editor, "Mine", 0);
+    driver.external(theirs("Theirs"), editor.snap(), at(100));
+    let save = driver
+        .resolve(ConflictResolution::KeepMine, editor.snap(), at(200))
+        .saves
+        .remove(0);
+
+    // The merged write's own echo (a revision the machine never saw)
+    // arrives first: it waits.
+    let mut merged = save.draft.clone();
+    merged.identity.executable_path = "/theirs.exe".to_owned();
+    let echo = ExternalChange {
+        profile_name: Some("Alpha".to_owned()),
+        reason: ProfileChangeKind::Saved,
+        revision: Some(rev(&merged)),
+        origin_save_id: None,
+    };
+    let step = driver.external(echo, editor.snap(), at(210));
+    assert_eq!(step.conflict, None);
+
+    let (_, step) = driver.committed(save.id, rev(&merged), editor.snap(), at(220));
+    assert_eq!(step.conflict, None, "the replayed echo is recognised");
+    assert_eq!(driver.conflict(), None);
+}
