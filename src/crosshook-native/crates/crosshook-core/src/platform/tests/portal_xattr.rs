@@ -8,7 +8,7 @@ use std::sync::{mpsc, Arc, Barrier};
 use std::time::{Duration, Instant};
 
 use super::super::portal_xattr::{
-    bounded_blocking_read, decode_portal_host_path, read_xattr_value_with, StalledReads,
+    bounded_blocking_read, decode_portal_host_path, read_xattr_value_with, XattrReadLimits,
     MAX_PORTAL_HOST_PATH_XATTR_LEN,
 };
 
@@ -117,21 +117,21 @@ fn decode_rejects_nul_invalid_utf8_and_relative_values() {
 
 #[test]
 fn bounded_blocking_read_returns_the_value() {
-    static STALLED: StalledReads = StalledReads::new(1);
+    static LIMITS: XattrReadLimits = XattrReadLimits::new(8, 1);
     assert_eq!(
-        bounded_blocking_read(&STALLED, Duration::from_secs(5), || Some(b"/x".to_vec())),
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), || Some(b"/x".to_vec())),
         Some(b"/x".to_vec())
     );
     assert_eq!(
-        bounded_blocking_read(&STALLED, Duration::from_secs(5), || None),
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), || None),
         None
     );
-    assert_eq!(STALLED.current(), 0);
+    assert_eq!(LIMITS.stalled(), 0);
 }
 
 #[test]
 fn concurrent_reads_that_answer_in_time_are_never_skipped() {
-    static STALLED: StalledReads = StalledReads::new(1);
+    static LIMITS: XattrReadLimits = XattrReadLimits::new(8, 1);
     // Every reader waits until all of them are running, so they overlap.
     let readers = 4;
     let barrier = Arc::new(Barrier::new(readers));
@@ -139,7 +139,7 @@ fn concurrent_reads_that_answer_in_time_are_never_skipped() {
         .map(|_| {
             let barrier = Arc::clone(&barrier);
             std::thread::spawn(move || {
-                bounded_blocking_read(&STALLED, Duration::from_secs(30), move || {
+                bounded_blocking_read(&LIMITS, Duration::from_secs(30), move || {
                     barrier.wait();
                     Some(b"/x".to_vec())
                 })
@@ -149,28 +149,28 @@ fn concurrent_reads_that_answer_in_time_are_never_skipped() {
     for handle in handles {
         assert_eq!(handle.join().unwrap(), Some(b"/x".to_vec()));
     }
-    assert_eq!(STALLED.current(), 0);
+    assert_eq!(LIMITS.stalled(), 0);
 }
 
 #[test]
 fn bounded_blocking_read_gives_up_after_the_timeout() {
-    static STALLED: StalledReads = StalledReads::new(1);
+    static LIMITS: XattrReadLimits = XattrReadLimits::new(8, 1);
     let (release, stalled) = mpsc::channel::<()>();
     let started = Instant::now();
-    let value = bounded_blocking_read(&STALLED, Duration::from_millis(50), move || {
+    let value = bounded_blocking_read(&LIMITS, Duration::from_millis(50), move || {
         let _ = stalled.recv();
         Some(b"/late".to_vec())
     });
     assert_eq!(value, None);
     assert!(started.elapsed() < Duration::from_secs(5));
-    assert_eq!(STALLED.current(), 1);
+    assert_eq!(LIMITS.stalled(), 1);
 
     // The stalled read is counted, so a further read is skipped at once
     // instead of stacking another stuck thread.
     let called = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&called);
     assert_eq!(
-        bounded_blocking_read(&STALLED, Duration::from_secs(5), move || {
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), move || {
             flag.store(true, Ordering::SeqCst);
             Some(b"/x".to_vec())
         }),
@@ -181,22 +181,59 @@ fn bounded_blocking_read_gives_up_after_the_timeout() {
     // Once the stalled read returns, it is no longer counted.
     release.send(()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while STALLED.current() != 0 && Instant::now() < deadline {
+    while LIMITS.stalled() != 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(1));
     }
-    assert_eq!(STALLED.current(), 0);
+    assert_eq!(LIMITS.stalled(), 0);
     assert_eq!(
-        bounded_blocking_read(&STALLED, Duration::from_secs(5), || Some(b"/x".to_vec())),
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), || Some(b"/x".to_vec())),
         Some(b"/x".to_vec())
     );
 }
 
 #[test]
 fn a_panicking_read_is_unreadable_and_not_counted() {
-    static STALLED: StalledReads = StalledReads::new(1);
+    static LIMITS: XattrReadLimits = XattrReadLimits::new(8, 1);
     assert_eq!(
-        bounded_blocking_read(&STALLED, Duration::from_secs(5), || panic!("read failed")),
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), || panic!("read failed")),
         None
     );
-    assert_eq!(STALLED.current(), 0);
+    assert_eq!(LIMITS.stalled(), 0);
+}
+
+#[test]
+fn reads_past_the_in_flight_cap_are_skipped() {
+    static LIMITS: XattrReadLimits = XattrReadLimits::new(1, 8);
+    let (release, blocked) = mpsc::channel::<()>();
+    let (started_tx, started_rx) = mpsc::channel::<()>();
+    let first = std::thread::spawn(move || {
+        bounded_blocking_read(&LIMITS, Duration::from_secs(30), move || {
+            started_tx.send(()).unwrap();
+            let _ = blocked.recv();
+            Some(b"/first".to_vec())
+        })
+    });
+    started_rx.recv().unwrap();
+    assert_eq!(LIMITS.in_flight(), 1);
+
+    // A burst caller is skipped even though nothing has timed out yet.
+    let called = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&called);
+    assert_eq!(
+        bounded_blocking_read(&LIMITS, Duration::from_secs(5), move || {
+            flag.store(true, Ordering::SeqCst);
+            Some(b"/x".to_vec())
+        }),
+        None
+    );
+    assert!(!called.load(Ordering::SeqCst));
+    assert_eq!(LIMITS.stalled(), 0);
+
+    release.send(()).unwrap();
+    assert_eq!(first.join().unwrap(), Some(b"/first".to_vec()));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while LIMITS.in_flight() != 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(LIMITS.in_flight(), 0);
 }

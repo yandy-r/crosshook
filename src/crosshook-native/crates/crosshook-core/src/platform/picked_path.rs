@@ -135,8 +135,8 @@ pub(crate) struct PrefetchedXattr {
 impl PrefetchedXattr {
     /// Reads the xattr of `path` with the shared bounded read
     /// ([`read_document_portal_host_path_xattr_bounded`]: 1 s timeout, skipped
-    /// while earlier reads are stalled), run on a blocking thread so the async
-    /// caller is not blocked. Any failure yields `None`, so resolution falls
+    /// while the shared read limits are reached), run on a blocking thread so
+    /// the async caller is not blocked. Any failure yields `None`, so resolution falls
     /// back to D-Bus.
     async fn read(path: &str) -> Self {
         let owned = path.to_string();

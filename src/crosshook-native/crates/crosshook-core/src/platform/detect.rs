@@ -37,13 +37,16 @@ pub fn is_flatpak() -> bool {
 ///   `/var/run` read as `/run`) resolves through the
 ///   `user.document-portal.host-path` xattr of its canonical form, with the
 ///   nested-entry safeguard for directory exports. The read is bounded (1 s
-///   timeout, skipped while earlier reads are stalled, a `PATH_MAX`-sized
+///   timeout, skipped while earlier reads are stalled or too many are
+///   running, a `PATH_MAX`-sized
 ///   value) and the value is decoded strictly (one trailing NUL stripped,
 ///   nothing trimmed). A value that times out, is too large, is not UTF-8,
 ///   or is not an absolute, NUL-free, `..`-free, non-portal path counts as
 ///   unreadable. A hung portal therefore delays a caller by
 ///   at most the timeout, and once two reads are stalled later reads are
-///   skipped at once until one returns.
+///   skipped at once until one returns. The call still blocks its thread for
+///   up to the timeout, so async code should call it off the runtime's
+///   worker threads (for example with `spawn_blocking`).
 /// - Otherwise every leading `/run/host` (or `/var/run/host`) is stripped and
 ///   the cleaned remainder returned (`/run/host` alone is `/`; a trailing `/`
 ///   is dropped). Stripping repeats, like the picked-path resolver, so this

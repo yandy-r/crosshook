@@ -12,8 +12,11 @@
 //! - runs on its own thread and is awaited for at most [`XATTR_READ_TIMEOUT`];
 //! - is skipped while [`MAX_STALLED_XATTR_READS`] earlier reads have timed out
 //!   and not yet returned, because each keeps its thread until the syscall
-//!   returns. Reads that answer in time are never counted, so concurrent
-//!   lookups against a healthy portal are never skipped.
+//!   returns. Reads that answer in time are never counted as stalled, so
+//!   concurrent lookups against a healthy portal are not skipped;
+//! - is skipped while [`MAX_IN_FLIGHT_XATTR_READS`] reads are running, a hard
+//!   cap on reader threads that also holds for a burst of callers arriving
+//!   before any of them has timed out.
 //!
 //! An unreadable, timed-out, skipped, oversized or undecodable value is
 //! `None`; each caller then applies its own documented fallback.
@@ -35,36 +38,73 @@ pub(crate) const MAX_PORTAL_HOST_PATH_XATTR_LEN: usize = 4096;
 pub(crate) const XATTR_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Number of timed-out reads still blocked in `getxattr(2)` at which new
-/// reads are skipped, so a hung portal cannot pile up stuck threads.
+/// reads are skipped, so a hung portal stops costing callers the timeout.
 pub(crate) const MAX_STALLED_XATTR_READS: usize = 2;
 
-/// Process-wide count of timed-out xattr reads that have not returned yet.
-pub(crate) struct StalledReads {
-    count: AtomicUsize,
-    limit: usize,
+/// Number of running reads (answered in time or not) at which new reads are
+/// skipped: a hard cap on reader threads. Far above what healthy concurrent
+/// lookups need, since each one takes microseconds.
+pub(crate) const MAX_IN_FLIGHT_XATTR_READS: usize = 16;
+
+/// Process-wide counters that bound xattr reads.
+pub(crate) struct XattrReadLimits {
+    in_flight: AtomicUsize,
+    stalled: AtomicUsize,
+    max_in_flight: usize,
+    max_stalled: usize,
 }
 
-impl StalledReads {
-    /// A counter that skips new reads once `limit` reads are stalled.
-    pub(crate) const fn new(limit: usize) -> Self {
+impl XattrReadLimits {
+    /// Limits that skip new reads once `max_in_flight` reads are running or
+    /// `max_stalled` reads have timed out without returning.
+    pub(crate) const fn new(max_in_flight: usize, max_stalled: usize) -> Self {
         Self {
-            count: AtomicUsize::new(0),
-            limit,
+            in_flight: AtomicUsize::new(0),
+            stalled: AtomicUsize::new(0),
+            max_in_flight,
+            max_stalled,
         }
     }
 
-    /// Number of reads that timed out and are still blocked.
-    pub(crate) fn current(&self) -> usize {
-        self.count.load(Ordering::SeqCst)
+    /// Number of reads whose thread is still running.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.in_flight.load(Ordering::SeqCst)
     }
 
-    fn is_saturated(&self) -> bool {
-        self.current() >= self.limit
+    /// Number of reads that timed out and are still blocked.
+    pub(crate) fn stalled(&self) -> usize {
+        self.stalled.load(Ordering::SeqCst)
+    }
+
+    /// Reserves a reader slot, or `None` when a limit is reached. The slot is
+    /// returned when the reader thread finishes (see [`FinishOnDrop`]).
+    fn try_reserve(&'static self) -> Option<ReservedRead> {
+        if self.stalled() >= self.max_stalled {
+            return None;
+        }
+        self.in_flight
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
+                (running < self.max_in_flight).then_some(running + 1)
+            })
+            .ok()?;
+        Some(ReservedRead { limits: self })
     }
 }
 
-/// Stalled-read counter shared by every xattr read in the process.
-pub(crate) static STALLED_XATTR_READS: StalledReads = StalledReads::new(MAX_STALLED_XATTR_READS);
+/// A reserved reader slot; released on drop unless handed to a reader thread.
+struct ReservedRead {
+    limits: &'static XattrReadLimits,
+}
+
+impl Drop for ReservedRead {
+    fn drop(&mut self) {
+        self.limits.in_flight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Read limits shared by every xattr read in the process.
+pub(crate) static XATTR_READ_LIMITS: XattrReadLimits =
+    XattrReadLimits::new(MAX_IN_FLIGHT_XATTR_READS, MAX_STALLED_XATTR_READS);
 
 /// Validates a raw host path from the xattr or a `GetHostPaths` reply: one
 /// trailing NUL is stripped; the rest must be NUL-free, UTF-8 and absolute.
@@ -80,12 +120,12 @@ pub(crate) fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
 }
 
 /// Xattr value of `path`, read on a separate thread and bounded by
-/// [`XATTR_READ_TIMEOUT`] and [`STALLED_XATTR_READS`]. Blocks the caller for
+/// [`XATTR_READ_TIMEOUT`] and [`XATTR_READ_LIMITS`]. Blocks the caller for
 /// at most the timeout; `None` when the value is absent, unreadable, too
-/// large, timed out, or when too many earlier reads are stalled.
+/// large, timed out, or when a read limit is reached.
 pub(crate) fn read_document_portal_host_path_xattr_bounded(path: &str) -> Option<Vec<u8>> {
     let owned = path.to_string();
-    bounded_blocking_read(&STALLED_XATTR_READS, XATTR_READ_TIMEOUT, move || {
+    bounded_blocking_read(&XATTR_READ_LIMITS, XATTR_READ_TIMEOUT, move || {
         read_document_portal_host_path_xattr_bytes(&owned)
     })
 }
@@ -100,49 +140,54 @@ struct ReadProgress {
 
 /// Runs `read` on its own thread and waits for it at most `timeout`.
 ///
-/// Returns `None` without running `read` while `stalled` is saturated, and
-/// `None` on timeout. A read that times out is counted in `stalled` until it
-/// returns; a read that answers in time is never counted.
+/// Returns `None` without running `read` when `limits` has no free slot, and
+/// `None` on timeout. A read that times out is counted as stalled until it
+/// returns; a read that answers in time is never counted as stalled.
 pub(crate) fn bounded_blocking_read<F>(
-    stalled: &'static StalledReads,
+    limits: &'static XattrReadLimits,
     timeout: Duration,
     read: F,
 ) -> Option<Vec<u8>>
 where
     F: FnOnce() -> Option<Vec<u8>> + Send + 'static,
 {
-    if stalled.is_saturated() {
-        tracing::warn!(
-            stalled = stalled.current(),
-            "document-portal xattr reads still stalled; skipping xattr lookup"
+    let Some(reserved) = limits.try_reserve() else {
+        tracing::debug!(
+            in_flight = limits.in_flight(),
+            stalled = limits.stalled(),
+            "document-portal xattr reads saturated; skipping xattr lookup"
         );
         return None;
-    }
+    };
     let progress = Arc::new(Mutex::new(ReadProgress::default()));
     let thread_progress = Arc::clone(&progress);
     let (sender, receiver) = mpsc::sync_channel(1);
     let spawned = std::thread::Builder::new()
         .name("portal-xattr".to_string())
         .spawn(move || {
-            // Mark the read finished (and uncount it) even if `read` panics.
+            // Finish the read (release its slot, uncount a stall) even if
+            // `read` panics.
             let _finish = FinishOnDrop {
                 progress: thread_progress,
-                stalled,
+                reserved,
             };
             // The caller may have stopped waiting; a closed channel is fine.
             let _ = sender.send(read());
         });
     if let Err(error) = spawned {
+        // The closure, and with it the reserved slot, was dropped.
         tracing::debug!(%error, "could not start the document-portal xattr read");
         return None;
     }
     match receiver.recv_timeout(timeout) {
         Ok(value) => value,
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
-            if !progress.finished {
-                progress.stalled = true;
-                stalled.count.fetch_add(1, Ordering::SeqCst);
+            {
+                let mut progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+                if !progress.finished {
+                    progress.stalled = true;
+                    limits.stalled.fetch_add(1, Ordering::SeqCst);
+                }
             }
             tracing::warn!(
                 timeout_ms = timeout.as_millis(),
@@ -157,11 +202,11 @@ where
     }
 }
 
-/// Marks a read finished when its thread is done, releasing its stalled slot
-/// if the caller had already given up on it.
+/// Finishes a read when its thread is done: uncounts it as stalled if the
+/// caller had already given up on it, then releases its reader slot.
 struct FinishOnDrop {
     progress: Arc<Mutex<ReadProgress>>,
-    stalled: &'static StalledReads,
+    reserved: ReservedRead,
 }
 
 impl Drop for FinishOnDrop {
@@ -169,7 +214,7 @@ impl Drop for FinishOnDrop {
         let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
         progress.finished = true;
         if progress.stalled {
-            self.stalled.count.fetch_sub(1, Ordering::SeqCst);
+            self.reserved.limits.stalled.fetch_sub(1, Ordering::SeqCst);
         }
     }
 }
