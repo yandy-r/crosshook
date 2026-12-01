@@ -9,6 +9,12 @@ description = "CrossHook native UI binary on gpui (ADR-0006). Not shipped or wir
 [features]
 # Debug build feature: `crosshook-ui --gallery` opens the theme gallery.
 gallery = ["crosshook-widgets/gallery"]
+test-support = [
+    "crosshook-app/test-seams",
+    "crosshook-widgets/test-support",
+    "dep:tempfile",
+    "gpui-kit/test-support",
+]
 
 [[bin]]
 name = "crosshook-ui"
@@ -22,6 +28,7 @@ anyhow = "1"
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
 crosshook-widgets = { path = "../crosshook-widgets" }
+tempfile = { version = "3", optional = true }
 log = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
@@ -37,11 +44,22 @@ gpui-component-macros.workspace = true
 gpui-kit-assets.workspace = true
 
 [dev-dependencies]
+crosshook-view-model = { path = "../crosshook-view-model" }
 crosshook-app = { path = "../crosshook-app", features = ["test-seams"] }
 gpui = { workspace = true, features = ["test-support"] }
 tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+sha2 = "0.10"
 
 [[test]]
 # Re-executes itself so Phase A runs single-threaded (no libtest harness).
 name = "bootstrap_ordering"
 harness = false
+
+[[test]]
+name = "behavior"
+required-features = ["test-support"]
+
+[[test]]
+name = "snapshots"
+required-features = ["test-support"]

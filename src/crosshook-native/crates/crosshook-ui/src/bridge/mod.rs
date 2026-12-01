@@ -6,6 +6,8 @@
 //! at runtime and the `core_calls_stay_in_bridge` test enforces the module
 //! boundary.
 
+#[cfg(feature = "test-support")]
+pub(crate) mod fixture;
 mod gpui_tokio;
 pub mod handoff;
 pub mod layout_prefs;

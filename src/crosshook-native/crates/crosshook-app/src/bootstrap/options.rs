@@ -90,6 +90,7 @@ pub struct BootstrapOptions {
     pub prefix_journal_recovery: PrefixJournalRecovery,
     /// Single-instance bus-name policy.
     pub instance_bus: InstanceBus,
+    pub(super) fixture: bool,
 }
 
 impl BootstrapOptions {
@@ -104,6 +105,22 @@ impl BootstrapOptions {
             umu_refresh: UmuRefresh::Enabled,
             prefix_journal_recovery: PrefixJournalRecovery::Enabled,
             instance_bus: InstanceBus::Enabled,
+            fixture: false,
+        }
+    }
+
+    /// Opens isolated stores and services and skips startup work that consults the host.
+    #[cfg(feature = "test-seams")]
+    pub fn fixture(config_dir: PathBuf, data_dir: PathBuf) -> Self {
+        Self {
+            store_roots: StoreRoots::Explicit {
+                config_dir,
+                data_dir,
+            },
+            logging: LoggingMode::Skip,
+            instance_bus: InstanceBus::Skip { reason: "fixture" },
+            fixture: true,
+            ..Self::new()
         }
     }
 

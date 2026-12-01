@@ -10,6 +10,8 @@ pub mod app;
 pub mod bridge;
 pub mod platform;
 pub mod shell;
+#[cfg(feature = "test-support")]
+pub mod testing;
 
 use std::process::ExitCode;
 

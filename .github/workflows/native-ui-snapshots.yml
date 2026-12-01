@@ -1,0 +1,97 @@
+name: Native UI snapshots
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-ui-snapshots.yml"
+      - "src/crosshook-native/Cargo.*"
+      - "src/crosshook-native/crates/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/native-ui-snapshots.yml"
+      - "src/crosshook-native/Cargo.*"
+      - "src/crosshook-native/crates/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ui-snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-ui-snapshots:
+    name: Headless UI run ${{ matrix.run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        run: [1, 2, 3]
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_DEV_DEBUG: 0
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.95.0
+          components: clippy
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src/crosshook-native/target
+          key: ui-snapshots-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/crosshook-native/Cargo.lock') }}
+          restore-keys: ui-snapshots-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install headless dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libssl-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers
+
+      - name: Lint test support
+        if: matrix.run == 1
+        working-directory: src/crosshook-native
+        run: cargo clippy --locked -p crosshook-ui --features test-support --all-targets -- -D warnings
+
+      - name: Test behavior without a display server
+        if: matrix.run == 1
+        working-directory: src/crosshook-native
+        run: env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test behavior
+
+      - name: Extract PR base images
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          snapshot_dir=src/crosshook-native/crates/crosshook-ui/tests/snapshots
+          if git cat-file -e "$PR_BASE_SHA:$snapshot_dir" 2>/dev/null; then
+            base_dir=$(mktemp -d)
+            git archive "$PR_BASE_SHA" "$snapshot_dir" | tar -x -C "$base_dir"
+            echo "CROSSHOOK_SNAPSHOT_REFERENCE_DIR=$base_dir/$snapshot_dir" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compare lavapipe pixels against the approved hashes
+        working-directory: src/crosshook-native
+        env:
+          CROSSHOOK_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/ui-snapshots
+        run: cargo test --locked -p crosshook-ui --features test-support --test snapshots
+
+      - name: Upload actual, reference and diff images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ui-snapshots-${{ matrix.run }}
+          path: ${{ runner.temp }}/ui-snapshots
+          if-no-files-found: ignore

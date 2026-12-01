@@ -1,0 +1,153 @@
+//! App-side setup for native UI tests.
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
+
+use anyhow::{anyhow, Context as _, Result};
+use crosshook_app::bootstrap::{
+    pre_runtime_with_host, BootstrapOptions, FlatpakMigrationReport, PreRuntimeHost,
+    PreRuntimeOptions,
+};
+use crosshook_app::instance_lock::{
+    AcquireError, InstanceLock, InstanceLockAttempt, InstanceLockPaths,
+};
+use crosshook_app::{App, BootstrappedApp};
+use tempfile::TempDir;
+
+const BENCH_ROOT: &str = "@CROSSHOOK_BENCH_ROOT@";
+const PROFILES: &[(&str, &str)] = &[
+    (
+        "bench-game-0000.toml",
+        include_str!("../../tests/fixtures/m0-01/bench-game-0000.toml"),
+    ),
+    (
+        "bench-game-0001.toml",
+        include_str!("../../tests/fixtures/m0-01/bench-game-0001.toml"),
+    ),
+];
+
+/// Owns the application and its temporary stores for the lifetime of a test.
+pub struct FixtureApp {
+    app: BootstrappedApp,
+    runtime: tokio::runtime::Runtime,
+    root: TempDir,
+}
+
+impl FixtureApp {
+    /// Provides the real app services and stores to a test's effect handler.
+    pub fn app(&self) -> &BootstrappedApp {
+        &self.app
+    }
+
+    /// Returns the fixture root, including the synthetic launch log.
+    pub fn root(&self) -> &Path {
+        self.root.path()
+    }
+}
+
+impl Drop for FixtureApp {
+    fn drop(&mut self) {
+        let finished = self
+            .runtime
+            .block_on(self.app.shutdown(Duration::from_secs(2)));
+        if !std::thread::panicking() {
+            assert!(finished, "fixture app still has running jobs");
+        }
+    }
+}
+
+/// Opens fresh profile, TOML settings and SQLite stores seeded from M0-01.
+/// Startup only touches the fixture roots. Each invocation owns its runtime
+/// and can run alongside other tests without changing process environment.
+pub fn fixture_app() -> Result<FixtureApp> {
+    let root = tempfile::tempdir().context("create native UI fixture root")?;
+    let config_dir = root.path().join("config/crosshook");
+    let data_dir = root.path().join("data/crosshook");
+    let profiles = config_dir.join("profiles");
+    fs::create_dir_all(&profiles)?;
+    let path = root.path().to_str().context("fixture root must be UTF-8")?;
+    anyhow::ensure!(
+        !path.chars().any(char::is_control),
+        "fixture root contains control characters"
+    );
+    // Escape the substituted path as TOML string content.
+    let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+    for (name, source) in PROFILES {
+        fs::write(profiles.join(name), source.replace(BENCH_ROOT, &path))?;
+    }
+    fs::write(config_dir.join("settings.toml"), "offline_mode = true\n")?;
+    fs::write(
+        root.path().join("launch.log"),
+        include_str!("../../tests/fixtures/m0-01/launch.txt"),
+    )?;
+
+    let paths = InstanceLockPaths::in_dir(root.path());
+    let pre = pre_runtime_with_host(PreRuntimeOptions::new(), &mut FixtureHost(paths))
+        .map_err(|error| anyhow!(error.user_message()))?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()?;
+    let opts = BootstrapOptions::fixture(config_dir, data_dir)
+        .with_runtime_handle(runtime.handle().clone());
+    let (app, _) = App::bootstrap(pre, opts).map_err(|error| anyhow!(error.user_message()))?;
+    anyhow::ensure!(
+        app.instance().holds_lock(),
+        "fixture instance lock unavailable"
+    );
+    anyhow::ensure!(
+        app.stores().metadata.is_available(),
+        "fixture metadata store unavailable"
+    );
+    Ok(FixtureApp { app, runtime, root })
+}
+
+struct FixtureHost(InstanceLockPaths);
+
+impl PreRuntimeHost for FixtureHost {
+    fn thread_count(&self) -> Option<u32> {
+        None
+    }
+
+    fn acquire_instance_lock(&mut self, _: Option<Duration>) -> InstanceLockAttempt {
+        match InstanceLock::try_acquire(&self.0) {
+            Ok(lock) => InstanceLockAttempt::Acquired(lock),
+            Err(AcquireError::Contended) => InstanceLockAttempt::Contended,
+            Err(AcquireError::Unavailable(reason, _)) => {
+                InstanceLockAttempt::Unavailable(reason.reason())
+            }
+        }
+    }
+
+    fn is_flatpak(&self) -> bool {
+        false
+    }
+
+    fn host_xdg_opt_in(&self) -> bool {
+        false
+    }
+
+    fn override_xdg(&mut self) {
+        unreachable!("fixture is outside Flatpak")
+    }
+
+    fn run_flatpak_migration(&mut self) -> std::result::Result<FlatpakMigrationReport, String> {
+        unreachable!("fixture does not migrate host files")
+    }
+
+    fn migrate_legacy_app_id(&mut self) {}
+
+    fn env_var(&self, _: &OsStr) -> Option<OsString> {
+        None
+    }
+
+    fn set_env_var(&mut self, _: &OsStr, _: &OsStr) {
+        unreachable!("fixture has no environment policy")
+    }
+
+    fn remove_env_var(&mut self, _: &OsStr) {
+        unreachable!("fixture has no environment policy")
+    }
+}
