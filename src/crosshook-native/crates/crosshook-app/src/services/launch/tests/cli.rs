@@ -40,6 +40,7 @@ fn cli_service(harness: &Harness, profile: &str, scripts_dir: Option<PathBuf>) -
         CliLaunchOptions {
             profile_name: profile.to_owned(),
             scripts_dir,
+            record_profile: true,
         },
     )
     .with_spawner(harness.spawner.clone())
@@ -238,4 +239,34 @@ async fn finished_reports_and_waits_for_a_gamescope_cleanup() {
 #[tokio::test]
 async fn finished_does_not_wait_for_a_watchdog_that_did_not_act() {
     assert_eq!(finish_with_watchdog(false).await, (false, false));
+}
+
+#[tokio::test]
+async fn an_unrecorded_profile_keeps_the_umu_cache() {
+    let harness = Harness::new(Metadata::Enabled);
+    let service = LaunchService::for_cli(
+        harness.profiles.clone(),
+        harness.settings.clone(),
+        harness.metadata.clone(),
+        log_dir(&harness),
+        CliLaunchOptions {
+            profile_name: "elsewhere".to_owned(),
+            scripts_dir: None,
+            record_profile: false,
+        },
+    )
+    .with_spawner(harness.spawner.clone());
+    assert!(service.umu_cache.is_available());
+    assert!(!service.metadata.is_available());
+
+    let session = service
+        .start_game(harness.proton_request("elsewhere"))
+        .await
+        .expect("launch");
+    session.events.finished().await;
+    let history = harness
+        .metadata
+        .query_launch_history_for_profile("elsewhere", 10)
+        .unwrap();
+    assert!(history.is_empty());
 }

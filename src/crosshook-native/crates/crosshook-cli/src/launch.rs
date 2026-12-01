@@ -110,11 +110,7 @@ pub(crate) async fn launch_profile(
     prune_stale(&log_dir, &RetentionPolicy::default(), SystemTime::now());
     // History and tags are keyed by profile name, so a profile from another
     // directory must not write to the same-named profile's records.
-    let metadata_store = if is_configured_profiles_dir(&store, &settings, &settings_store) {
-        metadata_store
-    } else {
-        MetadataStore::disabled()
-    };
+    let record_profile = is_configured_profiles_dir(&store, &settings, &settings_store);
     let service = LaunchService::for_cli(
         store,
         settings_store,
@@ -123,6 +119,7 @@ pub(crate) async fn launch_profile(
         CliLaunchOptions {
             profile_name,
             scripts_dir: command.scripts_dir,
+            record_profile,
         },
     );
     let mut session = service

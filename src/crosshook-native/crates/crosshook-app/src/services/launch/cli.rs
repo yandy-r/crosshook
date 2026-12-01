@@ -29,6 +29,11 @@ pub struct CliLaunchOptions {
     /// `--scripts-dir`: resolve helper scripts from exactly this directory
     /// instead of the detected roots.
     pub scripts_dir: Option<PathBuf>,
+    /// Whether the profile is the one the metadata database describes under
+    /// this name. When false (a profile from another directory), nothing keyed
+    /// by profile name is read or written: no history, snapshot, known-good
+    /// tag or profile advisory. The shared UMU GAMEID cache stays in use.
+    pub record_profile: bool,
 }
 
 impl LaunchService {
@@ -57,6 +62,9 @@ impl LaunchService {
             CLI_LOG_PREFIX,
             slugify_target(&options.profile_name, "profile"),
         ));
+        if !options.record_profile {
+            service.metadata = MetadataStore::disabled();
+        }
         if let Some(dir) = options.scripts_dir {
             service.helpers = HelperSource::Directory(dir);
         }

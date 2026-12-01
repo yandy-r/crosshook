@@ -113,6 +113,9 @@ pub struct LaunchService {
     profiles: ProfileStore,
     settings: SettingsStore,
     metadata: MetadataStore,
+    /// Holds the UMU GAMEID lookup cache. The same store as `metadata`, except
+    /// when [`LaunchService::for_cli`] turns off profile records.
+    umu_cache: MetadataStore,
     registry: Arc<LaunchSessionRegistry>,
     /// Game-executable probe of the Steam game watch (test seam).
     probe: ProcessProbe,
@@ -152,6 +155,7 @@ impl LaunchService {
         Self {
             profiles,
             settings,
+            umu_cache: metadata.clone(),
             metadata,
             registry: Arc::new(LaunchSessionRegistry::with_observer(session_observer(
                 events,
