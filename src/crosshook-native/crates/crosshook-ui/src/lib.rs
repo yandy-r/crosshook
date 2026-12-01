@@ -8,6 +8,8 @@
 
 pub mod app;
 pub mod bridge;
+pub mod crash;
+mod crash_notice;
 pub mod platform;
 pub mod shell;
 #[cfg(feature = "test-support")]
@@ -37,12 +39,16 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     }
     match bridge::start(&cli, bridge::StartOptions::production(), app::platform) {
         Ok((started, platform)) => {
+            let notice = bridge::install_crash_reporting(started.session());
+            if cli.crash_test {
+                crash::trigger_test_panic();
+            }
             let root = if cli.gallery {
                 app::RootView::Gallery
             } else {
                 app::RootView::App
             };
-            app::run(platform, started, root);
+            app::run(platform, started, root, notice);
             ExitCode::SUCCESS
         }
         Err(bridge::StartError::AlreadyRunning) => match bridge::activate_running_instance() {

@@ -13,6 +13,9 @@ pub struct CliArgs {
     /// `--gallery`: open the theme gallery instead of the app (builds with the
     /// `gallery` feature only).
     pub gallery: bool,
+    /// `--crash-test`: panic on purpose after the crash hook is installed
+    /// (debug builds only).
+    pub crash_test: bool,
 }
 
 /// Usage text for `--help`.
@@ -26,6 +29,8 @@ Options:
                       [ui].renderer in settings.toml.
   --gallery           Open the theme gallery (debug builds with the
                       `gallery` feature only).
+  --crash-test        Crash on purpose to test the crash log (debug builds
+                      only).
   -h, --help          Show this help.";
 
 impl CliArgs {
@@ -51,6 +56,8 @@ impl CliArgs {
                 );
             } else if cfg!(feature = "gallery") && arg == "--gallery" {
                 parsed.gallery = true;
+            } else if cfg!(debug_assertions) && arg == "--crash-test" {
+                parsed.crash_test = true;
             } else if arg == "--help" || arg == "-h" {
                 parsed.help = true;
             } else {
@@ -92,6 +99,14 @@ mod tests {
         assert!(parse(&["--renderer"]).is_err());
         assert!(parse(&["--renderer="]).is_err());
         assert!(parse(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn crash_test_flag_is_debug_only() {
+        assert_eq!(parse(&["--crash-test"]).is_ok(), cfg!(debug_assertions));
+        if cfg!(debug_assertions) {
+            assert!(parse(&["--crash-test"]).unwrap().crash_test);
+        }
     }
 
     #[test]

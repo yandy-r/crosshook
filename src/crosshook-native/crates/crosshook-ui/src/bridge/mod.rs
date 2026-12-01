@@ -6,6 +6,7 @@
 //! at runtime and the `core_calls_stay_in_bridge` test enforces the module
 //! boundary.
 
+mod crash;
 #[cfg(feature = "test-support")]
 pub(crate) mod fixture;
 mod gpui_tokio;
@@ -21,6 +22,7 @@ mod theme_prefs;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
+pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use handoff::open_classic;
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};

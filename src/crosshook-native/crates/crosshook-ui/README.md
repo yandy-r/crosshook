@@ -146,6 +146,34 @@ CrossHook again while the native UI runs reports that it is starting up.
 | 1      | Bootstrap failed, or the running instance could not be activated    |
 | 2      | Invalid command line                                                |
 | 3      | No window could be opened (no renderer, or no display)              |
+| 101    | Crash (Rust panic); see _Crash reports_                             |
+
+## Crash reports
+
+`crash.rs` installs a panic hook after bootstrap, before the event loop. On
+a panic it writes `crash-<utc>.log` to `crashes/` next to the structured log
+(`$XDG_DATA_HOME/crosshook/logs/crashes`, under
+`~/.var/app/dev.crosshook.CrossHook/` in Flatpak) with the version and git
+revision, the pinned toolkit (from `Cargo.lock`), the renderer plan and
+adapter, the session type (Wayland, X11, gamescope, Flatpak), the panic
+message and location, a forced backtrace, and the last 200 log lines (an
+in-memory ring buffer in `crosshook_core::logging`). Home paths are redacted
+to `$HOME`, the directory keeps the 10 newest logs (`0700`, files `0600`),
+one run writes at most 3 (a caught panic in a loop cannot evict older ones),
+and an `unacknowledged` marker makes the next start open an overlay dialog
+(`crash_notice.rs`, focused on Dismiss) with **Copy report**, **Open
+folder** (OpenURI portal first) and **Dismiss** (deletes the marker unless a
+newer crash replaced it). Escape or gamepad B closes it and keeps the marker. When the directory is unwritable the report goes to
+stderr; the hook never panics. The file handling lives in
+`crosshook_app::crash_log`; `bridge/crash.rs` is the sink.
+
+The diagnostics export includes every kept crash log (`app/crash-*.log`,
+also from Classic, empty when there are none); `bridge::export_diagnostics`
+adds the native UI's `app/renderer.txt` and `app/ui.log` (recent lines) for
+the settings screen (M3-09).
+
+Debug builds accept `--crash-test`, which panics right after the hook is
+installed: `cargo run -p crosshook-ui -- --crash-test`.
 
 ## Release profile
 
