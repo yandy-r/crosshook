@@ -64,11 +64,7 @@ jobs:
       - name: Measure and check the native performance budgets
         run: |
           baseline=scripts/bench/baselines/github-ubuntu-26.04-x64.json
-          args=()
-          if [[ -f "$baseline" ]]; then
-            args+=(--baseline "$baseline")
-          fi
-          scripts/bench/run-headless.sh --out results/native-headless --perf-sudo --verify-regressions "${args[@]}"
+          scripts/bench/run-headless.sh --out results/native-headless --perf-sudo --verify-regressions --baseline "$baseline"
       - name: Publish native performance results
         if: always()
         uses: actions/upload-artifact@v4

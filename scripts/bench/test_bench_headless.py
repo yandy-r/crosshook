@@ -20,6 +20,15 @@ class HeadlessGateTests(unittest.TestCase):
         self.samples["search_ms"][-1] = 60
         self.assertEqual(compare(self.samples, self.baseline)[1], ["search_ms"])
 
+    def test_headless_replay_checks_absolute_p95_and_relative_median(self):
+        self.baseline["replay_frame_ms"] = 43.2
+        self.samples["replay_frame_ms"] = [44.51] * 10
+        self.assertEqual(compare(self.samples, self.baseline)[1], [])
+        self.samples["replay_frame_ms"][-1] = 50.01
+        self.assertEqual(compare(self.samples, self.baseline)[1], ["replay_frame_ms"])
+        self.samples["replay_frame_ms"] = [48] * 10
+        self.assertEqual(compare(self.samples, self.baseline)[1], ["replay_frame_ms"])
+
     def test_periodic_idle_draws_fail_even_below_cpu_budget(self):
         self.assertFalse(periodic([100, 200, 900]))
         self.samples["idle_periodic_present"] = periodic([index * 100_000_000 for index in range(12)])

@@ -28,12 +28,17 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
   and the Linux device stack are part of the real-display measurements.
 - G8 replays the canonical 50,000 lines into the native virtual log view and scrolls during replay.
   The runner uses compositor frames and process-tree PSS to measure frame intervals and memory growth.
+  The software-rendered CI limit is 50 ms at p95. The calibration run measured 43.0 and 44.5 ms
+  at p95, so the cap leaves about 12% headroom above the higher observation. The hardware G8
+  goal remains one display interval at p95.
 - The runner checks absolute budgets and compares medians against the runner-class JSON when provided.
   A zero reference uses the absolute budget because a relative percentage is undefined.
   A failed attempt is retried once. `--verify-regressions` exercises a 50 ms startup delay and a
   100 ms idle redraw. JSON results, the compositor log, markers and raw frame timestamps remain in
   the output directory.
 
-The initial CI run calibrates the runner-class baseline. Commit medians from a successful hosted run
-and keep the absolute budgets active during calibration. The results from a different runner class
-are smoke evidence. Use the hardware recipes for the Classic comparison and release checkpoints.
+The committed runner-class baseline takes the larger measured median per metric across the two
+complete [Ubuntu 26.04 calibration attempts](https://github.com/yandy-r/crosshook/actions/runs/46685902489).
+CI requires that baseline and checks for median regressions over 10%. Results from a different
+runner class are smoke evidence. Use the hardware recipes for the Classic comparison and release
+checkpoints.

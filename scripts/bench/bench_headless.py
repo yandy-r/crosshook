@@ -31,7 +31,7 @@ TARGET = ROOT / "src/crosshook-native/target/release"
 BUDGETS = {
     "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 240,
     "idle_cpu_percent": 0.4, "idle_wakeups_per_s": 4.0,
-    "replay_frame_ms": 1000 / 30, "replay_growth_mb": 30,
+    "replay_frame_ms": 50, "replay_growth_mb": 30,
     **{f"{scenario}_ms": 100 if scenario == "route_switch" else 50 for scenario in SCENARIOS},
 }
 
