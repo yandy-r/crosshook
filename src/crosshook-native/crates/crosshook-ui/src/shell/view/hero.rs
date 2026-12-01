@@ -1,14 +1,9 @@
-//! Hero Detail inside the shell: opening it from a Library card, closing it (Back, Esc, B,
-//! mouse back) with focus returned to the originating card, and the screen's events.
-//!
-//! Hero Detail is a mode of the Library route, not a route: navigation history (YAN-875)
-//! keeps holding routes, and switching routes keeps the hero (and its tab) for when the
-//! Library is shown again. Going back from the hero closes it first.
+//! Hero Detail navigation, focus restoration and screen events.
 
 use std::rc::Rc;
 
-use crosshook_view_model::hero::TabRequest;
-use crosshook_view_model::library::{LibraryIntent, LoadState};
+use crosshook_view_model::hero::HeroTab;
+use crosshook_view_model::library::{LibraryIntent, LoadState, ProfileCard};
 use crosshook_widgets::focus::FocusId;
 use crosshook_widgets::overlay::ToastSpec;
 use gpui::{App, Context, Entity, WeakEntity, Window};
@@ -17,6 +12,8 @@ use super::Shell;
 use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{DetailTab, OpenDetailFn};
+use crate::shell::history::{HeroLocation, RouteState};
+use crate::shell::Route;
 
 /// Frames a pending focus request waits for its control to be drawn before it is dropped.
 const FOCUS_ATTEMPTS: u8 = 3;
@@ -30,10 +27,10 @@ pub(super) struct PendingFocus {
 
 /// The Library's `open_detail` callback: opens Hero Detail in this shell.
 pub(super) fn open_detail_fn(shell: WeakEntity<Shell>) -> OpenDetailFn {
-    Rc::new(move |name, tab, _, cx| {
+    Rc::new(move |name, tab, window, cx| {
         let name = name.to_owned();
         shell
-            .update(cx, |shell, cx| shell.open_hero(&name, tab, cx))
+            .update(cx, |shell, cx| shell.open_hero(&name, tab, window, cx))
             .ok();
     })
 }
@@ -54,36 +51,51 @@ impl Shell {
 
     /// Opens Hero Detail for library card `name`: the card becomes the Library's selection (so
     /// Back returns to it) and the shown tab gets focus once drawn.
-    pub(super) fn open_hero(&mut self, name: &str, tab: DetailTab, cx: &mut Context<Self>) {
-        let (Some(hero), Some(library)) = (self.hero.clone(), self.library.clone()) else {
+    fn open_hero(
+        &mut self,
+        name: &str,
+        tab: DetailTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(hero) = &self.hero else {
             return;
         };
-        let card = library
+        let Some(card) = self.hero_card(name, cx) else {
+            tracing::warn!("hero detail requested for a profile not in the library");
+            return;
+        };
+        let tab = match tab {
+            DetailTab::Overview => hero
+                .read(cx)
+                .view_model()
+                .remembered_tab(name)
+                .unwrap_or_default(),
+            DetailTab::Profiles => HeroTab::Profiles,
+            DetailTab::LaunchOptions => HeroTab::LaunchOptions,
+        };
+        if let Some(library) = &self.library {
+            library.update(cx, |screen, cx| {
+                screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
+            });
+        }
+        let mut destination = RouteState::page(Route::Library);
+        destination.hero = Some(HeroLocation {
+            profile: card.name,
+            tab,
+        });
+        self.navigate_to(destination, window, cx);
+    }
+
+    pub(super) fn hero_card(&self, name: &str, cx: &App) -> Option<ProfileCard> {
+        self.library
+            .as_ref()?
             .read(cx)
             .view_model()
             .same_game_profiles(name)
             .into_iter()
             .find(|card| card.name == name)
-            .cloned();
-        let Some(card) = card else {
-            tracing::warn!("hero detail requested for a profile not in the library");
-            return;
-        };
-        library.update(cx, |screen, cx| {
-            screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
-        });
-        let request = match tab {
-            DetailTab::Overview => TabRequest::Remembered,
-            DetailTab::Profiles => TabRequest::Tab(crosshook_view_model::hero::HeroTab::Profiles),
-            DetailTab::LaunchOptions => {
-                TabRequest::Tab(crosshook_view_model::hero::HeroTab::LaunchOptions)
-            }
-        };
-        hero.update(cx, |screen, cx| screen.open(&card, request, cx));
-        self.handoff_error = None;
-        let id = hero::selected_tab_focus_id(hero.read(cx));
-        self.request_focus(id);
-        cx.notify();
+            .cloned()
     }
 
     /// Closes Hero Detail when its game left the library (deleted or renamed) once the Library
@@ -101,12 +113,13 @@ impl Shell {
         if !gone {
             return;
         }
-        cx.defer_in(window, move |shell, _, cx| {
+        cx.defer_in(window, move |shell, window, cx| {
             let still_open = shell
                 .hero
                 .as_ref()
                 .is_some_and(|h| h.read(cx).view_model().game() == Some(game.as_str()));
-            if still_open && shell.close_hero(cx) {
+            if still_open && shell.hero_page(cx).is_some() {
+                shell.redirect_to(shell.library_destination(cx), window, cx);
                 let mut spec = ToastSpec::info("This game is no longer in the library");
                 spec.body = Some(format!("{game} was renamed or deleted."));
                 shell.overlays.toast(spec, cx);
@@ -114,13 +127,16 @@ impl Shell {
         });
     }
 
-    /// Closes Hero Detail when it is shown. Returns whether it was.
-    pub(super) fn close_hero(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(hero) = self.hero_page(cx).cloned() else {
+    /// The Hero Back button and Escape can still close the page if its Library entry has aged out.
+    pub(super) fn exit_hero(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.hero_page(cx).is_none() {
             return false;
-        };
-        // The screen emits `Closed`, which restores the Library's focus.
-        hero.update(cx, crate::screens::hero::HeroScreen::close);
+        }
+        if self.history.can_go_back() {
+            self.go_back(window, cx);
+        } else {
+            self.redirect_to(self.library_destination(cx), window, cx);
+        }
         true
     }
 
@@ -154,17 +170,12 @@ impl Shell {
         &mut self,
         _: &Entity<HeroScreen>,
         event: &HeroEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
-            HeroEvent::Closed { .. } => {
-                let id = self
-                    .library
-                    .as_ref()
-                    .map(|library| library.read(cx).items_focus_id());
-                self.request_focus(id);
-                cx.notify();
+            HeroEvent::BackRequested => {
+                self.exit_hero(window, cx);
             }
             HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
             HeroEvent::OpenInClassic { tab, profile } => {
@@ -211,7 +222,7 @@ impl Shell {
     }
 
     /// Focuses `id` once it is drawn (within [`FOCUS_ATTEMPTS`] frames).
-    fn request_focus(&mut self, id: Option<FocusId>) {
+    pub(super) fn request_focus(&mut self, id: Option<FocusId>) {
         self.pending_focus = id.map(|id| PendingFocus {
             id,
             attempts: FOCUS_ATTEMPTS,

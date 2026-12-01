@@ -31,7 +31,7 @@ use gpui::{
 };
 
 use super::geometry::{Dir, Rect};
-use super::item::{FocusId, ModalZone, RouteKey, Zone};
+use super::item::{FocusId, ModalZone, Role, RouteKey, Zone};
 use super::registry::Registry;
 use super::scroll::Scrolls;
 use super::zones::{in_scope, FocusZones};
@@ -153,6 +153,17 @@ impl FocusLayer {
     /// The focus model, for reading focus and zone state.
     pub fn zones(&self) -> &FocusZones {
         &self.zones
+    }
+
+    /// Whether GPUI focus is in a registered text field, including its descendants.
+    pub fn text_input_focused(&self, window: &Window, cx: &App) -> bool {
+        self.registry.frame().items.iter().any(|item| {
+            item.a11y.role == Role::TextInput
+                && self
+                    .handles
+                    .get(&item.id)
+                    .is_some_and(|handle| handle.contains_focused(window, cx))
+        })
     }
 
     /// The bounds of the focused control in the last frame, for scrolling it into view.

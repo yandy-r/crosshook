@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use super::Shell;
+use crate::shell::actions::{NavigateBack, NavigateForward};
 use crate::shell::layout::SidebarVariant;
 use crate::shell::route::{Route, SidebarSection};
 
@@ -264,14 +265,14 @@ pub(super) fn header(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
         button(
             BACK_ID,
             Icon::ArrowLeft,
-            "Back",
+            NavigateBack::LABEL,
             history.can_go_back(),
             true,
         ),
         button(
             FORWARD_ID,
             Icon::ArrowRight,
-            "Forward",
+            NavigateForward::LABEL,
             history.can_go_forward(),
             false,
         ),

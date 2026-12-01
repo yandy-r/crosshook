@@ -120,7 +120,7 @@ impl Shell {
     /// closes the top one and stops the action, so it reaches the shell only once every overlay
     /// is closed. The modal check guards a scope opened outside the host.
     pub fn gamepad_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.focus.zones().modal().is_some() {
+        if !self.history_input_allowed(window, cx) {
             return;
         }
         match self.route().info().gamepad.back {

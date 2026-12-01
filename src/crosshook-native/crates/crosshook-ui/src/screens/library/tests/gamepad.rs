@@ -74,4 +74,31 @@ fn the_controller_lands_on_the_declared_search_default(cx: &mut TestAppContext) 
     cx.run_until_parked();
     tap(&tx, PadControl::East, cx);
     assert_eq!(landed(&view, cx), on_search);
+
+    for route in [Route::Settings, Route::Library, Route::Discover] {
+        view.update_in(cx, |shell, window, cx| shell.navigate(route, window, cx));
+        cx.run_until_parked();
+    }
+    view.update_in(cx, Shell::go_back);
+    cx.run_until_parked();
+    assert!(view.update_in(cx, |shell, window, cx| {
+        shell.focus_control(&FocusId::from(SEARCH_ID), window, cx)
+    }));
+    cx.run_until_parked();
+    // Both history directions are available, but the actual Library search owns input.
+    let assert_unchanged = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.route(), Route::Library);
+            assert!(shell.history().can_go_back());
+            assert!(shell.history().can_go_forward());
+        });
+        assert_eq!(landed(&view, cx), on_search);
+    };
+    tap(&tx, PadControl::East, cx);
+    assert_unchanged(cx);
+    for key in ["alt-left", "alt-right"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        assert_unchanged(cx);
+    }
 }

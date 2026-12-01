@@ -230,13 +230,23 @@ impl Shell {
     /// The shell's actions, mouse navigation buttons and the drag handlers.
     fn wire(&self, root: Div, layout: ShellLayout, cx: &mut Context<Self>) -> Div {
         root.key_context(SHELL_CONTEXT)
-            .on_action(cx.listener(|shell, _: &NavigateBack, window, cx| shell.go_back(window, cx)))
-            .on_action(
-                cx.listener(|shell, _: &NavigateForward, window, cx| shell.go_forward(window, cx)),
-            )
+            .on_action(cx.listener(|shell, _: &NavigateBack, window, cx| {
+                if shell.history_input_allowed(window, cx) {
+                    shell.go_back(window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|shell, _: &NavigateForward, window, cx| {
+                if shell.history_input_allowed(window, cx) {
+                    shell.go_forward(window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             // Escape reaches the shell only with no overlay open (the overlay host propagates).
-            .on_action(cx.listener(|shell, _: &DismissOverlay, _, cx| {
-                if !shell.close_hero(cx) {
+            .on_action(cx.listener(|shell, _: &DismissOverlay, window, cx| {
+                if !shell.exit_hero(window, cx) {
                     cx.propagate();
                 }
             }))
@@ -256,11 +266,19 @@ impl Shell {
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
-                cx.listener(|shell, _, window, cx| shell.go_back(window, cx)),
+                cx.listener(|shell, _, window, cx| {
+                    if shell.history_input_allowed(window, cx) {
+                        shell.go_back(window, cx);
+                    }
+                }),
             )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Forward),
-                cx.listener(|shell, _, window, cx| shell.go_forward(window, cx)),
+                cx.listener(|shell, _, window, cx| {
+                    if shell.history_input_allowed(window, cx) {
+                        shell.go_forward(window, cx);
+                    }
+                }),
             )
             .on_mouse_move(cx.listener(move |shell, event: &MouseMoveEvent, _, cx| {
                 shell.drag_to(event, layout, cx);

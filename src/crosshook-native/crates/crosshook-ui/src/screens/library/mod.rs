@@ -31,6 +31,7 @@ use std::rc::Rc;
 use crosshook_view_model::library::{
     LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
 };
+use crosshook_view_model::navigation::history::Viewport;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::overlay::{Overlays, ToastSpec};
 use crosshook_widgets::r#virtual::{GridSpec, Layout, VirtualListState};
@@ -174,6 +175,33 @@ impl LibraryScreen {
             LibraryViewMode::Grid => grid::GRID_ID,
             LibraryViewMode::List => list::LIST_ID,
         })
+    }
+
+    /// The visible Library mode's scroll and profile selection.
+    pub(crate) fn navigation_viewport(&self) -> Viewport {
+        Viewport {
+            scroll_y: self
+                .list_state()
+                .fixed_scroll_offset()
+                .map_or(0.0, f32::from),
+            selection: self.vm.selected().map(|card| card.name.clone()),
+        }
+    }
+
+    /// Restores a Library visit, retaining selection only when that profile still exists.
+    pub(crate) fn restore_navigation_viewport(
+        &mut self,
+        viewport: &Viewport,
+        cx: &mut Context<Self>,
+    ) {
+        let selection = viewport
+            .selection
+            .as_ref()
+            .filter(|name| !self.vm.same_game_profiles(name).is_empty());
+        self.send(LibraryIntent::Select(selection.cloned()), cx);
+        let list = self.list_state();
+        list.set_count(self.vm.visible_len());
+        list.restore_fixed_viewport(gpui::px(viewport.scroll_y), self.vm.selected_index());
     }
 
     /// The list drawn for the current view mode.

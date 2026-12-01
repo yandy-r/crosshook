@@ -99,11 +99,8 @@ pub struct HeroHost {
 /// What the screen asks the shell to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeroEvent {
-    /// Back to the Library; focus returns to the card of `game`.
-    Closed {
-        /// The library card the hero was opened from.
-        game: String,
-    },
+    /// The user requested a history back step.
+    BackRequested,
     /// Launch `profile` (the shell's launch flow).
     Launch {
         /// Active profile.
@@ -206,13 +203,9 @@ impl HeroScreen {
         );
     }
 
-    /// Closes the hero and tells the shell, which restores the Library's focus.
-    pub fn close(&mut self, cx: &mut Context<Self>) {
-        let Some(game) = self.vm.game().map(str::to_owned) else {
-            return;
-        };
-        self.send(HeroIntent::Close, cx);
-        cx.emit(HeroEvent::Closed { game });
+    /// Routes the Hero header's Back button through the shell.
+    pub(super) fn request_back(&mut self, cx: &mut Context<Self>) {
+        cx.emit(HeroEvent::BackRequested);
     }
 
     /// Cycles the visible tabs and tells the shell, which moves focus along the strip.
