@@ -29,7 +29,7 @@ use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, AppContext as _, Context, Entity,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -43,6 +43,14 @@ pub fn field_focus_id(field: ProfileField) -> FocusId {
     FocusId::from(format!("{ID_PREFIX}.{}", field.id()))
 }
 
+/// Whether the control `id` sits in the scrolling section body: everything
+/// but the section tabs and the Save footer.
+fn in_body(id: &FocusId) -> bool {
+    let id = id.as_str();
+    let tabs = format!("{ID_PREFIX}.section");
+    id != format!("{ID_PREFIX}.save") && id != tabs && !id.starts_with(&format!("{tabs}."))
+}
+
 /// The profile editor view.
 pub struct ProfileEditorView {
     focus: FocusLayer,
@@ -53,6 +61,9 @@ pub struct ProfileEditorView {
     selects: HashMap<ProfileField, Entity<SelectState>>,
     proton_select: Entity<SelectState>,
     dependency_input: Entity<TextInputState>,
+    /// The section body's scroll position, so keyboard focus moves reveal
+    /// controls below the fold.
+    body_scroll: ScrollHandle,
     /// A field to focus and the frames left to try.
     pending_focus: Option<(ProfileField, u8)>,
 }
@@ -91,6 +102,7 @@ impl ProfileEditorView {
             selects,
             proton_select: cx.new(|_| SelectState::new()),
             dependency_input: cx.new(|cx| TextInputState::new(window, cx)),
+            body_scroll: ScrollHandle::new(),
             pending_focus: None,
         };
         view.send(ProfileEditorIntent::Mount, cx);
@@ -115,6 +127,11 @@ impl ProfileEditorView {
     /// The editor control holding keyboard focus, if any.
     pub fn focused(&self) -> Option<&FocusId> {
         self.focus.zones().focused()
+    }
+
+    /// The bounds of the focused control in the last frame.
+    pub fn focused_rect(&self) -> Option<crosshook_widgets::focus::Rect> {
+        self.focus.focused_rect()
     }
 
     /// Reduces `intent` and runs its effects.
@@ -143,7 +160,9 @@ impl ProfileEditorView {
         let Some((field, attempts)) = self.pending_focus.take() else {
             return;
         };
-        let ok = self.focus.focus(&field_focus_id(field), window, cx);
+        let ok = self
+            .focus
+            .focus_and_reveal(&field_focus_id(field), window, cx);
         if !ok && attempts > 1 {
             self.pending_focus = Some((field, attempts - 1));
             cx.notify();
@@ -252,6 +271,7 @@ impl Render for ProfileEditorView {
         // Before `begin_frame`, which clears the last frame's controls.
         self.apply_pending_focus(window, cx);
         self.focus.begin_frame(window, cx);
+        self.focus.track_scroll(&self.body_scroll, in_body);
         self.apply_signals(cx);
         let theme = Theme::global(cx).clone();
         let header = self.header(&theme);
@@ -281,6 +301,7 @@ impl Render for ProfileEditorView {
                             .id(format!("{ID_PREFIX}.body"))
                             .flex_1()
                             .overflow_y_scroll()
+                            .track_scroll(&self.body_scroll)
                             .child(section),
                     )
                     .child(footer)

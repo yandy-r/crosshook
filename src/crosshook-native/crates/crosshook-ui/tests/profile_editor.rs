@@ -396,6 +396,37 @@ fn typing_calls_no_service_and_method_switches_sections(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn tabbing_through_a_long_section_scrolls_each_control_into_view(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.open(cx, OpenTarget::Existing("bench-game-0001".to_owned()));
+    h.send(
+        cx,
+        I::SelectSection(crosshook_view_model::profile::editor::EditorSection::Runtime),
+    );
+    h.sim.click(cx, "profile-editor.steam.app_id");
+    cx.update(|cx| cx.set_reduce_motion(true));
+    // The test window is 600 px tall; the Runtime section is taller.
+    let mut lowest = 0.0_f32;
+    for _ in 0..40 {
+        h.sim.tap_key(cx, "tab");
+        cx.run_until_parked();
+        h.sim.render(cx);
+        let (id, rect) = h
+            .view
+            .read_with(cx, |view, _| (view.focused().cloned(), view.focused_rect()));
+        let (Some(id), Some(rect)) = (id, rect) else {
+            continue;
+        };
+        lowest = lowest.max(rect.y + rect.height);
+        assert!(
+            rect.y >= 0.0 && rect.y + rect.height <= 600.0,
+            "{id} not revealed: {rect:?}"
+        );
+    }
+    assert!(lowest > 300.0, "tabbing never left the top of the section");
+}
+
+#[gpui::test]
 fn browse_without_a_file_chooser_falls_back_to_typing(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.open(cx, OpenTarget::Existing("bench-game-0000".to_owned()));
