@@ -34,23 +34,25 @@ impl CommunityService {
     /// [`Self::export_profile`]) to the user-chosen `output`, atomically,
     /// after the `export_target` checks: absolute `.json` path, regular file
     /// if it exists, outside every CrossHook folder. No folder is created.
-    /// Returns the path written.
+    /// An existing file requires `replace_existing`. Returns the path written.
     ///
     /// # Errors
     /// `Validation` for a refused target; `NotFound` for a missing profile
-    /// or folder; `Io` on read or write failure. Messages carry no paths.
+    /// or folder; `Io` on read or write failure; `Conflict` if replacement
+    /// was not authorized. Messages carry no paths.
     pub async fn export_profile_file(
         &self,
         profile_name: String,
         output: PathBuf,
+        replace_existing: bool,
     ) -> Result<PathBuf, AppError> {
         let name = crosshook_core::profile::ProfileStore::validate_profile_name(&profile_name)?;
         let profiles_dir = self.profiles.base_path.clone();
         let roots = protected_roots(&[&self.profiles.base_path, &self.settings.base_path]);
         run_blocking(move || {
-            check_export_target(&roots, &output, "json")?;
+            let target = check_export_target(&roots, &output, "json")?;
             let json = community_profile_json(&profiles_dir, &name)?;
-            write_export(&output, json.as_bytes())?;
+            write_export(&target, json.as_bytes(), replace_existing)?;
             Ok(output)
         })
         .await

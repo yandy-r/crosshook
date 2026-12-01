@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -24,12 +24,14 @@ use crosshook_ui::bridge::{
     ProfileEditorIntent as I, UnavailableChooser,
 };
 use crosshook_ui::platform::dialogs::{
-    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, RecentList,
+    TypedPathError,
 };
 use crosshook_ui::screens::profiles::workspace::{
     FavoriteState, ProfileWorkspaceView, WorkspaceEvent,
 };
 use crosshook_ui::testing::{fixture_app, open, FixtureApp, Simulator};
+use crosshook_view_model::file_dialog::TypedPath;
 use crosshook_view_model::library::LibraryIntent;
 use crosshook_view_model::profile::editor::{LoadState, OpenTarget, ProfileField};
 use gpui::{AppContext as _, Entity, TestAppContext};
@@ -42,6 +44,7 @@ const EXE: &str = "/games/bench/game.exe";
 struct ScriptedDialogs {
     answers: RefCell<VecDeque<PickOutcome>>,
     requests: RefCell<Vec<FileDialogRequest>>,
+    typed: RefCell<VecDeque<Result<TypedPath, TypedPathError>>>,
 }
 
 /// The shared script, as the view's dialog backend.
@@ -62,9 +65,18 @@ impl FileDialogs for Dialogs {
     fn resolve_typed(
         &self,
         _: FileDialogRequest,
-        _: String,
-    ) -> LocalFuture<Result<PathBuf, TypedPathError>> {
-        Box::pin(std::future::ready(Err(TypedPathError::NotFound)))
+        input: String,
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>> {
+        let answer = self
+            .0
+            .typed
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or(Err(TypedPathError::NotFound));
+        if let Ok(TypedPath::Ready(path) | TypedPath::ExistingFile(path)) = &answer {
+            assert_eq!(Path::new(&input), path);
+        }
+        Box::pin(std::future::ready(answer))
     }
 
     fn remember(&self, _: RecentList, _: Vec<PathBuf>) {}
@@ -192,11 +204,13 @@ fn export_toml_writes_classic_bytes_through_a_save_dialog(cx: &mut TestAppContex
     let h = harness(cx);
     h.ready(cx, PROFILE);
     let target = h.out.path().join("bench.toml");
+    fs::write(&target, b"original").unwrap();
     h.answer(PickOutcome::Picked(vec![target.clone()]));
 
     h.sim.click(cx, "profile-workspace.export-toml");
-    h.settle(cx, |_, _| target.is_file());
     h.idle(cx);
+    h.view
+        .read_with(cx, |view, cx| assert_eq!(view.overlays().depth(cx), 0));
 
     let request = h.dialogs.requests.borrow()[0].clone();
     assert_eq!(
@@ -214,6 +228,74 @@ fn export_toml_writes_classic_bytes_through_a_save_dialog(cx: &mut TestAppContex
     })
     .unwrap();
     assert_eq!(fs::read_to_string(&target).unwrap(), classic);
+}
+
+#[gpui::test]
+fn typed_save_keeps_the_file_until_replacement_is_confirmed(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    let target = h.out.path().join("typed.toml");
+    fs::write(&target, b"original").unwrap();
+    h.answer(PickOutcome::PortalUnavailable(PortalProblem::Missing));
+    h.dialogs.typed.borrow_mut().extend([
+        Ok(TypedPath::ExistingFile(target.clone())),
+        Ok(TypedPath::ExistingFile(target.clone())),
+    ]);
+
+    h.sim.click(cx, "profile-workspace.export-toml");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+    h.sim.type_text(cx, target.to_str().unwrap());
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 2);
+    assert_eq!(fs::read(&target).unwrap(), b"original");
+
+    // Cancel is focused by default. The path field regains focus and keeps
+    // its value, so Enter can submit the same path again.
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+    assert_eq!(fs::read(&target).unwrap(), b"original");
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 2);
+
+    cx.executor().advance_clock(Duration::from_millis(400));
+    h.sim.tap_key(cx, "tab");
+    h.sim.tap_key(cx, "enter");
+    h.idle(cx);
+    h.view
+        .read_with(cx, |view, cx| assert_eq!(view.overlays().depth(cx), 0));
+    assert_ne!(fs::read(&target).unwrap(), b"original");
+}
+
+#[gpui::test]
+fn typed_save_uses_create_new_for_an_available_path(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    let target = h.out.path().join("typed.toml");
+
+    for appeared_after_probe in [false, true] {
+        h.answer(PickOutcome::PortalUnavailable(PortalProblem::Missing));
+        h.dialogs
+            .typed
+            .borrow_mut()
+            .push_back(Ok(TypedPath::Ready(target.clone())));
+        h.sim.click(cx, "profile-workspace.export-toml");
+        h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+        h.sim.type_text(cx, target.to_str().unwrap());
+        if appeared_after_probe {
+            // The scripted probe already classified the path as available.
+            fs::write(&target, b"new arrival").unwrap();
+        }
+        h.sim.tap_key(cx, "enter");
+        h.idle(cx);
+        h.view
+            .read_with(cx, |view, cx| assert_eq!(view.overlays().depth(cx), 0));
+        if appeared_after_probe {
+            assert_eq!(fs::read(&target).unwrap(), b"new arrival");
+        } else {
+            assert!(target.is_file());
+            fs::remove_file(&target).unwrap();
+        }
+    }
 }
 
 #[gpui::test]

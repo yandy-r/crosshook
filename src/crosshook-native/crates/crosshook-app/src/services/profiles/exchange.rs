@@ -117,26 +117,27 @@ impl ProfileWriter {
 
     /// Writes the saved profile `name` as shareable TOML (Classic
     /// `profile_export_toml` with hooks stripped, byte for byte) to `output`.
-    /// Returns the path written. Records nothing.
+    /// An existing file requires `replace_existing`. Returns the path written. Records nothing.
     ///
     /// # Errors
     /// `Validation` for an invalid name or a target `export_target` refuses
     /// (relative, not `.toml`, not a regular file, inside a CrossHook
     /// folder); `NotFound` for a missing profile or folder; `Io` on write
-    /// failure.
+    /// failure; `Conflict` if replacement was not authorized.
     pub async fn export_toml_file(
         &self,
         name: String,
         output: PathBuf,
+        replace_existing: bool,
     ) -> Result<PathBuf, AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
         let profiles = self.profiles.clone();
         let roots = protected_roots(&[&self.profiles.base_path, &self.settings.base_path]);
         run_blocking(move || {
-            check_export_target(&roots, &output, "toml")?;
+            let target = check_export_target(&roots, &output, "toml")?;
             let profile = profiles.load(&name)?;
             let text = shareable_toml(&name, &profile, false)?;
-            write_export(&output, text.as_bytes())?;
+            write_export(&target, text.as_bytes(), replace_existing)?;
             Ok(output)
         })
         .await

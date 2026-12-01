@@ -12,6 +12,7 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 pub mod error;
+pub mod file_dialog;
 pub mod form;
 pub mod hero;
 pub mod launch;

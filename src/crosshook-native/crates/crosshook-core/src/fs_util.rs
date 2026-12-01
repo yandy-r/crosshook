@@ -28,9 +28,40 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_atomic_inner(
         path,
         bytes,
+        AtomicWriteMode::FollowLink,
         #[cfg(test)]
         || Ok(()),
     )
+}
+
+/// Atomically writes a regular file without following a final-component symlink.
+///
+/// With replacement disabled, publication fails if any entry already exists at
+/// `path`, including one created while the temporary file was being written.
+///
+/// # Errors
+/// Rejects an existing non-regular entry. With replacement disabled, an existing
+/// regular file causes `AlreadyExists`. I/O and durability errors are returned
+/// as in [`write_atomic`].
+pub fn write_atomic_regular_file(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
+    write_atomic_inner(
+        path,
+        bytes,
+        if replace {
+            AtomicWriteMode::Replace
+        } else {
+            AtomicWriteMode::CreateNew
+        },
+        #[cfg(test)]
+        || Ok(()),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum AtomicWriteMode {
+    FollowLink,
+    Replace,
+    CreateNew,
 }
 
 /// Keeps the temp name well under `NAME_MAX` (255 bytes) for long target names.
@@ -64,9 +95,16 @@ fn resolve_write_target(path: &Path) -> io::Result<PathBuf> {
 fn write_atomic_inner(
     path: &Path,
     bytes: &[u8],
+    mode: AtomicWriteMode,
     #[cfg(test)] before_persist: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
-    let target = resolve_write_target(path)?;
+    let resolved;
+    let target = if matches!(mode, AtomicWriteMode::FollowLink) {
+        resolved = resolve_write_target(path)?;
+        resolved.as_path()
+    } else {
+        path
+    };
     let name = target.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -78,8 +116,21 @@ fn write_atomic_inner(
         _ => PathBuf::from("."),
     };
 
-    let existing_permissions = match fs::metadata(&target) {
-        Ok(meta) => Some(meta.permissions()),
+    let metadata = if matches!(mode, AtomicWriteMode::FollowLink) {
+        fs::metadata(target)
+    } else {
+        fs::symlink_metadata(target)
+    };
+    let existing_permissions = match metadata {
+        Ok(meta) if matches!(mode, AtomicWriteMode::FollowLink) || meta.is_file() => {
+            Some(meta.permissions())
+        }
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not a regular file",
+            ))
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
@@ -111,7 +162,12 @@ fn write_atomic_inner(
     #[cfg(test)]
     before_persist()?;
     // Dropping the PersistError removes the temp file.
-    temp.persist(&target).map_err(|error| error.error)?;
+    if matches!(mode, AtomicWriteMode::CreateNew) {
+        temp.persist_noclobber(target)
+            .map_err(|error| error.error)?;
+    } else {
+        temp.persist(target).map_err(|error| error.error)?;
+    }
 
     #[cfg(unix)]
     fs::File::open(dir)?.sync_all()?;

@@ -1,24 +1,13 @@
-//! Checks and writes for files exported to a user-chosen path (TOML and
-//! community profile exports, YAN-861).
-//!
-//! A target must be absolute, carry the export's extension, sit in an
-//! existing folder, be a regular file if it exists (after following
-//! symlinks), and both the entry (its folder resolved) and what it resolves
-//! to lie outside every CrossHook store: the profiles,
-//! config, data and state directories. A store root that exists but cannot
-//! be resolved fails closed. The write is atomic (`write_atomic`: a temp
-//! file renamed over the target, so a FIFO is replaced, never opened).
-//! Errors carry no paths.
-//!
-//! Not race-free: the folder is resolved before `write_atomic` resolves it
-//! again (no `openat2` pinned handles), the same limit as the containment
-//! checks elsewhere.
+//! Validates and publishes user-chosen TOML and community profile exports.
+//! Exports must live outside CrossHook's stores. Existing entries must be
+//! regular files. Publication uses a same-directory temporary file, with
+//! no replacement unless the chooser authorized it.
 
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crosshook_core::fs_util::write_atomic;
+use crosshook_core::fs_util::write_atomic_regular_file;
 
 use crate::{AppError, AppErrorKind};
 
@@ -57,7 +46,7 @@ pub(crate) fn check_export_target(
     roots: &[PathBuf],
     output: &Path,
     extension: &str,
-) -> Result<(), AppError> {
+) -> Result<PathBuf, AppError> {
     if !output.is_absolute() {
         return Err(invalid("the export path must be absolute"));
     }
@@ -71,23 +60,10 @@ pub(crate) fn check_export_target(
     let (Some(parent), Some(file_name)) = (output.parent(), output.file_name()) else {
         return Err(invalid("the export path must name a file"));
     };
-    // The entry's folder: a symlink entry inside a store (say a profile
-    // linked to an outside file) must not be written through.
     let entry = fs::canonicalize(parent)
         .map_err(|error| io_error(&error, "find the folder for"))?
         .join(file_name);
-    // What a write lands on after following a symlink entry.
-    let target = match fs::canonicalize(output) {
-        Ok(target) => {
-            let meta = fs::metadata(&target).map_err(|error| io_error(&error, "inspect"))?;
-            if !meta.is_file() {
-                return Err(invalid("the export path is not a regular file"));
-            }
-            target
-        }
-        Err(error) if error.kind() == ErrorKind::NotFound => entry.clone(),
-        Err(error) => return Err(io_error(&error, "resolve")),
-    };
+    inspect_export_entry(&entry)?;
     for root in roots {
         let root = match fs::canonicalize(root) {
             Ok(root) => root,
@@ -95,13 +71,29 @@ pub(crate) fn check_export_target(
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => return Err(io_error(&error, "check the folder for")),
         };
-        if entry.starts_with(&root) || target.starts_with(&root) {
+        if entry.starts_with(&root) {
             return Err(invalid(
                 "choose a folder outside CrossHook's own folders for exports",
             ));
         }
     }
-    Ok(())
+    Ok(entry)
+}
+
+/// Checks the final component without following a link. Returns whether a
+/// regular file already occupies the destination.
+///
+/// # Errors
+/// Refuses symlinks and other non-regular entries and reports I/O failures
+/// with path-free messages.
+pub fn inspect_export_entry(path: &Path) -> Result<bool, AppError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(true),
+        Ok(meta) if meta.is_symlink() => Err(invalid("the export path is a symbolic link")),
+        Ok(_) => Err(invalid("the export path is not a regular file")),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_error(&error, "inspect")),
+    }
 }
 
 /// Opens an exported file read-only for the "Open folder" portal call:
@@ -125,8 +117,21 @@ pub fn open_exported_file(path: &Path) -> std::io::Result<fs::File> {
 }
 
 /// Writes `bytes` to `output` atomically.
-pub(crate) fn write_export(output: &Path, bytes: &[u8]) -> Result<(), AppError> {
-    write_atomic(output, bytes).map_err(|error| io_error(&error, "write"))
+pub(crate) fn write_export(
+    output: &Path,
+    bytes: &[u8],
+    replace_existing: bool,
+) -> Result<(), AppError> {
+    write_atomic_regular_file(output, bytes, replace_existing).map_err(|error| {
+        if error.kind() == ErrorKind::AlreadyExists {
+            AppError::new(
+                AppErrorKind::Conflict,
+                "a file already exists there. Choose the path again to confirm replacement",
+            )
+        } else {
+            io_error(&error, "write")
+        }
+    })
 }
 
 #[cfg(test)]

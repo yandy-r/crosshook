@@ -204,7 +204,7 @@ fn write_atomic_failure_before_rename_keeps_original_and_cleans_temp() {
     let path = t.path().join("profile.toml");
     fs::write(&path, b"original").unwrap();
 
-    let err = write_atomic_inner(&path, b"clobbered", || {
+    let err = write_atomic_inner(&path, b"clobbered", AtomicWriteMode::FollowLink, || {
         assert_eq!(temp_files_in(t.path()).len(), 1, "temp should be staged");
         Err(io::Error::new(io::ErrorKind::PermissionDenied, "injected"))
     })
@@ -220,6 +220,43 @@ fn write_atomic_failure_before_rename_keeps_original_and_cleans_temp() {
         temp_files_in(t.path()).is_empty(),
         "temp file must be removed after a pre-rename failure"
     );
+}
+
+#[test]
+fn create_new_does_not_replace_a_file_created_before_publication() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("export.toml");
+    let error = write_atomic_inner(&path, b"export", AtomicWriteMode::CreateNew, || {
+        fs::write(&path, b"new arrival")
+    })
+    .unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&path).unwrap(), b"new arrival");
+    assert!(temp_files_in(dir.path()).is_empty());
+}
+
+#[test]
+fn atomic_replacement_never_writes_through_a_symlink() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("export.toml");
+    let target = dir.path().join("target");
+    fs::write(&target, b"original").unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+
+    assert!(write_atomic_regular_file(&path, b"export", true).is_err());
+    assert!(path.symlink_metadata().unwrap().is_symlink());
+
+    fs::remove_file(&path).unwrap();
+    // A link arriving between inspection and rename can only be replaced
+    // as an entry. Its target is never opened for writing.
+    write_atomic_inner(&path, b"export", AtomicWriteMode::Replace, || {
+        std::os::unix::fs::symlink(&target, &path)
+    })
+    .unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"original");
+    assert_eq!(fs::read(&path).unwrap(), b"export");
+    assert!(path.symlink_metadata().unwrap().is_file());
 }
 
 #[test]
