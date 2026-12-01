@@ -86,7 +86,7 @@ Not covered on E1: GNOME Wayland, and Orca inside the Flatpak (the native UI is 
 
 The AT-SPI bus is reachable in the sandbox: `flatpak run` proxies it and sets `AT_SPI_BUS_ADDRESS`, and the AccessKit adapter (`accesskit_unix` 0.22.1) connects to that address first. Activation is the problem. The adapter waits for `org.a11y.Status.IsEnabled` from the `org.a11y.Bus` service on the **session** bus, and the sandbox's session bus proxy hides that name. So without a permission the adapter never activates and Orca sees no tree.
 
-Required change, for the PR that ships the native UI in the Flatpak:
+The [Flatpak manifest](../../../packaging/flatpak/dev.crosshook.CrossHook.yml) grants session-bus access to the status service:
 
 ```yaml
 finish-args:
@@ -95,7 +95,9 @@ finish-args:
   - --talk-name=org.a11y.Bus
 ```
 
-`GetAddress` on that name returns the host's socket, which the sandbox cannot reach, but the adapter never uses it while `AT_SPI_BUS_ADDRESS` is set. An AccessKit release with [AccessKit #817](https://github.com/AccessKit/accesskit/pull/817) (treat accessibility as enabled when `AT_SPI_BUS_ADDRESS` is set and `IsEnabled` cannot be read) would make the permission unnecessary. Classic (WebKitGTK) does not need it: GTK uses `AT_SPI_BUS_ADDRESS` directly.
+The adapter obtains its connection from `AT_SPI_BUS_ADDRESS` when set. The AccessKit contributor verified the grant and closed [AccessKit #817](https://github.com/AccessKit/accesskit/pull/817), which proposed enabling the adapter automatically in the sandbox. Revisit the grant if a future gpui pin can activate the adapter without the status service. Classic (WebKitGTK) uses `AT_SPI_BUS_ADDRESS` directly through GTK.
+
+The GNOME Wayland Orca run and Native Preview tree check are tracked in [YAN-2672](https://linear.app/itcn/issue/YAN-2672).
 
 ## Persistence
 
