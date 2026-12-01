@@ -20,9 +20,10 @@ pub const DRAWER_HANDLE_ID: &str = "console.resize";
 /// One keyboard step of a resize handle, in logical pixels.
 pub const RESIZE_STEP: i64 = 16;
 
-/// The page's focusables. Every route is unported for now, so this is the Classic button.
+/// The page's focusables on an unported route: the Classic button. A ported page builds its
+/// own controls ([`crate::screens`]).
 pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
-    if shell.route().info().ported {
+    if shell.library_page().is_some() {
         return Vec::new();
     }
     let me = shell.me.clone();
@@ -53,6 +54,27 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     .on_activate(move |_, cx| {
         me.update(cx, Shell::open_classic).ok();
     })]
+}
+
+/// A ported page's body: the banner, then one card holding the page, which fills the rest of
+/// the height (the page scrolls inside it, e.g. the Library's virtual grid).
+pub(super) fn ported_frame(theme: &Theme, route: Route, content: AnyElement) -> AnyElement {
+    let card = styles::surface(theme, styles::SurfaceKind::Card)
+        .apply(div())
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(content);
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(24.0))
+        .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
+        .child(banner(theme, route).flex_none())
+        .child(card)
+        .into_any_element()
 }
 
 /// The page body: the route's banner, then the placeholder card with the built button. It

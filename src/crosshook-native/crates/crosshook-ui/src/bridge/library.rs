@@ -31,7 +31,10 @@ use super::events::UiEvent;
 use super::Session;
 use view_mode::ViewModeWriter;
 
+mod host;
 mod view_mode;
+
+pub use host::library_host;
 
 /// The service calls the Library needs. Every future resolves off the
 /// foreground thread's critical path (the production port runs the work on

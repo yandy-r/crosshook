@@ -1,0 +1,287 @@
+//! The Library page (M2-01): toolbar, a virtualized grid or list of profile cards, and the
+//! loading, empty and error states.
+//!
+//! Parity oracle: Classic `LibraryPage.tsx`, `LibraryToolbar.tsx`, `LibraryGrid.tsx`,
+//! `LibraryList.tsx`, `LibraryCard.tsx` and `LibraryListRow.tsx`.
+//!
+//! State lives in [`LibraryViewModel`] (search, filter, sort, view mode, selection, favorites,
+//! running sessions); this module only draws it and turns input into intents. Service calls run
+//! through the [`LibraryHost`]'s effect runner (the bridge's `LibraryEffects` in production), and
+//! app events arrive through its event subscription, so nothing here polls or blocks.
+//!
+//! - Search filters in memory on every keystroke, as Classic does (`useLibraryProfiles` has no
+//!   debounce); there is no service call per keystroke.
+//! - Cover art is requested for the visible window plus one row of prefetch at a time, through
+//!   one [`CoverArt`] cache, never one request per card.
+//! - Currently Playing comes from session events plus one snapshot at mount.
+//! - Hero Detail (M2-03), the context menu and inspector (M2-02), the Add game wizard (M3-07),
+//!   Steam import and the command palette (M4-10) are later issues: their controls are seams
+//!   ([`LibraryHost::open_detail`]) or disabled with a tooltip.
+
+mod actions;
+mod card;
+mod grid;
+mod list;
+mod states;
+mod toolbar;
+
+use std::rc::Rc;
+
+use crosshook_view_model::library::{
+    LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
+};
+use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::overlay::{Overlays, ToastSpec};
+use crosshook_widgets::r#virtual::{GridSpec, Layout, VirtualListState};
+use crosshook_widgets::theme::{LengthToken, Theme};
+use gpui::{
+    div, AnyElement, App, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
+    Styled as _, Subscription, Task, Window,
+};
+use gpui_component::input::{InputEvent, InputState};
+
+pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
+
+use crate::bridge::{self, EffectRunner};
+use crate::media::{CoverArt, CoverSource};
+
+/// Subscribes the screen to app events (the bridge maps them to library intents). The task is
+/// kept for the screen's lifetime.
+pub type EventsFn = Rc<dyn Fn(&mut Context<LibraryScreen>) -> Task<()>>;
+/// Opens Hero Detail for a profile on a tab.
+pub type OpenDetailFn = Rc<dyn Fn(&str, DetailTab, &mut Window, &mut App)>;
+
+/// The Hero Detail tab a card action asks for (Classic `HeroDetailTabId`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetailTab {
+    /// Enter, double click, the details button.
+    Overview,
+    /// The Launch button.
+    LaunchOptions,
+    /// The Edit button.
+    Profiles,
+}
+
+/// Height of a list row, in logical pixels (Classic `.crosshook-library-list-row`).
+pub const LIST_ROW_HEIGHT: f32 = 72.0;
+/// Card aspect (height / width), Classic `--crosshook-library-card-aspect: 3 / 4`.
+pub const CARD_ASPECT: f32 = 4.0 / 3.0;
+
+/// What the Library needs from outside the view.
+#[derive(Clone)]
+pub struct LibraryHost {
+    /// Runs the view-model's effects (profiles, favorites, view mode, running sessions).
+    pub runner: Rc<dyn EffectRunner<LibraryViewModel>>,
+    /// Starts the app-event subscription.
+    pub events: EventsFn,
+    /// Loads cover art.
+    pub covers: Rc<dyn CoverSource>,
+    /// Whether favorites can be stored (the metadata store is available).
+    pub favorites_available: bool,
+    /// Opens Hero Detail (M2-03). `None` until it is ported: the action shows a toast.
+    pub open_detail: Option<OpenDetailFn>,
+}
+
+/// The Library page's state: the view-model, the search field, the two virtual lists and the
+/// cover cache.
+pub struct LibraryScreen {
+    vm: LibraryViewModel,
+    runner: Rc<dyn EffectRunner<LibraryViewModel>>,
+    open_detail: Option<OpenDetailFn>,
+    overlays: Overlays,
+    covers: Entity<CoverArt>,
+    search: Entity<InputState>,
+    grid: VirtualListState,
+    /// The geometry `grid` was built with.
+    grid_spec: GridSpec,
+    rows: VirtualListState,
+    /// Notices already shown as toasts.
+    notices_seen: u64,
+    _events: Task<()>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl LibraryScreen {
+    /// Builds the screen and mounts it: subscribes to app events first, then loads the
+    /// profiles, the running-sessions snapshot and the stored view mode, so no session change
+    /// falls between the snapshot and the subscription.
+    pub fn new(
+        host: LibraryHost,
+        overlays: Overlays,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let theme = Theme::global(cx).clone();
+        let covers = cx.new(|cx| CoverArt::new(host.covers.clone(), cx));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search games..."));
+        let subscriptions = vec![
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&search, window, Self::on_search),
+            cx.observe_self(Self::flush_notices),
+        ];
+        let events = (host.events)(cx);
+        let mut screen = Self {
+            vm: LibraryViewModel::default(),
+            runner: host.runner,
+            open_detail: host.open_detail,
+            overlays,
+            covers,
+            search,
+            grid: VirtualListState::new(Layout::Grid(grid_spec(&theme)), 0),
+            grid_spec: grid_spec(&theme),
+            rows: VirtualListState::new(
+                Layout::Rows {
+                    height: theme.scaled(LIST_ROW_HEIGHT),
+                },
+                0,
+            ),
+            notices_seen: 0,
+            _events: events,
+            _subscriptions: subscriptions,
+        };
+        for intent in [
+            LibraryIntent::SetFavoritesAvailable(host.favorites_available),
+            LibraryIntent::Refresh,
+            LibraryIntent::Start,
+            LibraryIntent::LoadViewMode,
+        ] {
+            screen.send(intent, cx);
+        }
+        screen
+    }
+
+    /// Reduces `intent` and runs its effects (see [`bridge::dispatch`]).
+    pub fn send(&mut self, intent: LibraryIntent, cx: &mut Context<Self>) {
+        // A reload (resync, profile change, Retry) also asks again for art that was missing,
+        // e.g. after the network came back. `want` runs on the next frame.
+        if intent == LibraryIntent::Refresh {
+            self.covers.update(cx, |covers, _| covers.retry_missing());
+        }
+        let runner = self.runner.clone();
+        bridge::dispatch(self, intent, |screen| &mut screen.vm, &runner, cx);
+    }
+
+    /// The view-model, for tests and later panes (inspector, Hero Detail).
+    pub fn view_model(&self) -> &LibraryViewModel {
+        &self.vm
+    }
+
+    /// The list drawn for the current view mode.
+    fn list_state(&self) -> &VirtualListState {
+        match self.vm.view_mode() {
+            LibraryViewMode::Grid => &self.grid,
+            LibraryViewMode::List => &self.rows,
+        }
+    }
+
+    fn on_search(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let InputEvent::Change = event {
+            let query = input.read(cx).value().to_string();
+            self.send(LibraryIntent::SetQuery(query), cx);
+        }
+    }
+
+    /// Shows every notice not shown yet as a toast. Runs after each state change.
+    fn flush_notices(&mut self, cx: &mut Context<Self>) {
+        let fresh: Vec<(u64, ToastSpec)> = self
+            .vm
+            .notices_after(self.notices_seen)
+            .map(|(seq, notice)| (seq, toast_for(notice)))
+            .collect();
+        for (seq, spec) in fresh {
+            self.notices_seen = seq;
+            self.overlays.toast(spec, cx);
+        }
+    }
+
+    /// The grid state for the current theme: rebuilt (keeping the cursor) when a breakpoint or
+    /// the UI scale changed the card size or gap, and the list row height kept in step.
+    fn sync_geometry(&mut self, theme: &Theme) {
+        let spec = grid_spec(theme);
+        if self.grid_spec != spec {
+            let state = VirtualListState::new(Layout::Grid(spec), self.grid.count());
+            state.set_cursor(self.grid.cursor());
+            self.grid = state;
+            self.grid_spec = spec;
+        }
+        self.rows.set_row_height(theme.scaled(LIST_ROW_HEIGHT));
+    }
+}
+
+/// Opens Hero Detail for `name`, or says it is not ported yet. Runs the host callback outside
+/// any lease on the screen, so the callback may read or update it.
+pub(super) fn open_detail(
+    screen: &Entity<LibraryScreen>,
+    name: &str,
+    tab: DetailTab,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (open, overlays) = {
+        let s = screen.read(cx);
+        (s.open_detail.clone(), s.overlays.clone())
+    };
+    match open {
+        Some(open) => open(name, tab, window, cx),
+        None => {
+            let mut spec = ToastSpec::info("Game details are not in the native preview yet");
+            spec.body = Some("Open the Classic UI to launch or edit this game.".into());
+            overlays.toast(spec, cx);
+        }
+    }
+}
+
+/// The grid geometry at the current UI scale.
+fn grid_spec(theme: &Theme) -> GridSpec {
+    let width = theme.length(LengthToken::LibraryCardWidth);
+    GridSpec {
+        min_cell_width: width,
+        row_height: width * CARD_ASPECT,
+        gap: theme.length(LengthToken::LibraryGridGap),
+    }
+}
+
+fn toast_for(notice: &LibraryNotice) -> ToastSpec {
+    match notice {
+        LibraryNotice::FavoriteNotSaved { name, error } => {
+            let mut spec = ToastSpec::warning("Favorite not saved");
+            spec.body = Some(format!("{name}: {error}"));
+            spec
+        }
+        LibraryNotice::ViewModeNotSaved(error) => {
+            let mut spec = ToastSpec::warning("View mode not saved");
+            spec.body = Some(format!("It applies until CrossHook closes. {error}"));
+            spec
+        }
+    }
+}
+
+/// Builds the page content (toolbar and body) and registers its controls with `focus`, in Tab
+/// order. The shell places it under the route banner.
+pub fn build(
+    screen: &Entity<LibraryScreen>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = Theme::global(cx).clone();
+    let toolbar = toolbar::build(screen, &theme, focus, window, cx);
+    let body = states::body(screen, &theme, focus, window, cx);
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(16.0))
+        .child(toolbar)
+        .child(div().flex_1().min_h_0().child(body))
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests;

@@ -66,7 +66,9 @@ pub fn run(
         // The focus keys plus the GPUI Kit overrides; after `gpui_kit::init`.
         kit_focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
+        crosshook_widgets::r#virtual::bind_keys(cx);
         shell::actions::bind_keys(cx);
+        crate::screens::library::bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -184,6 +186,7 @@ fn shell_host(session: &Session) -> ShellHost {
             bridge::open_classic(&handoff, cx, move |message, cx| on_error(message, cx));
         }),
         detail: Default::default(),
+        library: Some(bridge::library_host(session)),
     }
 }
 

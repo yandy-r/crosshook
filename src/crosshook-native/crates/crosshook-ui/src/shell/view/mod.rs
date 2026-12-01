@@ -17,11 +17,15 @@ use std::time::Instant;
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
 use crosshook_widgets::overlay::Overlays;
-use gpui::{App, Bounds, Context, Pixels, ScrollHandle, SharedString, WeakEntity, Window};
+use gpui::{
+    App, AppContext as _, Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, WeakEntity,
+    Window,
+};
 
 use super::history::NavHistory;
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
+use crate::screens::library::{LibraryHost, LibraryScreen};
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
@@ -38,6 +42,9 @@ pub struct ShellHost {
     pub open_classic: OpenClassic,
     /// One line about the running preview (renderer and adapter), shown by the console.
     pub detail: SharedString,
+    /// The Library page's link to the app. `None` (tests of the shell alone) keeps the
+    /// unported placeholder on the Library route.
+    pub library: Option<LibraryHost>,
 }
 
 /// Focus id of the main control of an unported page ("Open in Classic UI").
@@ -90,6 +97,8 @@ pub struct Shell {
     /// When the current route switch started, logged once the frame that draws it is done.
     switch_started: Option<Instant>,
     probe: Option<RegionProbe>,
+    /// The Library page, created at startup (it is the home route).
+    library: Option<Entity<LibraryScreen>>,
 }
 
 impl Shell {
@@ -100,6 +109,12 @@ impl Shell {
         let announcer = Announcer::new(cx);
         let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
+        let library = host.library.clone().map(|library| {
+            let overlays = overlays.clone();
+            let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
+            cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+            screen
+        });
         Self {
             focus: FocusLayer::new(Route::HOME.key(), cx),
             overlays,
@@ -118,7 +133,33 @@ impl Shell {
             me: cx.entity().downgrade(),
             switch_started: None,
             probe: None,
+            library,
         }
+    }
+
+    /// The page drawn on the current route, when it is ported and its host was given.
+    pub(crate) fn library_page(&self) -> Option<&Entity<LibraryScreen>> {
+        (self.route() == Route::Library && self.route().info().ported)
+            .then_some(self.library.as_ref())
+            .flatten()
+    }
+
+    /// Moves focus to the control `id` (tests). False when it is not drawn or not focusable.
+    #[cfg(test)]
+    pub(crate) fn focus_control(
+        &mut self,
+        id: &FocusId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let done = self.focus.focus(id, window, cx);
+        cx.notify();
+        done
+    }
+
+    /// The Library page (tests and later panes).
+    pub fn library(&self) -> Option<&Entity<LibraryScreen>> {
+        self.library.as_ref()
     }
 
     pub fn route(&self) -> Route {
