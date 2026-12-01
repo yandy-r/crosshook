@@ -68,6 +68,8 @@ pub fn run(
         kit_focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
         crosshook_widgets::r#virtual::bind_keys(cx);
+        crosshook_widgets::split::bind_keys(cx);
+        crosshook_widgets::multiline::bind_keys(cx);
         shell::actions::bind_keys(cx);
         crate::screens::library::bind_keys(cx);
         crate::screens::hero::bind_keys(cx);

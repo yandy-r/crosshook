@@ -83,6 +83,20 @@ handoff, which `app.rs` fills from the bridge.
   is logged and the layout still applies until exit. The inspector and drawer
   shrink to keep the content at least 480 px wide and the drawer at most 60%
   of the column.
+- **Saved panes.** Every other resizable split persists under
+  `[ui.panes.<pane_id>] = { size, collapsed }`. Phase A reads the table;
+  `Session::pane_prefs(id)` returns a pane's newest size this session
+  (`bridge::PaneState`, a UI-owned mirror of the core type) and
+  `Session::pane_writer().save(id, state)` queues a committed change.
+  `bridge::PaneWriter` merges saves into a pending map (newest per pane); its
+  tokio task waits until no save has arrived for 300 ms (each save restarts
+  the wait), then writes the whole map in one settings update. A write
+  changes only `size` and `collapsed` of an existing entry (other keys stay)
+  and adds no new pane once 64 are saved (warned; the size applies until
+  exit). A failed write is logged and the in-memory size applies until exit.
+  Dropping the last writer writes what is pending at once, but nothing waits
+  for it at exit, so a save still inside the 300 ms window when the app quits
+  may be lost.
 - **History.** `NavHistory` keeps up to 50 entries back and 50 forward,
   runtime-only. Alt+Left/Alt+Right, mouse buttons 4/5 and the header buttons
   move through it. The gamepad's B is the overlay layer's `DismissOverlayBack` (sent by the

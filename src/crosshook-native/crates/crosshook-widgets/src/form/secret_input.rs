@@ -21,7 +21,7 @@ type ChangeFn = Rc<dyn Fn(Secret, &mut Window, &mut App)>;
 ///
 /// Its `Debug` never shows the value.
 pub struct SecretInputState {
-    input: Entity<InputState>,
+    pub(in crate::form) input: Entity<InputState>,
     revealed: bool,
     /// The placeholder last given to the input.
     placeholder: Option<SharedString>,
@@ -59,6 +59,21 @@ impl SecretInputState {
         self.input
             .update(cx, |input, cx| input.set_masked(!revealed, window, cx));
         cx.notify();
+    }
+
+    /// Empties the field and masks it again: the GPUI Kit input's text, the last known value and
+    /// the reveal state. A screen calls it when the field leaves the screen (a closed dialog, a
+    /// route change) so the secret does not stay in a live text buffer. It does not report a
+    /// change: the screen's form keeps its own value.
+    ///
+    /// The Kit input keeps its text in its own buffer, which frees its memory when replaced or
+    /// released but cannot be zeroized from outside (Kit has no hook for it). The values this
+    /// state keeps itself are [`Secret`]s, which are zeroized on drop.
+    pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input
+            .update(cx, |input, cx| input.set_value(String::new(), window, cx));
+        self.known = Secret::default();
+        self.set_revealed(false, window, cx);
     }
 
     /// Takes this frame's callback, sets the input's text to `value` unless it already has it or

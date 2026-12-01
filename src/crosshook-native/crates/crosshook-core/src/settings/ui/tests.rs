@@ -14,6 +14,11 @@ fn populated_ui() -> UiSettings {
         sidebar_collapsed: true,
         inspector_width: 480,
         console_drawer_height: 400,
+        panes: [
+            ("library.detail".to_owned(), PanePrefs::new(360, false)),
+            ("profile_editor-log".to_owned(), PanePrefs::new(200, true)),
+        ]
+        .into(),
         palette_recent: vec!["route:library".into(), "profile:launch-current".into()],
         extra: toml::Table::new(),
     }
@@ -35,6 +40,15 @@ fn every_ui_key_round_trips_and_second_save_is_stable() -> Result<(), Box<dyn st
     assert!(serialized.contains("renderer = \"llvmpipe-gl\""));
     assert!(serialized.contains("gpu_device = \"0x2d18\""));
     assert!(!serialized.contains("llvmpipe_gl"));
+    assert!(
+        serialized.contains("[ui.panes.\"library.detail\"]"),
+        "{serialized}"
+    );
+    assert!(
+        serialized.contains("[ui.panes.profile_editor-log]"),
+        "{serialized}"
+    );
+    assert_eq!(restored.ui.panes, populated_ui().panes);
     Ok(())
 }
 
@@ -48,6 +62,7 @@ fn unset_options_are_omitted() -> Result<(), Box<dyn std::error::Error>> {
         "window_width",
         "window_height",
         "gpu_device",
+        "panes",
     ] {
         assert!(!serialized.contains(key), "unexpected optional key: {key}");
     }
@@ -220,6 +235,8 @@ fn debug_reports_counts_without_palette_ids_or_unknown_keys_and_values() {
         assert!(debug.contains("palette_recent: 2"));
         assert!(debug.contains("extra: 1"));
         assert!(debug.contains("inspector_width: 480"));
+        assert!(debug.contains("panes: 2"));
+        assert!(!debug.contains("library.detail"), "Debug leaked a pane id");
     }
 }
 
@@ -253,4 +270,78 @@ fn normalize_drops_an_invalid_gpu_device() {
     assert!(settings.normalize());
     assert_eq!(settings.gpu_device.as_deref(), Some("0x2d18"));
     assert!(!settings.normalize());
+}
+
+#[test]
+fn pane_size_clamp_preserves_boundaries_and_clamps_outside_them() {
+    for (input, expected) in [
+        (0, UI_PANE_SIZE_MIN),
+        (UI_PANE_SIZE_MIN, UI_PANE_SIZE_MIN),
+        (UI_PANE_SIZE_MAX, UI_PANE_SIZE_MAX),
+        (UI_PANE_SIZE_MAX + 1, UI_PANE_SIZE_MAX),
+        (u32::MAX, UI_PANE_SIZE_MAX),
+    ] {
+        assert_eq!(clamp_pane_size(input), expected, "input: {input}");
+    }
+}
+
+#[test]
+fn pane_ids_are_short_lowercase_ascii() {
+    let longest = "a".repeat(UI_PANE_ID_MAX_BYTES);
+    for id in ["a", "library.detail", "profile_editor-log", "0", &longest] {
+        assert!(is_valid_pane_id(id), "rejected valid id: {id}");
+    }
+    let too_long = "a".repeat(UI_PANE_ID_MAX_BYTES + 1);
+    for id in ["", "Library", "a b", "a:b", "a/b", "é", "a\n", &too_long] {
+        assert!(!is_valid_pane_id(id), "accepted invalid id: {id:?}");
+    }
+}
+
+#[test]
+fn normalize_clamps_pane_sizes_drops_invalid_ids_and_caps_entries() {
+    let pane = |size| PanePrefs::new(size, false);
+    let mut settings = UiSettings::default();
+    settings.panes.insert("small".into(), pane(0));
+    settings.panes.insert("large".into(), pane(u32::MAX));
+    settings.panes.insert("Bad Id".into(), pane(100));
+
+    assert!(settings.normalize());
+    assert_eq!(settings.panes["small"].size, UI_PANE_SIZE_MIN);
+    assert_eq!(settings.panes["large"].size, UI_PANE_SIZE_MAX);
+    assert!(!settings.panes.contains_key("Bad Id"));
+    assert!(!settings.normalize());
+
+    let mut crowded = UiSettings::default();
+    for n in 0..UI_PANES_MAX + 3 {
+        crowded.panes.insert(format!("pane-{n:03}"), pane(100));
+    }
+    assert!(crowded.normalize());
+    assert_eq!(crowded.panes.len(), UI_PANES_MAX);
+    assert!(crowded.panes.contains_key("pane-000"));
+    assert!(!crowded.normalize());
+}
+
+/// An older build has no `panes` field: it holds `[ui.panes]` in `extra` and
+/// writes it back; this build then reads it as typed panes.
+#[test]
+fn older_builds_keep_panes_through_the_unknown_key_passthrough(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let source =
+        "[ui.panes.library-detail]\nsize = 360\ncollapsed = true\n\n[ui.panes.log]\nsize = 120\n";
+    let mut older = AppSettingsData::default();
+    older.ui.extra.insert(
+        "panes".into(),
+        toml::from_str::<toml::Table>(source)?["ui"]["panes"].clone(),
+    );
+
+    let written = toml::to_string_pretty(&older)?;
+    assert!(written.contains("[ui.panes.library-detail]"), "{written}");
+    let current: AppSettingsData = toml::from_str(&written)?;
+    assert!(current.ui.extra.is_empty());
+    assert_eq!(
+        current.ui.panes["library-detail"],
+        PanePrefs::new(360, true)
+    );
+    assert_eq!(current.ui.panes["log"], PanePrefs::new(120, false));
+    Ok(())
 }

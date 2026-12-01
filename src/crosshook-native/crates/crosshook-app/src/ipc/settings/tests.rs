@@ -184,6 +184,7 @@ fn ipc_dto_default_ui_omits_library_view_mode() {
     assert_eq!(value["ui"], ui);
     let ui = value["ui"].as_object().expect("ui must be an object");
     assert!(!ui.contains_key("library_view_mode"));
+    assert!(!ui.contains_key("panes"), "no saved panes: key omitted");
     for key in [
         "ui_scale",
         "density",
@@ -196,4 +197,15 @@ fn ipc_dto_default_ui_omits_library_view_mode() {
     ] {
         assert!(ui.contains_key(key), "missing default ui key {key}");
     }
+}
+
+#[test]
+fn ipc_dto_carries_saved_panes_additively() {
+    let data: AppSettingsData =
+        toml::from_str("[ui.panes.\"library.detail\"]\nsize = 360\ncollapsed = true\n").unwrap();
+    let value = serde_json::to_value(ipc_from(data)).unwrap();
+    assert_eq!(
+        value["ui"]["panes"],
+        serde_json::json!({ "library.detail": { "size": 360, "collapsed": true } })
+    );
 }

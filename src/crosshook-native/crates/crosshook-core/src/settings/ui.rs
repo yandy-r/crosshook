@@ -1,11 +1,17 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 mod enums;
 mod lenient;
 mod palette;
+mod panes;
 
 pub use enums::*;
 pub use palette::is_valid_palette_id;
+pub use panes::{
+    clamp_pane_size, is_valid_pane_id, PanePrefs, UI_PANES_MAX, UI_PANE_ID_MAX_BYTES,
+    UI_PANE_SIZE_MAX, UI_PANE_SIZE_MIN,
+};
 
 #[cfg(test)]
 mod lenient_tests;
@@ -102,6 +108,10 @@ pub struct UiSettings {
     pub inspector_width: u32,
     /// Console drawer height, in logical pixels.
     pub console_drawer_height: u32,
+    /// Saved resizable panes by pane id (`[ui.panes.<id>]`); absent when none
+    /// was saved. See [`PanePrefs`] for persistence and usability.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub panes: BTreeMap<String, PanePrefs>,
     /// Recent command palette identifiers, most recent first.
     pub palette_recent: Vec<String>,
     /// Unknown `[ui]` keys, preserved verbatim.
@@ -123,6 +133,7 @@ impl Default for UiSettings {
             sidebar_collapsed: false,
             inspector_width: UI_INSPECTOR_WIDTH_DEFAULT,
             console_drawer_height: UI_CONSOLE_DRAWER_HEIGHT_DEFAULT,
+            panes: BTreeMap::new(),
             palette_recent: Vec::new(),
             extra: toml::Table::new(),
         }
@@ -143,6 +154,7 @@ impl fmt::Debug for UiSettings {
             .field("sidebar_collapsed", &self.sidebar_collapsed)
             .field("inspector_width", &self.inspector_width)
             .field("console_drawer_height", &self.console_drawer_height)
+            .field("panes", &self.panes.len())
             .field("palette_recent", &self.palette_recent.len())
             .field("extra", &self.extra.len())
             .finish()
@@ -150,7 +162,8 @@ impl fmt::Debug for UiSettings {
 }
 
 impl UiSettings {
-    /// Silently clamp numbers and sanitize recent commands, returning whether anything changed.
+    /// Silently clamp numbers, sanitize recent commands and saved panes,
+    /// returning whether anything changed.
     pub fn normalize(&mut self) -> bool {
         let window_width = self.window_width.map(clamp_window_width);
         let window_height = self.window_height.map(clamp_window_height);
@@ -170,8 +183,9 @@ impl UiSettings {
         self.inspector_width = inspector_width;
         self.console_drawer_height = console_drawer_height;
         self.gpu_device = gpu_device;
+        let panes_changed = panes::normalize_panes(&mut self.panes);
         let recent_len = self.palette_recent.len();
         palette::sanitize_palette_recent(&mut self.palette_recent);
-        changed || self.palette_recent.len() != recent_len
+        changed || panes_changed || self.palette_recent.len() != recent_len
     }
 }

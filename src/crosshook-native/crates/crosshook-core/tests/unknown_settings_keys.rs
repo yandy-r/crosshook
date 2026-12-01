@@ -22,6 +22,12 @@ console_drawer_height = 220
 sidebar_collapsed = false
 palette_recent = ["launch"]
 future_ui_key = { nested = [1, 2] }
+[ui.panes."library.detail"]
+size = 360
+collapsed = true
+[ui.panes.log]
+size = 120
+collapsed = false
 [config_history]
 max_revisions = 20
 future = { nested = [1, 2] }
@@ -77,6 +83,7 @@ fn settings_unknown_fields_survive_save_migration_and_partial_update() {
         "inspector_width",
         "console_drawer_height",
         "sidebar_collapsed",
+        "panes",
         "palette_recent",
     ] {
         assert_eq!(saved["ui"][key], original["ui"][key], "known [ui] {key}");

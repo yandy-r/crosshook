@@ -20,6 +20,9 @@ testing = []
 [dependencies]
 crosshook-app = { path = "../crosshook-app", optional = true }
 crosshook-core = { path = "../crosshook-core", optional = true }
+# `Secret` zeroes its buffer on drop. Already in the workspace graph (crosshook-core uses the same
+# spec); no dependencies of its own with default features (`alloc`).
+zeroize = "1"
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }

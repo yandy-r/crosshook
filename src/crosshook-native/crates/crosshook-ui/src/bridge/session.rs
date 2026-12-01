@@ -9,6 +9,7 @@ use crosshook_app::App;
 use crosshook_view_model::ServiceError;
 
 use super::layout_prefs::LayoutWriter;
+use super::pane_prefs::{PaneState, PaneWriter};
 use super::renderer_policy::StartupUi;
 use super::runtime;
 use super::streams::JobStream;
@@ -19,7 +20,7 @@ use crate::platform::renderer::RendererPlan;
 use crate::shell::LayoutPrefs;
 
 /// What gpui callbacks may reach: the bootstrapped app, the renderer plan,
-/// the startup display preferences and the layout writer. Every app call goes
+/// the startup display preferences, the layout writer and the pane writer. Every app call goes
 /// through tokio, never the foreground thread.
 #[derive(Clone)]
 pub struct Session {
@@ -28,6 +29,7 @@ pub struct Session {
     plan: Arc<RendererPlan>,
     ui: StartupUi,
     layout_writer: LayoutWriter,
+    pane_writer: PaneWriter,
 }
 
 impl Session {
@@ -35,15 +37,21 @@ impl Session {
         app: BootstrappedApp,
         handle: tokio::runtime::Handle,
         plan: Arc<RendererPlan>,
-        ui: StartupUi,
+        mut ui: StartupUi,
     ) -> Self {
         let layout_writer = LayoutWriter::spawn(app.services().settings.clone(), &handle);
+        let pane_writer = PaneWriter::spawn(
+            app.services().settings.clone(),
+            &handle,
+            std::mem::take(&mut ui.panes),
+        );
         Self {
             app,
             handle,
             plan,
             ui,
             layout_writer,
+            pane_writer,
         }
     }
 
@@ -68,6 +76,17 @@ impl Session {
     /// Persists shell layout changes (coalesced, off the UI thread).
     pub fn layout_writer(&self) -> &LayoutWriter {
         &self.layout_writer
+    }
+
+    /// A resizable pane's newest saved size this session (`[ui.panes.<pane_id>]` at startup,
+    /// then every [`PaneWriter::save`]); `None` uses the split's default.
+    pub fn pane_prefs(&self, pane_id: &str) -> Option<PaneState> {
+        self.pane_writer.get(pane_id)
+    }
+
+    /// Persists committed pane changes (coalesced, off the UI thread).
+    pub fn pane_writer(&self) -> &PaneWriter {
+        &self.pane_writer
     }
 
     /// The renderer Phase A selected.

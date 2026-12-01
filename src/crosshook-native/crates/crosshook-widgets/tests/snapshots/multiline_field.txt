@@ -1,0 +1,40 @@
+# default
+before   Button    2.0    2.0 1916.0x26.0  
+notes    TextInput    2.0   57.5 1916.0x114.0 
+after    Button    2.0  224.5 1916.0x26.0  
+a11y notes Some(MultilineTextInput)
+input border #e0e0e038 focused #6ba3d9ff invalid #ff758fff text #e0e0e0ff
+field-help:notes 203.0 19.5
+multiline-count:notes 177.5 19.5
+# default, focused
+before   Button    2.0    2.0 1916.0x26.0  
+notes    TextInput    2.0   57.5 1916.0x114.0 
+after    Button    2.0  224.5 1916.0x26.0  
+a11y notes Some(MultilineTextInput)
+input border #e0e0e038 focused #6ba3d9ff invalid #ff758fff text #e0e0e0ff
+field-help:notes 203.0 19.5
+multiline-count:notes 177.5 19.5
+# default, error
+before   Button    2.0    2.0 1916.0x26.0  
+notes    TextInput    2.0   57.5 1916.0x114.0 
+after    Button    2.0  224.5 1916.0x26.0  
+a11y notes Some(MultilineTextInput)
+input border #e0e0e038 focused #6ba3d9ff invalid #ff758fff text #e0e0e0ff
+field-error:notes 203.0 19.5
+multiline-count:notes 177.5 19.5
+# high-contrast, error
+before   Button    2.0    2.0 1916.0x26.0  
+notes    TextInput    2.0   57.5 1916.0x114.0 
+after    Button    2.0  224.5 1916.0x26.0  
+a11y notes Some(MultilineTextInput)
+input border #f8fafcff focused #f97316ff invalid #fb7185ff text #f8fafcff
+field-error:notes 203.0 19.5
+multiline-count:notes 177.5 19.5
+# controller-mode, error
+before   Button    3.0    3.0 1914.0x26.0  
+notes    TextInput    3.0   60.5 1914.0x114.0 
+after    Button    3.0  229.5 1914.0x26.0  
+a11y notes Some(MultilineTextInput)
+input border #e0e0e038 focused #6ba3d9ff invalid #ff758fff text #e0e0e0ff
+field-error:notes 207.0 19.5
+multiline-count:notes 181.5 19.5
