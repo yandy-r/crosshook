@@ -680,3 +680,28 @@ fn a_trainer_registry_exit_first_is_completed_by_its_stream() {
         })
         .into_inner();
 }
+
+#[test]
+fn an_unlinked_trainer_outlives_a_game_started_after_it() {
+    trainer_running(mounted(ctx(PROFILE, LaunchMethod::ProtonRun)), "trainer")
+        .step(started("later-game", Some(PROFILE), 1), [])
+        .step(exited("later-game", 2), [])
+        .assert_state(|s| {
+            assert_eq!(
+                s.status(),
+                &LaunchStatus::Running {
+                    game: GameTracking::Profile {
+                        observed: false,
+                        trainer_linked: false
+                    },
+                    trainer: TrainerState::Running {
+                        session: sid("trainer")
+                    },
+                }
+            );
+            assert!(!s.can_launch_trainer());
+        })
+        .step(stream_exit("trainer", Some(0), None), [])
+        .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Ready))
+        .into_inner();
+}

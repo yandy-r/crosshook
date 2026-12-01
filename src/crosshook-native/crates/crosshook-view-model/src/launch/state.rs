@@ -338,7 +338,10 @@ impl LaunchState {
                     // A trainer without a game that already exited: nothing runs.
                     Some(_) if !observed => idle_status(&self.context),
                     Some(EarlyEvents { code, signal, .. }) => LaunchStatus::Running {
-                        game: GameTracking::Profile { observed },
+                        game: GameTracking::Profile {
+                            observed,
+                            trainer_linked: observed,
+                        },
                         trainer: TrainerState::Exited {
                             session,
                             code,
@@ -346,7 +349,10 @@ impl LaunchState {
                         },
                     },
                     None => LaunchStatus::Running {
-                        game: GameTracking::Profile { observed },
+                        game: GameTracking::Profile {
+                            observed,
+                            trainer_linked: observed,
+                        },
                         trainer: TrainerState::Running { session },
                     },
                 };

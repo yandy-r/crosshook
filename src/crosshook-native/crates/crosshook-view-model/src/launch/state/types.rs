@@ -50,6 +50,10 @@ pub enum GameTracking {
     Profile {
         /// Whether the registry has shown a profile game session live.
         observed: bool,
+        /// Whether the trainer was linked to a running game when it
+        /// started. The registry links trainers only at registration, so an
+        /// unlinked trainer outlives a game that starts and exits later.
+        trainer_linked: bool,
     },
 }
 

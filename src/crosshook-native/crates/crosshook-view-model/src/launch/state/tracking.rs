@@ -69,7 +69,13 @@ impl LaunchState {
                     self.status = exited(Some(session.clone()), code, signal, diagnostic);
                 } else if matches!(trainer, TrainerState::Running { session: own } if own == session)
                 {
-                    if matches!(game, GameTracking::Profile { observed: false }) {
+                    if matches!(
+                        game,
+                        GameTracking::Profile {
+                            observed: false,
+                            ..
+                        }
+                    ) {
                         // A trainer launched without a game: nothing is left running.
                         self.status = idle_status(&self.context);
                     } else {
@@ -128,15 +134,28 @@ impl LaunchState {
             return;
         }
         let profile_running = self.profile_game_running();
-        let LaunchStatus::Running { game, .. } = &mut self.status else {
+        let LaunchStatus::Running { game, trainer } = &mut self.status else {
             return;
         };
+        let unlinked_trainer = matches!(
+            game,
+            GameTracking::Profile {
+                trainer_linked: false,
+                ..
+            }
+        ) && matches!(trainer, TrainerState::Running { .. });
         let (live, observed) = match game {
             GameTracking::Own { session, observed } => (self.running.is_live(session), observed),
-            GameTracking::Profile { observed } => (profile_running, observed),
+            GameTracking::Profile { observed, .. } => (profile_running, observed),
         };
         if live {
             *observed = true;
+            return;
+        }
+        if *observed && unlinked_trainer {
+            // The game was started after the trainer and is not its parent:
+            // the trainer keeps running on its own.
+            *observed = false;
             return;
         }
         if *observed {
