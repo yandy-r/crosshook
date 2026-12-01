@@ -21,7 +21,12 @@ const GAME_ART_HELP: &str =
 
 impl ProfileEditorView {
     /// The "Game Art" heading and help.
-    pub(super) fn media_intro(&self, theme: &Theme) -> Vec<AnyElement> {
+    pub(super) fn media_intro(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let mut elements = vec![
             Self::subheading(theme, "Game Art"),
             styles::text(theme, TextRole::Caption)
@@ -40,6 +45,15 @@ impl ProfileEditorView {
                     .child(hint)
                     .into_any_element(),
             );
+            elements.push(self.button(
+                format!("{ID_PREFIX}.open-settings"),
+                "Open Settings",
+                ButtonVariant::Ghost,
+                true,
+                I::OpenSettings,
+                window,
+                cx,
+            ));
         }
         elements
     }

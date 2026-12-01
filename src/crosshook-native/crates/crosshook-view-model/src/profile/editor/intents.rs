@@ -146,6 +146,8 @@ pub enum EditorIntent<B> {
     },
     /// Apply one auto-populate proposal.
     ApplyAutoPopulate(AutoPopulateTarget),
+    /// Open Settings from a media helper (no service call).
+    OpenSettings,
     /// Save was pressed.
     Save,
     /// An autosave wrote `saved` (a snapshot of the draft) as `name` and
@@ -275,4 +277,6 @@ pub enum EditorSignal {
     /// Art was imported into the draft or fetched for the open profile:
     /// every art cache showing this profile is stale and must reload.
     ArtChanged,
+    /// Open Settings through the hosting shell.
+    OpenSettings,
 }

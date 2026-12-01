@@ -1,11 +1,10 @@
-//! Support for the editor simulator tests: scripted fakes for the port, the
-//! art chooser and the cover source, and the harness that drives the real
-//! editor on a headless window.
+//! Support for the editor simulator tests: scripted fakes for the port and
+//! the art chooser, and the harness that drives the real editor on a headless
+//! window (the cover source fake lives in [`super::covers`]).
 
 use std::cell::RefCell;
 use std::future::ready;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crosshook_view_model::profile::editor::{
@@ -15,20 +14,22 @@ use crosshook_view_model::profile::editor::{
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::overlay::Politeness;
 use gpui::{
-    AnyWindowHandle, AppContext as _, Bounds, Entity, Pixels, RenderImage, TestAppContext,
+    px, size, AnyWindowHandle, AppContext as _, Bounds, Entity, Pixels, TestAppContext,
     VisualTestContext,
 };
-use image::{Frame, Rgba, RgbaImage};
 use tokio::sync::oneshot;
 
 use crate::bridge::{
     FileChooser, LocalFuture, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects,
     ProfileEditorIntent, ProfileEditorPort,
 };
-use crate::media::{ContentHash, Cover, CoverFailure, CoverKey, CoverSource, CoverState, Rgb};
+use crate::media::{CoverState, Rgb};
+
 use crate::screens::profiles::editor::{field_focus_id, ProfileEditorView};
 use crate::testing::{initialize, open_root, Simulator};
 use crate::theme::backdrop::BackdropCache;
+
+use super::covers::ScriptedCovers;
 
 // The fake below implements the bridge's port, whose signature names the
 // profile type; nothing here calls the core crate.
@@ -175,55 +176,6 @@ impl ProfileEditorPort for FakePort {
     }
 }
 
-/// Every load answers at once with a solid cover whose dominant colour and
-/// content hash derive from the request, so a rebuilt backdrop is observable.
-#[derive(Default)]
-pub(super) struct ScriptedCovers(RefCell<Vec<CoverKey>>);
-
-impl CoverSource for ScriptedCovers {
-    fn load(&self, key: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
-        self.0.borrow_mut().push(key.clone());
-        let c = if key.custom_path.is_some() {
-            CUSTOM
-        } else {
-            AUTO
-        };
-        let (w, h) = (key.size.width(), key.size.height());
-        // gpui textures are BGRA, as the decoder writes them.
-        let image = RenderImage::new([Frame::new(RgbaImage::from_pixel(
-            w,
-            h,
-            Rgba([c.b, c.g, c.r, 255]),
-        ))]);
-        let cover = Cover {
-            image: Arc::new(image),
-            colour: Some(c),
-            hash: ContentHash::of(format!("{key:?}").as_bytes()),
-            bytes: key.size.bytes(),
-        };
-        Box::pin(ready(Ok(cover)))
-    }
-}
-
-impl ScriptedCovers {
-    /// Every load requested so far, in order.
-    pub(super) fn loads(&self) -> Vec<CoverKey> {
-        self.0.borrow().clone()
-    }
-
-    /// Forgets the log, so a phase counts only its own loads.
-    pub(super) fn reset(&self) {
-        self.0.borrow_mut().clear();
-    }
-}
-
-/// Sorted identities of `keys`, for multiset comparisons.
-pub(super) fn keyed(keys: &[CoverKey]) -> Vec<String> {
-    let mut keys: Vec<_> = keys.iter().map(|key| format!("{key:?}")).collect();
-    keys.sort();
-    keys
-}
-
 /// The art chooser: every request waits for the test's pick.
 #[derive(Default)]
 pub(super) struct ScriptedChooser(
@@ -297,6 +249,8 @@ pub(super) fn harness(cx: &mut TestAppContext, script: Script) -> Harness {
         })
         .expect("test window");
     cx.update(|cx| cx.set_reduce_motion(true));
+    // Tall enough for the whole Media section, whatever the text metrics.
+    cx.simulate_window_resize(window, size(px(960.0), px(900.0)));
     let sim = Simulator::new(window);
     sim.render(cx);
     Harness {

@@ -1,20 +1,24 @@
 //! The YAN-819 flows on the real editor: import, fetch (online, offline and
-//! keyless), clear, and the art snapshot boundary (typing loads nothing until
-//! blur). The draft changes only through the editor's edit path and nothing
-//! saves on its own.
+//! keyless), clear, the art snapshot boundary (typing loads nothing until
+//! blur) and the backdrop kept across a resize until the new cover loads. The
+//! draft changes only through the editor's edit path and nothing saves on its
+//! own.
+
+use std::sync::Arc;
 
 use crosshook_view_model::profile::editor::{
     ArtAction, ArtKind, ArtNotice, ArtSource, EditorSection, ProfileField, ART_API_KEY_HINT,
 };
 use crosshook_widgets::overlay::Politeness;
-use gpui::TestAppContext;
+use gpui::{px, size, TestAppContext};
 
+use super::covers::keyed;
 use super::support::{
-    action_id, blur, harness, keyed, persist_current, profile, replace_text, Harness, Script,
-    APP_ID, AUTO, COVER, CUSTOM,
+    action_id, blur, harness, persist_current, profile, replace_text, Harness, Script, APP_ID,
+    AUTO, COVER, CUSTOM,
 };
 use crate::media::{CoverState, TextureSize};
-use crate::screens::profiles::editor::art::preview_dimensions;
+use crate::screens::profiles::editor::art::{preview_dimensions, quantized_backdrop_width};
 
 const IMPORTED: &str = "Cover art imported. Save the profile to keep it.";
 const FETCHED: &str = "Cover art fetched.";
@@ -175,6 +179,10 @@ fn fetch_reloads_automatic_art_and_explains_offline_and_keyless_without_editing(
         Some(ART_API_KEY_HINT)
     );
     assert!(h.drawn(cx, "profile-editor.media-api-key-hint").is_some());
+    assert_eq!(
+        h.sim.find(cx, "profile-editor.open-settings").label(),
+        Some("Open Settings")
+    );
     h.sim.click(cx, action_id(COVER, "fetch"));
     h.settle(cx, |cx| h.settled(cx, COVER));
     assert_fetched(&h, cx, COVER, KEYLESS_HIT);
@@ -279,4 +287,69 @@ fn typing_art_inputs_loads_nothing_until_blur(cx: &mut TestAppContext) {
     let (width, height) = preview_dimensions(ArtKind::Cover);
     let preview = TextureSize::from_layout(width, height, h.scale(cx));
     assert!(loads.iter().any(|key| key.size == preview), "cover preview");
+}
+
+/// The backdrop width of a `width`-pixel window, in whole device pixels.
+fn backdrop_width(width: f32) -> i32 {
+    quantized_backdrop_width(width) as i32
+}
+
+#[gpui::test]
+fn a_resize_keeps_the_backdrop_until_the_new_cover_loads(cx: &mut TestAppContext) {
+    let h = harness(cx, script(APP_ID, ""));
+    cx.simulate_window_scale_factor_change(h.window, 1.0);
+    h.open(cx);
+    h.settle(cx, |cx| h.backdrop(cx));
+    let (Some(texture), colour) =
+        h.read(cx, |view| (view.backdrop_image(), view.backdrop_colour()))
+    else {
+        panic!("the backdrop settled");
+    };
+    // The test window is 960 wide; the backdrop rounds up to its 256 px bucket.
+    assert_eq!(texture.size(0).width.0, backdrop_width(960.0));
+
+    // Hold the next load, then cross a bucket: only the new backdrop key loads
+    // and the shown texture and tint stay until it answers.
+    h.covers.hold(true);
+    cx.simulate_window_resize(h.window, size(px(1280.0), px(800.0)));
+    h.sim.render(cx);
+    assert_eq!(
+        h.covers
+            .pending()
+            .iter()
+            .map(|key| key.size.width())
+            .collect::<Vec<_>>(),
+        [backdrop_width(1280.0) as u32]
+    );
+    for _ in 0..3 {
+        cx.run_until_parked();
+        h.sim.render(cx);
+        assert!(h.read(cx, |view| {
+            view.backdrop_image()
+                .is_some_and(|image| Arc::ptr_eq(&image, &texture))
+        }));
+        assert_eq!(h.colour(cx), colour);
+        assert!(h.drawn(cx, "profile-editor.backdrop-image").is_some());
+    }
+
+    // Released, the new texture completes at the new width.
+    h.covers.release();
+    h.settle(cx, |cx| {
+        h.read(cx, |view| {
+            view.backdrop_image()
+                .is_some_and(|image| image.size(0).width.0 == backdrop_width(1280.0))
+        })
+    });
+    assert_eq!(h.colour(cx), colour);
+    assert!(h.drawn(cx, "profile-editor.backdrop-image").is_some());
+
+    // A missing answer drops the stale backdrop instead of keeping it.
+    h.covers.hold(true);
+    cx.simulate_window_resize(h.window, size(px(1536.0), px(864.0)));
+    h.sim.render(cx);
+    assert_eq!(h.covers.pending().len(), 1);
+    h.covers.release_missing();
+    h.settle(cx, |cx| h.read(cx, |view| view.backdrop_image().is_none()));
+    assert_eq!(h.colour(cx), None);
+    assert!(h.drawn(cx, "profile-editor.backdrop").is_none());
 }

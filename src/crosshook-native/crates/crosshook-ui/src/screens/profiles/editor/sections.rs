@@ -36,7 +36,7 @@ impl ProfileEditorView {
             );
         }
         if section == EditorSection::Media {
-            children.extend(self.media_intro(theme));
+            children.extend(self.media_intro(theme, window, cx));
         }
         for &field in self.editor.fields(section) {
             if field == ProfileField::LauncherIconPath {

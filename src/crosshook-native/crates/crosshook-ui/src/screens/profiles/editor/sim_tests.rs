@@ -8,6 +8,7 @@
 //! Headless evidence only: no real portal pick, display or on-screen contrast
 //! is claimed here (those stay manual follow-ups in the plan).
 
+mod covers;
 mod flows;
 mod snapshot;
 mod support;

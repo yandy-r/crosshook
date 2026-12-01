@@ -15,10 +15,11 @@ use gpui::{
 
 use super::{chrome, panels, reveal, Drag, DragKind, Shell};
 use crate::shell::actions::{
-    NavigateBack, NavigateForward, NextRoute, PreviousRoute, SkipToContent, ToggleSidebar,
-    SHELL_CONTEXT,
+    NavigateBack, NavigateForward, NextRoute, OpenSettings, PreviousRoute, SkipToContent,
+    ToggleSidebar, SHELL_CONTEXT,
 };
 use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
+use crate::shell::Route;
 use crosshook_widgets::overlay::{DismissOverlay, DismissOverlayBack};
 
 /// Thickness of the drag strips on the inspector's and the drawer's edge, in logical pixels.
@@ -243,6 +244,9 @@ impl Shell {
                 } else {
                     cx.propagate();
                 }
+            }))
+            .on_action(cx.listener(|shell, _: &OpenSettings, window, cx| {
+                shell.navigate(Route::Settings, window, cx);
             }))
             // Escape reaches the shell only with no overlay open (the overlay host propagates).
             .on_action(cx.listener(|shell, _: &DismissOverlay, window, cx| {

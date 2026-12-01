@@ -150,14 +150,23 @@ impl ProfileEditorView {
         }
         art.covers.update(cx, |covers, cx| covers.want(wanted, cx));
 
+        let mut loading = false;
         let ready = backdrop_key.and_then(|key| {
             art.covers.update(cx, |covers, _| match covers.state(&key) {
                 CoverState::Ready(cover) => Some((key, cover)),
-                _ => None,
+                CoverState::Loading => {
+                    loading = true;
+                    None
+                }
+                CoverState::Missing => None,
             })
         });
         let Some((cover_key, cover)) = ready else {
-            art.drop_backdrop(cx);
+            // Keep the previous tint only during a real load. A missing file
+            // or no wanted key must never leave stale art on screen.
+            if !loading {
+                art.drop_backdrop(cx);
+            }
             return;
         };
         art.dominant = cover.colour;

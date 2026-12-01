@@ -405,7 +405,7 @@ impl ProfileEditorView {
     }
 
     /// Announces what the last updates asked for and queues focus requests.
-    fn apply_signals(&mut self, cx: &mut Context<Self>) {
+    fn apply_signals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for signal in self.editor.take_signals() {
             match signal {
                 EditorSignal::Announce { message, assertive } => {
@@ -420,6 +420,9 @@ impl ProfileEditorView {
                     cx.notify();
                 }
                 EditorSignal::ArtChanged => self.invalidate_art(cx),
+                EditorSignal::OpenSettings => {
+                    window.dispatch_action(Box::new(crate::shell::actions::OpenSettings), cx);
+                }
             }
         }
     }
@@ -522,7 +525,7 @@ impl Render for ProfileEditorView {
         self.apply_pending_focus(window, cx);
         self.focus.begin_frame(window, cx);
         self.focus.track_scroll(&self.body_scroll, in_body);
-        self.apply_signals(cx);
+        self.apply_signals(window, cx);
         self.sync_art(window, cx);
         let theme = Theme::global(cx).clone();
         let actionable = self.is_actionable();

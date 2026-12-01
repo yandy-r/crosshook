@@ -450,18 +450,36 @@ mod tests {
 
     #[test]
     fn import_rejects_missing_source() {
-        let result = import_custom_cover_art("/nonexistent/path.jpg");
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("does not exist"));
+        // Natively an invisible source is missing. (Under Flatpak an absolute
+        // one is read on the host instead: see
+        // `missing_source_under_flatpak_is_a_fixed_read_error`.)
+        let error = import_custom_art_with(
+            "/nonexistent/path.jpg",
+            GameImageType::Cover,
+            None,
+            false,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
     }
 
     #[test]
     fn import_errors_do_not_include_source_paths() {
         let missing = "/nonexistent-crosshook-test/x.png";
+        // The public wrapper's message depends on the sandbox; either way it
+        // is fixed and path-free. The native message itself is pinned on the
+        // injected native path.
         let error = import_custom_cover_art(missing).unwrap_err();
-        assert!(error.contains("does not exist"));
         assert!(!error.contains("nonexistent-crosshook-test"));
         assert!(!error.contains(missing));
+        let native =
+            import_custom_art_with(missing, GameImageType::Cover, None, false, &no_host_read)
+                .unwrap_err()
+                .to_string();
+        assert!(native.contains("does not exist"), "{native}");
+        assert!(!native.contains("nonexistent-crosshook-test"), "{native}");
 
         let tmp = tempfile::tempdir().unwrap();
         let media = tmp.path().join("media");
@@ -548,8 +566,63 @@ mod tests {
 
     #[test]
     fn import_custom_art_portrait_rejects_missing_source() {
-        let result = import_custom_art("/nonexistent/portrait.png", GameImageType::Portrait);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("does not exist"));
+        let error = import_custom_art_with(
+            "/nonexistent/portrait.png",
+            GameImageType::Portrait,
+            None,
+            false,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+    }
+
+    /// Under Flatpak an absolute source the sandbox cannot see is read on the
+    /// host. When that read fails the source is reported as unreadable (the
+    /// fixed `ReadSource` text), never as missing, and the host path or OS
+    /// detail never leaks. A relative path is never looked up on the host, so
+    /// it stays missing.
+    #[test]
+    fn missing_source_under_flatpak_is_a_fixed_read_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        for missing in [
+            "/nonexistent/path.jpg",
+            "/nonexistent-crosshook-test/x.png",
+            "/nonexistent/portrait.png",
+        ] {
+            let seen = std::cell::RefCell::new(None);
+            let error = import_custom_art_with(
+                missing,
+                GameImageType::Cover,
+                Some(&media),
+                true,
+                &|path, _| {
+                    *seen.borrow_mut() = Some(path.to_path_buf());
+                    Err(std::io::Error::other(format!(
+                        "dd: failed to open '{}': No such file or directory",
+                        path.display()
+                    )))
+                },
+            )
+            .unwrap_err()
+            .to_string();
+            assert_eq!(error, "failed to read source file", "{missing}");
+            assert_eq!(*seen.borrow(), Some(PathBuf::from(missing)), "{missing}");
+            assert!(!media.exists(), "{missing}");
+        }
+
+        let error = import_custom_art_with(
+            "missing.png",
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+        assert!(!media.exists());
     }
 }

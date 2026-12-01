@@ -40,6 +40,12 @@ fn fetch_needs_a_valid_nonzero_art_app_id_and_says_so() {
         editor.reduce(Intent::FetchArt(PORTRAIT)),
         [fetch_effect(4, PORTRAIT, "570")]
     );
+    // Switching back must not keep using the inactive Steam-only id.
+    editor.reduce(Intent::SetLaunchMethod(LaunchMethod::ProtonRun));
+    assert_eq!(
+        editor.reduce(Intent::FetchArt(BACKGROUND)),
+        [fetch_effect(5, BACKGROUND, "440")]
+    );
     assert!(is_valid_art_app_id(" 570 "));
     assert!(!is_valid_art_app_id("0"));
 }
@@ -191,6 +197,13 @@ fn fetch_without_an_api_key_points_to_settings() {
     );
     editor.reduce(Intent::ContextLoaded(Ok(keyless)));
     assert_eq!(editor.art_api_key_hint(), Some(ART_API_KEY_HINT));
+}
+
+#[test]
+fn open_settings_is_a_host_signal_without_a_service_effect() {
+    let mut editor = opened();
+    assert!(editor.reduce(Intent::OpenSettings).is_empty());
+    assert_eq!(editor.take_signals(), [EditorSignal::OpenSettings]);
 }
 
 #[test]
