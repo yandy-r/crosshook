@@ -5,6 +5,13 @@
 //! gpui, wgpu and GPUI Kit log through the `log` facade, which nothing else
 //! captures. Warnings and errors from every crate are forwarded; info lines
 //! only from gpui's renderer modules, which carry the adapter selection.
+//!
+//! The gamepad stack is the one exception (YAN-839): gilrs and `gilrs_core`
+//! never reach the log. Their lines carry device UUIDs and paths, mapping
+//! text (which `SDL_GAMECONTROLLERCONFIG` can fill with user text) and raw
+//! errors, and the bridge reader already reports availability in fixed
+//! CrossHook-owned text. The filter sits in [`LogBridge::enabled`], so a gilrs
+//! record is dropped before its arguments are ever formatted.
 
 use std::sync::Mutex;
 
@@ -22,11 +29,13 @@ struct LogBridge;
 
 impl log::Log for LogBridge {
     fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
-        meta.level() <= log::Level::Warn
-            || (meta.level() <= log::Level::Info && is_renderer_target(meta.target()))
+        !is_gamepad_target(meta.target())
+            && (meta.level() <= log::Level::Warn
+                || (meta.level() <= log::Level::Info && is_renderer_target(meta.target())))
     }
 
     fn log(&self, record: &log::Record<'_>) {
+        // The gate comes before any formatting, and a direct call is held to it too.
         if !self.enabled(record.metadata()) {
             return;
         }
@@ -52,6 +61,13 @@ fn is_renderer_target(target: &str) -> bool {
     target.starts_with("gpui_wgpu")
         || target.starts_with("gpui_linux")
         || target.starts_with("wgpu_hal")
+}
+
+/// Any target beginning with `gilrs`: the crate (`gilrs::…`) and its platform layer
+/// (`gilrs_core::…`). Neither sets an explicit `target`, so the module path is what the
+/// `log` facade reports.
+fn is_gamepad_target(target: &str) -> bool {
+    target.starts_with("gilrs")
 }
 
 /// Installs the bridge (once; later calls are no-ops). Call after the
@@ -92,25 +108,135 @@ pub fn describe_adapter(specs: Option<gpui::GpuSpecs>) -> String {
 mod tests {
     use super::*;
     use log::Log as _;
+    use std::sync::MutexGuard;
+
+    const LEVELS: [log::Level; 5] = [
+        log::Level::Error,
+        log::Level::Warn,
+        log::Level::Info,
+        log::Level::Debug,
+        log::Level::Trace,
+    ];
+
+    /// gilrs's module paths, as the `log` facade reports them (no explicit targets).
+    const GAMEPAD_TARGETS: [&str; 5] = [
+        "gilrs",
+        "gilrs::gamepad",
+        "gilrs::mapping",
+        "gilrs_core",
+        "gilrs_core::platform::linux::udev::gamepad",
+    ];
+
+    /// `SELECTED_ADAPTER` is global: the tests that touch it take turns.
+    static ADAPTER_TURN: Mutex<()> = Mutex::new(());
+
+    fn adapter_turn() -> MutexGuard<'static, ()> {
+        ADAPTER_TURN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn reset_adapter() {
+        *SELECTED_ADAPTER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+
+    fn metadata(level: log::Level, target: &str) -> log::Metadata<'_> {
+        log::Metadata::builder().level(level).target(target).build()
+    }
+
+    fn record<'a>(
+        level: log::Level,
+        target: &'a str,
+        args: std::fmt::Arguments<'a>,
+    ) -> log::Record<'a> {
+        log::Record::builder()
+            .level(level)
+            .target(target)
+            .args(args)
+            .build()
+    }
 
     #[test]
     fn captures_the_adapter_line_and_filters_noise() {
+        let _turn = adapter_turn();
+        reset_adapter();
         let bridge = LogBridge;
-        let info = |target| {
-            log::Metadata::builder()
-                .level(log::Level::Info)
-                .target(target)
-                .build()
-        };
-        assert!(bridge.enabled(&info("gpui_wgpu::wgpu_context")));
-        assert!(!bridge.enabled(&info("naga::front")));
-        bridge.log(
-            &log::Record::builder()
-                .level(log::Level::Info)
-                .target("gpui_wgpu::wgpu_context")
-                .args(format_args!("Selected GPU adapter: \"Test GPU\" (Vulkan)"))
-                .build(),
-        );
+        assert!(bridge.enabled(&metadata(log::Level::Info, "gpui_wgpu::wgpu_context")));
+        assert!(!bridge.enabled(&metadata(log::Level::Info, "naga::front")));
+        bridge.log(&record(
+            log::Level::Info,
+            "gpui_wgpu::wgpu_context",
+            format_args!("Selected GPU adapter: \"Test GPU\" (Vulkan)"),
+        ));
         assert_eq!(selected_adapter().as_deref(), Some("\"Test GPU\" (Vulkan)"));
+    }
+
+    #[test]
+    fn gilrs_targets_are_disabled_at_every_level() {
+        let bridge = LogBridge;
+        for level in LEVELS {
+            for target in GAMEPAD_TARGETS {
+                assert!(
+                    !bridge.enabled(&metadata(level, target)),
+                    "{level} {target}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn other_targets_keep_their_levels() {
+        let bridge = LogBridge;
+        // Warnings and errors from every other crate.
+        for target in ["naga::front", "gpui", "wgpu_core::device"] {
+            assert!(
+                bridge.enabled(&metadata(log::Level::Warn, target)),
+                "{target}"
+            );
+            assert!(
+                bridge.enabled(&metadata(log::Level::Error, target)),
+                "{target}"
+            );
+        }
+        // Info only from the renderer modules; debug and trace from nothing.
+        for target in [
+            "gpui_wgpu::wgpu_context",
+            "gpui_linux::x11",
+            "wgpu_hal::vulkan",
+        ] {
+            assert!(
+                bridge.enabled(&metadata(log::Level::Info, target)),
+                "{target}"
+            );
+            assert!(
+                !bridge.enabled(&metadata(log::Level::Debug, target)),
+                "{target}"
+            );
+            assert!(
+                !bridge.enabled(&metadata(log::Level::Trace, target)),
+                "{target}"
+            );
+        }
+        assert!(!bridge.enabled(&metadata(log::Level::Info, "naga::front")));
+    }
+
+    #[test]
+    fn direct_log_calls_from_gilrs_forward_nothing() {
+        let _turn = adapter_turn();
+        reset_adapter();
+        let bridge = LogBridge;
+        for level in LEVELS {
+            for target in ["gilrs", "gilrs_core"] {
+                // Adapter-shaped text: were the record processed, the bridge would remember it.
+                bridge.log(&record(
+                    level,
+                    target,
+                    format_args!("{ADAPTER_PREFIX} \"{target}\" (Vulkan)"),
+                ));
+            }
+        }
+        assert_eq!(selected_adapter(), None);
     }
 }

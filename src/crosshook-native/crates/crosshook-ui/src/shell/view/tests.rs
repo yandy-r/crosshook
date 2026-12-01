@@ -33,7 +33,7 @@ const SIZES: [(f32, f32); 4] = [
     (2560.0, 1440.0),
     (3440.0, 1440.0),
 ];
-const DEFAULTS: LayoutPrefs = LayoutPrefs {
+pub(super) const DEFAULTS: LayoutPrefs = LayoutPrefs {
     sidebar_collapsed: false,
     inspector_width: 320,
     console_drawer_height: 280,
@@ -45,14 +45,14 @@ const LIMITS: LayoutLimits = LayoutLimits {
 
 /// What the fake host saw.
 #[derive(Default)]
-struct HostLog {
+pub(super) struct HostLog {
     saved: Vec<LayoutPrefs>,
-    handoffs: u32,
+    pub(super) handoffs: u32,
     /// The handoff result: `Some(message)` fails with it, `None` succeeds.
     fail_with: Option<String>,
 }
 
-fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
+pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
     let saved = log.clone();
     let handoff = log.clone();
     ShellHost {
@@ -74,10 +74,11 @@ fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
         library: None,
         hero: None,
         launch: None,
+        controller_mode: false,
     }
 }
 
-fn open(
+pub(super) fn open(
     cx: &mut TestAppContext,
     prefs: LayoutPrefs,
     (w, h): (f32, f32),
@@ -100,11 +101,11 @@ fn resize(cx: &mut VisualTestContext, w: f32, h: f32) {
     cx.run_until_parked();
 }
 
-fn route(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Route {
+pub(super) fn route(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Route {
     view.read_with(cx, |shell, _| shell.route())
 }
 
-fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
     view.read_with(cx, |shell, _| {
         shell
             .focus()
@@ -114,12 +115,12 @@ fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
     })
 }
 
-fn navigate(view: &Entity<Shell>, cx: &mut VisualTestContext, to: Route) {
+pub(super) fn navigate(view: &Entity<Shell>, cx: &mut VisualTestContext, to: Route) {
     view.update_in(cx, |shell, window, cx| shell.navigate(to, window, cx));
     cx.run_until_parked();
 }
 
-fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
+pub(super) fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
     let id = id.into();
     let done = view.update_in(cx, |shell, window, cx| {
         let done = shell.focus.focus(&id, window, cx);

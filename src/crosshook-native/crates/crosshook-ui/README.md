@@ -17,6 +17,7 @@ M1-26 adds a NativePreview launcher.
 | `lib.rs`    | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                          |
 | `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.    |
 | `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio). |
+| `input/`    | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.     |
 | `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.        |
 | `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.        |
 | `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                    |
@@ -170,13 +171,82 @@ simulator tests (fake launch and dependency services). The throughput scenario
 (5,000 lines/s for 10 s, replayed frame by frame) is
 `screens::console::tests::a_log_flood_stays_within_the_ring_bound`; run it with
 `--nocapture` to print the frame times.
+## Controller input (YAN-839)
+
+Controller navigation reuses the shell's focus zones, spatial navigation, overlays
+and history: the gamepad only produces intents, and the shell turns them into real
+keystrokes. The device side lives in `bridge/` (the only place blocking I/O runs)
+and the gpui side in `input/`:
+
+- **Reader (`bridge/gamepad.rs`).** The only `gilrs` context lives on one
+  process-lifetime thread (`crosshook-gamepad`), started after bootstrap and only
+  when the resolved controller mode is on (see _Theme_). gilrs is built with its
+  default mappings and filters (so the embedded database and
+  `SDL_GAMECONTROLLERCONFIG` still apply) and only force feedback disabled, then
+  blocks in `next_event_blocking(None)`: no polling, timeout or idle wake-up while
+  nothing happens. Every supported button and left-stick axis becomes an owned,
+  device-tagged `PadEvent`; the right stick, value changes, repeats and unknown
+  variants are dropped. The channel is bounded (64 entries, `blocking_send`), so a
+  release always follows its press and queued work never grows.
+- **Entity (`input/gamepad.rs`).** `Gamepad` is an `EventEmitter<GamepadIntent>`
+  (`Move`, `Confirm`, `Back`, `ZonePrevious`/`ZoneNext` for LB/RB,
+  `RoutePrevious`/`RouteNext` for LT/RT). The shell subscribes with `subscribe_in`
+  and keeps both the entity and the `Subscription`. Intents become real keystrokes
+  (`up`/`down`/`left`/`right`, `enter`, `f6`/`shift-f6`) and B the overlay layer's
+  `DismissOverlayBack`, so widget-specific bindings and the virtual lists see them
+  exactly as a keyboard would; LT/RT cycle `Route::ALL` with wrap and do nothing
+  under a modal scope.
+- **Repeat model (`input/gamepad/state.rs`, pure).** The left stick engages a
+  direction at 0.50 and releases it at 0.40 (the dominant axis only); a held
+  direction moves at once, then 400 ms later and every 120 ms, on a
+  generation-guarded one-shot timer that exists only while the direction is held.
+  D-pad buttons follow the same hold; every other button is a press edge with no
+  repeat.
+- **The window decides.** Input is rejected while the window is not active, and
+  losing it clears the hold and the timer (`Gamepad::track_window_activation`); a
+  disconnect of the device and an unavailable reader do the same.
+- **No join.** gilrs has no public wake or join counterpart, so nothing waits for
+  the reader: dropping the entity closes the channel and the reader exits on its
+  next send, while an idle reader lives until the process exits. A reader that
+  cannot start, or that keeps waking with no event (a spin), sends `Unavailable`
+  once and stops. No retry and no dialog in any of these cases: keyboard
+  navigation simply stays the only input, including under Flatpak without
+  `--device=input`.
+- **Logging.** gilrs and `gilrs_core` never reach CrossHook's log: their lines
+  carry device UUIDs and paths, mapping text (which `SDL_GAMECONTROLLERCONFIG` can
+  fill with user text) and raw errors. `platform/logging.rs` drops every `gilrs*`
+  target in `enabled`, before the arguments are formatted, at every level. Only
+  fixed CrossHook-owned lines are logged: `gamepad input unavailable` and
+  `gamepad input stopped`.
+
+`[ui].controller_mode` is startup-read and resolved once in Phase A (see _Theme_);
+there is no live reload, no host command for input and no new persisted datum. The
+tests are synthetic: `cargo test -p crosshook-ui input` drives `normalize` and
+`PadState` with synthetic `EventType`s and the entity over an injected channel; no
+test starts gilrs or reads a host device.
+
+**Dependency.** `gilrs = "=0.11.2"` (its default Cargo features stay enabled; the
+`serde-serialize` and `xinput` features are not, and force feedback — not a Cargo
+feature — is disabled through `GilrsBuilder::with_force_feedback(false)`) is a
+dependency of `crosshook-ui` only and links `libudev` on Linux (CI
+installs `libudev-dev`). gilrs embeds SDL_GameControllerDB at revision
+`cbdb3678270cf5bf14a127934fd7ab332ecd3cbc` (Zlib), filtered per platform by its
+build script; the unmodified upstream notice ships as
+`packaging/licenses/SDL_GameControllerDB-Zlib.txt` and the Flatpak installs it with
+the other notices. Nothing is downloaded at run time.
+
+**Not validated here.** No physical controller (Xbox/DualSense), Steam Input
+configuration, real display, Steam Deck or Flatpak `--device=input` run was
+performed for this change; those are hardware follow-ups. Device de-duplication,
+hot-plug and resume policy are YAN-845, and controller glyphs are YAN-813.
 
 ## Startup order
 
 1. `crosshook_app::bootstrap::pre_runtime` (Phase A) with the startup
    `EnvPolicy` (`bridge/renderer_policy.rs`): instance lock, Flatpak gate,
-   migrations, then the renderer variables, before any CrossHook thread exists;
-   the same `settings.toml` read yields the display/accessibility options.
+   migrations, then the renderer variables and controller-mode resolution,
+   before any CrossHook thread exists; the same `settings.toml` read yields
+   the display/accessibility options.
 2. gpui's platform (`app::platform`), still single-threaded: on Linux its
    constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET`.
 3. A two-worker tokio runtime, then `App::bootstrap` (Phase B) on it.
@@ -299,10 +369,17 @@ a gpui global, and points GPUI Kit's theme at the same tokens and fonts (`platfo
 `bridge/appearance.rs` then reads `org.freedesktop.appearance` through the Settings portal and
 follows `SettingChanged`: `high_contrast = "auto"` follows the portal's contrast live, while
 explicit `on`/`off` remains authoritative. Portal absence or invalid values mean normal contrast
-and debug-only logging. Automatic reduced motion is still off until its detector lands;
-controller detection remains M1-41. The root view calls `Theme::sync_viewport` so Classic's
-window-size breakpoints apply. Settings-file changes take effect at the next start until the
-Settings page (M3-06) applies them live.
+and debug-only logging. Automatic reduced motion is still off until its detector lands.
+`[ui].controller_mode` (`auto`, the default, `on` or `off`) resolves once in Phase A
+(`bridge/renderer_policy.rs`, through `theme_prefs::controller_enabled`): `on` and `off` are
+explicit, and `auto` turns on when core's `is_inside_gamescope_session()` or `is_steam_deck()`
+says this is a gamescope session or a Steam Deck. The detection runs after the settings read, so
+a missing or unreadable `settings.toml` still gets it (its mode is `auto`). The one resolved
+Boolean is `ThemeOptions.controller_mode` (Classic's larger hit targets, paddings and focus
+rings) and the same value, read back through `Session::theme_options`, decides whether the
+gamepad reader starts (see _Controller input_): theme and input never disagree. The root view
+calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings-file changes
+take effect at the next start until the Settings page (M3-06) applies them live.
 
 `theme/backdrop.rs` records every historical Classic blur occurrence and its native substitute;
 art-backed fills use M1-21's byte-weighted LRU populated by `spawn_blocking`, never a live blur
@@ -388,6 +465,7 @@ cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (gal
 cargo test -p crosshook-ui
 cargo run -p crosshook-ui --example focus_kit                # GPUI Kit widgets in the focus layer
 cargo test -p crosshook-ui bridge          # the async bridge
+cargo test -p crosshook-ui input           # controller input (synthetic; no device)
 ./scripts/check-ui-layering.sh              # from the repo root
 cargo build --release -p crosshook-ui
 ```

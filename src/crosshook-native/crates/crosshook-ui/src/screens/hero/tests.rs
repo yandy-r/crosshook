@@ -205,6 +205,7 @@ fn shell_host() -> (ShellHost, Harness) {
         library: Some(library),
         hero: Some(hero),
         launch: None,
+        controller_mode: false,
     };
     (
         host,

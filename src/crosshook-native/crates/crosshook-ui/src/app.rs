@@ -210,6 +210,9 @@ fn shell_host(session: &Session) -> ShellHost {
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),
+        // The same resolved Boolean the theme uses: the shell starts the controller reader
+        // only when it is set, after the no-display guard in `run`.
+        controller_mode: session.theme_options().controller_mode,
     }
 }
 

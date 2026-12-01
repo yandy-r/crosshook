@@ -156,6 +156,7 @@ mod tests {
             library: None,
             hero: None,
             launch: None,
+            controller_mode: false,
         }
     }
 

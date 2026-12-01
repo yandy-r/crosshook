@@ -191,6 +191,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         library: Some(library),
         hero: None,
         launch: None,
+        controller_mode: false,
     };
     (
         host,

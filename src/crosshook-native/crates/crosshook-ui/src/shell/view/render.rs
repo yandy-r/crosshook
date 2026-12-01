@@ -15,7 +15,8 @@ use gpui::{
 
 use super::{chrome, panels, reveal, Drag, DragKind, Shell};
 use crate::shell::actions::{
-    NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
+    NavigateBack, NavigateForward, NextRoute, PreviousRoute, SkipToContent, ToggleSidebar,
+    SHELL_CONTEXT,
 };
 use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
 use crosshook_widgets::overlay::{DismissOverlay, DismissOverlayBack};
@@ -244,6 +245,13 @@ impl Shell {
             }))
             .on_action(cx.listener(|shell, _: &SkipToContent, window, cx| {
                 shell.skip_to_content(window, cx);
+            }))
+            // LT and RT (controller only): the neighbouring route, unless a dialog is open.
+            .on_action(cx.listener(|shell, _: &PreviousRoute, window, cx| {
+                shell.cycle_route(false, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &NextRoute, window, cx| {
+                shell.cycle_route(true, window, cx);
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_mouse_down(

@@ -1,7 +1,9 @@
 //! Maps the persisted display preferences to the widgets theme's options.
 //!
 //! OS high contrast and reduced motion are supplied by the portal listener; only `auto`
-//! preferences follow them. Steam Deck controller detection is M1-41.
+//! preferences follow them. The controller mode's `auto` resolves once, in Phase A:
+//! [`controller_enabled`] is the one mapping both the theme and the gamepad input source use
+//! (`renderer_policy` runs it against the host's gamescope/Steam Deck detection).
 
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference, UiDensity,
@@ -16,7 +18,22 @@ pub struct PortalAppearance {
     pub reduced_motion: bool,
 }
 
+/// Whether controller navigation is on. An explicit `on` or `off` wins over any detection;
+/// only `auto` follows `auto_active`, whether a controller-first session (a gamescope
+/// session or a Steam Deck) was detected.
+pub(super) fn controller_enabled(mode: ControllerMode, auto_active: bool) -> bool {
+    match mode {
+        ControllerMode::On => true,
+        ControllerMode::Off => false,
+        ControllerMode::Auto => auto_active,
+    }
+}
+
 /// The theme options `settings` asks for before the portal's initial value arrives.
+///
+/// `controller_mode` is only the explicit `on` here: `auto` is off until Phase A resolves it
+/// against the host (`renderer_policy::resolve_controller_mode`), which runs for loaded, missing
+/// and unreadable settings alike.
 pub(super) fn theme_options(settings: &AppSettingsData) -> ThemeOptions {
     theme_options_with_portal(settings, PortalAppearance::default())
 }
@@ -53,7 +70,8 @@ pub(super) fn theme_options_with_portal(
 ) -> ThemeOptions {
     ThemeOptions {
         contrast: resolve_contrast(settings.high_contrast, portal.high_contrast),
-        controller_mode: settings.ui.controller_mode == ControllerMode::On,
+        // No host detection here (Phase A resolves it); only an explicit `on` reaches the theme.
+        controller_mode: controller_enabled(settings.ui.controller_mode, false),
         reduced_motion: resolve_reduced_motion(settings.reduced_motion, portal.reduced_motion),
         density: match settings.ui.density {
             UiDensity::Compact => Density::Compact,
@@ -162,5 +180,45 @@ mod tests {
                 ui_scale: 1.25,
             }
         );
+    }
+
+    #[test]
+    fn controller_mode_covers_every_mode_and_detector() {
+        for (mode, auto_active, expected) in [
+            (ControllerMode::On, false, true),
+            (ControllerMode::On, true, true),
+            (ControllerMode::Off, false, false),
+            (ControllerMode::Off, true, false),
+            (ControllerMode::Auto, false, false),
+            (ControllerMode::Auto, true, true),
+        ] {
+            assert_eq!(
+                controller_enabled(mode, auto_active),
+                expected,
+                "{mode:?} with auto_active={auto_active}"
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_controller_mode_wins_over_detection() {
+        // `on` stays on off a Deck; `off` stays off on one. Only `auto` follows detection.
+        assert!(controller_enabled(ControllerMode::On, false));
+        assert!(!controller_enabled(ControllerMode::Off, true));
+        assert!(controller_enabled(ControllerMode::Auto, true));
+        assert!(!controller_enabled(ControllerMode::Auto, false));
+    }
+
+    #[test]
+    fn theme_options_alone_resolve_only_an_explicit_on() {
+        // Before Phase A's detection: `auto` is off, `off` is off, `on` is on. The theme
+        // built here never claims `auto` is on; only `resolve_controller_mode` can.
+        let mut settings = AppSettingsData::default();
+        assert_eq!(settings.ui.controller_mode, ControllerMode::Auto);
+        assert!(!theme_options(&settings).controller_mode);
+        settings.ui.controller_mode = ControllerMode::Off;
+        assert!(!theme_options(&settings).controller_mode);
+        settings.ui.controller_mode = ControllerMode::On;
+        assert!(theme_options(&settings).controller_mode);
     }
 }
