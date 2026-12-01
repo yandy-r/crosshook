@@ -36,6 +36,7 @@ mod hero;
 mod keyed;
 pub mod layout_prefs;
 mod library;
+mod pane_prefs;
 mod portal_parent;
 mod portals;
 mod profile_actions;
@@ -70,6 +71,7 @@ pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use pane_prefs::{PaneState, PaneWriter};
 pub use profile_actions::{
     validate_profile_name, AppProfileActions, ProfileActionsPort, INVALID_NAME,
 };

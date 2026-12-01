@@ -8,7 +8,9 @@ pub mod a11y;
 pub mod focus;
 pub mod form;
 pub mod icons;
+pub mod multiline;
 pub mod overlay;
+pub mod split;
 pub mod text;
 pub mod theme;
 /// `virtual` is a reserved word, so the module is `r#virtual`.

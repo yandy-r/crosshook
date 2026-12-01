@@ -2,13 +2,28 @@
 
 use std::fmt;
 
+use zeroize::Zeroize;
+
 /// A secret string (an API key such as the SteamGridDB key) held in form state.
 ///
 /// `Debug` prints `Secret(<redacted>)` (or `Secret(<empty>)`), so a `{:?}` of a form, an
 /// intent or an effect never shows the value, and there is no `Display`. Read it only where it
 /// is used, with [`Secret::expose`]. Equality compares the values, so a form's dirty state works.
+///
+/// The buffer is zeroed on drop: every byte of the `String`'s capacity is overwritten before the
+/// memory is freed, so the value does not linger in freed heap memory. A clone is an independent
+/// copy, zeroed on its own drop. [`Secret::expose`] only borrows; a copy made from it (a `String`,
+/// a widget's text buffer) is not covered and must never reach a log.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Secret(String);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        // Writes zeros over the whole capacity (live bytes and spare capacity), then empties the
+        // string, without reallocating.
+        self.0.zeroize();
+    }
+}
 
 impl Secret {
     /// Wraps `value`.
@@ -69,5 +84,14 @@ mod tests {
         assert_ne!(Secret::from("a"), Secret::from("b"));
         assert_eq!(Secret::from("key").expose(), "key");
         assert!(Secret::default().is_empty());
+    }
+
+    #[test]
+    fn a_clone_outlives_the_dropped_original() {
+        // Zeroing on drop must touch only the dropped value's own buffer.
+        let original = Secret::new("sgdb-1234567890abcdef");
+        let clone = original.clone();
+        drop(original);
+        assert_eq!(clone.expose(), "sgdb-1234567890abcdef");
     }
 }

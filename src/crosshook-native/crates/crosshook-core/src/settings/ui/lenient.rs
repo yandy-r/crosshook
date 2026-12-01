@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer};
 use toml::{Table, Value};
 
-use super::{ControllerMode, LibraryViewMode, UiDensity, UiRenderer, UiSettings, UI_SCALE_DEFAULT};
+use super::{
+    ControllerMode, LibraryViewMode, PanePrefs, UiDensity, UiRenderer, UiSettings, UI_SCALE_DEFAULT,
+};
 
 impl<'de> Deserialize<'de> for UiSettings {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
@@ -49,6 +53,7 @@ impl<'de> Deserialize<'de> for UiSettings {
                 super::UI_CONSOLE_DRAWER_HEIGHT_MAX,
             )
             .unwrap_or(super::UI_CONSOLE_DRAWER_HEIGHT_DEFAULT),
+            panes: take_panes(&mut table),
             palette_recent: take_palette(&mut table),
             extra: table,
         })
@@ -148,4 +153,102 @@ fn take_palette(table: &mut Table) -> Vec<String> {
         );
     }
     list
+}
+
+/// `[ui.panes]`: each valid `<id> = { size, collapsed }` entry, sizes clamped.
+/// Malformed entries are dropped with a warning naming `panes` (plus the pane
+/// id once it is known to be valid). Unknown keys inside an entry are kept in
+/// [`PanePrefs::extra`] (a later build's additions) and logged at debug level.
+fn take_panes(table: &mut Table) -> BTreeMap<String, PanePrefs> {
+    let Some(value) = table.remove("panes") else {
+        return BTreeMap::new();
+    };
+    let Value::Table(entries) = value else {
+        warn_invalid("panes", "invalid_type");
+        return BTreeMap::new();
+    };
+
+    let mut panes = BTreeMap::new();
+    let mut over_cap = 0usize;
+    for (id, entry) in entries {
+        if !super::is_valid_pane_id(&id) {
+            // The id is untrusted text: never logged.
+            warn_invalid("panes", "invalid_id");
+            continue;
+        }
+        let Some(prefs) = parse_pane(&id, entry) else {
+            continue;
+        };
+        if panes.len() == super::UI_PANES_MAX {
+            over_cap += 1;
+            continue;
+        }
+        panes.insert(id, prefs);
+    }
+    if over_cap != 0 {
+        tracing::warn!(
+            key = "panes",
+            reason = "too_many_entries",
+            dropped = over_cap,
+            "ignoring [ui] panes over the limit"
+        );
+    }
+    panes
+}
+
+fn parse_pane(id: &str, entry: Value) -> Option<PanePrefs> {
+    let Value::Table(mut entry) = entry else {
+        warn_pane(id, "invalid_type");
+        return None;
+    };
+    let size = match entry.remove("size") {
+        Some(Value::Integer(raw)) => {
+            let min = i64::from(super::UI_PANE_SIZE_MIN);
+            let max = i64::from(super::UI_PANE_SIZE_MAX);
+            let clamped = raw.clamp(min, max);
+            if clamped != raw {
+                warn_pane(id, "out_of_range");
+            }
+            u32::try_from(clamped).ok()?
+        }
+        Some(_) => {
+            warn_pane(id, "invalid_size");
+            return None;
+        }
+        None => {
+            warn_pane(id, "missing_size");
+            return None;
+        }
+    };
+    let collapsed = match entry.remove("collapsed") {
+        None => false,
+        Some(Value::Boolean(collapsed)) => collapsed,
+        Some(_) => {
+            warn_pane(id, "invalid_collapsed");
+            false
+        }
+    };
+    if !entry.is_empty() {
+        tracing::debug!(
+            key = "panes",
+            pane = id,
+            unknown = entry.len(),
+            "keeping unknown [ui] pane keys"
+        );
+    }
+    Some(PanePrefs {
+        size,
+        collapsed,
+        extra: entry,
+    })
+}
+
+/// `pane` is a validated id (`[a-z0-9_.-]`), never a value.
+fn warn_pane(pane: &str, reason: &'static str) {
+    tracing::warn!(
+        key = "panes",
+        pane,
+        reason,
+        "ignoring invalid [ui] pane setting"
+    );
 }

@@ -41,6 +41,7 @@ The `[ui]` table holds layout and display preferences shared by the Classic
 | `inspector_width`       | integer (logical pixels)                          | `320`               | 240–640             | Native UI inspector pane                                |
 | `console_drawer_height` | integer (logical pixels)                          | `280`               | 120–800             | Native UI console drawer                                |
 | `palette_recent`        | array of command ids                              | `[]`                | at most 20 ids      | Native UI command palette; move-to-front, deduplicated  |
+| `panes`                 | table of `<pane_id> = { size, collapsed }`        | absent = no panes   | size 1–16384        | Native UI resizable split panes; see the notes below    |
 
 Notes:
 
@@ -64,6 +65,27 @@ Notes:
 - `palette_recent` ids must match
   `^[a-z][a-z0-9-]{0,31}(:[a-z0-9][a-z0-9-]{0,31}){0,2}$` (at most 98 bytes);
   invalid entries are dropped with a warning that gives only the count.
+- `[ui.panes.<pane_id>]` saves one resizable split pane: `size` (integer,
+  logical pixels along the split axis) and `collapsed` (boolean, default
+  `false`). The native UI saves a pane when a resize is committed (drag end
+  or a keyboard step), never during a drag, and writes `settings.toml` once
+  no further commit has arrived for 300 ms (each commit restarts the wait),
+  so a held arrow key costs one write after it is released. All panes changed
+  in that time go out in one write. A commit still inside that 300 ms window
+  when CrossHook quits may be lost. A pane with no entry uses its split's
+  default size. Pane ids are 1–64 bytes of `a`–`z`, `0`–`9`, `_`, `.` and
+  `-`, and at most 64 panes are kept: once 64 are saved, a new pane's size
+  applies until exit but is not written (a warning gives only the count), and
+  saved panes are never evicted for it. On load an out-of-range `size` is
+  clamped; an invalid id, a non-table entry, or a missing or non-integer `size`
+  drops that entry; a non-boolean `collapsed` reads as `false`; entries over
+  the 64 limit are dropped. Each case logs a warning naming `panes` (and the
+  pane id once valid), never the value. Other keys inside an entry are kept
+  and written back unchanged (a saved resize changes only `size` and
+  `collapsed`), so a newer build's additions survive. The shell's inspector
+  and console drawer keep `inspector_width` and `console_drawer_height` and
+  are not panes.
+  Classic ignores this table, and older CrossHook builds keep it unchanged.
 
 ### Example
 
@@ -80,6 +102,10 @@ sidebar_collapsed = false
 inspector_width = 320
 console_drawer_height = 280
 palette_recent = ["route:library", "settings:ui:density"]
+
+[ui.panes."library.detail"]
+size = 360
+collapsed = false
 ```
 
 ## Import from the Classic WebKit storage

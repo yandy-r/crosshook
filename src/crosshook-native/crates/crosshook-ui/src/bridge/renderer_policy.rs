@@ -1,9 +1,10 @@
 //! Phase A hook: applies the renderer override before CrossHook starts any
 //! thread (`EnvPolicy`, run inside `pre_runtime` after both migrations and
 //! the Flatpak gate, so settings resolve to the right directory). The same
-//! `settings.toml` read also yields the theme options and the shell layout
-//! for the event loop.
+//! `settings.toml` read also yields the theme options, the shell layout and
+//! the saved panes for the event loop.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -16,16 +17,19 @@ use crosshook_core::settings::{
 use crosshook_widgets::theme::ThemeOptions;
 
 use super::layout_prefs::layout_prefs;
+use super::pane_prefs::{pane_prefs, PaneState};
 use super::theme_prefs::theme_options;
 use crate::platform::renderer::{self, EnvAccess, FileProbe, RendererInputs, RendererPlan};
 use crate::shell::LayoutPrefs;
 
 /// The display preferences the event loop starts with.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct StartupUi {
     pub theme: ThemeOptions,
     pub high_contrast: HighContrastPreference,
     pub layout: LayoutPrefs,
+    /// `[ui.panes]`, handed to the pane writer when the session starts.
+    pub panes: BTreeMap<String, PaneState>,
 }
 
 /// Applies the renderer plan in Phase A and hands it out through `slot`, with
@@ -67,6 +71,7 @@ impl EnvPolicy for RendererEnvPolicy {
             theme: prefs.theme,
             high_contrast: prefs.high_contrast,
             layout: prefs.layout,
+            panes: prefs.panes,
         });
     }
 }
@@ -91,6 +96,7 @@ pub(super) struct UiPrefs {
     theme: ThemeOptions,
     high_contrast: HighContrastPreference,
     pub(super) layout: LayoutPrefs,
+    pub(super) panes: BTreeMap<String, PaneState>,
     warning: Option<String>,
 }
 
@@ -102,6 +108,7 @@ impl Default for UiPrefs {
             theme: ThemeOptions::default(),
             high_contrast: HighContrastPreference::default(),
             layout: layout_prefs(&AppSettingsData::default()),
+            panes: BTreeMap::new(),
             warning: None,
         }
     }
@@ -134,6 +141,7 @@ pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
             theme: theme_options(&settings),
             high_contrast: settings.high_contrast,
             layout: layout_prefs(&settings),
+            panes: pane_prefs(&settings),
             gpu_device: settings.ui.gpu_device,
             warning: None,
         },

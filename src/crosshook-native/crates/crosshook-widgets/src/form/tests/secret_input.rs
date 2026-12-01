@@ -159,3 +159,68 @@ fn an_outside_reset_replaces_the_focused_text(cx: &mut TestAppContext) {
         "newX"
     );
 }
+
+fn clipboard_text(cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+}
+
+#[gpui::test]
+fn copy_and_cut_are_blocked_while_masked(cx: &mut TestAppContext) {
+    let (view, cx) = secret_field(cx);
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
+    keys(cx, "tab");
+    type_text(cx, TYPED);
+    keys(cx, "ctrl-a ctrl-c");
+    assert_eq!(clipboard_text(cx).as_deref(), Some("before"));
+    keys(cx, "ctrl-a ctrl-x");
+    assert_eq!(clipboard_text(cx).as_deref(), Some("before"));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.value.clone()),
+        Secret::new(TYPED),
+        "a blocked cut must not delete the value"
+    );
+
+    // Revealed on the user's request, copy works.
+    keys(cx, "tab enter shift-tab");
+    assert!(!masked(&view, cx));
+    keys(cx, "ctrl-a ctrl-c");
+    assert_eq!(clipboard_text(cx).as_deref(), Some(TYPED));
+}
+
+#[gpui::test]
+fn clear_empties_and_masks_the_field(cx: &mut TestAppContext) {
+    let (view, cx) = secret_field(cx);
+    keys(cx, "tab");
+    type_text(cx, TYPED);
+    keys(cx, "tab enter");
+    assert!(!masked(&view, cx));
+    // A screen discarding the secret drops its form value and clears the field's state.
+    view.update_in(cx, |v, window, cx| {
+        v.value = Secret::default();
+        v.key.update(cx, |key, cx| key.clear(window, cx));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(masked(&view, cx));
+    let input = view.read_with(cx, |v, cx| {
+        v.key.read(cx).input.read(cx).value().to_string()
+    });
+    assert!(input.is_empty());
+    let shown = view.read_with(cx, |v, cx| format!("{:?}", v.key.read(cx)));
+    assert!(
+        shown.contains("<redacted>") && !shown.contains("sgdb-"),
+        "{shown}"
+    );
+}
+
+#[gpui::test]
+fn the_accessibility_tree_never_carries_the_value(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::a11y::snapshot::Recorder::default()));
+    let (_view, cx) = secret_field(cx);
+    keys(cx, "tab");
+    type_text(cx, TYPED);
+    keys(cx, "tab enter");
+    let tree = cx.update(|_, cx| format!("{:?}", crate::a11y::snapshot::tree(cx).0));
+    assert!(tree.contains("SteamGridDB API key"), "{tree}");
+    assert!(!tree.contains("0123456789abcdef"), "{tree}");
+}

@@ -6,6 +6,8 @@ use crate::settings::{AppSettingsData, SettingsStore};
 
 use super::*;
 
+mod pane_entries;
+
 static WARNING_PARSE_LOCK: Mutex<()> = Mutex::new(());
 
 fn parse_ui(body: &str) -> AppSettingsData {

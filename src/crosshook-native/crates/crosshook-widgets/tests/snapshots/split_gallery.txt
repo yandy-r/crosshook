@@ -1,0 +1,54 @@
+# horizontal, first sized, default
+split-first:demo      0.0   40.0  320.0x660.0 
+split-handle:demo   320.0   40.0    8.0x660.0 
+split-second:demo   328.0   40.0  672.0x660.0 
+top                Button    2.0    2.0  996.0x32.0  
+first.button       Button    2.0   42.0  316.0x32.0  
+demo.handle        Slider  322.0   42.0    4.0x656.0 
+second.button      Button  330.0   42.0  668.0x32.0  
+line #e0e0e038 dragging #4a7db5ff
+# horizontal, first sized, high contrast
+split-first:demo      0.0   40.0  320.0x660.0 
+split-handle:demo   320.0   40.0    8.0x660.0 
+split-second:demo   328.0   40.0  672.0x660.0 
+top                Button    2.0    2.0  996.0x32.0  
+first.button       Button    2.0   42.0  316.0x32.0  
+demo.handle        Slider  322.0   42.0    4.0x656.0 
+second.button      Button  330.0   42.0  668.0x32.0  
+line #f8fafcff dragging #facc15ff
+# horizontal, first sized, controller mode
+split-first:demo      0.0   40.0  320.0x660.0 
+split-handle:demo   320.0   40.0   16.0x660.0 
+split-second:demo   336.0   40.0  664.0x660.0 
+top                Button    3.0    3.0  994.0x32.0  
+first.button       Button    3.0   43.0  314.0x32.0  
+demo.handle        Slider  323.0   43.0   10.0x654.0 
+second.button      Button  339.0   43.0  658.0x32.0  
+line #e0e0e038 dragging #4a7db5ff
+# vertical, second sized, default
+split-first:demo      0.0   40.0 1000.0x332.0 
+split-handle:demo     0.0  372.0 1000.0x8.0   
+split-second:demo     0.0  380.0 1000.0x320.0 
+top                Button    2.0    2.0  996.0x32.0  
+first.button       Button    2.0   42.0  996.0x32.0  
+demo.handle        Slider    2.0  374.0  996.0x4.0   
+second.button      Button    2.0  382.0  996.0x32.0  
+line #e0e0e038 dragging #4a7db5ff
+# vertical, second sized, high contrast
+split-first:demo      0.0   40.0 1000.0x332.0 
+split-handle:demo     0.0  372.0 1000.0x8.0   
+split-second:demo     0.0  380.0 1000.0x320.0 
+top                Button    2.0    2.0  996.0x32.0  
+first.button       Button    2.0   42.0  996.0x32.0  
+demo.handle        Slider    2.0  374.0  996.0x4.0   
+second.button      Button    2.0  382.0  996.0x32.0  
+line #f8fafcff dragging #facc15ff
+# vertical, second sized, controller mode
+split-first:demo      0.0   40.0 1000.0x324.0 
+split-handle:demo     0.0  364.0 1000.0x16.0  
+split-second:demo     0.0  380.0 1000.0x320.0 
+top                Button    3.0    3.0  994.0x32.0  
+first.button       Button    3.0   43.0  994.0x32.0  
+demo.handle        Slider    3.0  367.0  994.0x10.0  
+second.button      Button    3.0  383.0  994.0x32.0  
+line #e0e0e038 dragging #4a7db5ff

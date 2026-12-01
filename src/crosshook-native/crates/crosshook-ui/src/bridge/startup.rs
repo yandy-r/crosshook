@@ -140,10 +140,11 @@ pub fn start<T>(
     logging::install();
     let plan = slot.get().cloned().unwrap_or_else(missing_plan);
     log_plan(&plan);
-    let ui = ui.get().copied().unwrap_or_else(|| StartupUi {
+    let ui = ui.get().cloned().unwrap_or_else(|| StartupUi {
         theme: Default::default(),
         high_contrast: Default::default(),
         layout: read_ui_prefs_defaults(),
+        panes: Default::default(),
     });
     let started = Started {
         session: Session::new(app, runtime.handle().clone(), Arc::new(plan), ui),
