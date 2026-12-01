@@ -390,7 +390,11 @@
   color: var(--crosshook-color-text-muted);
 }
 
-.crosshook-library-empty__cta {
+.crosshook-library-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -662,7 +666,8 @@
   flex-shrink: 0;
 }
 
-.crosshook-library-toolbar__add-game {
+.crosshook-library-toolbar__add-game,
+.crosshook-library-toolbar__import-steam {
   height: 36px;
   padding: 0 14px;
   font-size: 0.78rem;
@@ -695,6 +700,7 @@
 .crosshook-library-toolbar__chip:focus-visible,
 .crosshook-library-toolbar__view-btn:focus-visible,
 .crosshook-library-toolbar__add-game:focus-visible,
+.crosshook-library-toolbar__import-steam:focus-visible,
 .crosshook-library-toolbar__palette-trigger:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--crosshook-color-accent-soft);

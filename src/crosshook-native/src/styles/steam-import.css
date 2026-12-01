@@ -1,0 +1,139 @@
+/* Steam import dialog — BEM: crosshook-steam-import__* */
+
+.crosshook-steam-import__counts {
+  margin: 4px 0 0;
+  font-size: 0.875em;
+}
+
+.crosshook-steam-import__review {
+  display: grid;
+  gap: 12px;
+}
+
+.crosshook-steam-import__error {
+  margin-bottom: 12px;
+  color: var(--crosshook-color-danger);
+}
+
+.crosshook-steam-import__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--crosshook-color-border);
+}
+
+.crosshook-steam-import__toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.crosshook-steam-import__select-count {
+  font-size: 0.875em;
+}
+
+.crosshook-steam-import__list,
+.crosshook-steam-import__skipped-list,
+.crosshook-steam-import__summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.crosshook-steam-import__row {
+  border-bottom: 1px solid var(--crosshook-color-border);
+}
+
+.crosshook-steam-import__row-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  min-height: var(--crosshook-touch-target-min);
+  cursor: pointer;
+}
+
+.crosshook-steam-import__row-label--disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.crosshook-steam-import__row-label input[type='checkbox'] {
+  margin-top: 4px;
+}
+
+.crosshook-steam-import__row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crosshook-steam-import__row-name {
+  font-weight: 600;
+}
+
+.crosshook-steam-import__row-meta {
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.crosshook-steam-import__row-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.8125em;
+}
+
+.crosshook-steam-import__status--ok {
+  color: var(--crosshook-color-success);
+}
+
+.crosshook-steam-import__status--warn {
+  color: var(--crosshook-color-warning);
+}
+
+.crosshook-steam-import__skipped {
+  padding: 12px;
+  border: 1px solid var(--crosshook-color-border);
+  border-radius: var(--crosshook-radius-sm);
+}
+
+.crosshook-steam-import__skipped > summary {
+  min-height: var(--crosshook-touch-target-min);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.crosshook-steam-import__skipped-list li {
+  margin-bottom: 8px;
+  font-size: 0.875em;
+}
+
+.crosshook-steam-import__summary {
+  padding: 16px 0;
+}
+
+.crosshook-steam-import__summary-line {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--crosshook-color-success);
+}
+
+.crosshook-steam-import__summary-list {
+  margin-top: 8px;
+  font-size: 0.875em;
+}
+
+.crosshook-steam-import__summary-list--failed {
+  color: var(--crosshook-color-danger);
+}
+
+.crosshook-steam-import__action {
+  min-height: var(--crosshook-touch-target-min);
+}

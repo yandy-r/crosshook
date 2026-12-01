@@ -87,7 +87,11 @@ export function registerSteamLibrary(map: Map<string, Handler>): void {
       (args as { steamClientInstallPath?: string | null } | undefined)?.steamClientInstallPath?.trim() || null;
 
     if (path === MOCK_MISSING_ROOT) {
-      return { games: [], skipped: [], diagnostics: ['No Steam library was found.'] };
+      return {
+        games: [],
+        skipped: [],
+        diagnostics: [`Unable to read ${MOCK_MISSING_ROOT}/steamapps/libraryfolders.vdf`],
+      };
     }
 
     const owners = profilesBySteamAppId();

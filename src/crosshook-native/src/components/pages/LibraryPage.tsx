@@ -23,7 +23,9 @@ import { GameDetail } from '../library/GameDetail';
 import type { HeroDetailTabId } from '../library/hero-detail-model';
 import { LibraryGrid } from '../library/LibraryGrid';
 import { LibraryList } from '../library/LibraryList';
+import { LibrarySteamImportDialog } from '../library/LibrarySteamImportDialog';
 import { LibraryToolbar } from '../library/LibraryToolbar';
+import { useSteamImportFlow } from '../library/useSteamImportFlow';
 import { OnboardingWizard } from '../OnboardingWizard';
 
 interface LibraryPageProps {
@@ -100,6 +102,7 @@ export function LibraryPage({
   const [showAddGameWizard, setShowAddGameWizard] = useState(false);
   const priorInspectorPickRef = useRef<string | null>(null);
   const { createCollection } = useCollections();
+  const steamImport = useSteamImportFlow();
   const activeCollectionIdRef = useRef(activeCollectionId);
   const activeCollectionMemberNamesRef = useRef(activeCollectionMemberNames);
   const activeCollectionMembersFetchedForRef = useRef(activeCollectionMembersFetchedFor);
@@ -397,6 +400,8 @@ export function LibraryPage({
                         onOpenCommandPalette={handleOpenCommandPalette}
                         onAddGame={handleOpenAddGame}
                         addGameDisabled={showAddGameWizard}
+                        onImportSteam={steamImport.openImport}
+                        importSteamButtonRef={steamImport.importButtonRef}
                       />
                     </div>
                     {viewMode === 'grid' ? (
@@ -410,6 +415,7 @@ export function LibraryPage({
                         onToggleFavorite={handleToggleFavorite}
                         launchingName={launchingName}
                         onAddGame={handleOpenAddGame}
+                        onImportSteam={steamImport.openImport}
                         hasNoProfiles={libraryHasNoProfiles}
                         onContextMenu={handleCardContextMenu}
                       />
@@ -424,6 +430,7 @@ export function LibraryPage({
                         onToggleFavorite={handleToggleFavorite}
                         launchingName={launchingName}
                         onAddGame={handleOpenAddGame}
+                        onImportSteam={steamImport.openImport}
                         hasNoProfiles={libraryHasNoProfiles}
                         onContextMenu={handleCardContextMenu}
                       />
@@ -469,6 +476,7 @@ export function LibraryPage({
         onSubmitEdit={async () => false}
         externalError={createCollectionSessionError}
       />
+      <LibrarySteamImportDialog flow={steamImport} />
       {showAddGameWizard ? (
         <OnboardingWizard open mode="create" onComplete={handleAddGameComplete} onDismiss={handleAddGameDismiss} />
       ) : null}

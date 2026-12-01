@@ -270,6 +270,40 @@ test.describe('library sidebar quick filters', () => {
   });
 });
 
+test.describe('library steam import', () => {
+  test('Import from Steam opens the dialog, imports one game, and shows the summary', async ({ page }) => {
+    const capture = attachConsoleCapture(page);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/?fixture=populated');
+    await waitForCrosshookDevIpc(page);
+
+    await page.getByRole('tab', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'Import from Steam', exact: true }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Import from Steam' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Synthetic Odyssey' })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Dev Arena' })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Mock Racer' })).toBeVisible();
+    await expect(dialog.getByText('Skipped (2)')).toBeVisible();
+
+    // Tab from the Skipped disclosure must continue forward, not wrap to the top.
+    await dialog.getByText('Skipped (2)').focus();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+
+    await dialog.getByRole('button', { name: 'Clear all' }).click();
+    await dialog.getByRole('checkbox', { name: 'Synthetic Odyssey' }).check();
+    await dialog.getByRole('button', { name: 'Import 1 game', exact: true }).click();
+
+    await expect(dialog.getByText('Created 1 profile, skipped 0, failed 0.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    expect(capture.errors, `Steam import errors:\n${capture.errors.join('\n')}`).toEqual([]);
+  });
+});
+
 test.describe('launch pipeline smoke', () => {
   test('pipeline renders on Library launch options tab', async ({ page }) => {
     const capture = attachConsoleCapture(page);

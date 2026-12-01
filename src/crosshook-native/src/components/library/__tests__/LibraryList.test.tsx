@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { LibraryList } from '../LibraryList';
 
@@ -49,5 +50,42 @@ describe('LibraryList', () => {
     );
 
     expect(screen.getByTestId('row-Synthetic Quest')).toBeInTheDocument();
+  });
+
+  it('offers Import from Steam in the empty state and invokes onImportSteam', async () => {
+    const user = userEvent.setup();
+    const onImportSteam = vi.fn();
+
+    render(
+      <LibraryList
+        profiles={[]}
+        hasNoProfiles
+        onAddGame={vi.fn()}
+        onImportSteam={onImportSteam}
+        onOpenDetails={vi.fn()}
+        onLaunch={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Add game' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import from Steam' }));
+    expect(onImportSteam).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Import from Steam when filters (not an empty library) produce no results', () => {
+    render(
+      <LibraryList
+        profiles={[]}
+        onImportSteam={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onLaunch={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleFavorite={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Import from Steam' })).not.toBeInTheDocument();
   });
 });

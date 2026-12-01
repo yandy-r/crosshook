@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LibraryToolbar } from '../LibraryToolbar';
 
@@ -111,5 +112,28 @@ describe('LibraryToolbar', () => {
   it('disables Add game when addGameDisabled is true', () => {
     render(<LibraryToolbar {...base} onAddGame={vi.fn()} addGameDisabled />);
     expect(screen.getByRole('button', { name: 'Add game' })).toBeDisabled();
+  });
+
+  it('invokes onImportSteam from the Import from Steam button, placed before Add game', async () => {
+    const user = userEvent.setup();
+    const onImportSteam = vi.fn();
+
+    render(<LibraryToolbar {...base} onAddGame={vi.fn()} onImportSteam={onImportSteam} />);
+
+    const importButton = screen.getByRole('button', { name: 'Import from Steam' });
+    const addButton = screen.getByRole('button', { name: 'Add game' });
+    expect(importButton.compareDocumentPosition(addButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(importButton);
+    expect(onImportSteam).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits Import from Steam without a handler and forwards the button ref', () => {
+    const { rerender } = render(<LibraryToolbar {...base} />);
+    expect(screen.queryByRole('button', { name: 'Import from Steam' })).not.toBeInTheDocument();
+
+    const importSteamButtonRef = createRef<HTMLButtonElement>();
+    rerender(<LibraryToolbar {...base} onImportSteam={vi.fn()} importSteamButtonRef={importSteamButtonRef} />);
+    expect(importSteamButtonRef.current).toBe(screen.getByRole('button', { name: 'Import from Steam' }));
   });
 });

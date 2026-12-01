@@ -17,6 +17,7 @@ If you want the deeper Steam-specific workflow details, jump to the [Steam / Pro
    6. [Legacy Data Import](#legacy-data-import)
    7. [First Launch](#first-launch)
    8. [Create a Profile](#create-a-profile)
+      1. [Import from Steam](#import-from-steam)
    9. [Custom environment variables](#custom-environment-variables)
    10. [Command arguments](#command-arguments)
    11. [Trainer prefix dependencies](#trainer-prefix-dependencies)
@@ -155,6 +156,18 @@ method = "steam_applaunch"
 When a profile uses `proton_run` or `steam_applaunch`, the Profile editor shows **Launch Optimizations** and **Command Arguments** in the launch configuration surface. Launch optimizations are curated env/wrapper toggles; command arguments are curated or custom argv tokens for the game executable. For **`proton_run`**, both apply when CrossHook builds `proton run` commands. For **`steam_applaunch`**, CrossHook does not write into Steam — use the **Steam launch options** panel to copy a one-line string (env vars and wrappers before `%command%`, game arguments after `%command%`) into Steam’s per-game Launch Options. Each visible optimization and catalog argument has an info tooltip. Saved profiles autosave both sections after a short debounce; new unsaved profiles show a save-first warning until you save once.
 
 If the profile has a Steam App ID, the Profile editor also shows a **ProtonDB Guidance** card. It displays the exact ProtonDB tier (`platinum`, `gold`, `silver`, `bronze`, `borked`, and any future upstream labels), a freshness indicator, and normalized community suggestions. When CrossHook can safely normalize env-var tweaks, you can copy them or apply them into the profile’s custom env map; raw launch strings stay copy-only.
+
+### Import from Steam
+
+To create profiles for several installed Steam games at once, open the Library page and choose **Import from Steam** (next to **Add game**, or in the empty-library screen). CrossHook scans your Steam libraries and opens a review dialog.
+
+- **What is detected**: installed Windows games from every Steam library folder, with each game's App ID, compatdata path, Proton version, and game executable when one can be identified. Each row shows `Executable detected` or `Executable needs selection`, and `Proton found` or `Proton not found`.
+- **What is skipped**: apps that are not importable games are listed under **Skipped** with the reason: Steam tools and runtimes, native Linux games, games that are not fully installed, unreadable manifests, and duplicate installs.
+- **Existing profiles are not duplicated**: games that already have a CrossHook profile are shown as `Already imported as <profile>`, cannot be selected, and are never overwritten.
+- **Review before importing**: games without a profile are preselected. Use **Select all** and **Clear all**, then choose **Import N games**. A summary reports how many profiles were created, skipped, or failed.
+- **Missing executable or Proton**: games with `Executable needs selection` or `Proton not found` are still imported. The gap appears in the profile's health (see [Health Dashboard](#health-dashboard)) until you open the profile and set the executable or Proton version.
+
+If the dialog reports `No installed Steam games were found.`, expand **Diagnostics** to see what CrossHook checked. If no Steam installation was detected at all, set the Steam root path in Settings and try again; otherwise the library may simply contain no installed Windows games.
 
 ## Custom environment variables
 

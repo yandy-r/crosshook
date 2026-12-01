@@ -46,7 +46,7 @@ describe('mock steam library commands', () => {
       steamClientInstallPath: '/mock/steam-missing',
     });
     expect(missing.games).toEqual([]);
-    expect(missing.diagnostics).toEqual(['No Steam library was found.']);
+    expect(missing.diagnostics).toEqual(['Unable to read /mock/steam-missing/steamapps/libraryfolders.vdf']);
 
     const blank = await mockCallCommand<SteamLibraryScanResult>('steam_library_scan', { steamClientInstallPath: '  ' });
     expect(blank.games).toHaveLength(3);

@@ -2,13 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LutrisImportEntry, LutrisImportPreview, LutrisImportResult } from '../hooks/useLutrisImport';
 import { useMigrationReviewFocusTrap } from './migration-review/useMigrationReviewFocusTrap';
+import { MODAL_SURFACE_GRID_ROW } from './modalSurfaceGrid';
 import '../styles/preview.css';
-
-/** `.crosshook-modal__surface` grid rows: 1 header, 2 summary, 3 body, 4 footer. */
-const MODAL_SURFACE_GRID_ROW = {
-  body: 3,
-  footer: 4,
-} as const;
 
 function entryKey(entry: LutrisImportEntry): string {
   return entry.source_path;
