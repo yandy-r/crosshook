@@ -143,6 +143,26 @@ where
         .unwrap_or_else(|_| Err(AppError::new(AppErrorKind::Cancelled, "job was cancelled")))
 }
 
+/// A process-wide inherited-env record for tests of the shared spawn paths
+/// (YAN-2521). The probe key is never set in the test process, so a child sees
+/// [`inherited_env_probe::VALUE`] only when its spawn path applied the restore.
+#[cfg(test)]
+pub(crate) mod inherited_env_probe {
+    use std::ffi::OsString;
+
+    use crosshook_core::platform::inherited_env::{install, InheritedEnvRestore};
+
+    pub(crate) const KEY: &str = "CROSSHOOK_TEST_INHERITED_ENV_PROBE";
+    pub(crate) const VALUE: &str = "restored-by-the-spawn-path";
+
+    /// Installs the probe record; idempotent across tests in one binary.
+    pub(crate) fn install_probe() {
+        let mut restore = InheritedEnvRestore::new();
+        restore.record(KEY, Some(OsString::from(VALUE)));
+        let _ = install(restore);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

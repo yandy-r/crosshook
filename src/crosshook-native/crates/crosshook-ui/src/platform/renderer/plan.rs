@@ -14,11 +14,11 @@
 use std::ffi::OsString;
 
 use super::loader::{self, FileProbe, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID};
+use super::{Renderer, RequestSource};
+use crosshook_widgets::text::one_line;
 
 /// The Vulkan loader's driver-list variables, overridden as one group.
 const VULKAN_KEYS: [&str; 2] = [VK_DRIVER_FILES, VK_ICD_FILENAMES];
-use super::{Renderer, RequestSource};
-use crosshook_widgets::text::one_line;
 
 /// Longest fallback reason kept from the environment.
 const FALLBACK_REASON_MAX: usize = 240;

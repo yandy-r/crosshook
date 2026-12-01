@@ -15,7 +15,7 @@ use super::gpui_tokio::Tokio;
 use super::renderer_policy::inherited_env_restore;
 use super::runtime;
 use super::session::Session;
-use crate::platform::renderer::{FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV};
+use crate::platform::renderer::{RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV};
 
 /// File name of the Classic binary.
 pub const CLASSIC_BINARY: &str = "crosshook-native";
@@ -48,11 +48,7 @@ pub fn open_classic(
             tracing::warn!(dir = ?exe.parent(), "Classic binary not found next to crosshook-ui");
             "The Classic UI is not installed next to the native preview.".to_owned()
         })?;
-        let mut command = Command::new(classic);
-        command
-            .env_remove(FALLBACK_ATTEMPT_ENV)
-            .env_remove(FALLBACK_REASON_ENV);
-        inherited_env_restore(&plan).apply_std(&mut command);
+        let command = classic_command(classic, &plan);
         match app.instance().release_and_handoff(command).await {
             Ok(child) => {
                 tracing::info!(pid = child.id(), "handed the instance to Classic; exiting");
@@ -83,10 +79,84 @@ pub fn open_classic(
     .detach();
 }
 
+/// The command that starts Classic: no renderer fallback markers, and the
+/// user's own value (or none) of every loader variable this process changed.
+fn classic_command(classic: PathBuf, plan: &RendererPlan) -> Command {
+    let mut command = Command::new(classic);
+    command
+        .env_remove(FALLBACK_ATTEMPT_ENV)
+        .env_remove(FALLBACK_REASON_ENV);
+    inherited_env_restore(plan).apply_std(&mut command);
+    command
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)] // test fixtures, never on a UI thread
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+
+    use crate::platform::renderer::{apply, loader, EnvAccess, FileProbe, RendererInputs};
+
+    struct Env(std::collections::BTreeMap<String, String>);
+    impl EnvAccess for Env {
+        fn get(&self, key: &str) -> Option<std::ffi::OsString> {
+            self.0.get(key).map(Into::into)
+        }
+        fn set(&mut self, key: &str, value: &str) {
+            self.0.insert(key.to_owned(), value.to_owned());
+        }
+        fn remove(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+    }
+    struct AllFiles;
+    impl FileProbe for AllFiles {
+        fn is_file(&self, _: &Path) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn classic_gets_the_user_loader_env_back_after_llvmpipe_gl() {
+        let mut env = Env(
+            [(loader::VK_ICD_FILENAMES.to_owned(), "/user.json".to_owned())]
+                .into_iter()
+                .collect(),
+        );
+        let inputs = RendererInputs {
+            flag: Some("llvmpipe-gl".into()),
+            ..RendererInputs::default()
+        };
+        // An exported Vulkan list keeps both Vulkan keys; force the change
+        // through a fallback marker so the user's value is overridden.
+        env.set(
+            crate::platform::renderer::FALLBACK_ATTEMPT_ENV,
+            "llvmpipe-gl",
+        );
+        let plan = apply(&inputs, &mut env, &AllFiles);
+        assert_eq!(env.0[loader::VK_ICD_FILENAMES], "/dev/null");
+        let command = classic_command(PathBuf::from("/app/bin/crosshook-native"), &plan);
+        let envs: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
+        let value = |key: &str| {
+            envs.iter()
+                .find(|(k, _)| *k == OsStr::new(key))
+                .map(|(_, v)| *v)
+        };
+        assert_eq!(
+            value(loader::VK_ICD_FILENAMES),
+            Some(Some(OsStr::new("/user.json")))
+        );
+        for removed in [
+            loader::VK_DRIVER_FILES,
+            loader::EGL_VENDOR_FILES,
+            loader::LIBGL_ALWAYS_SOFTWARE,
+            FALLBACK_ATTEMPT_ENV,
+            FALLBACK_REASON_ENV,
+        ] {
+            assert_eq!(value(removed), Some(None), "{removed}");
+        }
+    }
 
     #[test]
     fn classic_is_found_only_next_to_the_executable() {

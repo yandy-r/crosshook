@@ -14,6 +14,15 @@
 //!
 //! A variable the command sets or removes explicitly is left alone, so profile
 //! `custom_env_vars`, optimization env and builder-provided values still win.
+//! A recorded value is set even after `env_clear()` (std offers no stable way
+//! to see that), so a command that needs an empty environment must remove the
+//! recorded keys itself; no CrossHook command clears its environment today.
+//!
+//! The restore runs at the spawn points, not in the `host_command*` builders,
+//! because builders' callers keep adding env after construction. A new spawn
+//! path for a child that may load a GPU driver (games, Wine, installers,
+//! helper scripts, anything that can open a window) must call it too; pure
+//! probes (`which`, `ps`, `--version`, `lspci`) need not.
 //! Under Flatpak the spawned program is `flatpak-spawn --clear-env`, whose
 //! host child never sees these variables; restoring them on the proxy is
 //! harmless. Nothing is installed in Classic or the CLI, where the restore is
@@ -46,12 +55,6 @@ impl InheritedEnvRestore {
         if !self.originals.iter().any(|(known, _)| known == key) {
             self.originals.push((key.to_owned(), original));
         }
-    }
-
-    /// Whether nothing is recorded.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.originals.is_empty()
     }
 
     /// The recorded `(key, original)` pairs, in record order.
@@ -102,25 +105,38 @@ pub fn install(restore: InheritedEnvRestore) -> Result<(), InheritedEnvRestore> 
     INSTALLED.set(restore)
 }
 
-/// The installed record, if any.
-#[must_use]
-pub fn installed() -> Option<&'static InheritedEnvRestore> {
-    INSTALLED.get()
-}
-
 /// Applies the installed record to `command`; a no-op when none is installed.
 /// Every shared spawn path calls this (or [`restore_inherited_std_env`]) after
 /// the command is fully built, right before spawning.
 pub fn restore_inherited_env(command: &mut Command) {
-    if let Some(restore) = installed() {
+    if let Some(restore) = INSTALLED.get() {
         restore.apply(command);
     }
 }
 
 /// [`restore_inherited_env`] for a synchronous [`std::process::Command`].
 pub fn restore_inherited_std_env(command: &mut StdCommand) {
-    if let Some(restore) = installed() {
+    if let Some(restore) = INSTALLED.get() {
         restore.apply_std(command);
+    }
+}
+
+/// A process-wide record for tests of the shared spawn paths. The probe key is
+/// never set in the test process, so a child sees [`test_probe::VALUE`] only
+/// when its spawn path applied the restore.
+#[cfg(test)]
+pub(crate) mod test_probe {
+    use super::{install, InheritedEnvRestore};
+    use std::ffi::OsString;
+
+    pub(crate) const KEY: &str = "CROSSHOOK_TEST_INHERITED_ENV_PROBE";
+    pub(crate) const VALUE: &str = "restored-by-the-spawn-path";
+
+    /// Installs the probe record; idempotent across tests in one binary.
+    pub(crate) fn install_probe() {
+        let mut restore = InheritedEnvRestore::new();
+        restore.record(KEY, Some(OsString::from(VALUE)));
+        let _ = install(restore);
     }
 }
 

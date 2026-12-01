@@ -61,20 +61,22 @@ fn spawn_command(
             })
         })
         .transpose()?;
-    platform::host_command_with_env_and_directory_lifecycle(
+    let mut command = platform::host_command_with_env_and_directory_lifecycle(
         program,
         &invocation.env,
         directory,
         &BTreeMap::new(),
-    )
-    .args(&invocation.args)
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .process_group(0)
-    .kill_on_drop(true)
-    .spawn()
-    .map_err(GitRunError::Failed)
+    );
+    command
+        .args(&invocation.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true);
+    // Git may start a GUI askpass or credential helper (YAN-2521).
+    platform::inherited_env::restore_inherited_env(&mut command);
+    command.spawn().map_err(GitRunError::Failed)
 }
 
 async fn collect_output(

@@ -402,3 +402,27 @@ async fn a_job_cancelled_before_the_spawn_runs_nothing() {
     assert!(!marker.exists(), "nothing may be spawned after a cancel");
     assert_eq!(jobs.job_counts(), (0, 0));
 }
+
+/// YAN-2521: install, update, run-executable and prefix-deps children get the
+/// variables a UI shell changed on its own process back before spawn.
+#[tokio::test]
+async fn run_child_applies_the_installed_inherited_env_restore() {
+    use crate::services::inherited_env_probe::{install_probe, KEY, VALUE};
+
+    install_probe();
+    let dir = TempDir::new().unwrap();
+    let jobs = JobRegistry::default();
+    let script = format!("printf '%s\\n' \"${KEY}\"");
+    let (mut run, _log) = start_sh(
+        &jobs,
+        dir.path(),
+        &script,
+        &[],
+        ChildOutput::Piped,
+        CancellationToken::new(),
+    )
+    .await;
+    let (lines, completion) = drain(&mut run).await;
+    assert_eq!(completion, Some(Ok((Some(0), None))));
+    assert_eq!(lines, [VALUE]);
+}

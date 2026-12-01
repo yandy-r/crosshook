@@ -23,6 +23,7 @@ use crosshook_core::launch::{
 use crosshook_core::metadata::{
     ConfigRevisionSource, MetadataStore, SyncSource, MAX_CONFIG_REVISIONS_PER_PROFILE,
 };
+use crosshook_core::platform::inherited_env::InheritedEnvRestore;
 use crosshook_core::profile::{GameProfile, ProfileStore, TrainerLoadingMode};
 use crosshook_core::runtime_helpers::HelperRoots;
 use crosshook_core::settings::{SettingsStore, UmuPreference};
@@ -31,8 +32,8 @@ use tokio::process::{Child, Command};
 
 use super::super::types::SessionContext;
 use super::super::{
-    HelperSource, LaunchEnv, LaunchEvent, LaunchEvents, LaunchService, LaunchSession,
-    ProcessSpawner,
+    HelperSource, InheritedEnvSource, LaunchEnv, LaunchEvent, LaunchEvents, LaunchService,
+    LaunchSession, ProcessSpawner,
 };
 use crate::events::EventBus;
 use crate::jobs::{test_log_dir, unusable_log_dir as unusable_log_dir_handle};
@@ -269,6 +270,8 @@ impl Harness {
             log,
         )
         .with_spawner(spawner.clone())
+        // Independent of the process-wide record other tests install.
+        .with_inherited_env(InheritedEnvSource::Fixed(InheritedEnvRestore::new()))
         .with_env(LaunchEnv {
             is_flatpak: false,
             inside_gamescope_session: false,
