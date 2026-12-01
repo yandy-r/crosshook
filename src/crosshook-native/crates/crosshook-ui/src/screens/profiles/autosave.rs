@@ -279,6 +279,14 @@ impl<B: Clone> AutosaveDriver<B> {
         self.finish(effects, &editor)
     }
 
+    /// The name and draft snapshot write `id` carries, while it is current.
+    pub fn in_flight(&self, id: SaveId) -> Option<(String, ProfileDraft)> {
+        self.in_flight
+            .iter()
+            .find(|job| job.id == id)
+            .map(|job| (job.name.clone(), job.draft.clone()))
+    }
+
     /// Write `id` landed; returns the draft snapshot it wrote, for the
     /// editor's `Persisted` intent, when the write is still current.
     pub fn committed(

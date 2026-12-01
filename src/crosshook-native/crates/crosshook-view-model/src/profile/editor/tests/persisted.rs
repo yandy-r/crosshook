@@ -72,3 +72,23 @@ fn draft_errors_report_without_showing_anything() {
     assert!(!editor.draft_errors().is_empty());
     assert!(editor.take_signals().is_empty());
 }
+
+#[test]
+fn fields_not_edited_during_the_write_show_what_was_written() {
+    let mut editor = opened();
+    editor.reduce(text(ProfileField::GameName, "Mine"));
+    let saved = editor.draft().clone();
+    editor.reduce(text(ProfileField::TrainerPath, "/trainers/new.exe"));
+    // The write merged an outside change to the working directory.
+    let mut written = saved.clone();
+    written.runtime.working_directory = "/theirs".to_owned();
+
+    editor.reduce(persisted("Alpha", saved, written, 9));
+
+    let draft = editor.draft();
+    assert_eq!(draft.identity.game_name, "Mine");
+    assert_eq!(draft.trainer.path, "/trainers/new.exe");
+    assert_eq!(draft.runtime.working_directory, "/theirs");
+    assert!(editor.form().is_dirty(ProfileField::TrainerPath));
+    assert!(!editor.form().is_dirty(ProfileField::WorkingDirectory));
+}

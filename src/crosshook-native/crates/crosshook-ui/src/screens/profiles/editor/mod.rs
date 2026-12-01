@@ -246,8 +246,9 @@ impl ProfileEditorView {
             _ => draft.runtime.prefix_path.clone(),
         };
         let view = cx.weak_entity();
+        let reviewed = draft.identity.name.trim().to_owned();
         SaveReviewRequest {
-            name: draft.identity.name.trim().to_owned(),
+            name: reviewed.clone(),
             executable: draft.identity.executable_path.clone(),
             prefix,
             method: crosshook_view_model::profile::editor::LAUNCH_METHOD_OPTIONS
@@ -256,7 +257,14 @@ impl ProfileEditorView {
                 .map_or("", |(_, label)| label),
             proceed: Box::new(move |cx| {
                 view.update(cx, |view, cx| {
-                    view.reduce_and_run(ProfileEditorIntent::Save, cx);
+                    // The name may have changed while the review ran: save
+                    // only under the name that was reviewed, else review
+                    // again.
+                    if view.editor.draft().identity.name.trim() == reviewed {
+                        view.reduce_and_run(ProfileEditorIntent::Save, cx);
+                    } else {
+                        view.send(ProfileEditorIntent::Save, cx);
+                    }
                 })
                 .ok();
             }),

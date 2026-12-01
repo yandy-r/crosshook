@@ -287,6 +287,17 @@ impl<T: FormModel> Form<T> {
         self.baseline = baseline;
     }
 
+    /// Replaces the baseline with `baseline` and the value with `value`,
+    /// keeping touched state and errors (an autosave's result merged with
+    /// edits made while it ran). Ignored while a submit is in flight.
+    pub fn rebase_with(&mut self, baseline: T, value: T) {
+        if matches!(self.submit, SubmitState::Submitting(_)) {
+            return;
+        }
+        self.baseline = baseline;
+        self.value = value;
+    }
+
     /// Whether `field` differs from the baseline.
     pub fn is_dirty(&self, field: T::Field) -> bool {
         self.baseline.field_changed(&self.value, field)

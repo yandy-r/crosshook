@@ -4,11 +4,12 @@
 
 use std::fmt::Debug;
 
-use super::fields::ProfileField;
+use super::fields::{ProfileField, ALL_FIELDS};
 use super::intents::LoadedProfile;
 use super::reduce::{LoadState, Opened, ProfileEditor};
 use super::state::ProfileDraft;
 use super::validation;
+use crate::form::FormModel as _;
 
 impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
     /// Applies an autosave's result. Ignored unless `name` is still the open
@@ -27,8 +28,16 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             self.form.reset(loaded.draft);
         } else {
             // Edits made while the write ran stay dirty against disk
-            // (Classic `keepDraftEditedSince`).
-            self.form.rebase(loaded.draft);
+            // (Classic `keepDraftEditedSince`); every other field shows what
+            // was written, which may include an outside change the write
+            // merged ("Keep my changes").
+            let mut merged = loaded.draft.clone();
+            for &field in ALL_FIELDS {
+                if saved.field_changed(self.form.value(), field) {
+                    merged.copy_field(self.form.value(), field);
+                }
+            }
+            self.form.rebase_with(loaded.draft, merged);
         }
     }
 

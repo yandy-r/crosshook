@@ -363,13 +363,12 @@ impl ProfileEditorView {
             write,
             move |view: &mut Self, outcome, cx| match outcome {
                 SaveOutcome::Committed { loaded, revision } => {
-                    let now = view.now(cx);
-                    let Some(host) = view.autosave.as_mut() else {
-                        return;
-                    };
-                    let (written, step) =
-                        host.driver
-                            .committed(id, revision, snapshot(&view.editor), now);
+                    // Adopt the write first, so a save the machine starts
+                    // right after (edits made meanwhile) uses the new base.
+                    let written = view
+                        .autosave
+                        .as_ref()
+                        .and_then(|host| host.driver.in_flight(id));
                     if let Some((name, saved)) = written {
                         view.send(
                             EditorIntent::Persisted {
@@ -380,7 +379,9 @@ impl ProfileEditorView {
                             cx,
                         );
                     }
-                    view.apply_step(step, cx);
+                    view.autosave_step(cx, |driver, snap, now| {
+                        driver.committed(id, revision, snap, now).1
+                    });
                 }
                 SaveOutcome::ChangedOnDisk { revision } => {
                     view.autosave_step(cx, |driver, snap, now| {

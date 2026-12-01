@@ -542,3 +542,27 @@ fn delete_asks_first_then_matches_classic_and_opens_the_next_profile(cx: &mut Te
     assert_eq!(listing(&h.dir()), listing(&profiles_dir(&twin)));
     assert!(!h.dir().join(format!("{PROFILE}.toml")).exists());
 }
+
+#[gpui::test]
+fn keep_my_changes_after_an_outside_delete_saves_the_profile_again(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    h.edit(cx, ProfileField::GameName, "Survivor");
+    let app = h.app().clone();
+    block_on(h.app(), async move {
+        app.services().profiles.delete(PROFILE.to_owned()).await
+    })
+    .unwrap();
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+    assert!(!h.dir().join(format!("{PROFILE}.toml")).exists());
+
+    h.view.update(cx, |view, cx| {
+        view.editor().update(cx, |editor, cx| {
+            editor.resolve_conflict(
+                crosshook_view_model::profile::autosave::ConflictResolution::KeepMine,
+                cx,
+            );
+        });
+    });
+    h.wait_written(cx, PROFILE, "Survivor");
+}

@@ -34,7 +34,7 @@ use crosshook_view_model::profile::autosave::{
 use crosshook_view_model::profile::editor::{
     apply_draft, apply_draft_onto, LoadedProfile, ProfileDraft, ProfileField, ALL_FIELDS,
 };
-use crosshook_view_model::ServiceError;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::call::{EventSource, LocalFuture};
 use super::profile_editor::{load_for_edit, loaded, ProfileBase};
@@ -142,12 +142,22 @@ async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
         keep_mine,
     } = job;
     let disk = match load_for_edit(&app, name.clone()).await {
-        Ok(disk) => disk,
-        Err(error) => return SaveOutcome::Failed(error.into()),
+        Ok(disk) => Some(disk),
+        Err(error) => {
+            let error = ServiceError::from(error);
+            // "Keep my changes" after an outside delete saves the profile again.
+            if !(keep_mine && error.kind == ServiceErrorKind::NotFound) {
+                return SaveOutcome::Failed(error);
+            }
+            None
+        }
     };
     let profile = if keep_mine {
-        apply_draft_onto(&disk, &base.0, &draft)
-    } else {
+        match &disk {
+            Some(disk) => apply_draft_onto(disk, &base.0, &draft),
+            None => apply_draft(&base.0, &draft),
+        }
+    } else if let Some(disk) = disk {
         let current = revision_of(disk);
         if expected
             .as_ref()
@@ -156,6 +166,8 @@ async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
             return SaveOutcome::ChangedOnDisk { revision: current };
         }
         apply_draft(&base.0, &draft)
+    } else {
+        unreachable!("a failed read returned above unless keeping local changes")
     };
     if let Err(error) = app.services().profiles.save(name.clone(), profile).await {
         return SaveOutcome::Failed(error.into());
