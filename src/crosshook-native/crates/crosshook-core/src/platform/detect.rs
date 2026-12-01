@@ -2,10 +2,10 @@ use std::borrow::Cow;
 use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 
+use super::cleaned_path::CleanedPath;
+
 const FLATPAK_ID_ENV: &str = "FLATPAK_ID";
 const FLATPAK_INFO_PATH: &str = "/.flatpak-info";
-/// Mount point of the host filesystem inside the Flatpak sandbox.
-pub(crate) const FLATPAK_HOST_ROOT: &str = "/run/host";
 /// Per-user document-portal mount: `/run/user/<uid>/doc`.
 const RUN_USER_PREFIX: &str = "/run/user/";
 const RUN_USER_DOCUMENT_PORTAL_DIR: &str = "doc";
@@ -31,32 +31,60 @@ pub fn is_flatpak() -> bool {
 /// Non-Unix paths (for example `C:\Games\foo.exe`) and relative paths are
 /// returned unchanged aside from trimming outer whitespace.
 ///
+/// Absolute paths are classified on their lexically cleaned form (repeated
+/// separators and `.` components dropped, see [`CleanedPath`]), so every
+/// spelling of a `/run/host` or document-portal path is handled like its
+/// canonical form:
+///
+/// - A path with a `..` component is returned trimmed, never rewritten:
+///   stripping `/run/host` before a `..` would change what it names.
+/// - A document-portal path (after `/run/host` stripping, with a leading
+///   `/var/run` read as `/run`) resolves through the
+///   `user.document-portal.host-path` xattr of its canonical form, with the
+///   nested-entry safeguard of [`nested_document_portal_host_path`].
+/// - Otherwise every leading `/run/host` (or `/var/run/host`) is stripped and
+///   the cleaned remainder returned (`/run/host` alone is `/`).
+/// - Any other path is returned trimmed, so paths outside the Flatpak mounts
+///   are never rewritten.
+///
 /// # vs `resolve_picked_host_path_default`
 ///
 /// This function is a best-effort, infallible repair for paths that were
 /// already persisted: a document-portal path whose xattr cannot be read is
-/// returned unchanged. Fresh picks from a file dialog go through
+/// returned unchanged (with only a leading `/run/host` stripped). Fresh picks
+/// from a file dialog go through
 /// [`resolve_picked_host_path_default`](super::resolve_picked_host_path_default)
 /// instead, which also asks the document portal over D-Bus and returns an
 /// error rather than handing a sandbox-only path to the host.
 pub fn normalize_flatpak_host_path(path: &str) -> String {
+    normalize_flatpak_host_path_with(path, &read_document_portal_host_path_xattr)
+}
+
+/// [`normalize_flatpak_host_path`] with the xattr read injected. `read_xattr`
+/// is called only with a canonical document-portal path and returns the
+/// trimmed xattr value, or `None` when it cannot be read.
+pub(crate) fn normalize_flatpak_host_path_with(
+    path: &str,
+    read_xattr: &dyn Fn(&str) -> Option<String>,
+) -> String {
     let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return String::new();
+    if !trimmed.starts_with('/') {
+        return trimmed.to_string();
     }
 
-    if trimmed == FLATPAK_HOST_ROOT {
-        return "/".to_string();
+    let cleaned = CleanedPath::new(trimmed);
+    if cleaned.has_parent_component() {
+        return trimmed.to_string();
     }
-
-    if let Some(stripped) = trimmed.strip_prefix(&format!("{FLATPAK_HOST_ROOT}/")) {
-        return format!("/{}", stripped.trim_start_matches('/'));
-    }
-
-    if let Some(host_path) = read_document_portal_host_path(trimmed) {
+    if let Some(host_path) = cleaned
+        .document_portal_path()
+        .and_then(|portal_path| document_portal_host_path(&portal_path, read_xattr))
+    {
         return host_path;
     }
-
+    if cleaned.has_host_root_prefix() {
+        return cleaned.host_path();
+    }
     trimmed.to_string()
 }
 
@@ -113,12 +141,16 @@ fn is_name(segment: &str) -> bool {
     !matches!(segment, "" | "." | "..")
 }
 
-/// Xattr-based host path of a document-portal `path`, with the nested-entry
-/// safeguard of [`nested_document_portal_host_path`] applied to well-formed
-/// portal paths whose xattr is absolute. Other values pass through as read.
-fn read_document_portal_host_path(path: &str) -> Option<String> {
+/// Xattr-based host path of the canonical document-portal `path`, with the
+/// nested-entry safeguard of [`nested_document_portal_host_path`] applied to
+/// well-formed portal paths whose xattr is absolute. Other values pass
+/// through as read.
+fn document_portal_host_path(
+    path: &str,
+    read_xattr: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
     let tail = document_portal_tail(path)?;
-    let host_path = read_document_portal_host_path_xattr(path)?;
+    let host_path = read_xattr(path)?;
     match parse_document_portal_tail(tail) {
         Some(parsed) if host_path.starts_with('/') => Some(
             nested_document_portal_host_path(Path::new(&host_path), &parsed.rest)

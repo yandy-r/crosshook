@@ -7,6 +7,7 @@
 //! for that decision while delegating the implementation to focused
 //! submodules.
 
+mod cleaned_path;
 mod detect;
 mod dirs;
 mod env;
