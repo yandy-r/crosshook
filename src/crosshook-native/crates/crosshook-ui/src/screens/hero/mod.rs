@@ -173,6 +173,10 @@ impl HeroScreen {
 
     /// Opens the game of library card `card` on `tab`.
     pub fn open(&mut self, card: &ProfileCard, tab: TabRequest, cx: &mut Context<Self>) {
+        // Another game starts at the top of the page.
+        if self.vm.game() != Some(card.name.as_str()) {
+            self.scroll.set_offset(gpui::Point::default());
+        }
         self.send(
             HeroIntent::Open {
                 profile: card.name.clone(),

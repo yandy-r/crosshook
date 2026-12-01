@@ -213,7 +213,8 @@ impl Shell {
         let Some(mut pending) = self.pending_focus.take() else {
             return;
         };
-        if self.focus.focus(&pending.id, window, cx) {
+        // Reveals too: a reopened hero keeps its scroll offset, which may hide the tab strip.
+        if self.focus.focus_and_reveal(&pending.id, window, cx) {
             return;
         }
         pending.attempts = pending.attempts.saturating_sub(1);

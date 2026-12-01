@@ -566,3 +566,28 @@ fn the_hero_closes_when_its_game_leaves_the_library(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!hero(&view, cx).read_with(cx, |s, _| s.view_model().is_open()));
 }
+
+#[gpui::test]
+fn reopening_a_scrolled_hero_reveals_the_focused_tab(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    cx.update(|_, cx| {
+        let options = crosshook_widgets::theme::ThemeOptions {
+            reduced_motion: true,
+            ..crosshook_widgets::theme::ThemeOptions::default()
+        };
+        Theme::set_global(Theme::new(options), cx);
+    });
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    enter_alpha(&view, cx);
+    let scroll = hero(&view, cx).read_with(cx, |s, _| s.scroll_handle().clone());
+    scroll.set_offset(gpui::point(px(0.), px(-400.)));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(focused(&view, cx), Some(tab_focus_id(0).to_string()));
+    assert!(
+        f32::from(scroll.offset().y) > -400.0,
+        "the tab strip was scrolled back into view"
+    );
+}
