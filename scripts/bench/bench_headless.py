@@ -343,7 +343,8 @@ def compare(samples, baseline):
         median = statistics.median(values)
         medians[metric] = median
         absolute = sorted(values)[math.ceil(len(values) * 0.95) - 1] if metric.endswith("_ms") else median
-        if absolute > budget or (metric in baseline and median > baseline[metric] * 1.10):
+        reference = baseline.get(metric)
+        if absolute > budget or (reference and median > reference * 1.10):
             failures.append(metric)
     return medians, failures
 

@@ -29,6 +29,7 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
 - G8 replays the canonical 50,000 lines into the native virtual log view and scrolls during replay.
   The runner uses compositor frames and process-tree PSS to measure frame intervals and memory growth.
 - The runner checks absolute budgets and compares medians against the runner-class JSON when provided.
+  A zero reference uses the absolute budget because a relative percentage is undefined.
   A failed attempt is retried once. `--verify-regressions` exercises a 50 ms startup delay and a
   100 ms idle redraw. JSON results, the compositor log, markers and raw frame timestamps remain in
   the output directory.

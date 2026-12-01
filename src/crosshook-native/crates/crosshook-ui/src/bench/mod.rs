@@ -10,7 +10,7 @@ use crosshook_widgets::r#virtual::{
 };
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    canvas, div, img, px, AnyElement, App, AppContext as _, Context, FocusHandle,
+    canvas, div, img, px, AnyElement, App, AppContext as _, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _,
     Window, WindowOptions,
 };
@@ -43,11 +43,23 @@ pub(crate) fn open(options: WindowOptions, session: &Session, cx: &mut App) -> a
                     }
                     if view
                         .update(cx, |view: &mut BenchView, cx| {
+                            let mut changed = false;
+                            let mut lines = Vec::new();
                             for update in batch.drain(..) {
-                                view.apply(update);
+                                if let Update::Line(line) = update {
+                                    lines.push(line);
+                                } else {
+                                    view.apply(update);
+                                    changed = true;
+                                }
                             }
-                            view.flush();
-                            cx.notify();
+                            if !lines.is_empty() {
+                                view.console
+                                    .update(cx, |console, cx| console.append(lines, cx));
+                            }
+                            if changed {
+                                cx.notify();
+                            }
                         })
                         .is_err()
                     {
@@ -89,17 +101,15 @@ pub(crate) fn attach_idle(presentation: Presentation, window: &mut Window, cx: &
 struct BenchView {
     focus: FocusLayer,
     list: VirtualListState,
-    log: LogViewState,
+    console: Entity<Console>,
     cards: Rc<Vec<Card>>,
     visible: Rc<Vec<usize>>,
-    lines: Vec<String>,
     presentation: Rc<Presentation>,
     tag: u64,
     filter: bool,
     favorite: bool,
     optimization: bool,
     settings: bool,
-    scroll_replay: bool,
     hardware: Option<&'static str>,
     hardware_focus: FocusHandle,
     hardware_sequence: u32,
@@ -124,17 +134,15 @@ impl BenchView {
                 }),
                 0,
             ),
-            log: LogViewState::default(),
+            console: cx.new(|cx| Console::new(scroll_replay, cx)),
             cards: Rc::default(),
             visible: Rc::default(),
-            lines: Vec::new(),
             presentation: Rc::new(presentation),
             tag: 0,
             filter: false,
             favorite: false,
             optimization: false,
             settings: false,
-            scroll_replay,
             hardware,
             hardware_focus: cx.focus_handle(),
             hardware_sequence: 0,
@@ -150,12 +158,11 @@ impl BenchView {
                 self.refilter();
                 self.tag = 1;
             }
-            Update::Line(line) => self.lines.push(line),
+            Update::Line(_) | Update::Quit => {}
             Update::Command(command, tag) => {
                 self.interact(command);
                 self.tag = tag;
             }
-            Update::Quit => {}
         }
     }
 
@@ -205,20 +212,6 @@ impl BenchView {
         }
     }
 
-    fn flush(&mut self) {
-        if self.lines.is_empty() {
-            return;
-        }
-        self.log
-            .push(LogChunk::Lines(std::mem::take(&mut self.lines)));
-        if self.scroll_replay {
-            if self.log.is_following() {
-                self.log.pause();
-            }
-            self.log.list().scroll_by(px(24.));
-        }
-    }
-
     fn library(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.settings {
             return div().child("Settings").into_any_element();
@@ -258,8 +251,7 @@ impl Render for BenchView {
         let text = theme.color(ColorToken::Text);
         self.focus.begin_frame(window, cx);
         let library = self.library(window, cx);
-        let console =
-            LogView::new("bench-console", "Console", &self.log).build(&mut self.focus, window, cx);
+        let console = self.console.clone();
         let presentation = self.presentation.clone();
         let tag = self.tag;
         let hardware = self.hardware;
@@ -327,5 +319,46 @@ impl Render for BenchView {
             .child(marker);
         self.focus
             .install(body, |view: &mut Self| &mut view.focus, cx)
+    }
+}
+
+// Replay invalidates the log entity without rebuilding the library grid on each batch.
+struct Console {
+    focus: FocusLayer,
+    log: LogViewState,
+    scroll_replay: bool,
+}
+
+impl Console {
+    fn new(scroll_replay: bool, cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: FocusLayer::new("bench-console", cx),
+            log: LogViewState::default(),
+            scroll_replay,
+        }
+    }
+
+    fn append(&mut self, lines: Vec<String>, cx: &mut Context<Self>) {
+        self.log.push(LogChunk::Lines(lines));
+        if self.scroll_replay {
+            if self.log.is_following() {
+                self.log.pause();
+            }
+            self.log.list().scroll_by(px(24.));
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Console {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let log =
+            LogView::new("bench-console", "Console", &self.log).build(&mut self.focus, window, cx);
+        self.focus.install(
+            div().size_full().child(log),
+            |console: &mut Self| &mut console.focus,
+            cx,
+        )
     }
 }
