@@ -27,7 +27,8 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
   over a pipe. The runner matches each command to its tagged Wayland presentation. Hardware input
   and the Linux device stack are part of the real-display measurements.
 - G8 replays the canonical 50,000 lines into the native virtual log view and scrolls during replay.
-  The runner uses compositor frames and process-tree PSS to measure frame intervals and memory growth.
+  The runner waits for the compositor frame tagged after the console consumes the last lines
+  before closing the frame window and sampling process-tree PSS.
   The software-rendered CI limit is 50 ms at p95. The calibration run measured 43.0 and 44.5 ms
   at p95, so the cap leaves about 12% headroom above the higher observation. The hardware G8
   goal remains one display interval at p95.

@@ -1,7 +1,10 @@
 """Regression cases for the native headless comparison and idle samples."""
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
-from bench_headless import BUDGETS, compare, parse_cpu, parse_wakeups, periodic
+from bench_headless import BUDGETS, compare, parse_cpu, parse_wakeups, periodic, replay
 
 
 class HeadlessGateTests(unittest.TestCase):
@@ -29,9 +32,29 @@ class HeadlessGateTests(unittest.TestCase):
         self.samples["replay_frame_ms"] = [48] * 10
         self.assertEqual(compare(self.samples, self.baseline)[1], ["replay_frame_ms"])
 
+    def test_replay_counts_frames_until_the_console_acknowledges_the_backlog(self):
+        run = MagicMock()
+        run.wait.side_effect = [(), (1_000_000_000,), (2_000_000_000,), (2_500_000_000,)]
+        run.frames.return_value = [
+            SimpleNamespace(presented_ns=stamp)
+            for stamp in (1_000_000_000, 2_000_000_000, 2_500_000_000, 2_600_000_000)
+        ]
+        with (
+            patch("bench_headless.app") as app,
+            patch("bench_headless.time.sleep"),
+            patch("bench_headless.memory_median", side_effect=[200, 205]),
+        ):
+            app.return_value.__enter__.return_value = run
+            result = replay(SimpleNamespace(binary=Path("ui")), Path("root"), Path("shim"), Path("out"))
+        self.assertEqual(result, {"replay_frame_ms": [1000, 500], "replay_growth_mb": [5]})
+
     def test_periodic_idle_draws_fail_even_below_cpu_budget(self):
-        self.assertFalse(periodic([100, 200, 900]))
-        self.samples["idle_periodic_present"] = periodic([index * 100_000_000 for index in range(12)])
+        duration = 60_000_000_000
+        self.assertFalse(periodic([100, 200, 900], 0, duration))
+        self.assertFalse(periodic([index * 16_000_000 for index in range(9)], 0, duration))
+        self.samples["idle_periodic_present"] = periodic(
+            [index * 100_000_000 for index in range(600)], 0, duration,
+        )
         self.assertEqual(compare(self.samples, self.baseline)[1], ["idle_periodic_present"])
 
     def test_idle_instrumentation_requires_complete_samples(self):

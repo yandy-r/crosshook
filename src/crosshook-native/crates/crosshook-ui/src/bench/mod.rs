@@ -159,6 +159,7 @@ impl BenchView {
                 self.tag = 1;
             }
             Update::Line(_) | Update::Quit => {}
+            Update::ReplayComplete => self.tag = 2,
             Update::Command(command, tag) => {
                 self.interact(command);
                 self.tag = tag;

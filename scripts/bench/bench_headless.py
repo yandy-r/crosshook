@@ -236,12 +236,13 @@ def idle(args, root, shim, out, inject=False):
         if run.proc.poll() is not None:
             raise RuntimeError("app exited during the idle sample")
         total_cpu = parse_cpu((out / "pidstat.txt").read_text(), procs)
-        stamps = [f.presented_ns for f in run.frames() if f.presented_ns > start_ns]
+        end_ns = start_ns + seconds * 1_000_000_000
+        stamps = [f.presented_ns for f in run.frames() if start_ns <= f.presented_ns <= end_ns]
         pss.append(pss_mb(pid))
         return {"idle_pss_mb": pss, "idle_cpu_percent": [total_cpu],
                 "idle_wakeups_per_s": [] if wakeups is None else [wakeups],
                 "idle_wakeup_buckets": buckets,
-                "idle_periodic_present": periodic(stamps),
+                "idle_periodic_present": periodic(stamps, start_ns, end_ns),
                 "idle_sustained_wakeups": len(buckets) >= 10
                 and sum(count > 0 for count in buckets) >= len(buckets) * 0.9}
 
@@ -272,13 +273,14 @@ def parse_cpu(output, pids):
     return sum(observed[pid] for pid in pids)
 
 
-def periodic(stamps):
+def periodic(stamps, start_ns, end_ns):
     """Detect a sustained cadence in idle presentations; transient frames are allowed."""
     intervals = [(b - a) / 1e6 for a, b in zip(stamps, stamps[1:])]
     if len(intervals) < 8:
         return False
     median = statistics.median(intervals)
-    return sum(abs(value - median) <= max(2.0, median * 0.08) for value in intervals) >= len(intervals) * 0.75
+    regular = [value for value in intervals if abs(value - median) <= max(2.0, median * 0.08)]
+    return len(regular) >= len(intervals) * 0.75 and sum(regular) >= (end_ns - start_ns) / 2e6
 
 
 def interactions(args, root, shim, out):
@@ -314,8 +316,10 @@ def replay(args, root, shim, out):
         run.send("GO")
         (start,) = run.wait(REPLAY_START)
         (end,) = run.wait(REPLAY_DONE)
-        time.sleep(0.3)
-        frames = frame_intervals_ms(run.frames(), start, end + 300_000_000)
+        (presented,) = run.wait(r"BENCH_PRESENT 2 (\d+)")
+        if presented < end:
+            raise RuntimeError("final console frame precedes replay completion")
+        frames = frame_intervals_ms(run.frames(), start, presented)
         after = memory_median(run.proc.pid)
         return {"replay_frame_ms": frames, "replay_growth_mb": [max(0, after - before)]}
 

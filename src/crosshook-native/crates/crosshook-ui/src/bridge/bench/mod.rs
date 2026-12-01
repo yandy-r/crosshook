@@ -22,6 +22,7 @@ pub(crate) enum Update {
     Library(Vec<Card>),
     Command(Command, u64),
     Line(String),
+    ReplayComplete,
     Quit,
 }
 
@@ -237,6 +238,8 @@ async fn ready(ns: u64, updates: &UnboundedSender<Update>) {
                 scenario_mark("replay_scroll", 0, "follow_on");
                 if let Some(plan) = bench::take_deferred_replay() {
                     bench::replay_after_go(plan, |event| send_line(event, updates)).await;
+                    // Queue behind every line so the UI can tag the final console paint.
+                    let _ = updates.send(Update::ReplayComplete);
                 }
             } else if std::env::var("CROSSHOOK_BENCH_CONTROL").as_deref() == Ok("1") {
                 let updates = updates.clone();
