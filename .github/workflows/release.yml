@@ -148,6 +148,7 @@ jobs:
           install -Dm644 "assets/icon-512.png" "$stage_dir/icon-512.png"
           install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.yml" "$stage_dir/dev.crosshook.CrossHook.yml"
           install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.desktop" "$stage_dir/dev.crosshook.CrossHook.desktop"
+          install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.NativePreview.desktop" "$stage_dir/dev.crosshook.CrossHook.NativePreview.desktop"
           install -Dm644 "packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml" "$stage_dir/dev.crosshook.CrossHook.metainfo.xml"
 
           # Third-party asset licences; the manifest installs licenses/*.txt (keep in step with scripts/build-flatpak.sh).
@@ -155,10 +156,10 @@ jobs:
             install -Dm644 "$licence" "$stage_dir/licenses/$(basename "$licence")"
           done
 
-      - name: Upload Flatpak staging assets
+      - name: Upload Classic staging assets
         uses: actions/upload-artifact@v4
         with:
-          name: flatpak-staging-assets
+          name: flatpak-classic-staging-assets
           path: dist/flatpak-staging
           if-no-files-found: error
 
@@ -175,6 +176,8 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
+    outputs:
+      size-notes: ${{ steps.flatpak-size.outputs.notes }}
 
     steps:
       - name: Track build start time
@@ -187,18 +190,37 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Download Flatpak staging assets
+      - name: Download Classic staging assets
         uses: actions/download-artifact@v4
         with:
-          name: flatpak-staging-assets
+          name: flatpak-classic-staging-assets
           path: flatpak-staging
 
-      - name: Validate staged desktop entry
-        run: desktop-file-validate flatpak-staging/dev.crosshook.CrossHook.desktop
+      - name: Validate staged desktop entries
+        run: desktop-file-validate flatpak-staging/*.desktop
 
       - name: Validate staged AppStream metadata
         run: appstreamcli validate flatpak-staging/dev.crosshook.CrossHook.metainfo.xml
+
+      - name: Build and stage Native Preview with the GNOME SDK
+        env:
+          DIST_DIR: ${{ github.workspace }}/flatpak-staging
+          CARGO_TARGET_DIR: ${{ runner.temp }}/crosshook-gnome-sdk-release-target
+          CARGO_BUILD_JOBS: '4'
+        run: |
+          flatpak install --system --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
+          ./scripts/build-native-preview-binary.sh
+
+      # The Flatpak repository publisher rebuilds from this complete staging artifact.
+      - name: Upload Flatpak staging assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-staging-assets
+          path: flatpak-staging
+          if-no-files-found: error
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
@@ -206,6 +228,22 @@ jobs:
           bundle: ${{ env.FLATPAK_BUNDLE_NAME }}
           manifest-path: flatpak-staging/dev.crosshook.CrossHook.yml
           upload-artifact: false
+
+      - name: Measure Flatpak size against v0.6.1
+        if: github.ref_name == 'v0.7.0-alpha.1'
+        id: flatpak-size
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          export FLATPAK_USER_DIR
+          FLATPAK_USER_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$FLATPAK_USER_DIR"' EXIT
+          flatpak install --user --no-deps --noninteractive "$FLATPAK_BUNDLE_NAME"
+          installed="$(flatpak info --user --show-size dev.crosshook.CrossHook)"
+          bundle="$(stat -c '%s' "$FLATPAK_BUNDLE_NAME")"
+          # Installed and download sizes measured from the published v0.6.1 x86_64 bundle.
+          printf 'notes=Flatpak size compared with v0.6.1 (x86_64): %d bytes installed (%+d), %d bytes for the bundle (%+d).\n' \
+            "$installed" "$((installed - 32210944))" "$bundle" "$((bundle - 8209024))" >> "$GITHUB_OUTPUT"
 
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4
@@ -243,7 +281,13 @@ jobs:
           path: dist
 
       - name: Generate release body from changelog
-        run: ./scripts/render-release-notes.sh "${GITHUB_REF_NAME}" > release-body.md
+        env:
+          FLATPAK_SIZE_NOTES: ${{ needs.build-flatpak.outputs.size-notes }}
+        run: |
+          ./scripts/render-release-notes.sh "${GITHUB_REF_NAME}" > release-body.md
+          if [[ -n "$FLATPAK_SIZE_NOTES" ]]; then
+            printf '\n- %s\n' "$FLATPAK_SIZE_NOTES" >> release-body.md
+          fi
 
       - name: Validate release body
         run: ./scripts/validate-release-notes.sh "${GITHUB_REF_NAME}"

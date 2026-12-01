@@ -34,6 +34,9 @@
   </developer>
 
   <launchable type="desktop-id">dev.crosshook.CrossHook.desktop</launchable>
+  <provides>
+    <binary>crosshook-ui</binary>
+  </provides>
 
   <url type="homepage">https://github.com/yandy-r/crosshook</url>
   <url type="bugtracker">https://github.com/yandy-r/crosshook/issues</url>

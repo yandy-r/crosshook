@@ -27,15 +27,26 @@ command -v flatpak >/dev/null || die "Flatpak is required"
 command -v objdump >/dev/null || die "objdump (binutils) is required"
 
 manifest="$ROOT_DIR/packaging/flatpak/dev.crosshook.CrossHook.yml"
-sdk_version="$(sed -n 's/^runtime-version: "\([^"]*\)"$/\1/p' "$manifest")"
+sdk_version="$(sed -nE "s/^runtime-version: ['\"]([0-9]+)['\"]$/\1/p" "$manifest")"
 [[ -n "$sdk_version" ]] || die "could not read the GNOME SDK branch from $manifest"
 arch="$(flatpak --default-arch)"
 target_triple="${TARGET_TRIPLE:-$arch-unknown-linux-gnu}"
 [[ "$target_triple" == "$arch-unknown-linux-gnu" ]] \
   || die "GNOME SDK build requires the native target $arch-unknown-linux-gnu (got $target_triple)"
-runtime_glibc="$(flatpak run --arch="$arch" --command=getconf \
-  "org.gnome.Platform//$sdk_version" GNU_LIBC_VERSION)" \
-  || die "could not read glibc from org.gnome.Platform//$sdk_version"
+platform_ref="org.gnome.Platform//$sdk_version"
+sdk_ref="org.gnome.Sdk//$sdk_version"
+# Prefer the user installation when both it and a system installation have a ref.
+platform_scope=()
+sdk_scope=()
+if flatpak info --user --arch="$arch" "$platform_ref" >/dev/null 2>&1; then
+  platform_scope=(--user)
+fi
+if flatpak info --user --arch="$arch" "$sdk_ref" >/dev/null 2>&1; then
+  sdk_scope=(--user)
+fi
+runtime_glibc="$(flatpak run "${platform_scope[@]}" --arch="$arch" --command=getconf \
+  "$platform_ref" GNU_LIBC_VERSION)" \
+  || die "could not read glibc from $platform_ref"
 
 crosshook_build_paths_init
 # Keep SDK artifacts separate from builds that link against host libraries.
@@ -48,11 +59,13 @@ if [[ -n "${CARGO_BUILD_JOBS:-}" ]]; then
   jobs_env=(--env="CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS")
 fi
 
-flatpak run --arch="$arch" --share=network \
+# The SDK artifact shares the bundle with Classic and has an installed-size budget.
+flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
   --filesystem="$ROOT_DIR:ro" --filesystem="$sdk_cache" \
   --env="CARGO_HOME=$sdk_cache/cargo-home" \
   --env="CARGO_TARGET_DIR=$sdk_cache/target" \
-  "${jobs_env[@]}" --command=bash "org.gnome.Sdk//$sdk_version" \
+  --env=CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
+  "${jobs_env[@]}" --command=bash "$sdk_ref" \
   -euc '
     rust_bin=/usr/lib/sdk/rust-stable/bin
     if [[ ! -x "$rust_bin/cargo" ]]; then
@@ -61,7 +74,13 @@ flatpak run --arch="$arch" --share=network \
     fi
     export PATH="$rust_bin:$PATH"
     cd "$1/src/crosshook-native"
-    exec cargo build --locked --release --package crosshook-ui --target "$2"
+    # GNOME 50 supports packed ELF relocations. Enable them on the x86_64
+    # release target to reduce installed size without dropping unwind tables.
+    link_args=()
+    if [[ "$2" == x86_64-unknown-linux-gnu ]]; then
+      link_args=(-C link-arg=-Wl,-z,pack-relative-relocs)
+    fi
+    exec cargo rustc --locked --release --package crosshook-ui --bin crosshook-ui --target "$2" -- "${link_args[@]}"
   ' bash "$ROOT_DIR" "$target_triple"
 
 staged_binary="$(mktemp "$DIST_DIR/.crosshook-ui.XXXXXX")"

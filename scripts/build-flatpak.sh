@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build a CrossHook Flatpak bundle from the release binary.
+# Build a CrossHook Flatpak bundle with Classic and Native Preview.
 #
-# Stages the pre-built binary, runtime helper scripts, Flatpak icon inputs,
-# desktop entry, and AppStream metadata into a temporary directory alongside a
+# Stages both pre-built binaries, runtime helper scripts, Flatpak icon inputs,
+# desktop entries, and AppStream metadata into a temporary directory alongside a
 # copy of the committed manifest, then runs flatpak-builder + flatpak
 # build-bundle to produce an installable .flatpak file at
 # $DIST_DIR/CrossHook_<arch>.flatpak.
@@ -11,8 +11,8 @@
 # Flatpak packaging inputs generated from SVG sources by scripts/generate-assets.sh.
 #
 # This is the bundle path.
-# It uses the manifest's `simple` buildsystem and a pre-built binary so there
-# is no Rust build inside the Flatpak sandbox. A Flathub-ready manifest that
+# It uses the manifest's `simple` buildsystem to install both binaries.
+# The native UI compiles separately in the GNOME SDK. A Flathub-ready manifest that
 # builds from source with flatpak-cargo-generator is not in this repo yet.
 set -euo pipefail
 
@@ -23,11 +23,13 @@ source "$ROOT_DIR/scripts/lib/build-paths.sh"
 APP_ID="dev.crosshook.CrossHook"
 MANIFEST_NAME="${APP_ID}.yml"
 DESKTOP_NAME="${APP_ID}.desktop"
+PREVIEW_DESKTOP_NAME="${APP_ID}.NativePreview.desktop"
 METAINFO_NAME="${APP_ID}.metainfo.xml"
 
 FLATPAK_DIR="$ROOT_DIR/packaging/flatpak"
 MANIFEST_SRC="$FLATPAK_DIR/$MANIFEST_NAME"
 DESKTOP_SRC="$FLATPAK_DIR/$DESKTOP_NAME"
+PREVIEW_DESKTOP_SRC="$FLATPAK_DIR/$PREVIEW_DESKTOP_NAME"
 METAINFO_SRC="$FLATPAK_DIR/$METAINFO_NAME"
 
 NATIVE_DIR="$ROOT_DIR/src/crosshook-native"
@@ -45,7 +47,6 @@ INSTALL_DEPS_YES=0
 KEEP_STAGING=0
 INSTALL_BUNDLE=0
 VALIDATE_STRICT=0
-NATIVE_PREVIEW=0
 
 usage() {
   cat <<'EOF'
@@ -67,6 +68,7 @@ Options:
                     after code changes that affect the Flatpak binary.
   --skip-build      Never auto-run build-release-binary.sh; require the
                     binary at $DIST_DIR/crosshook-native to already exist.
+                    The SDK build for Native Preview still runs.
                     Mutually exclusive with --rebuild.
   --install-deps    Install native build libraries, Flatpak, icon tools,
                     metadata validators, and the GNOME runtime + SDK
@@ -74,8 +76,8 @@ Options:
   --yes, -y         Forward non-interactive install mode to the host package manager.
   --keep-staging    Do not delete the staging directory after the build.
   --install         After building, flatpak install --user the bundle.
-  --native-preview  Also build and stage crosshook-ui with the GNOME SDK
-                    (always builds the preview, even with --skip-build).
+  --native-preview  Compatibility flag. Every bundle includes Native Preview
+                    built with the GNOME SDK, even with --skip-build.
   --strict          Fail the build if desktop-file-validate or
                     appstreamcli validate reports errors (default:
                     warn and continue).
@@ -110,7 +112,7 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) INSTALL_DEPS_YES=1; shift ;;
     --keep-staging) KEEP_STAGING=1; shift ;;
     --install) INSTALL_BUNDLE=1; shift ;;
-    --native-preview) NATIVE_PREVIEW=1; shift ;;
+    --native-preview) shift ;;
     --strict) VALIDATE_STRICT=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
@@ -164,7 +166,8 @@ if (( INSTALL_DEPS )); then
 
   flatpak install --user --noninteractive --arch="$FLATPAK_ARCH" flathub \
     "org.gnome.Platform//${RUNTIME_VERSION}" \
-    "org.gnome.Sdk//${RUNTIME_VERSION}"
+    "org.gnome.Sdk//${RUNTIME_VERSION}" \
+    "org.freedesktop.Sdk.Extension.rust-stable//25.08"
 fi
 
 # ---- Preflight -------------------------------------------------------------
@@ -175,14 +178,15 @@ command -v flatpak >/dev/null 2>&1 \
 
 [[ -f "$MANIFEST_SRC"  ]] || die "manifest not found: $MANIFEST_SRC"
 [[ -f "$DESKTOP_SRC"   ]] || die "desktop entry not found: $DESKTOP_SRC"
+[[ -f "$PREVIEW_DESKTOP_SRC" ]] || die "desktop entry not found: $PREVIEW_DESKTOP_SRC"
 [[ -f "$METAINFO_SRC"  ]] || die "metainfo not found: $METAINFO_SRC"
 
 if command -v desktop-file-validate >/dev/null 2>&1; then
-  if ! desktop-file-validate "$DESKTOP_SRC"; then
+  if ! desktop-file-validate "$DESKTOP_SRC" "$PREVIEW_DESKTOP_SRC"; then
     if (( VALIDATE_STRICT )); then
-      die "desktop-file-validate failed on $DESKTOP_SRC"
+      die "desktop-file-validate failed"
     fi
-    log "warning: desktop-file-validate failed on $DESKTOP_SRC (ignored; use --strict or CROSSHOOK_FLATPAK_VALIDATE_STRICT=1 to fail)"
+    log "warning: desktop-file-validate failed (ignored; use --strict or CROSSHOOK_FLATPAK_VALIDATE_STRICT=1 to fail)"
   fi
 fi
 if command -v appstreamcli >/dev/null 2>&1; then
@@ -256,13 +260,10 @@ install -Dm644 "$ASSETS_DIR/icon-128.png" "$STAGE_DIR/icon-128.png"
 install -Dm644 "$ASSETS_DIR/icon-256.png" "$STAGE_DIR/icon-256.png"
 install -Dm644 "$ASSETS_DIR/icon-512.png" "$STAGE_DIR/icon-512.png"
 install -Dm644 "$DESKTOP_SRC"             "$STAGE_DIR/$DESKTOP_NAME"
+install -Dm644 "$PREVIEW_DESKTOP_SRC"     "$STAGE_DIR/$PREVIEW_DESKTOP_NAME"
 install -Dm644 "$METAINFO_SRC"            "$STAGE_DIR/$METAINFO_NAME"
 install -Dm644 "$MANIFEST_SRC"            "$STAGE_DIR/$MANIFEST_NAME"
-if (( NATIVE_PREVIEW )); then
-  DIST_DIR="$STAGE_DIR" TARGET_TRIPLE="$TARGET_TRIPLE" "$ROOT_DIR/scripts/build-native-preview-binary.sh"
-  install -Dm644 "$FLATPAK_DIR/native-preview-module.yml" "$STAGE_DIR/native-preview-module.yml"
-  printf '\n  - native-preview-module.yml\n' >> "$STAGE_DIR/$MANIFEST_NAME"
-fi
+DIST_DIR="$STAGE_DIR" TARGET_TRIPLE="$TARGET_TRIPLE" "$ROOT_DIR/scripts/build-native-preview-binary.sh"
 # Third-party asset licences (Lucide, Kenney Input Prompts); see packaging/licenses/.
 for licence in "$LICENSES_DIR"/*.txt; do
   install -Dm644 "$licence" "$STAGE_DIR/licenses/$(basename "$licence")"

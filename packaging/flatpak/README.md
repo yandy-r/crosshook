@@ -4,6 +4,7 @@ This directory contains the committed Flatpak packaging assets for CrossHook:
 
 - `dev.crosshook.CrossHook.yml`
 - `dev.crosshook.CrossHook.desktop`
+- `dev.crosshook.CrossHook.NativePreview.desktop`
 - `dev.crosshook.CrossHook.metainfo.xml`
 
 The manifest also consumes generated icon inputs staged by
@@ -22,7 +23,8 @@ The current runtime target is GNOME `50` (`org.gnome.Platform//50` and `org.gnom
 Releases publish a Flatpak bundle to GitHub Releases. Once the owner enables it, they also go
 to CrossHook's signed Flatpak repository, which gives automatic updates and a beta channel (see
 [Flatpak repository](#flatpak-repository-stable-and-beta)). The local Flatpak helper builds the
-production Tauri release binary, stages the Flatpak inputs, and produces an installable bundle.
+production Tauri release binary and the GNOME SDK-built native binary, stages the Flatpak inputs,
+and produces an installable bundle.
 
 ```bash
 ./scripts/build-flatpak.sh --rebuild --strict
@@ -45,9 +47,9 @@ windows are expected to group under the main `dev.crosshook.CrossHook.desktop`
 launcher and share its icon. The shared instance lock permits one CrossHook
 interface at a time.
 
-`dev.crosshook.CrossHook.NativePreview.desktop` is the launcher template for
-the native preview packaging milestone. `dev.crosshook.CrossHook.Classic.desktop`
-is the launcher template for Classic once the native UI becomes the default.
+`dev.crosshook.CrossHook.desktop` launches Classic, the default.
+`dev.crosshook.CrossHook.NativePreview.desktop` launches CrossHook (Native Preview).
+`dev.crosshook.CrossHook.Classic.desktop` is reserved for the future default switch.
 On X11, their `StartupWMClass` values match the respective window classes
 `dev.crosshook.CrossHook` and `CrossHook`.
 
@@ -55,18 +57,18 @@ Validate the launcher templates locally with
 `desktop-file-validate packaging/flatpak/*.desktop`. Pull request CI checks
 every tracked desktop entry, including the launcher export fixtures.
 
-## Build a Native Preview bundle
+## Build and run Native Preview
 
 Install the Platform and SDK for the manifest's GNOME branch and the Rust extension for its Freedesktop base. GNOME 50 uses the `25.08` extension. The build also requires host `objdump` (binutils).
 
 ```sh
 flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50 \
   org.freedesktop.Sdk.Extension.rust-stable//25.08
-./scripts/build-flatpak.sh --native-preview --rebuild --strict --install
+./scripts/build-flatpak.sh --rebuild --strict --install
 flatpak run --command=crosshook-ui dev.crosshook.CrossHook
 ```
 
-`--native-preview` adds the native UI to the local bundle alongside Classic. It uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. Use `flatpak run dev.crosshook.CrossHook` to start Classic.
+Every bundle includes Native Preview alongside Classic. The preview uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. The SDK build optimizes for size, packs ELF relocations on x86_64, and retains the workspace's LTO and stripping settings.
 
 Run `./scripts/build-native-preview-binary.sh` to build and stage `DIST_DIR/crosshook-ui-gnome-sdk`. The distinct filename keeps it separate from the host-built `DIST_DIR/crosshook-ui`. The bundle installs the SDK artifact as `/app/bin/crosshook-ui`. The same script stages the preview for the bundle, comparing the staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging.
 
@@ -77,15 +79,24 @@ To check another binary against your installed Platform:
   "$(flatpak run --command=getconf org.gnome.Platform//50 GNU_LIBC_VERSION)"
 ```
 
+### Controller access
+
+Flatpak 1.15.6 and later expose `/dev/input` through `--device=input`, subject
+to host device permissions. On an older host or when device access is denied,
+add the Native Preview launcher to Steam as a non-Steam game, enable Steam
+Input, and choose a controller layout that sends keyboard keys. Map movement
+to the arrow keys and actions to Enter and Escape.
+
 ## CI Build Flow (Phase 2)
 
 Release automation is defined in `.github/workflows/release.yml`. Tags pushed to GitHub
 `origin` trigger the workflow; `./scripts/prepare-release.sh --push` pushes the release branch and
 tag to `origin`.
 
-- `build-flatpak` builds the bundle with `flatpak/flatpak-github-actions/flatpak-builder@v6`
+- `build-flatpak` builds Native Preview inside the GNOME SDK, uploads the complete
+  staging inputs, and builds the bundle with `flatpak/flatpak-github-actions/flatpak-builder@v6`
 - CI validates metadata before building:
-  - `desktop-file-validate packaging/flatpak/dev.crosshook.CrossHook.desktop`
+  - `desktop-file-validate packaging/flatpak/dev.crosshook.CrossHook{,.NativePreview}.desktop`
   - `appstreamcli validate packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml`
 - The publish job attaches the Flatpak bundle to the GitHub Release
 
@@ -99,7 +110,7 @@ The committed manifest [`dev.crosshook.CrossHook.yml`](dev.crosshook.CrossHook.y
 
 **Packages / tools**
 
-- **Required:** `flatpak`, `flatpak-builder` (most distros pull `ostree` as a dependency of the Flatpak stack).
+- **Required:** Flatpak 1.15.6 or newer and `flatpak-builder` (most distros pull `ostree` as a dependency of the Flatpak stack).
 - **Required when generated icons are missing:** `rsvg-convert` (often in `librsvg2-bin` / `librsvg2-tools` / `librsvg`) and ImageMagick (`magick` or `convert`) so `scripts/generate-assets.sh` can produce `assets/icon-128.png`, `assets/icon-256.png`, and `assets/icon-512.png`.
 - **Required for `./scripts/build-flatpak.sh --strict`:** `desktop-file-validate` (often in `desktop-file-utils`) and `appstreamcli` (often in `appstream` / `appstream-cli`, name varies by distro).
 
@@ -109,7 +120,8 @@ Ensure the Flathub remote exists and install the Platform and Sdk that match the
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50
+flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50 \
+  org.freedesktop.Sdk.Extension.rust-stable//25.08
 ```
 
 Alternatively, `npm run flatpak:setup` installs the native Tauri build dependencies (including GTK/WebKit development libraries), Flatpak tools, icon tools, and metadata validators for the detected Linux distribution, then builds and installs the bundle. It adds Flathub if missing and installs `org.gnome.Platform` and `org.gnome.Sdk` at version `${CROSSHOOK_FLATPAK_RUNTIME_VERSION:-50}` for the build architecture. Use `npm run flatpak:setup -- --yes` to accept package-manager prompts automatically. `./scripts/build-flatpak.sh --install-deps` performs the same dependency setup without installing the resulting application.
@@ -120,6 +132,7 @@ After a successful `./scripts/build-flatpak.sh --strict`, install and run the bu
 
 1. **Manifest runtime**  
    Update `runtime-version` in `packaging/flatpak/dev.crosshook.CrossHook.yml`.
+   Update the Rust extension branch in local setup and CI if the Freedesktop base changes.
 2. **CI container image**  
    Update the release workflow container image tag (`ghcr.io/flathub-infra/flatpak-github-actions:gnome-<major>`) in `.github/workflows/release.yml`.
 3. **Local build script default**  

@@ -311,9 +311,8 @@ esac''')
         self.assertEqual((dist / "crosshook-ui").read_text(), "x")
         sdk_binary = dist / "crosshook-ui-gnome-sdk"
         self.assertEqual(sdk_binary.read_text(), "sdk")
-        module = (ROOT / "packaging/flatpak/native-preview-module.yml").read_text()
-        self.assertIn(f"path: {sdk_binary.name}\n", module)
-        self.assertIn(f"install -Dm755 {sdk_binary.name} /app/bin/crosshook-ui", module)
+        manifest = (ROOT / "packaging/flatpak/dev.crosshook.CrossHook.yml").read_text()
+        self.assertIn(f"install -Dm755 {sdk_binary.name} /app/bin/crosshook-ui", manifest)
 
     def test_missing_native_ui_library_stops_before_either_build(self):
         result = self.run_script("build-release-binary.sh")
@@ -347,7 +346,7 @@ esac''')
         build.chmod(0o755)
         packaging = repo / "packaging/flatpak"
         packaging.mkdir(parents=True)
-        for suffix in ("yml", "desktop", "metainfo.xml"):
+        for suffix in ("yml", "desktop", "NativePreview.desktop", "metainfo.xml"):
             (packaging / f"dev.crosshook.CrossHook.{suffix}").touch()
         self.stub("flatpak", 'printf "flatpak %s\\n" "$*" >> "$DEPS_TEST_LOG"')
         command = json.loads((ROOT / "package.json").read_text())["scripts"]["flatpak:setup"].split()
