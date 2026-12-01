@@ -95,6 +95,8 @@ struct Harness<'a> {
     typed: Rc<RefCell<Vec<String>>>,
     done: Rc<RefCell<Vec<Vec<PathBuf>>>>,
     remembered: Remembered,
+    /// The task [`choose`] returned, as the starting view would keep it.
+    task: Option<gpui::Task<()>>,
 }
 
 impl Harness<'_> {
@@ -179,7 +181,7 @@ fn run_with(cx: &mut TestAppContext, outcome: PickOutcome, fill_stack: bool) -> 
             &["exe"],
         ))
         .remember_in(RecentList::Game);
-    view.update(cx, |root, cx| {
+    let task = view.update(cx, |root, cx| {
         let overlays = root.overlays.clone();
         choose(
             dialogs,
@@ -188,7 +190,6 @@ fn run_with(cx: &mut TestAppContext, outcome: PickOutcome, fill_stack: bool) -> 
             move |paths, _| log.borrow_mut().push(paths),
             cx,
         )
-        .detach();
     });
     cx.run_until_parked();
     Harness {
@@ -198,6 +199,7 @@ fn run_with(cx: &mut TestAppContext, outcome: PickOutcome, fill_stack: bool) -> 
         typed,
         done,
         remembered,
+        task: Some(task),
     }
 }
 
@@ -307,4 +309,27 @@ fn an_unresolved_pick_shows_an_error_toast_only(cx: &mut TestAppContext) {
     assert!(h.done.borrow().is_empty());
     assert_eq!(h.depth(), 0);
     assert!(h.announced.borrow().iter().any(|m| m == UNRESOLVED_TITLE));
+}
+
+#[gpui::test]
+fn the_flow_stays_pending_while_the_fallback_is_open(cx: &mut TestAppContext) {
+    let mut h = run(cx, PickOutcome::PortalUnavailable(PortalProblem::Missing));
+    assert_eq!(h.depth(), 1);
+    assert!(!h.task.as_ref().unwrap().is_ready());
+    h.keys("escape");
+    assert_eq!(h.depth(), 0);
+    assert!(h.task.as_ref().unwrap().is_ready());
+}
+
+#[gpui::test]
+fn dropping_the_task_abandons_the_fallback(cx: &mut TestAppContext) {
+    let mut h = run(cx, PickOutcome::PortalUnavailable(PortalProblem::Missing));
+    assert_eq!(h.depth(), 1);
+    h.type_text(GAME);
+    // The view that started the flow goes away.
+    drop(h.task.take());
+    h.cx.run_until_parked();
+    assert_eq!(h.depth(), 0);
+    assert!(h.done.borrow().is_empty());
+    assert!(h.remembered.borrow().is_empty());
 }

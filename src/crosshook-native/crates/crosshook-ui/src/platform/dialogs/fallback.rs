@@ -6,7 +6,7 @@
 //! The typed path's error line shows [`TypedPathError::message`], never the
 //! path.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -17,10 +17,11 @@ use crosshook_widgets::theme::styles::{
 };
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
+    div, App, AppContext as _, AsyncApp, Context, Entity, Focusable as _, InteractiveElement as _,
     IntoElement as _, ParentElement as _, Styled as _, Subscription, Task,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
+use tokio::sync::oneshot;
 
 use super::{FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, TypedPathError};
 
@@ -50,8 +51,12 @@ type DoneFn = Box<dyn FnOnce(Vec<PathBuf>, &mut App)>;
 
 /// Shows the dialog for `request` and calls `on_done` with the host paths
 /// picked or typed. `on_done` is not called when the user cancels or a pick
-/// cannot be resolved (an error toast says so). Keep the returned task to
-/// drop the flow with its view, or detach it.
+/// cannot be resolved (an error toast says so).
+///
+/// The returned task lives as long as the flow, the typed-path dialog
+/// included. Keep it in the view that started the flow: dropping it abandons
+/// the flow, closes the typed-path dialog and never calls `on_done` or
+/// updates recent files. Or detach it.
 pub fn choose(
     dialogs: Rc<dyn FileDialogs>,
     overlays: &Overlays,
@@ -63,42 +68,120 @@ pub fn choose(
     let overlays = overlays.downgrade();
     cx.spawn(async move |cx| {
         let outcome = pick.await;
-        cx.update(|cx| {
-            let Some(overlays) = overlays.upgrade() else {
-                return;
-            };
+        let mut guard = AbandonOnDrop::new(cx.clone(), overlays.clone());
+        let alive = cx.update(|cx| {
+            let overlays = overlays.upgrade()?;
             match outcome {
                 PickOutcome::Picked(paths) if !paths.is_empty() => {
                     accept(&*dialogs, &request, paths, Box::new(on_done), cx);
+                    None
                 }
-                PickOutcome::Picked(_) | PickOutcome::Cancelled => {}
+                PickOutcome::Picked(_) | PickOutcome::Cancelled => None,
                 PickOutcome::Unresolved => {
                     overlays.toast(ToastSpec::error(UNRESOLVED_TITLE).body(UNRESOLVED_BODY), cx);
+                    None
                 }
                 PickOutcome::PortalUnavailable(problem) => {
-                    let opened =
-                        open_fallback(dialogs, &overlays, request, problem, Box::new(on_done), cx);
-                    if opened.is_none() {
-                        overlays.toast(
-                            ToastSpec::error(FALLBACK_BLOCKED_TITLE).body(FALLBACK_BLOCKED_BODY),
-                            cx,
-                        );
+                    let (alive_tx, alive_rx) = oneshot::channel::<()>();
+                    let flow = FallbackFlow {
+                        dialogs,
+                        request,
+                        on_done: Box::new(on_done),
+                        abandoned: guard.abandoned.clone(),
+                        alive: alive_tx,
+                    };
+                    match open_fallback(&overlays, flow, problem, cx) {
+                        Some(id) => Some((id, alive_rx)),
+                        None => {
+                            overlays.toast(
+                                ToastSpec::error(FALLBACK_BLOCKED_TITLE)
+                                    .body(FALLBACK_BLOCKED_BODY),
+                                cx,
+                            );
+                            None
+                        }
                     }
                 }
             }
         });
+        if let Some((id, alive)) = alive {
+            guard.modal = Some(id);
+            // Resolves (with an error) once the dialog's state is dropped,
+            // that is when the dialog closes for any reason.
+            let _ = alive.await;
+        }
+        guard.disarm();
     })
 }
 
-/// Opens the typed-path dialog and shows the error toast for `problem`.
-/// Returns the dialog's id, or `None` (no toast, `on_done` dropped) when the
-/// overlay stack is full.
-pub fn open_fallback(
+/// Marks the flow abandoned and closes its typed-path dialog when the task
+/// returned by [`choose`] is dropped before the flow ends. `Drop` has no
+/// `App`, so the close is spawned on the foreground executor; the dialog's
+/// state also checks the flag before reporting anything.
+struct AbandonOnDrop {
+    cx: AsyncApp,
+    overlays: WeakOverlays,
+    modal: Option<ModalId>,
+    abandoned: Rc<Cell<bool>>,
+    armed: bool,
+}
+
+impl AbandonOnDrop {
+    fn new(cx: AsyncApp, overlays: WeakOverlays) -> Self {
+        Self {
+            cx,
+            overlays,
+            modal: None,
+            abandoned: Rc::new(Cell::new(false)),
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for AbandonOnDrop {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        self.abandoned.set(true);
+        let (Some(id), overlays, cx) = (self.modal, self.overlays.clone(), self.cx.clone()) else {
+            return;
+        };
+        self.cx
+            .foreground_executor()
+            .spawn(async move {
+                cx.update(|cx| {
+                    if let Some(overlays) = overlays.upgrade() {
+                        overlays.close(id, cx);
+                    }
+                });
+            })
+            .detach();
+    }
+}
+
+/// What the typed-path dialog needs from [`choose`].
+struct FallbackFlow {
     dialogs: Rc<dyn FileDialogs>,
-    overlays: &Overlays,
     request: FileDialogRequest,
+    on_done: DoneFn,
+    /// Set when the [`choose`] task was dropped.
+    abandoned: Rc<Cell<bool>>,
+    /// Dropped with the dialog's state, which ends the [`choose`] task.
+    alive: oneshot::Sender<()>,
+}
+
+/// Opens the typed-path dialog and shows the error toast for `problem`.
+/// Returns the dialog's id, or `None` (no toast, the flow dropped) when the
+/// overlay stack is full.
+fn open_fallback(
+    overlays: &Overlays,
+    flow: FallbackFlow,
     problem: PortalProblem,
-    on_done: Box<dyn FnOnce(Vec<PathBuf>, &mut App)>,
     cx: &mut App,
 ) -> Option<ModalId> {
     let (title, body) = match problem {
@@ -106,13 +189,15 @@ pub fn open_fallback(
         PortalProblem::Failed => (PORTAL_FAILED_TITLE, PORTAL_FAILED_BODY),
     };
 
-    let heading = request.title.clone();
+    let heading = flow.request.title.clone();
     let state = cx.new(|_| Fallback {
-        dialogs,
-        request,
+        dialogs: flow.dialogs,
+        request: flow.request,
         overlays: overlays.downgrade(),
         modal: None,
-        on_done: Rc::new(RefCell::new(Some(on_done))),
+        on_done: Rc::new(RefCell::new(Some(flow.on_done))),
+        abandoned: flow.abandoned,
+        _alive: flow.alive,
         input: None,
         error: None,
         pending: None,
@@ -232,6 +317,10 @@ struct Fallback {
     overlays: WeakOverlays,
     modal: Option<ModalId>,
     on_done: Rc<RefCell<Option<DoneFn>>>,
+    /// Set when the [`choose`] task was dropped: report nothing.
+    abandoned: Rc<Cell<bool>>,
+    /// Ends the [`choose`] task when this state is dropped.
+    _alive: oneshot::Sender<()>,
     input: Option<Entity<InputState>>,
     error: Option<&'static str>,
     pending: Option<Task<()>>,
@@ -265,6 +354,10 @@ impl Fallback {
     /// path, otherwise shows the error. A second submit while one is in
     /// flight is ignored.
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.abandoned.get() {
+            self.close(cx);
+            return;
+        }
         if self.pending.is_some() {
             return;
         }
@@ -285,11 +378,18 @@ impl Fallback {
         }));
     }
 
+    fn close(&self, cx: &mut App) {
+        if let (Some(overlays), Some(id)) = (self.overlays.upgrade(), self.modal) {
+            overlays.close(id, cx);
+        }
+    }
+
     fn finish(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.error = None;
         let on_done = self.on_done.borrow_mut().take();
-        if let (Some(overlays), Some(id)) = (self.overlays.upgrade(), self.modal) {
-            overlays.close(id, cx);
+        self.close(cx);
+        if self.abandoned.get() {
+            return;
         }
         if let Some(on_done) = on_done {
             accept(&*self.dialogs, &self.request, vec![path], on_done, cx);
