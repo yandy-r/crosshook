@@ -9,7 +9,8 @@ source "$ROOT_DIR/scripts/lib/modified-files.sh"
 usage() {
   cat <<'EOF'
 Usage: ./scripts/lint.sh [--fix] [--staged] [--unstaged] [--modified]
-                         [--rust] [--ts] [--shell] [--host-gateway]
+                         [--rust] [--ts] [--shell] [--deny] [--app-deps]
+                         [--ui-layering] [--host-gateway]
                          [--legacy-palette] [--schema-version] [--startup-path]
                          [--async-commands] [--agent-rules] [--widget-icons] [--theme-tokens] [--all]
 
@@ -25,12 +26,14 @@ Run linters across the full stack.
   --rust             Rust only (clippy + rustfmt check)
   --ts               TypeScript only (biome + tsc)
   --shell            Shell scripts only (shellcheck)
+  --deny             Cargo dependency policy only (always full workspace)
+  --app-deps         UI-free dependency trees only (always full workspace)
+  --ui-layering      crosshook-ui bridge layering guardrail only (always full-tree scan)
   --host-gateway     Host-command gateway check only (ADR-0001; always full-tree scan)
   --legacy-palette   Legacy palette check only (token migration; always full-tree scan)
   --schema-version   Schema-version drift check only (SUPPORTED_MAX_VERSION vs docs; always full-tree scan)
   --startup-path     Startup ordering guardrail only (always full-tree scan)
   --async-commands   Async #[tauri::command] guardrail only (src-tauri; always full-tree scan)
-  --ui-layering      crosshook-ui bridge layering guardrail only (always full-tree scan)
   --agent-rules      Agent rule files drift check only (CLAUDE.md/AGENTS.md sync, crate map; always full-tree)
   --secrets-policy   1Password secrets policy check only (always full-tree scan)
   --widget-icons     crosshook-widgets Icon enum and Lucide selection up-to-date check only
@@ -45,12 +48,14 @@ SCOPE_UNSTAGED=0
 RUN_RUST=0
 RUN_TS=0
 RUN_SHELL=0
+RUN_DENY=0
+RUN_APP_DEPS=0
+RUN_UI_LAYERING=0
 RUN_HOST_GATEWAY=0
 RUN_LEGACY_PALETTE=0
 RUN_SCHEMA_VERSION=0
 RUN_STARTUP_PATH=0
 RUN_ASYNC_COMMANDS=0
-RUN_UI_LAYERING=0
 RUN_AGENT_RULES=0
 RUN_SECRETS_POLICY=0
 RUN_WIDGET_ICONS=0
@@ -66,17 +71,19 @@ while [[ $# -gt 0 ]]; do
     --rust) RUN_RUST=1; shift ;;
     --ts) RUN_TS=1; shift ;;
     --shell) RUN_SHELL=1; shift ;;
+    --deny) RUN_DENY=1; shift ;;
+    --app-deps) RUN_APP_DEPS=1; shift ;;
+    --ui-layering) RUN_UI_LAYERING=1; shift ;;
     --host-gateway) RUN_HOST_GATEWAY=1; shift ;;
     --legacy-palette) RUN_LEGACY_PALETTE=1; shift ;;
     --schema-version) RUN_SCHEMA_VERSION=1; shift ;;
     --startup-path) RUN_STARTUP_PATH=1; shift ;;
     --async-commands) RUN_ASYNC_COMMANDS=1; shift ;;
-    --ui-layering) RUN_UI_LAYERING=1; shift ;;
     --agent-rules) RUN_AGENT_RULES=1; shift ;;
     --secrets-policy) RUN_SECRETS_POLICY=1; shift ;;
     --widget-icons) RUN_WIDGET_ICONS=1; shift ;;
     --theme-tokens) RUN_THEME_TOKENS=1; shift ;;
-    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_UI_LAYERING=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
+    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_DENY=1; RUN_APP_DEPS=1; RUN_UI_LAYERING=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -94,16 +101,18 @@ fi
 SCOPED=$(( SCOPE_STAGED || SCOPE_UNSTAGED ))
 
 # Default to all if nothing specified
-if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_UI_LAYERING && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
+if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_DENY && !RUN_APP_DEPS && !RUN_UI_LAYERING && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
   RUN_RUST=1
   RUN_TS=1
   RUN_SHELL=1
+  RUN_DENY=1
+  RUN_APP_DEPS=1
+  RUN_UI_LAYERING=1
   RUN_HOST_GATEWAY=1
   RUN_LEGACY_PALETTE=1
   RUN_SCHEMA_VERSION=1
   RUN_STARTUP_PATH=1
   RUN_ASYNC_COMMANDS=1
-  RUN_UI_LAYERING=1
   RUN_AGENT_RULES=1
   RUN_SECRETS_POLICY=1
   RUN_WIDGET_ICONS=1
@@ -171,6 +180,28 @@ if (( RUN_RUST )); then
       EXIT_CODE=1
     fi
   done
+fi
+
+if (( RUN_DENY )); then
+  echo "=== Rust: cargo-deny ==="
+  if (( SCOPED )); then
+    echo "note: scope flags do not narrow cargo-deny; checking the full workspace."
+  fi
+  if ! cargo deny --version >/dev/null 2>&1; then
+    echo "error: cargo-deny is required; install it with 'cargo install --locked cargo-deny@0.20.2'." >&2
+    EXIT_CODE=1
+  else
+    cargo deny --manifest-path "$NATIVE_DIR/Cargo.toml" --locked check || EXIT_CODE=1
+  fi
+fi
+
+if (( RUN_APP_DEPS )); then
+  echo "=== Rust: UI-free dependency guardrail ==="
+  if (( SCOPED )); then
+    echo "note: scope flags do not narrow app-deps; checking full dependency trees."
+  fi
+  "$ROOT_DIR/scripts/check-app-deps.sh" --selftest || EXIT_CODE=1
+  "$ROOT_DIR/scripts/check-app-deps.sh" || EXIT_CODE=1
 fi
 
 if (( RUN_TS )); then
