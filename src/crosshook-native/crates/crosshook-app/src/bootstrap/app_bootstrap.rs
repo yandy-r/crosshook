@@ -122,7 +122,14 @@ impl App {
             settings_unreadable,
             &local_storage,
         );
-        development_scripts_step(&mut steps);
+        if opts.fixture {
+            steps.push(
+                BootstrapStep::DevelopmentScripts,
+                StepOutcome::Skipped("fixture"),
+            );
+        } else {
+            development_scripts_step(&mut steps);
+        }
         let (stores, metadata_error) =
             init_stores_step(&opts.store_roots, &settings_store, &settings, &mut steps)?;
         init_metadata_steps(&stores, &settings, &mut steps);
@@ -139,14 +146,21 @@ impl App {
                 instance_unguarded,
             },
             StartupJobs {
-                health: JobState::Pending,
-                offline_readiness: JobState::Pending,
-                version_scan: JobState::Pending,
-                umu_refresh: JobState::Pending,
-                background_portal: JobState::Pending,
+                health: initial_job(opts.fixture),
+                offline_readiness: initial_job(opts.fixture),
+                version_scan: initial_job(opts.fixture),
+                umu_refresh: initial_job(opts.fixture),
+                background_portal: initial_job(opts.fixture),
             },
         );
-        steps.push(BootstrapStep::StartupJobs, StepOutcome::Ran);
+        steps.push(
+            BootstrapStep::StartupJobs,
+            if opts.fixture {
+                StepOutcome::Skipped("fixture")
+            } else {
+                StepOutcome::Ran
+            },
+        );
         let boot = BootstrappedApp {
             app,
             data: Arc::new(BootstrapData {
@@ -157,16 +171,28 @@ impl App {
                 instance,
             }),
         };
-        scans::schedule(
-            boot.app(),
-            startup,
-            boot.stores(),
-            boot.services(),
-            opts.umu_refresh,
-            opts.prefix_journal_recovery,
-        );
+        if !opts.fixture {
+            scans::schedule(
+                boot.app(),
+                startup,
+                boot.stores(),
+                boot.services(),
+                opts.umu_refresh,
+                opts.prefix_journal_recovery,
+            );
+        }
         let report = boot.startup_report();
         Ok((boot, report))
+    }
+}
+
+fn initial_job<T>(fixture: bool) -> JobState<T> {
+    if fixture {
+        JobState::Skipped {
+            reason: "fixture".into(),
+        }
+    } else {
+        JobState::Pending
     }
 }
 

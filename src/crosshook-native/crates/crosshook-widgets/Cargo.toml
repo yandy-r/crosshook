@@ -12,9 +12,11 @@ workspace = true
 [features]
 # The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`.
 gallery = []
+test-support = ["dep:gpui-base", "gpui-base/test-support"]
 
 [dependencies]
 gpui.workspace = true
+gpui-base = { workspace = true, optional = true }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

@@ -181,3 +181,5 @@ cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (deb
 cargo test -p crosshook-ui
 cargo build --release -p crosshook-ui
 ```
+
+See [Testing a ported native screen](../../../../docs/internal/native-parity/README.md) for the headless behavior harness and the lavapipe snapshot suite.

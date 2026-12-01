@@ -82,7 +82,11 @@ fn install_theme(session: &Session, cx: &mut gpui::App) {
     if let Err(error) = theme::fonts::register(cx) {
         tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
     }
-    let theme = Theme::new(session.theme_options());
+    apply_theme(session.theme_options(), cx);
+}
+
+pub(crate) fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
+    let theme = Theme::new(options);
     // gpui's own animations (`with_animation`, GPUI Kit spinners) follow it too.
     cx.set_reduce_motion(theme.options().reduced_motion);
     gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);

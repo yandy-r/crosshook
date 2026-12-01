@@ -195,8 +195,10 @@ impl Focusable {
             (false, false) => None,
         }
         .filter(|_| activates);
-        div()
-            .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
+        let control = div().id(gpui::ElementId::Name(self.id.as_str().to_owned().into()));
+        #[cfg(feature = "test-support")]
+        let control = gpui_base::TestSupportExt::test_support(control);
+        control
             .role(accessible_role(self.a11y.role))
             .aria_label(self.a11y.label.clone())
             .relative()

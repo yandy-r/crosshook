@@ -1,0 +1,8 @@
+2024-01-01 12:00:00.266 Proton:emulation:: 00:00.266 - [info] GE-Proton9-bench pid=3560 game="bench-game-0332" wineserver ready
+2024-01-01 12:00:01.402 Proton:emulation:: 00:01.402 - [warn] dxvk: DxvkGraphicsPipeline: Compiling graphics pipeline (shaders=14)
+2024-01-01 12:00:02.288 Proton:emulation:: 00:02.288 - [info] GE-Proton9-bench pid=5896 game="bench-game-0460" wineserver ready
+2024-01-01 12:00:03.605 Proton:emulation:: 00:03.605 - [info] GE-Proton9-bench pid=4273 game="bench-game-0183" wineserver ready
+2024-01-01 12:00:04.043 Proton:emulation:: 00:04.043 - [info] GE-Proton9-bench pid=1412 game="bench-game-0107" wineserver ready
+2024-01-01 12:00:05.323 Proton:emulation:: 00:05.323 - [warn] dxvk: DxvkGraphicsPipeline: Compiling graphics pipeline (shaders=29)
+2024-01-01 12:00:06.495 Proton:emulation:: 00:06.495 - [info] GE-Proton9-bench pid=9738 game="bench-game-0034" wineserver ready
+2024-01-01 12:00:07.885 Proton:emulation:: 00:07.885 - [info] GE-Proton9-bench pid=8054 game="bench-game-0331" wineserver ready

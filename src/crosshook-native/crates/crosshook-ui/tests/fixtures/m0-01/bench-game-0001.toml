@@ -1,0 +1,52 @@
+[game]
+name = "Bench Game 0001"
+executable_path = ""
+
+[trainer]
+path = ""
+type = "fling"
+loading_mode = "source_directory"
+
+[injection]
+method = "disabled"
+stage = "trainer_launch"
+timeout_ms = 0
+fallback = "warn_and_continue"
+dll_paths = []
+inject_on_launch = []
+
+[steam]
+enabled = true
+app_id = "9900001"
+compatdata_path = ""
+proton_path = ""
+
+[steam.launcher]
+icon_path = ""
+display_name = ""
+
+[runtime]
+prefix_path = ""
+proton_path = ""
+working_directory = ""
+steam_app_id = "9900001"
+
+[launch]
+method = "steam_applaunch"
+
+[local_override.game]
+executable_path = "@CROSSHOOK_BENCH_ROOT@/data/crosshook/games/bench-game-0001/game.exe"
+custom_cover_art_path = ""
+custom_portrait_art_path = ""
+custom_background_art_path = ""
+
+[local_override.trainer]
+path = "@CROSSHOOK_BENCH_ROOT@/data/crosshook/trainers/bench-game-0001/trainer.exe"
+
+[local_override.steam]
+compatdata_path = ""
+proton_path = ""
+
+[local_override.runtime]
+prefix_path = ""
+proton_path = "@CROSSHOOK_BENCH_ROOT@/data/crosshook/proton/GE-Proton9-bench"

@@ -1,0 +1,199 @@
+//! Offscreen pixel checks. Tests use a child process because Vulkan driver
+//! selection is process-wide and must happen before gpui initializes.
+
+mod support;
+
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
+};
+
+use anyhow::{bail, ensure, Context as _, Result};
+use crosshook_ui::testing::{fixture_app, initialize, open_root};
+use crosshook_widgets::{icons::IconAssets, theme::fonts};
+use gpui::HeadlessAppContext;
+use image::{Rgba, RgbaImage};
+use sha2::{Digest as _, Sha256};
+use support::{ExampleData, Route};
+
+const WORKER: &str = "CROSSHOOK_SNAPSHOT_WORKER";
+
+#[test]
+fn approved_pixels() -> Result<()> {
+    if env::var_os(WORKER).is_some() {
+        return compare_cases();
+    }
+    let icd = lavapipe_manifest()?;
+    let runtime = tempfile::tempdir()?;
+    let status = Command::new(env::current_exe()?)
+        .args(["--exact", "approved_pixels", "--nocapture"])
+        .env(WORKER, "1")
+        .env("VK_DRIVER_FILES", icd)
+        .env_remove("VK_ICD_FILENAMES")
+        .env_remove("VK_ADD_DRIVER_FILES")
+        // The gpui wgpu instance exposes Vulkan and GL. Disable EGL so Vulkan
+        // is the sole available backend and lavapipe is its only driver.
+        .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/dev/null")
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("XDG_ACTIVATION_TOKEN")
+        .env_remove("ZED_DEVICE_ID")
+        .env_remove("SEED")
+        .status()?;
+    ensure!(
+        status.success(),
+        "offscreen snapshot worker exited with {status}"
+    );
+    Ok(())
+}
+
+fn lavapipe_manifest() -> Result<PathBuf> {
+    if let Some(path) = env::var_os("CROSSHOOK_LAVAPIPE_ICD") {
+        let path = PathBuf::from(path);
+        ensure!(
+            path.is_file(),
+            "invalid lavapipe manifest: {}",
+            path.display()
+        );
+        return Ok(path);
+    }
+    let dir = Path::new("/usr/share/vulkan/icd.d");
+    for file in [
+        "lvp_icd.json",
+        "lvp_icd.x86_64.json",
+        "lvp_icd.aarch64.json",
+    ] {
+        let path = dir.join(file);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    bail!("lavapipe manifest missing; install mesa-vulkan-drivers or set CROSSHOOK_LAVAPIPE_ICD");
+}
+
+fn compare_cases() -> Result<()> {
+    use gpui_kit::test::TestWindowExt as _;
+
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let approved = crate_dir.join("tests/snapshots");
+    let artifacts = env::var_os("CROSSHOOK_SNAPSHOT_ARTIFACTS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate_dir.join("../../target/ui-snapshots"));
+    let reference = env::var_os("CROSSHOOK_SNAPSHOT_REFERENCE_DIR").map(PathBuf::from);
+    let bless = env::var("CROSSHOOK_UPDATE_SNAPSHOTS").as_deref() == Ok("1");
+    fs::create_dir_all(&artifacts)?;
+    let fixture = fixture_app()?;
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text_system,
+        Arc::new(IconAssets::new(gpui_kit_assets::Assets)),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(|cx| {
+        initialize(cx);
+        fonts::register(cx)
+    })?;
+
+    let mut changed = Vec::new();
+    for (name, route) in [
+        ("library", Route::Library),
+        ("settings", Route::Settings),
+        ("launch-log", Route::Logs),
+    ] {
+        let data = ExampleData::load(&fixture)?;
+        let (window, _) = cx.update(|cx| open_root(cx, support::build(data, route)))?;
+        // GPUI's test display defaults to 2×. Set a fixed device pixel scale.
+        cx.simulate_window_scale_factor_change(window, 1.0);
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
+        let actual = cx.capture_screenshot(window)?;
+        ensure!(
+            actual.dimensions() == (960, 600),
+            "{name}: unexpected viewport {:?}",
+            actual.dimensions()
+        );
+        ensure!(
+            actual.pixels().any(|pixel| pixel != actual.get_pixel(0, 0)),
+            "{name}: offscreen renderer returned a flat image"
+        );
+        actual.save(artifacts.join(format!("{name}.actual.png")))?;
+
+        let image_path = approved.join(format!("{name}.png"));
+        let hash_path = approved.join(format!("{name}.sha256"));
+        let actual_hash = hash(&actual);
+        if image_path.exists() {
+            let previous = image::open(&image_path)?.into_rgba8();
+            if previous != actual {
+                save_diff(name, &previous, &actual, &artifacts, "approved")?;
+            }
+        }
+        if let Some(reference) = &reference {
+            let path = reference.join(format!("{name}.png"));
+            if path.is_file() {
+                let previous = image::open(path)?.into_rgba8();
+                if previous != actual {
+                    save_diff(name, &previous, &actual, &artifacts, "base")?;
+                }
+            }
+        }
+        if bless {
+            actual.save(&image_path)?;
+            fs::write(&hash_path, format!("{actual_hash}\n"))?;
+        } else {
+            let expected_hash = fs::read_to_string(&hash_path)
+                .with_context(|| format!("missing approved hash for {name}"))?;
+            let expected_image = image::open(&image_path)?.into_rgba8();
+            ensure!(
+                expected_hash.trim_end() == hash(&expected_image),
+                "{name}: approved PNG and hash do not match"
+            );
+            if expected_hash.trim_end() != actual_hash {
+                changed.push(name);
+            }
+        }
+        println!("{name} {actual_hash}");
+        cx.update_window(window, |_, window, _| window.remove_window())?;
+    }
+    ensure!(
+        changed.is_empty(),
+        "changed snapshots: {}. Inspect {} before setting CROSSHOOK_UPDATE_SNAPSHOTS=1.",
+        changed.join(", "),
+        artifacts.display()
+    );
+    Ok(())
+}
+
+fn hash(image: &RgbaImage) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(image.width().to_le_bytes());
+    hasher.update(image.height().to_le_bytes());
+    hasher.update(image.as_raw());
+    format!("{:x}", hasher.finalize())
+}
+
+fn save_diff(
+    name: &str,
+    before: &RgbaImage,
+    after: &RgbaImage,
+    dir: &Path,
+    label: &str,
+) -> Result<()> {
+    before.save(dir.join(format!("{name}.{label}.png")))?;
+    let diff = RgbaImage::from_fn(
+        before.width().max(after.width()),
+        before.height().max(after.height()),
+        |x, y| match (
+            before.get_pixel_checked(x, y),
+            after.get_pixel_checked(x, y),
+        ) {
+            (Some(a), Some(b)) if a == b => Rgba([a[0] / 4, a[1] / 4, a[2] / 4, 255]),
+            _ => Rgba([255, 64, 192, 255]),
+        },
+    );
+    diff.save(dir.join(format!("{name}.{label}-diff.png")))?;
+    Ok(())
+}
