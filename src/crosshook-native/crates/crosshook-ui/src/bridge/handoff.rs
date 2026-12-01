@@ -19,7 +19,9 @@ use crate::platform::renderer::{relaunch_clears, FALLBACK_ATTEMPT_ENV, FALLBACK_
 /// File name of the Classic binary.
 pub const CLASSIC_BINARY: &str = "crosshook-native";
 
-/// The Classic binary next to `exe`, if it exists.
+/// The Classic binary next to `exe`, if it exists. Blocking stat: called only from the tokio
+/// task in [`open_classic`].
+#[allow(clippy::disallowed_methods)]
 fn classic_binary(exe: &Path) -> Option<PathBuf> {
     let path = exe.with_file_name(CLASSIC_BINARY);
     path.is_file().then_some(path)
@@ -83,6 +85,7 @@ pub fn open_classic(
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // test fixtures, never on a UI thread
 mod tests {
     use super::*;
 
