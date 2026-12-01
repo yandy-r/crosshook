@@ -294,7 +294,11 @@ the event channel is created **before** spawn (subscribe-before-start), and
 the child is spawned through the `ProcessSpawner` seam — one method,
 `spawn(&mut tokio::process::Command)` — which production backs with
 `TokioSpawner` and tests with a scripted fake, so the finalizer and cascade
-are testable without Proton.
+are testable without Proton. Right before the spawner, the service applies
+core's `platform::inherited_env` restore (YAN-2521): loader variables a UI
+shell set on its own process (the native UI's renderer override) get the
+user's values back, or are removed, unless the command sets them explicitly.
+The job child runner (`services::process`) applies the same restore.
 
 `LaunchSession { id, kind, warnings, log_path, events }` hands the caller a
 per-session bounded `broadcast` stream (`LAUNCH_EVENT_CAPACITY` = 256) of

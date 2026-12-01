@@ -13,6 +13,7 @@ mod env;
 mod gateway;
 mod gpu;
 mod host_fs;
+pub mod inherited_env;
 mod picked_path;
 mod steam_deck;
 #[doc(hidden)]

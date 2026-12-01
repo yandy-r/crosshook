@@ -6,20 +6,19 @@
 //! mapping (except on a fallback relaunch, which must force a CPU adapter).
 //! An invalid value at the winning level logs a warning and means `auto`.
 //!
-//! The variables stay on this process, so natively spawned children inherit
-//! them; the native UI launches nothing yet, and YAN-2521 scrubs them from
-//! game and trainer environments before M2-07 wires launching.
+//! The variables stay on this process. [`RendererPlan::originals`] keeps the
+//! user's value of each one it changed, so `bridge` can hand children (games,
+//! trainers, jobs, the relaunch and Classic) the user's environment back
+//! (YAN-2521).
 
 use std::ffi::OsString;
 
-use super::loader::{
-    self, FileProbe, LOADER_KEYS, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID,
-};
+use super::loader::{self, FileProbe, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID};
+use super::{Renderer, RequestSource};
+use crosshook_widgets::text::one_line;
 
 /// The Vulkan loader's driver-list variables, overridden as one group.
 const VULKAN_KEYS: [&str; 2] = [VK_DRIVER_FILES, VK_ICD_FILENAMES];
-use super::{Renderer, RequestSource};
-use crosshook_widgets::text::one_line;
 
 /// Longest fallback reason kept from the environment.
 const FALLBACK_REASON_MAX: usize = 240;
@@ -67,8 +66,11 @@ pub struct RendererPlan {
     pub attempted: Option<Renderer>,
     /// Why the previous attempt failed, on a fallback relaunch.
     pub fallback_reason: Option<String>,
-    /// Loader variables this process set (and a relaunch must clear).
+    /// Loader variables this process set.
     pub applied: Vec<&'static str>,
+    /// The user's value (`None`: unset) of every loader variable this process
+    /// set or removed, from before the change. Children get these back.
+    pub originals: Vec<(&'static str, Option<OsString>)>,
     /// Loader variables left as the user exported them.
     pub kept_explicit: Vec<&'static str>,
     /// Problems to log as warnings (invalid values, missing drivers).
@@ -111,7 +113,8 @@ pub fn apply(
             Vec::new()
         }
     };
-    let (mut applied, mut kept_explicit) = (Vec::new(), Vec::new());
+    let mut changes = Changes::default();
+    let mut kept_explicit = Vec::new();
     // The Vulkan loader prefers VK_DRIVER_FILES over VK_ICD_FILENAMES, so an
     // exported value in either one keeps both untouched.
     let vulkan_exported = VULKAN_KEYS.iter().any(|key| env.get(key).is_some());
@@ -126,22 +129,21 @@ pub fn apply(
                 kept_explicit.push(key);
             }
         } else {
-            env.set(key, &value);
-            applied.push(key);
+            changes.set(env, key, &value);
         }
     }
     if forced && env.get(ZED_DEVICE_ID).is_some() {
         // A GPU preference must not steer the forced CPU attempt.
-        env.remove(ZED_DEVICE_ID);
+        changes.remove(env, ZED_DEVICE_ID);
     }
     if let Some(device) = inputs.gpu_device.as_deref().filter(|_| !renderer.is_cpu()) {
         if env.get(ZED_DEVICE_ID).is_some() {
             kept_explicit.push(ZED_DEVICE_ID);
         } else {
-            env.set(ZED_DEVICE_ID, device);
-            applied.push(ZED_DEVICE_ID);
+            changes.set(env, ZED_DEVICE_ID, device);
         }
     }
+    let Changes { applied, originals } = changes;
     RendererPlan {
         renderer,
         source,
@@ -149,17 +151,37 @@ pub fn apply(
         fallback_reason: fallback_reason
             .map(|r| one_line(&r.to_string_lossy(), FALLBACK_REASON_MAX)),
         applied,
+        originals,
         kept_explicit,
         warnings,
     }
 }
 
-/// The loader keys a relaunch must clear: those this process set itself.
-/// User-exported values are kept; the forced fallback overrides them anyway.
-pub fn relaunch_clears(plan: &RendererPlan) -> impl Iterator<Item = &'static str> + '_ {
-    LOADER_KEYS
-        .into_iter()
-        .filter(|key| plan.applied.contains(key))
+/// The loader variables `apply` changed, with the user's value of each from
+/// before its first change.
+#[derive(Default)]
+struct Changes {
+    applied: Vec<&'static str>,
+    originals: Vec<(&'static str, Option<OsString>)>,
+}
+
+impl Changes {
+    fn set(&mut self, env: &mut impl EnvAccess, key: &'static str, value: &str) {
+        self.remember(env, key);
+        env.set(key, value);
+        self.applied.push(key);
+    }
+
+    fn remove(&mut self, env: &mut impl EnvAccess, key: &'static str) {
+        self.remember(env, key);
+        env.remove(key);
+    }
+
+    fn remember(&mut self, env: &impl EnvAccess, key: &'static str) {
+        if !self.originals.iter().any(|(known, _)| *known == key) {
+            self.originals.push((key, env.get(key)));
+        }
+    }
 }
 
 fn resolve_request(

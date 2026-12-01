@@ -6,6 +6,7 @@ mod diagnostics;
 mod finalizer;
 mod gamescope;
 mod helpers;
+mod inherited_env;
 mod parity;
 mod queries;
 mod sessions;

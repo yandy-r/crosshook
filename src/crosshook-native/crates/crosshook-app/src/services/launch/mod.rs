@@ -38,6 +38,8 @@ use std::sync::Arc;
 
 use crosshook_core::launch::LaunchSessionRegistry;
 use crosshook_core::metadata::MetadataStore;
+#[cfg(test)]
+use crosshook_core::platform::inherited_env::InheritedEnvRestore;
 use crosshook_core::profile::ProfileStore;
 #[cfg(test)]
 use crosshook_core::runtime_helpers::HelperRoots;
@@ -74,6 +76,31 @@ pub enum HelperSource {
     Roots(HelperRoots),
 }
 
+/// Which [`InheritedEnvRestore`](crosshook_core::platform::inherited_env::InheritedEnvRestore)
+/// the service applies to every game and trainer command before spawn
+/// (YAN-2521).
+#[derive(Debug, Clone)]
+pub(crate) enum InheritedEnvSource {
+    /// The process-wide record a UI shell installed, if any (production).
+    Installed,
+    /// A fixed record, so tests never touch the process-wide one.
+    #[cfg(test)]
+    Fixed(InheritedEnvRestore),
+}
+
+impl InheritedEnvSource {
+    /// Restores the recorded variables on `command` (explicit values win).
+    fn apply(&self, command: &mut tokio::process::Command) {
+        match self {
+            Self::Installed => {
+                crosshook_core::platform::inherited_env::restore_inherited_env(command);
+            }
+            #[cfg(test)]
+            Self::Fixed(restore) => restore.apply(command),
+        }
+    }
+}
+
 /// Async application service owning the launch pipeline.
 ///
 /// Clones share the stores, the session registry and the spawner. The service
@@ -90,6 +117,9 @@ pub struct LaunchService {
     background: Option<Arc<BackgroundGrantHolder>>,
     spawner: Arc<dyn ProcessSpawner>,
     helpers: HelperSource,
+    /// Variables this process changed on itself that games and trainers
+    /// must not inherit.
+    inherited_env: InheritedEnvSource,
     env: Option<LaunchEnv>,
     /// Where [`crate::jobs::create_log_path_in`] creates the session log: the
     /// private directory resolved at bootstrap. Tests pass a tempdir-backed
@@ -124,6 +154,7 @@ impl LaunchService {
             background,
             spawner: Arc::new(TokioSpawner),
             helpers: HelperSource::Detect,
+            inherited_env: InheritedEnvSource::Installed,
             env: None,
             log_dir,
         }
@@ -158,6 +189,14 @@ impl LaunchService {
     #[must_use]
     pub fn with_helper_source(mut self, helpers: HelperSource) -> Self {
         self.helpers = helpers;
+        self
+    }
+
+    /// Replaces the inherited-environment record (test seam).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_inherited_env(mut self, inherited_env: InheritedEnvSource) -> Self {
+        self.inherited_env = inherited_env;
         self
     }
 

@@ -13,6 +13,7 @@ use crate::launch::{
     resolve_launch_directives, resolve_launch_directives_for_method, LaunchDirectives,
     LaunchRequest, LaunchValidationIssue, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
+use crate::platform::inherited_env::restore_inherited_std_env;
 use crate::platform::{
     host_std_command_with_env_and_directory, normalize_flatpak_host_path,
     normalized_path_is_executable_file_on_host,
@@ -220,6 +221,8 @@ fn run_single_hook(
     command.stdin(Stdio::null());
     command.stdout(Stdio::null());
     command.stderr(Stdio::null());
+    // Undo what the UI shell changed on its own environment (YAN-2521).
+    restore_inherited_std_env(&mut command);
 
     let mut child = match command.spawn() {
         Ok(child) => child,

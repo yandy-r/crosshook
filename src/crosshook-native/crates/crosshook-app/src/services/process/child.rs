@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
+use crosshook_core::platform::inherited_env::restore_inherited_env;
 use tokio::process::Command;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -116,6 +117,8 @@ pub(crate) async fn run_child(
         }
     };
     command.process_group(0).kill_on_drop(true);
+    // Undo what the UI shell changed on its own environment (YAN-2521).
+    restore_inherited_env(&mut command);
     let cancel = ctx.cancel_token();
     if cancel.is_cancelled() {
         return Err(ChildError::Cancelled);

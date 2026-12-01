@@ -94,6 +94,9 @@ impl LaunchService {
             );
         }
 
+        // The command is fully built: undo what the UI shell changed on its
+        // own environment unless the command sets that variable itself.
+        self.inherited_env.apply(&mut command);
         let child = match self.spawner.spawn(&mut command) {
             Ok(child) => child,
             Err(error) => {

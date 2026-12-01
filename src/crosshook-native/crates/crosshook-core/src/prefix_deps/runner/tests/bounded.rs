@@ -193,3 +193,35 @@ async fn check_timeout_kills_the_whole_process_group() {
     let _ = kill(grandchild, Signal::SIGKILL);
     assert!(dead, "the check's grandchild survived the timeout");
 }
+
+/// YAN-2521: the check and restore children get the variables a UI shell
+/// changed on its own process back before spawn.
+#[tokio::test]
+async fn bounded_runs_apply_the_installed_inherited_env_restore() {
+    use crate::platform::inherited_env::test_probe;
+    use crate::prefix_deps::runner::bounded::run_bounded;
+    use std::process::Stdio;
+
+    test_probe::install_probe();
+    let mut command = tokio::process::Command::new("sh");
+    command
+        .arg("-c")
+        .arg(format!("printf '%s' \"${}\"", test_probe::KEY))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let output = tokio::time::timeout(
+        HANG_GUARD,
+        run_bounded(
+            command,
+            Limits {
+                timeout: HANG_GUARD,
+                drain_grace: SHORT_DRAIN,
+            },
+        ),
+    )
+    .await
+    .expect("bounded run finished")
+    .expect("bounded run succeeded");
+    assert!(output.status.success());
+    assert_eq!(output.stdout, test_probe::VALUE.as_bytes());
+}

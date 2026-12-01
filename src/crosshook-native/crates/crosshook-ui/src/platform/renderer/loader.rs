@@ -21,15 +21,6 @@ pub const LIBGL_ALWAYS_SOFTWARE: &str = "LIBGL_ALWAYS_SOFTWARE";
 /// gpui: preferred adapter by PCI device id.
 pub const ZED_DEVICE_ID: &str = "ZED_DEVICE_ID";
 
-/// Every variable a renderer choice may set; also the keys a relaunch clears.
-pub const LOADER_KEYS: [&str; 5] = [
-    VK_DRIVER_FILES,
-    VK_ICD_FILENAMES,
-    EGL_VENDOR_FILES,
-    LIBGL_ALWAYS_SOFTWARE,
-    ZED_DEVICE_ID,
-];
-
 /// Hides every Vulkan driver: the loader finds no manifest at this path.
 const NO_VULKAN: &str = "/dev/null";
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
