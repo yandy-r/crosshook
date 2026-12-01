@@ -94,6 +94,8 @@ impl Started {
         let Self { session, runtime } = self;
         let app = session.app().clone();
         drop(session);
+        // Main thread, after gpui's event loop returned: nothing renders now.
+        #[allow(clippy::disallowed_methods)]
         let finished = runtime
             .block_on(runtime.spawn(async move { shutdown_app(&app).await }))
             .unwrap_or(false);

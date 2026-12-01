@@ -1,3 +1,6 @@
+// Source scans for the layering test; tests never run on a UI thread.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::{Path, PathBuf};
 
 /// Every `.rs` file under `dir`, recursively.

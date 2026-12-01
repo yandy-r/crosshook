@@ -30,6 +30,7 @@ Run linters across the full stack.
   --schema-version   Schema-version drift check only (SUPPORTED_MAX_VERSION vs docs; always full-tree scan)
   --startup-path     Startup ordering guardrail only (always full-tree scan)
   --async-commands   Async #[tauri::command] guardrail only (src-tauri; always full-tree scan)
+  --ui-layering      crosshook-ui bridge layering guardrail only (always full-tree scan)
   --agent-rules      Agent rule files drift check only (CLAUDE.md/AGENTS.md sync, crate map; always full-tree)
   --secrets-policy   1Password secrets policy check only (always full-tree scan)
   --widget-icons     crosshook-widgets Icon enum and Lucide selection up-to-date check only
@@ -49,6 +50,7 @@ RUN_LEGACY_PALETTE=0
 RUN_SCHEMA_VERSION=0
 RUN_STARTUP_PATH=0
 RUN_ASYNC_COMMANDS=0
+RUN_UI_LAYERING=0
 RUN_AGENT_RULES=0
 RUN_SECRETS_POLICY=0
 RUN_WIDGET_ICONS=0
@@ -69,11 +71,12 @@ while [[ $# -gt 0 ]]; do
     --schema-version) RUN_SCHEMA_VERSION=1; shift ;;
     --startup-path) RUN_STARTUP_PATH=1; shift ;;
     --async-commands) RUN_ASYNC_COMMANDS=1; shift ;;
+    --ui-layering) RUN_UI_LAYERING=1; shift ;;
     --agent-rules) RUN_AGENT_RULES=1; shift ;;
     --secrets-policy) RUN_SECRETS_POLICY=1; shift ;;
     --widget-icons) RUN_WIDGET_ICONS=1; shift ;;
     --theme-tokens) RUN_THEME_TOKENS=1; shift ;;
-    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
+    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_UI_LAYERING=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -91,7 +94,7 @@ fi
 SCOPED=$(( SCOPE_STAGED || SCOPE_UNSTAGED ))
 
 # Default to all if nothing specified
-if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
+if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_UI_LAYERING && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
   RUN_RUST=1
   RUN_TS=1
   RUN_SHELL=1
@@ -100,6 +103,7 @@ if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PAL
   RUN_SCHEMA_VERSION=1
   RUN_STARTUP_PATH=1
   RUN_ASYNC_COMMANDS=1
+  RUN_UI_LAYERING=1
   RUN_AGENT_RULES=1
   RUN_SECRETS_POLICY=1
   RUN_WIDGET_ICONS=1
@@ -289,6 +293,14 @@ if (( RUN_ASYNC_COMMANDS )); then
     echo "note: scope flags do not narrow async-commands; running full-tree check."
   fi
   "$ROOT_DIR/scripts/check-async-commands.sh" || EXIT_CODE=1
+fi
+
+if (( RUN_UI_LAYERING )); then
+  echo "=== UI layering ==="
+  if (( SCOPED )); then
+    echo "note: scope flags do not narrow ui-layering; running full-tree check."
+  fi
+  "$ROOT_DIR/scripts/check-ui-layering.sh" || EXIT_CODE=1
 fi
 
 if (( RUN_AGENT_RULES )); then

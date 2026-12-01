@@ -28,8 +28,33 @@ to tokio: `shutdown_app` (window close and the fallback relaunch) starts with
 By design, `bridge::start` and `Started::finish` run on the main thread before
 and after the event loop, and `mark_event_loop_begin` records an in-memory
 trace mark (a no-op unless the test-only `bootstrap-trace` feature is on).
-New core calls go through tokio and start with the same assertion (M1-20 adds
-the general async bridge).
+New core calls go through tokio and start with the same assertion.
+
+## Async bridge (M1-20)
+
+Views never name an app or core type; they use the bridge's UI-owned API.
+All of it is runtime-only state (nothing is persisted).
+
+| Piece                                       | What it does                                                                                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `call(cx, work, apply)`                     | Awaits `work` on the foreground thread and applies the result to the view. The work itself runs on tokio: `Session::run` wraps `App::spawn`.                                  |
+| `Keyed<K, Task<()>>`                        | gpui's `Subscription::run_with`: `sync`/`ensure` keep one task per stable id, so re-syncing on every update never starts a duplicate stream; dropping an id cancels its task. |
+| `job_subscription` / `session_subscription` | Run a `JobStream` / `SessionStream` into the view. Handle-first (M1-04): the stream is subscribed when the job or launch starts; `Session::job_stream(id)` re-attaches.       |
+| `app_events`                                | The one bus subscription per view, mapped to `UiEvent`. `UiEvent::Resync` (bus lag) means refetch everything shown.                                                           |
+| `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; replaces Classic's sleep-delayed startup events.                 |
+| `dispatch` + `EffectRunner`                 | Reduce one view-model intent (timed), notify, run each effect off-thread, feed the answer back as an intent.                                                                  |
+| `LibraryEffects` / `AppLibrary`             | Library effects over a `LibraryPort`. The favorite toggle is optimistic: the card flips in the same update and reverts when the save fails.                                   |
+| `stall::time_update`                        | Debug builds warn when an update takes over 4 ms; this crate's tests fail over 16 ms.                                                                                         |
+
+Receiving from a channel (job, session and bus streams) is wake-on-event and
+may run on the foreground thread; anything that can block goes through
+`Session::run`. No bridge subscription uses a tick or interval.
+
+Enforcement: `scripts/check-ui-layering.sh` (with `--selftest`) rejects
+`crosshook_core::`, `crosshook_app::`, `std::fs`, `std::process` (except
+`ExitCode`), `rusqlite` and `reqwest` outside `src/bridge/`; `clippy.toml`
+bans `block_on`, `std::thread::sleep` and blocking `std::fs` calls in the whole
+crate (the post-loop shutdown and tests carry reasoned `allow`s).
 
 ## Navigation shell
 
@@ -221,6 +246,8 @@ cargo run -p crosshook-ui -- --renderer llvmpipe-gl
 cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (debug feature)
 cargo test -p crosshook-ui
 cargo run -p crosshook-ui --example focus_kit                # GPUI Kit widgets in the focus layer
+cargo test -p crosshook-ui bridge          # the async bridge
+./scripts/check-ui-layering.sh              # from the repo root
 cargo build --release -p crosshook-ui
 ```
 

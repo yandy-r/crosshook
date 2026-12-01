@@ -56,10 +56,10 @@ pub use gamescope::{gamescope_required, pid_capture_required};
 pub use sessions::{RunningSession, RunningSessions};
 pub(crate) use spawner::{ProcessSpawner, TokioSpawner};
 pub use streaming::stream_child_log;
-pub(crate) use types::{InjectionLevel, InjectionSource, LaunchEnv};
+pub(crate) use types::LaunchEnv;
 pub use types::{
-    InjectionLogData, LaunchEvent, LaunchEvents, LaunchSession, LaunchStartError,
-    LAUNCH_EVENT_CAPACITY,
+    InjectionLevel, InjectionLogData, InjectionSource, LaunchEvent, LaunchEvents, LaunchSession,
+    LaunchStartError, LAUNCH_EVENT_CAPACITY,
 };
 
 pub(super) use crate::services::run_blocking;

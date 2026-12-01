@@ -5,12 +5,20 @@
 //!
 //! `harness = false`: the scenario runs in a re-executed child, so no libtest
 //! thread exists when Phase A mutates the environment.
+//!
+//! The same child then drives the async bridge (YAN-814) against the real
+//! bootstrapped app, with its main thread marked as gpui's foreground thread.
+
+// The test driver prepares fixtures with std::fs and awaits bridge futures
+// with block_on on a thread that is not a UI thread.
+#![allow(clippy::disallowed_methods)]
 
 use std::process::Command;
 
 use crosshook_core::platform::trace::{self, TraceEvent};
 use crosshook_ui::bridge::{
-    self, StartOptions, BOOTSTRAP_DONE_MARK, EVENT_LOOP_MARK, PLATFORM_DONE_MARK,
+    self, AppLibrary, LibraryPort, Session, StartOptions, StartupJob, BOOTSTRAP_DONE_MARK,
+    EVENT_LOOP_MARK, PLATFORM_DONE_MARK,
 };
 use crosshook_ui::platform::cli::CliArgs;
 
@@ -127,8 +135,51 @@ fn child() -> Result<(), String> {
         }
     }
     check_order(&events)?;
+    check_bridge(started.session())?;
     if !started.finish() {
         return Err("shutdown did not finish its jobs in time".into());
+    }
+    Ok(())
+}
+
+/// Bridge calls resolve with app data, and the work ran on the app runtime:
+/// the main thread is marked as the UI thread, so a call that ran here would
+/// panic in `assert_off_ui_thread`.
+fn check_bridge(session: &Session) -> Result<(), String> {
+    bridge::runtime::mark_ui_thread();
+    let probe = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let library = AppLibrary::new(session.clone());
+    let cards = probe
+        .block_on(library.load_profiles())
+        .map_err(|e| format!("load_profiles: {e}"))?;
+    if !cards.is_empty() {
+        return Err(format!("isolated store has profiles: {cards:?}"));
+    }
+    if probe
+        .block_on(library.set_favorite("../bad".into(), true))
+        .is_ok()
+    {
+        return Err("an invalid profile name was accepted".into());
+    }
+    let (sessions, _) = probe
+        .block_on(library.running_sessions())
+        .map_err(|e| format!("running_sessions: {e}"))?;
+    if !sessions.is_empty() {
+        return Err("sessions running in an isolated app".into());
+    }
+    let snapshot = probe
+        .block_on(session.startup_snapshot())
+        .map_err(|e| format!("startup_snapshot: {e}"))?;
+    if snapshot.phase(StartupJob::Health).is_none() {
+        return Err(format!("startup snapshot without jobs: {snapshot:?}"));
+    }
+    if probe
+        .block_on(session.job_stream("no-such-job".into()))
+        .is_ok()
+    {
+        return Err("an unknown job id was attached".into());
     }
     Ok(())
 }
