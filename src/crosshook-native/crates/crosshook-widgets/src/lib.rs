@@ -6,4 +6,6 @@
 
 pub mod focus;
 pub mod icons;
+pub mod overlay;
+pub mod text;
 pub mod theme;

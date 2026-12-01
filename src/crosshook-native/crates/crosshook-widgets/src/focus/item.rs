@@ -117,6 +117,10 @@ pub enum Role {
     Tab,
     /// A selectable item in a list or grid (a library card, a table row).
     ListItem,
+    /// A menu surface (a context menu or dropdown) holding [`Role::MenuItem`]s.
+    Menu,
+    /// An entry in a [`Role::Menu`].
+    MenuItem,
 }
 
 impl Role {
