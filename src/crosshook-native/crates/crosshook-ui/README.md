@@ -165,8 +165,11 @@ Hero Detail's Launch button and its Launch options tab drive
   preview modal (`screens::launch::preview_modal`): the highlighted command
   (the bridge maps core's `highlight_launch_preview`, the one Rust port of
   Classic's `commandTokens`, to view-model `CommandToken`s), the wrapper chain
-  and the environment, each as selectable text, with Copy Command (control
-  characters become spaces, so a paste never runs a second line). Drawn
+  and the environment, each as selectable text, with Copy Command. Copy
+  Command copies exactly the "Effective command" block it shows: control and
+  invisible characters become spaces (a paste never runs a second line) and
+  every word with a shell metacharacter is single-quoted, so an imported
+  profile's argument cannot smuggle `;`, `|` or `$()` into a paste. Drawn
   preview text is stripped of control and invisible characters and bounded,
   in the modal and in the pipeline detail. A failed dry-run shows a fixed,
   path-free toast; a profile reload that drops one in flight says so, and a
