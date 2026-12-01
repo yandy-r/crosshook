@@ -60,6 +60,6 @@ export function waitForElement(selector: string, timeoutMs: number, signal?: Abo
     });
     const timer = setTimeout(() => finish(null), timeoutMs);
     signal?.addEventListener('abort', onAbort, { once: true });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-state', 'disabled'] });
   });
 }
