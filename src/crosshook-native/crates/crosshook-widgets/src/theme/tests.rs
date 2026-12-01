@@ -200,6 +200,15 @@ fn primary_button_text_is_readable() {
     let b = styles::button(&hc, ButtonVariant::Primary, ButtonSize::Regular);
     let ratio = styles::contrast_ratio(b.foreground, b.background);
     assert!(ratio >= 4.5, "high contrast: {ratio}");
+    for theme in [Theme::default(), hc] {
+        let b = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Regular);
+        let hover = styles::contrast_ratio(b.foreground_hover, b.background_hover);
+        assert!(
+            hover >= 4.5,
+            "{:?} hover: {hover}",
+            theme.options().contrast
+        );
+    }
     let base = styles::button(
         &Theme::default(),
         ButtonVariant::Primary,
@@ -239,11 +248,12 @@ fn dump(name: &str, theme: &Theme, out: &mut String) {
         let b = styles::button(theme, variant, ButtonSize::Regular);
         let _ = writeln!(
             out,
-            "button {variant:?} bg {} hover {} border {} fg {} h {:?}",
+            "button {variant:?} bg {} hover {} border {} fg {} fg-hover {} h {:?}",
             hex(b.background.to_rgb()),
             hex(b.background_hover.to_rgb()),
             hex(b.border.to_rgb()),
             hex(b.foreground.to_rgb()),
+            hex(b.foreground_hover.to_rgb()),
             b.min_height
         );
     }

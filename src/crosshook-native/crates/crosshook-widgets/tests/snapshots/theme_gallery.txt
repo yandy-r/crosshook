@@ -120,11 +120,11 @@
 --crosshook-proton-manager-header-shadow 18px 36px 0px #02061729
 --crosshook-shadow-soft 18px 40px 0px #00000052
 --crosshook-shadow-strong 28px 70px 0px #0000006b
-button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff h 48px
-button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff h 48px
-button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 h 48px
-button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff h 48px
-button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff h 48px
+button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 48px
+button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 48px
+button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 48px
+button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 48px
+button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff fg-hover #ff758fff h 48px
 surface Page bg #181a24ff border none r 0px p 32px shadow false
 surface Panel bg #1a1d28ff border #e0e0e01f r 20px p 20px shadow false
 surface Card bg #1a1d28ff border #e0e0e01f r 20px p 28px shadow true
@@ -268,11 +268,11 @@ focus ring 2px
 --crosshook-proton-manager-header-shadow 18px 36px 0px #0000008c
 --crosshook-shadow-soft 18px 40px 0px #00000085
 --crosshook-shadow-strong 28px 70px 0px #00000099
-button Primary bg #facc15ff hover #f97316ff border #facc1573 fg #0b0c12ff h 48px
-button Secondary bg #1a1d28ff hover #101322ff border #f8fafcff fg #f8fafcff h 48px
-button Ghost bg #f8fafc00 hover #facc1559 border #f8fafc66 fg #f8fafce6 h 48px
-button Warning bg #facc1529 hover #facc1542 border #facc1547 fg #facc15ff h 48px
-button Danger bg #fb718529 hover #fb718542 border #fb718547 fg #fb7185ff h 48px
+button Primary bg #facc15ff hover #f97316ff border #facc1573 fg #0b0c12ff fg-hover #0b0c12ff h 48px
+button Secondary bg #1a1d28ff hover #101322ff border #f8fafcff fg #f8fafcff fg-hover #f8fafcff h 48px
+button Ghost bg #f8fafc00 hover #facc1559 border #f8fafc66 fg #f8fafce6 fg-hover #f8fafce6 h 48px
+button Warning bg #facc1529 hover #facc1542 border #facc1547 fg #facc15ff fg-hover #facc15ff h 48px
+button Danger bg #fb718529 hover #fb718542 border #fb718547 fg #fb7185ff fg-hover #fb7185ff h 48px
 surface Page bg #0b0c12ff border none r 0px p 32px shadow false
 surface Panel bg #1a1d28ff border #e2e8f0ff r 20px p 20px shadow false
 surface Card bg #1a1d28ff border #e2e8f0ff r 20px p 28px shadow true
@@ -416,11 +416,11 @@ focus ring 2px
 --crosshook-proton-manager-header-shadow 18px 36px 0px #02061729
 --crosshook-shadow-soft 18px 40px 0px #00000052
 --crosshook-shadow-strong 28px 70px 0px #0000006b
-button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff h 56px
-button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff h 56px
-button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 h 56px
-button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff h 56px
-button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff h 56px
+button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 56px
+button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 56px
+button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 56px
+button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 56px
+button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff fg-hover #ff758fff h 56px
 surface Page bg #181a24ff border none r 0px p 32px shadow false
 surface Panel bg #1a1d28ff border #e0e0e01f r 20px p 24px shadow false
 surface Card bg #1a1d28ff border #e0e0e01f r 20px p 32px shadow true

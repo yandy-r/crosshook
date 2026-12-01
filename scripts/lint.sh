@@ -106,6 +106,14 @@ if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PAL
   RUN_THEME_TOKENS=1
 fi
 
+# Clippy for the theme gallery debug feature (`crosshook-ui --gallery`), which the default
+# feature set does not compile.
+gallery_clippy() {
+  echo "=== Rust: clippy (theme gallery debug feature) ==="
+  cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" -p crosshook-widgets -p crosshook-ui \
+    --features crosshook-ui/gallery --all-targets -- -D warnings || EXIT_CODE=1
+}
+
 if (( RUN_RUST )); then
   if (( SCOPED )); then
     rust_files=()
@@ -128,6 +136,7 @@ if (( RUN_RUST )); then
       else
         cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" --all-targets -- -D warnings || EXIT_CODE=1
       fi
+      gallery_clippy
     fi
   else
     echo "=== Rust: rustfmt ==="
@@ -143,11 +152,8 @@ if (( RUN_RUST )); then
     else
       cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" --all-targets -- -D warnings || EXIT_CODE=1
     fi
+    gallery_clippy
   fi
-
-  echo "=== Rust: clippy (theme gallery debug feature) ==="
-  cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" -p crosshook-widgets -p crosshook-ui \
-    --features crosshook-ui/gallery --all-targets -- -D warnings || EXIT_CODE=1
 
   echo "=== Rust: release feature graph (no bootstrap-trace) ==="
   for package in crosshook-native crosshook-ui; do

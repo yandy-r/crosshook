@@ -40,6 +40,11 @@ SKIP_MEDIA = {
 }
 
 KINDS = ("color", "length", "duration", "shadow")
+U32_MAX = 2**32 - 1
+# `breakpoint_signature` in resolve.rs keeps one bit per block in a u64.
+MAX_BLOCKS = 64
+# Rust keywords a PascalCase variant could collide with.
+RESERVED_VARIANTS = {"Self"}
 SPACING_WORDS = ("padding", "gap", "margin", "offset")
 
 NUM = r"-?\d+(?:\.\d+)?"
@@ -164,6 +169,8 @@ def read_blocks(css: str) -> list[Block]:
     for prelude, body in read_rules(strip_comments(css)):
         if prelude.startswith("@media"):
             media = " ".join(prelude[len("@media") :].split())
+            media = re.sub(r"\s*:\s*", ": ", media)
+            media = re.sub(r"\(\s*", "(", re.sub(r"\s*\)", ")", media))
             if media in SKIP_MEDIA:
                 continue
             outer = media_condition(media)
@@ -273,6 +280,9 @@ def parse_value(name: str, value: str) -> Value:
             raise GenError(f"--crosshook-{name}: color-mix needs a percentage on the first colour")
         second = re.fullmatch(rf"(.*?)(?:\s+({NUM})%)?", args[1].strip())
         pct = float(first.group(2)) / 100
+        supplied = [pct] + ([float(second.group(2)) / 100] if second.group(2) is not None else [])
+        if any(not 0.0 <= p <= 1.0 for p in supplied):
+            raise GenError(f"--crosshook-{name}: color-mix percentages must be within 0%..100%")
         if second.group(2) is not None and abs(float(second.group(2)) / 100 - (1 - pct)) > 1e-9:
             raise GenError(f"--crosshook-{name}: color-mix percentages must add up to 100%")
         a, b = parse_color_operand(first.group(1)), parse_color_operand(second.group(1))
@@ -286,6 +296,8 @@ def parse_value(name: str, value: str) -> Value:
         ms = Decimal(m.group(1)) * (1000 if m.group(2) == "s" else 1)
         if ms < 0 or ms != ms.to_integral_value():
             raise GenError(f"--crosshook-{name}: durations must be whole milliseconds")
+        if ms > U32_MAX:
+            raise GenError(f"--crosshook-{name}: duration does not fit in u32 milliseconds")
         return Value("duration", (), ("ms", int(ms)))
     parts = value.split(" ", 4)
     if len(parts) >= 4:
@@ -482,6 +494,9 @@ def write_rust(model: Model, source_rel: str) -> str:
         enum, _, doc = ENUMS[kind]
         names = by_kind[kind]
         variants = [variant(n, kind) for n in names]
+        for name, var in zip(names, variants):
+            if var in RESERVED_VARIANTS or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", var):
+                raise GenError(f"--crosshook-{name}: variant name {var!r} is not a valid Rust identifier")
         dupes = sorted({v for v in variants if variants.count(v) > 1})
         if dupes:
             raise GenError(f"{enum} variant names collide: {', '.join(dupes)}")
@@ -500,11 +515,17 @@ def write_rust(model: Model, source_rel: str) -> str:
             spacing = [var for name, var in zip(names, variants)
                        if any(word in name.split("-") for word in SPACING_WORDS)]
             out += ["", "    /// Whether density scales this token (paddings, gaps, margins and offsets).",
-                    "    pub const fn is_spacing(self) -> bool {",
-                    "        matches!(", "            self,"]
-            out += [f"            {'| ' if i else ''}{enum}::{var}" for i, var in enumerate(spacing)]
-            out += ["        )", "    }"]
+                    "    pub const fn is_spacing(self) -> bool {"]
+            if spacing:
+                out += ["        matches!(", "            self,"]
+                out += [f"            {'| ' if i else ''}{enum}::{var}" for i, var in enumerate(spacing)]
+                out += ["        )"]
+            else:
+                out += ["        let _ = self;", "        false"]
+            out += ["    }"]
         out += ["}"]
+    if len(model.blocks) > MAX_BLOCKS:
+        raise GenError(f"{len(model.blocks)} CSS blocks; the resolver supports at most {MAX_BLOCKS}")
     blocks = sorted(model.blocks, key=lambda b: (b.specificity, b.order))
     out += ["", "/// Classic's CSS blocks in cascade order (specificity, then source order).",
             "pub(super) const BLOCKS: &[Block] = &["]

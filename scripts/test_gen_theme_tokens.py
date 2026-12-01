@@ -70,6 +70,43 @@ class GeneratorTest(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(gen.GenError):
                 model(body)
 
+    def test_forced_colors_is_skipped_however_it_is_spaced(self):
+        for media in ("(forced-colors: active)", "(forced-colors:active)", "( forced-colors : active )"):
+            with self.subTest(media=media):
+                m = model("  --crosshook-x: 1px;\n", f"@media {media} {{ :root {{ --crosshook-x: red; }} }}\n")
+                self.assertEqual(len(m.blocks), 1)
+
+    def test_color_mix_percentages_must_be_in_range(self):
+        for mix in ("#000 120%, #fff", "#000 120%, #fff -20%", "#000 -5%, #fff"):
+            with self.subTest(mix=mix), self.assertRaises(gen.GenError):
+                model(f"  --crosshook-m: color-mix(in srgb, {mix});\n")
+        model("  --crosshook-m: color-mix(in srgb, #000 35%, #fff);\n")
+
+    def test_durations_must_fit_in_u32(self):
+        with self.assertRaises(gen.GenError):
+            model("  --crosshook-t: 4294967296ms;\n")
+        model("  --crosshook-t: 4294967295ms;\n")
+
+    def test_reserved_variant_names_fail(self):
+        m = model("  --crosshook-color-self: #fff;\n")
+        with self.assertRaises(gen.GenError):
+            gen.write_rust(m, "variables.css")
+
+    def test_no_spacing_tokens_still_writes_valid_rust(self):
+        m = model("  --crosshook-x: 1px;\n")
+        rust = gen.write_rust(m, "variables.css")
+        self.assertNotIn("matches!(\n            self,\n        )", rust)
+        self.assertIn("        false\n", rust)
+
+    def test_more_blocks_than_the_resolver_supports_fail(self):
+        extra = "".join(
+            f"@media (max-width: {1000 + i}px) {{ :root {{ --crosshook-x: {i}px; }} }}\n"
+            for i in range(gen.MAX_BLOCKS)
+        )
+        m = model("  --crosshook-x: 1px;\n", extra)
+        with self.assertRaises(gen.GenError):
+            gen.write_rust(m, "variables.css")
+
     def test_override_of_a_token_without_a_root_default_fails(self):
         with self.assertRaises(gen.GenError):
             model("", "@media (max-width: 900px) { :root { --crosshook-x: 1px; } }\n")

@@ -103,10 +103,18 @@ The native UI (`crosshook-widgets/src/theme/`, M1-14) does not copy these values
 `--check` (CI and `./scripts/lint.sh --theme-tokens`) fails when the two diverge. When you
 add or change a token here, run the script and commit `tokens.rs` with the CSS change.
 
-- Every `--crosshook-*` value must be a colour (hex, `rgb()`/`rgba()`, `transparent`,
-  `color-mix(in srgb, …)`), a `px` length, a `ms`/`s` duration, a single box shadow, or a
-  `var()` of one of those. Anything else fails generation unless it is added to `SKIP` in
+- Every `--crosshook-*` value must be one of:
+  - a colour: hex (3, 6 or 8 digits), `rgb()`/`rgba()`, `transparent`, or
+    `color-mix(in srgb, A p%, B)` with two operands, a percentage (0–100%) on the first,
+    and, if the second has one, the complementary percentage;
+  - a `px` length;
+  - a `ms` or `s` duration that resolves to whole milliseconds (`1.1s` works, `0.5ms` does not);
+  - a single box shadow (`x y blur [spread] colour`);
+  - a `var()` of one of those.
+
+  Anything else fails generation unless it is added to `SKIP` in
   `scripts/lib/gen_theme_tokens.py` with a reason (grid templates and font stacks are today).
+
 - Override blocks may only override tokens `:root` declares. Supported selectors are `:root`,
   the high-contrast and controller-mode attributes, and `max-width`/`max-height` media queries;
   `forced-colors` is skipped.

@@ -126,7 +126,7 @@ fn open_gallery(
 ) -> anyhow::Result<()> {
     gpui_kit::open_window(options, cx, move |window, cx| {
         describe(window);
-        cx.new(|_| theme::gallery::ThemeGallery::new())
+        cx.new(|cx| theme::gallery::ThemeGallery::new(cx))
     })?;
     Ok(())
 }

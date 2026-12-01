@@ -60,6 +60,18 @@ fail() {
   exit 1
 }
 
+# mutate <css> <token> <value> <fallback>: sets the first `--crosshook-<token>` declaration to
+# <value> (or <fallback> if it already holds <value>) and fails unless the file changed.
+mutate() {
+  local css="$1" token="$2" value="$3" before
+  before="$(cat "$css")"
+  if grep -qE -- "--crosshook-${token}: *${value};" "$css"; then
+    value="$4"
+  fi
+  sed -E -i "0,/--crosshook-${token}:[^;]*;/s//--crosshook-${token}: ${value};/" "$css"
+  [[ "$(cat "$css")" != "$before" ]] || fail "could not change --crosshook-${token}"
+}
+
 # Runs in the main shell (not behind `||`), so `set -e` and the EXIT trap both apply.
 selftest() {
   SELFTEST_DIR="$(mktemp -d)"
@@ -70,18 +82,16 @@ selftest() {
   check "$work/variables.css" "$work/tokens.rs" 2>/dev/null ||
     fail "--check failed on freshly generated tokens"
 
-  # A deliberate value change must fail the parity check.
-  sed -i 's/--crosshook-color-bg: #181a24;/--crosshook-color-bg: #181a25;/' "$work/variables.css"
-  grep -q '#181a25' "$work/variables.css" ||
-    fail "could not plant the value change (is --crosshook-color-bg still #181a24?)"
+  # A deliberate value change must fail the parity check. The declaration is found by name, so
+  # the test does not depend on the token's current value.
+  mutate "$work/variables.css" color-bg '#010203' '#030201'
   if check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
     fail "--check passed after a token value changed"
   fi
 
   # A value the generator does not understand must fail generation with its own error.
   cp "$REPO_ROOT/$CSS_REL" "$work/variables.css"
-  sed -i 's/--crosshook-radius-lg: 20px;/--crosshook-radius-lg: 1.25rem;/' "$work/variables.css"
-  grep -q '1.25rem' "$work/variables.css" || fail "could not plant the unsupported value"
+  mutate "$work/variables.css" radius-lg '1.25rem' '1.5rem'
   if err="$(generate "$work/variables.css" "$work/unsupported.rs" 2>&1)"; then
     fail "an unsupported value (rem) was accepted"
   fi

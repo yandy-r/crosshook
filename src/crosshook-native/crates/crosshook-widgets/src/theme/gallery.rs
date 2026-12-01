@@ -5,24 +5,34 @@
 //! startup) is not re-applied, which is fine because the gallery shows no Kit widgets.
 
 use gpui::{
-    div, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::styles::{self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone};
 use super::{ColorToken, Contrast, Density, Theme, ThemeOptions};
+use crate::focus::{bind_keys, A11y, FocusLayer, Focusable, Role, Zone};
 use crate::icons::Icon;
 
 /// The gallery's root view. Needs a [`Theme`] global and the [`crate::icons::IconAssets`]
-/// source.
-#[derive(Default)]
-pub struct ThemeGallery;
+/// source. Its switches are focusable: Tab and the arrows move between them, Enter and Space
+/// toggle them, as a click does.
+pub struct ThemeGallery {
+    focus: FocusLayer,
+}
 
 impl ThemeGallery {
-    pub fn new() -> Self {
-        Self
+    /// Binds the focus keys and builds the gallery's focus layer.
+    pub fn new(cx: &mut App) -> Self {
+        bind_keys(cx);
+        Self {
+            focus: FocusLayer::new("gallery", cx),
+        }
     }
 }
+
+/// One modifier switch: its focus id, label and what activating it does.
+type Switch = (&'static str, String, fn(&mut App));
 
 fn update_options(cx: &mut App, change: impl FnOnce(&mut ThemeOptions)) {
     let theme = Theme::global(cx);
@@ -36,14 +46,17 @@ fn update_options(cx: &mut App, change: impl FnOnce(&mut ThemeOptions)) {
 
 fn switch(
     theme: &Theme,
-    id: &'static str,
-    label: String,
-    on_click: fn(&mut App),
-) -> impl IntoElement {
-    styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().id(id).flex().items_center().cursor_pointer())
-        .child(label)
-        .on_click(move |_, _, cx| on_click(cx))
+    (id, label, toggle): Switch,
+    focus: &mut FocusLayer,
+    window: &Window,
+    cx: &mut App,
+) -> AnyElement {
+    let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
+        .apply(div().flex().items_center().cursor_pointer())
+        .child(label.clone());
+    Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
+        .on_activate(move |_, cx| toggle(cx))
+        .build(focus, window, cx)
 }
 
 fn section(theme: &Theme, title: &str) -> Div {
@@ -82,70 +95,56 @@ fn swatch(theme: &Theme, token: ColorToken) -> impl IntoElement {
 
 impl Render for ThemeGallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
         Theme::sync_viewport(window, cx);
         let theme = Theme::global(cx).clone();
         let o = *theme.options();
-        let toolbar = div()
-            .flex()
-            .flex_wrap()
-            .gap(theme.spacing(8.0))
-            .child(switch(
-                &theme,
-                "contrast",
-                format!("Contrast: {:?}", o.contrast),
-                |cx| {
-                    update_options(cx, |o| {
-                        o.contrast = match o.contrast {
-                            Contrast::Standard => Contrast::High,
-                            Contrast::High => Contrast::Standard,
-                        }
-                    });
-                },
-            ))
-            .child(switch(
-                &theme,
+        let switches: [Switch; 5] = [
+            ("contrast", format!("Contrast: {:?}", o.contrast), |cx| {
+                update_options(cx, |o| {
+                    o.contrast = match o.contrast {
+                        Contrast::Standard => Contrast::High,
+                        Contrast::High => Contrast::Standard,
+                    }
+                });
+            }),
+            (
                 "controller",
                 format!("Controller mode: {}", o.controller_mode),
                 |cx| {
                     update_options(cx, |o| o.controller_mode = !o.controller_mode);
                 },
-            ))
-            .child(switch(
-                &theme,
+            ),
+            (
                 "motion",
                 format!("Reduced motion: {}", o.reduced_motion),
                 |cx| {
                     update_options(cx, |o| o.reduced_motion = !o.reduced_motion);
                 },
-            ))
-            .child(switch(
-                &theme,
-                "density",
-                format!("Density: {:?}", o.density),
-                |cx| {
-                    update_options(cx, |o| {
-                        o.density = match o.density {
-                            Density::Compact => Density::Comfortable,
-                            Density::Comfortable => Density::Spacious,
-                            Density::Spacious => Density::Compact,
-                        }
-                    });
-                },
-            ))
-            .child(switch(
-                &theme,
-                "scale",
-                format!("UI scale: {:.2}", o.ui_scale),
-                |cx| {
-                    update_options(cx, |o| {
-                        o.ui_scale = if o.ui_scale >= 1.5 {
-                            1.0
-                        } else {
-                            o.ui_scale + 0.25
-                        }
-                    });
-                },
-            ));
+            ),
+            ("density", format!("Density: {:?}", o.density), |cx| {
+                update_options(cx, |o| {
+                    o.density = match o.density {
+                        Density::Compact => Density::Comfortable,
+                        Density::Comfortable => Density::Spacious,
+                        Density::Spacious => Density::Compact,
+                    }
+                });
+            }),
+            ("scale", format!("UI scale: {:.2}", o.ui_scale), |cx| {
+                update_options(cx, |o| {
+                    o.ui_scale = if o.ui_scale >= 1.5 {
+                        1.0
+                    } else {
+                        o.ui_scale + 0.25
+                    }
+                });
+            }),
+        ];
+        let mut toolbar = div().flex().flex_wrap().gap(theme.spacing(8.0));
+        for entry in switches {
+            toolbar = toolbar.child(switch(&theme, entry, &mut self.focus, window, cx));
+        }
 
         let text = TextRole::ALL
             .iter()
@@ -211,7 +210,7 @@ impl Render for ThemeGallery {
             |row, &token| row.child(swatch(&theme, token)),
         ));
 
-        styles::surface(&theme, SurfaceKind::Page)
+        let page = styles::surface(&theme, SurfaceKind::Page)
             .apply(div().id("theme-gallery").size_full().overflow_y_scroll())
             .flex()
             .flex_col()
@@ -227,7 +226,12 @@ impl Render for ThemeGallery {
             .child(tones)
             .child(surfaces)
             .child(icons)
-            .child(colors)
+            .child(colors);
+        self.focus.install(
+            div().size_full().child(page),
+            |gallery: &mut ThemeGallery| &mut gallery.focus,
+            cx,
+        )
     }
 }
 
@@ -246,7 +250,7 @@ mod tests {
     }
 
     /// Opens one more gallery window at `width`×`height` and draws it.
-    fn open(cx: &mut TestAppContext, width: f32, height: f32) {
+    fn open(cx: &mut TestAppContext, width: f32, height: f32) -> gpui::AnyWindowHandle {
         let window = cx.update(|cx| {
             let bounds = Bounds {
                 origin: gpui::Point::default(),
@@ -257,13 +261,14 @@ mod tests {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                |_, cx| cx.new(|_| ThemeGallery::new()),
+                |_, cx| cx.new(|cx| ThemeGallery::new(cx)),
             )
             .expect("open window")
         });
         cx.run_until_parked();
         window.update(cx, |_, window, _| window.refresh()).unwrap();
         cx.run_until_parked();
+        window.into()
     }
 
     #[gpui::test]
@@ -296,6 +301,17 @@ mod tests {
         let after = cx.update(|cx| Theme::global(cx).clone());
         assert_eq!(after, first);
         assert_eq!(after.length(LengthToken::PagePadding), px(14.));
+    }
+
+    /// The switches work from the keyboard: Tab focuses the first one, Enter toggles it.
+    #[gpui::test]
+    fn switches_toggle_from_the_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| Theme::set_global(Theme::default(), cx));
+        let window = open(cx, 1280., 800.);
+        cx.simulate_keystrokes(window, "tab enter");
+        cx.run_until_parked();
+        let theme = cx.update(|cx| Theme::global(cx).clone());
+        assert_eq!(theme.options().contrast, Contrast::High);
     }
 
     #[gpui::test]

@@ -124,7 +124,7 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 
 - `theme::tests`: values against `variables.css`, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
 - `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, and the licence texts.
-- `theme::gallery::tests` (`--features gallery`): draws the gallery headless in each variant, checks the breakpoint sync, and checks that a second window cannot take over the breakpoints.
+- `theme::gallery::tests` (`--features gallery`): draws the gallery headless in each variant, checks the breakpoint sync, and checks that a second window cannot take over the breakpoints, and toggles a switch from the keyboard.
 
 ```sh
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery theme

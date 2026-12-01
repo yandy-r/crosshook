@@ -43,6 +43,8 @@ pub struct ButtonStyle {
     pub background_hover: Hsla,
     pub border: Hsla,
     pub foreground: Hsla,
+    /// Text colour over `background_hover` (they differ for primary buttons).
+    pub foreground_hover: Hsla,
     pub radius: Pixels,
     pub min_height: Pixels,
     pub padding_x: Pixels,
@@ -53,7 +55,8 @@ pub struct ButtonStyle {
 
 impl ButtonStyle {
     /// Sets background, border, text colour, radius, height and padding (not hover: gpui
-    /// needs the element's id for that; use `background_hover` in `.hover()`).
+    /// needs the element's id for that; use `background_hover` and `foreground_hover` in
+    /// `.hover()`).
     pub fn apply<E: Styled>(&self, element: E) -> E {
         element
             .bg(self.background)
@@ -70,16 +73,14 @@ impl ButtonStyle {
 
 pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> ButtonStyle {
     let c = |t| theme.color(t);
+    let primary_text = [c(ColorToken::OnAccentStrong), c(ColorToken::Bg)];
     let (background, background_hover, border, foreground) = match variant {
         ButtonVariant::Primary => (
             c(ColorToken::Accent),
             c(ColorToken::AccentStrong),
             fade(c(ColorToken::Accent), 0.45),
             // Classic keeps white text, which fails contrast on the high-contrast yellow.
-            readable_on(
-                c(ColorToken::Accent),
-                [c(ColorToken::OnAccentStrong), c(ColorToken::Bg)],
-            ),
+            readable_on(c(ColorToken::Accent), primary_text),
         ),
         ButtonVariant::Secondary => (
             c(ColorToken::Surface1),
@@ -106,6 +107,12 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
             c(ColorToken::Danger),
         ),
     };
+    // White on Classic's lighter hover accent is 2.7:1; pick the readable text for it too.
+    let foreground_hover = if variant == ButtonVariant::Primary {
+        readable_on(background_hover, primary_text)
+    } else {
+        foreground
+    };
     let (min_height, padding_x, text) = match size {
         ButtonSize::Regular => (
             theme.length(LengthToken::TouchTargetMin),
@@ -123,6 +130,7 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
         background_hover,
         border,
         foreground,
+        foreground_hover,
         radius: theme.length(LengthToken::RadiusMd),
         min_height,
         padding_x: theme.spacing(padding_x),
