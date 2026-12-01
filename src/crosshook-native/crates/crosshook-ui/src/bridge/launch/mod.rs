@@ -1,0 +1,148 @@
+//! Launch flows (M2-07): the service calls behind the launch panel and the dependency gate.
+//!
+//! [`LaunchPort`] runs the launch panel's effects (offline readiness, validation, start,
+//! reset, the registry snapshot) and [`DepGatePort`] the gate's (repair status, dependency
+//! status, install, repair). [`AppLaunch`] is the production port for both, over
+//! `crosshook-app`'s `LaunchService` and `PrefixDepsService`; simulator tests inject fakes.
+//!
+//! - **One launch path.** Every game and trainer launch goes through
+//!   `LaunchService::start_game` / `start_trainer`, so trainer parity, session registration,
+//!   the gamescope watchdog, the `cancel_linked_children` cascade and the history finalizer are
+//!   the service's, exactly as for Classic. The UI has no kill path: reset calls
+//!   `LaunchService::reset_sessions`, which cancels only the sessions this process's registry
+//!   holds for the profile.
+//! - **Handle-first streams.** A started launch returns its session's event stream, subscribed
+//!   before the child spawned ([`SessionFeed`]); a started install returns its job's stream
+//!   ([`InstallFeed`]), which ends with the install's completion. Nothing polls.
+//! - **Sanitized text.** Errors reach the UI as `ServiceError`s or the service's sanitized
+//!   start-error text; no path, env value or raw stderr is logged here.
+
+use crosshook_view_model::launch::{
+    DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchWarning,
+    PipelineProfile, RepairStatus, ValidationOutcome,
+};
+use crosshook_view_model::library::{RunningSession, SessionId};
+use crosshook_view_model::ServiceError;
+use futures_util::stream::{LocalBoxStream, StreamExt as _};
+
+use super::call::{EventSource, LocalFuture};
+use super::streams::{LogUpdate, SessionUpdate};
+
+mod app;
+mod host;
+
+pub use app::AppLaunch;
+pub use host::launch_host;
+
+/// What a profile launches: the panel's context, the pipeline inputs and the gate's scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchTarget {
+    /// Profile, resolved method and whether a request can be built.
+    pub context: LaunchContext,
+    /// Tier-1 profile fields of the pipeline.
+    pub pipeline: PipelineProfile,
+    /// Prefix and packages the dependency gate checks.
+    pub gate: GateScope,
+}
+
+/// A launch session's event stream, subscribed before the child spawned. `Exited` is last.
+pub struct SessionFeed(LocalBoxStream<'static, SessionUpdate>);
+
+impl SessionFeed {
+    /// Wraps any stream of session updates (the app's broadcast, or a test channel).
+    pub fn new(stream: LocalBoxStream<'static, SessionUpdate>) -> Self {
+        Self(stream)
+    }
+}
+
+impl EventSource for SessionFeed {
+    type Item = SessionUpdate;
+
+    async fn next(&mut self) -> Option<SessionUpdate> {
+        self.0.next().await
+    }
+}
+
+/// A started game or trainer launch.
+pub struct StartedLaunch {
+    /// The registry id of the new session.
+    pub session: SessionId,
+    /// Its event stream.
+    pub feed: SessionFeed,
+    /// Advisories collected before the spawn (low disk, offline, trainer hash, mods).
+    pub warnings: Vec<LaunchWarning>,
+}
+
+/// The service calls the launch panel needs.
+pub trait LaunchPort: 'static {
+    /// The launch target of profile `name`: method, pipeline fields and gate scope (with the
+    /// `auto_install_prefix_deps` setting).
+    fn load_target(&self, name: String) -> LocalFuture<Result<LaunchTarget, ServiceError>>;
+    /// The profile's offline-readiness blocking reasons (empty when ready).
+    fn offline_readiness(&self, name: String) -> LocalFuture<Result<Vec<String>, ServiceError>>;
+    /// Validates the game-only or trainer-only request.
+    fn validate(&self, name: String, action: LaunchAction) -> LocalFuture<ValidationOutcome>;
+    /// Starts the game or the trainer through the launch service. The error is the service's
+    /// sanitized message.
+    fn start(
+        &self,
+        name: String,
+        action: LaunchAction,
+    ) -> LocalFuture<Result<StartedLaunch, String>>;
+    /// Cancels the sessions this process registered for the profile; returns how many.
+    fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>>;
+    /// Live sessions and the registry `seq` they reflect.
+    fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>>;
+}
+
+/// One event of a dependency install. `Completed` is last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallUpdate {
+    /// Install tool output.
+    Log(LogUpdate),
+    /// The install ended (succeeded, failed or cancelled), with the prefix restore result.
+    Completed(InstallCompletion),
+}
+
+/// A dependency install's event stream, subscribed when the job started.
+pub struct InstallFeed(LocalBoxStream<'static, InstallUpdate>);
+
+impl InstallFeed {
+    /// Wraps any stream of install updates.
+    pub fn new(stream: LocalBoxStream<'static, InstallUpdate>) -> Self {
+        Self(stream)
+    }
+}
+
+impl EventSource for InstallFeed {
+    type Item = InstallUpdate;
+
+    async fn next(&mut self) -> Option<InstallUpdate> {
+        self.0.next().await
+    }
+}
+
+/// The service calls the dependency gate needs (`PrefixDepsService`).
+pub trait DepGatePort: 'static {
+    /// The prefix's Windows-version repair status.
+    fn repair_status(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>>;
+    /// The stored dependency status of the profile's prefix.
+    fn dependency_status(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<Vec<DependencyStatus>, ServiceError>>;
+    /// Starts installing `packages`: `Conflict` while another job holds the prefix,
+    /// `Unavailable` offline or without a tool.
+    fn start_install(
+        &self,
+        profile: String,
+        prefix: String,
+        packages: Vec<String>,
+    ) -> LocalFuture<Result<InstallFeed, ServiceError>>;
+    /// Repairs the prefix's Windows version.
+    fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>>;
+}
+
+#[cfg(test)]
+mod tests;

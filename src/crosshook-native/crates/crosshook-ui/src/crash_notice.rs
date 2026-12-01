@@ -155,6 +155,7 @@ mod tests {
             detail: "test".into(),
             library: None,
             hero: None,
+            launch: None,
         }
     }
 

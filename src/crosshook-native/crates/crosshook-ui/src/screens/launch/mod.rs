@@ -6,9 +6,9 @@
 //! and by registry events from the app event bus
 //! ([`LaunchPanel::on_ui_event`]); nothing here runs a timer or polls.
 //!
-//! Not wired into a route yet: the Launch flows (M2-07, YAN-803) host the
-//! panel, execute its [`LaunchEffect`]s through the bridge, and feed the
-//! results back with [`LaunchPanel::apply`].
+//! Hosted by the launch flows ([`flow::LaunchFlow`], M2-07), which execute
+//! its [`LaunchEffect`]s through the bridge and feed the results back with
+//! [`LaunchPanel::apply`].
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -30,12 +30,15 @@ use gpui::{
 
 use crate::bridge::{stream, EventSource, SessionUpdate, UiEvent};
 
+pub mod actions;
+pub mod flow;
+pub mod gate_modal;
 pub mod pipeline;
 
 use pipeline::detail::{self, DetailModel};
 use pipeline::NodeProbe;
 
-/// Receives the effects of each reduce, in order. The host (M2-07) runs them
+/// Receives the effects of each reduce, in order. The host ([`flow::LaunchFlow`]) runs them
 /// through the bridge and feeds each result back with [`LaunchPanel::apply`].
 pub type EffectSink = Rc<dyn Fn(Vec<LaunchEffect>, &mut App)>;
 
@@ -160,23 +163,44 @@ impl LaunchPanel {
     {
         let id = session.clone();
         let task = stream(cx, source, move |panel: &mut Self, update, cx| {
-            let update = match update {
-                SessionUpdate::Diagnostic { summary } => LaunchUpdate::Diagnostic { summary },
-                SessionUpdate::Exited { code, signal } => {
-                    panel.sessions.remove(&id);
-                    LaunchUpdate::Exited { code, signal }
-                }
-                SessionUpdate::Log(_) | SessionUpdate::Injection { .. } => return,
-            };
-            panel.apply(
-                LaunchIntent::Session {
-                    session: id.clone(),
-                    update,
-                },
-                cx,
-            );
+            panel.session_update(&id, update, cx);
         });
         self.sessions.insert(session, task);
+    }
+
+    /// Follows `session` without a stream of its own: the host feeds its
+    /// updates with [`LaunchPanel::session_update`] (the launch flow shares
+    /// one stream between the panel and the console).
+    pub fn follow_session(&mut self, session: SessionId) {
+        self.sessions.insert(session, Task::ready(()));
+    }
+
+    /// Applies one event of a followed session; events of sessions the panel
+    /// no longer follows (after a reset or a profile switch) are ignored.
+    pub fn session_update(
+        &mut self,
+        id: &SessionId,
+        update: SessionUpdate,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.sessions.contains_key(id) {
+            return;
+        }
+        let update = match update {
+            SessionUpdate::Diagnostic { summary, .. } => LaunchUpdate::Diagnostic { summary },
+            SessionUpdate::Exited { code, signal } => {
+                self.sessions.remove(id);
+                LaunchUpdate::Exited { code, signal }
+            }
+            SessionUpdate::Log(_) | SessionUpdate::Injection { .. } => return,
+        };
+        self.apply(
+            LaunchIntent::Session {
+                session: id.clone(),
+                update,
+            },
+            cx,
+        );
     }
 
     /// Number of live session subscriptions.

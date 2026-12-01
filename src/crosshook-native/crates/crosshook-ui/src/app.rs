@@ -209,6 +209,7 @@ fn shell_host(session: &Session) -> ShellHost {
         detail: Default::default(),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
+        launch: Some(bridge::launch_host(session)),
     }
 }
 

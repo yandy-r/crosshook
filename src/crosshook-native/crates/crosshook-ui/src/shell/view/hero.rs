@@ -127,6 +127,7 @@ impl Shell {
     /// What the Library and the shell own, for drawing the hero.
     pub(crate) fn hero_context(&self, cx: &App) -> HeroContext {
         let mut ctx = HeroContext {
+            launch: self.launch.clone(),
             handoff_pending: self.handoff_pending,
             handoff_error: self.handoff_error.clone(),
             ..HeroContext::default()
@@ -165,13 +166,7 @@ impl Shell {
                 self.request_focus(id);
                 cx.notify();
             }
-            HeroEvent::Launch { profile } => {
-                let mut spec = ToastSpec::info("Launching is not in the native preview yet");
-                spec.body = Some(format!(
-                    "Use Switch to Classic on the Launch options tab to launch {profile} now."
-                ));
-                self.overlays.toast(spec, cx);
-            }
+            HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
             HeroEvent::OpenInClassic { tab, profile } => {
                 let target = ClassicTarget {
                     profile: profile.clone(),

@@ -6,6 +6,7 @@
 
 mod chrome;
 mod hero;
+mod launch;
 mod panels;
 mod render;
 mod reveal;
@@ -27,7 +28,9 @@ use super::history::NavHistory;
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
 use crate::bridge::ClassicTarget;
+use crate::screens::console::Console;
 use crate::screens::hero::{HeroHost, HeroScreen};
+use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
@@ -52,7 +55,12 @@ pub struct ShellHost {
     /// Hero Detail's link to the app. `None` keeps the Library's "not in the native preview"
     /// toast for its detail actions (and needs `library`).
     pub hero: Option<HeroHost>,
+    /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
+    /// keeps the Launch button's "not in the native preview" toast.
+    pub launch: Option<ShellLaunchHost>,
 }
+
+pub use launch::ShellLaunchHost;
 
 /// Focus id of the main control of an unported page ("Open in Classic UI").
 pub const OPEN_CLASSIC_ID: &str = "page.open-classic";
@@ -110,6 +118,10 @@ pub struct Shell {
     hero: Option<Entity<HeroScreen>>,
     /// A control to focus once it is drawn (entering or leaving Hero Detail).
     pending_focus: Option<hero::PendingFocus>,
+    /// The console drawer's sessions and output.
+    console: Entity<Console>,
+    /// The launch flows, when the launch host was given.
+    launch: Option<Entity<LaunchFlow>>,
 }
 
 impl Shell {
@@ -138,6 +150,7 @@ impl Shell {
             cx.observe(&screen, |_, _, cx| cx.notify()).detach();
             screen
         });
+        let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
         Self {
             focus: FocusLayer::new(Route::HOME.key(), cx),
             overlays,
@@ -159,6 +172,8 @@ impl Shell {
             library,
             hero,
             pending_focus: None,
+            console,
+            launch,
         }
     }
 

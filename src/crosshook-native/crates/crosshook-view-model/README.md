@@ -502,6 +502,21 @@ again; diagnostics match by own session id instead of the helper log path;
 `ResetSession` resets locally at once and fires the registry teardown
 without waiting for it.
 
+### Console and warnings
+
+`ConsoleModel` (`launch::console`) decides which launch sessions the console
+shows: one per tab (Game, Trainer), chosen from the session's kind when it
+attaches, so output is separated by session id. Attaching a newer session of
+the same kind evicts the older ring (`ConsoleEffect::Evict`); a stream that
+ends without an exit is `Lost` (the UI shows an inline row). Only the user's
+collapse toggle is persisted (`ConsoleEffect::PersistCollapsed`); a launch
+opens the drawer without saving it.
+
+`LaunchWarnings` (`launch::warnings`) holds the advisories of the latest
+started launch until the user confirms them; a list of an older launch
+generation never replaces a newer one, and a profile switch or reset clears
+it.
+
 ## Profile autosave
 
 `profile::autosave::ProfileAutosave` ports Classic's per-section debounce,
@@ -712,7 +727,8 @@ Workspace clippy and tests build default features only; CI adds the
 
 - **Runtime-only:** all view-model state (cards, search keys, query, filter,
   sort, visible indices, pending favorite saves, running sessions, the event
-  buffer, the dependency gate and its remembered repairs, profile autosave
+  buffer, the dependency gate and its remembered repairs, the console's
+  sessions and tab, the launch warnings, profile autosave
   deadlines/in-flight ids/self-write tokens/conflict state, form values, baselines, touched fields, errors and submit ids). It is
   rebuilt from service results on each start and never persisted.
 - **No persistence here:** the crate reads and writes no file, database or

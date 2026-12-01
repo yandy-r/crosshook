@@ -11,16 +11,21 @@
 
 #[cfg(feature = "app")]
 mod app;
+pub mod console;
 pub mod dep_gate;
 pub mod pipeline;
 pub mod pipeline_detail;
 pub mod preview;
 pub mod state;
 pub mod validation_map;
+pub mod warnings;
 
 #[cfg(test)]
 mod parity_tests;
 
+pub use console::{
+    ConsoleEffect, ConsoleIntent, ConsoleModel, ConsoleSession, ConsoleTab, StreamStatus,
+};
 pub use dep_gate::{
     DepGate, DependencyState, DependencyStatus, GateEffect, GateIntent, GateScope, GateState,
     InstallCompletion, OpId, RepairStatus, RestoreState,
@@ -33,6 +38,7 @@ pub use state::{
     GameTracking, LaunchContext, LaunchEffect, LaunchFeedback, LaunchIntent, LaunchState,
     LaunchStatus, SessionUpdate, TrainerState, ValidationOutcome,
 };
+pub use warnings::{LaunchWarning, LaunchWarnings, WarningsIntent};
 
 /// Launch method after inference (`resolved_method` in core).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

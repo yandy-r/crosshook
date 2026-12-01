@@ -20,4 +20,4 @@ pub use layout::{
     Bucket, ConsoleMode, LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout, SidebarVariant,
 };
 pub use route::{Route, RouteInfo, SidebarSection};
-pub use view::{Shell, ShellHost};
+pub use view::{Shell, ShellHost, ShellLaunchHost};

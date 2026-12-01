@@ -23,8 +23,10 @@
 //! - **Editor slot.** The Profiles tab lists the game's profiles with the active-profile
 //!   selector; the embedded profile editor is mounted by M2-05 (autosave), which also makes
 //!   the Classic handoff flush pending edits first.
-//! - **Launch.** The Launch button sends [`HeroEvent::Launch`], the message the M2-07 launch
-//!   flow will consume, and shows the Launch options tab.
+//! - **Launch.** The Launch button sends [`HeroEvent::Launch`], which the shell hands to the
+//!   launch flow (M2-07), and shows the Launch options tab. That tab draws the flow's launch
+//!   section (buttons, warnings, the launch panel) above the Classic card for the options
+//!   M3-08 ports.
 
 mod header;
 mod known_good;
@@ -102,7 +104,7 @@ pub enum HeroEvent {
         /// The library card the hero was opened from.
         game: String,
     },
-    /// Launch `profile` (M2-07 consumes it).
+    /// Launch `profile` (the shell's launch flow).
     Launch {
         /// Active profile.
         profile: String,
@@ -137,6 +139,8 @@ pub struct HeroContext {
     pub handoff_pending: bool,
     /// Why the last handoff failed.
     pub handoff_error: Option<SharedString>,
+    /// The launch flows the Launch options tab draws (`None` without a launch host).
+    pub launch: Option<Entity<crate::screens::launch::flow::LaunchFlow>>,
 }
 
 /// Hero Detail's state: the view-model and the cover cache.
@@ -291,6 +295,26 @@ pub fn build(
     let panel = match tab {
         HeroTab::Overview => overview::build(screen, ctx, &theme, focus, window, cx),
         HeroTab::Profiles => profiles_tab::build(screen, ctx, &theme, focus, window, cx),
+        HeroTab::LaunchOptions => match ctx.launch.clone() {
+            Some(flow) => div()
+                .flex()
+                .flex_col()
+                .gap(theme.spacing(16.0))
+                .child(crate::screens::launch::actions::build(
+                    &flow, &theme, focus, window, cx,
+                ))
+                .child(placeholder::build(
+                    screen,
+                    HeroTab::LaunchOptions,
+                    ctx,
+                    &theme,
+                    focus,
+                    window,
+                    cx,
+                ))
+                .into_any_element(),
+            None => placeholder::build(screen, tab, ctx, &theme, focus, window, cx),
+        },
         other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
     };
     let (prev, next) = (screen.clone(), screen.clone());

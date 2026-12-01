@@ -7,11 +7,10 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, px, AnyElement, Div, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 
 use super::{DragKind, Shell, OPEN_CLASSIC_ID};
-use crate::shell::layout::ConsoleMode;
 use crate::shell::route::Route;
 
 /// Focus ids of the resize handles.
@@ -259,69 +258,4 @@ pub(super) fn inspector(theme: &Theme) -> Div {
 /// The ultrawide context rail on the Library.
 pub(super) fn context_rail(theme: &Theme) -> Div {
     rail_panel(theme, "Activity", "Recent launches appear here.")
-}
-
-/// The console: a drawer with a resize handle on its top edge, or a status bar. The log view
-/// arrives with the launch port (M2-07).
-pub(super) fn console(
-    theme: &Theme,
-    mode: ConsoleMode,
-    detail: &SharedString,
-    handle: Option<Div>,
-) -> impl IntoElement {
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(theme.spacing(8.0))
-        .child(styles::icon(
-            theme,
-            Icon::Terminal,
-            IconSize::Sm,
-            ColorToken::TextMuted,
-        ))
-        .child(
-            styles::text(theme, TextRole::Eyebrow)
-                .apply(div())
-                .child("Console"),
-        );
-    let detail = styles::text(theme, TextRole::Caption)
-        .apply(div())
-        .min_w(px(0.0))
-        .truncate()
-        .child(detail.clone());
-    let frame = div()
-        .size_full()
-        .relative()
-        .bg(theme.color(ColorToken::SurfaceStrong))
-        .border_t_1()
-        .border_color(theme.color(ColorToken::Border));
-    match mode {
-        ConsoleMode::StatusBar => frame
-            .flex()
-            .items_center()
-            .gap(theme.spacing(12.0))
-            .px(theme.spacing(16.0))
-            .child(title)
-            .child(
-                styles::text(theme, TextRole::Subtle)
-                    .apply(div())
-                    .child("No game running"),
-            )
-            .child(div().flex_1().min_w(theme.spacing(12.0)))
-            .child(detail),
-        ConsoleMode::Drawer => frame
-            .flex()
-            .flex_col()
-            .gap(theme.spacing(8.0))
-            .p(theme.spacing(16.0))
-            .child(title)
-            .child(
-                styles::text(theme, TextRole::Muted)
-                    .apply(div())
-                    .flex_1()
-                    .child("Launch output appears here."),
-            )
-            .child(detail)
-            .children(handle),
-    }
 }

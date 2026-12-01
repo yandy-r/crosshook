@@ -183,7 +183,7 @@ pub struct SessionStream {
 }
 
 /// Handle-first: a `LaunchSession`'s events were subscribed before the
-/// child spawned (the launch flows wire this in M2-07).
+/// child spawned (`bridge::AppLaunch` hands it to the launch flows).
 impl From<LaunchEvents> for SessionStream {
     fn from(events: LaunchEvents) -> Self {
         Self {

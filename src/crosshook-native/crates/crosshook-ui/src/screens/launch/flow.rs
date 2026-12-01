@@ -1,0 +1,360 @@
+//! [`LaunchFlow`]: the game and trainer launch flows (Classic `HeroLaunchGate.tsx` with
+//! `useLaunchState` and `useLaunchDepGate`).
+//!
+//! The flow owns the launch panel's state machine (through [`LaunchPanel`]), the prefix
+//! dependency gate ([`DepGate`]) and the post-launch warnings ([`LaunchWarnings`]), runs their
+//! effects through the bridge's [`LaunchPort`] and [`DepGatePort`], and feeds every started
+//! session's stream to both the panel and the [`Console`]:
+//!
+//! ```text
+//! Launch ─▶ gate (repair status, deps; modal: install / skip / repair / retry)
+//!        ─▶ panel (offline readiness, validate, start) ─▶ session stream ─▶ panel + console
+//! ```
+//!
+//! - **One stream per session.** A started session's stream is read by one task that hands
+//!   each event to the console (output, exit) and to the panel (diagnostic, exit). The panel
+//!   ignores sessions it stopped following after a reset or profile switch; the console keeps
+//!   showing them until they exit.
+//! - **No kill path.** Reset asks for confirmation, then sends `ResetSession`, whose effect
+//!   calls the service's `reset_sessions`: only sessions this process registered for the
+//!   profile are cancelled.
+//! - **Event-driven.** Effects answer once; streams sleep between events; nothing polls.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crosshook_view_model::launch::{
+    DepGate, GateIntent, GateScope, LaunchAction, LaunchIntent, LaunchMethod, LaunchWarnings,
+    PipelineProfile, WarningsIntent,
+};
+use crosshook_view_model::library::SessionId;
+use crosshook_view_model::ViewModel as _;
+use crosshook_widgets::overlay::{ConfirmSpec, ModalId, Overlays, Politeness};
+use crosshook_widgets::r#virtual::LogViewState;
+use gpui::{App, AppContext as _, Context, Entity, Task};
+
+use super::{pipeline, LaunchPanel, PipelineInputs};
+use crate::bridge::{call, DepGatePort, LaunchPort, LaunchTarget, UiEvent};
+use crate::screens::console::Console;
+
+mod gate;
+mod sessions;
+
+pub use gate::install_error_text;
+
+/// What the flow needs from outside.
+#[derive(Clone)]
+pub struct LaunchHost {
+    /// Launch service calls.
+    pub launch: Rc<dyn LaunchPort>,
+    /// Prefix dependency service calls.
+    pub gate: Rc<dyn DepGatePort>,
+    /// Starts the app-event subscription (profile changes, session registry, resync).
+    pub events: EventsFn,
+}
+
+/// Subscribes the flow to app events; the task is kept for the flow's lifetime.
+pub type EventsFn = Rc<dyn Fn(&mut Context<LaunchFlow>) -> Task<()>>;
+
+/// Toast shown when a reset finds nothing to cancel is not needed; these are the fixed,
+/// path-free texts of the flow's toasts.
+const RESET_TITLE: &str = "Reset launch session?";
+const RESET_BODY: &str = "This stops the game and trainer CrossHook launched for this profile \
+     and clears the launch status. Sessions started by other programs are not touched.";
+
+/// The launch flows of the profile Hero Detail shows.
+pub struct LaunchFlow {
+    host: LaunchHost,
+    panel: Entity<LaunchPanel>,
+    console: Entity<Console>,
+    overlays: Overlays,
+    announcer: Option<Rc<dyn crosshook_widgets::overlay::Announcer>>,
+    profile: Option<String>,
+    target: Option<LaunchTarget>,
+    /// Bumped per profile switch; an older target load is ignored.
+    target_generation: u64,
+    gate: DepGate,
+    gate_modal: Option<ModalId>,
+    warnings: LaunchWarnings,
+    /// Output of the running dependency install, shown in the gate modal.
+    install_log: Option<LogViewState>,
+    install_task: Option<Task<()>>,
+    /// One stream task per started session, dropped at its end.
+    streams: HashMap<SessionId, Task<()>>,
+    announced: String,
+    _events: Task<()>,
+}
+
+impl LaunchFlow {
+    /// A flow with no profile selected. `console` receives every session's output.
+    pub fn new(
+        host: LaunchHost,
+        console: Entity<Console>,
+        overlays: Overlays,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let weak = cx.weak_entity();
+        let panel = cx.new(|cx| {
+            LaunchPanel::new(
+                crosshook_view_model::launch::LaunchContext::new(
+                    "",
+                    LaunchMethod::ProtonRun,
+                    false,
+                ),
+                empty_inputs(LaunchMethod::ProtonRun),
+                Rc::new(move |effects, cx| {
+                    weak.update(cx, |flow, cx| {
+                        for effect in effects {
+                            flow.run_launch_effect(effect, cx);
+                        }
+                    })
+                    .ok();
+                }),
+                cx,
+            )
+            .with_overlays(overlays.clone())
+        });
+        cx.observe(&panel, |flow, _, cx| {
+            flow.announce_pipeline(cx);
+            cx.notify();
+        })
+        .detach();
+        let events = (host.events)(cx);
+        Self {
+            host,
+            panel,
+            console,
+            overlays,
+            announcer: None,
+            profile: None,
+            target: None,
+            target_generation: 0,
+            gate: DepGate::default(),
+            gate_modal: None,
+            warnings: LaunchWarnings::default(),
+            install_log: None,
+            install_task: None,
+            streams: HashMap::new(),
+            announced: String::new(),
+            _events: events,
+        }
+    }
+
+    /// Announces pipeline changes through the window's live region.
+    pub fn with_announcer(
+        mut self,
+        announcer: Rc<dyn crosshook_widgets::overlay::Announcer>,
+    ) -> Self {
+        self.announcer = Some(announcer);
+        self
+    }
+
+    /// The launch panel.
+    pub fn panel(&self) -> &Entity<LaunchPanel> {
+        &self.panel
+    }
+
+    /// The profile the flow launches.
+    pub fn profile(&self) -> Option<&str> {
+        self.profile.as_deref()
+    }
+
+    /// The gate (tests and the gate modal).
+    pub fn gate(&self) -> &DepGate {
+        &self.gate
+    }
+
+    /// The warnings of the latest launch.
+    pub fn warnings(&self) -> &LaunchWarnings {
+        &self.warnings
+    }
+
+    /// The running install's output, while one runs.
+    pub fn install_log(&self) -> Option<&LogViewState> {
+        self.install_log.as_ref()
+    }
+
+    /// Number of session streams being read.
+    pub fn live_streams(&self) -> usize {
+        self.streams.len()
+    }
+
+    /// Whether the game may launch now.
+    pub fn can_launch_game(&self, cx: &App) -> bool {
+        self.target.is_some() && self.panel.read(cx).state().can_launch_game()
+    }
+
+    /// Whether the trainer may launch now.
+    pub fn can_launch_trainer(&self, cx: &App) -> bool {
+        self.target.is_some()
+            && self.panel.read(cx).state().can_launch_trainer()
+            && self
+                .target
+                .as_ref()
+                .is_some_and(|t| !t.pipeline.trainer_path.trim().is_empty())
+    }
+
+    /// Shows profile `name` (Hero Detail's active profile). A different profile resets the
+    /// launch, the gate and the warnings, and loads the new target.
+    pub fn set_profile(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
+        let name = name
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned);
+        if name == self.profile {
+            return;
+        }
+        self.profile = name.clone();
+        self.target = None;
+        self.warnings.reduce(WarningsIntent::Clear);
+        self.target_generation += 1;
+        let generation = self.target_generation;
+        let scope = GateScope {
+            profile_name: name.clone().unwrap_or_default(),
+            ..GateScope::default()
+        };
+        self.gate_intent(GateIntent::ScopeChanged(scope), cx);
+        let context = crosshook_view_model::launch::LaunchContext::new(
+            name.as_deref().unwrap_or_default(),
+            LaunchMethod::ProtonRun,
+            false,
+        );
+        self.panel.update(cx, |panel, cx| {
+            panel.apply(LaunchIntent::SetContext(context), cx);
+            panel.set_inputs(empty_inputs(LaunchMethod::ProtonRun), cx);
+        });
+        if let Some(name) = name {
+            self.load_target(name, generation, cx);
+        }
+        cx.notify();
+    }
+
+    fn load_target(&mut self, name: String, generation: u64, cx: &mut Context<Self>) {
+        call(
+            cx,
+            self.host.launch.load_target(name),
+            move |flow, result, cx| {
+                if flow.target_generation != generation {
+                    return;
+                }
+                match result {
+                    Ok(target) => flow.apply_target(target, cx),
+                    Err(error) => {
+                        tracing::warn!(kind = ?error.kind, "launch target could not be loaded");
+                    }
+                }
+            },
+        )
+        .detach();
+    }
+
+    fn apply_target(&mut self, target: LaunchTarget, cx: &mut Context<Self>) {
+        let inputs = PipelineInputs {
+            method: target.context.method,
+            profile: Some(target.pipeline.clone()),
+            preview: None,
+            omit: Vec::new(),
+        };
+        let context = target.context.clone();
+        self.panel.update(cx, |panel, cx| {
+            panel.apply(LaunchIntent::SetContext(context), cx);
+            panel.set_inputs(inputs, cx);
+        });
+        self.gate_intent(GateIntent::ScopeChanged(target.gate.clone()), cx);
+        self.target = Some(target);
+        cx.notify();
+    }
+
+    /// Re-reads the target when the profile changed on disk; forwards session events.
+    pub fn on_ui_event(&mut self, event: &UiEvent, cx: &mut Context<Self>) {
+        let reload = match event {
+            UiEvent::Resync => true,
+            UiEvent::ProfilesChanged {
+                names,
+                favorite_only: false,
+            } => self
+                .profile
+                .as_ref()
+                .is_some_and(|p| names.is_empty() || names.contains(p)),
+            _ => false,
+        };
+        if reload {
+            if let Some(name) = self.profile.clone() {
+                self.target_generation += 1;
+                self.load_target(name, self.target_generation, cx);
+            }
+        }
+        self.panel
+            .update(cx, |panel, cx| panel.on_ui_event(event, cx));
+    }
+
+    /// The user pressed Launch Game or Launch Trainer: the gate checks the prefix first.
+    pub fn request_launch(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
+        let allowed = match action {
+            LaunchAction::Game => self.can_launch_game(cx),
+            LaunchAction::Trainer => self.can_launch_trainer(cx),
+        };
+        if allowed {
+            self.gate_intent(GateIntent::RequestLaunch(action), cx);
+        }
+    }
+
+    /// Asks for confirmation, then tears down this profile's own sessions.
+    pub fn request_reset(&mut self, cx: &mut Context<Self>) {
+        if self.profile.is_none() {
+            return;
+        }
+        let weak = cx.weak_entity();
+        let spec = ConfirmSpec::destructive(RESET_TITLE, RESET_BODY, "Reset");
+        let opened = self
+            .overlays
+            .confirm_then(spec, cx, move |confirmed, _, cx| {
+                if confirmed {
+                    weak.update(cx, LaunchFlow::reset).ok();
+                }
+            });
+        if opened.is_none() {
+            tracing::warn!("reset confirmation could not open: overlay stack full");
+        }
+    }
+
+    /// Resets the launch and cancels this profile's own sessions (after confirmation).
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.warnings.reduce(WarningsIntent::Clear);
+        self.panel
+            .update(cx, |panel, cx| panel.apply(LaunchIntent::ResetSession, cx));
+        cx.notify();
+    }
+
+    /// The user confirmed the warnings list.
+    pub fn confirm_warnings(&mut self, cx: &mut Context<Self>) {
+        self.warnings.reduce(WarningsIntent::Confirm);
+        cx.notify();
+    }
+    fn panel_intent(&mut self, intent: LaunchIntent, cx: &mut Context<Self>) {
+        self.panel.update(cx, |panel, cx| panel.apply(intent, cx));
+    }
+
+    fn announce_pipeline(&mut self, cx: &mut Context<Self>) {
+        let Some(announcer) = self.announcer.clone() else {
+            return;
+        };
+        let text = pipeline::announcement(&self.panel.read(cx).nodes());
+        if text != self.announced {
+            self.announced = text.clone();
+            announcer.announce(&text, Politeness::Polite, cx);
+        }
+    }
+}
+
+fn empty_inputs(method: LaunchMethod) -> PipelineInputs {
+    PipelineInputs {
+        method,
+        profile: None::<PipelineProfile>,
+        preview: None,
+        omit: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

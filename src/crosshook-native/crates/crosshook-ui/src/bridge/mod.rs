@@ -34,6 +34,7 @@ mod gpui_tokio;
 pub mod handoff;
 mod hero;
 mod keyed;
+mod launch;
 pub mod layout_prefs;
 mod library;
 mod pane_prefs;
@@ -69,6 +70,10 @@ pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
 pub use handoff::{open_classic, ClassicTarget};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
+pub use launch::{
+    launch_host, AppLaunch, DepGatePort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget,
+    SessionFeed, StartedLaunch,
+};
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
 pub use pane_prefs::{PaneState, PaneWriter};

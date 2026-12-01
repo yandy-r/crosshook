@@ -1,0 +1,131 @@
+//! The launch flows and the console inside the shell (M2-07): creating them, following Hero
+//! Detail's active profile, the Launch button, and how the console is framed.
+//!
+//! The console drawer keeps its height in `[ui].console_drawer_height` (the shell's layout
+//! preferences) and its collapsed state in the M1-43 pane entry `[ui.panes.console]`; a
+//! collapsed drawer is drawn as the status bar with a Show toggle, so the page gets the room.
+
+use std::rc::Rc;
+
+use crosshook_widgets::a11y::Announcer;
+use crosshook_widgets::overlay::{Overlays, ToastSpec};
+use gpui::{AppContext as _, Context, Entity};
+
+use super::{Shell, ShellHost};
+use crate::platform::clipboard::{Clipboard, MemoryClipboard};
+use crate::screens::console::{Console, ConsoleFrame, PersistCollapsed};
+use crate::screens::hero::HeroScreen;
+use crate::screens::launch::flow::{LaunchFlow, LaunchHost};
+use crate::shell::layout::{ConsoleMode, ShellLayout};
+
+/// What the launch flows and the console need from outside.
+#[derive(Clone)]
+pub struct ShellLaunchHost {
+    /// The launch and dependency-gate ports and the app-event subscription.
+    pub flow: LaunchHost,
+    /// The saved collapsed state of the console drawer.
+    pub console_collapsed: bool,
+    /// Saves the collapsed state.
+    pub persist_console: PersistCollapsed,
+    /// Where copied console lines go.
+    pub clipboard: Rc<dyn Clipboard>,
+}
+
+/// Builds the console (always) and the launch flows (with a launch host), wired to Hero
+/// Detail's active profile.
+pub(super) fn create(
+    host: &ShellHost,
+    overlays: &Overlays,
+    announcer: &Announcer,
+    hero: &Option<Entity<HeroScreen>>,
+    cx: &mut Context<Shell>,
+) -> (Entity<Console>, Option<Entity<LaunchFlow>>) {
+    let (collapsed, persist, clipboard) = match &host.launch {
+        Some(launch) => (
+            launch.console_collapsed,
+            launch.persist_console.clone(),
+            launch.clipboard.clone(),
+        ),
+        None => (
+            false,
+            Rc::new(|_| {}) as PersistCollapsed,
+            Rc::new(MemoryClipboard::default()) as Rc<dyn Clipboard>,
+        ),
+    };
+    let console = cx.new(|_| Console::new(collapsed, persist, clipboard));
+    cx.observe(&console, |_, _, cx| cx.notify()).detach();
+    let flow = host.launch.as_ref().map(|launch| {
+        let host = launch.flow.clone();
+        let overlays = overlays.clone();
+        let announcer: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
+        let console = console.clone();
+        cx.new(|cx| LaunchFlow::new(host, console, overlays, cx).with_announcer(announcer))
+    });
+    if let Some(flow) = &flow {
+        cx.observe(flow, |_, _, cx| cx.notify()).detach();
+        if let Some(hero) = hero {
+            let flow = flow.clone();
+            cx.observe(hero, move |_, hero, cx| {
+                let profile = hero
+                    .read(cx)
+                    .view_model()
+                    .active_profile()
+                    .map(str::to_owned);
+                if let Some(profile) = profile {
+                    flow.update(cx, |flow, cx| flow.set_profile(Some(&profile), cx));
+                }
+            })
+            .detach();
+        }
+    }
+    (console, flow)
+}
+
+impl Shell {
+    /// The console (tests).
+    pub fn console(&self) -> &Entity<Console> {
+        &self.console
+    }
+
+    /// The launch flows (tests and Hero Detail).
+    pub fn launch_flow(&self) -> Option<&Entity<LaunchFlow>> {
+        self.launch.as_ref()
+    }
+
+    /// Hero Detail's Launch button: launch the game of `profile` through the flow, or explain
+    /// that launching needs Classic when no launch host was given.
+    pub(super) fn launch_from_hero(&mut self, profile: &str, cx: &mut Context<Self>) {
+        let Some(flow) = self.launch.clone() else {
+            let mut spec = ToastSpec::info("Launching is not in the native preview yet");
+            spec.body = Some(format!(
+                "Use Switch to Classic on the Launch options tab to launch {profile} now."
+            ));
+            self.overlays.toast(spec, cx);
+            return;
+        };
+        let profile = profile.to_owned();
+        flow.update(cx, |flow, cx| {
+            flow.set_profile(Some(&profile), cx);
+            flow.request_launch(crosshook_view_model::launch::LaunchAction::Game, cx);
+        });
+    }
+
+    /// The console mode drawn: a collapsed drawer is the status bar.
+    pub(super) fn console_mode(&self, layout: ShellLayout, cx: &gpui::App) -> ConsoleMode {
+        if layout.console == ConsoleMode::Drawer && self.console.read(cx).model().is_collapsed() {
+            ConsoleMode::StatusBar
+        } else {
+            layout.console
+        }
+    }
+
+    /// How the console is framed for `layout` drawn as `mode`.
+    pub(super) fn console_frame(layout: ShellLayout, mode: ConsoleMode) -> ConsoleFrame {
+        match mode {
+            ConsoleMode::Drawer => ConsoleFrame::Drawer,
+            ConsoleMode::StatusBar => ConsoleFrame::StatusBar {
+                expandable: layout.console == ConsoleMode::Drawer,
+            },
+        }
+    }
+}
