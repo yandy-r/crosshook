@@ -10,15 +10,23 @@ description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): foc
 workspace = true
 
 [features]
-# The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`.
+# The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`, and the form
+# gallery (`form::gallery`, the `form_gallery` example).
 gallery = []
 test-support = ["dep:gpui-base", "gpui-base/test-support"]
 
 [dependencies]
 gpui.workspace = true
 gpui-base = { workspace = true, optional = true }
+# Text editing (IME, selection, masking) for the form primitives' text fields.
+gpui-component.workspace = true
+crosshook-view-model = { path = "../crosshook-view-model" }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 # The `focus_gallery` example opens a real window.
 gpui_platform.workspace = true
+
+[[example]]
+name = "form_gallery"
+required-features = ["gallery"]

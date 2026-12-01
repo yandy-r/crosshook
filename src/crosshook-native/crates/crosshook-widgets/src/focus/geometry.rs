@@ -60,11 +60,22 @@ impl Rect {
 /// target in the same row or column beats a closer one that is off to the side.
 pub const ORTHOGONAL_WEIGHT: f32 = 2.0;
 
+/// Weight of the centre offset across the pressed direction for a candidate whose span overlaps
+/// the current control's across it: it only orders such in-line candidates.
+pub const CENTRE_TIEBREAK: f32 = 0.25;
+
+/// Whether the intervals `a0..a1` and `b0..b1` overlap.
+fn spans_overlap(a0: f32, a1: f32, b0: f32, b1: f32) -> bool {
+    a0 < b1 && b0 < a1
+}
+
 /// The score of moving from `from` to `to` in `dir` (lower is better), or `None` when `to` does not
 /// lie in that direction.
 ///
-/// The score is the distance between centres along `dir` plus [`ORTHOGONAL_WEIGHT`] times the
-/// offset across it. A candidate counts as "in that direction" when its centre is more than 1 px
+/// The score is the distance between centres along `dir`, plus the offset between centres across
+/// it times [`ORTHOGONAL_WEIGHT`], or only times [`CENTRE_TIEBREAK`] when the two spans overlap
+/// across `dir`. The overlap rule keeps a full-width field "straight below" a small button above
+/// it, whose centres are far apart. A candidate counts as "in that direction" when its centre is more than 1 px
 /// further along `dir` and it does not overlap `from` by more than half of `from`'s smaller side
 /// (so a wide neighbour that starts slightly to the left still counts as "below").
 pub fn score(from: Rect, to: Rect, dir: Dir) -> Option<f32> {
@@ -85,7 +96,16 @@ pub fn score(from: Rect, to: Rect, dir: Dir) -> Option<f32> {
     if along <= 1.0 || edge_gap < -from.width.min(from.height) / 2.0 {
         return None;
     }
-    Some(along + across.abs() * ORTHOGONAL_WEIGHT)
+    let in_line = match dir {
+        Dir::Left | Dir::Right => spans_overlap(from.y, from.bottom(), to.y, to.bottom()),
+        Dir::Up | Dir::Down => spans_overlap(from.x, from.right(), to.x, to.right()),
+    };
+    let weight = if in_line {
+        CENTRE_TIEBREAK
+    } else {
+        ORTHOGONAL_WEIGHT
+    };
+    Some(along + across.abs() * weight)
 }
 
 /// Whether `other` lies wholly past `from`'s edge in `dir` (1 px tolerance), for zone hand-off:
@@ -134,10 +154,23 @@ mod tests {
     }
 
     #[test]
-    fn score_is_primary_distance_plus_twice_the_orthogonal_offset() {
+    fn score_is_primary_distance_plus_the_weighted_offset_across() {
         assert_eq!(score(r(0.0, 0.0), r(200.0, 0.0), Dir::Right), Some(200.0));
-        assert_eq!(score(r(0.0, 0.0), r(200.0, 30.0), Dir::Right), Some(260.0));
+        // Spans overlap across (0..40 vs 30..70): the 30 px offset only breaks ties.
+        assert_eq!(score(r(0.0, 0.0), r(200.0, 30.0), Dir::Right), Some(207.5));
+        // No overlap (0..40 vs 100..140): the 100 px offset counts twice.
+        assert_eq!(score(r(0.0, 0.0), r(200.0, 100.0), Dir::Right), Some(400.0));
         assert_eq!(score(r(0.0, 0.0), r(0.0, 100.0), Dir::Down), Some(100.0));
+    }
+
+    #[test]
+    fn a_full_width_field_below_beats_a_small_control_further_down() {
+        let tab = Rect::new(26.0, 26.0, 77.0, 37.5);
+        let wide_field = Rect::new(26.0, 109.0, 1868.0, 48.0);
+        let small_button = Rect::new(26.0, 445.0, 128.0, 44.0);
+        let field = score(tab, wide_field, Dir::Down).unwrap();
+        let button = score(tab, small_button, Dir::Down).unwrap();
+        assert!(field < button, "{field} vs {button}");
     }
 
     #[test]

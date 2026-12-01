@@ -158,6 +158,9 @@ pub struct FocusItem {
     /// Which modal scope a modal-zone item belongs to (a stacked dialog has a higher layer).
     /// Base-zone items use 0.
     pub layer: u32,
+    /// Whether Tab and Shift+Tab stop here. A roving group (a tab strip) makes only its active
+    /// member a Tab stop; arrows and direct focus still reach the others.
+    pub tab_stop: bool,
     pub a11y: A11y,
 }
 
@@ -169,6 +172,7 @@ impl FocusItem {
             rect,
             disabled: false,
             layer: 0,
+            tab_stop: true,
             a11y,
         }
     }
@@ -180,6 +184,11 @@ impl FocusItem {
 
     pub fn layer(mut self, layer: u32) -> Self {
         self.layer = layer;
+        self
+    }
+
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
         self
     }
 }

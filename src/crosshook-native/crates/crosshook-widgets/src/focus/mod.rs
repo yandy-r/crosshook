@@ -6,7 +6,7 @@
 //!
 //! - **The model, toolkit-free.** [`FocusZones`] works on [`FocusItem`] lists ([`geometry`],
 //!   [`item`], [`zones`]). It handles:
-//!   - Tab order and spatial moves, scored as distance along the key plus 2× the offset across
+//!   - Tab order and spatial moves, scored as distance along the key plus 2× the offset across (a tie-break when in line)
 //!     it ([`geometry::score`]);
 //!   - hand-off at zone edges and wrap within a zone;
 //!   - Home and End, and F6 zone cycling;

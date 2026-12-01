@@ -1,0 +1,277 @@
+//! [`SecretInput`]: a masked text field with a reveal toggle (the SteamGridDB API key field).
+
+use std::fmt;
+use std::rc::Rc;
+
+use crosshook_view_model::Secret;
+use gpui::{
+    div, AnyElement, App, AppContext as _, Context, ElementId, Entity, Focusable as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window,
+};
+use gpui_component::input::{InputEvent, InputState};
+
+use super::key_value::parts::{ghost_button, TextCell};
+use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+
+type ChangeFn = Rc<dyn Fn(Secret, &mut Window, &mut App)>;
+
+/// Ephemeral UI state of a [`SecretInput`]: the masked GPUI Kit input and whether the value is
+/// revealed. A screen creates it once with `cx.new(|cx| SecretInputState::new(window, cx))`.
+///
+/// Its `Debug` never shows the value.
+pub struct SecretInputState {
+    input: Entity<InputState>,
+    revealed: bool,
+    /// The placeholder last given to the input.
+    placeholder: Option<SharedString>,
+    on_change: Option<ChangeFn>,
+    /// Whether the input or the toggle had focus in the last frame.
+    focused: bool,
+    _subscription: Subscription,
+}
+
+impl SecretInputState {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let subscription = cx.subscribe_in(&input, window, Self::on_input);
+        Self {
+            input,
+            revealed: false,
+            placeholder: None,
+            on_change: None,
+            focused: false,
+            _subscription: subscription,
+        }
+    }
+
+    /// Whether the value is shown in clear text.
+    pub fn revealed(&self) -> bool {
+        self.revealed
+    }
+
+    /// Shows or masks the value.
+    pub fn set_revealed(&mut self, revealed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.revealed = revealed;
+        self.input
+            .update(cx, |input, cx| input.set_masked(!revealed, window, cx));
+        cx.notify();
+    }
+
+    /// Takes this frame's callback, sets the input's text to `value` unless it already has it or
+    /// is focused (the user is typing in it), and masks a revealed value once focus has left both
+    /// the input and the toggle (`toggle_focused` says whether the toggle has it).
+    fn sync(
+        &mut self,
+        value: &Secret,
+        placeholder: Option<&SharedString>,
+        on_change: Option<ChangeFn>,
+        toggle_focused: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.on_change = on_change;
+        let focused = toggle_focused || self.input.read(cx).focus_handle(cx).is_focused(window);
+        if self.focused && !focused && self.revealed {
+            self.set_revealed(false, window, cx);
+        }
+        self.focused = focused;
+        if self.placeholder.as_ref() != placeholder {
+            self.placeholder = placeholder.cloned();
+            let text = self.placeholder.clone().unwrap_or_default();
+            self.input
+                .update(cx, |input, cx| input.set_placeholder(text, window, cx));
+        }
+        let input = self.input.read(cx);
+        if input.value() != value.expose() && !input.focus_handle(cx).is_focused(window) {
+            self.input.update(cx, |input, cx| {
+                input.set_value(value.expose().to_owned(), window, cx);
+            });
+        }
+    }
+
+    fn on_input(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(event, InputEvent::Change) {
+            return;
+        }
+        let value = Secret::new(input.read(cx).value().to_string());
+        if let Some(on_change) = self.on_change.clone() {
+            // After this update, so the callback may read or update this state.
+            window.defer(cx, move |window, cx| on_change(value, window, cx));
+        }
+    }
+}
+
+impl fmt::Debug for SecretInputState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretInputState")
+            .field("revealed", &self.revealed)
+            .field("value", &format_args!("<redacted>"))
+            .finish()
+    }
+}
+
+/// A masked text field for a [`Secret`], with a Show/Hide toggle after it.
+///
+/// The value lives in the screen's form: pass it every frame and turn
+/// [`SecretInput::on_change`] into a form edit. The value never reaches an accessible name or
+/// description, a debug selector or `Debug` output.
+///
+/// Focus ids: the input is `<id>`, the toggle `<id>.reveal`. The toggle keeps focus when
+/// activated and reports its state as toggled. A revealed value is masked again once focus
+/// leaves both the input and the toggle.
+pub struct SecretInput {
+    id: SharedString,
+    state: Entity<SecretInputState>,
+    value: Secret,
+    label: SharedString,
+    placeholder: Option<SharedString>,
+    zone: Zone,
+    disabled: bool,
+    invalid: bool,
+    on_change: Option<ChangeFn>,
+}
+
+impl SecretInput {
+    /// A field with a stable `id` showing `value`.
+    pub fn new(
+        id: impl Into<SharedString>,
+        state: &Entity<SecretInputState>,
+        value: &Secret,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            state: state.clone(),
+            value: value.clone(),
+            label: "API key".into(),
+            placeholder: None,
+            zone: Zone::Content,
+            disabled: false,
+            invalid: false,
+            on_change: None,
+        }
+    }
+
+    /// The input's accessible name.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// Text shown while the input is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// The focus zone of the input and the toggle (default [`Zone::Content`]).
+    pub fn zone(mut self, zone: Zone) -> Self {
+        self.zone = zone;
+        self
+    }
+
+    /// Draws the input and the toggle disabled.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Draws the danger border (the field has an error).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Called with the new value after every edit. Capture the screen weakly: the state keeps
+    /// the callback.
+    pub fn on_change(mut self, f: impl Fn(Secret, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Builds the field and registers the input and the toggle with `layer` for this frame.
+    pub fn build(self, layer: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = super::theme(cx);
+        let on_change = self.on_change.clone();
+        let toggle_id = FocusId::from(format!("{}.reveal", self.id));
+        let toggle_focused = layer.handle(&toggle_id, cx).is_focused(window);
+        self.state.update(cx, |state, cx| {
+            state.sync(
+                &self.value,
+                self.placeholder.as_ref(),
+                on_change,
+                toggle_focused,
+                window,
+                cx,
+            );
+        });
+        let (input, revealed) = {
+            let state = self.state.read(cx);
+            (state.input.clone(), state.revealed)
+        };
+        let field = TextCell {
+            id: FocusId::from(self.id.to_string()),
+            input: &input,
+            label: self.label.to_string(),
+            zone: self.zone,
+            invalid: self.invalid,
+            disabled: self.disabled,
+        }
+        .build(&theme, layer, window, cx);
+        let (text, label) = if revealed {
+            ("Hide", "Hide key")
+        } else {
+            ("Show", "Show key")
+        };
+        let state = self.state.clone();
+        let toggle = Focusable::new(
+            toggle_id,
+            self.zone,
+            A11y::new(Role::Button, label),
+            ghost_button(
+                &theme,
+                ElementId::Name(format!("{}.reveal-face", self.id).into()),
+                text,
+            ),
+        )
+        .disabled(self.disabled)
+        .aria(move |el| {
+            el.aria_toggled(if revealed {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
+        })
+        .on_activate(move |window, cx| {
+            state.update(cx, |state, cx| {
+                state.set_revealed(!state.revealed, window, cx);
+            });
+        })
+        .build(layer, window, cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(theme.spacing(8.0))
+            .child(div().flex_1().child(field))
+            .child(toggle)
+            .into_any_element()
+    }
+}
+
+impl fmt::Debug for SecretInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretInput")
+            .field("id", &self.id)
+            .field("label", &self.label)
+            .field("value", &self.value)
+            .field("disabled", &self.disabled)
+            .field("invalid", &self.invalid)
+            .finish_non_exhaustive()
+    }
+}

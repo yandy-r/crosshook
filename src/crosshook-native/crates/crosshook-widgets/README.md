@@ -1,6 +1,6 @@
 # crosshook-widgets
 
-Reusable widgets, the focus layer, the overlays (modals, confirms, menus, toasts, tooltips), the icon set, the theme and a text sanitizer for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer and the overlays are wired in by the navigation shell (M1-19).
+Reusable widgets, the focus layer, the overlays (modals, confirms, menus, toasts, tooltips), the icon set, the theme, a text sanitizer and the form primitives for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer and the overlays are wired in by the navigation shell (M1-19).
 
 Widgets take plain data and report user intent through callbacks. They never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only `crosshook-ui/src/bridge/` does. `scripts/check-app-deps.sh` enforces this on the dependency tree.
 
@@ -8,13 +8,13 @@ Widgets take plain data and report user intent through callbacks. They never cal
 
 Every control can take focus, for keyboard use and Steam Deck D-pad navigation. gpui already has `FocusHandle`, Tab stops and `focus_visible`; the layer adds zones, focus memory, spatial moves and modal traps.
 
-| Part        | What it does                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `geometry`  | `Rect`, `Dir`, and `score` (distance along the key plus 2× the offset across it). `lies_beyond` decides zone hand-off; `overlaps_across` limits wrap to the same row or column.      |
-| `item`      | `FocusId`, `RouteKey`, `Zone` (`Sidebar`, `Content`, `Inspector`, and the modal `Overlay` and `Palette`), `ModalZone`, `Role`, `A11y` and `FocusItem`.                               |
-| `zones`     | `FocusZones`, the pure model: Tab order, arrows (in zone, then across a zone edge, then wrap), Home/End, F6 cycling, per-route memory, modal stack, disabled-skip and `sync` repair. |
-| `layer`     | `FocusLayer`, the actions and `bind_keys`. Each frame's prepaint registers the controls (`registry`), and keys run model moves on gpui handles.                                      |
-| `focusable` | `Focusable`, one generic wrapper for any control (button, checkbox, switch, select, slider, radio, card, text field): a ring, activation, and an `A11y` role and label.              |
+| Part        | What it does                                                                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `geometry`  | `Rect`, `Dir`, and `score` (distance along the key plus 2× the offset across it, or 0.25× when the spans overlap so a wide field stays "in line"). `lies_beyond` decides zone hand-off; `overlaps_across` limits wrap to the same row or column. |
+| `item`      | `FocusId`, `RouteKey`, `Zone` (`Sidebar`, `Content`, `Inspector`, and the modal `Overlay` and `Palette`), `ModalZone`, `Role`, `A11y` and `FocusItem`.                                                                                           |
+| `zones`     | `FocusZones`, the pure model: Tab order, arrows (in zone, then across a zone edge, then wrap), Home/End, F6 cycling, per-route memory, modal stack, disabled-skip and `sync` repair.                                                             |
+| `layer`     | `FocusLayer`, the actions and `bind_keys`. Each frame's prepaint registers the controls (`registry`), and keys run model moves on gpui handles.                                                                                                  |
+| `focusable` | `Focusable`, one generic wrapper for any control (button, checkbox, switch, select, slider, radio, card, text field): a ring, activation, and an `A11y` role and label.                                                                          |
 
 ### Keys
 
@@ -205,3 +205,31 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery theme
 cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui --features gallery -- --gallery
 ```
+
+## Form primitives (`src/form/`, M1-17)
+
+Controls for the ported forms, bound to `crosshook_view_model::Form<T>`. The primitives hold no form data. A screen passes each field's current value every frame and turns the `on_change` callback into `Form::edit`. `FieldStatus::of(&form, field)` reads that field's error (from `FormModel::validate` after a failed submit, or a backend `Validation { field }` error via `Form::apply_errors`) and whether it is dirty. Errors show only on touched fields.
+
+| Primitive       | What it does                                                                                                                                                                                                                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Field`         | Label, required marker, help text, and the error (an `Alert`) under a control.                                                                                                                                                                                                                       |
+| `Select`        | A pick list. Enter, Space or click opens it; Up, Down, Home and End move the highlight; Enter commits; Escape or a click on the trigger closes. Typing does type-ahead, and on a closed select it picks the match at once, like a native select.                                                     |
+| `Combobox`      | A select with a search field. Typing filters, prefix matches first. Down and Enter commit; Escape restores the selected label.                                                                                                                                                                       |
+| `NumberInput`   | `NumberSpec` (min, max, step, decimals) clamps and snaps to the step grid, and shows at least the step's decimals. Enter or blur commits typed text, and unparsable text reverts. Up, Down and the wheel (while focused) step it; in controller mode Left and Right step and Up and Down move focus. |
+| `TabStrip`      | WAI-ARIA tabs, horizontal or vertical, with automatic activation. The arrows along the strip select and wrap, and skip disabled tabs. Home and End go to the first and last tab. The strip is one Tab stop: its selected tab.                                                                        |
+| `KeyValueTable` | The env-var editor: add, remove and edit rows. `row_errors` flags duplicate names (case-sensitive, trimmed) and values without a name.                                                                                                                                                               |
+| `SecretInput`   | A masked field with a reveal toggle that reports a `Secret`, masked again when focus leaves both. `Secret`, `SecretInputState` and `SecretInput` all print `<redacted>` in `Debug`.                                                                                                                  |
+| `AutosaveChip`  | Saving, Saved and Not saved, from `AutosaveStatus::of(&form)`. It is a live status region and is not focusable.                                                                                                                                                                                      |
+
+Wiring:
+
+- Call `form::bind_keys(cx)` once, after `focus::bind_keys`.
+- Stateful primitives take a small entity for ephemeral UI state (whether the list is open, the highlight, the text being typed), for example `cx.new(|cx| ComboboxState::new(window, cx))`. The screen creates it once and keeps it.
+- Text editing uses GPUI Kit's `InputState`, adopted by the focus layer with `Focusable::handle`. The app must run `gpui_component::init` (via `gpui_kit::init`).
+- Callbacks are stored in those entities, so a screen captures itself weakly (`cx.weak_entity()`).
+
+Every primitive is a `Focusable` with an accessible role, label and state (`aria_expanded`, `aria_selected`, numeric value, toggled). Their keys sit in key contexts deeper than the focus layer's, so they win only while their control is focused, and only while needed (an open list, a strip's own axis). A closed select leaves the arrows to spatial navigation. Controller mode (`ThemeOptions::controller_mode`) opens select lists at full height, lets Left and Right (the D-pad) step number fields while Up and Down leave them, and makes tabs and the table's buttons full touch-target size.
+
+`Focusable::tab_stop(false)` removes a control from the Tab order while arrows still reach it, for roving groups such as the tab strip. Spatial scoring counts the offset across a move only as a tie-break when the two controls' spans overlap. Otherwise a full-width field straight below a small button would lose to a small control further away.
+
+Gallery: `cargo run -p crosshook-widgets --features gallery --example form_gallery [-- --controller]` shows every primitive on one `Form`. `form::tests::gallery` snapshots the layout of its focus stops, in default and controller mode, to `tests/snapshots/form_gallery.txt`; regenerate it with `UPDATE_FORM_SNAPSHOTS=1`. The other `form::tests` modules drive each primitive with real keystrokes. `form_flow` covers Tab and arrow traversal across all of them, validation display after a failed submit (client and backend), tab switching, and that a typed secret never reaches `Debug` output.

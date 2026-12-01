@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    canvas, div, prelude::FluentBuilder as _, AnyElement, App, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    canvas, div, prelude::FluentBuilder as _, AnyElement, App, Div, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -73,6 +73,7 @@ impl Default for FocusRing {
 
 type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
 type StepFn = Rc<dyn Fn(i32, &mut Window, &mut App)>;
+type AriaFn = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div>>;
 
 /// A focusable control. Build it with [`Focusable::new`] and turn it into an element with
 /// [`Focusable::build`] during `render`.
@@ -88,11 +89,14 @@ pub struct Focusable {
     layer: u32,
     a11y: A11y,
     disabled: bool,
+    tab_stop: bool,
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
+    on_click: Option<ActivateFn>,
     on_step: Option<StepFn>,
     ring: Option<FocusRing>,
     fill: bool,
+    aria: Option<AriaFn>,
     child: AnyElement,
 }
 
@@ -104,11 +108,14 @@ impl Focusable {
             layer: 0,
             a11y,
             disabled: false,
+            tab_stop: true,
             external: None,
             on_activate: None,
+            on_click: None,
             on_step: None,
             ring: None,
             fill: false,
+            aria: None,
             child: child.into_any_element(),
         }
     }
@@ -116,6 +123,13 @@ impl Focusable {
     /// A disabled control is drawn but never focused or activated.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Whether Tab and Shift+Tab stop here (default `true`). A roving group (a tab strip) passes
+    /// `false` for all but its active member; arrows and direct focus still reach the others.
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
         self
     }
 
@@ -139,6 +153,13 @@ impl Focusable {
         self
     }
 
+    /// Runs on a pointer click instead of [`Focusable::on_activate`] (which then only handles
+    /// Enter and Space). Ignored with [`Focusable::handle`] or without `on_activate`.
+    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+
     /// Makes the control a stepper (a slider): while it is focused, Left and Right call `f` with
     /// -1 and +1 instead of moving focus. Up and Down still move focus. Ignored with
     /// [`Focusable::handle`].
@@ -151,6 +172,13 @@ impl Focusable {
     /// virtual list).
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Adds accessibility state to the control's element (expanded, selected, value, ...), on
+    /// top of the role and label from [`A11y`].
+    pub fn aria(mut self, f: impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'static) -> Self {
+        self.aria = Some(Box::new(f));
         self
     }
 
@@ -175,6 +203,7 @@ impl Focusable {
             rect: Rect::default(),
             disabled: self.disabled,
             layer: self.layer,
+            tab_stop: self.tab_stop,
             a11y: self.a11y.clone(),
         };
         let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));
@@ -187,6 +216,7 @@ impl Focusable {
         let enabled = !self.disabled;
         let activates = enabled && owned;
         let activate = self.on_activate;
+        let click = self.on_click;
         let step = self.on_step.filter(|_| activates);
         let context = match (self.a11y.role.activates_on_space(), step.is_some()) {
             (true, true) => Some(format!("{ACTIVATE_CONTEXT} {STEP_CONTEXT}")),
@@ -198,9 +228,14 @@ impl Focusable {
         let control = div().id(gpui::ElementId::Name(self.id.as_str().to_owned().into()));
         #[cfg(feature = "test-support")]
         let control = gpui_base::TestSupportExt::test_support(control);
-        control
+        let element = control
             .role(accessible_role(self.a11y.role))
-            .aria_label(self.a11y.label.clone())
+            .aria_label(self.a11y.label.clone());
+        let element = match self.aria {
+            Some(aria) => aria(element),
+            None => element,
+        };
+        element
             .relative()
             .when(self.fill, gpui::Styled::size_full)
             .rounded(ring.radius)
@@ -218,14 +253,14 @@ impl Focusable {
                     .on_action(move |_: &StepUp, window, cx| up(1, window, cx))
             })
             .when_some(activate.filter(|_| activates), |el, activate| {
-                let on_key = activate.clone();
-                el.on_action(move |_: &Activate, window, cx| on_key(window, cx))
+                let on_pointer = click.unwrap_or_else(|| activate.clone());
+                el.on_action(move |_: &Activate, window, cx| activate(window, cx))
                     // Keyboard activation comes only from the `Activate` action. gpui also
                     // synthesizes a click on the key-up of Enter or Space, which would activate
                     // a text field.
                     .on_click(move |event, window, cx| {
                         if !event.is_keyboard() {
-                            activate(window, cx);
+                            on_pointer(window, cx);
                         }
                     })
             })

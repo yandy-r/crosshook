@@ -1,0 +1,207 @@
+//! [`KeyValueTableState`]: the GPUI Kit inputs behind a [`super::KeyValueTable`].
+
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
+};
+use gpui_component::input::{InputEvent, InputState};
+
+use super::model::KeyValueRow;
+
+/// The table's change callback: the full new row list.
+pub(super) type ChangeFn = Rc<dyn Fn(Vec<KeyValueRow>, &mut Window, &mut App)>;
+
+/// Which cell of a row an input edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Column {
+    Key,
+    Value,
+}
+
+/// The control to focus once the next frame has drawn it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PendingFocus {
+    Key(usize),
+    Remove(usize),
+    Add,
+}
+
+/// The two Kit inputs of one row.
+struct RowInputs {
+    key: Entity<InputState>,
+    value: Entity<InputState>,
+    _subscriptions: [Subscription; 2],
+}
+
+/// Ephemeral UI state of a [`super::KeyValueTable`]: one GPUI Kit input pair per row. The rows
+/// themselves stay in the screen's form; a screen creates this once with
+/// `cx.new(|cx| KeyValueTableState::new(window, cx))` and keeps it.
+pub struct KeyValueTableState {
+    inputs: Vec<RowInputs>,
+    /// The rows of the last frame, with the edits reported since.
+    rows: Vec<KeyValueRow>,
+    /// The placeholders the inputs show (name, value).
+    placeholders: [SharedString; 2],
+    on_change: Option<ChangeFn>,
+    pending_focus: Option<PendingFocus>,
+}
+
+impl KeyValueTableState {
+    pub fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self {
+            inputs: Vec::new(),
+            rows: Vec::new(),
+            placeholders: Default::default(),
+            on_change: None,
+            pending_focus: None,
+        }
+    }
+
+    /// Takes this frame's rows, placeholders and callback, and makes the inputs match the rows:
+    /// adds or drops input pairs when the count changed, and sets the text of every input that
+    /// differs from its cell, except a focused one (the user is typing in it).
+    pub(super) fn sync(
+        &mut self,
+        rows: &[KeyValueRow],
+        placeholders: [SharedString; 2],
+        on_change: Option<ChangeFn>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.on_change = on_change;
+        if self.placeholders != placeholders {
+            self.placeholders = placeholders;
+            for inputs in &self.inputs {
+                self.set_placeholders(inputs, window, cx);
+            }
+        }
+        self.inputs.truncate(rows.len());
+        while self.inputs.len() < rows.len() {
+            let inputs = self.new_inputs(window, cx);
+            self.inputs.push(inputs);
+        }
+        for (inputs, row) in self.inputs.iter().zip(rows) {
+            set_text(&inputs.key, &row.key, window, cx);
+            set_text(&inputs.value, &row.value, window, cx);
+        }
+        self.rows = rows.to_vec();
+    }
+
+    /// The key and value inputs of row `index`.
+    pub(super) fn inputs(&self, index: usize) -> (&Entity<InputState>, &Entity<InputState>) {
+        let inputs = &self.inputs[index];
+        (&inputs.key, &inputs.value)
+    }
+
+    /// The focus requested by the last add or remove, once.
+    pub(super) fn take_pending_focus(&mut self) -> Option<PendingFocus> {
+        self.pending_focus.take()
+    }
+
+    /// Appends an empty row and asks for its key input to be focused. Returns the new rows and
+    /// the callback to report them to.
+    pub(super) fn add_row(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<KeyValueRow>, Option<ChangeFn>) {
+        let inputs = self.new_inputs(window, cx);
+        self.inputs.push(inputs);
+        self.rows.push(KeyValueRow::default());
+        self.pending_focus = Some(PendingFocus::Key(self.rows.len() - 1));
+        (self.rows.clone(), self.on_change.clone())
+    }
+
+    /// Removes row `index` and asks for focus on its neighbour: the remove button that takes its
+    /// place, else the one above, else the add button.
+    pub(super) fn remove_row(&mut self, index: usize) -> (Vec<KeyValueRow>, Option<ChangeFn>) {
+        if index < self.rows.len() {
+            self.rows.remove(index);
+            if index < self.inputs.len() {
+                self.inputs.remove(index);
+            }
+        }
+        let left = self.rows.len();
+        self.pending_focus = Some(match left {
+            0 => PendingFocus::Add,
+            _ => PendingFocus::Remove(index.min(left - 1)),
+        });
+        (self.rows.clone(), self.on_change.clone())
+    }
+
+    fn new_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> RowInputs {
+        let key = cx.new(|cx| InputState::new(window, cx));
+        let value = cx.new(|cx| InputState::new(window, cx));
+        let subscriptions = [
+            cx.subscribe_in(&key, window, Self::on_input),
+            cx.subscribe_in(&value, window, Self::on_input),
+        ];
+        let inputs = RowInputs {
+            key,
+            value,
+            _subscriptions: subscriptions,
+        };
+        self.set_placeholders(&inputs, window, cx);
+        inputs
+    }
+
+    fn set_placeholders(&self, inputs: &RowInputs, window: &mut Window, cx: &mut App) {
+        let [key, value] = self.placeholders.clone();
+        inputs
+            .key
+            .update(cx, |input, cx| input.set_placeholder(key, window, cx));
+        inputs
+            .value
+            .update(cx, |input, cx| input.set_placeholder(value, window, cx));
+    }
+
+    /// Reports an edit of one cell as the full new row list.
+    fn on_input(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(event, InputEvent::Change) {
+            return;
+        }
+        let Some((index, column)) = self.locate(input) else {
+            return;
+        };
+        let Some(row) = self.rows.get_mut(index) else {
+            return;
+        };
+        let text = input.read(cx).value().to_string();
+        match column {
+            Column::Key => row.key = text,
+            Column::Value => row.value = text,
+        }
+        if let Some(on_change) = self.on_change.clone() {
+            // After this update, so the callback may read or update this state.
+            let rows = self.rows.clone();
+            window.defer(cx, move |window, cx| on_change(rows, window, cx));
+        }
+    }
+
+    fn locate(&self, input: &Entity<InputState>) -> Option<(usize, Column)> {
+        self.inputs.iter().enumerate().find_map(|(index, inputs)| {
+            if &inputs.key == input {
+                Some((index, Column::Key))
+            } else if &inputs.value == input {
+                Some((index, Column::Value))
+            } else {
+                None
+            }
+        })
+    }
+}
+
+/// Sets `input`'s text to `text` unless it already has it or is focused.
+fn set_text(input: &Entity<InputState>, text: &str, window: &mut Window, cx: &mut App) {
+    let state = input.read(cx);
+    if state.value() != text && !state.focus_handle(cx).is_focused(window) {
+        input.update(cx, |state, cx| state.set_value(text.to_owned(), window, cx));
+    }
+}
