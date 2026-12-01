@@ -196,6 +196,15 @@ stack in the evidence:
 a synthetic child per message, replaces the 46 Classic live regions. Every interactive widget is built through the
 focus layer, so its role, label and announcement are set in one place. The checkpoints are M2-14 and rc.1.
 
+> **Update (2026-12-01, YAN-884):** the widget layer meets C4 on E1; no go/no-go note is needed. In
+> `crosshook-widgets::a11y`, every `Focusable` reports its name, role, state and actions. Modal dialogs are
+> `modal` nodes, a log view is a `Role::Log` node with a row per visible line, and the `Announcer` speaks
+> without moving focus. Orca 51.1 on E1 (Hyprland) read each control and both live regions
+> ([checklist and results](../internal/native-parity/a11y-orca.md)). Two gaps come from the AccessKit AT-SPI
+> adapter at the current gpui pin: disabled buttons read as enabled, and a plain combo box's value is not
+> spoken. Re-check both at the next gpui bump. The Flatpak needs `--talk-name=org.a11y.Bus` before the
+> native UI ships in it. GNOME and in-Flatpak Orca runs remain for M2-14.
+
 **Renderer override.** gpui does not read `WGPU_BACKEND`, so the override steers the loaders instead.
 `[ui] renderer = "auto" | "vulkan" | "gl" | "lavapipe" | "llvmpipe-gl"` and the `CROSSHOOK_RENDERER` env var set
 `VK_ICD_FILENAMES`, `__EGL_VENDOR_LIBRARY_FILENAMES` and `LIBGL_ALWAYS_SOFTWARE`; an optional `[ui] gpu_device`

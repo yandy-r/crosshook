@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
 use crosshook_widgets::overlay::Overlays;
 use gpui::{App, Bounds, Context, Pixels, ScrollHandle, SharedString, WeakEntity, Window};
@@ -67,6 +68,8 @@ pub struct Shell {
     /// The window's modals, menus, popovers, toasts and tooltip; its stack drives the focus
     /// layer's modal scopes.
     overlays: Overlays,
+    /// The window's live regions; screens announce through it.
+    announcer: Announcer,
     history: NavHistory<Route>,
     host: ShellHost,
     prefs: LayoutPrefs,
@@ -95,11 +98,14 @@ impl Shell {
     /// The shell on the home route with `host`'s layout (clamped to its limits).
     pub fn new(host: ShellHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prefs = host.limits.clamp(host.prefs);
-        let overlays = Overlays::new(cx);
+        // Toasts and alerts are spoken through the window's live regions (M1-51).
+        let announcer = Announcer::new(cx);
+        let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
         Self {
             focus: FocusLayer::new(Route::HOME.key(), cx),
             overlays,
+            announcer,
             history: NavHistory::new(Route::HOME),
             host,
             prefs,

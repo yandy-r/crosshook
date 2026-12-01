@@ -1,0 +1,126 @@
+# E1 Orca run, 2026-12-01 (accessibility gallery)
+
+Orca 51.1, AT-SPI 2.62.1, Omarchy (Hyprland, Wayland), native build of the a11y_gallery example (not Flatpak).
+IsEnabled was false before the run and was restored to false after it.
+
+## Keyboard walk (focused node after each key, from AT-SPI)
+
+tab 1: page tab 'Library' states=['enabled', 'focusable', 'focused', 'selected', 'sensitive'] actions=['click']
+tab 2: page tab 'Profiles' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 3: page tab 'Settings' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 4: button 'Save' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 5: check box 'Use MangoHud' states=['checked', 'enabled', 'focusable', 'focused', 'sensitive', 'checkable'] actions=['click']
+after Enter: check box 'Use MangoHud' states=['enabled', 'focusable', 'focused', 'sensitive', 'checkable'] actions=['click']
+tab 6: toggle button 'Gamescope' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Enter: toggle button 'Gamescope' states=['enabled', 'focusable', 'focused', 'pressed', 'sensitive'] actions=['click']
+tab 7: combo box 'Proton version' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 8: slider 'Volume' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=[]
+after Right on slider: slider 'Volume' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=[]
+tab 9: list item 'Elden Ring' states=['enabled', 'focusable', 'focused', 'selected', 'sensitive'] actions=['click']
+tab 10: list item 'Hades II' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 11: list item 'Cyberpunk 2077' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 12: button 'Announce polite' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Enter on announce: button 'Announce polite' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after a second quick Enter on announce: button 'Announce polite' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+tab 13: button 'Announce assertive' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Enter on assertive: button 'Announce assertive' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Enter on toast: button 'Show toast' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Enter on dialog: button 'Cancel' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+after Escape: button 'Open dialog' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+
+## Orca speech output, in order
+
+Screen reader on.
+CrossHook accessibility gallery
+Library page tab
+Profiles page tab
+Settings page tab
+Save button
+Use MangoHud check box checked
+not checked
+Gamescope toggle button not pressed
+pressed
+Proton version combo box
+Volume slider 5 50 percent.
+6
+Elden Ring
+Hades II
+not selected
+Cyberpunk 2077
+not selected
+Announce polite button
+Download finished
+Announce assertive button
+Launch failed: trainer not found
+Show toast button
+Profile imported
+Open dialog button
+CrossHook accessibility gallery frame
+Delete profile dialog
+Cancel button
+Open dialog button
+Screen reader off.
+
+## AT-SPI tree after the announcements
+
+application 'a11y_gallery' states=[] actions=[]
+  frame 'CrossHook accessibility gallery' states=['enabled', 'sensitive'] actions=[]
+    page tab 'Library' states=['enabled', 'focusable', 'selected', 'sensitive'] actions=['click']
+    page tab 'Profiles' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    page tab 'Settings' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Save' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Launch' states=['enabled', 'sensitive'] actions=[]
+    check box 'Use MangoHud' states=['enabled', 'focusable', 'sensitive', 'checkable'] actions=['click']
+    toggle button 'Gamescope' states=['enabled', 'focusable', 'pressed', 'sensitive'] actions=['click']
+    combo box 'Proton version' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    slider 'Volume' states=['enabled', 'focusable', 'sensitive'] actions=[]
+    list item 'Elden Ring' states=['enabled', 'focusable', 'selected', 'sensitive'] actions=['click']
+    list item 'Hades II' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    list item 'Cyberpunk 2077' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Announce polite' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Announce assertive' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']
+    button 'Show toast' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Open dialog' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    log 'Launch log' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 196 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 197 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 198 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 199 presented' states=['enabled', 'sensitive'] actions=[]
+    status bar '' states=['enabled', 'sensitive'] actions=[]
+      label 'Download finished' states=['enabled', 'sensitive'] actions=[]
+    notification '' states=['enabled', 'sensitive'] actions=[]
+      label 'Launch failed: trainer not found' states=['enabled', 'sensitive'] actions=[]
+
+## AT-SPI tree with the dialog open
+
+application 'a11y_gallery' states=[] actions=[]
+  frame 'CrossHook accessibility gallery' states=['enabled', 'sensitive'] actions=[]
+    page tab 'Library' states=['enabled', 'focusable', 'selected', 'sensitive'] actions=['click']
+    page tab 'Profiles' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    page tab 'Settings' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Save' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Launch' states=['enabled', 'sensitive'] actions=[]
+    check box 'Use MangoHud' states=['enabled', 'focusable', 'sensitive', 'checkable'] actions=['click']
+    toggle button 'Gamescope' states=['enabled', 'focusable', 'pressed', 'sensitive'] actions=['click']
+    combo box 'Proton version' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    slider 'Volume' states=['enabled', 'focusable', 'sensitive'] actions=[]
+    list item 'Elden Ring' states=['enabled', 'focusable', 'selected', 'sensitive'] actions=['click']
+    list item 'Hades II' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    list item 'Cyberpunk 2077' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Announce polite' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Announce assertive' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Show toast' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    button 'Open dialog' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    log 'Launch log' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 196 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 197 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 198 presented' states=['enabled', 'sensitive'] actions=[]
+      label '[wine] frame 199 presented' states=['enabled', 'sensitive'] actions=[]
+    status bar '' states=['enabled', 'sensitive'] actions=[]
+      label 'Profile imported' states=['enabled', 'sensitive'] actions=[]
+    notification '' states=['enabled', 'sensitive'] actions=[]
+      label 'Launch failed: trainer not found' states=['enabled', 'sensitive'] actions=[]
+    status bar 'Profile imported' states=['enabled', 'sensitive'] actions=[]
+      button 'Dismiss' states=['enabled', 'focusable', 'sensitive'] actions=['click']
+    dialog 'Delete profile' states=['enabled', 'modal', 'sensitive'] actions=[]
+      button 'Cancel' states=['enabled', 'focusable', 'focused', 'sensitive'] actions=['click']

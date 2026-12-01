@@ -520,3 +520,33 @@ fn table_headers_sort_and_the_cursor_keeps_its_row(cx: &mut TestAppContext) {
         "the header stays in place above the rows"
     );
 }
+
+/// The log's accessible rows are the lines the list drew, keyed by sequence number and placed in
+/// the whole log (M1-51); after a scroll they follow the new range.
+#[gpui::test]
+fn the_log_rows_follow_the_drawn_lines(cx: &mut TestAppContext) {
+    let log = LogViewState::default();
+    let (window, _, mut visual) = open(cx, Widget::Log(log.clone()));
+    log.push(lines(0..1000));
+    redraw(window, cx);
+    redraw(window, cx);
+
+    let check = |log: &LogViewState| {
+        let range = log.list().visible_range();
+        let a11y = super::log_view::log_a11y(log, "Launch log".into());
+        assert_eq!(a11y.total, 1000);
+        let indexes: Vec<usize> = a11y.rows.iter().map(|row| row.index).collect();
+        assert_eq!(indexes, range.clone().collect::<Vec<_>>());
+        for row in &a11y.rows {
+            assert_eq!(row.text.as_ref(), format!("line {}", row.index));
+        }
+        range
+    };
+    let at_tail = check(&log);
+    assert_eq!(at_tail.end, 1000);
+
+    wheel(&mut visual, 200.);
+    redraw(window, cx);
+    let scrolled = check(&log);
+    assert_ne!(scrolled, at_tail);
+}

@@ -13,6 +13,7 @@ use gpui::{
 use super::keys::{CopyLines, SelectAllLines, LOG_CONTEXT};
 use super::list::{ItemContext, Layout, VirtualList, VirtualListState};
 use super::ring::{cut_line, LevelFilter, LineKind, LogChunk, LogLevel, LogLine, LogRing};
+use crate::a11y::{LogA11y, LogRow};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::theme::styles::{button, text, ButtonSize, ButtonVariant, TextRole};
 use crate::theme::{ColorToken, Theme};
@@ -350,7 +351,22 @@ impl LogView {
                 window.refresh();
             })
             .child(toolbar)
-            .child(div().flex_1().min_h_0().child(lines))
+            .child(
+                {
+                    // The rows are read when the node is written, after the list's prepaint
+                    // has set this frame's visible range.
+                    let log_state = state.clone();
+                    let label = self.label.clone();
+                    LogA11y::apply_deferred(
+                        div().id(format!("{}.log", self.id.as_str())),
+                        self.label.clone(),
+                        move || log_a11y(&log_state, label),
+                    )
+                }
+                .flex_1()
+                .min_h_0()
+                .child(lines),
+            )
             .into_any_element()
     }
 
@@ -508,4 +524,21 @@ impl LevelColors {
             LogLevel::Debug | LogLevel::Trace => self.quiet,
         }
     }
+}
+
+/// The log's accessible rows: a line per item the list drew this frame (M1-51).
+pub(super) fn log_a11y(state: &LogViewState, label: SharedString) -> LogA11y {
+    let range = state.list.visible_range();
+    state.read(|ring| {
+        let rows = range
+            .filter_map(|index| {
+                ring.shown(index).map(|line| LogRow {
+                    key: line.seq,
+                    index,
+                    text: line.text.clone(),
+                })
+            })
+            .collect();
+        LogA11y::new(label, rows, ring.shown_len())
+    })
 }

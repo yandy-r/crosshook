@@ -489,3 +489,29 @@ fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppC
         "button {button:?} outside the body {body}"
     );
 }
+
+/// The shell's toasts are spoken through its live regions (M1-51).
+#[gpui::test]
+fn a_toast_is_announced(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    cx.update(|_, cx| {
+        let overlays = view.read(cx).overlays.clone();
+        overlays.toast(
+            crosshook_widgets::overlay::ToastSpec::success("Profile saved"),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let spoken = cx.update(|_, cx| {
+        view.read(cx)
+            .announcer
+            .current(crosshook_widgets::overlay::Politeness::Polite, cx)
+            .map(|message| message.text)
+    });
+    assert!(
+        spoken
+            .as_deref()
+            .is_some_and(|text| text.contains("Profile saved")),
+        "{spoken:?}"
+    );
+}

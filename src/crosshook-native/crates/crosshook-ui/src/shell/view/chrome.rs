@@ -36,7 +36,7 @@ pub(super) fn sidebar(shell: &Shell, theme: &Theme, variant: SidebarVariant) -> 
             Focusable::new(
                 nav_id(route),
                 Zone::Sidebar,
-                A11y::new(Role::Tab, info.nav_label),
+                A11y::new(Role::Tab, info.nav_label).selected(route == current),
                 nav_row(
                     theme,
                     variant,

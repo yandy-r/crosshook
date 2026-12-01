@@ -1785,6 +1785,7 @@ dependencies = [
 name = "crosshook-widgets"
 version = "0.6.1"
 dependencies = [
+ "accesskit_consumer",
  "crosshook-view-model",
  "gpui-base",
  "gpui-component",
