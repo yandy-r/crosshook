@@ -72,6 +72,6 @@ Run on E1 (Omarchy/Hyprland, AMD, Vulkan) against an isolated `HOME`/`XDG_*` roo
 
 ## Snapshots
 
-| Scenario | Fixture state and viewport | Approved hash | CI evidence                                                                                          |
-| -------- | -------------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| Scenario | Fixture state and viewport | Approved hash | CI evidence                                                                               |
+| -------- | -------------------------- | ------------- | ----------------------------------------------------------------------------------------- |
 | —        | none added in this change  | —             | lavapipe is not available on the development host; a Library baseline is part of YAN-2692 |
