@@ -1,6 +1,9 @@
 //! Build facts for crash reports: the git revision and the pinned toolkit
 //! versions (read from `Cargo.lock`, so they cannot drift from the build).
 
+// Build script: runs in cargo at compile time, never on a UI thread.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::Path;
 use std::process::Command;
 

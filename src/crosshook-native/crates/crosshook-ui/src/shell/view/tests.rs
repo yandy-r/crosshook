@@ -168,10 +168,13 @@ fn layout_snapshots_match_at_the_acceptance_sizes(cx: &mut TestAppContext) {
         probe.borrow_mut().clear();
     }
     if std::env::var_os("UPDATE_SHELL_SNAPSHOTS").is_some() {
-        std::fs::write(SNAPSHOT, &text).expect("write snapshot");
+        #[allow(clippy::disallowed_methods)]
+        std::fs::write(SNAPSHOT, &text).expect("write snapshot"); // allow: ui-layering snapshot test fixture
     }
-    let expected = std::fs::read_to_string(SNAPSHOT)
-        .expect("missing snapshot; run with UPDATE_SHELL_SNAPSHOTS=1 and review it");
+    #[allow(clippy::disallowed_methods)]
+    let expected =
+        std::fs::read_to_string(SNAPSHOT) // allow: ui-layering snapshot test fixture
+            .expect("missing snapshot; run with UPDATE_SHELL_SNAPSHOTS=1 and review it");
     assert_eq!(
         text, expected,
         "shell layout changed; review and rerun with UPDATE_SHELL_SNAPSHOTS=1"

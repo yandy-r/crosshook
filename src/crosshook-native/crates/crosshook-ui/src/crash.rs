@@ -134,6 +134,7 @@ pub fn trigger_test_panic() -> ! {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // joins panicking test threads, never a UI thread
 mod tests {
     use std::sync::{Arc, Mutex};
 

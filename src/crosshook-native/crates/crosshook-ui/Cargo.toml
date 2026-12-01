@@ -27,6 +27,7 @@ workspace = true
 anyhow = "1"
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
+crosshook-view-model = { path = "../crosshook-view-model", features = ["app"] }
 crosshook-widgets = { path = "../crosshook-widgets" }
 tempfile = { version = "3", optional = true }
 log = "0.4"

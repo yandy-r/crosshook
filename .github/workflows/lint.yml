@@ -48,7 +48,16 @@ jobs:
         run: cargo fmt --manifest-path src/crosshook-native/Cargo.toml --all -- --check
 
       - name: Run clippy
-        run: cargo clippy --manifest-path src/crosshook-native/Cargo.toml --all-targets -- -D warnings
+        # crosshook-ui/clippy.toml entries that do not resolve are plain
+        # warnings `-D warnings` does not promote; fail on them (YAN-814).
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          cargo clippy --manifest-path src/crosshook-native/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$log"
+          if grep -E 'does not refer to a reachable|found a module|expected a (function|type)' "$log"; then
+            echo "error: a clippy.toml has entries that do not resolve" >&2
+            exit 1
+          fi
 
       - name: Run clippy on the theme gallery (debug feature)
         run: cargo clippy --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets -p crosshook-ui --features crosshook-ui/gallery --all-targets -- -D warnings
@@ -190,6 +199,12 @@ jobs:
 
       - name: Async Tauri commands guardrail self-test
         run: ./scripts/check-async-commands.sh --self-test
+
+      - name: crosshook-ui bridge layering guardrail
+        run: ./scripts/check-ui-layering.sh
+
+      - name: crosshook-ui bridge layering guardrail self-test
+        run: ./scripts/check-ui-layering.sh --selftest
 
       - name: Agent rules drift check
         run: ./scripts/check-agent-rules-sync.sh

@@ -1,0 +1,56 @@
+# crosshook-ui never blocks gpui's foreground thread (YAN-814, AGENTS.md
+# § Native UI rules): blocking work and I/O run on the tokio runtime through
+# `src/bridge/`. Clippy does not match module paths or globs (`std::fs`); an
+# entry that does not resolve to a concrete item only emits a non-fatal
+# warning, so every entry names a concrete item and CI
+# (`.github/workflows/lint.yml`) fails on that warning. The few legitimate
+# uses (the main thread after the event loop, tests) carry a reasoned
+# `#[allow(clippy::disallowed_methods)]`. Module-level bans (`std::fs`,
+# `std::process`, `crosshook_core::` outside `bridge/`) are
+# `scripts/check-ui-layering.sh`.
+disallowed-methods = [
+  { path = "tokio::runtime::Runtime::block_on", reason = "never block a UI thread; await through bridge::call" },
+  { path = "tokio::runtime::Handle::block_on", reason = "never block a UI thread; await through bridge::call" },
+  { path = "gpui::ForegroundExecutor::block_on", reason = "never block gpui's foreground thread" },
+  { path = "gpui::ForegroundExecutor::block_with_timeout", reason = "never block gpui's foreground thread" },
+  { path = "std::thread::sleep", reason = "no sleeps; subscriptions are event-driven" },
+  { path = "std::fs::read", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::read_to_string", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::read_dir", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::write", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::create_dir", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::create_dir_all", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::remove_file", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::remove_dir", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::remove_dir_all", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::rename", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::copy", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::metadata", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::symlink_metadata", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::canonicalize", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::hard_link", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::set_permissions", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::exists", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::read_link", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::File::open", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::File::create", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::fs::OpenOptions::open", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::path::Path::exists", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::try_exists", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::is_file", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::is_dir", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::is_symlink", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::metadata", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::symlink_metadata", reason = "blocking stat; run it on tokio through the bridge" },
+  { path = "std::path::Path::canonicalize", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::path::Path::read_dir", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::path::Path::read_link", reason = "blocking I/O runs on tokio through the bridge" },
+  { path = "std::process::Command::output", reason = "processes run on tokio through the bridge" },
+  { path = "std::process::Command::status", reason = "processes run on tokio through the bridge" },
+  { path = "std::process::Command::spawn", reason = "processes run on tokio through the bridge" },
+  { path = "std::process::Child::wait", reason = "never wait on a process on a UI thread" },
+  { path = "std::process::Child::wait_with_output", reason = "never wait on a process on a UI thread" },
+  { path = "std::thread::JoinHandle::join", reason = "never join a thread on a UI thread" },
+  { path = "std::sync::mpsc::Receiver::recv", reason = "never block on a channel; await it through bridge::stream" },
+  { path = "tokio::task::block_in_place", reason = "never block a UI thread; await through bridge::call" },
+]

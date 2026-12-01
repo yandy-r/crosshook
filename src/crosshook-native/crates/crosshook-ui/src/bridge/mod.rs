@@ -3,28 +3,58 @@
 //!
 //! Core and app work runs on the tokio runtime built after Phase A, never on
 //! gpui's foreground thread: [`runtime::assert_off_ui_thread`] enforces that
-//! at runtime and the `core_calls_stay_in_bridge` test enforces the module
-//! boundary.
+//! at runtime, and the `core_calls_stay_in_bridge` test,
+//! `scripts/check-ui-layering.sh` and the crate `clippy.toml` enforce the
+//! module boundary.
+//!
+//! Views use the UI-owned API below and never name an app or core type:
+//! [`call`] (work off the foreground thread, result applied to a view),
+//! [`job_subscription`] / [`session_subscription`] kept in a [`Keyed`] under
+//! their stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
+//! means refetch), [`Session::startup_snapshot`], and [`dispatch`] for
+//! view-model effects (the Library runs through [`LibraryEffects`]). Every
+//! subscription is event-driven: no tick or interval.
 
+mod call;
 mod crash;
+mod effects;
+mod events;
 #[cfg(feature = "test-support")]
+// Test harness: builds fixture stores and drives the app from test threads, never a UI thread.
+#[allow(clippy::disallowed_methods)]
 pub(crate) mod fixture;
 mod gpui_tokio;
 pub mod handoff;
+mod keyed;
 pub mod layout_prefs;
+mod library;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
 mod session;
 mod signals;
+pub mod stall;
 pub mod startup;
+mod startup_report;
+mod streams;
 mod theme_prefs;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
+pub use call::{call, stream, EventSource, LocalFuture};
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
+pub use effects::{dispatch, EffectRunner};
+pub use events::{app_events, AppEvents, UiEvent};
 pub use handoff::open_classic;
+pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};
+pub use library::{library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
+pub use streams::{
+    job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,
+    LogUpdate, SessionStream, SessionUpdate,
+};
+
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use session::Session;
 pub use signals::quit_on_termination;
@@ -41,5 +71,7 @@ pub fn mark_event_loop_begin() {
     crosshook_core::platform::trace::mark(EVENT_LOOP_MARK);
 }
 
+#[cfg(test)]
+mod stream_tests;
 #[cfg(test)]
 mod tests;

@@ -79,6 +79,7 @@ async fn write(settings: &SettingsService, prefs: LayoutPrefs) {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // waits on the async writer, never on a UI thread
 mod tests {
     use std::time::Duration;
 
