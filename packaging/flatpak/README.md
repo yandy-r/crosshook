@@ -87,6 +87,12 @@ add the Native Preview launcher to Steam as a non-Steam game, enable Steam
 Input, and choose a controller layout that sends keyboard keys. Map movement
 to the arrow keys and actions to Enter and Escape.
 
+### Accessibility access
+
+Native Preview uses `--talk-name=org.a11y.Bus` to read `org.a11y.Status.IsEnabled` on the session bus. Flatpak supplies the separate AT-SPI connection through `AT_SPI_BUS_ADDRESS`, which Classic's GTK accessibility support also uses.
+
+The author of [AccessKit #817](https://github.com/AccessKit/accesskit/pull/817) verified the named grant and closed the proposed automatic activation change. Revisit the grant if a future gpui pin can activate without the status service. [YAN-2672](https://linear.app/itcn/issue/YAN-2672) tracks the [Orca checklist](../../docs/internal/native-parity/a11y-orca.md) and the Native Preview tree check on GNOME Wayland.
+
 ## CI Build Flow (Phase 2)
 
 Release automation is defined in `.github/workflows/release.yml`. Tags pushed to GitHub

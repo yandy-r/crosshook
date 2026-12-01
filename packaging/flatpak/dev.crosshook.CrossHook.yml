@@ -57,6 +57,10 @@ finish-args:
   # gateway; these portals apply only to CrossHook's own sandbox process.
   - --talk-name=org.freedesktop.portal.Desktop
 
+  # The native UI's AccessKit adapter reads org.a11y.Status.IsEnabled to know when a screen
+  # reader runs; the AT-SPI bus itself comes from AT_SPI_BUS_ADDRESS.
+  - --talk-name=org.a11y.Bus
+
   # WebKitGTK DMA-BUF renderer: deliberately not forced here. CrossHook's
   # startup policy (`WebKitEnvPolicy`) sets WEBKIT_DISABLE_DMABUF_RENDERER=1
   # only when it detects an NVIDIA GPU (/sys/class/drm/*/device/vendor ==
