@@ -1,7 +1,0 @@
-name: native-preview
-buildsystem: simple
-build-commands:
-  - install -Dm755 crosshook-ui-gnome-sdk /app/bin/crosshook-ui
-sources:
-  - type: file
-    path: crosshook-ui-gnome-sdk
