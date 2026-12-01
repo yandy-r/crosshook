@@ -1,0 +1,25 @@
+## 1280x800 narrow sidebar=Rail console=StatusBar
+sidebar 56x800+0+0
+header 904x52+56+0
+body 904x712+56+52
+console 904x36+56+764
+inspector 320x800+960+0
+## 1440x900 desk sidebar=Full console=Drawer
+sidebar 264x900+0+0
+header 856x52+264+0
+body 856x568+264+52
+console 856x280+264+620
+inspector 320x900+1120+0
+## 2560x1440 uw sidebar=Full console=Drawer
+sidebar 264x1440+0+0
+header 1976x52+264+0
+body 1976x1108+264+52
+console 1976x280+264+1160
+inspector 320x1440+2240+0
+## 3440x1440 uw sidebar=Full console=Drawer
+sidebar 264x1440+0+0
+header 2556x52+264+0
+body 2556x1108+264+52
+console 2556x280+264+1160
+inspector 320x1440+2820+0
+context-rail 300x1440+3140+0

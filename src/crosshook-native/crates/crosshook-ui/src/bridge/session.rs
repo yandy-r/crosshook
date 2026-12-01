@@ -5,19 +5,24 @@ use std::sync::Arc;
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::App;
 
+use super::layout_prefs::LayoutWriter;
+use super::renderer_policy::StartupUi;
 use super::runtime;
 use crosshook_widgets::theme::ThemeOptions;
 
 use crate::platform::renderer::RendererPlan;
+use crate::shell::LayoutPrefs;
 
-/// What gpui callbacks may reach: the bootstrapped app, the renderer plan and
-/// the startup theme options. Every app call goes through tokio, never the foreground thread.
+/// What gpui callbacks may reach: the bootstrapped app, the renderer plan,
+/// the startup display preferences and the layout writer. Every app call goes
+/// through tokio, never the foreground thread.
 #[derive(Clone)]
 pub struct Session {
     app: BootstrappedApp,
     handle: tokio::runtime::Handle,
     plan: Arc<RendererPlan>,
-    theme: ThemeOptions,
+    ui: StartupUi,
+    layout_writer: LayoutWriter,
 }
 
 impl Session {
@@ -25,19 +30,31 @@ impl Session {
         app: BootstrappedApp,
         handle: tokio::runtime::Handle,
         plan: Arc<RendererPlan>,
-        theme: ThemeOptions,
+        ui: StartupUi,
     ) -> Self {
+        let layout_writer = LayoutWriter::spawn(app.services().settings.clone(), &handle);
         Self {
             app,
             handle,
             plan,
-            theme,
+            ui,
+            layout_writer,
         }
     }
 
     /// The theme options `settings.toml` asked for at startup.
     pub fn theme_options(&self) -> ThemeOptions {
-        self.theme
+        self.ui.theme
+    }
+
+    /// The shell layout `settings.toml` held at startup.
+    pub fn layout_prefs(&self) -> LayoutPrefs {
+        self.ui.layout
+    }
+
+    /// Persists shell layout changes (coalesced, off the UI thread).
+    pub fn layout_writer(&self) -> &LayoutWriter {
+        &self.layout_writer
     }
 
     /// The renderer Phase A selected.

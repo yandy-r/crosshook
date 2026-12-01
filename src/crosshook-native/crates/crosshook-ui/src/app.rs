@@ -5,9 +5,11 @@ use crosshook_widgets::icons::IconAssets;
 use crosshook_widgets::theme::{self, Theme};
 use gpui::{px, size, AppContext as _, Bounds, Size, TitlebarOptions, WindowBounds, WindowOptions};
 
+use std::rc::Rc;
+
 use crate::bridge::{self, Session, Started};
 use crate::platform::{kit_theme, logging};
-use crate::screens::Placeholder;
+use crate::shell::{self, Shell, ShellHost};
 
 /// gpui's compositor name when no display server is reachable.
 const HEADLESS: &str = "headless";
@@ -50,6 +52,9 @@ pub fn run(platform: gpui::Application, started: Started, root: RootView) {
         bridge::quit_on_termination(cx);
         gpui_kit::init(cx);
         install_theme(&session, cx);
+        crosshook_widgets::focus::bind_keys(cx);
+        crosshook_widgets::overlay::bind_keys(cx);
+        shell::actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -108,14 +113,40 @@ fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> an
     };
     match root {
         RootView::App => {
+            let host = shell_host(session);
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let (plan, adapter) = describe(window);
-                cx.new(|_| Placeholder::new(&plan, adapter))
+                let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
+                cx.new(|cx| {
+                    Shell::new(
+                        ShellHost {
+                            detail: detail.into(),
+                            ..host
+                        },
+                        window,
+                        cx,
+                    )
+                })
             })?;
         }
         RootView::Gallery => open_gallery(options, describe, cx)?,
     }
     Ok(())
+}
+
+/// The shell's link to the bridge: the startup layout, its persistence and the Classic handoff.
+fn shell_host(session: &Session) -> ShellHost {
+    let writer = session.layout_writer().clone();
+    let handoff = session.clone();
+    ShellHost {
+        prefs: session.layout_prefs(),
+        limits: bridge::layout_limits(),
+        persist: Rc::new(move |prefs| writer.save(prefs)),
+        open_classic: Rc::new(move |cx, on_error| {
+            bridge::open_classic(&handoff, cx, move |message, cx| on_error(message, cx));
+        }),
+        detail: Default::default(),
+    }
 }
 
 #[cfg(feature = "gallery")]

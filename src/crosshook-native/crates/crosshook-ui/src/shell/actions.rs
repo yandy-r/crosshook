@@ -1,0 +1,35 @@
+//! The shell's actions and key bindings.
+//!
+//! The gamepad's B button is the overlay layer's
+//! [`crosshook_widgets::overlay::DismissOverlayBack`] (sent by the controller bridge, M1-23): the
+//! overlay host consumes it while an overlay is open, and the shell handles it otherwise
+//! (back to the content zone, then history back).
+
+use gpui::{actions, App, KeyBinding};
+
+actions!(
+    crosshook_shell,
+    [
+        /// Alt+Left, mouse button 4, the header back button: the previous route.
+        NavigateBack,
+        /// Alt+Right, mouse button 5, the header forward button: the next route.
+        NavigateForward,
+        /// Moves focus to the page's main control (replaces Classic's skip link; M1-41 adds the
+        /// visible first Tab stop).
+        SkipToContent,
+        /// Collapses or expands the sidebar (persisted).
+        ToggleSidebar,
+    ]
+);
+
+/// Key context of the shell's root element.
+pub const SHELL_CONTEXT: &str = "CrosshookShell";
+
+/// Binds the shell keys. Call once per app, with the focus layer's [`crosshook_widgets::focus::bind_keys`].
+pub fn bind_keys(cx: &mut App) {
+    let shell = Some(SHELL_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("alt-left", NavigateBack, shell),
+        KeyBinding::new("alt-right", NavigateForward, shell),
+    ]);
+}

@@ -15,7 +15,7 @@ use crosshook_app::bootstrap::{
 use crosshook_app::App;
 use crosshook_core::platform::trace;
 
-use super::renderer_policy::RendererEnvPolicy;
+use super::renderer_policy::{read_ui_prefs_defaults, RendererEnvPolicy, StartupUi};
 use super::runtime;
 use super::session::{shutdown_app, Session};
 use crate::platform::cli::CliArgs;
@@ -122,9 +122,8 @@ pub fn start<T>(
     before_threads: impl FnOnce() -> T,
 ) -> Result<(Started, T), StartError> {
     let slot = Arc::new(OnceLock::new());
-    let theme = Arc::new(OnceLock::new());
-    let policy =
-        RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot), Arc::clone(&theme));
+    let ui = Arc::new(OnceLock::new());
+    let policy = RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot), Arc::clone(&ui));
     let pre = pre_runtime(PreRuntimeOptions::new().with_env_policy(policy)).map_err(start_error)?;
     let platform = before_threads();
     trace::mark(PLATFORM_DONE_MARK);
@@ -139,9 +138,12 @@ pub fn start<T>(
     logging::install();
     let plan = slot.get().cloned().unwrap_or_else(missing_plan);
     log_plan(&plan);
-    let theme = theme.get().copied().unwrap_or_default();
+    let ui = ui.get().copied().unwrap_or_else(|| StartupUi {
+        theme: Default::default(),
+        layout: read_ui_prefs_defaults(),
+    });
     let started = Started {
-        session: Session::new(app, runtime.handle().clone(), Arc::new(plan), theme),
+        session: Session::new(app, runtime.handle().clone(), Arc::new(plan), ui),
         runtime,
     };
     Ok((started, platform))
