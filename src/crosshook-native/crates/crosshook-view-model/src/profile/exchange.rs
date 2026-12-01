@@ -15,6 +15,8 @@
 
 use std::path::PathBuf;
 
+use crate::file_dialog::SaveMode;
+
 use crate::{ServiceError, ViewModel};
 
 /// Classic's text when the metadata store is off
@@ -174,8 +176,8 @@ pub enum ExchangeIntent {
         /// The open saved profile.
         profile: Option<String>,
     },
-    /// The dialog returned a host path.
-    Picked(PathBuf),
+    /// The dialog returned a host path and its replacement permission.
+    Picked(PathBuf, SaveMode),
     /// The dialog was closed (or could not resolve a path).
     PickCancelled,
     /// Result of [`ExchangeEffect::PreviewLegacy`].
@@ -209,6 +211,8 @@ pub enum ExchangeEffect {
         profile: String,
         /// Host path picked.
         path: PathBuf,
+        /// Whether an existing file can be replaced.
+        mode: SaveMode,
     },
     /// Write `profile` as a community manifest to `path`.
     ExportCommunity {
@@ -216,6 +220,8 @@ pub enum ExchangeEffect {
         profile: String,
         /// Host path picked.
         path: PathBuf,
+        /// Whether an existing file can be replaced.
+        mode: SaveMode,
     },
     /// Mark the newest revision of `profile` known-good.
     MarkKnownGood {
@@ -331,19 +337,23 @@ impl ProfileExchange {
         vec![effect]
     }
 
-    fn picked(&mut self, path: PathBuf) -> Vec<ExchangeEffect> {
+    fn picked(&mut self, path: PathBuf, mode: SaveMode) -> Vec<ExchangeEffect> {
         let Some(flow) = self.flow.as_mut().filter(|flow| flow.path.is_none()) else {
             return Vec::new();
         };
         flow.path = Some(path.clone());
         let effect = match (flow.action, flow.profile.clone()) {
             (ExchangeAction::ImportLegacy, _) => ExchangeEffect::PreviewLegacy(path),
-            (ExchangeAction::ExportToml, Some(profile)) => {
-                ExchangeEffect::ExportToml { profile, path }
-            }
-            (ExchangeAction::ExportCommunity, Some(profile)) => {
-                ExchangeEffect::ExportCommunity { profile, path }
-            }
+            (ExchangeAction::ExportToml, Some(profile)) => ExchangeEffect::ExportToml {
+                profile,
+                path,
+                mode,
+            },
+            (ExchangeAction::ExportCommunity, Some(profile)) => ExchangeEffect::ExportCommunity {
+                profile,
+                path,
+                mode,
+            },
             _ => {
                 self.flow = None;
                 return Vec::new();
@@ -434,7 +444,7 @@ impl ViewModel for ProfileExchange {
     fn reduce(&mut self, intent: ExchangeIntent) -> Vec<ExchangeEffect> {
         match intent {
             ExchangeIntent::Start { action, profile } => self.start(action, profile),
-            ExchangeIntent::Picked(path) => self.picked(path),
+            ExchangeIntent::Picked(path, mode) => self.picked(path, mode),
             ExchangeIntent::PickCancelled => {
                 // Only a flow waiting on its file dialog.
                 let picking = self.flow.as_ref().is_some_and(|flow| {

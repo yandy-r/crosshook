@@ -162,7 +162,7 @@ async fn toml_export_is_byte_identical_to_the_classic_preview() {
 
     let written = harness
         .writer
-        .export_toml_file(" Export Game ".into(), output.clone())
+        .export_toml_file(" Export Game ".into(), output.clone(), false)
         .await
         .unwrap();
 
@@ -201,7 +201,7 @@ async fn toml_export_refuses_the_profiles_folder_and_other_file_types() {
     ] {
         let error = harness
             .writer
-            .export_toml_file("game".into(), output.clone())
+            .export_toml_file("game".into(), output.clone(), false)
             .await
             .unwrap_err();
         assert!(validation(error.kind()), "{}: {error:?}", output.display());
@@ -210,7 +210,7 @@ async fn toml_export_refuses_the_profiles_folder_and_other_file_types() {
     let missing_folder = harness.root.path().join("nope/game.toml");
     let error = harness
         .writer
-        .export_toml_file("game".into(), missing_folder)
+        .export_toml_file("game".into(), missing_folder, false)
         .await
         .unwrap_err();
     assert_eq!(error.kind(), AppErrorKind::NotFound);
@@ -303,7 +303,7 @@ async fn toml_export_never_replaces_settings_or_other_store_files() {
 
     let error = harness
         .writer
-        .export_toml_file("game".into(), settings.clone())
+        .export_toml_file("game".into(), settings.clone(), false)
         .await
         .unwrap_err();
 

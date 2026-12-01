@@ -17,11 +17,14 @@ use std::sync::Arc;
 use gpui::App;
 
 use crosshook_app::external_links;
+use crosshook_app::services::export_target::inspect_export_entry;
 use crosshook_app::services::{RecentFileKind, RecentFilesService};
+use crosshook_app::AppErrorKind;
 use crosshook_core::platform::{
     normalized_path_is_dir_on_host, normalized_path_is_file_on_host,
     resolve_picked_host_path_default, HostPathError,
 };
+use crosshook_view_model::file_dialog::TypedPath;
 
 use super::portal_parent::{parent_for_active_window, ParentWindow};
 use super::portals::{AshpdPortals, FilePortal, PortalError, PortalPick, SendFuture, UriOpener};
@@ -70,7 +73,7 @@ impl FileDialogs for PortalDialogs {
         &self,
         request: FileDialogRequest,
         input: String,
-    ) -> LocalFuture<Result<PathBuf, TypedPathError>> {
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>> {
         let work = self
             .session
             .run(async move { resolve_typed_with(request, input).await });
@@ -193,7 +196,7 @@ pub(crate) async fn pick_with(
 pub(crate) async fn resolve_typed_with(
     request: FileDialogRequest,
     input: String,
-) -> Result<PathBuf, TypedPathError> {
+) -> Result<TypedPath, TypedPathError> {
     let typed = check_typed_path(&request, &input)?;
     let host = resolve_picked_host_path_default(typed)
         .await
@@ -201,29 +204,43 @@ pub(crate) async fn resolve_typed_with(
             HostPathError::Empty => TypedPathError::Empty,
             _ => TypedPathError::Unresolved,
         })?;
-    check_exists_on_host(request.kind.clone(), host.clone()).await?;
-    Ok(host)
+    check_exists_on_host(request.kind, host).await
 }
 
 /// The host-side existence check, on a blocking thread (under Flatpak it runs
 /// `test` on the host through the gateway).
-async fn check_exists_on_host(kind: DialogKind, path: PathBuf) -> Result<(), TypedPathError> {
+async fn check_exists_on_host(
+    kind: DialogKind,
+    path: PathBuf,
+) -> Result<TypedPath, TypedPathError> {
     tokio::task::spawn_blocking(move || {
         let text = path.to_str().ok_or(TypedPathError::Unresolved)?;
         match kind {
-            DialogKind::OpenFile { .. } if normalized_path_is_file_on_host(text) => Ok(()),
-            DialogKind::OpenDirectory if normalized_path_is_dir_on_host(text) => Ok(()),
+            DialogKind::OpenFile { .. } if normalized_path_is_file_on_host(text) => {
+                Ok(TypedPath::Ready(path))
+            }
+            DialogKind::OpenDirectory if normalized_path_is_dir_on_host(text) => {
+                Ok(TypedPath::Ready(path))
+            }
             DialogKind::OpenFile { .. } | DialogKind::OpenDirectory => {
                 Err(TypedPathError::NotFound)
             }
             DialogKind::SaveFile { .. } => {
                 let parent = path.parent().and_then(Path::to_str);
                 if path.file_name().is_none() {
-                    Err(TypedPathError::NotFound)
-                } else if parent.is_some_and(normalized_path_is_dir_on_host) {
-                    Ok(())
-                } else {
-                    Err(TypedPathError::FolderNotFound)
+                    return Err(TypedPathError::NotFound);
+                }
+                if !parent.is_some_and(normalized_path_is_dir_on_host) {
+                    return Err(TypedPathError::FolderNotFound);
+                }
+                // Inspect in the same filesystem namespace as the export writer.
+                match inspect_export_entry(&path) {
+                    Ok(true) => Ok(TypedPath::ExistingFile(path)),
+                    Ok(false) => Ok(TypedPath::Ready(path)),
+                    Err(error) if matches!(error.kind(), AppErrorKind::Validation { .. }) => {
+                        Err(TypedPathError::InvalidSaveTarget)
+                    }
+                    Err(_) => Err(TypedPathError::InspectionFailed),
                 }
             }
         }

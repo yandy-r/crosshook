@@ -365,7 +365,7 @@ async fn export_file_matches_the_export_and_refuses_unsafe_targets() {
     let native = out.join("native.json");
     let written = harness
         .service
-        .export_profile_file("file-game".into(), native.clone())
+        .export_profile_file("file-game".into(), native.clone(), false)
         .await
         .unwrap();
     assert_eq!(written, native);
@@ -386,7 +386,7 @@ async fn export_file_matches_the_export_and_refuses_unsafe_targets() {
     ] {
         let error = harness
             .service
-            .export_profile_file("file-game".into(), target.clone())
+            .export_profile_file("file-game".into(), target.clone(), false)
             .await
             .unwrap_err();
         assert_eq!(error.kind(), path_validation(), "{}", target.display());
@@ -395,7 +395,7 @@ async fn export_file_matches_the_export_and_refuses_unsafe_targets() {
     assert_eq!(fs::read_to_string(&settings).unwrap(), "x = 1\n");
     let missing = harness
         .service
-        .export_profile_file("file-game".into(), out.join("no/such/dir.json"))
+        .export_profile_file("file-game".into(), out.join("no/such/dir.json"), false)
         .await
         .unwrap_err();
     assert_eq!(missing.kind(), AppErrorKind::NotFound);

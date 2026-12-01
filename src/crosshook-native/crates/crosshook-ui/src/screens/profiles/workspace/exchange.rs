@@ -218,12 +218,20 @@ impl ProfileWorkspaceView {
                 )
                 .detach();
             }
-            ExchangeEffect::ExportToml { profile, path } => {
-                let work = port.export_toml(profile, path);
+            ExchangeEffect::ExportToml {
+                profile,
+                path,
+                mode,
+            } => {
+                let work = port.export_toml(profile, path, mode);
                 self.finish_with_path(work, cx);
             }
-            ExchangeEffect::ExportCommunity { profile, path } => {
-                let work = port.export_community(profile, path);
+            ExchangeEffect::ExportCommunity {
+                profile,
+                path,
+                mode,
+            } => {
+                let work = port.export_community(profile, path, mode);
                 self.finish_with_path(work, cx);
             }
             ExchangeEffect::MarkKnownGood { profile } => {
@@ -267,12 +275,14 @@ impl ProfileWorkspaceView {
                 dialogs,
                 &self.overlays,
                 request,
-                move |paths, cx| {
+                move |paths, mode, cx| {
                     picked.set(true);
                     let intent = paths
                         .into_iter()
                         .next()
-                        .map_or(ExchangeIntent::PickCancelled, ExchangeIntent::Picked);
+                        .map_or(ExchangeIntent::PickCancelled, |path| {
+                            ExchangeIntent::Picked(path, mode)
+                        });
                     weak.update(cx, |view, cx| view.exchange_send(intent, cx))
                         .ok();
                 },

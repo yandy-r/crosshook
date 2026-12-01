@@ -165,7 +165,7 @@ fn a_typed_path_is_checked_and_resolved() {
     let typed = format!("  {}  ", game.display());
     assert_eq!(
         block_on(resolve_typed_with(game_request(), typed)),
-        Ok(game)
+        Ok(TypedPath::Ready(game))
     );
 
     let missing = dir.path().join("missing.exe").display().to_string();
@@ -195,14 +195,25 @@ fn a_typed_directory_and_save_target_are_checked_on_the_host() {
             FileDialogRequest::open_directory("Prefix"),
             folder.clone()
         )),
-        Ok(dir.path().to_path_buf())
+        Ok(TypedPath::Ready(dir.path().to_path_buf()))
     );
     let save = FileDialogRequest::save_file("Export", Some("profile.toml"))
         .filter(FileFilter::new("TOML", &["toml"]));
     let target = format!("{folder}/profile.toml");
     assert_eq!(
         block_on(resolve_typed_with(save.clone(), target.clone())),
-        Ok(PathBuf::from(target))
+        Ok(TypedPath::Ready(PathBuf::from(&target)))
+    );
+    std::fs::write(&target, b"original").unwrap();
+    assert_eq!(
+        block_on(resolve_typed_with(save.clone(), target.clone())),
+        Ok(TypedPath::ExistingFile(PathBuf::from(&target)))
+    );
+    let link = format!("{folder}/link.toml");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert_eq!(
+        block_on(resolve_typed_with(save.clone(), link)),
+        Err(TypedPathError::InvalidSaveTarget)
     );
     assert_eq!(
         block_on(resolve_typed_with(

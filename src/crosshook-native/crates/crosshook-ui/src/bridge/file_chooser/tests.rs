@@ -41,7 +41,7 @@ impl FileDialogs for TestDialogs {
         &self,
         _: FileDialogRequest,
         _: String,
-    ) -> LocalFuture<Result<PathBuf, TypedPathError>> {
+    ) -> LocalFuture<Result<crosshook_view_model::file_dialog::TypedPath, TypedPathError>> {
         panic!("the editor's path field handles typing")
     }
 

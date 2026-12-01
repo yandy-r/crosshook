@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crosshook_view_model::file_dialog::TypedPath;
 use crosshook_widgets::focus::{bind_keys as bind_focus_keys, FocusLayer};
 use crosshook_widgets::overlay::{bind_keys as bind_overlay_keys, Announcer, Overlays, Politeness};
 use crosshook_widgets::theme::Theme;
@@ -42,11 +43,11 @@ impl FileDialogs for FakeDialogs {
         &self,
         request: FileDialogRequest,
         input: String,
-    ) -> LocalFuture<Result<PathBuf, TypedPathError>> {
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>> {
         self.typed.borrow_mut().push(input.clone());
         let result = check_typed_path(&request, &input).and_then(|path| {
             if path == GAME {
-                Ok(PathBuf::from(path))
+                Ok(TypedPath::Ready(PathBuf::from(path)))
             } else {
                 Err(TypedPathError::NotFound)
             }
@@ -187,7 +188,7 @@ fn run_with(cx: &mut TestAppContext, outcome: PickOutcome, fill_stack: bool) -> 
             dialogs,
             &overlays,
             request,
-            move |paths, _| log.borrow_mut().push(paths),
+            move |paths, _, _| log.borrow_mut().push(paths),
             cx,
         )
     });

@@ -10,8 +10,14 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crosshook_view_model::file_dialog::{
+    SaveMode, TypedPathDialog, TypedPathEffect, TypedPathIntent,
+};
+use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{A11y, Role};
-use crosshook_widgets::overlay::{ModalId, ModalSpec, Overlays, ToastSpec, WeakOverlays};
+use crosshook_widgets::overlay::{
+    ConfirmSpec, ModalId, ModalSpec, Overlays, ToastSpec, WeakOverlays,
+};
 use crosshook_widgets::theme::styles::{
     button, input as input_style, text, ButtonSize, ButtonVariant, TextRole,
 };
@@ -23,7 +29,9 @@ use gpui::{
 use gpui_component::input::{Input, InputEvent, InputState};
 use tokio::sync::oneshot;
 
-use super::{FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, TypedPathError};
+use super::{
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, TypedPathError,
+};
 
 /// Focus suffixes of the fallback dialog's controls.
 pub const PATH: &str = "path";
@@ -47,10 +55,11 @@ const DIALOG_BODY: &str = "Type the full path, starting with /.";
 /// Dialog width, in logical pixels.
 const WIDTH: f32 = 560.0;
 
-type DoneFn = Box<dyn FnOnce(Vec<PathBuf>, &mut App)>;
+type DoneFn = Box<dyn FnOnce(Vec<PathBuf>, SaveMode, &mut App)>;
 
 /// Shows the dialog for `request` and calls `on_done` with the host paths
-/// picked or typed. `on_done` is not called when the user cancels or a pick
+/// picked or typed, with the chooser's permission to replace an existing file.
+/// `on_done` is not called when the user cancels or a pick
 /// cannot be resolved (an error toast says so).
 ///
 /// The returned task lives as long as the flow, the typed-path dialog
@@ -61,7 +70,7 @@ pub fn choose(
     dialogs: Rc<dyn FileDialogs>,
     overlays: &Overlays,
     request: FileDialogRequest,
-    on_done: impl FnOnce(Vec<PathBuf>, &mut App) + 'static,
+    on_done: impl FnOnce(Vec<PathBuf>, SaveMode, &mut App) + 'static,
     cx: &mut App,
 ) -> Task<()> {
     let pick = dialogs.pick(request.clone(), cx);
@@ -73,7 +82,13 @@ pub fn choose(
             let overlays = overlays.upgrade()?;
             match outcome {
                 PickOutcome::Picked(paths) if !paths.is_empty() => {
-                    accept(&*dialogs, &request, paths, Box::new(on_done), cx);
+                    let mode = if matches!(request.kind, DialogKind::SaveFile { .. }) {
+                        // The portal owns overwrite confirmation for its SaveFile dialog.
+                        SaveMode::Replace
+                    } else {
+                        SaveMode::CreateNew
+                    };
+                    accept(&*dialogs, &request, paths, mode, Box::new(on_done), cx);
                     None
                 }
                 PickOutcome::Picked(_) | PickOutcome::Cancelled => None,
@@ -201,6 +216,7 @@ fn open_fallback(
         input: None,
         error: None,
         pending: None,
+        decision: TypedPathDialog::default(),
         _enter: None,
     });
     let content_state = state.clone();
@@ -324,6 +340,7 @@ struct Fallback {
     input: Option<Entity<InputState>>,
     error: Option<&'static str>,
     pending: Option<Task<()>>,
+    decision: TypedPathDialog,
     _enter: Option<Subscription>,
 }
 
@@ -350,9 +367,8 @@ impl Fallback {
         input
     }
 
-    /// Resolves the typed path; on success closes the dialog and reports the
-    /// path, otherwise shows the error. A second submit while one is in
-    /// flight is ignored.
+    /// Resolves the typed path and, for an occupied save path, waits for
+    /// confirmation. A second submit while either is pending is ignored.
     fn submit(&mut self, cx: &mut Context<Self>) {
         if self.abandoned.get() {
             self.close(cx);
@@ -365,17 +381,65 @@ impl Fallback {
             return;
         };
         let typed = input.read(cx).value().to_string();
-        let resolve = self.dialogs.resolve_typed(self.request.clone(), typed);
+        let resolve = self
+            .dialogs
+            .resolve_typed(self.request.clone(), typed.clone());
         self.pending = Some(cx.spawn(async move |state, cx| {
             let result = resolve.await;
-            let _ = state.update(cx, |state, cx| {
-                state.pending = None;
-                match result {
-                    Ok(path) => state.finish(path, cx),
-                    Err(error) => state.show_error(error, cx),
-                }
-            });
+            let confirmation = state
+                .update(cx, |state, cx| {
+                    if state.abandoned.get()
+                        || state
+                            .input
+                            .as_ref()
+                            .is_none_or(|input| input.read(cx).value().as_ref() != typed)
+                    {
+                        return None;
+                    }
+                    match result {
+                        Ok(path) => state.apply(TypedPathIntent::Resolved(path), cx),
+                        Err(error) => {
+                            state.show_error(error, cx);
+                            None
+                        }
+                    }
+                })
+                .ok()
+                .flatten();
+            if let Some(confirmation) = confirmation {
+                let answer = confirmation.await;
+                let _ = state.update(cx, |state, cx| {
+                    let _ = state.apply(TypedPathIntent::Confirmed(answer), cx);
+                    state.pending = None;
+                });
+            } else {
+                let _ = state.update(cx, |state, _| state.pending = None);
+            }
         }));
+    }
+
+    fn apply(
+        &mut self,
+        intent: TypedPathIntent,
+        cx: &mut Context<Self>,
+    ) -> Option<crosshook_widgets::overlay::Confirmation> {
+        match self.decision.reduce(intent).pop()? {
+            TypedPathEffect::Accept(path, mode) => {
+                self.finish(path, mode, cx);
+                None
+            }
+            TypedPathEffect::ConfirmOverwrite => {
+                let overlays = self.overlays.upgrade()?;
+                Some(overlays.confirm(
+                    ConfirmSpec::destructive(
+                        "Replace existing file?",
+                        "A file already exists at the entered path. Replacing it will discard its contents.",
+                        "Replace",
+                    ),
+                    cx,
+                ))
+            }
+        }
     }
 
     fn close(&self, cx: &mut App) {
@@ -384,7 +448,7 @@ impl Fallback {
         }
     }
 
-    fn finish(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    fn finish(&mut self, path: PathBuf, mode: SaveMode, cx: &mut Context<Self>) {
         self.error = None;
         let on_done = self.on_done.borrow_mut().take();
         self.close(cx);
@@ -392,7 +456,7 @@ impl Fallback {
             return;
         }
         if let Some(on_done) = on_done {
-            accept(&*self.dialogs, &self.request, vec![path], on_done, cx);
+            accept(&*self.dialogs, &self.request, vec![path], mode, on_done, cx);
         }
     }
 
@@ -408,13 +472,14 @@ fn accept(
     dialogs: &dyn FileDialogs,
     request: &FileDialogRequest,
     paths: Vec<PathBuf>,
+    mode: SaveMode,
     on_done: DoneFn,
     cx: &mut App,
 ) {
     if let Some(list) = request.recent {
         dialogs.remember(list, paths.clone());
     }
-    on_done(paths, cx);
+    on_done(paths, mode, cx);
 }
 
 fn face(theme: &Theme, variant: ButtonVariant, label: &'static str) -> gpui::Div {

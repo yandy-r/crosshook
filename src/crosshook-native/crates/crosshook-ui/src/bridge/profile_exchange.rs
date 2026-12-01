@@ -20,6 +20,7 @@ use gpui::App;
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::profile::GameProfile;
+use crosshook_view_model::file_dialog::SaveMode;
 use crosshook_view_model::profile::exchange::LegacyReview;
 use crosshook_view_model::ServiceError;
 
@@ -49,12 +50,14 @@ pub trait ProfileExchangePort: 'static {
         &self,
         profile: String,
         path: PathBuf,
+        mode: SaveMode,
     ) -> LocalFuture<Result<PathBuf, ServiceError>>;
     /// Writes `profile` as a community manifest to `path`; the path written.
     fn export_community(
         &self,
         profile: String,
         path: PathBuf,
+        mode: SaveMode,
     ) -> LocalFuture<Result<PathBuf, ServiceError>>;
     /// Marks the newest config revision of `profile` known-good.
     fn mark_known_good(&self, profile: String) -> LocalFuture<Result<(), ServiceError>>;
@@ -136,12 +139,13 @@ impl ProfileExchangePort for AppProfileExchange {
         &self,
         profile: String,
         path: PathBuf,
+        mode: SaveMode,
     ) -> LocalFuture<Result<PathBuf, ServiceError>> {
         let app = self.app.clone();
         self.run(async move {
             app.services()
                 .profiles
-                .export_toml_file(profile, path)
+                .export_toml_file(profile, path, mode == SaveMode::Replace)
                 .await
         })
     }
@@ -150,12 +154,13 @@ impl ProfileExchangePort for AppProfileExchange {
         &self,
         profile: String,
         path: PathBuf,
+        mode: SaveMode,
     ) -> LocalFuture<Result<PathBuf, ServiceError>> {
         let app = self.app.clone();
         self.run(async move {
             app.services()
                 .community
-                .export_profile_file(profile, path)
+                .export_profile_file(profile, path, mode == SaveMode::Replace)
                 .await
         })
     }

@@ -19,6 +19,7 @@ pub mod fallback;
 
 use std::path::{Path, PathBuf};
 
+use crosshook_view_model::file_dialog::TypedPath;
 use gpui::App;
 
 use crate::bridge::LocalFuture;
@@ -225,6 +226,10 @@ pub enum TypedPathError {
     NotFound,
     /// The folder to save into does not exist on the host.
     FolderNotFound,
+    /// An existing save entry is a symlink or another non-regular file.
+    InvalidSaveTarget,
+    /// The save entry could not be inspected.
+    InspectionFailed,
     /// A Flatpak document-portal path that could not be mapped to the host.
     Unresolved,
 }
@@ -241,6 +246,10 @@ impl TypedPathError {
             Self::WrongType => "That file type is not supported here.",
             Self::NotFound => "Nothing exists at that path.",
             Self::FolderNotFound => "The folder to save into does not exist.",
+            Self::InvalidSaveTarget => {
+                "Choose a regular file or a new path. Symbolic links cannot be replaced."
+            }
+            Self::InspectionFailed => "Could not check the file at that path.",
             Self::Unresolved => "That path could not be resolved to a host path.",
         }
     }
@@ -314,7 +323,7 @@ pub trait FileDialogs: 'static {
         &self,
         request: FileDialogRequest,
         input: String,
-    ) -> LocalFuture<Result<PathBuf, TypedPathError>>;
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>>;
     /// Adds accepted `paths` to the `list` recent-files list, in the
     /// background. [`choose`] calls it only once the paths are handed to the
     /// caller, so a cancelled flow never updates `recent.toml`.

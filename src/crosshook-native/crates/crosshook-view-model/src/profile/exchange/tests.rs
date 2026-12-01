@@ -48,14 +48,16 @@ fn toml_export_picks_a_save_path_then_exports_and_offers_the_folder() {
 
     let path = PathBuf::from("/home/deck/elden-ring.toml");
     assert_eq!(
-        vm.reduce(ExchangeIntent::Picked(path.clone())),
+        vm.reduce(ExchangeIntent::Picked(path.clone(), SaveMode::CreateNew)),
         [ExchangeEffect::ExportToml {
             profile: "Elden Ring".into(),
-            path: path.clone()
+            path: path.clone(),
+            mode: SaveMode::CreateNew
         }]
     );
     assert!(
-        vm.reduce(ExchangeIntent::Picked(path.clone())).is_empty(),
+        vm.reduce(ExchangeIntent::Picked(path.clone(), SaveMode::CreateNew))
+            .is_empty(),
         "one pick per flow"
     );
     let done = vm.reduce(ExchangeIntent::Finished(Ok(Some(
@@ -84,7 +86,10 @@ fn community_export_suggests_classics_json_name() {
             suggested_name: "community-profile.json".into()
         }
     );
-    vm.reduce(ExchangeIntent::Picked("/tmp/x.json".into()));
+    vm.reduce(ExchangeIntent::Picked(
+        "/tmp/x.json".into(),
+        SaveMode::CreateNew,
+    ));
     assert_eq!(
         vm.reduce(ExchangeIntent::Finished(Err(io(
             "could not write the file"
@@ -139,7 +144,7 @@ fn legacy_import_previews_reviews_then_imports() {
     ));
     let path = review(false).path;
     assert_eq!(
-        vm.reduce(ExchangeIntent::Picked(path.clone())),
+        vm.reduce(ExchangeIntent::Picked(path.clone(), SaveMode::CreateNew)),
         [ExchangeEffect::PreviewLegacy(path.clone())]
     );
     assert_eq!(
@@ -165,7 +170,10 @@ fn legacy_import_previews_reviews_then_imports() {
 fn legacy_import_stops_on_a_taken_name_a_declined_review_or_a_bad_file() {
     let mut vm = ProfileExchange::default();
     start(&mut vm, ExchangeAction::ImportLegacy, None);
-    vm.reduce(ExchangeIntent::Picked(review(true).path));
+    vm.reduce(ExchangeIntent::Picked(
+        review(true).path,
+        SaveMode::CreateNew,
+    ));
     let effects = vm.reduce(ExchangeIntent::LegacyPreviewed(Ok(review(true))));
     assert_eq!(
         effects,
@@ -177,13 +185,19 @@ fn legacy_import_stops_on_a_taken_name_a_declined_review_or_a_bad_file() {
     assert_eq!(vm.busy(), None);
 
     start(&mut vm, ExchangeAction::ImportLegacy, None);
-    vm.reduce(ExchangeIntent::Picked(review(false).path));
+    vm.reduce(ExchangeIntent::Picked(
+        review(false).path,
+        SaveMode::CreateNew,
+    ));
     vm.reduce(ExchangeIntent::LegacyPreviewed(Ok(review(false))));
     assert!(vm.reduce(ExchangeIntent::LegacyReviewed(false)).is_empty());
     assert_eq!(vm.busy(), None);
 
     start(&mut vm, ExchangeAction::ImportLegacy, None);
-    vm.reduce(ExchangeIntent::Picked(review(false).path));
+    vm.reduce(ExchangeIntent::Picked(
+        review(false).path,
+        SaveMode::CreateNew,
+    ));
     let error = ServiceError::validation("path", "choose a legacy .profile file");
     assert_eq!(
         vm.reduce(ExchangeIntent::LegacyPreviewed(Err(error))),
@@ -239,7 +253,9 @@ fn profile_actions_need_a_saved_profile() {
 #[test]
 fn stray_results_are_ignored_when_idle() {
     let mut vm = ProfileExchange::default();
-    assert!(vm.reduce(ExchangeIntent::Picked("/x".into())).is_empty());
+    assert!(vm
+        .reduce(ExchangeIntent::Picked("/x".into(), SaveMode::CreateNew))
+        .is_empty());
     assert!(vm.reduce(ExchangeIntent::Finished(Ok(None))).is_empty());
     assert!(vm.reduce(ExchangeIntent::LegacyReviewed(true)).is_empty());
     assert!(vm
