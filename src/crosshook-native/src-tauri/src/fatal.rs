@@ -6,6 +6,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 /// Upper bound on how long the fatal dialog may keep a window-less process alive.
 const DIALOG_WATCHDOG: Duration = Duration::from_secs(5 * 60);
 
+/// Process exit status after a fatal startup error, however the dialog ends.
+const FATAL_EXIT_CODE: i32 = 1;
+
 /// Displays a native error without creating a webview; always exits unsuccessfully.
 pub(crate) fn show_and_exit(mut context: tauri::Context<tauri::Wry>, error: BootstrapError) -> ! {
     tracing::error!(%error, "CrossHook startup failed");
@@ -49,11 +52,45 @@ pub(crate) fn show_and_exit(mut context: tauri::Context<tauri::Wry>, error: Boot
             .build(context)
     }));
     match result {
-        Ok(Ok(app)) => app.run(|_, _| {}),
+        Ok(Ok(app)) => std::process::exit(run_dialog_app(app)),
         Ok(Err(fallback_error)) => {
             eprintln!("CrossHook: could not display startup error: {fallback_error}");
         }
         Err(_) => eprintln!("CrossHook: could not initialize the startup error dialog"),
     }
     std::process::exit(1);
+}
+
+/// Runs the dialog app's event loop to completion and returns the exit code
+/// for the process.
+///
+/// Not `App::run`: Tauri maps `AppHandle::exit(1)` to a plain
+/// `ControlFlow::Exit`, so `run` ends the process with status 0. The runtime's
+/// own code is ignored here because a fatal startup error always exits 1.
+fn run_dialog_app<R: tauri::Runtime>(app: tauri::App<R>) -> i32 {
+    app.run_return(|_, _| {});
+    FATAL_EXIT_CODE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+
+    #[test]
+    fn dialog_app_exits_with_fatal_code_when_its_event_loop_ends() {
+        let app = mock_builder()
+            .setup(|app| {
+                // Stand-in for dismissing the dialog: the event loop ends with
+                // the runtime's own exit code (0 on Wry and on the mock runtime).
+                let window =
+                    tauri::WebviewWindowBuilder::new(app, "dialog", Default::default()).build()?;
+                window.close()?;
+                Ok(())
+            })
+            .build(mock_context(noop_assets()))
+            .expect("mock app builds");
+
+        assert_eq!(run_dialog_app(app), FATAL_EXIT_CODE);
+    }
 }
