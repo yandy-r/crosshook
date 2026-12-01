@@ -82,16 +82,19 @@ impl RenderOnce for Field {
                 )
             });
         let below = match (self.status.error, self.help) {
-            (Some(error), _) => Some(
-                styles::text(&theme, TextRole::Caption)
+            (Some(error), _) => {
+                let element = styles::text(&theme, TextRole::Caption)
                     .apply(div())
                     .id(gpui::ElementId::Name(format!("field-error:{id}").into()))
                     .text_color(theme.color(ColorToken::Danger))
                     .role(gpui::Role::Alert)
-                    .debug_selector(|| format!("field-error:{id}"))
-                    .child(error)
-                    .into_any_element(),
-            ),
+                    .aria_label(error.clone())
+                    .debug_selector(|| format!("field-error:{id}"));
+                // Observable by UI tests (`find("field-error:<id>")`).
+                #[cfg(feature = "test-support")]
+                let element = gpui_base::TestSupportExt::test_support(element);
+                Some(element.child(error).into_any_element())
+            }
             (None, Some(help)) => Some(
                 styles::text(&theme, TextRole::Caption)
                     .apply(div())

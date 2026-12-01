@@ -1,0 +1,335 @@
+//! Profile editor effects: loading, saving, Proton discovery, Steam
+//! auto-populate and the file chooser.
+//!
+//! [`ProfileEditorEffects`] answers every `EditorEffect` through a
+//! [`ProfileEditorPort`]; [`AppProfileEditor`] is the production port over
+//! `crosshook-app`, and tests inject their own. Views hold a
+//! [`ProfileEditorModel`] and never see the backend profile inside
+//! [`ProfileBase`].
+//!
+//! - **Load** matches Classic's `profile_load` (no collection) followed by
+//!   `normalizeProfileForEdit`, so the editor starts from the same profile
+//!   Classic edits.
+//! - **Save** applies the changed draft fields onto the loaded profile
+//!   (`apply_draft`) and calls `ProfileWriter::save`, which validates the name
+//!   and Steam App ID, normalizes and writes. Like Classic, a new profile
+//!   saved under an existing name replaces it (`ProfileWriter::save` upserts);
+//!   the overwrite review is YAN-887. Byte-identical with Classic for
+//!   the same edits (see the `profile_editor` behavior tests).
+//! - **File chooser.** The xdg-desktop-portal chooser lands with M1-22
+//!   (YAN-828); until then [`UnavailableChooser`] answers `Unavailable` and the
+//!   editor falls back to typed paths. Every picked path is resolved for host
+//!   use (`/run/host` and document-portal paths) before it reaches the editor.
+
+use std::rc::Rc;
+
+use crosshook_core::platform::resolve_picked_host_path_default;
+use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
+use crosshook_core::steam::SteamAutoPopulateRequest;
+use crosshook_view_model::profile::editor::{
+    apply_draft, empty_profile, AutoPopulateResult, EditorContext, EditorEffect, EditorIntent,
+    LoadedProfile, PickerSpec, ProfileDraft, ProfileEditor, ProtonInstallOption, TrainerTypeOption,
+};
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
+
+use super::call::LocalFuture;
+use super::effects::EffectRunner;
+use super::session::run_on;
+use super::Session;
+use crosshook_app::bootstrap::BootstrappedApp;
+
+/// The loaded backend profile the editor carries from load to save. Opaque
+/// to views.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileBase(GameProfile);
+
+/// The editor view-model as views hold it.
+pub type ProfileEditorModel = ProfileEditor<ProfileBase>;
+/// An editor intent as views send it.
+pub type ProfileEditorIntent = EditorIntent<ProfileBase>;
+
+/// Shown when no file chooser is available.
+pub const CHOOSER_UNAVAILABLE: &str = "The file chooser is not available.";
+
+/// Opens a file or directory chooser and returns the raw chosen path
+/// (`None` when dismissed). Implementations must not block the caller.
+pub trait FileChooser: 'static {
+    /// Shows the chooser described by `spec`.
+    fn choose(&self, spec: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>>;
+}
+
+/// The chooser used until the portal FileChooser (YAN-828) is wired: always
+/// `Unavailable`, so path fields fall back to typing.
+pub struct UnavailableChooser;
+
+impl FileChooser for UnavailableChooser {
+    fn choose(&self, _: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        Box::pin(std::future::ready(Err(ServiceError::new(
+            ServiceErrorKind::Unavailable,
+            CHOOSER_UNAVAILABLE,
+        ))))
+    }
+}
+
+/// The service calls the editor needs. Every future resolves off the
+/// foreground thread's critical path.
+pub trait ProfileEditorPort: 'static {
+    /// Default Steam client root, trainer catalog and global umu default.
+    fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>>;
+    /// `name` as Classic's editor loads it.
+    fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>>;
+    /// Detected Proton installs under `root` (`None`: backend default).
+    fn list_proton_installs(
+        &self,
+        root: Option<String>,
+    ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>>;
+    /// Steam auto-populate scan.
+    fn auto_populate(
+        &self,
+        game_path: String,
+        steam_client_install_path: String,
+    ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>>;
+    /// Resolves a picked path for host use.
+    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>>;
+    /// Full save through `ProfileWriter`.
+    fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>>;
+}
+
+/// Runs editor effects through a port and a file chooser.
+pub struct ProfileEditorEffects<P> {
+    port: Rc<P>,
+    chooser: Rc<dyn FileChooser>,
+}
+
+impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
+    /// Wraps `port` and `chooser`, ready for [`super::dispatch`].
+    pub fn runner(
+        port: P,
+        chooser: Rc<dyn FileChooser>,
+    ) -> Rc<dyn EffectRunner<ProfileEditorModel>> {
+        Rc::new(Self {
+            port: Rc::new(port),
+            chooser,
+        })
+    }
+}
+
+fn loaded(name: Option<String>, profile: GameProfile) -> Box<LoadedProfile<ProfileBase>> {
+    let draft = ProfileDraft::from_profile(&profile, name.as_deref().unwrap_or_default());
+    Box::new(LoadedProfile {
+        name,
+        base: ProfileBase(profile),
+        draft,
+    })
+}
+
+impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEffects<P> {
+    fn run(&self, effect: EditorEffect<ProfileBase>) -> LocalFuture<Option<ProfileEditorIntent>> {
+        use EditorEffect as E;
+        use EditorIntent as I;
+        match effect {
+            E::LoadContext => {
+                let load = self.port.load_context();
+                Box::pin(async move { Some(I::ContextLoaded(load.await)) })
+            }
+            E::LoadProfile { request, name } => {
+                let load = self.port.load_profile(name.clone());
+                Box::pin(async move {
+                    let result = load.await.map(|profile| loaded(Some(name), profile));
+                    Some(I::Loaded { request, result })
+                })
+            }
+            E::CreateProfile { request } => Box::pin(std::future::ready(Some(I::Loaded {
+                request,
+                result: Ok(loaded(None, empty_profile())),
+            }))),
+            E::ListProtonInstalls {
+                request,
+                steam_client_install_path,
+            } => {
+                let list = self.port.list_proton_installs(steam_client_install_path);
+                Box::pin(async move {
+                    Some(I::ProtonInstallsLoaded {
+                        request,
+                        result: list.await,
+                    })
+                })
+            }
+            E::AutoPopulate {
+                request,
+                game_path,
+                steam_client_install_path,
+            } => {
+                let scan = self
+                    .port
+                    .auto_populate(game_path, steam_client_install_path);
+                Box::pin(async move {
+                    Some(I::AutoPopulated {
+                        request,
+                        result: scan.await,
+                    })
+                })
+            }
+            E::PickPath {
+                request,
+                field,
+                spec,
+            } => {
+                let chosen = self.chooser.choose(spec);
+                let port = self.port.clone();
+                Box::pin(async move {
+                    let result = match chosen.await {
+                        Ok(Some(path)) => port.resolve_picked_path(path).await.map(Some),
+                        other => other,
+                    };
+                    Some(I::PathPicked {
+                        request,
+                        field,
+                        result,
+                    })
+                })
+            }
+            E::Save { id, request } => {
+                let request = *request;
+                let profile = apply_draft(&request.base.0, &request.draft);
+                let save = self.port.save(request.name, profile);
+                Box::pin(async move {
+                    Some(I::SaveFinished {
+                        id,
+                        result: save.await,
+                    })
+                })
+            }
+        }
+    }
+}
+
+/// The production editor port over `crosshook-app`.
+#[derive(Clone)]
+pub struct AppProfileEditor {
+    app: BootstrappedApp,
+}
+
+impl AppProfileEditor {
+    /// A port over the session's app.
+    pub fn new(session: &Session) -> Self {
+        Self {
+            app: session.app().clone(),
+        }
+    }
+
+    /// A port over a test fixture's app.
+    #[cfg(feature = "test-support")]
+    pub fn for_fixture(fixture: &super::fixture::FixtureApp) -> Self {
+        Self {
+            app: fixture.app().clone(),
+        }
+    }
+
+    fn run<T: Send + 'static>(
+        &self,
+        work: impl std::future::Future<Output = T> + Send + 'static,
+    ) -> impl std::future::Future<Output = Result<T, ServiceError>> + 'static {
+        run_on(&self.app, work)
+    }
+}
+
+impl ProfileEditorPort for AppProfileEditor {
+    fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move {
+            let services = app.services();
+            let default_steam_client_install_path =
+                services.steam.default_client_install_path().await;
+            let trainer_types: Vec<TrainerTypeOption> = services
+                .offline
+                .trainer_type_catalog()
+                .iter()
+                .map(Into::into)
+                .collect();
+            let global_umu_preference = services
+                .settings
+                .load()
+                .await
+                .map(|snapshot| snapshot.data.umu_preference.into())
+                .unwrap_or_else(|error| {
+                    tracing::warn!(%error, "settings unavailable for the profile editor");
+                    crosshook_view_model::profile::editor::UmuPreference::Auto
+                });
+            EditorContext {
+                default_steam_client_install_path,
+                trainer_types_error: None,
+                trainer_types,
+                global_umu_preference,
+            }
+        });
+        Box::pin(work)
+    }
+
+    fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move {
+            let services = app.services();
+            let profile = services.profiles.load(name).await?;
+            let mut profile = services.collections.apply_defaults(profile, None).await?;
+            profile.clear_extra();
+            Ok::<_, crosshook_app::AppError>(normalize_profile_for_edit(profile))
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn list_proton_installs(
+        &self,
+        root: Option<String>,
+    ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move {
+            let installs = app.services().steam.list_proton_installs(root).await?;
+            Ok::<_, crosshook_app::AppError>(installs.iter().map(Into::into).collect())
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn auto_populate(
+        &self,
+        game_path: String,
+        steam_client_install_path: String,
+    ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move {
+            let request = SteamAutoPopulateRequest {
+                game_path: game_path.into(),
+                steam_client_install_path: steam_client_install_path.into(),
+            };
+            app.services().steam.auto_populate(request).await
+        });
+        Box::pin(async move { Ok(work.await??.into()) })
+    }
+
+    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>> {
+        let work = self.run(async move {
+            resolve_picked_host_path_default(&path)
+                .await
+                .map(|resolved| resolved.to_string_lossy().into_owned())
+                .map_err(|error| {
+                    ServiceError::new(ServiceErrorKind::Unavailable, error.to_string())
+                })
+        });
+        Box::pin(async move { work.await? })
+    }
+
+    fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move {
+            app.services()
+                .profiles
+                .save(name, profile)
+                .await
+                .map(|_| ())
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
+}
+
+#[cfg(test)]
+mod tests;

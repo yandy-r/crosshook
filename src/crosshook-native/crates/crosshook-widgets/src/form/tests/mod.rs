@@ -19,6 +19,7 @@ mod number;
 mod secret_input;
 mod select;
 mod tabs;
+mod text_input;
 
 /// Installs GPUI Kit, the theme and every key binding the app installs.
 pub(crate) fn init(cx: &mut TestAppContext) {

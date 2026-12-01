@@ -12,7 +12,8 @@
 //! [`job_subscription`] / [`session_subscription`] kept in a [`Keyed`] under
 //! their stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
 //! means refetch), [`Session::startup_snapshot`], and [`dispatch`] for
-//! view-model effects (the Library runs through [`LibraryEffects`]), and
+//! view-model effects (the Library runs through [`LibraryEffects`], the
+//! profile editor through [`ProfileEditorEffects`]), and
 //! [`AppCoverArt`], the cover-art loader `media::CoverArt` runs on. Every
 //! subscription is event-driven: no tick or interval.
 
@@ -32,6 +33,7 @@ mod keyed;
 pub mod layout_prefs;
 mod library;
 mod portals;
+mod profile_editor;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
@@ -55,6 +57,10 @@ pub use handoff::open_classic;
 pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use profile_editor::{
+    AppProfileEditor, FileChooser, ProfileBase, ProfileEditorEffects, ProfileEditorIntent,
+    ProfileEditorModel, ProfileEditorPort, UnavailableChooser, CHOOSER_UNAVAILABLE,
+};
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,
