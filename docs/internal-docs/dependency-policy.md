@@ -110,6 +110,8 @@ three places: the asset's source directory README, a licence text in
 
 Lucide SVGs are copied from the pinned `gpui-kit-assets` crate by
 `scripts/gen-widget-icons.sh --sync`, so they move with the GPUI Kit pin.
+`scripts/gen-widget-icons.sh --check-pin` (Rust lint job) byte-compares every
+committed copy with the pin, so a hand-edited SVG fails CI.
 
 ## Review cadence
 

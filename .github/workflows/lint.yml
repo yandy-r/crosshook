@@ -104,6 +104,14 @@ jobs:
             fi
           done
 
+      - name: Check widget icons match the pinned gpui-kit-assets
+        # Byte-compares assets/icons/lucide/ with the locked pin. It needs cargo, which
+        # downloads the pinned crate, so it runs here and not in the cargo-less shell job.
+        run: ./scripts/gen-widget-icons.sh --check-pin
+
+      - name: Widget icon pin self-test
+        run: ./scripts/gen-widget-icons.sh --selftest-pin
+
   test:
     name: Rust tests (workspace + headless UI)
     runs-on: ubuntu-latest
