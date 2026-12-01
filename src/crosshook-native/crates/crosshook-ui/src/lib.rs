@@ -12,12 +12,14 @@ pub mod app;
 pub mod bridge;
 pub mod crash;
 mod crash_notice;
+pub mod format;
 pub mod media;
 pub mod platform;
 pub mod screens;
 pub mod shell;
 #[cfg(feature = "test-support")]
 pub mod testing;
+pub mod theme;
 
 use std::process::ExitCode;
 

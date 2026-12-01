@@ -12,6 +12,7 @@ use super::layout_prefs::LayoutWriter;
 use super::renderer_policy::StartupUi;
 use super::runtime;
 use super::streams::JobStream;
+use super::theme_prefs::resolve_contrast;
 use crosshook_widgets::theme::ThemeOptions;
 
 use crate::platform::renderer::RendererPlan;
@@ -46,9 +47,17 @@ impl Session {
         }
     }
 
-    /// The theme options `settings.toml` asked for at startup.
+    /// The theme options before the portal's initial contrast value arrives.
     pub fn theme_options(&self) -> ThemeOptions {
-        self.ui.theme
+        self.theme_options_with_portal_contrast(false)
+    }
+
+    /// The startup options with the persisted auto/on/off choice resolved against the OS.
+    pub fn theme_options_with_portal_contrast(&self, portal_high_contrast: bool) -> ThemeOptions {
+        ThemeOptions {
+            contrast: resolve_contrast(self.ui.high_contrast, portal_high_contrast),
+            ..self.ui.theme
+        }
     }
 
     /// The shell layout `settings.toml` held at startup.

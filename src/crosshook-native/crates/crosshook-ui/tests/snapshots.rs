@@ -16,13 +16,17 @@ use std::{
 
 use anyhow::{bail, ensure, Context as _, Result};
 use crosshook_ui::testing::{fixture_app, initialize, open_root};
-use crosshook_widgets::{icons::IconAssets, theme::fonts};
+use crosshook_widgets::{
+    icons::IconAssets,
+    theme::{fonts, Contrast, Theme, ThemeOptions},
+};
 use gpui::HeadlessAppContext;
 use image::{Rgba, RgbaImage};
 use sha2::{Digest as _, Sha256};
 use support::{ExampleData, Route};
 
 const WORKER: &str = "CROSSHOOK_SNAPSHOT_WORKER";
+const CONTRAST_WORKER: &str = "CROSSHOOK_CONTRAST_SNAPSHOT_WORKER";
 
 #[test]
 fn approved_pixels() -> Result<()> {
@@ -51,6 +55,35 @@ fn approved_pixels() -> Result<()> {
     ensure!(
         status.success(),
         "offscreen snapshot worker exited with {status}"
+    );
+    Ok(())
+}
+
+#[test]
+fn approved_high_contrast_pixels() -> Result<()> {
+    if env::var_os(CONTRAST_WORKER).is_some() {
+        return compare_high_contrast_case();
+    }
+    let icd = lavapipe_manifest()?;
+    let runtime = tempfile::tempdir()?;
+    let status = Command::new(env::current_exe()?)
+        .args(["--exact", "approved_high_contrast_pixels", "--nocapture"])
+        .env(CONTRAST_WORKER, "1")
+        .env("VK_DRIVER_FILES", icd)
+        .env_remove("VK_ICD_FILENAMES")
+        .env_remove("VK_ADD_DRIVER_FILES")
+        .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/dev/null")
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("XDG_ACTIVATION_TOKEN")
+        .env_remove("ZED_DEVICE_ID")
+        .env_remove("SEED")
+        .status()?;
+    ensure!(
+        status.success(),
+        "high-contrast offscreen snapshot worker exited with {status}"
     );
     Ok(())
 }
@@ -168,6 +201,91 @@ fn compare_cases() -> Result<()> {
         changed.join(", "),
         artifacts.display()
     );
+    Ok(())
+}
+
+fn compare_high_contrast_case() -> Result<()> {
+    use gpui_kit::test::TestWindowExt as _;
+
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let approved = crate_dir.join("tests/snapshots");
+    let artifacts = env::var_os("CROSSHOOK_SNAPSHOT_ARTIFACTS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate_dir.join("../../target/ui-snapshots"));
+    let bless = env::var("CROSSHOOK_UPDATE_SNAPSHOTS").as_deref() == Ok("1");
+    fs::create_dir_all(&artifacts)?;
+    let fixture = fixture_app()?;
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text_system,
+        Arc::new(IconAssets::new(gpui_kit_assets::Assets)),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(|cx| {
+        initialize(cx);
+        fonts::register(cx)
+    })?;
+    cx.update(|cx| {
+        Theme::set_global(
+            Theme::new(ThemeOptions {
+                contrast: Contrast::High,
+                reduced_motion: true,
+                ..ThemeOptions::default()
+            }),
+            cx,
+        );
+    });
+
+    let data = ExampleData::load(&fixture)?;
+    let (window, _) = cx.update(|cx| open_root(cx, support::build(data, Route::Library)))?;
+    cx.simulate_window_scale_factor_change(window, 1.0);
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
+    let actual = cx.capture_screenshot(window)?;
+    ensure!(
+        actual.dimensions() == (960, 600),
+        "library-high-contrast: unexpected viewport {:?}",
+        actual.dimensions()
+    );
+    ensure!(
+        actual.pixels().any(|pixel| pixel != actual.get_pixel(0, 0)),
+        "library-high-contrast: offscreen renderer returned a flat image"
+    );
+    actual.save(artifacts.join("library-high-contrast.actual.png"))?;
+
+    let image_path = approved.join("library-high-contrast.png");
+    let hash_path = approved.join("library-high-contrast.sha256");
+    let actual_hash = hash(&actual);
+    if image_path.exists() {
+        let previous = image::open(&image_path)?.into_rgba8();
+        if previous != actual {
+            save_diff(
+                "library-high-contrast",
+                &previous,
+                &actual,
+                &artifacts,
+                "approved",
+            )?;
+        }
+    }
+    if bless {
+        actual.save(&image_path)?;
+        fs::write(&hash_path, format!("{actual_hash}\n"))?;
+    } else {
+        let expected_hash = fs::read_to_string(&hash_path)
+            .context("missing approved hash for library-high-contrast")?;
+        let expected_image = image::open(&image_path)?.into_rgba8();
+        ensure!(
+            expected_hash.trim_end() == hash(&expected_image),
+            "library-high-contrast: approved PNG and hash do not match"
+        );
+        ensure!(
+            expected_hash.trim_end() == actual_hash,
+            "library-high-contrast changed; inspect {} before blessing",
+            artifacts.display()
+        );
+    }
+    println!("library-high-contrast {actual_hash}");
     Ok(())
 }
 

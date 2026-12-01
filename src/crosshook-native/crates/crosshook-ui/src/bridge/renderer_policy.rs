@@ -10,7 +10,9 @@ use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
 use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
-use crosshook_core::settings::{AppSettingsData, SettingsStore, UiRenderer};
+use crosshook_core::settings::{
+    AppSettingsData, HighContrastPreference, SettingsStore, UiRenderer,
+};
 use crosshook_widgets::theme::ThemeOptions;
 
 use super::layout_prefs::layout_prefs;
@@ -22,6 +24,7 @@ use crate::shell::LayoutPrefs;
 #[derive(Debug, Clone, Copy)]
 pub(super) struct StartupUi {
     pub theme: ThemeOptions,
+    pub high_contrast: HighContrastPreference,
     pub layout: LayoutPrefs,
 }
 
@@ -62,6 +65,7 @@ impl EnvPolicy for RendererEnvPolicy {
         let _ = self.slot.set(plan);
         let _ = self.ui.set(StartupUi {
             theme: prefs.theme,
+            high_contrast: prefs.high_contrast,
             layout: prefs.layout,
         });
     }
@@ -85,6 +89,7 @@ pub(super) struct UiPrefs {
     gpu_device: Option<String>,
     /// Defaults when the file is missing or unreadable.
     theme: ThemeOptions,
+    high_contrast: HighContrastPreference,
     pub(super) layout: LayoutPrefs,
     warning: Option<String>,
 }
@@ -95,6 +100,7 @@ impl Default for UiPrefs {
             renderer: None,
             gpu_device: None,
             theme: ThemeOptions::default(),
+            high_contrast: HighContrastPreference::default(),
             layout: layout_prefs(&AppSettingsData::default()),
             warning: None,
         }
@@ -126,6 +132,7 @@ pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
             renderer: (settings.ui.renderer != UiRenderer::Auto)
                 .then(|| settings.ui.renderer.as_str().to_owned()),
             theme: theme_options(&settings),
+            high_contrast: settings.high_contrast,
             layout: layout_prefs(&settings),
             gpu_device: settings.ui.gpu_device,
             warning: None,
