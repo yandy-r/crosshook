@@ -15,24 +15,24 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | -------- | -------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------- |
 | Identity | Profile Name → file name                                             | text; read-only once saved                  | ✅                                                 |
 | Identity | Game Name → `game.name`                                              | text                                        | ✅                                                 |
-| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅ (Browse ⏭ YAN-2689)                            |
+| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅                                                 |
 | Identity | Steam App ID (read-only, resolved art id)                            | row                                         | ✅                                                 |
 | Identity | Cover art source (read-only)                                         | row                                         | ✅                                                 |
 | Runtime  | Runner Method → `launch.method` (+ `steam.enabled`)                  | select                                      | ✅                                                 |
 | Runtime  | Steam App ID → `steam.app_id` (steam)                                | text                                        | ✅                                                 |
-| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅                                                 |
 | Runtime  | Launcher Name → `steam.launcher.display_name` (steam, proton_run)    | text                                        | ✅                                                 |
-| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅                                                 |
 | Runtime  | Auto-Populate Steam (cards, Apply, diagnostics, hints)               | panel                                       | ✅                                                 |
-| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅                                                 |
 | Runtime  | Steam App ID → `runtime.steam_app_id` (proton_run)                   | text with inline check                      | ✅                                                 |
 | Runtime  | umu store / umu codename → `runtime.umu_store` / `umu_codename`      | text                                        | ✅                                                 |
-| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅                                                 |
 | Runtime  | Runner → `runtime.umu_preference` (proton_run)                       | select with "Use global default (…)"        | ✅                                                 |
 | Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                        |
-| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅                                                 |
 | Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                         |
-| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅ (Browse ⏭ YAN-2689)                            |
+| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅                                                 |
 | Trainer  | Trainer type (offline scoring) → `trainer.trainer_type`              | select over the catalog, Classic fallback   | ✅                                                 |
 | Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                         |
 | Trainer  | Trainer Loading Mode → `trainer.loading_mode`                        | select                                      | ✅                                                 |
@@ -41,7 +41,7 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891            |
 | Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                         |
 | Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819             |
-| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅ (Browse ⏭ YAN-2689)                            |
+| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅                                                 |
 | Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                         |
 | Other    | Load Profile selector and pin (Classic page only)                    | select + pin                                | ➖ the Library selects profiles; favorites YAN-861 |
 | Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                        |
@@ -89,7 +89,7 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 ## Manual runs
 
 - [x] E1 (Omarchy, Hyprland, AMD): opened a seeded profile on the real display with an isolated `XDG_*` setup, edited the game name with the keyboard, saved, switched sections; the TOML on disk changed as expected.
-- [ ] Portal pickers in Flatpak on GNOME and KDE: YAN-2689 (needs Yandy).
+- [ ] Portal pickers in Flatpak on GNOME and KDE: YAN-2682 (needs Yandy).
 - [ ] Steam Deck Desktop Mode: YAN-2493.
 
 ## Workspace (YAN-887)
