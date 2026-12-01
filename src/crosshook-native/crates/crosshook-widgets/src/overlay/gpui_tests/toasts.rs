@@ -289,3 +289,30 @@ fn with_max_toasts_bounds_the_visible_toasts(cx: &mut TestAppContext) {
         "one visible, the rest queued"
     );
 }
+
+#[gpui::test]
+fn an_action_from_a_toast_that_already_left_is_ignored(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    let runs = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = runs.clone();
+    update(&view, window, cx, |shell, _, cx| {
+        shell
+            .overlays
+            .on_toast_action(move |_, _, _, _| seen.set(seen.get() + 1), cx);
+    });
+    let id = show(
+        &view,
+        window,
+        cx,
+        ToastSpec::info("Saved").action("undo", "Undo"),
+    );
+    dismiss(&view, window, cx, id);
+    update(&view, window, cx, |shell, window, cx| {
+        shell.overlays.run_toast_action(id, "undo", window, cx);
+    });
+    assert_eq!(
+        runs.get(),
+        0,
+        "a click delivered from a stale frame runs nothing"
+    );
+}

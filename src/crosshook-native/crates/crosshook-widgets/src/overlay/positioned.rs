@@ -26,13 +26,15 @@ pub struct Positioned {
     child: AnyElement,
 }
 
-/// The largest size a placed child may take in `window`: the viewport less [`MARGIN`] on every
-/// side.
+/// The largest size a placed child may take in `window`: the viewport less the client inset and
+/// [`MARGIN`] on every side.
 pub(crate) fn room(window: &Window) -> gpui::Size<Pixels> {
     let viewport = window.viewport_size();
+    // The same area `prepaint` places into: the viewport less the client inset and the margin.
+    let edge = window.client_inset().unwrap_or_default() + px(MARGIN);
     gpui::Size {
-        width: (viewport.width - px(2.0 * MARGIN)).max(px(0.0)),
-        height: (viewport.height - px(2.0 * MARGIN)).max(px(0.0)),
+        width: (viewport.width - edge * 2.0).max(px(0.0)),
+        height: (viewport.height - edge * 2.0).max(px(0.0)),
     }
 }
 

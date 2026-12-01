@@ -185,3 +185,15 @@ fn the_shown_tooltip_remembers_the_trigger_that_showed_it() {
     );
     assert!(!model.shown_by(&id("other"), TooltipTrigger::Focus));
 }
+
+#[test]
+fn hiding_the_shown_tooltip_keeps_a_pending_request() {
+    let now = Instant::now();
+    let mut model = TooltipModel::new();
+    model.request(id("a"), TooltipTrigger::Focus, now, false);
+    assert!(model.fire(now + TOOLTIP_FOCUS_DELAY).is_some());
+    model.request(id("b"), TooltipTrigger::Pointer, now, false);
+    model.hide_shown();
+    assert_eq!(model.shown(), None);
+    assert!(model.due().is_some(), "b's pointer request survives");
+}

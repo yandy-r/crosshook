@@ -54,7 +54,7 @@ impl OverlayHost {
         )?;
         cx.notify();
         if spec.role == DialogRole::AlertDialog {
-            self.announce(&spec.label, Politeness::Assertive, cx);
+            self.announce(&spec.label, Politeness::Assertive);
         }
         self.entries
             .insert(entry.id, EntryContent::Modal { spec, content, ask });

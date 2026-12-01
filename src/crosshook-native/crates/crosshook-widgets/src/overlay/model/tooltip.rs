@@ -127,6 +127,11 @@ impl TooltipModel {
             .is_some_and(|(shown, by)| shown == key && *by == trigger)
     }
 
+    /// Hides the shown tooltip and keeps any pending request.
+    pub fn hide_shown(&mut self) {
+        self.shown = None;
+    }
+
     /// Hides the shown tooltip and drops any pending request.
     pub fn hide(&mut self) {
         self.pending = None;

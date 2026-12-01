@@ -325,8 +325,8 @@ impl ToastQueue {
     pub fn push(&mut self, spec: ToastSpec, now: Instant) -> ToastId {
         let id = ToastId(self.next);
         self.next += 1;
-        self.queued.push_back(ToastEntry::queued(id, spec));
-        if self.queued.len() > MAX_QUEUED {
+        // The victim is chosen among the toasts already waiting, never the new one.
+        if self.queued.len() >= MAX_QUEUED {
             let victim = self
                 .queued
                 .iter()
@@ -334,6 +334,7 @@ impl ToastQueue {
                 .unwrap_or(0);
             self.queued.remove(victim);
         }
+        self.queued.push_back(ToastEntry::queued(id, spec));
         self.promote(now);
         id
     }

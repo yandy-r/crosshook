@@ -22,7 +22,7 @@ impl OverlayHost {
         let id = self.toasts.push(spec, now);
         // A full queue can drop the new toast at once; never announce one that is not kept.
         if self.toasts.contains(id) {
-            self.announce(&title, politeness, cx);
+            self.announce(&title, politeness);
         }
         self.rearm_toasts(cx);
         cx.notify();
@@ -164,8 +164,10 @@ impl OverlayHost {
         }
         if let Some(previous) = std::mem::replace(&mut self.keyboard_tooltip, wanted.clone()) {
             self.tooltip.cancel(&previous, TooltipTrigger::Focus);
-            if self.tooltip.shown() == Some(&previous) {
-                self.tooltip.hide();
+            // Hide only the tooltip focus showed; a pending pointer request for another target
+            // survives the focus move.
+            if self.tooltip.shown_by(&previous, TooltipTrigger::Focus) {
+                self.tooltip.hide_shown();
             }
         }
         if let Some(key) = wanted {
@@ -233,7 +235,22 @@ impl Overlays {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let handler = self.0.read(cx).on_toast_action.clone();
+        // A click delivered from the last painted frame may arrive after the toast left.
+        let (live, handler) = {
+            let host = self.0.read(cx);
+            let live = host.toasts.visible().iter().any(|toast| {
+                toast.id == id
+                    && toast
+                        .spec
+                        .action
+                        .as_ref()
+                        .is_some_and(|known| known.id == action)
+            });
+            (live, host.on_toast_action.clone())
+        };
+        if !live {
+            return;
+        }
         if let Some(handler) = handler {
             handler(id, action, window, cx);
         }

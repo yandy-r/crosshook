@@ -90,7 +90,18 @@ impl Overlays {
             host.update(cx, |host, _| host.set_applied_depth(applied));
             cx.notify();
         });
-        self.0.update(cx, |host, _| host.keep(subscription));
+        // Any keystroke hides the tooltip, also one gpui resolves to an action (which skips the
+        // root's raw key-down listener). Weak, so the hook stored in the host is no cycle.
+        let overlays = self.downgrade();
+        let keystrokes = cx.observe_keystrokes(move |_, _, _, cx| {
+            if let Some(overlays) = overlays.upgrade() {
+                overlays.hide_tooltip(cx);
+            }
+        });
+        self.0.update(cx, |host, _| {
+            host.keep(subscription);
+            host.keep(keystrokes);
+        });
     }
 
     /// Adds the overlay handlers to the root element.
@@ -148,7 +159,13 @@ impl Overlays {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        let focused = focus.zones().focused().cloned();
+        // Only a control that really holds window focus counts: focus that left for a control
+        // the layer does not track must release a toast's pause.
+        let focused = focus
+            .zones()
+            .focused()
+            .cloned()
+            .filter(|id| focus.handle(id, cx).is_focused(window));
         let nav_moved = focus.nav_moved();
         let controller_mode = Theme::global(cx).options().controller_mode;
         let Snapshot {
@@ -231,12 +248,14 @@ impl Overlays {
             }
             LayerContent::Popover {
                 label,
+                description,
                 anchor,
                 placement,
                 content,
             } => render_popover(
                 &ids,
                 label.clone(),
+                description.clone(),
                 *anchor,
                 *placement,
                 content,

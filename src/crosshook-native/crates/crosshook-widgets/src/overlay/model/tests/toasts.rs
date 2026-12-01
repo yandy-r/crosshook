@@ -464,3 +464,16 @@ fn a_full_queue_of_sticky_toasts_drops_the_oldest() {
     );
     assert!(!queue.dismiss(oldest, t0));
 }
+
+#[test]
+fn a_new_toast_is_never_the_overflow_victim() {
+    let now = Instant::now();
+    let mut queue = ToastQueue::new(1);
+    queue.push(ToastSpec::info("visible").sticky(), now);
+    for i in 0..MAX_QUEUED {
+        queue.push(ToastSpec::error(format!("sticky {i}")), now);
+    }
+    let newest = queue.push(ToastSpec::info("newest"), now);
+    assert!(queue.contains(newest), "the new toast is kept");
+    assert_eq!(queue.queued_len(), MAX_QUEUED);
+}

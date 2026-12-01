@@ -117,6 +117,8 @@ pub(super) enum LayerContent {
     Popover {
         /// The popover's accessible name, from its spec.
         label: SharedString,
+        /// The popover's accessible description, from its spec.
+        description: Option<SharedString>,
         anchor: AnchorTarget,
         placement: Placement,
         content: ContentFn,
@@ -163,7 +165,7 @@ pub(crate) struct OverlayHost {
     toast_timer: Option<Task<()>>,
     tooltip_timer: Option<Task<()>>,
     /// Keeps the root view's observation of this host alive.
-    subscription: Option<Subscription>,
+    subscriptions: Vec<Subscription>,
 }
 
 impl OverlayHost {
@@ -183,7 +185,7 @@ impl OverlayHost {
             applied_depth: 0,
             toast_timer: None,
             tooltip_timer: None,
-            subscription: None,
+            subscriptions: Vec::new(),
         }
     }
 
@@ -197,14 +199,20 @@ impl OverlayHost {
         self.applied_depth = depth;
     }
 
-    /// Keeps the root view's observation of the host alive for as long as the host lives.
+    /// Keeps a subscription made for the host (the root view's observation, the keystroke hook)
+    /// alive for as long as the host lives.
     pub(super) fn keep(&mut self, subscription: Subscription) {
-        self.subscription = Some(subscription);
+        self.subscriptions.push(subscription);
     }
 
-    fn announce(&self, message: &str, politeness: Politeness, cx: &mut App) {
+    /// Queues an announcement. It runs with the other effects, after the host update returns,
+    /// so an announcer may read the overlays (through a handle) without a double lease.
+    fn announce(&mut self, message: &str, politeness: Politeness) {
         let announcer = Rc::clone(&self.announcer);
-        announcer.announce(message, politeness, cx);
+        let message = message.to_owned();
+        self.effects.push_back(Effect::Run(Box::new(move |_, cx| {
+            announcer.announce(&message, politeness, cx);
+        })));
     }
 
     fn menu_open(&self) -> bool {
@@ -255,6 +263,7 @@ impl OverlayHost {
                         content,
                     } => LayerContent::Popover {
                         label: spec.label.clone(),
+                        description: spec.description.clone(),
                         anchor: *anchor,
                         placement: *placement,
                         content: Rc::clone(content),

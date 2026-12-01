@@ -347,6 +347,7 @@ pub(crate) fn render_menu(
 pub(crate) fn render_popover(
     mcx: &ModalCx,
     label: SharedString,
+    description: Option<SharedString>,
     anchor: AnchorTarget,
     placement: Placement,
     content: &ContentFn,
@@ -368,7 +369,14 @@ pub(crate) fn render_popover(
         label,
         room(window),
         animation,
-        move |base| base.when_some(outside, light_dismiss).child(body),
+        move |base| {
+            base.when_some(
+                description,
+                gpui::StatefulInteractiveElement::aria_description,
+            )
+            .when_some(outside, light_dismiss)
+            .child(body)
+        },
     );
     Positioned::new(anchor, placement, popover).into_any_element()
 }
