@@ -50,8 +50,12 @@ impl FileChooser for PortalFileChooser {
                 }
             }
         };
-        let pick = self.cx.update(|cx| self.dialogs.pick(request, cx));
+        let dialogs = self.dialogs.clone();
+        let cx = self.cx.clone();
         Box::pin(async move {
+            // Read the focused window once polled: `choose` runs inside an
+            // effect dispatch that already holds the app.
+            let pick = cx.update(|cx| dialogs.pick(request, cx));
             match pick.await {
                 PickOutcome::Cancelled => Ok(None),
                 PickOutcome::PortalUnavailable(_) => Err(unavailable()),

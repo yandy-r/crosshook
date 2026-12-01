@@ -63,11 +63,14 @@ fn choose(
         dialogs: dialogs.clone(),
         cx: cx.update(|cx| cx.to_async()),
     };
+    // Effects run inside an app update, so `choose` must not touch the app
+    // until its future is polled.
+    let chosen = cx.update(|_| chooser.choose(spec));
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
-        .block_on(chooser.choose(spec));
+        .block_on(chosen);
     (dialogs.request.take().expect("dialog requested"), result)
 }
 
