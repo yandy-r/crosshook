@@ -5,9 +5,14 @@
 //! filters and its `open_url` runs `xdg-open`/`gio` before the portal.
 //!
 //! No gtk3/glib and no `rfd` (GitHub #26), and no host process: the portal is
-//! the only way a dialog or a link leaves the sandbox. The window is not
-//! passed as the dialog's parent yet (gpui keeps its portal window
-//! identifier private), so the dialog is not modal to CrossHook's window.
+//! the only way a dialog or a link leaves the sandbox. Each request carries
+//! the focused CrossHook window as its parent ([`ParentWindow`], exported by
+//! `portal_parent`), so the dialog opens modal to it; with no window it is
+//! sent without one.
+//!
+//! OpenURI gets no activation token: gpui keeps the input serial and its
+//! `xdg_activation_v1` global private, so a token tied to the click cannot be
+//! requested through its public API (YAN-2683 follow-up).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -19,6 +24,7 @@ use ashpd::desktop::ResponseError;
 use ashpd::zbus;
 use crosshook_app::external_links::Url;
 
+use super::portal_parent::ParentWindow;
 use crate::platform::dialogs::{DialogKind, FileDialogRequest, FileFilter};
 
 /// A boxed `Send` future, for the portal seams.
@@ -44,10 +50,11 @@ pub(crate) enum PortalError {
 
 /// The FileChooser portal seam.
 pub(crate) trait FilePortal: Send + Sync + 'static {
-    /// Shows the dialog for `request`.
+    /// Shows the dialog for `request`, modal to `parent` when there is one.
     fn pick<'a>(
         &'a self,
         request: &'a FileDialogRequest,
+        parent: Option<&'a ParentWindow>,
     ) -> SendFuture<'a, Result<PortalPick, PortalError>>;
 }
 
@@ -55,8 +62,13 @@ pub(crate) trait FilePortal: Send + Sync + 'static {
 /// `crosshook_app::external_links::validate` returned, so a raw string can
 /// not be handed to the portal by mistake.
 pub(crate) trait UriOpener: Send + Sync + 'static {
-    /// Opens `url` in the user's browser. A cancelled confirmation is `Ok`.
-    fn open_uri<'a>(&'a self, url: &'a Url) -> SendFuture<'a, Result<(), PortalError>>;
+    /// Opens `url` in the user's browser; any chooser the portal shows is
+    /// parented to `parent`. A cancelled confirmation is `Ok`.
+    fn open_uri<'a>(
+        &'a self,
+        url: &'a Url,
+        parent: Option<&'a ParentWindow>,
+    ) -> SendFuture<'a, Result<(), PortalError>>;
 }
 
 /// The OpenURI portal's `OpenDirectory` seam: shows the folder holding a
@@ -76,9 +88,10 @@ impl FilePortal for AshpdPortals {
     fn pick<'a>(
         &'a self,
         request: &'a FileDialogRequest,
+        parent: Option<&'a ParentWindow>,
     ) -> SendFuture<'a, Result<PortalPick, PortalError>> {
         Box::pin(async move {
-            match send_file_chooser(request).await {
+            match send_file_chooser(request, parent).await {
                 Ok(files) => Ok(PortalPick::Paths(
                     files
                         .uris()
@@ -94,10 +107,15 @@ impl FilePortal for AshpdPortals {
 }
 
 impl UriOpener for AshpdPortals {
-    fn open_uri<'a>(&'a self, url: &'a Url) -> SendFuture<'a, Result<(), PortalError>> {
+    fn open_uri<'a>(
+        &'a self,
+        url: &'a Url,
+        parent: Option<&'a ParentWindow>,
+    ) -> SendFuture<'a, Result<(), PortalError>> {
         Box::pin(async move {
             let uri = ashpd::Uri::parse(url.as_str()).map_err(|_| PortalError::Failed)?;
             let result = OpenFileRequest::default()
+                .identifier(parent.and_then(ParentWindow::identifier))
                 .ask(false)
                 .send_uri(&uri)
                 .await
@@ -141,7 +159,11 @@ impl FolderOpener for AshpdPortals {
     }
 }
 
-async fn send_file_chooser(request: &FileDialogRequest) -> Result<SelectedFiles, ashpd::Error> {
+/// Sends the request and waits for the answer.
+async fn send_file_chooser(
+    request: &FileDialogRequest,
+    parent: Option<&ParentWindow>,
+) -> Result<SelectedFiles, ashpd::Error> {
     let filters: Vec<PortalFilter> = request.filters.iter().map(portal_filter).collect();
     let start_dir = request.start_dir.as_deref();
     let pending = match &request.kind {
@@ -151,6 +173,7 @@ async fn send_file_chooser(request: &FileDialogRequest) -> Result<SelectedFiles,
                 _ => (false, true),
             };
             SelectedFiles::open_file()
+                .identifier(parent.and_then(ParentWindow::identifier))
                 .title(request.title.as_str())
                 .modal(true)
                 .multiple(multiple)
@@ -162,6 +185,7 @@ async fn send_file_chooser(request: &FileDialogRequest) -> Result<SelectedFiles,
         }
         DialogKind::SaveFile { suggested_name } => {
             SelectedFiles::save_file()
+                .identifier(parent.and_then(ParentWindow::identifier))
                 .title(request.title.as_str())
                 .modal(true)
                 .current_name(suggested_name.as_deref())

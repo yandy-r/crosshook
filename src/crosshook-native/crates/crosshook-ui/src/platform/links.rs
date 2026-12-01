@@ -51,8 +51,9 @@ impl LinkOpenError {
 /// (`bridge::PortalLinks`), a fake in tests.
 pub trait ExternalLinks: 'static {
     /// Checks `url` against the allow-list and opens it. A user who cancels
-    /// the desktop's own confirmation is not an error.
-    fn open(&self, url: String) -> LocalFuture<Result<(), LinkOpenError>>;
+    /// the desktop's own confirmation is not an error. Any chooser the
+    /// desktop shows is parented to the focused window (`cx` reads it).
+    fn open(&self, url: String, cx: &mut App) -> LocalFuture<Result<(), LinkOpenError>>;
 }
 
 /// Opens `url`, showing an error toast when it is refused or fails. Keep the
@@ -63,7 +64,7 @@ pub fn open_link(
     url: impl Into<String>,
     cx: &mut App,
 ) -> Task<()> {
-    let open = links.open(url.into());
+    let open = links.open(url.into(), cx);
     let overlays = overlays.downgrade();
     cx.spawn(async move |cx| {
         if let Err(error) = open.await {
