@@ -54,7 +54,9 @@
 use std::collections::BTreeMap;
 
 use super::model::{visible_tabs, HeroTab};
+use super::trainer::InjectionConfig;
 use crate::launch::LaunchMethod;
+use crate::profile::editor::TrainerLoadingMode;
 use crate::ServiceError;
 
 mod reduce;
@@ -102,6 +104,17 @@ pub struct HeroProfile {
     pub post_exit_hooks: usize,
     /// Network isolation enabled.
     pub network_isolation: bool,
+    /// Trainer type catalog id (`"unknown"` when unset).
+    pub trainer_type: String,
+    /// Trainer loading mode.
+    pub trainer_loading_mode: TrainerLoadingMode,
+    /// Whether trainer gamescope is on, as shown.
+    pub trainer_gamescope_enabled: bool,
+    /// Whether the shown trainer gamescope config is generated from the
+    /// game config.
+    pub trainer_gamescope_from_game: bool,
+    /// Stored injection configuration and declared DLL hooks.
+    pub injection: InjectionConfig,
 }
 
 impl HeroProfile {
@@ -109,6 +122,23 @@ impl HeroProfile {
     #[must_use]
     pub fn has_trainer(&self) -> bool {
         !self.trainer_path.trim().is_empty()
+    }
+
+    /// The Trainer tab's editable draft of this summary.
+    #[must_use]
+    pub fn trainer_draft(&self) -> super::trainer::TrainerDraft {
+        super::trainer::TrainerDraft {
+            trainer_path: self.trainer_path.clone(),
+            trainer_type: if self.trainer_type.trim().is_empty() {
+                crate::profile::editor::sections::trainer::UNKNOWN_TRAINER_TYPE.to_owned()
+            } else {
+                self.trainer_type.clone()
+            },
+            loading_mode: self.trainer_loading_mode,
+            gamescope_enabled: self.trainer_gamescope_enabled,
+            gamescope_from_game: self.trainer_gamescope_from_game,
+            injection: self.injection.clone(),
+        }
     }
 }
 

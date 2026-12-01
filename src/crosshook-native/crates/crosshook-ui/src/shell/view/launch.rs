@@ -73,6 +73,18 @@ pub(super) fn create(
     if let Some(flow) = &flow {
         cx.observe(flow, |_, _, cx| cx.notify()).detach();
         if let Some(hero) = hero {
+            // Injection rows flow to the hero's Trainer tail in the same
+            // frame the launch flow receives them.
+            let trainer = hero.read(cx).trainer().clone();
+            flow.update(cx, |flow, _| {
+                flow.set_trainer_sink(Rc::new(move |id, update, cx| {
+                    trainer.update(cx, |tab, cx| {
+                        tab.on_session_update(id.as_str(), &update, cx);
+                    });
+                }));
+            });
+        }
+        if let Some(hero) = hero {
             let flow = flow.clone();
             cx.observe(hero, move |_, hero, cx| {
                 let profile = hero

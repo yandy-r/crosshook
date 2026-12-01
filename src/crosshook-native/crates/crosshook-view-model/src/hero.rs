@@ -17,6 +17,7 @@
 mod app;
 pub mod detail;
 pub mod model;
+pub mod trainer;
 
 pub use detail::{
     HealthIssueLine, HealthLevel, HeroDetailViewModel, HeroEffect, HeroHealth, HeroIntent,
@@ -25,4 +26,9 @@ pub use detail::{
 pub use model::{
     display_path, resolve_hero_image, visible_tabs, HeroImage, HeroImageInputs, HeroTab,
     ImageSource,
+};
+pub use trainer::{
+    clamp_timeout, format_time, InjectionConfig, InjectionFallback, InjectionLevel,
+    InjectionMethod, InjectionRow, InjectionSource, InjectionStage, LoadedDllHook, TailScope,
+    TrainerDraft, TrainerTail, MAX_TAIL_ROWS,
 };

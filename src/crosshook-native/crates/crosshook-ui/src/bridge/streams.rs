@@ -10,10 +10,15 @@
 
 use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
-use crosshook_app::services::launch::{InjectionLevel, LaunchEvent, LaunchEvents};
+use crosshook_app::services::launch::{InjectionLevel, InjectionSource, LaunchEvent, LaunchEvents};
 use crosshook_core::launch::DiagnosticReport as CoreDiagnosticReport;
+use crosshook_core::launch::SessionKind as CoreSessionKind;
+use crosshook_view_model::hero::{
+    InjectionLevel as ViewInjectionLevel, InjectionRow, InjectionSource as ViewInjectionSource,
+};
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
+use crosshook_view_model::library::SessionKind as ViewSessionKind;
 use crosshook_view_model::ServiceError;
 use gpui::{Context, Task};
 
@@ -108,6 +113,18 @@ pub enum SessionUpdate {
         severity: InjectionSeverity,
         /// Sanitized message.
         message: String,
+        /// Profile the row belongs to.
+        profile_name: String,
+        /// RFC 3339 timestamp of the row.
+        timestamp: String,
+        /// Row origin.
+        source: ViewInjectionSource,
+        /// Kind of the session that produced the row.
+        session_kind: ViewSessionKind,
+        /// Hook the row is about, when it names one.
+        hook_name: Option<String>,
+        /// Whether the row reports an unsupported runtime.
+        unsupported_runtime: bool,
     },
     /// The post-exit diagnostic report.
     Diagnostic {
@@ -134,13 +151,64 @@ fn session_update(event: LaunchEvent) -> SessionUpdate {
                 InjectionLevel::Warning => InjectionSeverity::Warning,
                 InjectionLevel::Error => InjectionSeverity::Error,
             },
-            message: event.message,
+            message: event.message.clone(),
+            profile_name: event.profile_name.clone(),
+            timestamp: chrono::DateTime::<chrono::Utc>::from(event.at).to_rfc3339(),
+            source: match event.source {
+                InjectionSource::Trainer => ViewInjectionSource::Trainer,
+                InjectionSource::Injection => ViewInjectionSource::Injection,
+                InjectionSource::Runtime => ViewInjectionSource::Runtime,
+            },
+            session_kind: match event.session_kind {
+                CoreSessionKind::Game => ViewSessionKind::Game,
+                CoreSessionKind::Trainer => ViewSessionKind::Trainer,
+            },
+            hook_name: None,
+            unsupported_runtime: event.unsupported_runtime,
         },
         LaunchEvent::Diagnostic { report, .. } => SessionUpdate::Diagnostic {
             summary: report.summary.clone(),
             report: Box::new(diagnostic_report(&report)),
         },
         LaunchEvent::Exited { code, signal, .. } => SessionUpdate::Exited { code, signal },
+    }
+}
+
+impl SessionUpdate {
+    /// The tail row of an `Injection` update from session `session_id`,
+    /// or `None` for any other update. The row's `id` is unset (`0`); the
+    /// tail assigns it on acceptance.
+    #[must_use]
+    pub fn injection_row(&self, session_id: &str) -> Option<InjectionRow> {
+        let Self::Injection {
+            severity,
+            message,
+            profile_name,
+            timestamp,
+            source,
+            session_kind,
+            hook_name,
+            unsupported_runtime,
+        } = self
+        else {
+            return None;
+        };
+        Some(InjectionRow {
+            id: 0,
+            timestamp: timestamp.clone(),
+            profile_name: profile_name.clone(),
+            session_id: session_id.to_owned(),
+            session_kind: *session_kind,
+            level: match severity {
+                InjectionSeverity::Info => ViewInjectionLevel::Info,
+                InjectionSeverity::Warning => ViewInjectionLevel::Warning,
+                InjectionSeverity::Error => ViewInjectionLevel::Error,
+            },
+            source: *source,
+            message: message.clone(),
+            hook_name: hook_name.clone(),
+            unsupported_runtime: *unsupported_runtime,
+        })
     }
 }
 

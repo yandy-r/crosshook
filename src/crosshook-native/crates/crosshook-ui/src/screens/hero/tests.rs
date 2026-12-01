@@ -187,6 +187,8 @@ fn shell_host() -> (ShellHost, Harness) {
         }),
         covers: Rc::new(hero_art.clone()),
         known_good: None,
+        trainer: None,
+        trainer_clipboard: None,
     };
     let handoffs = backend.clone();
     let host = ShellHost {
@@ -404,12 +406,18 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
     focus(&view, cx, tab_focus_id(0));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
+    // Trainer is ported (M2-10); the remaining placeholders hand off.
     for t in [
         HeroTab::LaunchOptions,
-        HeroTab::Trainer,
         HeroTab::History,
         HeroTab::Compatibility,
     ] {
+        // Skip the ported Trainer tab in the strip walk.
+        if t == HeroTab::History {
+            cx.simulate_keystrokes("right");
+            cx.run_until_parked();
+            assert_eq!(tab(&view, cx), Some(HeroTab::Trainer));
+        }
         assert!(owning_issue(t).is_some(), "{t:?} names its issue");
         cx.simulate_keystrokes("right");
         cx.run_until_parked();
@@ -427,7 +435,7 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
         let strip = HeroTab::ALL.iter().position(|x| *x == t).expect("listed");
         focus(&view, cx, tab_focus_id(strip));
     }
-    assert_eq!(harness.backend.borrow().handoffs.len(), 4);
+    assert_eq!(harness.backend.borrow().handoffs.len(), 3);
     // The failed handoff is reported on the card; the native UI keeps running.
     let error = view.read_with(cx, shell_handoff_error);
     assert!(error.is_some_and(|e| e.contains("Classic UI is not installed")));

@@ -36,6 +36,7 @@ pub mod gamepad;
 mod gpui_tokio;
 pub mod handoff;
 mod hero;
+mod hero_trainer;
 mod keyed;
 mod launch;
 pub mod layout_prefs;
@@ -73,6 +74,10 @@ pub use file_chooser::UnavailableChooser;
 pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
 pub use handoff::{open_classic, ClassicTarget};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
+pub use hero_trainer::{
+    apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,
+    trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,
+};
 pub use keyed::Keyed;
 pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,

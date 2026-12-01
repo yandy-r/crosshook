@@ -168,6 +168,8 @@ pub fn hero_host(session: &Session) -> HeroHost {
         }),
         covers: Rc::new(AppCoverArt::new(session.clone())),
         known_good: Some(Rc::new(super::AppProfileExchange::new(session))),
+        trainer: Some(Rc::new(super::AppTrainer::new(session))),
+        trainer_clipboard: Some(Rc::new(crate::platform::clipboard::SystemClipboard)),
     }
 }
 

@@ -11,10 +11,11 @@
 //! card, the game's other profiles, favorites, Currently Playing) comes in each frame as a
 //! [`HeroContext`], so nothing is copied out of the Library's view-model.
 //!
-//! - **Tabs.** Overview and Profiles are ported. Launch options (M3-08), Trainer (M2-10),
-//!   History (M4-13) and Compatibility (M4-14) show an "Open in Classic" placeholder naming
-//!   the owning issue. Ctrl+PgUp/PgDn cycle the visible tabs ([`PrevHeroTab`] /
-//!   [`NextHeroTab`]; the gamepad layer (YAN-839) is to map LB/RB to the same actions).
+//! - **Tabs.** Overview, Profiles and Trainer (M2-10) are ported. Launch options
+//!   (M3-08), History (M4-13) and Compatibility (M4-14) show an "Open in Classic"
+//!   placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the visible tabs
+//!   ([`PrevHeroTab`] / [`NextHeroTab`]; the gamepad layer (YAN-839) is to map
+//!   LB/RB to the same actions).
 //! - **Scrolling.** The whole page (header, strip and panel) is one scroll container the
 //!   shell registers with the focus layer, so a keyboard or gamepad move reveals the focused
 //!   control, and a deck-height window keeps most of its height for the panel.
@@ -33,6 +34,7 @@ mod known_good;
 mod overview;
 mod placeholder;
 mod profiles_tab;
+pub mod trainer_tab;
 
 use std::rc::Rc;
 
@@ -94,6 +96,11 @@ pub struct HeroHost {
     pub covers: Rc<dyn CoverSource>,
     /// Mark Known-Good; `None` hides the action.
     pub known_good: Option<Rc<dyn ProfileExchangePort>>,
+    /// Trainer draft load/save and the type catalog; `None` renders the
+    /// Trainer tab read-only.
+    pub trainer: Option<Rc<dyn crate::bridge::TrainerPort>>,
+    /// Where the tail's copied rows go; `None` uses gpui's clipboard.
+    pub trainer_clipboard: Option<Rc<dyn crate::platform::clipboard::Clipboard>>,
 }
 
 /// What the screen asks the shell to do.
@@ -147,6 +154,7 @@ pub struct HeroScreen {
     covers: Entity<CoverArt>,
     known_good: Option<Rc<dyn ProfileExchangePort>>,
     exchange: ProfileExchange,
+    trainer: Entity<trainer_tab::TrainerTab>,
     scroll: ScrollHandle,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -158,7 +166,11 @@ impl HeroScreen {
     /// Builds the screen (closed) and subscribes it to app events.
     pub fn new(host: HeroHost, cx: &mut Context<Self>) -> Self {
         let covers = cx.new(|cx| CoverArt::new(host.covers.clone(), cx));
-        let subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
+        let trainer = cx.new(|cx| {
+            trainer_tab::TrainerTab::new(host.trainer.clone(), host.trainer_clipboard.clone(), cx)
+        });
+        let mut subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
+        subscriptions.push(cx.observe(&trainer, |_, _, cx| cx.notify()));
         let events = (host.events)(cx);
         let exchange = ProfileExchange::new(
             host.known_good
@@ -171,10 +183,16 @@ impl HeroScreen {
             covers,
             known_good: host.known_good,
             exchange,
+            trainer,
             scroll: ScrollHandle::new(),
             _events: events,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The Trainer tab's state (the shell's launch sink, tests).
+    pub fn trainer(&self) -> &Entity<trainer_tab::TrainerTab> {
+        &self.trainer
     }
 
     /// The view-model (tests, the shell).
@@ -240,6 +258,10 @@ impl HeroScreen {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
                 HeroEffect::OpenInClassic { tab, profile } => {
+                    // Flush pending trainer edits before the handoff exits
+                    // the native UI (the write runs on the app runtime
+                    // while Classic starts).
+                    self.trainer.update(cx, trainer_tab::TrainerTab::flush);
                     cx.emit(HeroEvent::OpenInClassic { tab, profile });
                 }
                 load => {
@@ -319,6 +341,10 @@ pub fn build(
                 .into_any_element(),
             None => placeholder::build(screen, tab, ctx, &theme, focus, window, cx),
         },
+        HeroTab::Trainer => {
+            let trainer = screen.read(cx).trainer.clone();
+            trainer_tab::build(&trainer, screen, ctx, &theme, focus, window, cx)
+        }
         other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
     };
     let (prev, next) = (screen.clone(), screen.clone());
