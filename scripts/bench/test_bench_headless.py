@@ -34,10 +34,11 @@ class HeadlessGateTests(unittest.TestCase):
 
     def test_replay_counts_frames_until_the_console_acknowledges_the_backlog(self):
         run = MagicMock()
-        run.wait.side_effect = [(), (1_000_000_000,), (2_000_000_000,), (2_500_000_000,)]
+        markers = [(), (1_000_000_000,), (2_000_000_000,), (2_500_000_000,)]
+        run.wait.side_effect = markers
         run.frames.return_value = [
-            SimpleNamespace(presented_ns=stamp)
-            for stamp in (1_000_000_000, 2_000_000_000, 2_500_000_000, 2_600_000_000)
+            SimpleNamespace(presented_ns=ms * 1_000_000)
+            for ms in (1000, 1250, 1500, 1750, 2000, 2500, 2600)
         ]
         with (
             patch("bench_headless.app") as app,
@@ -46,7 +47,24 @@ class HeadlessGateTests(unittest.TestCase):
         ):
             app.return_value.__enter__.return_value = run
             result = replay(SimpleNamespace(binary=Path("ui")), Path("root"), Path("shim"), Path("out"))
-        self.assertEqual(result, {"replay_frame_ms": [1000, 500], "replay_growth_mb": [5]})
+        self.assertEqual(result, {"replay_frame_ms": [250, 250, 250, 250, 500], "replay_growth_mb": [5]})
+
+    def test_replay_rejects_a_short_capture_even_when_its_interval_is_fast(self):
+        run = MagicMock()
+        run.wait.side_effect = [(), (1_000_000_000,), (2_000_000_000,), (2_010_000_000,)]
+        run.frames.return_value = [
+            SimpleNamespace(presented_ns=1_980_000_000),
+            SimpleNamespace(presented_ns=2_010_000_000),
+        ]
+        with (
+            patch("bench_headless.app") as app,
+            patch("bench_headless.time.sleep"),
+            patch("bench_headless.memory_median", return_value=200) as memory,
+        ):
+            app.return_value.__enter__.return_value = run
+            with self.assertRaisesRegex(RuntimeError, "CAPTURE_TOO_SHORT.*1 frame intervals, need 5"):
+                replay(SimpleNamespace(binary=Path("ui")), Path("root"), Path("shim"), Path("out"))
+        memory.assert_called_once()
 
     def test_periodic_idle_draws_fail_even_below_cpu_budget(self):
         duration = 60_000_000_000

@@ -18,6 +18,7 @@ import time
 
 import bench_guard
 from bench_capture import process_tree
+from bench_collect import MIN_ITERATION_INTERVALS
 from bench_memory import read_proc_memory
 from bench_present import frame_intervals_ms, parse_dir, require_clock, toplevel_frames
 from bench_shim import build
@@ -321,6 +322,11 @@ def replay(args, root, shim, out):
         if presented < end:
             raise RuntimeError("final console frame precedes replay completion")
         frames = frame_intervals_ms(run.frames(), start, presented)
+        if len(frames) < MIN_ITERATION_INTERVALS:
+            raise RuntimeError(
+                f"CAPTURE_TOO_SHORT: replay_scroll: {len(frames)} frame intervals, "
+                f"need {MIN_ITERATION_INTERVALS}"
+            )
         after = memory_median(run.proc.pid)
         return {"replay_frame_ms": frames, "replay_growth_mb": [max(0, after - before)]}
 
