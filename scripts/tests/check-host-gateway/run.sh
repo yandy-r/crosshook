@@ -54,7 +54,7 @@ expect "allowed + suppressed pass in all roots" "$r" 0 "passed"
 for d in "${ROOTS[@]}"; do
   r="$(new_repo "root-${d//\//-}")"
   put "$r" "$d/bad.rs" "$HERE/denied.rs.fixture"
-  expect "violation detected in $d" "$r" 1 "21 violation(s)"
+  expect "violation detected in $d" "$r" 1 "23 violation(s)"
 done
 
 # No blanket platform/ exclusion: sibling of gateway.rs is scanned.
@@ -104,12 +104,12 @@ expect "dangling non-.rs symlink allowed" "$r" 0 "passed"
 r="$(new_repo notdir)"; mkdir -p "$r/$CRATES/crosshook-ui"; : >"$r/$CRATES/crosshook-ui/src"
 expect "non-directory scan root errors" "$r" 1 "not a directory"
 
-# Whitespace variants and each ban category are covered by denied.rs.fixture (21 hits above);
+# Whitespace variants and each ban category are covered by denied.rs.fixture (23 hits above);
 # assert the unsuppressed count precisely for the combined fixtures.
 r="$(new_repo combined)"
 put "$r" "$CRATES/crosshook-app/src/a.rs" "$HERE/denied.rs.fixture"
 put "$r" "$CRATES/crosshook-app/src/b.rs" "$HERE/suppressed.rs.fixture"
-expect "suppression does not hide other violations" "$r" 1 "21 violation(s)"
+expect "suppression does not hide other violations" "$r" 1 "23 violation(s)"
 
 out="$(bash "$SRC_SCRIPT" --list)"; [[ "$out" == *xdg-open* && "$out" == *flatpak-spawn* ]] || { echo "FAIL: --list" >&2; FAILURES=$((FAILURES + 1)); }
 

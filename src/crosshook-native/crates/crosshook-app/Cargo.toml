@@ -28,6 +28,8 @@ tokio-util = { version = "0.7", features = ["rt"] }
 thiserror = "2"
 toml = "1.1.0"
 tracing = "0.1"
+# Parses and normalizes external links (`external_links`); already in the tree via reqwest.
+url = "2"
 uuid = { version = "1", features = ["v4"] }
 # `async-io`, never `tokio`: see the zbus note in crosshook-core/Cargo.toml.
 zbus = { version = "5", default-features = false, features = ["async-io"] }

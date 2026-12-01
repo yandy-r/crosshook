@@ -53,4 +53,6 @@ disallowed-methods = [
   { path = "std::thread::JoinHandle::join", reason = "never join a thread on a UI thread" },
   { path = "std::sync::mpsc::Receiver::recv", reason = "never block on a channel; await it through bridge::stream" },
   { path = "tokio::task::block_in_place", reason = "never block a UI thread; await through bridge::call" },
+  { path = "gpui::App::open_url", reason = "runs xdg-open/gio before the portal; use platform::links::open_link (allow-list + OpenURI portal)" },
+  { path = "gpui::App::open_with_system", reason = "spawns xdg-open on the host; use the OpenURI portal through the bridge" },
 ]

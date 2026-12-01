@@ -829,9 +829,19 @@ A missing portal resolves to `Unavailable`/`NotApplicable` and launches
 continue. Users view and edit settings and recent files through the settings
 UI; the diagnostics archive is a regular file the user chose to create.
 
+## External links
+
+`external_links::validate(url) -> Result<Url, LinkError>` is the allow-list for every link the
+native UI opens (M1-22): `https` only, no user name or password, the default port, ASCII only,
+and a domain host equal to `protondb.com` or `steamgriddb.com` or a subdomain of one. IP hosts,
+lookalikes (`protondb.com.evil.tld`), IDN homographs (refused as non-ASCII), control characters
+and whitespace (which URL parsing would silently strip) and links over 2048 bytes are refused.
+Callers open the returned, re-serialized `Url`, never the raw input. `LinkError` messages never
+echo the link. Classic keeps its Tauri capability list as defense in depth.
+
 ## Dependencies
 
-`crosshook-core`, `tokio` (rt-multi-thread, sync, time, macros, process),
+`crosshook-core`, `url` (`external_links`), `tokio` (rt-multi-thread, sync, time, macros, process),
 `tokio-util` (rt), `futures-core`, `nix` (fs, inotify, poll, process, signal, time, user), `zbus`
 (`async-io`, never `tokio`; the same version and backend as `crosshook-core`, see ADR-0002 § Negative), `uuid` (v4), `thiserror`, `serde` (derive),
 `serde_json`, `toml`, `tracing`, and `static_assertions`. Dev: `tempfile`,

@@ -25,6 +25,9 @@ workspace = true
 
 [dependencies]
 anyhow = "1"
+# xdg-desktop-portal FileChooser and OpenURI (M1-22): the same ashpd gpui links,
+# portal-only (no gtk3/glib, GitHub #26), on the async-io zbus backend.
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "open_uri"] }
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
 crosshook-view-model = { path = "../crosshook-view-model", features = ["app"] }
@@ -33,6 +36,8 @@ tempfile = { version = "3", optional = true }
 log = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
+# Turns the portal's `file://` URIs into paths; already in the tree via reqwest.
+url = "2"
 
 gpui.workspace = true
 gpui_platform.workspace = true

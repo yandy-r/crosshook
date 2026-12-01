@@ -20,4 +20,6 @@ fn bypasses() {
     let _ = open :: with ("x", args);
     let _ = opener::open_browser("https://example.com");
     let _ = opener :: open_detached("https://example.com");
+    cx.open_url("https://example.com");
+    cx . open_with_system (path);
 }
