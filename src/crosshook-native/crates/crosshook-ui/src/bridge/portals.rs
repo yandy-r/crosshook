@@ -74,10 +74,15 @@ pub(crate) trait UriOpener: Send + Sync + 'static {
 /// The OpenURI portal's `OpenDirectory` seam: shows the folder holding a
 /// file the user just exported, in their file manager.
 pub(crate) trait FolderOpener: Send + Sync + 'static {
-    /// Opens the folder holding `file`. The file is reopened by path (only
-    /// while it is a regular file, not a symlink or FIFO) and handed to the
-    /// portal as a descriptor.
-    fn open_folder<'a>(&'a self, file: &'a Path) -> SendFuture<'a, Result<(), PortalError>>;
+    /// Opens the folder holding `file`; any chooser the portal shows is
+    /// parented to `parent`. The file is reopened by path (only while it is
+    /// a regular file, not a symlink or FIFO) and handed to the portal as a
+    /// descriptor.
+    fn open_folder<'a>(
+        &'a self,
+        file: &'a Path,
+        parent: Option<&'a ParentWindow>,
+    ) -> SendFuture<'a, Result<(), PortalError>>;
 }
 
 /// The session-bus portals, through `ashpd`.
@@ -129,7 +134,11 @@ impl UriOpener for AshpdPortals {
 }
 
 impl FolderOpener for AshpdPortals {
-    fn open_folder<'a>(&'a self, file: &'a Path) -> SendFuture<'a, Result<(), PortalError>> {
+    fn open_folder<'a>(
+        &'a self,
+        file: &'a Path,
+        parent: Option<&'a ParentWindow>,
+    ) -> SendFuture<'a, Result<(), PortalError>> {
         Box::pin(async move {
             // One `O_NOFOLLOW | O_NONBLOCK` open, checked on the handle (a
             // symlink or FIFO is refused, the open never blocks), on a
@@ -148,6 +157,7 @@ impl FolderOpener for AshpdPortals {
                 Err(_) => return Err(PortalError::Failed),
             };
             let result = OpenDirectoryRequest::default()
+                .identifier(parent.and_then(ParentWindow::identifier))
                 .send(&handle)
                 .await
                 .and_then(|request| request.response());
