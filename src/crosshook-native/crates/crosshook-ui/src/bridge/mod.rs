@@ -15,6 +15,8 @@ mod signals;
 pub mod startup;
 mod theme_prefs;
 
+pub(crate) use crosshook_app::instance_lock::APP_ID;
+
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use session::Session;
 pub use signals::quit_on_termination;

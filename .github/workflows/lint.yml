@@ -135,7 +135,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install shell tooling
-        run: sudo apt-get update && sudo apt-get install -y ripgrep shellcheck
+        run: sudo apt-get update && sudo apt-get install -y ripgrep shellcheck desktop-file-utils
+
+      - name: Validate desktop entries
+        run: git ls-files -z -- '*.desktop' | xargs -0 -r desktop-file-validate
 
       - name: Run ShellCheck
         run: shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh scripts/bench/*.sh scripts/tests/*/*.sh

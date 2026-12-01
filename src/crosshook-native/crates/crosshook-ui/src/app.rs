@@ -93,7 +93,7 @@ fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> an
             cx,
         ))),
         window_min_size: Some(size(px(MIN_WINDOW.width), px(MIN_WINDOW.height))),
-        // application_id, desktop file and StartupWMClass: M1-30 (YAN-799).
+        app_id: Some(bridge::APP_ID.into()),
         titlebar: Some(TitlebarOptions {
             title: Some("CrossHook".into()),
             ..Default::default()
