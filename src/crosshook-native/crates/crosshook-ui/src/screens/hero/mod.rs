@@ -1,0 +1,392 @@
+//! Hero Detail (M2-03): the per-game mode of the Library. A header (portrait cover, title,
+//! status chips, quick actions), the tab strip, and the shown tab's panel.
+//!
+//! Parity oracle: Classic `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailTabs.tsx`,
+//! `HeroDetailPanels.tsx`, `HeroDetailProfilesTab.tsx` and `HeroProfileCardList.tsx`.
+//!
+//! State lives in [`HeroDetailViewModel`] (open game, active profile, per-game tab, loads);
+//! this module draws it and turns input into intents. Load effects run through the
+//! [`HeroHost`]'s runner (the bridge's `HeroEffects`); launching, the Classic handoff, the
+//! favorite toggle and closing go to the shell as [`HeroEvent`]s. What the Library owns (the
+//! card, the game's other profiles, favorites, Currently Playing) comes in each frame as a
+//! [`HeroContext`], so nothing is copied out of the Library's view-model.
+//!
+//! - **Tabs.** Overview and Profiles are ported. Launch options (M3-08), Trainer (M2-10),
+//!   History (M4-13) and Compatibility (M4-14) show an "Open in Classic" placeholder naming
+//!   the owning issue. Ctrl+PgUp/PgDn cycle the visible tabs ([`PrevHeroTab`] /
+//!   [`NextHeroTab`]; the gamepad layer (YAN-839) is to map LB/RB to the same actions).
+//! - **Scrolling.** The whole page (header, strip and panel) is one scroll container the
+//!   shell registers with the focus layer, so a keyboard or gamepad move reveals the focused
+//!   control, and a deck-height window keeps most of its height for the panel.
+//! - **Untrusted text.** Store metadata, health messages and game names are flattened and
+//!   bounded with [`crosshook_widgets::text::one_line`] before they are drawn.
+//! - **Editor slot.** The Profiles tab lists the game's profiles with the active-profile
+//!   selector; the embedded profile editor is mounted by M2-05 (autosave), which also makes
+//!   the Classic handoff flush pending edits first.
+//! - **Launch.** The Launch button sends [`HeroEvent::Launch`], the message the M2-07 launch
+//!   flow will consume, and shows the Launch options tab.
+
+mod header;
+mod overview;
+mod placeholder;
+mod profiles_tab;
+
+use std::rc::Rc;
+
+use crosshook_view_model::hero::{
+    HeroDetailViewModel, HeroEffect, HeroIntent, HeroTab, TabRequest, TabStep,
+};
+use crosshook_view_model::library::ProfileCard;
+use crosshook_view_model::ViewModel as _;
+use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::form::{Tab, TabStrip};
+use crosshook_widgets::icons::Icon;
+use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
+use crosshook_widgets::theme::{ColorToken, Theme};
+use gpui::{
+    actions, div, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
+    InteractiveElement as _, IntoElement as _, KeyBinding, ParentElement as _, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+};
+
+use crate::bridge::{call, stall, EffectRunner};
+use crate::media::{CoverArt, CoverSource};
+
+actions!(
+    crosshook_hero,
+    [
+        /// The previous visible Hero Detail tab (Ctrl+PgUp, gamepad LB).
+        PrevHeroTab,
+        /// The next visible Hero Detail tab (Ctrl+PgDn, gamepad RB).
+        NextHeroTab,
+    ]
+);
+
+/// Key context of the Hero Detail page.
+pub const HERO_CONTEXT: &str = "CrosshookHero";
+/// Focus id prefix of the tab strip; tab `i` is `hero.tab.{i}`.
+pub const TABS_PREFIX: &str = "hero.tab";
+
+/// Binds the Hero Detail keys.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("ctrl-pageup", PrevHeroTab, Some(HERO_CONTEXT)),
+        KeyBinding::new("ctrl-pagedown", NextHeroTab, Some(HERO_CONTEXT)),
+    ]);
+}
+
+/// Subscribes the screen to app events (the bridge maps them to hero intents). The task is
+/// kept for the screen's lifetime.
+pub type EventsFn = Rc<dyn Fn(&mut Context<HeroScreen>) -> Task<()>>;
+
+/// What Hero Detail needs from outside the view.
+#[derive(Clone)]
+pub struct HeroHost {
+    /// Runs the load effects (profile summary, health, store metadata).
+    pub runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
+    /// Starts the app-event subscription.
+    pub events: EventsFn,
+    /// Loads the portrait cover.
+    pub covers: Rc<dyn CoverSource>,
+}
+
+/// What the screen asks the shell to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeroEvent {
+    /// Back to the Library; focus returns to the card of `game`.
+    Closed {
+        /// The library card the hero was opened from.
+        game: String,
+    },
+    /// Launch `profile` (M2-07 consumes it).
+    Launch {
+        /// Active profile.
+        profile: String,
+    },
+    /// Hand the instance to Classic (flushing pending autosave first, M2-05).
+    OpenInClassic {
+        /// Tab shown.
+        tab: HeroTab,
+        /// Game shown.
+        profile: String,
+    },
+    /// Flip the favorite flag of the library card `game`.
+    ToggleFavorite(String),
+    /// Ctrl+PgUp/PgDn (or LB/RB) changed the tab: focus on the strip follows the selection.
+    TabCycled,
+}
+
+/// What the Library and the shell own, read each frame.
+#[derive(Debug, Clone, Default)]
+pub struct HeroContext {
+    /// The library card of the open game (`None` once it left the library).
+    pub card: Option<ProfileCard>,
+    /// The game's profiles, in library order.
+    pub profiles: Vec<ProfileCard>,
+    /// Whether the active profile has a live game session.
+    pub running: bool,
+    /// Whether favorites can be stored.
+    pub favorites_available: bool,
+    /// A Classic handoff is in progress.
+    pub handoff_pending: bool,
+    /// Why the last handoff failed.
+    pub handoff_error: Option<SharedString>,
+}
+
+/// Hero Detail's state: the view-model and the cover cache.
+pub struct HeroScreen {
+    vm: HeroDetailViewModel,
+    runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
+    covers: Entity<CoverArt>,
+    scroll: ScrollHandle,
+    _events: Task<()>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<HeroEvent> for HeroScreen {}
+
+impl HeroScreen {
+    /// Builds the screen (closed) and subscribes it to app events.
+    pub fn new(host: HeroHost, cx: &mut Context<Self>) -> Self {
+        let covers = cx.new(|cx| CoverArt::new(host.covers.clone(), cx));
+        let subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
+        let events = (host.events)(cx);
+        Self {
+            vm: HeroDetailViewModel::default(),
+            runner: host.runner,
+            covers,
+            scroll: ScrollHandle::new(),
+            _events: events,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// The view-model (tests, the shell).
+    pub fn view_model(&self) -> &HeroDetailViewModel {
+        &self.vm
+    }
+
+    /// The page's scroll container, which the shell registers with the focus layer.
+    pub fn scroll_handle(&self) -> &ScrollHandle {
+        &self.scroll
+    }
+
+    /// Opens the game of library card `card` on `tab`.
+    pub fn open(&mut self, card: &ProfileCard, tab: TabRequest, cx: &mut Context<Self>) {
+        // Another game starts at the top of the page.
+        if self.vm.game() != Some(card.name.as_str()) {
+            self.scroll.set_offset(gpui::Point::default());
+        }
+        self.send(
+            HeroIntent::Open {
+                profile: card.name.clone(),
+                app_id: card.steam_app_id.clone(),
+                tab,
+            },
+            cx,
+        );
+    }
+
+    /// Closes the hero and tells the shell, which restores the Library's focus.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.vm.game().map(str::to_owned) else {
+            return;
+        };
+        self.send(HeroIntent::Close, cx);
+        cx.emit(HeroEvent::Closed { game });
+    }
+
+    /// Cycles the visible tabs and tells the shell, which moves focus along the strip.
+    pub fn cycle(&mut self, step: TabStep, cx: &mut Context<Self>) {
+        self.send(HeroIntent::CycleTab(step), cx);
+        cx.emit(HeroEvent::TabCycled);
+    }
+
+    /// Reduces `intent`: load effects run through the runner and feed their answer back;
+    /// launch and the handoff go to the shell as events.
+    pub fn send(&mut self, intent: HeroIntent, cx: &mut Context<Self>) {
+        // A reload (resync) also asks again for art that was missing, e.g. offline before.
+        if intent == HeroIntent::Refresh {
+            self.covers.update(cx, |covers, _| covers.retry_missing());
+        }
+        let effects = stall::time_update(std::any::type_name::<HeroDetailViewModel>(), || {
+            self.vm.reduce(intent)
+        });
+        cx.notify();
+        for effect in effects {
+            match effect {
+                HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
+                HeroEffect::OpenInClassic { tab, profile } => {
+                    cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                }
+                load => {
+                    call(cx, self.runner.run(load), |screen, answer, cx| {
+                        if let Some(intent) = answer {
+                            screen.send(intent, cx);
+                        }
+                    })
+                    .detach();
+                }
+            }
+        }
+    }
+}
+
+/// Focus id of tab `index` in the strip.
+pub fn tab_focus_id(index: usize) -> FocusId {
+    FocusId::from(format!("{TABS_PREFIX}.{index}"))
+}
+
+/// Focus id of the shown tab, for focusing the page on entry.
+pub fn selected_tab_focus_id(screen: &HeroScreen) -> Option<FocusId> {
+    let tab = screen.vm.tab()?;
+    let index = screen.vm.visible_tabs().iter().position(|&t| t == tab)?;
+    Some(tab_focus_id(index))
+}
+
+/// Builds the page (header, tab strip, panel) and registers its controls with `focus`, in Tab
+/// order. Empty when no game is open.
+pub fn build(
+    screen: &Entity<HeroScreen>,
+    ctx: &HeroContext,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = Theme::global(cx).clone();
+    let (tab, tabs, scroll) = {
+        let s = screen.read(cx);
+        match s.vm.tab() {
+            Some(tab) => (tab, s.vm.visible_tabs(), s.scroll.clone()),
+            None => return div().into_any_element(),
+        }
+    };
+    let header = header::build(screen, ctx, &theme, focus, window, cx);
+    let select = screen.clone();
+    let strip = TabStrip::new(
+        TABS_PREFIX,
+        tabs.iter().map(|&t| Tab::new(t, t.label())).collect(),
+        tab,
+    )
+    .zone(Zone::Content)
+    .on_select(move |&t, _, cx| {
+        select.update(cx, |s, cx| s.send(HeroIntent::SelectTab(t), cx));
+    })
+    .build(focus, window, cx);
+    let panel = match tab {
+        HeroTab::Overview => overview::build(screen, ctx, &theme, focus, window, cx),
+        HeroTab::Profiles => profiles_tab::build(screen, ctx, &theme, focus, window, cx),
+        other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
+    };
+    let (prev, next) = (screen.clone(), screen.clone());
+    div()
+        .id("hero.page")
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&scroll)
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(16.0))
+        .key_context(HERO_CONTEXT)
+        .on_action(move |_: &PrevHeroTab, _, cx| {
+            prev.update(cx, |s, cx| s.cycle(TabStep::Prev, cx));
+        })
+        .on_action(move |_: &NextHeroTab, _, cx| {
+            next.update(cx, |s, cx| s.cycle(TabStep::Next, cx));
+        })
+        .child(header)
+        .child(
+            div()
+                .id("hero.tabs")
+                .debug_selector(|| "hero.tabs".into())
+                .flex_none()
+                .aria_label("Game detail sections")
+                .child(strip),
+        )
+        .child(
+            div()
+                .debug_selector(|| "hero.panel".into())
+                .flex_none()
+                .child(panel),
+        )
+        .into_any_element()
+}
+
+/// A titled card section (`.crosshook-hero-detail__section--card`).
+fn section(theme: &Theme, title: &'static str) -> gpui::Div {
+    styles::surface(theme, styles::SurfaceKind::Inset)
+        .apply(div())
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(8.0))
+        .min_w(theme.scaled(280.0))
+        .flex_1()
+        .debug_selector(move || format!("hero.section:{title}"))
+        .child(
+            styles::text(theme, TextRole::Heading)
+                .apply(div())
+                .child(title),
+        )
+}
+
+/// One key/value line (`.crosshook-hero-detail__kv-item`).
+fn kv(theme: &Theme, key: &'static str, value: impl Into<SharedString>, mono: bool) -> gpui::Div {
+    let value_role = if mono { TextRole::Mono } else { TextRole::Body };
+    div()
+        .flex()
+        .gap(theme.spacing(12.0))
+        .child(
+            styles::text(theme, TextRole::Muted)
+                .apply(div())
+                .min_w(theme.scaled(110.0))
+                .child(key),
+        )
+        .child(
+            styles::text(theme, value_role)
+                .apply(div())
+                .flex_1()
+                .min_w_0()
+                .child(value.into()),
+        )
+}
+
+/// A button registered with the focus layer: `label` with an optional leading icon.
+fn button(
+    theme: &Theme,
+    id: impl Into<FocusId>,
+    label: impl Into<SharedString>,
+    icon: Option<Icon>,
+    variant: ButtonVariant,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+) -> Focusable {
+    let label = label.into();
+    let element = styles::button(theme, variant, ButtonSize::Compact)
+        .apply(div())
+        .flex()
+        .items_center()
+        .gap(theme.spacing(6.0))
+        .children(icon.map(|icon| styles::icon(theme, icon, IconSize::Sm, ColorToken::Text)))
+        .child(label.clone());
+    Focusable::new(
+        id,
+        Zone::Content,
+        A11y::new(Role::Button, label.to_string()),
+        element,
+    )
+    .on_activate(on_activate)
+}
+
+/// Untrusted text (network, health checks, imported names) on one bounded line.
+fn safe(raw: &str, max: usize) -> String {
+    crosshook_widgets::text::one_line(raw, max)
+}
+
+/// A muted status line.
+fn muted(theme: &Theme, text: impl Into<SharedString>) -> gpui::Div {
+    styles::text(theme, TextRole::Muted)
+        .apply(div())
+        .child(text.into())
+}
+
+#[cfg(test)]
+mod tests;

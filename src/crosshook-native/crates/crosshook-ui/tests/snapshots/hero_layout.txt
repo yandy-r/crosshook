@@ -1,0 +1,58 @@
+## overview @ 1280x800
+hero.header 834x244+91+87
+hero.portrait 120x180+91+151
+hero.tabs 834x42+91+347
+hero.panel 834x853+91+405
+tab:hero.tab.0 94x38+93+349
+tab:hero.tab.1 94x38+195+349
+tab:hero.tab.2 146x38+297+349
+tab:hero.tab.3 85x38+451+349
+tab:hero.tab.4 85x38+544+349
+tab:hero.tab.5 138x38+637+349
+hero.section:Runtime 411x237+91+469
+hero.section:Active profile 411x237+514+469
+hero.section:Launch command 411x257+91+717
+hero.section:Trainer hook 411x237+514+717
+hero.section:Store metadata 411x161+91+986
+hero.section:Health and offline readiness 411x271+514+986
+## overview @ 1920x1080
+hero.header 1214x244+325+113
+hero.portrait 120x180+325+177
+hero.tabs 1214x42+325+373
+hero.panel 1214x603+325+431
+tab:hero.tab.0 94x38+327+375
+tab:hero.tab.1 94x38+429+375
+tab:hero.tab.2 146x38+531+375
+tab:hero.tab.3 85x38+685+375
+tab:hero.tab.4 85x38+778+375
+tab:hero.tab.5 138x38+871+375
+hero.section:Runtime 295x237+325+495
+hero.section:Active profile 295x237+632+495
+hero.section:Launch command 295x279+938+495
+hero.section:Trainer hook 295x237+1245+495
+hero.section:Store metadata 601x161+325+786
+hero.section:Health and offline readiness 601x248+938+786
+## history @ 1280x800
+hero.header 834x244+91+87
+hero.portrait 120x180+91+151
+hero.tabs 834x42+91+347
+hero.panel 834x245+91+405
+tab:hero.tab.0 94x38+93+349
+tab:hero.tab.1 94x38+195+349
+tab:hero.tab.2 146x38+297+349
+tab:hero.tab.3 85x38+451+349
+tab:hero.tab.4 85x38+544+349
+tab:hero.tab.5 138x38+637+349
+hero.placeholder 834x245+91+405
+## history @ 1920x1080
+hero.header 1214x244+325+113
+hero.portrait 120x180+325+177
+hero.tabs 1214x42+325+373
+hero.panel 1214x245+325+431
+tab:hero.tab.0 94x38+327+375
+tab:hero.tab.1 94x38+429+375
+tab:hero.tab.2 146x38+531+375
+tab:hero.tab.3 85x38+685+375
+tab:hero.tab.4 85x38+778+375
+tab:hero.tab.5 138x38+871+375
+hero.placeholder 1214x245+325+431

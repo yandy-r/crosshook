@@ -37,6 +37,7 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
         open_classic: Rc::new(|_, _| panic!("unexpected Classic handoff")),
         detail: "fixture".into(),
         library: None,
+        hero: None,
     };
     open(cx, |window, cx| {
         cx.new(|cx| NativeShell::new(host, window, cx))

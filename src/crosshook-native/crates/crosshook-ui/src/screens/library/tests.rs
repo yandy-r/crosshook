@@ -189,6 +189,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         open_classic: Rc::new(|_, _| panic!("the Library is ported")),
         detail: "test".into(),
         library: Some(library),
+        hero: None,
     };
     (
         host,

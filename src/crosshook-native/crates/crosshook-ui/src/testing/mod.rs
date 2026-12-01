@@ -28,6 +28,7 @@ pub fn initialize(cx: &mut App) {
     crate::shell::actions::bind_keys(cx);
     crosshook_widgets::r#virtual::bind_keys(cx);
     crate::screens::library::bind_keys(cx);
+    crate::screens::hero::bind_keys(cx);
     crate::app::apply_theme(
         ThemeOptions {
             reduced_motion: true,

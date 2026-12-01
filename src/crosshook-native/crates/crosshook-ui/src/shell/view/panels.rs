@@ -56,9 +56,15 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     })]
 }
 
-/// A ported page's body: the banner, then one card holding the page, which fills the rest of
-/// the height (the page scrolls inside it, e.g. the Library's virtual grid).
-pub(super) fn ported_frame(theme: &Theme, route: Route, content: AnyElement) -> AnyElement {
+/// A ported page's body: the banner (unless `banner` is false, e.g. Hero Detail, whose header
+/// replaces it), then one card holding the page, which fills the rest of the height (the page
+/// scrolls inside it, e.g. the Library's virtual grid).
+pub(super) fn ported_frame(
+    theme: &Theme,
+    route: Route,
+    banner: bool,
+    content: AnyElement,
+) -> AnyElement {
     let card = styles::surface(theme, styles::SurfaceKind::Card)
         .apply(div())
         .flex_1()
@@ -72,7 +78,7 @@ pub(super) fn ported_frame(theme: &Theme, route: Route, content: AnyElement) -> 
         .flex_col()
         .gap(theme.spacing(24.0))
         .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
-        .child(banner(theme, route).flex_none())
+        .children(banner.then(|| self::banner(theme, route).flex_none()))
         .child(card)
         .into_any_element()
 }

@@ -18,7 +18,7 @@ use crate::shell::actions::{
     NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
 };
 use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
-use crosshook_widgets::overlay::DismissOverlayBack;
+use crosshook_widgets::overlay::{DismissOverlay, DismissOverlayBack};
 
 /// Thickness of the drag strips on the inspector's and the drawer's edge, in logical pixels.
 const HANDLE: f32 = 6.0;
@@ -26,6 +26,8 @@ const HANDLE: f32 = 6.0;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
+        // Before `begin_frame` clears the registry: it still holds the last drawn frame.
+        self.apply_pending_focus(window, cx);
         self.focus.begin_frame(window, cx);
         self.focus.track_scroll(&self.sidebar_scroll, |id| {
             reveal::scroller_for(id) == Some(reveal::Scroller::Sidebar)
@@ -55,10 +57,30 @@ impl Render for Shell {
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
         let page = self.build_all(page, window, cx);
-        let ported = self
-            .library_page()
-            .cloned()
-            .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx));
+        let hero = self.hero_page(cx).cloned();
+        if let Some(hero) = &hero {
+            let scroll = hero.read(cx).scroll_handle().clone();
+            self.focus
+                .track_scroll(&scroll, |id| id.as_str().starts_with("hero."));
+            self.close_hero_if_gone(window, cx);
+        }
+        let banner = hero.is_none();
+        let ported = match hero {
+            Some(hero) => {
+                let ctx = self.hero_context(cx);
+                Some(crate::screens::hero::build(
+                    &hero,
+                    &ctx,
+                    &mut self.focus,
+                    window,
+                    cx,
+                ))
+            }
+            None => self
+                .library_page()
+                .cloned()
+                .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx)),
+        };
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
 
@@ -78,7 +100,7 @@ impl Render for Shell {
                     .child(chrome::header_frame(&theme, self.route(), header)),
             )
             .child(self.region("body", regions.body).child(match ported {
-                Some(content) => panels::ported_frame(&theme, self.route(), content),
+                Some(content) => panels::ported_frame(&theme, self.route(), banner, content),
                 None => panels::page_frame(&theme, self, page).into_any_element(),
             }));
         if let Some(rect) = regions.inspector {
@@ -205,6 +227,12 @@ impl Shell {
             .on_action(
                 cx.listener(|shell, _: &NavigateForward, window, cx| shell.go_forward(window, cx)),
             )
+            // Escape reaches the shell only with no overlay open (the overlay host propagates).
+            .on_action(cx.listener(|shell, _: &DismissOverlay, _, cx| {
+                if !shell.close_hero(cx) {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|shell, _: &DismissOverlayBack, window, cx| {
                 shell.gamepad_back(window, cx);
             }))

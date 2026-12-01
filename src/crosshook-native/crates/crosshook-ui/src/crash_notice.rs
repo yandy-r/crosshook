@@ -154,6 +154,7 @@ mod tests {
             open_classic: Rc::new(|_, _| {}),
             detail: "test".into(),
             library: None,
+            hero: None,
         }
     }
 

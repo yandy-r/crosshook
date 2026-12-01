@@ -5,6 +5,7 @@
 //! [`ShellHost`], which `crate::app` fills from the bridge and tests fill with fakes.
 
 mod chrome;
+mod hero;
 mod panels;
 mod render;
 mod reveal;
@@ -25,6 +26,7 @@ use gpui::{
 use super::history::NavHistory;
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
+use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
@@ -45,6 +47,9 @@ pub struct ShellHost {
     /// The Library page's link to the app. `None` (tests of the shell alone) keeps the
     /// unported placeholder on the Library route.
     pub library: Option<LibraryHost>,
+    /// Hero Detail's link to the app. `None` keeps the Library's "not in the native preview"
+    /// toast for its detail actions (and needs `library`).
+    pub hero: Option<HeroHost>,
 }
 
 /// Focus id of the main control of an unported page ("Open in Classic UI").
@@ -99,6 +104,10 @@ pub struct Shell {
     probe: Option<RegionProbe>,
     /// The Library page, created at startup (it is the home route).
     library: Option<Entity<LibraryScreen>>,
+    /// Hero Detail, created with the Library when its host is given.
+    hero: Option<Entity<HeroScreen>>,
+    /// A control to focus once it is drawn (entering or leaving Hero Detail).
+    pending_focus: Option<hero::PendingFocus>,
 }
 
 impl Shell {
@@ -109,7 +118,19 @@ impl Shell {
         let announcer = Announcer::new(cx);
         let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
-        let library = host.library.clone().map(|library| {
+        let mut library_host = host.library.clone();
+        let hero = match (library_host.as_mut(), host.hero.clone()) {
+            (Some(library), Some(hero_host)) => {
+                let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
+                cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+                cx.subscribe_in(&screen, window, Self::on_hero_event)
+                    .detach();
+                library.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
+                Some(screen)
+            }
+            _ => None,
+        };
+        let library = library_host.map(|library| {
             let overlays = overlays.clone();
             let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
             cx.observe(&screen, |_, _, cx| cx.notify()).detach();
@@ -134,6 +155,8 @@ impl Shell {
             switch_started: None,
             probe: None,
             library,
+            hero,
+            pending_focus: None,
         }
     }
 
@@ -218,12 +241,20 @@ impl Shell {
 
     /// A user navigation to `route` (sidebar, palette, link).
     pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        // The Library entry while Hero Detail is shown goes back to the Library itself.
+        if route == self.route() && self.close_hero(cx) {
+            return;
+        }
         if self.history.navigate(route) {
             self.enter_route(window, cx);
         }
     }
 
+    /// Steps back: closes Hero Detail first when it is shown.
     pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_hero(cx) {
+            return;
+        }
         if self.history.back().is_some() {
             self.enter_route(window, cx);
         }

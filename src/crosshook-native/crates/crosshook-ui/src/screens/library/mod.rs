@@ -14,9 +14,10 @@
 //! - Cover art is requested for the visible window plus one row of prefetch at a time, through
 //!   one [`CoverArt`] cache, never one request per card.
 //! - Currently Playing comes from session events plus one snapshot at mount.
-//! - Hero Detail (M2-03), the context menu and inspector (M2-02), the Add game wizard (M3-07),
-//!   Steam import and the command palette (M4-10) are later issues: their controls are seams
-//!   ([`LibraryHost::open_detail`]) or disabled with a tooltip.
+//! - Hero Detail (`crate::screens::hero`) opens through [`LibraryHost::open_detail`], which
+//!   the shell fills. The context menu and inspector (M2-02), the Add game wizard (M3-07),
+//!   Steam import and the command palette (M4-10) are later issues: their controls are
+//!   disabled with a tooltip.
 
 mod actions;
 mod card;
@@ -30,7 +31,7 @@ use std::rc::Rc;
 use crosshook_view_model::library::{
     LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
 };
-use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::overlay::{Overlays, ToastSpec};
 use crosshook_widgets::r#virtual::{GridSpec, Layout, VirtualListState};
 use crosshook_widgets::theme::{LengthToken, Theme};
@@ -164,6 +165,15 @@ impl LibraryScreen {
     /// The view-model, for tests and later panes (inspector, Hero Detail).
     pub fn view_model(&self) -> &LibraryViewModel {
         &self.vm
+    }
+
+    /// Focus id of the grid or list (whichever the view mode draws); its cursor follows the
+    /// selection, so focusing it returns to the selected card (leaving Hero Detail).
+    pub fn items_focus_id(&self) -> FocusId {
+        FocusId::from(match self.vm.view_mode() {
+            LibraryViewMode::Grid => grid::GRID_ID,
+            LibraryViewMode::List => list::LIST_ID,
+        })
     }
 
     /// The list drawn for the current view mode.
