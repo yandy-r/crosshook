@@ -316,7 +316,14 @@ impl Render for BenchView {
                 self.optimization
             ))
             .child(div().min_h(px(0.)).flex_1().child(library))
-            .child(div().relative().flex_none().h(px(220.)).child(console).child(geometry))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .h(px(220.))
+                    .child(console)
+                    .child(geometry),
+            )
             .child(marker);
         self.focus
             .install(body, |view: &mut Self| &mut view.focus, cx)
