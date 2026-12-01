@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use gpui::{App, AsyncApp};
+
 use crosshook_view_model::profile::editor::{PickerSpec, PickerTarget};
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
@@ -21,13 +23,17 @@ pub trait FileChooser: 'static {
 /// A chooser backed by the desktop portal and the shared host-path resolver.
 pub struct PortalFileChooser {
     dialogs: Rc<dyn FileDialogs>,
+    /// Reads the focused window when a chooser opens, to parent the portal
+    /// dialog to it.
+    cx: AsyncApp,
 }
 
 impl PortalFileChooser {
     /// Creates a chooser that runs portal work on the session's app runtime.
-    pub fn new(session: &Session) -> Self {
+    pub fn new(session: &Session, cx: &App) -> Self {
         Self {
             dialogs: file_dialogs(session),
+            cx: cx.to_async(),
         }
     }
 }
@@ -44,7 +50,7 @@ impl FileChooser for PortalFileChooser {
                 }
             }
         };
-        let pick = self.dialogs.pick(request);
+        let pick = self.cx.update(|cx| self.dialogs.pick(request, cx));
         Box::pin(async move {
             match pick.await {
                 PickOutcome::Cancelled => Ok(None),

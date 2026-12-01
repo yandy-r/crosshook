@@ -9,6 +9,7 @@ use crosshook_view_model::profile::editor::ProfileField;
 
 use super::*;
 use crate::bridge::dialogs::pick_with;
+use crate::bridge::portal_parent::ParentWindow;
 use crate::bridge::portals::{FilePortal, PortalError, PortalPick, SendFuture};
 use crate::platform::dialogs::{DialogKind, RecentList, TypedPathError};
 
@@ -18,6 +19,7 @@ impl FilePortal for FakePortal {
     fn pick<'a>(
         &'a self,
         _: &'a FileDialogRequest,
+        _: Option<&'a ParentWindow>,
     ) -> SendFuture<'a, Result<PortalPick, PortalError>> {
         Box::pin(std::future::ready(self.0.clone()))
     }
@@ -29,10 +31,10 @@ struct TestDialogs {
 }
 
 impl FileDialogs for TestDialogs {
-    fn pick(&self, request: FileDialogRequest) -> LocalFuture<PickOutcome> {
+    fn pick(&self, request: FileDialogRequest, _: &mut App) -> LocalFuture<PickOutcome> {
         self.request.replace(Some(request.clone()));
         let portal = self.portal.clone();
-        Box::pin(async move { pick_with(portal.as_ref(), request).await })
+        Box::pin(async move { pick_with(portal.as_ref(), request, None).await })
     }
 
     fn resolve_typed(
@@ -49,6 +51,7 @@ impl FileDialogs for TestDialogs {
 }
 
 fn choose(
+    cx: &mut gpui::TestAppContext,
     spec: PickerSpec,
     answer: Result<PortalPick, PortalError>,
 ) -> (FileDialogRequest, Result<Option<String>, ServiceError>) {
@@ -58,6 +61,7 @@ fn choose(
     });
     let chooser = PortalFileChooser {
         dialogs: dialogs.clone(),
+        cx: cx.update(|cx| cx.to_async()),
     };
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -67,8 +71,8 @@ fn choose(
     (dialogs.request.take().expect("dialog requested"), result)
 }
 
-#[test]
-fn editor_picker_specs_match_the_classic_requests() {
+#[gpui::test]
+fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext) {
     use LaunchMethod::{Native, ProtonRun, SteamApplaunch};
     use ProfileField as F;
 
@@ -156,7 +160,7 @@ fn editor_picker_specs_match_the_classic_requests() {
         ),
     ] {
         let spec = field.picker(method).expect("field has a picker");
-        let (request, result) = choose(spec, Ok(PortalPick::Cancelled));
+        let (request, result) = choose(cx, spec, Ok(PortalPick::Cancelled));
         assert_eq!(request.title, title);
         assert_eq!(&request.kind, kind);
         assert_eq!(request.filters.as_slice(), filters);
@@ -165,25 +169,25 @@ fn editor_picker_specs_match_the_classic_requests() {
     }
 }
 
-#[test]
-fn a_picked_sandbox_path_is_resolved_before_it_reaches_the_editor() {
+#[gpui::test]
+fn a_picked_sandbox_path_is_resolved_before_it_reaches_the_editor(cx: &mut gpui::TestAppContext) {
     let spec = ProfileField::ExecutablePath
         .picker(LaunchMethod::ProtonRun)
         .unwrap();
     let paths = vec![PathBuf::from("/run/host/home/deck/games/game.exe")];
     assert_eq!(
-        choose(spec, Ok(PortalPick::Paths(paths))).1,
+        choose(cx, spec, Ok(PortalPick::Paths(paths))).1,
         Ok(Some("/home/deck/games/game.exe".to_owned()))
     );
 }
 
-#[test]
-fn a_missing_or_failed_portal_returns_the_inline_fallback_error() {
+#[gpui::test]
+fn a_missing_or_failed_portal_returns_the_inline_fallback_error(cx: &mut gpui::TestAppContext) {
     let spec = ProfileField::ExecutablePath
         .picker(LaunchMethod::ProtonRun)
         .unwrap();
     for error in [PortalError::Missing, PortalError::Failed] {
-        let error = choose(spec, Err(error)).1.unwrap_err();
+        let error = choose(cx, spec, Err(error)).1.unwrap_err();
         assert_eq!(error.kind, ServiceErrorKind::Unavailable);
         assert_eq!(error.message, CHOOSER_UNAVAILABLE);
     }
