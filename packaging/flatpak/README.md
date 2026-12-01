@@ -55,6 +55,28 @@ Validate the launcher templates locally with
 `desktop-file-validate packaging/flatpak/*.desktop`. Pull request CI checks
 every tracked desktop entry, including the launcher export fixtures.
 
+## Build a Native Preview bundle
+
+Install the Platform and SDK for the manifest's GNOME branch and the Rust extension for its Freedesktop base. GNOME 50 uses the `25.08` extension. The build also requires host `objdump` (binutils).
+
+```sh
+flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50 \
+  org.freedesktop.Sdk.Extension.rust-stable//25.08
+./scripts/build-flatpak.sh --native-preview --rebuild --strict --install
+flatpak run --command=crosshook-ui dev.crosshook.CrossHook
+```
+
+`--native-preview` adds the native UI to the local bundle alongside Classic. It uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. Use `flatpak run dev.crosshook.CrossHook` to start Classic.
+
+Run `./scripts/build-native-preview-binary.sh` to build and stage just `crosshook-ui` in `DIST_DIR`. The same script stages the preview for the bundle, comparing the staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging.
+
+To check another binary against your installed Platform:
+
+```sh
+./scripts/check-flatpak-glibc.sh ./crosshook-ui-host \
+  "$(flatpak run --command=getconf org.gnome.Platform//50 GNU_LIBC_VERSION)"
+```
+
 ## CI Build Flow (Phase 2)
 
 Release automation is defined in `.github/workflows/release.yml`. Tags pushed to GitHub

@@ -45,6 +45,7 @@ INSTALL_DEPS_YES=0
 KEEP_STAGING=0
 INSTALL_BUNDLE=0
 VALIDATE_STRICT=0
+NATIVE_PREVIEW=0
 
 usage() {
   cat <<'EOF'
@@ -73,6 +74,8 @@ Options:
   --yes, -y         Forward non-interactive install mode to the host package manager.
   --keep-staging    Do not delete the staging directory after the build.
   --install         After building, flatpak install --user the bundle.
+  --native-preview  Also build and stage crosshook-ui with the GNOME SDK
+                    (always builds the preview, even with --skip-build).
   --strict          Fail the build if desktop-file-validate or
                     appstreamcli validate reports errors (default:
                     warn and continue).
@@ -107,6 +110,7 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) INSTALL_DEPS_YES=1; shift ;;
     --keep-staging) KEEP_STAGING=1; shift ;;
     --install) INSTALL_BUNDLE=1; shift ;;
+    --native-preview) NATIVE_PREVIEW=1; shift ;;
     --strict) VALIDATE_STRICT=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
@@ -253,6 +257,11 @@ install -Dm644 "$ASSETS_DIR/icon-512.png" "$STAGE_DIR/icon-512.png"
 install -Dm644 "$DESKTOP_SRC"             "$STAGE_DIR/$DESKTOP_NAME"
 install -Dm644 "$METAINFO_SRC"            "$STAGE_DIR/$METAINFO_NAME"
 install -Dm644 "$MANIFEST_SRC"            "$STAGE_DIR/$MANIFEST_NAME"
+if (( NATIVE_PREVIEW )); then
+  DIST_DIR="$STAGE_DIR" TARGET_TRIPLE="$TARGET_TRIPLE" "$ROOT_DIR/scripts/build-native-preview-binary.sh"
+  install -Dm644 "$FLATPAK_DIR/native-preview-module.yml" "$STAGE_DIR/native-preview-module.yml"
+  printf '\n  - native-preview-module.yml\n' >> "$STAGE_DIR/$MANIFEST_NAME"
+fi
 # Third-party asset licences (Lucide, Kenney Input Prompts); see packaging/licenses/.
 for licence in "$LICENSES_DIR"/*.txt; do
   install -Dm644 "$licence" "$STAGE_DIR/licenses/$(basename "$licence")"
