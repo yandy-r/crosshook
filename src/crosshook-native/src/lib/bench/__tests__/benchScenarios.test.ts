@@ -109,9 +109,11 @@ describe('toggle_favorite', () => {
 describe('toggle_optimization', () => {
   it('fires on the checkbox change event and removes the listener on dispose', async () => {
     document.body.innerHTML = `
-      <div role="tabpanel" id="x-content-optimizations">
-        <input type="checkbox" class="crosshook-launch-optimizations__checkbox" disabled />
-        <input type="checkbox" class="crosshook-launch-optimizations__checkbox" />
+      <div role="tabpanel" id="hero-content-launch-options" data-state="active">
+        <div role="tabpanel" id="x-content-optimizations" data-state="active">
+          <input type="checkbox" class="crosshook-launch-optimizations__checkbox" disabled />
+          <input type="checkbox" class="crosshook-launch-optimizations__checkbox" />
+        </div>
       </div>`;
     const checkbox = document.querySelectorAll<HTMLInputElement>('input')[1];
     const removeSpy = vi.spyOn(checkbox, 'removeEventListener');
@@ -124,7 +126,7 @@ describe('toggle_optimization', () => {
     expect(removeSpy).toHaveBeenCalledWith('change', expect.any(Function));
   });
 
-  it('prepare walks details -> hero tab -> optimizations sub-tab', async () => {
+  it('activates the optimizations sub-tab even when its checkbox is already mounted', async () => {
     document.body.innerHTML = `<button class="crosshook-library-card__btn--details"></button>`;
     const clicks: string[] = [];
     const heroTab = document.createElement('button');
@@ -136,7 +138,14 @@ describe('toggle_optimization', () => {
     const panel = document.createElement('div');
     panel.setAttribute('role', 'tabpanel');
     panel.id = 'b-content-optimizations';
+    panel.dataset.state = 'inactive';
+    panel.style.display = 'none';
     panel.innerHTML = '<input type="checkbox" class="crosshook-launch-optimizations__checkbox" />';
+    const launchPanel = document.createElement('div');
+    launchPanel.setAttribute('role', 'tabpanel');
+    launchPanel.id = 'a-content-launch-options';
+    launchPanel.dataset.state = 'active';
+    launchPanel.append(subTab, panel);
 
     document.querySelector('button')?.addEventListener('click', () => {
       clicks.push('details');
@@ -144,15 +153,32 @@ describe('toggle_optimization', () => {
     });
     heroTab.addEventListener('mousedown', () => {
       clicks.push('hero');
-      document.body.append(subTab);
+      document.body.append(launchPanel);
     });
     subTab.addEventListener('mousedown', () => {
       clicks.push('sub');
-      document.body.append(panel);
+      setTimeout(() => {
+        panel.dataset.state = 'active';
+        panel.style.display = '';
+      }, 0);
     });
 
     await expect(getScenario('toggle_optimization')?.prepare?.()).resolves.toBe(true);
     expect(clicks).toEqual(['details', 'hero', 'sub']);
+    expect(arm('toggle_optimization')).not.toBeNull();
+    expect(document.activeElement).toBe(panel.querySelector('input'));
+  });
+
+  it('does not arm when the checkbox fails to receive focus', () => {
+    document.body.innerHTML = `
+      <div role="tabpanel" id="hero-content-launch-options" data-state="active">
+        <div role="tabpanel" id="x-content-optimizations" data-state="active">
+          <input type="checkbox" class="crosshook-launch-optimizations__checkbox" />
+        </div>
+      </div>`;
+    const checkbox = document.querySelectorAll<HTMLInputElement>('input')[0];
+    vi.spyOn(checkbox, 'focus').mockImplementation(() => {});
+    expect(arm('toggle_optimization')).toBeNull();
   });
 });
 

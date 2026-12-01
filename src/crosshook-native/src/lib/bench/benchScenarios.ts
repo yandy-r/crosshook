@@ -83,15 +83,19 @@ const LIBRARY_TOOLBAR = '.crosshook-library-toolbar';
 const FAVORITE_BUTTON = 'button[aria-pressed][aria-label^="Toggle favorite"]';
 const FIRST_CARD_FOCUSABLE = '.crosshook-library-grid .crosshook-library-card__details-hitbox';
 const GAMEPAD_ROOT = 'main.crosshook-focus-scope';
+const LAUNCH_OPTIONS_PANEL = '[role="tabpanel"][id$="-content-launch-options"][data-state="active"]';
+const OPTIMIZATIONS_TAB = `${LAUNCH_OPTIONS_PANEL} [role="tab"][id$="-trigger-optimizations"]`;
+// Classic force-mounts the checkbox even when the sub-tab is hidden.
 const OPTIMIZATION_CHECKBOX =
-  '[role="tabpanel"][id$="-content-optimizations"] input.crosshook-launch-optimizations__checkbox:not(:disabled)';
+  `${LAUNCH_OPTIONS_PANEL} [role="tabpanel"][id$="-content-optimizations"][data-state="active"] ` +
+  'input.crosshook-launch-optimizations__checkbox:not(:disabled)';
 
 // Setup path to the launch-optimizations checkboxes, as DOM activations:
 // library card "View details" -> hero "Launch options" tab -> "Optimizations" sub-tab.
 const OPTIMIZATION_SETUP_STEPS: readonly { selector: string; reached: string }[] = [
   { selector: 'button.crosshook-library-card__btn--details', reached: '[role="tab"][id$="-trigger-launch-options"]' },
-  { selector: '[role="tab"][id$="-trigger-launch-options"]', reached: '[role="tab"][id$="-trigger-optimizations"]' },
-  { selector: '[role="tab"][id$="-trigger-optimizations"]', reached: OPTIMIZATION_CHECKBOX },
+  { selector: '[role="tab"][id$="-trigger-launch-options"]', reached: OPTIMIZATIONS_TAB },
+  { selector: OPTIMIZATIONS_TAB, reached: OPTIMIZATION_CHECKBOX },
 ];
 
 const search: BenchScenario = {
@@ -125,18 +129,18 @@ const toggleFavorite: BenchScenario = {
 };
 
 const toggleOptimization: BenchScenario = {
-  prepare: async () => {
+  prepare: async (signal) => {
     for (const step of OPTIMIZATION_SETUP_STEPS) {
       if (document.querySelector(step.reached)) {
         continue;
       }
-      const element = await waitForElement(step.selector, PREPARE_STEP_TIMEOUT_MS);
+      const element = await waitForElement(step.selector, PREPARE_STEP_TIMEOUT_MS, signal);
       if (!element) {
         return false;
       }
       activate(element);
     }
-    return (await waitForElement(OPTIMIZATION_CHECKBOX, PREPARE_STEP_TIMEOUT_MS)) !== null;
+    return (await waitForElement(OPTIMIZATION_CHECKBOX, PREPARE_STEP_TIMEOUT_MS, signal)) !== null;
   },
   arm: () => {
     const checkbox = document.querySelector<HTMLInputElement>(OPTIMIZATION_CHECKBOX);
@@ -144,7 +148,7 @@ const toggleOptimization: BenchScenario = {
       return null;
     }
     focusTarget(checkbox);
-    return eventTrial(checkbox, 'change');
+    return document.activeElement === checkbox ? eventTrial(checkbox, 'change') : null;
   },
 };
 
