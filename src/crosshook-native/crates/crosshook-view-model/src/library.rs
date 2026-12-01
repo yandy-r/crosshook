@@ -1,7 +1,14 @@
-//! Library screen view-model: search, filter, sort and the Currently Playing count.
+//! Library screen view-model: search, filter, sort, view mode, selection and
+//! the Currently Playing count.
 //!
 //! Parity oracle: React `LibraryPage.tsx`, `useLibraryProfiles.ts` and
-//! `runningSessionsStore.ts`. All state is runtime-only (nothing persists).
+//! `runningSessionsStore.ts`.
+//!
+//! Storage boundary: the view mode is a TOML setting (`[ui]
+//! library_view_mode`, read and written through [`LibraryEffect::LoadViewMode`]
+//! and [`LibraryEffect::SaveViewMode`]); favorites are SQLite metadata owned
+//! by the profile service. Search text, filter, sort, selection and the
+//! running set are runtime-only, as in Classic.
 //!
 //! ```
 //! use crosshook_view_model::library::{LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard};
@@ -20,12 +27,13 @@
 //! assert_eq!(vm.visible_names().collect::<Vec<_>>(), ["beta"]);
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
-use crate::{ServiceError, ViewModel};
+use crate::ServiceError;
 
 #[cfg(feature = "app")]
 mod app;
+mod reduce;
 pub mod select;
 mod sessions;
 
@@ -71,6 +79,44 @@ pub enum LibrarySort {
     Name,
 }
 
+/// How the library lays its cards out; persisted as `[ui] library_view_mode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum LibraryViewMode {
+    /// Cover-art cards in a grid.
+    #[default]
+    Grid,
+    /// One row per profile.
+    List,
+}
+
+/// Where the profile list stands, for the loading and empty states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadState {
+    /// No load has answered yet: show placeholder tiles.
+    Loading,
+    /// The first load failed and nothing is shown: show the error with a retry.
+    Failed,
+    /// Profiles are loaded (possibly none).
+    Loaded,
+}
+
+/// A non-blocking message for the user (a toast), with no state attached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryNotice {
+    /// A favorite change could not be saved; the card shows the stored value again.
+    FavoriteNotSaved {
+        /// Profile name.
+        name: String,
+        /// Why the save failed.
+        error: ServiceError,
+    },
+    /// The view mode applies for this session but could not be saved.
+    ViewModeNotSaved(ServiceError),
+}
+
+/// How many recent notices [`LibraryViewModel::notices_after`] keeps.
+pub const NOTICE_HISTORY: usize = 8;
+
 /// User actions and service results the library accepts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LibraryIntent {
@@ -90,9 +136,9 @@ pub enum LibraryIntent {
     ToggleFavorite(String),
     /// Result of the [`LibraryEffect::SetFavorite`] for `name` and
     /// `favorite`, echoed from the effect. Replies may arrive in any order.
-    /// `Ok` confirms `favorite`; `Err` keeps the confirmed value and sets
-    /// [`LibraryViewModel::load_error`]. Once no save for the profile is in
-    /// flight, its card shows the confirmed value.
+    /// `Ok` confirms `favorite`; `Err` keeps the confirmed value and adds a
+    /// [`LibraryNotice::FavoriteNotSaved`]. Once no save for the profile is
+    /// in flight, its card shows the confirmed value.
     FavoriteSaved {
         /// Profile name from the effect.
         name: String,
@@ -117,6 +163,36 @@ pub enum LibraryIntent {
     },
     /// A session event from the app event bus.
     Session(SessionEvent),
+    /// Only favorite flags changed (`favorite_toggled`): re-read the
+    /// favorites, not every profile.
+    RefreshFavorites,
+    /// Result of [`LibraryEffect::LoadFavorites`]: the favorite profile names.
+    /// Cards with a save in flight keep showing their latest request (the
+    /// value becomes their confirmed one); `Err` changes nothing.
+    FavoritesLoaded(Result<Vec<String>, ServiceError>),
+    /// Read the stored view mode.
+    LoadViewMode,
+    /// Result of [`LibraryEffect::LoadViewMode`]. Ignored once the user has
+    /// picked a mode, and on error (the default stays).
+    ViewModeLoaded(Result<LibraryViewMode, ServiceError>),
+    /// The user picked a view mode: applies at once and is saved when it
+    /// changed, or always while the stored mode is not read yet.
+    SetViewMode(LibraryViewMode),
+    /// Result of [`LibraryEffect::SaveViewMode`]. `Err` keeps the mode for the
+    /// session and adds a [`LibraryNotice::ViewModeNotSaved`].
+    ViewModeSaved {
+        /// Mode from the effect.
+        mode: LibraryViewMode,
+        /// Save outcome.
+        result: Result<(), ServiceError>,
+    },
+    /// Selects the named card for the inspector (`None` clears). Kept by name,
+    /// so it survives search, filter and reload changes.
+    Select(Option<String>),
+    /// Whether favorites can be stored (the metadata store is available).
+    /// While not, favorite toggles are ignored and the Favorites filter falls
+    /// back to All.
+    SetFavoritesAvailable(bool),
 }
 
 /// Service calls the library asks the bridge to make.
@@ -138,6 +214,16 @@ pub enum LibraryEffect {
         /// Request token to echo back.
         token: u64,
     },
+    /// Read the favorite profile names; answer with
+    /// [`LibraryIntent::FavoritesLoaded`].
+    LoadFavorites,
+    /// Read `[ui] library_view_mode`; answer with
+    /// [`LibraryIntent::ViewModeLoaded`].
+    LoadViewMode,
+    /// Write `[ui] library_view_mode`; answer with
+    /// [`LibraryIntent::ViewModeSaved`]. Saves must apply in the order they
+    /// were requested, so the last pick wins.
+    SaveViewMode(LibraryViewMode),
 }
 
 /// Favorite saves in flight for one profile.
@@ -154,9 +240,9 @@ struct PendingFavorite {
 /// Library screen state.
 ///
 /// The visible list is cached and recomputed inside
-/// [`reduce`](ViewModel::reduce) when it can change, so selectors are cheap
+/// [`reduce`](crate::ViewModel::reduce) when it can change, so selectors are cheap
 /// enough to call every frame.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct LibraryViewModel {
     cards: Vec<ProfileCard>,
     /// Lowercase search keys from [`select::search_keys`], built once per load.
@@ -170,6 +256,42 @@ pub struct LibraryViewModel {
     /// arrives.
     pending_favorites: BTreeMap<String, PendingFavorite>,
     visible: Vec<usize>,
+    loaded: bool,
+    view_mode: LibraryViewMode,
+    /// The user picked a mode this session; a late stored value is ignored.
+    view_mode_chosen: bool,
+    /// The stored mode was read (or the read failed); until then the shown
+    /// mode is provisional and any pick is saved.
+    view_mode_loaded: bool,
+    selected: Option<String>,
+    favorites_available: bool,
+    /// The last [`NOTICE_HISTORY`] notices with their sequence numbers.
+    notices: VecDeque<(u64, LibraryNotice)>,
+    notice_seq: u64,
+}
+
+impl Default for LibraryViewModel {
+    fn default() -> Self {
+        Self {
+            cards: Vec::new(),
+            keys: Vec::new(),
+            query: String::new(),
+            filter: LibraryFilter::default(),
+            sort: LibrarySort::default(),
+            load_error: None,
+            running: RunningProfiles::default(),
+            pending_favorites: BTreeMap::new(),
+            visible: Vec::new(),
+            loaded: false,
+            view_mode: LibraryViewMode::default(),
+            view_mode_chosen: false,
+            view_mode_loaded: false,
+            selected: None,
+            favorites_available: true,
+            notices: VecDeque::new(),
+            notice_seq: 0,
+        }
+    }
 }
 
 impl LibraryViewModel {
@@ -201,7 +323,7 @@ impl LibraryViewModel {
         self.sort
     }
 
-    /// Last load or favorite-save error, shown as a banner.
+    /// Last load error, shown as a banner.
     #[must_use]
     pub fn load_error(&self) -> Option<&ServiceError> {
         self.load_error.as_ref()
@@ -220,146 +342,73 @@ impl LibraryViewModel {
         self.running.contains(profile_name)
     }
 
-    fn recompute(&mut self) {
-        self.visible = select::visible_indices(
-            &self.cards,
-            &self.keys,
-            &self.query,
-            self.filter,
-            self.sort,
-            &self.running,
-        );
+    /// Number of visible cards.
+    #[must_use]
+    pub fn visible_len(&self) -> usize {
+        self.visible.len()
     }
 
-    fn recompute_if_running_filter(&mut self) {
-        if self.filter == LibraryFilter::CurrentlyRunning {
-            self.recompute();
+    /// The visible card at display position `index`.
+    #[must_use]
+    pub fn visible_at(&self, index: usize) -> Option<&ProfileCard> {
+        self.visible.get(index).map(|&card| &self.cards[card])
+    }
+
+    /// Loading, failed or loaded; see [`LoadState`].
+    #[must_use]
+    pub fn load_state(&self) -> LoadState {
+        match (self.loaded, &self.load_error) {
+            (true, _) => LoadState::Loaded,
+            (false, Some(_)) => LoadState::Failed,
+            (false, None) => LoadState::Loading,
         }
     }
 
-    fn card_mut(&mut self, name: &str) -> Option<&mut ProfileCard> {
-        self.cards.iter_mut().find(|card| card.name == name)
+    /// Whether the library is loaded and holds no profiles at all (the
+    /// "Add your first game" state, not "no matches").
+    #[must_use]
+    pub fn has_no_profiles(&self) -> bool {
+        self.loaded && self.cards.is_empty()
     }
 
-    /// Card value for `name` after a save reply: the latest request while
-    /// saves are in flight, the confirmed value once none are.
-    fn settle_favorite(&mut self, name: &str, favorite: bool, saved: bool) {
-        let Some(pending) = self.pending_favorites.get_mut(name) else {
-            return;
-        };
-        if saved {
-            pending.confirmed = favorite;
-        }
-        pending.in_flight -= 1;
-        let shown = if pending.in_flight == 0 {
-            let confirmed = pending.confirmed;
-            self.pending_favorites.remove(name);
-            confirmed
-        } else {
-            pending.latest
-        };
-        if let Some(card) = self.card_mut(name) {
-            card.is_favorite = shown;
-        }
+    /// Current view mode.
+    #[must_use]
+    pub fn view_mode(&self) -> LibraryViewMode {
+        self.view_mode
     }
 
-    fn request_running_sessions(&mut self) -> LibraryEffect {
-        LibraryEffect::RequestRunningSessions {
-            token: self.running.request_snapshot(),
-        }
+    /// The selected card, if it is still in the library.
+    #[must_use]
+    pub fn selected(&self) -> Option<&ProfileCard> {
+        let name = self.selected.as_deref()?;
+        self.cards.iter().find(|card| card.name == name)
+    }
+
+    /// Display position of the selected card among the visible ones.
+    #[must_use]
+    pub fn selected_index(&self) -> Option<usize> {
+        let name = self.selected.as_deref()?;
+        self.visible().position(|card| card.name == name)
+    }
+
+    /// Whether favorites can be changed and filtered on.
+    #[must_use]
+    pub fn favorites_available(&self) -> bool {
+        self.favorites_available
+    }
+
+    /// Notices newer than `seen` (a sequence number from an earlier call, 0 at
+    /// first), oldest first. At most [`NOTICE_HISTORY`] are kept.
+    pub fn notices_after(&self, seen: u64) -> impl Iterator<Item = (u64, &LibraryNotice)> + '_ {
+        self.notices
+            .iter()
+            .filter(move |(seq, _)| *seq > seen)
+            .map(|(seq, notice)| (*seq, notice))
     }
 }
 
-impl ViewModel for LibraryViewModel {
-    type Intent = LibraryIntent;
-    type Effect = LibraryEffect;
-
-    fn reduce(&mut self, intent: LibraryIntent) -> Vec<LibraryEffect> {
-        match intent {
-            LibraryIntent::ProfilesLoaded(Ok(mut cards)) => {
-                // The load reports the stored value: it becomes the confirmed
-                // one a failed save falls back to. It may predate saves still
-                // in flight, so those cards show their latest request.
-                // Profiles with nothing pending take the loaded value.
-                for card in &mut cards {
-                    if let Some(pending) = self.pending_favorites.get_mut(&card.name) {
-                        pending.confirmed = card.is_favorite;
-                        card.is_favorite = pending.latest;
-                    }
-                }
-                self.keys = select::search_keys(&cards);
-                self.cards = cards;
-                self.load_error = None;
-                self.recompute();
-            }
-            LibraryIntent::ProfilesLoaded(Err(error)) => self.load_error = Some(error),
-            LibraryIntent::Refresh => return vec![LibraryEffect::LoadProfiles],
-            LibraryIntent::Start => return vec![self.request_running_sessions()],
-            LibraryIntent::SetQuery(query) => {
-                self.query = query;
-                self.recompute();
-            }
-            LibraryIntent::SetFilter(filter) => {
-                self.filter = filter;
-                self.recompute();
-            }
-            LibraryIntent::SetSort(sort) => {
-                self.sort = sort;
-                self.recompute();
-            }
-            LibraryIntent::ToggleFavorite(name) => {
-                let Some(card) = self.card_mut(&name) else {
-                    return Vec::new();
-                };
-                let confirmed = card.is_favorite;
-                card.is_favorite = !card.is_favorite;
-                let favorite = card.is_favorite;
-                let pending =
-                    self.pending_favorites
-                        .entry(name.clone())
-                        .or_insert(PendingFavorite {
-                            confirmed,
-                            latest: favorite,
-                            in_flight: 0,
-                        });
-                pending.latest = favorite;
-                pending.in_flight += 1;
-                self.recompute();
-                return vec![LibraryEffect::SetFavorite { name, favorite }];
-            }
-            LibraryIntent::FavoriteSaved {
-                name,
-                favorite,
-                result,
-            } => {
-                let saved = result.is_ok();
-                self.settle_favorite(&name, favorite, saved);
-                if let Err(error) = result {
-                    self.load_error = Some(error);
-                }
-                self.recompute();
-            }
-            LibraryIntent::RunningSnapshot {
-                token,
-                sessions,
-                seq,
-            } => {
-                if self.running.apply_snapshot(token, sessions, seq) {
-                    self.recompute_if_running_filter();
-                }
-            }
-            LibraryIntent::Session(event) => {
-                let request = self.running.apply(event);
-                self.recompute_if_running_filter();
-                if let Some(token) = request {
-                    return vec![LibraryEffect::RequestRunningSessions { token }];
-                }
-            }
-        }
-        Vec::new()
-    }
-}
-
+#[cfg(test)]
+mod prefs_tests;
 #[cfg(test)]
 mod proptests;
 #[cfg(test)]

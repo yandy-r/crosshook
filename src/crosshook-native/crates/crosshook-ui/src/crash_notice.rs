@@ -153,6 +153,7 @@ mod tests {
             persist: Rc::new(|_| {}),
             open_classic: Rc::new(|_, _| {}),
             detail: "test".into(),
+            library: None,
         }
     }
 

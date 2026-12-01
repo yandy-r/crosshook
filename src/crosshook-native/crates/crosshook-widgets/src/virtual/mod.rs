@@ -26,7 +26,7 @@ pub mod sort;
 mod state;
 pub mod table;
 
-pub use keys::{bind_keys, LIST_CONTEXT, LOG_CONTEXT};
+pub use keys::{bind_keys, ActivateItem, LIST_CONTEXT, LOG_CONTEXT};
 pub use list::{GridSpec, ItemContext, Layout, VirtualList, VirtualListState};
 pub use log_view::{LogView, LogViewState};
 pub use ring::{LevelFilter, LogChunk, LogLevel, LogLine, LogRing};

@@ -70,6 +70,7 @@ fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
             }
         }),
         detail: "test".into(),
+        library: None,
     }
 }
 

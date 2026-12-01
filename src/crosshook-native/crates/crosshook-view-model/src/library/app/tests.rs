@@ -113,3 +113,16 @@ fn session_events_map_and_other_events_are_ignored() {
         None
     );
 }
+
+#[test]
+fn view_modes_round_trip_through_the_settings_enum() {
+    use crate::library::LibraryViewMode;
+    use crosshook_core::settings::LibraryViewMode as Core;
+    for (ours, core) in [
+        (LibraryViewMode::Grid, Core::Grid),
+        (LibraryViewMode::List, Core::List),
+    ] {
+        assert_eq!(LibraryViewMode::from(core), ours);
+        assert_eq!(Core::from(ours), core);
+    }
+}

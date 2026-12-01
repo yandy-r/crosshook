@@ -73,7 +73,7 @@ pub struct RouteInfo {
     /// The focus zones the route draws, in F6 order: the zone contract M1-23 builds on.
     pub zones: &'static [Zone],
     /// Whether the native UI has this page. Unported routes show the "Open in Classic UI"
-    /// placeholder.
+    /// placeholder (so does a ported page whose host the shell was not given).
     pub ported: bool,
 }
 
@@ -141,7 +141,7 @@ const LIBRARY: RouteInfo = RouteInfo {
     summary: "Browse your saved profiles, favorites, and launch shortcuts in one place.",
     art: Icon::ArtLibrary,
     zones: WITH_INSPECTOR,
-    ported: false,
+    ported: true,
 };
 
 const INSTALL: RouteInfo = RouteInfo {

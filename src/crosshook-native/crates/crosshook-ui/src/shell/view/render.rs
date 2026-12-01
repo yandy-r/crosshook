@@ -55,6 +55,10 @@ impl Render for Shell {
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
         let page = self.build_all(page, window, cx);
+        let ported = self
+            .library_page()
+            .cloned()
+            .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx));
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
 
@@ -73,10 +77,10 @@ impl Render for Shell {
                 self.region("header", regions.header)
                     .child(chrome::header_frame(&theme, self.route(), header)),
             )
-            .child(
-                self.region("body", regions.body)
-                    .child(panels::page_frame(&theme, self, page)),
-            );
+            .child(self.region("body", regions.body).child(match ported {
+                Some(content) => panels::ported_frame(&theme, self.route(), content),
+                None => panels::page_frame(&theme, self, page).into_any_element(),
+            }));
         if let Some(rect) = regions.inspector {
             root = root.child(
                 self.region("inspector", rect)

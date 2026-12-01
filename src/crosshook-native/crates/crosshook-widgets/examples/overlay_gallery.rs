@@ -319,8 +319,7 @@ impl Render for Gallery {
             "tooltip",
             Zone::Content,
             A11y::new(Role::Button, "Tooltip"),
-            button(&ui.theme, ButtonVariant::Ghost, ButtonSize::Regular)
-                .apply(div().child("Tooltip")),
+            ui.face(ButtonVariant::Ghost, "Tooltip"),
         );
         let tooltip = self
             .tooltip
