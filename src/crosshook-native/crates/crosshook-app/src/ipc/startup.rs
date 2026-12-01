@@ -152,7 +152,8 @@ fn log_completion(kind: StartupJobKind, jobs: &StartupJobs) {
 pub fn is_bridged(event: &AppEvent) -> bool {
     !matches!(
         event,
-        AppEvent::HealthScanCompleted { .. }
+        AppEvent::GameArtChanged
+            | AppEvent::HealthScanCompleted { .. }
             | AppEvent::OfflineReadinessScanCompleted { .. }
             | AppEvent::VersionScanCompleted { .. }
     )

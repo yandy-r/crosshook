@@ -8,6 +8,7 @@ fn exe_request() -> FileDialogRequest {
 fn filters_normalize_extensions_and_match_case_insensitively() {
     let filter = FileFilter::new("Executables", &[".EXE", "bat", ""]);
     assert_eq!(filter.extensions, ["exe", "bat"]);
+    assert!(filter.mime_types.is_empty());
     assert!(filter.matches(Path::new("/g/Game.Exe")));
     assert!(filter.matches(Path::new("/g/run.BAT")));
     assert!(!filter.matches(Path::new("/g/game.exe.txt")));
@@ -17,6 +18,55 @@ fn filters_normalize_extensions_and_match_case_insensitively() {
         FileFilter::new("DLL", &["d3d9.dll"]).globs(),
         ["*.[dD]3[dD]9.[dD][lL][lL]"]
     );
+}
+
+#[test]
+fn with_mime_types_sets_trimmed_mime_types_without_changing_matching() {
+    let filter =
+        FileFilter::new("Images", &["png"]).with_mime_types(&[" image/png ", "image/jpeg", ""]);
+    assert_eq!(filter.mime_types, ["image/png", "image/jpeg"]);
+    assert_eq!(filter.globs(), ["*.[pP][nN][gG]"]);
+    assert!(filter.matches(Path::new("/g/cover.PNG")));
+    assert!(!filter.matches(Path::new("/g/cover.jpg")));
+    // A second call replaces, it does not append.
+    assert_eq!(
+        filter.with_mime_types(&["image/webp"]).mime_types,
+        ["image/webp"]
+    );
+}
+
+#[test]
+fn image_filters_cover_the_art_kinds_and_keep_typed_paths_extension_checked() {
+    let filter = FileFilter::images("Images");
+    assert_eq!(filter.label, "Images");
+    assert_eq!(filter.extensions, ["png", "jpg", "jpeg", "webp"]);
+    assert_eq!(filter.mime_types, ["image/png", "image/jpeg", "image/webp"]);
+
+    let request = FileDialogRequest::open_file("Cover art").filter(filter);
+    for accepted in [
+        "/home/deck/Pictures/cover.png",
+        "/home/deck/Pictures/Cover.JPG",
+        "/home/deck/Pictures/cover.jpeg",
+        "/home/deck/Pictures/cover.WebP",
+    ] {
+        assert_eq!(check_typed_path(&request, accepted), Ok(accepted));
+    }
+    for (rejected, error) in [
+        ("/home/deck/Pictures/cover.svg", TypedPathError::WrongType),
+        ("/home/deck/Pictures/cover.gif", TypedPathError::WrongType),
+        (
+            "/home/deck/Pictures/cover.png.txt",
+            TypedPathError::WrongType,
+        ),
+        ("/home/deck/Pictures/cover", TypedPathError::WrongType),
+        ("cover.png", TypedPathError::NotAbsolute),
+    ] {
+        assert_eq!(
+            check_typed_path(&request, rejected),
+            Err(error),
+            "{rejected}"
+        );
+    }
 }
 
 #[test]

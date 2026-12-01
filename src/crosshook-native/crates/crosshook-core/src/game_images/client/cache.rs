@@ -9,6 +9,59 @@ use crate::metadata::MetadataStore;
 // Cache helpers
 // ---------------------------------------------------------------------------
 
+/// The `app_id` guard shared by every cache lookup and download: a non-empty
+/// decimal integer, else the fixed (path-free) error the callers surface.
+pub(super) fn validate_app_id(app_id: &str) -> Result<(), String> {
+    if app_id.is_empty() || !app_id.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "invalid app_id {app_id:?}: must be a non-empty decimal integer"
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a cached row's `expires_at` (if any) has passed. A row without an
+/// expiry or with an unparseable one is never treated as expired.
+pub(super) fn is_expired(expires_at: Option<&str>) -> bool {
+    expires_at
+        .and_then(parse_expiration)
+        .is_some_and(|expires_at| expires_at <= Utc::now())
+}
+
+/// Path of a valid (non-expired) cache entry whose file still exists on disk,
+/// or `None`. A valid row whose file is gone has its row deleted (best effort)
+/// so a later download can replace it. An expired row is left in place for
+/// [`stale_fallback_path`].
+pub(super) fn fresh_cached_path(
+    store: &MetadataStore,
+    app_id: &str,
+    image_type_str: &str,
+) -> Option<String> {
+    let row = store
+        .get_game_image(app_id, image_type_str)
+        .ok()
+        .flatten()?;
+    if is_expired(row.expires_at.as_deref()) {
+        return None;
+    }
+    if PathBuf::from(&row.file_path).exists() {
+        tracing::debug!(
+            app_id,
+            image_type = image_type_str,
+            "returning valid cached game image"
+        );
+        return Some(row.file_path);
+    }
+    tracing::warn!(
+        app_id,
+        image_type = image_type_str,
+        file_path = row.file_path,
+        "cached game image file missing from disk; deleting DB row"
+    );
+    delete_game_image_row(store, app_id, image_type_str);
+    None
+}
+
 pub(super) fn parse_expiration(expires_at: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(expires_at)
         .map(|value| value.with_timezone(&Utc))

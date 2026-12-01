@@ -208,13 +208,19 @@ async fn send_file_chooser(
     pending.response()
 }
 
+/// The portal filter for a dialog filter: its case-insensitive globs, then
+/// its MIME types (when it has any), under the filter's label.
 fn portal_filter(filter: &FileFilter) -> PortalFilter {
-    filter
+    let portal = filter
         .globs()
         .iter()
         .fold(PortalFilter::new(&filter.label), |portal, glob| {
             portal.glob(glob)
-        })
+        });
+    filter
+        .mime_types
+        .iter()
+        .fold(portal, |portal, mime| portal.mimetype(mime))
 }
 
 /// The local path of a `file://` URI with no host (or `localhost`); `None`
@@ -303,6 +309,53 @@ mod tests {
             portal.pattern_filters(),
             ["*.[eE][xX][eE]", "*.[bB][aA][tT]"]
         );
+        assert!(portal.mimetype_filters().is_empty());
+    }
+
+    #[test]
+    fn image_filters_reach_the_portal_with_mime_types_and_globs() {
+        let filter = FileFilter::new("Images", &["png", "jpg", "webp"]).with_mime_types(&[
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+        ]);
+        let portal = portal_filter(&filter);
+        assert_eq!(portal.label(), "Images");
+        assert_eq!(
+            portal.mimetype_filters(),
+            ["image/png", "image/jpeg", "image/webp"]
+        );
+        assert_eq!(
+            portal.pattern_filters(),
+            ["*.[pP][nN][gG]", "*.[jJ][pP][gG]", "*.[wW][eE][bB][pP]"]
+        );
+    }
+
+    #[test]
+    fn the_image_filter_constructor_reaches_the_portal() {
+        let portal = portal_filter(&FileFilter::images("Images"));
+        assert_eq!(
+            portal.mimetype_filters(),
+            ["image/png", "image/jpeg", "image/webp"]
+        );
+        assert_eq!(
+            portal.pattern_filters(),
+            [
+                "*.[pP][nN][gG]",
+                "*.[jJ][pP][gG]",
+                "*.[jJ][pP][eE][gG]",
+                "*.[wW][eE][bB][pP]"
+            ]
+        );
+    }
+
+    #[test]
+    fn blank_mime_types_are_dropped_and_mime_types_do_not_change_globs() {
+        let filter = FileFilter::new("Art", &["png"]).with_mime_types(&[" ", "image/png", ""]);
+        assert_eq!(filter.mime_types, ["image/png"]);
+        let portal = portal_filter(&filter);
+        assert_eq!(portal.mimetype_filters(), ["image/png"]);
+        assert_eq!(portal.pattern_filters(), ["*.[pP][nN][gG]"]);
     }
 
     #[test]

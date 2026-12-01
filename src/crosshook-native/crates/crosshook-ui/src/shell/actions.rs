@@ -18,6 +18,8 @@ actions!(
         /// Moves focus to the page's main control (replaces Classic's skip link; M1-41 adds the
         /// visible first Tab stop).
         SkipToContent,
+        /// A content link asks the shell to open Settings.
+        OpenSettings,
         /// Collapses or expands the sidebar (persisted).
         ToggleSidebar,
         /// LT: the previous route in `Route::ALL` order, wrapping. Controller only.

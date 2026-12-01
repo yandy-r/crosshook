@@ -141,12 +141,16 @@ impl RuntimeDraft {
         }
     }
 
-    /// The art app id (Classic `resolveArtAppId`): the trimmed Steam App ID,
-    /// else the trimmed runtime Steam App ID.
+    /// The active method's art app id. Proton Run and native use the runtime
+    /// Steam App ID so a retained Steam-only id cannot fetch the wrong game;
+    /// Steam launch keeps Classic's Steam-then-runtime fallback.
     pub fn art_app_id(&self) -> &str {
-        match self.steam_app_id.trim() {
-            "" => self.runtime_steam_app_id.trim(),
-            id => id,
+        match self.launch_method {
+            LaunchMethod::ProtonRun | LaunchMethod::Native => self.runtime_steam_app_id.trim(),
+            LaunchMethod::SteamApplaunch => match self.steam_app_id.trim() {
+                "" => self.runtime_steam_app_id.trim(),
+                id => id,
+            },
         }
     }
 }

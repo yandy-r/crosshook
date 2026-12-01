@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use super::super::gateway::{
     flatpak_custom_env_directory_with, host_command_lifecycle_with, host_command_with,
     host_command_with_env_and_directory_inner, host_command_with_env_and_directory_lifecycle_inner,
-    host_command_with_env_inner, host_std_command_with, host_std_command_with_env_inner,
+    host_command_with_env_inner, host_std_command_lifecycle_with, host_std_command_with,
+    host_std_command_with_env_inner,
 };
 
 fn command_args(cmd: &tokio::process::Command) -> Vec<String> {
@@ -251,6 +252,29 @@ fn host_std_command_wraps_program_when_flatpak() {
 fn host_std_command_passes_through_when_not_flatpak() {
     let cmd = host_std_command_with("ls", false);
     assert_eq!(cmd.get_program(), "ls");
+    assert_eq!(cmd.get_args().count(), 0);
+}
+
+#[test]
+fn host_std_command_lifecycle_binds_the_host_program_with_watch_bus_when_flatpak() {
+    let cmd = host_std_command_lifecycle_with("dd", true);
+    assert_eq!(cmd.get_program(), "flatpak-spawn");
+    // Same shape as the tokio lifecycle helper: --watch-bus right after --host.
+    let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();
+    assert_eq!(
+        args,
+        vec![
+            std::ffi::OsStr::new("--host"),
+            std::ffi::OsStr::new("--watch-bus"),
+            std::ffi::OsStr::new("dd")
+        ]
+    );
+}
+
+#[test]
+fn host_std_command_lifecycle_passes_through_when_not_flatpak() {
+    let cmd = host_std_command_lifecycle_with("dd", false);
+    assert_eq!(cmd.get_program(), "dd");
     assert_eq!(cmd.get_args().count(), 0);
 }
 

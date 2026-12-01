@@ -77,6 +77,9 @@ pub enum AppEvent {
         /// Affected profile names.
         names: Vec<String>,
     },
+    /// An explicit art fetch refreshed game art on disk. Views invalidate
+    /// runtime image/backdrop caches; no profile persistence is implied.
+    GameArtChanged,
     /// The startup health batch finished successfully; the full result is in
     /// the startup snapshot. Counts only. Published right after the matching
     /// [`AppEvent::StartupJobFinished`].

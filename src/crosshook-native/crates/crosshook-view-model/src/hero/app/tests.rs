@@ -28,6 +28,7 @@ fn a_steam_profile_shows_its_compatdata_and_proton_paths() {
     profile.steam.app_id = "1245620".into();
     profile.steam.compatdata_path = "/steam/compatdata/1245620".into();
     profile.steam.proton_path = "/steam/proton".into();
+    profile.game.custom_portrait_art_path = " /media/portrait.webp ".into();
     profile.launch.network_isolation = true;
     profile.pre_launch_hooks = vec![LaunchHook::default()];
 
@@ -35,12 +36,27 @@ fn a_steam_profile_shows_its_compatdata_and_proton_paths() {
     assert_eq!(hero.game_name, "Elden Ring");
     assert_eq!(hero.method, Some(LaunchMethod::SteamApplaunch));
     assert_eq!(hero.art_app_id, "1245620");
+    assert_eq!(hero.custom_portrait_art_path, "/media/portrait.webp");
     assert_eq!(hero.prefix_path, "/steam/compatdata/1245620");
     assert_eq!(hero.proton_path, "/steam/proton");
     assert_eq!(hero.pre_launch_hooks, 1);
     assert_eq!(hero.post_exit_hooks, 0);
     assert!(hero.network_isolation);
     assert!(!hero.has_trainer());
+}
+
+#[test]
+fn hero_art_uses_the_same_method_aware_id_as_editor_fetch() {
+    let mut profile = GameProfile::default();
+    profile.steam.app_id = "570".into();
+    profile.runtime.steam_app_id = "440".into();
+
+    for method in ["proton_run", "native"] {
+        profile.launch.method = method.into();
+        assert_eq!(HeroProfile::from_profile(&profile).art_app_id, "440");
+    }
+    profile.launch.method = "steam_applaunch".into();
+    assert_eq!(HeroProfile::from_profile(&profile).art_app_id, "570");
 }
 
 #[test]

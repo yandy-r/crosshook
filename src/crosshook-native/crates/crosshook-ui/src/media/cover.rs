@@ -4,6 +4,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use crosshook_view_model::profile::editor::ArtKind;
 use gpui::RenderImage;
 
 use super::colour::Rgb;
@@ -59,21 +60,47 @@ impl TextureSize {
     }
 }
 
-/// What a tile asks for: one game's cover at one displayed size.
+/// What a view asks for: one profile's cover, portrait or background at one
+/// displayed size. A custom file takes precedence over the automatic app-id
+/// lookup, matching Classic's `useGameCoverArt`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CoverKey {
-    /// Trimmed Steam App ID the art service resolves.
+    /// Trimmed Steam App ID the art service resolves when `custom_path` is
+    /// absent. May be empty for file-only art.
     pub app_id: String,
+    /// A bounded, regular local image to read directly instead of fetching.
+    pub custom_path: Option<String>,
+    pub kind: ArtKind,
     pub size: TextureSize,
 }
 
 impl CoverKey {
-    /// The key for `app_id` (trimmed) at `size`, or `None` when the profile
-    /// has no usable app id (empty or `"0"`, as Classic treats it).
+    /// The automatic cover key for `app_id` (trimmed) at `size`, or `None`
+    /// without a usable app id (empty or `"0"`, as Classic treats it).
     pub fn new(app_id: &str, size: TextureSize) -> Option<Self> {
-        let app_id = app_id.trim();
-        (!app_id.is_empty() && app_id != "0").then(|| Self {
-            app_id: app_id.to_owned(),
+        Self::for_art(app_id, None, ArtKind::Cover, size)
+    }
+
+    /// A custom-file key when `custom_path` is nonblank, otherwise an
+    /// automatic key for `app_id`. `None` means there is no art source.
+    pub fn for_art(
+        app_id: &str,
+        custom_path: Option<&str>,
+        kind: ArtKind,
+        size: TextureSize,
+    ) -> Option<Self> {
+        let app_id = app_id.trim().to_owned();
+        let custom_path = custom_path
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned);
+        if custom_path.is_none() && (app_id.is_empty() || app_id == "0") {
+            return None;
+        }
+        Some(Self {
+            app_id,
+            custom_path,
+            kind,
             size,
         })
     }
@@ -141,11 +168,12 @@ pub enum CoverFailure {
 }
 
 /// What a failure is logged under: once per content hash when the bytes are
-/// known, else once per app id.
+/// known, else once per app id or custom file identity.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FailureLogKey {
     Hash(ContentHash),
     App(String),
+    File(String),
 }
 
 impl CoverFailure {
@@ -154,7 +182,10 @@ impl CoverFailure {
     pub fn log_key(&self, key: &CoverKey) -> Option<FailureLogKey> {
         match self {
             Self::Unavailable | Self::Cancelled => None,
-            Self::Fetch(_) | Self::Read(_) => Some(FailureLogKey::App(key.app_id.clone())),
+            Self::Fetch(_) | Self::Read(_) => Some(match &key.custom_path {
+                Some(path) => FailureLogKey::File(path.clone()),
+                None => FailureLogKey::App(key.app_id.clone()),
+            }),
             Self::Decode { hash, .. } => Some(FailureLogKey::Hash(*hash)),
         }
     }
@@ -174,7 +205,7 @@ impl fmt::Display for CoverFailure {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentHash, CoverKey, TextureSize, MAX_TEXTURE_SIDE};
+    use super::{ArtKind, ContentHash, CoverKey, TextureSize, MAX_TEXTURE_SIDE};
 
     #[test]
     fn texture_sizes_are_clamped_and_weighed() {
@@ -200,6 +231,26 @@ mod tests {
         );
         assert!(CoverKey::new("  ", size).is_none());
         assert!(CoverKey::new("0", size).is_none());
+    }
+
+    #[test]
+    fn custom_art_wins_and_needs_no_app_id() {
+        let size = TextureSize::new(10, 10);
+        let key = CoverKey::for_art(
+            "440",
+            Some(" /art/background.webp "),
+            ArtKind::Background,
+            size,
+        )
+        .expect("custom source");
+        assert_eq!(key.app_id, "440");
+        assert_eq!(key.custom_path.as_deref(), Some("/art/background.webp"));
+        assert_eq!(key.kind, ArtKind::Background);
+        let file_only = CoverKey::for_art("", Some("/art/portrait.png"), ArtKind::Portrait, size)
+            .expect("file-only source");
+        assert_eq!(file_only.app_id, "");
+        assert_eq!(file_only.kind, ArtKind::Portrait);
+        assert!(CoverKey::for_art("0", Some(" "), ArtKind::Cover, size).is_none());
     }
 
     #[test]

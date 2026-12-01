@@ -302,6 +302,35 @@ pub(crate) fn host_std_command_with(program: &str, flatpak: bool) -> StdCommand 
     }
 }
 
+/// Sync [`std::process::Command`] that runs on the host under Flatpak with the
+/// host process bound to the `flatpak-spawn` proxy.
+///
+/// The std counterpart of [`host_command_with_env_and_directory_lifecycle`]:
+/// inside Flatpak `--watch-bus` is added right after `--host`, so Flatpak
+/// terminates the host process when the proxy dies (a timeout kill or
+/// application shutdown); without it, killing the proxy would orphan the host
+/// child. Outside Flatpak the command is identical to [`host_std_command`].
+///
+/// Synchronous host commands that may be killed or time out MUST be built with
+/// this function.
+pub fn host_std_command_lifecycle(program: &str) -> StdCommand {
+    host_std_command_lifecycle_with(program, is_flatpak())
+}
+
+pub(crate) fn host_std_command_lifecycle_with(program: &str, flatpak: bool) -> StdCommand {
+    if flatpak {
+        tracing::debug!(
+            program,
+            "wrapping std command with flatpak-spawn --host --watch-bus"
+        );
+        let mut cmd = StdCommand::new("flatpak-spawn");
+        cmd.arg("--host").arg("--watch-bus").arg(program);
+        cmd
+    } else {
+        StdCommand::new(program)
+    }
+}
+
 /// Like [`host_command_with_env_and_directory`], but for synchronous [`std::process::Command`].
 pub fn host_std_command_with_env_and_directory(
     program: &str,

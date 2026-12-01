@@ -50,4 +50,24 @@ pub fn resolve_art_app_id(profile: &GameProfile) -> &str {
     profile.runtime.steam_app_id.trim()
 }
 
+/// Returns the active method's Steam App ID for native Hero/library display.
+///
+/// Proton Run and native profiles use `runtime.steam_app_id`, so a retained
+/// Steam-only ID cannot select another game's art. Steam launch keeps the
+/// priority `steam.app_id` (non-empty) → `runtime.steam_app_id`.
+pub fn resolve_display_art_app_id(profile: &GameProfile) -> &str {
+    let runtime = profile.runtime.steam_app_id.trim();
+    match resolve_launch_method(profile) {
+        METHOD_PROTON_RUN | METHOD_NATIVE => runtime,
+        _ => {
+            let steam = profile.steam.app_id.trim();
+            if steam.is_empty() {
+                runtime
+            } else {
+                steam
+            }
+        }
+    }
+}
+
 pub use crate::steam::validate_steam_app_id;

@@ -196,4 +196,9 @@ pub struct EditorContext {
     pub trainer_types_error: Option<String>,
     /// App-wide umu preference from `settings.toml`.
     pub global_umu_preference: UmuPreference,
+    /// Offline mode is on: art fetch serves the local cache only.
+    pub offline_mode: bool,
+    /// A SteamGridDB API key is configured. Only its presence crosses into
+    /// the view-model; the key itself never does.
+    pub has_steamgriddb_api_key: bool,
 }

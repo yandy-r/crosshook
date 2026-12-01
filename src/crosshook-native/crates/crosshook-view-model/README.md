@@ -12,7 +12,8 @@ submit state machine), the `ServiceError` mirror of `crosshook_app::AppError`,
 two worked screens (`library`, `settings`), the launch view-models
 (`launch`: dependency gate, pipeline and its detail panel), the Hero
 Detail model (`hero`), the profile autosave state machine (`profile::autosave`),
-the profile editor (`profile::editor`), and the `testing` harness.
+the profile editor (`profile::editor`), its pure backdrop contrast
+(`profile::backdrop`), and the `testing` harness.
 
 ## Rules
 
@@ -246,6 +247,7 @@ let card = |name: &str, game: &str| ProfileCard {
     name: name.into(),
     game_name: game.into(),
     steam_app_id: String::new(),
+    custom_cover_art_path: None,
     is_favorite: false,
 };
 let mut vm = LibraryViewModel::default();
@@ -740,7 +742,8 @@ Workspace clippy and tests build default features only; CI adds the
   sort, visible indices, pending favorite saves, running sessions, the event
   buffer, the dependency gate and its remembered repairs, the console's
   sessions and tab, the launch warnings, profile autosave
-  deadlines/in-flight ids/self-write tokens/conflict state, form values, baselines, touched fields, errors and submit ids). It is
+  deadlines/in-flight ids/self-write tokens/conflict state, the editor's
+  per-slot art import/fetch state and notices, form values, baselines, touched fields, errors and submit ids). It is
   rebuilt from service results on each start and never persisted.
 - **No persistence here:** the crate reads and writes no file, database or
   setting. Persistent changes (favorites, settings) are effects; the bridge
@@ -795,6 +798,55 @@ save effect.
   show (or shows differently, like a blank trainer type) are written back
   unchanged; `ProfileWriter::save` normalizes. After a save the editor reloads
   the profile unless it was edited meanwhile.
+- **Media.** The three art slots are `ArtKind` (`Cover`, `Portrait`,
+  `Background`), mapped to and from `ProfileField` (`ArtKind::field`,
+  `ProfileField::art_kind`); `ArtKind::picker` is Classic's art chooser
+  (`Select <Slot> Art`, Images `png/jpg/jpeg/webp`) and leaves every other
+  field's picker alone. `ImportArt(field)` opens that chooser
+  (`EditorEffect::ImportArt`) and an answer with a path goes into the draft
+  through the normal edit path (`SetText`), so the dirty/save flow owns
+  persistence; `FetchArt(field)` looks the art app id up cache first
+  (`EditorEffect::FetchArt`), is allowed offline and without an API key, and
+  **never edits the draft** (fetched art is runtime art for the caches). One
+  operation per slot; while it runs the slot's field is locked
+  (`is_editable`), so a completion cannot overwrite a newer manual edit, and
+  Clear is `SetText` with an empty value. Answers are matched by `RequestId`
+  and opening another profile clears every slot. Outcomes are fixed,
+  path-free `ArtNotice`s (`art_notice`), spoken through `EditorSignal::Announce`;
+  `EditorSignal::ArtChanged` follows an import or fetch with a path.
+  Selectors: `art_action`, `art_busy`, `art_notice`, `can_import_art`,
+  `can_fetch_art` (valid, nonzero art app id) and `art_api_key_hint`.
+  `EditorContext` carries `offline_mode` and `has_steamgriddb_api_key`
+  (a presence flag; the key itself never crosses).
 - **Parity.** `empty_profile()` normalizes to the same profile as Classic's
   `createEmptyProfile()`, and the Steam App ID rule is property-tested against
   core's `validate_steam_app_id`.
+
+### Backdrop contrast
+
+`profile::backdrop::backdrop_contrast(dominant, scrim, body_text, large_text,
+high_contrast)` is the pure WCAG check behind the pre-blurred art backdrop;
+`backdrop_contrast_with_text_alpha` also composites each text token's real alpha
+before measuring it. The art colour comes from the dominant colour while pending
+and from the actual pre-blurred texture's conservative darkest/brightest pixel
+once ready. The scrim starts at Classic's opacity (`0.84`, opaque in high-contrast
+mode) and the composited colour must reach 4.5:1 for the body text and 3:1 for
+the large text. When it does not, the opacity rises in four steps to `1.0` and
+then the scrim moves in sixteen steps toward black or white, whichever contrasts
+better with the body text, stopping as soon as both pass. Ratios use the WCAG
+relative luminance (sRGB linearization, Rec. 709 primaries), and the result
+reports the ratios of exactly the colour it asks the caller to paint. No I/O,
+GPUI or theme types.
+
+```rust
+use crosshook_view_model::profile::backdrop::{backdrop_contrast, Rgb};
+
+let grey = |level: u8| Rgb::new(level, level, level);
+// Dark theme scrim under white art already passes: nothing changes.
+let kept = backdrop_contrast(Rgb::WHITE, grey(18), grey(238), grey(170), false);
+assert_eq!((kept.scrim, kept.alpha), (grey(18), 0.84));
+assert!(kept.body_ratio >= 4.5 && kept.large_ratio >= 3.0);
+// High contrast starts opaque, so the text sits on the scrim itself.
+let high = backdrop_contrast(Rgb::WHITE, grey(18), grey(238), grey(170), true);
+assert_eq!((high.alpha, high.composite), (1.0, grey(18)));
+```

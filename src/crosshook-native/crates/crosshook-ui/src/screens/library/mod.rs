@@ -44,7 +44,7 @@ use gpui_component::input::{InputEvent, InputState};
 
 pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 
-use crate::bridge::{self, EffectRunner};
+use crate::bridge::{self, EffectRunner, UiEvent};
 use crate::media::{CoverArt, CoverSource};
 
 /// Subscribes the screen to app events (the bridge maps them to library intents). The task is
@@ -150,6 +150,17 @@ impl LibraryScreen {
             screen.send(intent, cx);
         }
         screen
+    }
+
+    /// Applies one app event. Art changes and a lagged bus invalidate decoded
+    /// textures before the normal event-driven view-model update.
+    pub(crate) fn on_app_event(&mut self, event: UiEvent, cx: &mut Context<Self>) {
+        if matches!(event, UiEvent::Resync | UiEvent::GameArtChanged) {
+            self.covers.update(cx, CoverArt::invalidate_all);
+        }
+        for intent in bridge::library_intents(event) {
+            self.send(intent, cx);
+        }
     }
 
     /// Reduces `intent` and runs its effects (see [`bridge::dispatch`]).

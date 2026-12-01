@@ -45,7 +45,10 @@ impl FileChooser for PortalFileChooser {
             PickerTarget::File { filter } => {
                 let request = FileDialogRequest::open_file(spec.title);
                 match filter {
-                    Some(filter) => request.filter(FileFilter::new(filter.name, filter.extensions)),
+                    Some(filter) => request.filter(
+                        FileFilter::new(filter.name, filter.extensions)
+                            .with_mime_types(filter.mime_types),
+                    ),
                     None => request,
                 }
             }

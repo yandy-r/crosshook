@@ -26,6 +26,7 @@ use tokio::sync::Semaphore;
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::AppErrorKind;
+use crosshook_view_model::profile::editor::ArtKind;
 use crosshook_view_model::ServiceErrorKind;
 
 use super::call::LocalFuture;
@@ -69,9 +70,12 @@ impl CoverSource for AppCoverArt {
         let colours = self.colours.clone();
         let (resolves, decodes) = (self.resolves.clone(), self.decodes.clone());
         let work = self.session.run(async move {
-            let path = {
-                let _permit = acquire(&resolves, &flag).await?;
-                resolve(&app, key.app_id).await?
+            let path = match key.custom_path.clone() {
+                Some(path) => path,
+                None => {
+                    let _permit = acquire(&resolves, &flag).await?;
+                    resolve(&app, key.app_id.clone(), key.kind).await?
+                }
             };
             let _permit = acquire(&decodes, &flag).await?;
             tokio::task::spawn_blocking(move || {
@@ -112,11 +116,15 @@ async fn acquire(
 }
 
 /// The cached art file for `app_id`, downloaded first when needed.
-async fn resolve(app: &BootstrappedApp, app_id: String) -> Result<String, CoverFailure> {
+async fn resolve(
+    app: &BootstrappedApp,
+    app_id: String,
+    kind: ArtKind,
+) -> Result<String, CoverFailure> {
     match app
         .services()
         .steam
-        .fetch_cover_art(app_id, Some("cover".to_owned()))
+        .fetch_cover_art(app_id, Some(kind.as_str().to_owned()))
         .await
     {
         Ok(Some(path)) => Ok(path),

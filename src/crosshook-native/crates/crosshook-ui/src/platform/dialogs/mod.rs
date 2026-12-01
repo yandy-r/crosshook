@@ -26,6 +26,8 @@ use crate::bridge::LocalFuture;
 
 pub use fallback::choose;
 
+const IMAGE_MIME_TYPES: &[&str] = &["image/png", "image/jpeg", "image/webp"];
+
 /// Longest typed path accepted, in bytes (Linux `PATH_MAX`).
 pub const MAX_TYPED_PATH_LEN: usize = 4096;
 
@@ -46,18 +48,25 @@ pub enum DialogKind {
     },
 }
 
-/// A named group of file extensions, shown as a filter in the dialog.
+/// A named group of file extensions, shown as a filter in the dialog, with
+/// optional MIME types offered alongside them.
+///
+/// The portal receives both the case-insensitive globs and the MIME types
+/// ([`FileFilter::globs`], `bridge::portals`); a typed path is still checked by
+/// extension only ([`FileFilter::matches`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFilter {
     /// The filter's label, for example `Windows executables`.
     pub label: String,
     /// Extensions without the dot, lowercase, for example `exe`.
     pub extensions: Vec<String>,
+    /// MIME types such as `image/png`, trimmed, in the order given.
+    pub mime_types: Vec<String>,
 }
 
 impl FileFilter {
     /// A filter named `label` for `extensions` (a leading dot is dropped,
-    /// letters are lowercased).
+    /// letters are lowercased), without MIME types.
     pub fn new(label: impl Into<String>, extensions: &[&str]) -> Self {
         Self {
             label: label.into(),
@@ -66,7 +75,32 @@ impl FileFilter {
                 .map(|ext| ext.trim_start_matches('.').to_ascii_lowercase())
                 .filter(|ext| !ext.is_empty())
                 .collect(),
+            mime_types: Vec::new(),
         }
+    }
+
+    /// A filter for the image kinds core accepts as art: `png`, `jpg`, `jpeg`
+    /// and `webp` files, with the `image/png`, `image/jpeg` and `image/webp`
+    /// MIME types for the portal.
+    pub fn images(label: impl Into<String>) -> Self {
+        Self::new(label, &["png", "jpg", "jpeg", "webp"]).with_image_mimes()
+    }
+
+    /// Adds the image MIME types core accepts, preserving custom extensions.
+    pub fn with_image_mimes(self) -> Self {
+        self.with_mime_types(IMAGE_MIME_TYPES)
+    }
+
+    /// Sets the filter's MIME types (trimmed; blank entries dropped), offered
+    /// to the portal alongside the extension globs.
+    pub fn with_mime_types(mut self, mime_types: &[&str]) -> Self {
+        self.mime_types = mime_types
+            .iter()
+            .map(|mime| mime.trim())
+            .filter(|mime| !mime.is_empty())
+            .map(str::to_owned)
+            .collect();
+        self
     }
 
     /// Case-insensitive glob patterns for the portal: `exe` → `*.[eE][xX][eE]`.

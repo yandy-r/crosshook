@@ -133,6 +133,28 @@ fn loads_fill_the_budget_and_evict_by_bytes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_art_change_evicts_ready_textures_and_reloads_once(cx: &mut TestAppContext) {
+    let (art, source) = setup(cx, 1000);
+    want(&art, &["1"], cx);
+    source.answer("1", Ok(cover(100)));
+    cx.run_until_parked();
+    assert_eq!(art.read_with(cx, |art, _| art.texture_bytes()), 100);
+    art.update(cx, CoverArt::invalidate_all);
+    assert_eq!(art.read_with(cx, |art, _| art.texture_bytes()), 0);
+    assert!(matches!(state(&art, "1", cx), CoverState::Loading));
+    want(&art, &["1"], cx);
+    want(&art, &["1"], cx);
+    assert_eq!(
+        source.requested(),
+        ["1"],
+        "only the replacement load remains"
+    );
+    source.answer("1", Ok(cover(100)));
+    cx.run_until_parked();
+    assert!(matches!(state(&art, "1", cx), CoverState::Ready(_)));
+}
+
+#[gpui::test]
 fn missing_art_is_retried_only_on_request(cx: &mut TestAppContext) {
     let (art, source) = setup(cx, 1000);
     want(&art, &["1"], cx);

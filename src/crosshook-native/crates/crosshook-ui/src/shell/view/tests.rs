@@ -238,6 +238,13 @@ fn back_and_forward_work_by_keyboard(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_content_settings_link_uses_the_shells_navigation(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    cx.dispatch_action(actions::OpenSettings);
+    assert_eq!(route(&view, cx), Route::Settings);
+}
+
+#[gpui::test]
 fn back_and_forward_work_with_mouse_buttons_4_and_5(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
     navigate(&view, cx, Route::Discover);

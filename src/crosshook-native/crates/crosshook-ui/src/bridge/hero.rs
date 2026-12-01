@@ -97,7 +97,9 @@ pub fn hero_intents(event: UiEvent) -> Vec<HeroIntent> {
             ..
         } => Vec::new(),
         UiEvent::ProfilesChanged { names, .. } => vec![HeroIntent::ProfilesChanged(names)],
-        UiEvent::Session(_) | UiEvent::StartupJobFinished(_) => Vec::new(),
+        UiEvent::Session(_) | UiEvent::GameArtChanged | UiEvent::StartupJobFinished(_) => {
+            Vec::new()
+        }
     }
 }
 
@@ -160,9 +162,7 @@ pub fn hero_host(session: &Session) -> HeroHost {
         runner: HeroEffects::runner(AppHero::new(session.clone())),
         events: Rc::new(move |cx| {
             app_events(&events, cx, |screen: &mut HeroScreen, event, cx| {
-                for intent in hero_intents(event) {
-                    screen.send(intent, cx);
-                }
+                screen.on_app_event(event, cx);
             })
         }),
         covers: Rc::new(AppCoverArt::new(session.clone())),

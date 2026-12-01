@@ -22,6 +22,12 @@
 //! - **Async helpers** (Proton discovery, Steam auto-populate, the file
 //!   chooser, the editor context) are effects answered by intents; stale
 //!   answers are dropped by [`RequestId`].
+//! - **Media** (`media`): art import and fetch run at most one operation per
+//!   slot ([`ArtKind`]); import writes the managed-media path through the
+//!   normal edit path, fetch never edits the draft, and both report through
+//!   fixed [`ArtNotice`]s and [`EditorSignal::ArtChanged`]. `EditorContext`
+//!   carries offline mode and whether a SteamGridDB API key exists, never
+//!   the key.
 //! - **Focus and announcements** after a save are [`EditorSignal`]s the view
 //!   drains with [`ProfileEditor::take_signals`].
 //!
@@ -33,6 +39,7 @@ pub mod autopopulate;
 pub mod fields;
 mod helpers;
 pub mod intents;
+mod media;
 mod persisted;
 mod reduce;
 pub mod sections;
@@ -58,7 +65,8 @@ pub use intents::{
     EditorEffect, EditorIntent, EditorSignal, LoadedProfile, OpenTarget, RequestId,
     SaveProfileRequest,
 };
+pub use media::{ArtAction, ArtNotice, ART_API_KEY_HINT, ART_NEEDS_APP_ID};
 pub use reduce::{LoadState, ProfileEditor, ProtonInstalls, PICKER_FALLBACK, SAVED_MESSAGE};
-pub use sections::{ArtSource, TrainerLoadingMode, UmuPreference};
+pub use sections::{ArtKind, ArtSource, TrainerLoadingMode, UmuPreference};
 pub use select::{NetworkIsolationView, NETWORK_ISOLATION_HELP, TRAINER_GAMESCOPE_DERIVED};
 pub use state::{EditorContext, ProfileDraft, ProtonInstallOption, TrainerTypeOption};

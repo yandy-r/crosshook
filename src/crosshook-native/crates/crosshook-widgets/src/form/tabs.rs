@@ -96,6 +96,7 @@ pub struct TabStrip<K> {
     orientation: Orientation,
     zone: Zone,
     on_select: Option<OnSelect<K>>,
+    tint: Option<(gpui::Hsla, gpui::Hsla)>,
 }
 
 impl<K: Clone + PartialEq + 'static> TabStrip<K> {
@@ -107,6 +108,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             orientation: Orientation::Horizontal,
             zone: Zone::Content,
             on_select: None,
+            tint: None,
         }
     }
 
@@ -118,6 +120,13 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
     /// The focus zone (default [`Zone::Content`]).
     pub fn zone(mut self, zone: Zone) -> Self {
         self.zone = zone;
+        self
+    }
+
+    /// Art-derived accent and contrast-safe selected background. Defaults to
+    /// the theme's accent and AccentSoft when absent.
+    pub fn tint(mut self, accent: gpui::Hsla, selected_background: gpui::Hsla) -> Self {
+        self.tint = Some((accent, selected_background));
         self
     }
 
@@ -169,9 +178,15 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             .on_action(move |_: &FirstTab, window, cx| first.go(Move::First, window, cx))
             .on_action(move |_: &LastTab, window, cx| last.go(Move::Last, window, cx));
 
+        let tint = self.tint;
         for (index, (tab, id)) in self.tabs.into_iter().zip(ids).enumerate() {
             let selected = tab.key == self.selected;
-            let accent = theme.color(ColorToken::Accent);
+            let (accent, selected_background) = tint.unwrap_or_else(|| {
+                (
+                    theme.color(ColorToken::Accent),
+                    theme.color(ColorToken::AccentSoft),
+                )
+            });
             let indicator = theme.scaled(2.0);
             let role = if selected {
                 TextRole::Body
@@ -195,7 +210,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
                 } else {
                     gpui::transparent_black()
                 })
-                .when(selected, |el| el.bg(theme.color(ColorToken::AccentSoft)))
+                .when(selected, |el| el.bg(selected_background))
                 .when(tab.disabled, |el| el.opacity(0.5))
                 .child(tab.label.clone());
             let on_select = self.on_select.clone();

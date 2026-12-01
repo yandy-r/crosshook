@@ -110,6 +110,31 @@ pub enum EditorIntent<B> {
         /// Chosen path, or why the chooser could not open.
         result: Result<Option<String>, ServiceError>,
     },
+    /// Import was pressed on an art slot (`field.art_kind()` is `Some`).
+    ImportArt(ProfileField),
+    /// Fetch was pressed on an art slot.
+    FetchArt(ProfileField),
+    /// Answer to [`EditorEffect::ImportArt`]: the managed-media path of the
+    /// imported image, `None` when the chooser was dismissed.
+    ArtImported {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Art slot field.
+        field: ProfileField,
+        /// Imported path, `None` when dismissed, or why it failed.
+        result: Result<Option<String>, ServiceError>,
+    },
+    /// Answer to [`EditorEffect::FetchArt`]: the cached or downloaded art
+    /// path, `None` when there is none (no art, or nothing cached offline
+    /// or without an API key).
+    ArtFetched {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Art slot field.
+        field: ProfileField,
+        /// Art path, or why the lookup failed.
+        result: Result<Option<String>, ServiceError>,
+    },
     /// Run Steam auto-populate.
     RunAutoPopulate,
     /// Answer to [`EditorEffect::AutoPopulate`].
@@ -121,6 +146,8 @@ pub enum EditorIntent<B> {
     },
     /// Apply one auto-populate proposal.
     ApplyAutoPopulate(AutoPopulateTarget),
+    /// Open Settings from a media helper (no service call).
+    OpenSettings,
     /// Save was pressed.
     Save,
     /// An autosave wrote `saved` (a snapshot of the draft) as `name` and
@@ -203,6 +230,27 @@ pub enum EditorEffect<B> {
         /// Steam client root derived from the prefix path (may be empty).
         steam_client_install_path: String,
     },
+    /// Open the art chooser for `field`'s slot and import the pick into the
+    /// managed media directory; answer with [`EditorIntent::ArtImported`].
+    ImportArt {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Art slot field.
+        field: ProfileField,
+        /// Chooser title and image filter ([`super::sections::ArtKind::picker`]).
+        spec: PickerSpec,
+    },
+    /// Look up the art of `app_id` for `field`'s slot, cache first (allowed
+    /// offline and without an API key); answer with
+    /// [`EditorIntent::ArtFetched`].
+    FetchArt {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Art slot field.
+        field: ProfileField,
+        /// Trimmed, valid, nonzero art app id.
+        app_id: String,
+    },
     /// Save the profile through `ProfileWriter`; answer with
     /// [`EditorIntent::SaveFinished`].
     Save {
@@ -226,4 +274,9 @@ pub enum EditorSignal {
         /// Assertive (errors) or polite (confirmations).
         assertive: bool,
     },
+    /// Art was imported into the draft or fetched for the open profile:
+    /// every art cache showing this profile is stale and must reload.
+    ArtChanged,
+    /// Open Settings through the hosting shell.
+    OpenSettings,
 }

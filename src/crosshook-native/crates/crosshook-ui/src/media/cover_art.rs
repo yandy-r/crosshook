@@ -75,6 +75,16 @@ impl CoverArt {
         self.store.forget_missing();
     }
 
+    /// Drops every cached texture and in-flight request after an explicit art
+    /// change. The next [`Self::want`] loads the current file once; unrelated
+    /// profile edits use the key/source identity instead of clearing the LRU.
+    pub fn invalidate_all(&mut self, cx: &mut Context<Self>) {
+        for cover in self.store.clear() {
+            cx.drop_image(cover.image, None);
+        }
+        cx.notify();
+    }
+
     /// Decoded bytes cached.
     pub fn texture_bytes(&self) -> usize {
         self.store.texture_bytes()

@@ -1,6 +1,7 @@
 //! Reducer tests (`testing::Script`). The base type is a `u8` marker: the
 //! editor only carries it from load to save.
 
+mod art;
 mod async_helpers;
 mod persisted;
 mod rules;
@@ -37,6 +38,8 @@ fn context() -> EditorContext {
         ],
         trainer_types_error: None,
         global_umu_preference: UmuPreference::Umu,
+        offline_mode: false,
+        has_steamgriddb_api_key: true,
     }
 }
 
@@ -60,9 +63,14 @@ fn loaded(name: Option<&str>, draft: ProfileDraft) -> Result<Box<LoadedProfile<u
 /// Mounted, context loaded, `Alpha` open, Proton installs requested (rid 2)
 /// and answered with nothing.
 fn opened() -> Editor {
+    opened_with(context())
+}
+
+/// [`opened`] under another context (offline or without an API key).
+fn opened_with(context: EditorContext) -> Editor {
     Script::new(Editor::default())
         .step(Intent::Mount, [Effect::LoadContext])
-        .step(Intent::ContextLoaded(Ok(context())), [])
+        .step(Intent::ContextLoaded(Ok(context)), [])
         .step(
             Intent::Open(OpenTarget::Existing("Alpha".to_owned())),
             [Effect::LoadProfile {

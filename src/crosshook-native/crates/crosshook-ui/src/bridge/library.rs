@@ -205,7 +205,7 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
         } => vec![LibraryIntent::RefreshFavorites],
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
         UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
-        UiEvent::StartupJobFinished(_) => Vec::new(),
+        UiEvent::GameArtChanged | UiEvent::StartupJobFinished(_) => Vec::new(),
     }
 }
 

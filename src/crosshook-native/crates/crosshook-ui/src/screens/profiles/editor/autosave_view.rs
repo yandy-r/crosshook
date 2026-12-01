@@ -266,6 +266,7 @@ impl ProfileEditorView {
 
     /// Feeds the editor's state to the driver after every editor update.
     pub(super) fn after_update(&mut self, cx: &mut Context<Self>) {
+        self.observe_art_load();
         self.autosave_step(cx, super::super::autosave::AutosaveDriver::observe);
     }
 

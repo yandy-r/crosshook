@@ -1,5 +1,6 @@
 mod api;
 mod cache;
+mod cached;
 mod download;
 mod http;
 mod validation;
@@ -9,6 +10,7 @@ mod tests;
 
 // Re-export the public API
 pub use api::download_and_cache_image;
+pub use cached::cached_game_image;
 
 // Re-export items needed by other modules in game_images
 pub(super) use download::read_limited_response;

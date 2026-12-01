@@ -202,6 +202,10 @@ fn named_scan_completion_events_are_not_bridged() {
     ] {
         assert!(!is_bridged(&event), "{event:?} would double-emit");
     }
+    assert!(
+        !is_bridged(&AppEvent::GameArtChanged),
+        "native-only art invalidation must not emit Classic IPC"
+    );
     for event in [
         AppEvent::StartupJobFinished {
             job: StartupJobKind::HealthBatch,

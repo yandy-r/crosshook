@@ -53,7 +53,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
 
-use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort};
+use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort, UiEvent};
 use crate::media::{CoverArt, CoverSource};
 
 actions!(
@@ -212,6 +212,17 @@ impl HeroScreen {
     pub fn cycle(&mut self, step: TabStep, cx: &mut Context<Self>) {
         self.send(HeroIntent::CycleTab(step), cx);
         cx.emit(HeroEvent::TabCycled);
+    }
+
+    /// Applies one app event: art changes and a lagged bus invalidate decoded
+    /// textures before the normal event-driven view-model update.
+    pub(crate) fn on_app_event(&mut self, event: UiEvent, cx: &mut Context<Self>) {
+        if matches!(event, UiEvent::Resync | UiEvent::GameArtChanged) {
+            self.covers.update(cx, CoverArt::invalidate_all);
+        }
+        for intent in crate::bridge::hero_intents(event) {
+            self.send(intent, cx);
+        }
     }
 
     /// Reduces `intent`: load effects run through the runner and feed their answer back;

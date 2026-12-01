@@ -16,6 +16,8 @@ use super::*;
 
 #[derive(Default)]
 struct FakePort {
+    imported: RefCell<Vec<(String, ArtKind)>>,
+    fetched: RefCell<Vec<(String, ArtKind)>>,
     saved: RefCell<Vec<(String, GameProfile)>>,
 }
 
@@ -45,6 +47,18 @@ impl ProfileEditorPort for Rc<FakePort> {
         _: String,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         unused()
+    }
+    fn import_art(&self, path: String, kind: ArtKind) -> LocalFuture<Result<String, ServiceError>> {
+        self.imported.borrow_mut().push((path, kind));
+        Box::pin(ready(Ok("/media/imported.png".into())))
+    }
+    fn fetch_art(
+        &self,
+        app_id: String,
+        kind: ArtKind,
+    ) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        self.fetched.borrow_mut().push((app_id, kind));
+        Box::pin(ready(Ok(Some("/cache/cover.png".into()))))
     }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         self.saved.borrow_mut().push((name, profile));
@@ -106,6 +120,55 @@ fn a_cancelled_chooser_leaves_the_path_unchanged() {
         "/games/current.exe"
     );
     assert_eq!(editor.field_error(field), None);
+    assert!(port.saved.borrow().is_empty());
+}
+
+#[test]
+fn art_import_uses_the_portal_result_without_a_second_save_path() {
+    let port = Rc::new(FakePort::default());
+    let effect = open_new(&port)
+        .reduce(EditorIntent::ImportArt(ProfileField::CoverArtPath))
+        .remove(0);
+    let answer = run(&port, Ok(Some("/home/deck/cover.png".into())), effect);
+    assert!(matches!(
+        answer,
+        Some(EditorIntent::ArtImported {
+            field: ProfileField::CoverArtPath,
+            result: Ok(Some(path)),
+            ..
+        }) if path == "/media/imported.png"
+    ));
+    assert_eq!(
+        *port.imported.borrow(),
+        [("/home/deck/cover.png".into(), ArtKind::Cover)]
+    );
+    assert!(port.saved.borrow().is_empty());
+}
+
+#[test]
+fn art_fetch_uses_the_requested_kind_and_never_saves() {
+    let port = Rc::new(FakePort::default());
+    let mut editor = open_new(&port);
+    editor.reduce(EditorIntent::SetText {
+        field: ProfileField::RuntimeSteamAppId,
+        value: "440".into(),
+    });
+    let effect = editor
+        .reduce(EditorIntent::FetchArt(ProfileField::BackgroundArtPath))
+        .remove(0);
+    let answer = run(&port, Ok(None), effect);
+    assert!(matches!(
+        answer,
+        Some(EditorIntent::ArtFetched {
+            field: ProfileField::BackgroundArtPath,
+            result: Ok(Some(_)),
+            ..
+        })
+    ));
+    assert_eq!(
+        *port.fetched.borrow(),
+        [("440".into(), ArtKind::Background)]
+    );
     assert!(port.saved.borrow().is_empty());
 }
 

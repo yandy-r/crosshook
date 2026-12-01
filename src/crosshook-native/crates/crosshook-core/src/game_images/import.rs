@@ -1,7 +1,8 @@
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::metadata::sha256_hex;
+use crate::platform::{host_read_file_bytes_bounded, is_flatpak, normalize_flatpak_host_path};
 
 use super::client::validate_image_bytes;
 use super::models::{GameImageError, GameImageType};
@@ -64,6 +65,10 @@ pub fn is_in_managed_media_dir(path: &str) -> bool {
 /// repeated imports of the same file are idempotent — the existing copy is
 /// returned without re-writing.
 ///
+/// Under Flatpak a source that exists only on the host (a portal pick outside
+/// the sandbox's mounts) is read on the host through the platform gateway,
+/// bounded by the same size limit.
+///
 /// Returns the absolute path of the imported file.
 pub fn import_custom_art(source_path: &str, art_type: GameImageType) -> Result<String, String> {
     import_custom_art_impl(source_path, art_type, None).map_err(|e| e.to_string())
@@ -79,11 +84,41 @@ pub fn import_custom_art_into(
     import_custom_art_impl(source_path, art_type, Some(media_base)).map_err(|e| e.to_string())
 }
 
+/// How a source the sandbox cannot see is read on the host: the host path and
+/// the byte cap, returning at most cap + 1 bytes.
+type HostRead<'a> = &'a dyn Fn(&Path, u64) -> io::Result<Vec<u8>>;
+
 fn import_custom_art_impl(
     source_path: &str,
     art_type: GameImageType,
     media_base: Option<&Path>,
 ) -> Result<String, ImportError> {
+    import_custom_art_with(
+        source_path,
+        art_type,
+        media_base,
+        is_flatpak(),
+        &host_read_file_bytes_bounded,
+    )
+}
+
+fn import_custom_art_with(
+    source_path: &str,
+    art_type: GameImageType,
+    media_base: Option<&Path>,
+    flatpak: bool,
+    host_read: HostRead<'_>,
+) -> Result<String, ImportError> {
+    let dest_dir = managed_art_dir(art_type, media_base)?;
+    let bytes = read_source_bytes(source_path.trim(), flatpak, host_read)?;
+    write_imported_art(&bytes, &dest_dir)
+}
+
+/// The managed subdirectory an art kind imports into.
+fn managed_art_dir(
+    art_type: GameImageType,
+    media_base: Option<&Path>,
+) -> Result<PathBuf, ImportError> {
     let subdir = match art_type {
         GameImageType::Cover => "covers",
         GameImageType::Portrait => "portraits",
@@ -96,33 +131,63 @@ fn import_custom_art_impl(
         Some(base) => base.to_path_buf(),
         None => media_base_dir()?,
     };
-    let dest_dir = media_base.join(subdir);
+    Ok(media_base.join(subdir))
+}
 
-    let source = Path::new(source_path.trim());
-    if !source.exists() {
+/// The source's bytes, bounded by [`MAX_IMPORT_BYTES`].
+///
+/// A source the process can see is read directly. Under Flatpak a portal pick
+/// is host-normalized and may lie outside the sandbox's static mounts, so it
+/// exists only on the host: it is read there, bounded, through the platform
+/// gateway. Natively, and for a relative path anywhere, an invisible source is
+/// simply missing.
+fn read_source_bytes(
+    source: &str,
+    flatpak: bool,
+    host_read: HostRead<'_>,
+) -> Result<Vec<u8>, ImportError> {
+    let path = Path::new(source);
+    if path.exists() {
+        let file = std::fs::File::open(path).map_err(|e| {
+            tracing::debug!(error_kind = ?e.kind(), "custom art source open failed");
+            ImportError::ReadSource
+        })?;
+        return read_bounded_image(file);
+    }
+    if !flatpak {
         return Err(ImportError::MissingSource);
     }
-
-    let source_file = std::fs::File::open(source).map_err(|e| {
-        tracing::debug!(error_kind = ?e.kind(), "custom art source open failed");
+    let host_path = normalize_flatpak_host_path(source);
+    let host_path = Path::new(&host_path);
+    if !host_path.is_absolute() {
+        return Err(ImportError::MissingSource);
+    }
+    let bytes = host_read(host_path, MAX_IMPORT_BYTES).map_err(|error| {
+        tracing::debug!(error_kind = ?error.kind(), "custom art host read failed");
         ImportError::ReadSource
     })?;
-    let bytes = read_bounded_image(source_file)?;
+    ensure_within_limit(&bytes)?;
+    Ok(bytes)
+}
 
-    let mime = validate_image_bytes(&bytes).map_err(ImportError::Validation)?;
+/// Validates `bytes` (magic bytes, size, MIME allow-list) and writes them
+/// content-addressed under `dest_dir`, skipping the write when an identical
+/// file is already there. Nothing is written for invalid bytes.
+fn write_imported_art(bytes: &[u8], dest_dir: &Path) -> Result<String, ImportError> {
+    let mime = validate_image_bytes(bytes).map_err(ImportError::Validation)?;
     let ext = mime_extension(mime);
 
-    std::fs::create_dir_all(&dest_dir).map_err(|e| {
+    std::fs::create_dir_all(dest_dir).map_err(|e| {
         tracing::debug!(error_kind = ?e.kind(), "custom art media directory creation failed");
         ImportError::CreateMediaDir
     })?;
 
-    let hash = sha256_hex(&bytes);
+    let hash = sha256_hex(bytes);
     let dest_path = dest_dir.join(format!("{}.{ext}", &hash[..16]));
 
     // Idempotent: skip write if the content-addressed file already exists.
     if !dest_path.exists() {
-        std::fs::write(&dest_path, &bytes).map_err(|e| {
+        std::fs::write(&dest_path, bytes).map_err(|e| {
             tracing::debug!(error_kind = ?e.kind(), "custom art write failed");
             ImportError::WriteImported
         })?;
@@ -144,6 +209,15 @@ pub fn import_custom_cover_art(source_path: &str) -> Result<String, String> {
 
 const MAX_IMPORT_BYTES: u64 = 5 * 1024 * 1024;
 
+/// The size policy shared by every read path: more than [`MAX_IMPORT_BYTES`]
+/// is rejected before anything is validated or written.
+fn ensure_within_limit(bytes: &[u8]) -> Result<(), ImportError> {
+    if bytes.len() as u64 > MAX_IMPORT_BYTES {
+        return Err(ImportError::Validation(GameImageError::TooLarge));
+    }
+    Ok(())
+}
+
 fn read_bounded_image(reader: impl Read) -> Result<Vec<u8>, ImportError> {
     let mut bytes = Vec::new();
     // Read one extra byte to distinguish an exact-limit file from an oversized
@@ -155,9 +229,7 @@ fn read_bounded_image(reader: impl Read) -> Result<Vec<u8>, ImportError> {
             tracing::debug!(error_kind = ?e.kind(), "custom art source read failed");
             ImportError::ReadSource
         })?;
-    if bytes.len() as u64 > MAX_IMPORT_BYTES {
-        return Err(ImportError::Validation(GameImageError::TooLarge));
-    }
+    ensure_within_limit(&bytes)?;
     Ok(bytes)
 }
 
@@ -198,6 +270,174 @@ mod tests {
         assert_eq!(bytes.len() as u64, MAX_IMPORT_BYTES);
     }
 
+    // -------------------------------------------------------------------
+    // Source reading: direct vs. bounded host read
+    // -------------------------------------------------------------------
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01";
+    const HOST_FILE: &str = "/nonexistent-crosshook-host/Pictures/My Cover #1.png";
+
+    fn no_host_read(path: &Path, _: u64) -> std::io::Result<Vec<u8>> {
+        panic!("the host read must not be used for {path:?}");
+    }
+
+    #[test]
+    fn native_sources_never_use_the_host_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        let source = tmp.path().join("cover.png");
+        std::fs::write(&source, PNG).unwrap();
+
+        // An existing absolute source is read directly.
+        let imported = import_custom_art_with(
+            source.to_str().unwrap(),
+            GameImageType::Cover,
+            Some(&media),
+            false,
+            &no_host_read,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&imported).unwrap(), PNG);
+
+        // A relative source resolves against the working directory (cargo runs
+        // tests from the package root): it is read, not reported missing.
+        let error = import_custom_art_with(
+            "Cargo.toml",
+            GameImageType::Cover,
+            Some(&media),
+            false,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("image validation failed"), "{error}");
+
+        // An invisible source is simply missing, with nothing run on the host.
+        for missing in [HOST_FILE, "missing.png", ""] {
+            let error = import_custom_art_with(
+                missing,
+                GameImageType::Cover,
+                Some(&media),
+                false,
+                &no_host_read,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("does not exist"), "{missing:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn flatpak_reads_an_invisible_host_file_through_the_gateway() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        let reads = std::cell::RefCell::new(Vec::new());
+        let imported = import_custom_art_with(
+            HOST_FILE,
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &|path, max| {
+                reads.borrow_mut().push((path.to_path_buf(), max));
+                Ok(PNG.to_vec())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            *reads.borrow(),
+            [(PathBuf::from(HOST_FILE), MAX_IMPORT_BYTES)]
+        );
+        let expected = media
+            .join("covers")
+            .join(format!("{}.png", &sha256_hex(PNG)[..16]));
+        assert_eq!(imported, expected.to_str().unwrap());
+        assert_eq!(std::fs::read(&imported).unwrap(), PNG);
+    }
+
+    #[test]
+    fn flatpak_normalizes_a_run_host_prefix_before_the_host_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        let seen = std::cell::RefCell::new(None);
+        import_custom_art_with(
+            "/run/host/home/deck/cover.png",
+            GameImageType::Background,
+            Some(&media),
+            true,
+            &|path, _| {
+                *seen.borrow_mut() = Some(path.to_path_buf());
+                Ok(PNG.to_vec())
+            },
+        )
+        .unwrap();
+        assert_eq!(*seen.borrow(), Some(PathBuf::from("/home/deck/cover.png")));
+    }
+
+    #[test]
+    fn flatpak_host_reads_keep_the_validation_and_size_policy_without_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+
+        // Forbidden content from the host is rejected like a direct read.
+        let error = import_custom_art_with(
+            HOST_FILE,
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &|_, _| Ok(b"<svg></svg>".to_vec()),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("image validation failed"), "{error}");
+        assert!(!media.exists());
+
+        // One byte past the cap is oversized: nothing is written.
+        let mut oversized = vec![0; MAX_IMPORT_BYTES as usize + 1];
+        oversized[..PNG.len()].copy_from_slice(PNG);
+        let error = import_custom_art_with(
+            HOST_FILE,
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &|_, _| Ok(oversized.clone()),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("size limit"), "{error}");
+        assert!(!media.exists());
+
+        // A failed host read is reported without the host path or OS detail.
+        let error = import_custom_art_with(
+            HOST_FILE,
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &|path, _| {
+                Err(std::io::Error::other(format!(
+                    "dd: failed to open '{}': Permission denied",
+                    path.display()
+                )))
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(error, "failed to read source file");
+
+        // A relative path is never looked up on the host.
+        let error = import_custom_art_with(
+            "cover.png",
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+        assert!(!media.exists());
+    }
+
     #[test]
     fn is_in_managed_media_dir_detects_managed_paths() {
         let base = media_base_dir().unwrap();
@@ -210,18 +450,36 @@ mod tests {
 
     #[test]
     fn import_rejects_missing_source() {
-        let result = import_custom_cover_art("/nonexistent/path.jpg");
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("does not exist"));
+        // Natively an invisible source is missing. (Under Flatpak an absolute
+        // one is read on the host instead: see
+        // `missing_source_under_flatpak_is_a_fixed_read_error`.)
+        let error = import_custom_art_with(
+            "/nonexistent/path.jpg",
+            GameImageType::Cover,
+            None,
+            false,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
     }
 
     #[test]
     fn import_errors_do_not_include_source_paths() {
         let missing = "/nonexistent-crosshook-test/x.png";
+        // The public wrapper's message depends on the sandbox; either way it
+        // is fixed and path-free. The native message itself is pinned on the
+        // injected native path.
         let error = import_custom_cover_art(missing).unwrap_err();
-        assert!(error.contains("does not exist"));
         assert!(!error.contains("nonexistent-crosshook-test"));
         assert!(!error.contains(missing));
+        let native =
+            import_custom_art_with(missing, GameImageType::Cover, None, false, &no_host_read)
+                .unwrap_err()
+                .to_string();
+        assert!(native.contains("does not exist"), "{native}");
+        assert!(!native.contains("nonexistent-crosshook-test"), "{native}");
 
         let tmp = tempfile::tempdir().unwrap();
         let media = tmp.path().join("media");
@@ -308,8 +566,63 @@ mod tests {
 
     #[test]
     fn import_custom_art_portrait_rejects_missing_source() {
-        let result = import_custom_art("/nonexistent/portrait.png", GameImageType::Portrait);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("does not exist"));
+        let error = import_custom_art_with(
+            "/nonexistent/portrait.png",
+            GameImageType::Portrait,
+            None,
+            false,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+    }
+
+    /// Under Flatpak an absolute source the sandbox cannot see is read on the
+    /// host. When that read fails the source is reported as unreadable (the
+    /// fixed `ReadSource` text), never as missing, and the host path or OS
+    /// detail never leaks. A relative path is never looked up on the host, so
+    /// it stays missing.
+    #[test]
+    fn missing_source_under_flatpak_is_a_fixed_read_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        for missing in [
+            "/nonexistent/path.jpg",
+            "/nonexistent-crosshook-test/x.png",
+            "/nonexistent/portrait.png",
+        ] {
+            let seen = std::cell::RefCell::new(None);
+            let error = import_custom_art_with(
+                missing,
+                GameImageType::Cover,
+                Some(&media),
+                true,
+                &|path, _| {
+                    *seen.borrow_mut() = Some(path.to_path_buf());
+                    Err(std::io::Error::other(format!(
+                        "dd: failed to open '{}': No such file or directory",
+                        path.display()
+                    )))
+                },
+            )
+            .unwrap_err()
+            .to_string();
+            assert_eq!(error, "failed to read source file", "{missing}");
+            assert_eq!(*seen.borrow(), Some(PathBuf::from(missing)), "{missing}");
+            assert!(!media.exists(), "{missing}");
+        }
+
+        let error = import_custom_art_with(
+            "missing.png",
+            GameImageType::Cover,
+            Some(&media),
+            true,
+            &no_host_read,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+        assert!(!media.exists());
     }
 }

@@ -35,6 +35,30 @@ fn resolve_art_app_id_trims_whitespace() {
     assert_eq!(resolve_art_app_id(&profile), "1245620");
 }
 
+// --- resolve_display_art_app_id ---
+
+#[test]
+fn display_art_app_id_uses_runtime_for_proton_run_and_native_when_both_set() {
+    for method in ["proton_run", "native"] {
+        let mut profile = sample_profile();
+        profile.launch.method = method.to_string();
+        profile.steam.app_id = "111111".to_string();
+        profile.runtime.steam_app_id = "222222".to_string();
+        assert_eq!(resolve_display_art_app_id(&profile), "222222", "{method}");
+    }
+}
+
+#[test]
+fn display_art_app_id_preserves_steam_priority_and_runtime_fallback() {
+    let mut profile = sample_profile();
+    profile.launch.method = "steam_applaunch".to_string();
+    profile.steam.app_id = "111111".to_string();
+    profile.runtime.steam_app_id = "222222".to_string();
+    assert_eq!(resolve_display_art_app_id(&profile), "111111");
+    profile.steam.app_id.clear();
+    assert_eq!(resolve_display_art_app_id(&profile), "222222");
+}
+
 // --- validate_steam_app_id ---
 
 #[test]

@@ -7,6 +7,7 @@
 //! driven by the effects [`autosave::ProfileAutosave`] returns.
 
 pub mod autosave;
+pub mod backdrop;
 pub mod editor;
 pub mod exchange;
 
@@ -17,4 +18,8 @@ pub use autosave::{
     AutosavePolicy, AutosaveScope, AutosaveSection, AutosaveState, AutosaveStatus, AutosaveTone,
     ConflictDetails, ConflictResolution, ExternalChange, ProfileAutosave, ProfileChangeKind,
     ReloadId, RevisionHash, SaveId, SaveRequest, SaveTarget, SectionSaveKind,
+};
+pub use backdrop::{
+    backdrop_contrast, contrast_ratio, relative_luminance, BackdropContrast, Rgb,
+    HIGH_CONTRAST_SCRIM_ALPHA, MIN_BODY_RATIO, MIN_LARGE_RATIO, STANDARD_SCRIM_ALPHA,
 };

@@ -5,7 +5,7 @@
 use std::fmt::Debug;
 
 use super::fields::{ProfileField, ALL_FIELDS};
-use super::intents::LoadedProfile;
+use super::intents::{EditorSignal, LoadedProfile};
 use super::reduce::{LoadState, Opened, ProfileEditor};
 use super::state::ProfileDraft;
 use super::validation;
@@ -27,6 +27,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         if !current || self.load != LoadState::Ready || self.is_saving() {
             return;
         }
+        let before = self.form.value().clone();
         self.opened = Some(Opened {
             name: Some(name.to_owned()),
             base: loaded.base,
@@ -47,6 +48,11 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 }
             }
             self.form.rebase_with(loaded.draft, merged);
+        }
+        let after = self.form.value();
+        if before.media != after.media || before.runtime.art_app_id() != after.runtime.art_app_id()
+        {
+            self.signal(EditorSignal::ArtChanged);
         }
     }
 
