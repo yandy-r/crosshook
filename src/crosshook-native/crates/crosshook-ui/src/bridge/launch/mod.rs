@@ -18,8 +18,8 @@
 //!   start-error text; no path, env value or raw stderr is logged here.
 
 use crosshook_view_model::launch::{
-    DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchWarning,
-    PipelineProfile, RepairStatus, ValidationOutcome,
+    CommandToken, DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext,
+    LaunchPreview, LaunchWarning, PipelineProfile, RepairStatus, ValidationOutcome,
 };
 use crosshook_view_model::library::{RunningSession, SessionId};
 use crosshook_view_model::ServiceError;
@@ -43,6 +43,15 @@ pub struct LaunchTarget {
     pub pipeline: PipelineProfile,
     /// Prefix and packages the dependency gate checks.
     pub gate: GateScope,
+}
+
+/// A dry-run: the preview and its highlighted command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DryRun {
+    /// The resolved command, environment and wrapper chain.
+    pub preview: LaunchPreview,
+    /// The highlighted command (core's `highlight_launch_preview`, Classic's `commandTokens`).
+    pub command: Vec<CommandToken>,
 }
 
 /// A launch session's event stream, subscribed before the child spawned. `Exited` is last.
@@ -89,6 +98,9 @@ pub trait LaunchPort: 'static {
         name: String,
         action: LaunchAction,
     ) -> LocalFuture<Result<StartedLaunch, String>>;
+    /// The dry-run preview of the profile's full launch request (Classic's Dry-run): the
+    /// resolved command, environment and wrapper chain. Spawns nothing.
+    fn preview(&self, name: String) -> LocalFuture<Result<DryRun, ServiceError>>;
     /// Cancels the sessions this process registered for the profile; returns how many.
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>>;
     /// Live sessions and the registry `seq` they reflect.

@@ -517,6 +517,17 @@ started launch until the user confirms them; a list of an older launch
 generation never replaces a newer one, and a profile switch or reset clears
 it.
 
+### Command preview and diagnostic report
+
+`launch::command_preview` holds the highlighted command's data (`CommandToken`,
+`TokenTone`). The tokens come from core's `highlight_launch_preview`, the one
+Rust port of Classic's `commandTokens`; the UI bridge maps them, so there is
+no second port here.
+
+`launch::diagnostic::DiagnosticReport` is the post-exit report the modal
+shows: matches sorted fatal first, three until expanded (`shown_matches`), and
+`copy_text`, the report as pretty JSON for Copy Report. Both are runtime-only.
+
 ## Profile autosave
 
 `profile::autosave::ProfileAutosave` ports Classic's per-section debounce,

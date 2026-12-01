@@ -67,6 +67,7 @@ mod model;
 mod tests;
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
@@ -203,6 +204,8 @@ pub struct SelectableText {
     text: SharedString,
     state: SelectableTextState,
     zone: Zone,
+    layer: u32,
+    runs: Vec<(Range<usize>, HighlightStyle)>,
     on_copy: Option<CopyFn>,
     overlays: Option<Overlays>,
 }
@@ -221,6 +224,8 @@ impl SelectableText {
             text: text.into(),
             state: state.clone(),
             zone: Zone::Content,
+            layer: 0,
+            runs: Vec::new(),
             on_copy: None,
             overlays: None,
         }
@@ -229,6 +234,21 @@ impl SelectableText {
     /// The focus zone (default [`Zone::Content`]).
     pub fn zone(mut self, zone: Zone) -> Self {
         self.zone = zone;
+        self
+    }
+
+    /// The modal scope it belongs to, inside a modal ([`Zone::Overlay`] with the modal's
+    /// `ModalCx::layer`); base zones use 0.
+    pub fn layer(mut self, layer: u32) -> Self {
+        self.layer = layer;
+        self
+    }
+
+    /// Styles byte ranges of the text (syntax colours of a command). The ranges must be sorted,
+    /// non-overlapping and on char boundaries; while a selection exists only the selection is
+    /// highlighted.
+    pub fn highlights(mut self, runs: Vec<(Range<usize>, HighlightStyle)>) -> Self {
+        self.runs = runs;
         self
     }
 
@@ -261,6 +281,8 @@ impl SelectableText {
                     ..HighlightStyle::default()
                 },
             )]);
+        } else if !self.runs.is_empty() {
+            styled = styled.with_highlights(self.runs);
         }
         let layout = styled.layout().clone();
 
@@ -326,6 +348,7 @@ impl SelectableText {
             A11y::new(Role::Text, self.label.clone()).value(self.text.to_string()),
             text,
         )
+        .layer(self.layer)
         .build(focus, window, cx);
 
         let step = |step: Step, state: &SelectableTextState| {

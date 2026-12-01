@@ -11,6 +11,9 @@
 use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
 use crosshook_app::services::launch::{InjectionLevel, LaunchEvent, LaunchEvents};
+use crosshook_core::launch::DiagnosticReport as CoreDiagnosticReport;
+use crosshook_view_model::launch::preview::Severity;
+use crosshook_view_model::launch::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
 use crosshook_view_model::ServiceError;
 use gpui::{Context, Task};
 
@@ -106,10 +109,12 @@ pub enum SessionUpdate {
         /// Sanitized message.
         message: String,
     },
-    /// The post-exit diagnostic summary.
+    /// The post-exit diagnostic report.
     Diagnostic {
         /// One-line summary.
         summary: String,
+        /// The full (sanitized) report the report modal shows.
+        report: Box<DiagnosticReport>,
     },
     /// The child exited.
     Exited {
@@ -132,9 +137,47 @@ fn session_update(event: LaunchEvent) -> SessionUpdate {
             message: event.message,
         },
         LaunchEvent::Diagnostic { report, .. } => SessionUpdate::Diagnostic {
-            summary: report.summary,
+            summary: report.summary.clone(),
+            report: Box::new(diagnostic_report(&report)),
         },
         LaunchEvent::Exited { code, signal, .. } => SessionUpdate::Exited { code, signal },
+    }
+}
+
+/// The report modal's view of a core diagnostic report. `copy_text` is the report as pretty
+/// JSON, as Classic's Copy Report writes it.
+pub(super) fn diagnostic_report(report: &CoreDiagnosticReport) -> DiagnosticReport {
+    let severity = Severity::from;
+    let failure_mode = serde_json::to_value(&report.exit_info.failure_mode)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    DiagnosticReport {
+        severity: severity(report.severity),
+        summary: report.summary.clone(),
+        exit_description: report.exit_info.description.clone(),
+        failure_mode,
+        exit_code: report.exit_info.code,
+        signal: report.exit_info.signal,
+        pattern_matches: report
+            .pattern_matches
+            .iter()
+            .map(|m| DiagnosticMatch {
+                severity: severity(m.severity),
+                summary: m.summary.clone(),
+                suggestion: m.suggestion.clone(),
+            })
+            .collect(),
+        suggestions: report
+            .suggestions
+            .iter()
+            .map(|s| DiagnosticSuggestion {
+                severity: severity(s.severity),
+                title: s.title.clone(),
+                description: s.description.clone(),
+            })
+            .collect(),
+        copy_text: serde_json::to_string_pretty(report).unwrap_or_default(),
     }
 }
 
@@ -241,6 +284,35 @@ mod tests {
             job_id: JobId::from_string("job-1"),
             kind,
         }
+    }
+
+    #[test]
+    fn a_diagnostic_report_keeps_its_fields_and_copies_as_pretty_json() {
+        let core: CoreDiagnosticReport = serde_json::from_str(
+            r#"{
+                "severity": "fatal",
+                "summary": "The game crashed.",
+                "exit_info": {
+                    "code": null, "signal": 11, "signal_name": "SIGSEGV", "core_dumped": false,
+                    "failure_mode": "segfault", "description": "Killed by SIGSEGV",
+                    "severity": "fatal"
+                },
+                "pattern_matches": [],
+                "suggestions": [],
+                "launch_method": "proton_run",
+                "log_tail_path": null,
+                "analyzed_at": "2026-01-01T00:00:00Z"
+            }"#,
+        )
+        .expect("report parses");
+        let report = diagnostic_report(&core);
+        assert_eq!(report.severity, Severity::Fatal);
+        assert_eq!(report.failure_mode, "segfault");
+        assert_eq!(report.signal, Some(11));
+        assert_eq!(report.exit_description, "Killed by SIGSEGV");
+        assert!(report
+            .copy_text
+            .contains("\n  \"summary\": \"The game crashed.\""));
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
     let port = Rc::new(AppLaunch::new(session));
     let events = session.clone();
     let writer = session.pane_writer().clone();
+    let clipboard: Rc<SystemClipboard> = Rc::new(SystemClipboard);
     ShellLaunchHost {
         flow: LaunchHost {
             launch: port.clone(),
@@ -31,6 +32,7 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
                     flow.on_ui_event(&event, cx);
                 })
             }),
+            clipboard: clipboard.clone(),
         },
         console_collapsed: session
             .pane_prefs(CONSOLE_PANE)
@@ -40,6 +42,6 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
         persist_console: Rc::new(move |collapsed, size| {
             writer.save(CONSOLE_PANE, PaneState { size, collapsed });
         }),
-        clipboard: Rc::new(SystemClipboard),
+        clipboard,
     }
 }

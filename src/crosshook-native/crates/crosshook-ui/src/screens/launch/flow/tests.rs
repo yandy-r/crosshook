@@ -52,6 +52,8 @@ struct Backend {
     /// Hold the next repair-status reply until the test sends it.
     hold_repair: bool,
     held_repair: Option<tokio::sync::oneshot::Sender<()>>,
+    /// The dry-run result; `None` fails it.
+    preview: Option<crate::bridge::DryRun>,
 }
 
 #[derive(Clone, Default)]
@@ -123,6 +125,16 @@ impl LaunchPort for Fake {
             session,
             feed,
             warnings,
+        })))
+    }
+    fn preview(&self, name: String) -> LocalFuture<Result<crate::bridge::DryRun, ServiceError>> {
+        self.log(format!("preview {name}"));
+        let preview = self.0.borrow().preview.clone();
+        Box::pin(ready(preview.ok_or_else(|| {
+            ServiceError::new(
+                ServiceErrorKind::Validation { field: "launch" },
+                "/home/user/secret path",
+            )
         })))
     }
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>> {
@@ -201,6 +213,7 @@ struct Opened<'a> {
     console: Entity<Console>,
     cx: &'a mut VisualTestContext,
     fake: Fake,
+    clipboard: Rc<MemoryClipboard>,
 }
 
 fn open(cx: &mut TestAppContext) -> Opened<'_> {
@@ -215,6 +228,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
     });
     let fake = Fake::default();
     let port = Rc::new(fake.clone());
+    let clipboard = Rc::new(MemoryClipboard::default());
     let host = ShellHost {
         prefs: LayoutPrefs {
             sidebar_collapsed: false,
@@ -235,10 +249,11 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
                 launch: port.clone(),
                 gate: port,
                 events: Rc::new(|_| gpui::Task::ready(())),
+                clipboard: clipboard.clone(),
             },
             console_collapsed: true,
             persist_console: Rc::new(|_, _| {}),
-            clipboard: Rc::new(MemoryClipboard::default()),
+            clipboard: clipboard.clone(),
         }),
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
@@ -258,6 +273,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         console,
         cx,
         fake,
+        clipboard,
     }
 }
 
@@ -592,3 +608,5 @@ fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContex
         o.fake.calls()
     );
 }
+
+mod reports;

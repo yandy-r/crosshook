@@ -47,6 +47,9 @@ log = "0.4"
 # The raw window/display handle traits gpui's `Window` implements, read to
 # parent portal dialogs (YAN-2683); already in the tree through gpui.
 raw-window-handle = "0.6"
+# Copy Report writes the diagnostic report as JSON (Classic parity); already in the tree via
+# crosshook-core and crosshook-app.
+serde_json = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 # Turns the portal's `file://` URIs into paths; already in the tree via reqwest.
@@ -69,8 +72,6 @@ gpui = { workspace = true, features = ["test-support"] }
 # The `focus_kit` tests drive GPUI Kit widgets headless.
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
-# Reads the view-model parity fixtures for the pipeline layout snapshots.
-serde_json = "1"
 sha2 = "0.10"
 
 [[test]]

@@ -24,8 +24,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crosshook_view_model::launch::{
-    DepGate, GateIntent, GateScope, LaunchAction, LaunchIntent, LaunchMethod, LaunchWarnings,
-    PipelineProfile, WarningsIntent,
+    DepGate, DiagnosticReport, GateIntent, GateScope, LaunchAction, LaunchIntent, LaunchMethod,
+    LaunchWarnings, PipelineProfile, WarningsIntent,
 };
 use crosshook_view_model::library::SessionId;
 use crosshook_view_model::ViewModel as _;
@@ -35,12 +35,15 @@ use gpui::{App, AppContext as _, Context, Entity, Task};
 
 use super::{pipeline, LaunchPanel, PipelineInputs};
 use crate::bridge::{call, DepGatePort, LaunchPort, LaunchTarget, UiEvent};
+use crate::platform::clipboard::Clipboard;
 use crate::screens::console::Console;
 
 mod gate;
+mod reports;
 mod sessions;
 
 pub use gate::install_error_text;
+pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
 
 /// What the flow needs from outside.
 #[derive(Clone)]
@@ -51,6 +54,9 @@ pub struct LaunchHost {
     pub gate: Rc<dyn DepGatePort>,
     /// Starts the app-event subscription (profile changes, session registry, resync).
     pub events: EventsFn,
+    /// The clipboard seam: the preview's command and env, the diagnostic report and the
+    /// pipeline detail are copied only when the user asks.
+    pub clipboard: Rc<dyn Clipboard>,
 }
 
 /// Subscribes the flow to app events; the task is kept for the flow's lifetime.
@@ -85,6 +91,13 @@ pub struct LaunchFlow {
     install_task: Option<Task<()>>,
     /// One stream task per started session, dropped at its end.
     streams: HashMap<SessionId, Task<()>>,
+    /// The diagnostic report of the latest own launch; cleared by a new launch, a reset or a
+    /// profile switch.
+    diagnostic: Option<DiagnosticReport>,
+    /// Bumped per dry-run request and profile switch; an older preview is ignored.
+    preview_generation: u64,
+    /// A dry-run is being built.
+    preview_loading: bool,
     announced: String,
     _events: Task<()>,
 }
@@ -117,6 +130,8 @@ impl LaunchFlow {
                 cx,
             )
             .with_overlays(overlays.clone())
+            .with_clipboard(host.clipboard.clone())
+            .with_host_detail()
         });
         cx.observe(&panel, |flow, _, cx| {
             flow.announce_pipeline(cx);
@@ -140,6 +155,9 @@ impl LaunchFlow {
             install_log: None,
             install_task: None,
             streams: HashMap::new(),
+            diagnostic: None,
+            preview_generation: 0,
+            preview_loading: false,
             announced: String::new(),
             _events: events,
         }
@@ -213,6 +231,8 @@ impl LaunchFlow {
         self.target = None;
         self.pending_launch = None;
         self.warnings.reduce(WarningsIntent::Clear);
+        self.diagnostic = None;
+        let _ = self.cancel_preview();
         self.target_generation += 1;
         let generation = self.target_generation;
         let scope = GateScope {
@@ -293,6 +313,9 @@ impl LaunchFlow {
             _ => false,
         };
         if reload {
+            if self.cancel_preview() {
+                self.toast_info(reports::PREVIEW_STALE, cx);
+            }
             if let Some(name) = self.profile.clone() {
                 self.target_generation += 1;
                 self.load_target(name, self.target_generation, cx);
@@ -349,6 +372,7 @@ impl LaunchFlow {
     /// Resets the launch and cancels this profile's own sessions (after confirmation).
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.warnings.reduce(WarningsIntent::Clear);
+        self.diagnostic = None;
         // A gate check still in flight must not launch after the reset: Cancel drops its
         // operation, so a late reply is ignored. (A running install keeps its modal.)
         self.pending_launch = None;

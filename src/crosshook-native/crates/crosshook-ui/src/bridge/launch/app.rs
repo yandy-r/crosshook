@@ -10,20 +10,22 @@ use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::ipc::process::prefix_deps::complete_payload;
 use crosshook_app::services::RunEvent;
 use crosshook_app::AppError;
-use crosshook_core::launch::LaunchRequest;
+use crosshook_core::launch::{highlight_launch_preview, CommandHighlightRole, LaunchRequest};
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
 use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_view_model::launch::preview::ValidationIssue;
 use crosshook_view_model::launch::{
-    DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchMethod,
-    LaunchWarning, PipelineProfile, RepairStatus, ValidationOutcome,
+    CommandToken, DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext,
+    LaunchMethod, LaunchPreview, LaunchWarning, PipelineProfile, RepairStatus, TokenTone,
+    ValidationOutcome,
 };
 use crosshook_view_model::library::{running_snapshot, RunningSession, SessionId};
 use crosshook_view_model::ServiceError;
 use futures_util::stream::{self, StreamExt as _};
 
 use super::{
-    DepGatePort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
+    DepGatePort, DryRun, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget, SessionFeed,
+    StartedLaunch,
 };
 use crate::bridge::call::{EventSource as _, LocalFuture};
 use crate::bridge::session::run_on;
@@ -48,11 +50,12 @@ impl AppLaunch {
     }
 }
 
-/// The launch request of profile `name` for `action`. Runs on the app runtime.
+/// The launch request of profile `name`: game-only or trainer-only for `Some(action)`, the full
+/// request (Classic's preview request) for `None`. Runs on the app runtime.
 async fn build_request(
     app: &BootstrappedApp,
     name: String,
-    action: LaunchAction,
+    action: Option<LaunchAction>,
 ) -> Result<LaunchRequest, AppError> {
     let services = app.services();
     let profile = services.profiles.load(name.clone()).await?;
@@ -66,7 +69,9 @@ async fn build_request(
         settings.data.umu_preference,
     )
     .map_err(|error| AppError::validation("profile", error.to_string()))?;
-    apply_phase(&mut request, action);
+    if let Some(action) = action {
+        apply_phase(&mut request, action);
+    }
     Ok(request)
 }
 
@@ -109,6 +114,32 @@ pub(super) fn validation_outcome(
         Ok(Ok(())) => ValidationOutcome::Passed,
         Ok(Err(issue)) => ValidationOutcome::Blocked(vec![issue]),
         Err(error) => ValidationOutcome::Failed(error.to_string()),
+    }
+}
+
+/// The view of a core preview: its fields and its highlighted command.
+pub(super) fn dry_run(preview: &crosshook_core::launch::preview::LaunchPreview) -> DryRun {
+    let command = highlight_launch_preview(preview)
+        .into_iter()
+        .map(|span| CommandToken {
+            tone: tone(span.role),
+            text: span.text,
+        })
+        .collect();
+    DryRun {
+        preview: LaunchPreview::from(preview),
+        command,
+    }
+}
+
+/// The modal's tone of a core highlight role (the preview highlighter emits the first five).
+fn tone(role: CommandHighlightRole) -> TokenTone {
+    match role {
+        CommandHighlightRole::EnvKey => TokenTone::EnvKey,
+        CommandHighlightRole::Value | CommandHighlightRole::Placeholder => TokenTone::Value,
+        CommandHighlightRole::Binary => TokenTone::Binary,
+        CommandHighlightRole::Flag => TokenTone::Flag,
+        CommandHighlightRole::Comment | CommandHighlightRole::Plain => TokenTone::Comment,
     }
 }
 
@@ -155,7 +186,7 @@ impl LaunchPort for AppLaunch {
     fn validate(&self, name: String, action: LaunchAction) -> LocalFuture<ValidationOutcome> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
-            let request = build_request(&app, name, action).await?;
+            let request = build_request(&app, name, Some(action)).await?;
             Ok::<_, AppError>(
                 app.services()
                     .launch
@@ -181,7 +212,7 @@ impl LaunchPort for AppLaunch {
     ) -> LocalFuture<Result<StartedLaunch, String>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
-            let request = build_request(&app, name, action)
+            let request = build_request(&app, name, Some(action))
                 .await
                 .map_err(|error| ServiceError::from(error).to_string())?;
             let launch = &app.services().launch;
@@ -200,6 +231,16 @@ impl LaunchPort for AppLaunch {
                 warnings,
             })
         })
+    }
+
+    fn preview(&self, name: String) -> LocalFuture<Result<DryRun, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            let request = build_request(&app, name, None).await?;
+            let preview = app.services().launch.preview(request).await?;
+            Ok::<_, AppError>(dry_run(&preview))
+        });
+        Box::pin(async move { Ok(work.await??) })
     }
 
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>> {
