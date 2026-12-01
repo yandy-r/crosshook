@@ -6,7 +6,8 @@ use crosshook_widgets::theme::{ColorToken, LengthToken, TextSize, Theme};
 use gpui::App;
 
 /// Copies `theme`'s colours, fonts and radii into GPUI Kit's global theme. Call after
-/// `gpui_component::Theme::change` and whenever the CrossHook theme changes.
+/// `gpui_component::Theme::change` and whenever the theme's options change (none of the mapped
+/// tokens depend on the window size, so `Theme::sync_viewport` needs no re-apply).
 pub fn apply(theme: &Theme, cx: &mut App) {
     let c = |token| theme.color(token);
     let kit = gpui_component::Theme::global_mut(cx);

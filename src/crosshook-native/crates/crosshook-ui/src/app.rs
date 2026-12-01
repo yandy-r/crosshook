@@ -22,10 +22,6 @@ pub const MIN_WINDOW: Size<f32> = Size {
     height: 600.0,
 };
 
-/// Runs gpui until the last window closes, then shuts the app down.
-///
-/// Consumes [`Started`], which only [`bridge::start`] creates, so the event
-/// loop cannot start before Phase A and Phase B have completed.
 /// Builds gpui's platform. Call it before any other thread exists (it edits
 /// the environment); `bridge::start` runs it between Phase A and the runtime.
 pub fn platform() -> gpui::Application {
@@ -41,6 +37,10 @@ pub enum RootView {
     Gallery,
 }
 
+/// Runs gpui until the last window closes, then shuts the app down.
+///
+/// Consumes [`Started`], which only [`bridge::start`] creates, so the event
+/// loop cannot start before Phase A and Phase B have completed.
 pub fn run(platform: gpui::Application, started: Started, root: RootView) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
@@ -78,6 +78,8 @@ fn install_theme(session: &Session, cx: &mut gpui::App) {
         tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
     }
     let theme = Theme::new(session.theme_options());
+    // gpui's own animations (`with_animation`, GPUI Kit spinners) follow it too.
+    cx.set_reduce_motion(theme.options().reduced_motion);
     gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
     kit_theme::apply(&theme, cx);
     Theme::set_global(theme, cx);

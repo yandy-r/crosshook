@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import sys
+from decimal import Decimal
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -55,17 +56,6 @@ class Condition:
     max_width: int | None = None
     max_height: int | None = None
 
-    def describe(self) -> str:
-        parts = []
-        if self.high_contrast:
-            parts.append("high contrast")
-        if self.controller_mode:
-            parts.append("controller mode")
-        if self.max_width is not None:
-            parts.append(f"max-width {self.max_width}px")
-        if self.max_height is not None:
-            parts.append(f"max-height {self.max_height}px")
-        return ", ".join(parts) or "always"
 
 
 @dataclass
@@ -178,13 +168,15 @@ def read_blocks(css: str) -> list[Block]:
                 continue
             outer = media_condition(media)
             for selector, inner in read_rules(body):
-                cond, spec = selector_condition(" ".join(selector.split()))
+                selector = " ".join(selector.split())
+                cond, spec = selector_condition(selector)
                 blocks.append(
                     Block(selector, media, merge(cond, outer), spec, len(blocks), read_decls(inner))
                 )
         else:
-            cond, spec = selector_condition(" ".join(prelude.split()))
-            blocks.append(Block(prelude, None, cond, spec, len(blocks), read_decls(body)))
+            selector = " ".join(prelude.split())
+            cond, spec = selector_condition(selector)
+            blocks.append(Block(selector, None, cond, spec, len(blocks), read_decls(body)))
     if not blocks or blocks[0].selector != ":root" or blocks[0].media:
         raise GenError("variables.css must start with the :root defaults")
     return blocks
@@ -291,8 +283,8 @@ def parse_value(name: str, value: str) -> Value:
         return Value("length", (), ("px", length))
     m = re.fullmatch(rf"({NUM})(ms|s)", value)
     if m:
-        ms = float(m.group(1)) * (1000 if m.group(2) == "s" else 1)
-        if ms < 0 or ms != int(ms):
+        ms = Decimal(m.group(1)) * (1000 if m.group(2) == "s" else 1)
+        if ms < 0 or ms != ms.to_integral_value():
             raise GenError(f"--crosshook-{name}: durations must be whole milliseconds")
         return Value("duration", (), ("ms", int(ms)))
     parts = value.split(" ", 4)
@@ -374,19 +366,18 @@ def infer_kinds(values: dict[tuple[int, str], Value]) -> dict[str, str]:
                     refs.setdefault(dep, set()).add("color")
         else:
             refs.setdefault(name, set()).add(f"var:{value.deps[0]}")
-    changed = True
-    while changed:
-        changed = False
+    while True:
+        known = len(kinds)
         for name, wants in refs.items():
             for want in wants:
                 if want.startswith("var:"):
                     target = kinds.get(want[4:])
                     if target and kinds.setdefault(name, target) != target:
                         raise GenError(f"--crosshook-{name} mixes {kinds[name]} and {target}")
-                    if target and name not in kinds:
-                        changed = True
                 elif kinds.setdefault(name, want) != want:
                     raise GenError(f"--crosshook-{name} is used as {want} but is {kinds[name]}")
+        if len(kinds) == known:
+            break
     for (_, name), value in values.items():
         if name not in kinds:
             raise GenError(f"--crosshook-{name}: cannot tell its kind")
@@ -433,13 +424,13 @@ def variant(name: str, kind: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("-"))
 
 
-def rust_color_operand(op: tuple, model: Model) -> str:
+def rust_color_operand(op: tuple) -> str:
     if op[0] == "var":
         return f"&ColorExpr::Var(ColorToken::{variant(op[1], 'color')})"
     return f"&ColorExpr::Lit({op[1].rust()})"
 
 
-def rust_expr(value: Value, kind: str, model: Model) -> str:
+def rust_expr(value: Value, kind: str) -> str:
     tag = value.expr[0]
     if tag == "var":
         enum = ENUMS[kind][0]
@@ -450,8 +441,8 @@ def rust_expr(value: Value, kind: str, model: Model) -> str:
         return f"ColorExpr::Lit({value.expr[1].rust()})"
     if tag == "mix":
         _, a, pct, b = value.expr
-        return (f"ColorExpr::Mix({rust_color_operand(a, model)}, {fmt_float(pct)}, "
-                f"{rust_color_operand(b, model)})")
+        return (f"ColorExpr::Mix({rust_color_operand(a)}, {fmt_float(pct)}, "
+                f"{rust_color_operand(b)})")
     if tag == "px":
         return f"LengthExpr::Px({fmt_float(value.expr[1])})"
     if tag == "ms":
@@ -527,7 +518,7 @@ def write_rust(model: Model, source_rel: str) -> str:
                     continue
                 value = model.values[(block.order, name)]
                 entries.append(f"            ({ENUMS[kind][0]}::{variant(name, kind)}, "
-                               f"{rust_expr(value, kind, model)}),")
+                               f"{rust_expr(value, kind)}),")
             out += [f"        {field_name}: &[", *entries, "        ],"] if entries else [f"        {field_name}: &[],"]
         out += ["    },"]
     out += ["];", ""]

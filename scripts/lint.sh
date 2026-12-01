@@ -145,6 +145,10 @@ if (( RUN_RUST )); then
     fi
   fi
 
+  echo "=== Rust: clippy (theme gallery debug feature) ==="
+  cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" -p crosshook-widgets -p crosshook-ui \
+    --features crosshook-ui/gallery --all-targets -- -D warnings || EXIT_CODE=1
+
   echo "=== Rust: release feature graph (no bootstrap-trace) ==="
   for package in crosshook-native crosshook-ui; do
     if release_tree="$(cargo tree --manifest-path "$NATIVE_DIR/Cargo.toml" -e features -p "$package" --edges normal)"; then

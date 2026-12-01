@@ -55,16 +55,16 @@ fetch() {
   echo "$2  $work/$3/release.zip" | sha256sum -c --quiet -
 }
 
-# subset <ttf> <output name>
+# subset <ttf> <output name>: into the scratch directory; nothing in OUT_DIR changes until every
+# face has been built.
 subset() {
   python3 -I -m fontTools.subset "$1" --unicodes="$UNICODES" --layout-features+=tnum,case --name-IDs="*" \
-    --no-hinting --desubroutinize --output-file="$OUT_DIR/$2"
+    --no-hinting --desubroutinize --output-file="$work/out/$2"
 }
 
 fetch "$INTER_URL" "$INTER_SHA256" inter
 fetch "$MONO_URL" "$MONO_SHA256" mono
-mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR"/*.ttf
+mkdir -p "$work/out"
 for face in "${INTER_FACES[@]}"; do
   unzip -oq "$work/inter/release.zip" "extras/ttf/Inter-$face.ttf" -d "$work/inter"
   subset "$work/inter/extras/ttf/Inter-$face.ttf" "Inter-$face.ttf"
@@ -73,4 +73,7 @@ for face in "${MONO_FACES[@]}"; do
   unzip -oq "$work/mono/release.zip" "fonts/ttf/JetBrainsMono-$face.ttf" -d "$work/mono"
   subset "$work/mono/fonts/ttf/JetBrainsMono-$face.ttf" "JetBrainsMono-$face.ttf"
 done
+mkdir -p "$OUT_DIR"
+rm -f "$OUT_DIR"/*.ttf
+mv "$work"/out/*.ttf "$OUT_DIR"/
 du -b "$OUT_DIR"/*.ttf

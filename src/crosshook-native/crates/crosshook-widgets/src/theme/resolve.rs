@@ -53,6 +53,25 @@ impl Conditions {
     }
 }
 
+// `breakpoint_signature` keeps one bit per block.
+const _: () = assert!(BLOCKS.len() <= 64);
+
+/// Which viewport-dependent blocks (`max-width`/`max-height`) hold for `viewport`, one bit per
+/// block. Two viewports with the same signature resolve to the same tokens.
+pub fn breakpoint_signature(viewport: Option<(f32, f32)>) -> u64 {
+    let conditions = Conditions {
+        high_contrast: true,
+        controller_mode: true,
+        viewport,
+    };
+    BLOCKS
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.when.max_width.is_some() || b.when.max_height.is_some())
+        .filter(|(_, b)| conditions.hold(&b.when))
+        .fold(0, |sig, (i, _)| sig | 1 << i)
+}
+
 /// Every token's value under one set of [`Conditions`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct TokenValues {

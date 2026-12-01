@@ -1,10 +1,12 @@
 //! The theme gallery (debug feature `gallery`): every colour token, text role, button, surface,
 //! tone and icon on one scrollable page, with switches for each modifier. `crosshook-ui
 //! --gallery` opens it; `theme::tests::gallery_snapshot_matches` snapshots the values it shows.
+//! The switches change the CrossHook theme only; GPUI Kit's mapping (set by the shell at
+//! startup) is not re-applied, which is fine because the gallery shows no Kit widgets.
 
 use gpui::{
-    div, prelude::FluentBuilder as _, px, App, Context, Div, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::styles::{self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone};
@@ -27,6 +29,7 @@ fn update_options(cx: &mut App, change: impl FnOnce(&mut ThemeOptions)) {
     let mut options = *theme.options();
     change(&mut options);
     let next = theme.with_options(options);
+    cx.set_reduce_motion(options.reduced_motion);
     Theme::set_global(next, cx);
     cx.refresh_windows();
 }
@@ -194,7 +197,8 @@ impl Render for ThemeGallery {
         let icons = section(&theme, "Icons").child(Icon::ALL.iter().fold(
             div().flex().flex_wrap().gap(theme.spacing(10.0)),
             |row, &icon| {
-                let size = if format!("{icon:?}").starts_with("Art") {
+                // Route art at row size; full banners live on the routes.
+                let size = if icon.path().contains("/art/") {
                     IconSize::Lg
                 } else {
                     IconSize::Md
@@ -212,7 +216,6 @@ impl Render for ThemeGallery {
             .flex()
             .flex_col()
             .gap(theme.spacing(28.0))
-            .when(o.ui_scale > 0.0, |d| d.min_w(px(0.)))
             .child(
                 styles::text(&theme, TextRole::Title)
                     .apply(div())
@@ -237,8 +240,14 @@ mod tests {
 
     /// Opens the gallery headless at `width`×`height` under `options` and draws it.
     fn draw(cx: &mut TestAppContext, options: ThemeOptions, width: f32, height: f32) -> Theme {
+        cx.update(|cx| Theme::set_global(Theme::new(options), cx));
+        open(cx, width, height);
+        cx.update(|cx| Theme::global(cx).clone())
+    }
+
+    /// Opens one more gallery window at `width`×`height` and draws it.
+    fn open(cx: &mut TestAppContext, width: f32, height: f32) {
         let window = cx.update(|cx| {
-            Theme::set_global(Theme::new(options), cx);
             let bounds = Bounds {
                 origin: gpui::Point::default(),
                 size: size(px(width), px(height)),
@@ -255,7 +264,6 @@ mod tests {
         cx.run_until_parked();
         window.update(cx, |_, window, _| window.refresh()).unwrap();
         cx.run_until_parked();
-        cx.update(|cx| Theme::global(cx).clone())
     }
 
     #[gpui::test]
@@ -277,6 +285,17 @@ mod tests {
             let theme = draw(cx, options, 1280., 800.);
             assert_eq!(*theme.options(), options);
         }
+    }
+
+    /// Two windows on different sides of a breakpoint must not take turns re-resolving the
+    /// app-wide theme (each refresh would redraw the other, forever): the first window owns it.
+    #[gpui::test]
+    fn the_first_window_owns_the_breakpoints(cx: &mut TestAppContext) {
+        let first = draw(cx, ThemeOptions::default(), 800., 700.);
+        open(cx, 1600., 1000.);
+        let after = cx.update(|cx| Theme::global(cx).clone());
+        assert_eq!(after, first);
+        assert_eq!(after.length(LengthToken::PagePadding), px(14.));
     }
 
     #[gpui::test]

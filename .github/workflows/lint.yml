@@ -57,7 +57,9 @@ jobs:
         run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core -p crosshook-app -p crosshook-native -p crosshook-cli -p crosshook-ui -p crosshook-widgets
 
       - name: Run theme gallery tests (debug feature)
-        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets -p crosshook-ui --features crosshook-ui/gallery
+        run: |
+          cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery --lib theme::gallery
+          cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui --features gallery --lib platform::cli
 
       - name: Single-instance D-Bus round trip (private session bus)
         # Without a session bus the test skips; run it on a private bus so the
@@ -158,6 +160,9 @@ jobs:
 
       - name: Widget icon generator self-test
         run: ./scripts/gen-widget-icons.sh --selftest
+
+      - name: Theme token generator unit tests
+        run: python3 -m unittest scripts/test_gen_theme_tokens.py
 
       - name: Check theme tokens match variables.css
         run: ./scripts/gen-theme-tokens.sh --check

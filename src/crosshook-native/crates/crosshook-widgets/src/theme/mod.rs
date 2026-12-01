@@ -18,18 +18,21 @@
 //!
 //! # Performance rules
 //!
-//! - **No blur.** Classic's 22 `backdrop-filter` blurs have no native counterpart; surfaces use
-//!   opaque or translucent token colours instead.
+//! - **No blur.** Nothing in the native theme blurs; surfaces use opaque or translucent token
+//!   colours.
 //! - **Static container shadows only.** [`Theme::shadow`] gives one plain box shadow for cards,
 //!   modals and popovers; nothing animates a shadow, and list items, rows and controls get none.
 //! - **No gradients in style functions.** Classic's gradient buttons and panels become solid
 //!   token colours.
-//! - Animations change only opacity and position, and honour `reduced_motion`.
+//! - Animations change only opacity and position, and honour `reduced_motion`: the shell also
+//!   sets gpui's own `App::set_reduce_motion`, and animated widgets check [`Theme::animates`]
+//!   rather than animating over a zero [`Theme::duration`].
 //!
 //! # Use
 //!
 //! The shell sets one [`Theme`] as a gpui global at startup ([`Theme::set_global`]) and keeps the
-//! viewport current from the root view ([`Theme::sync_viewport`]). Widgets read it with
+//! viewport current from the main window's root view ([`Theme::sync_viewport`]). Breakpoints are
+//! measured in window (logical) pixels, before `ui_scale`. Widgets read it with
 //! [`Theme::global`] and style themselves through [`styles`].
 
 pub mod fonts;
@@ -46,9 +49,9 @@ mod tests;
 
 use std::time::Duration;
 
-use gpui::{point, px, App, BoxShadow, Global, Hsla, Pixels, Rgba, Size, Window};
+use gpui::{point, px, App, BoxShadow, Global, Hsla, Pixels, Rgba, Size, Window, WindowId};
 
-pub use resolve::{Conditions, TokenValues};
+pub use resolve::{breakpoint_signature, Conditions, TokenValues};
 pub use tokens::{ColorToken, DurationToken, LengthToken, ShadowToken};
 pub use value::ShadowLit;
 
@@ -165,7 +168,8 @@ impl TextSize {
     }
 }
 
-/// Focus ring width in logical pixels: Classic's 2px, 3px in controller mode.
+/// Focus ring width in logical pixels: Classic's 2px; controller mode widens it to 3px (a native
+/// choice: Classic keeps 2px plus a glow, and the native ring has no glow).
 const RING_WIDTH: f32 = 2.0;
 const RING_WIDTH_CONTROLLER: f32 = 3.0;
 
@@ -175,6 +179,10 @@ const RING_WIDTH_CONTROLLER: f32 = 3.0;
 pub struct Theme {
     options: ThemeOptions,
     viewport: Option<(f32, f32)>,
+    /// [`breakpoint_signature`] of `viewport`.
+    breakpoints: u64,
+    /// The window whose size drives the breakpoints (the first to call `sync_viewport`).
+    owner: Option<WindowId>,
     tokens: TokenValues,
 }
 
@@ -201,6 +209,8 @@ impl Theme {
         Self {
             options,
             viewport,
+            breakpoints: breakpoint_signature(viewport),
+            owner: None,
             tokens: TokenValues::resolve(&conditions),
         }
     }
@@ -209,9 +219,12 @@ impl Theme {
         &self.options
     }
 
-    /// The same theme with other options.
+    /// The same theme (and breakpoint window) with other options.
     pub fn with_options(&self, options: ThemeOptions) -> Self {
-        Self::build(options, self.viewport)
+        Self {
+            owner: self.owner,
+            ..Self::build(options, self.viewport)
+        }
     }
 
     /// The same theme for a window whose content is `size`; the breakpoints (Classic's
@@ -260,7 +273,13 @@ impl Theme {
         self.scaled(size.logical())
     }
 
-    /// A duration token; zero under reduced motion.
+    /// Whether anything should animate (false under reduced motion).
+    pub fn animates(&self) -> bool {
+        !self.options.reduced_motion
+    }
+
+    /// A duration token; zero under reduced motion. Check [`Theme::animates`] before starting
+    /// an animation: a zero-length repeating animation never settles.
     pub fn duration(&self, token: DurationToken) -> Duration {
         if self.options.reduced_motion {
             Duration::ZERO
@@ -300,18 +319,28 @@ impl Theme {
         cx.set_global(theme);
     }
 
-    /// Follows the window size: re-resolves the global theme when the viewport crosses one of
-    /// Classic's breakpoints, and refreshes windows only then. Call it from the root view's
-    /// `render`; between breakpoints it costs one comparison.
+    /// Follows the main window's size: re-resolves the global theme when the viewport crosses one
+    /// of Classic's breakpoints, and refreshes windows only then. Call it from the root view's
+    /// `render`; between breakpoints it costs one signature check and touches nothing.
+    ///
+    /// The theme is app-wide, so only one window drives it: the first to call this. Calls from
+    /// other windows are ignored, so two windows of different sizes cannot redraw each other.
     pub fn sync_viewport(window: &Window, cx: &mut App) {
+        let id = window.window_handle().window_id();
         let size = window.viewport_size();
+        let viewport = (f32::from(size.width), f32::from(size.height));
         let current = cx.global::<Theme>();
-        let next = current.with_viewport(size);
-        if next.tokens != current.tokens {
-            cx.set_global(next);
+        match current.owner {
+            Some(owner) if owner != id => return,
+            Some(_) if breakpoint_signature(Some(viewport)) == current.breakpoints => return,
+            _ => {}
+        }
+        let mut next = current.with_viewport(size);
+        next.owner = Some(id);
+        let changed = next.tokens != current.tokens;
+        cx.set_global(next);
+        if changed {
             cx.refresh_windows();
-        } else if current.viewport != next.viewport {
-            cx.global_mut::<Theme>().viewport = next.viewport;
         }
     }
 }

@@ -49,40 +49,44 @@ check() {
   return "$status"
 }
 
-selftest() {
-  local work status=0
-  work="$(mktemp -d)"
-  run_selftest "$work" || status=$?
-  rm -rf "$work"
-  return "$status"
+SELFTEST_DIR=""
+
+cleanup_selftest() {
+  [[ -n "$SELFTEST_DIR" ]] && rm -rf "$SELFTEST_DIR"
 }
 
-# run_selftest <scratch dir>
-run_selftest() {
-  local work="$1"
+fail() {
+  echo "selftest: $*" >&2
+  exit 1
+}
+
+# Runs in the main shell (not behind `||`), so `set -e` and the EXIT trap both apply.
+selftest() {
+  SELFTEST_DIR="$(mktemp -d)"
+  trap cleanup_selftest EXIT
+  local work="$SELFTEST_DIR" err
   cp "$REPO_ROOT/$CSS_REL" "$work/variables.css"
   generate "$work/variables.css" "$work/tokens.rs"
-  if ! check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
-    echo "selftest: --check failed on freshly generated tokens" >&2
-    return 1
-  fi
+  check "$work/variables.css" "$work/tokens.rs" 2>/dev/null ||
+    fail "--check failed on freshly generated tokens"
+
   # A deliberate value change must fail the parity check.
   sed -i 's/--crosshook-color-bg: #181a24;/--crosshook-color-bg: #181a25;/' "$work/variables.css"
-  if grep -q '#181a25' "$work/variables.css" && check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
-    echo "selftest: --check passed after a token value changed" >&2
-    return 1
+  grep -q '#181a25' "$work/variables.css" ||
+    fail "could not plant the value change (is --crosshook-color-bg still #181a24?)"
+  if check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
+    fail "--check passed after a token value changed"
   fi
-  if ! grep -q '#181a25' "$work/variables.css"; then
-    echo "selftest: could not plant the value change (is --crosshook-color-bg still #181a24?)" >&2
-    return 1
-  fi
-  # A value the generator does not understand must fail generation, not be dropped.
+
+  # A value the generator does not understand must fail generation with its own error.
   cp "$REPO_ROOT/$CSS_REL" "$work/variables.css"
   sed -i 's/--crosshook-radius-lg: 20px;/--crosshook-radius-lg: 1.25rem;/' "$work/variables.css"
-  if generate "$work/variables.css" "$work/unsupported.rs" 2>/dev/null; then
-    echo "selftest: an unsupported value (rem) was accepted" >&2
-    return 1
+  grep -q '1.25rem' "$work/variables.css" || fail "could not plant the unsupported value"
+  if err="$(generate "$work/variables.css" "$work/unsupported.rs" 2>&1)"; then
+    fail "an unsupported value (rem) was accepted"
   fi
+  [[ "$err" == *"unsupported value"* ]] ||
+    fail "generation failed for another reason: $err"
   echo "gen-theme-tokens selftest: ok"
 }
 

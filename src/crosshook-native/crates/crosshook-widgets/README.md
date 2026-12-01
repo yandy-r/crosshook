@@ -39,7 +39,7 @@ Per-role arrow semantics:
 - **Moves are O(n) in the drawn focusables.** A move among 500 of them takes well under 1 ms; a test asserts the median.
 - **A focus change never changes layout.** Ring borders are always laid out and transparent when unfocused, so nothing moves.
 - **The ring shows for keyboard and D-pad focus**, not after a click. It follows the focused handle, including a widget-owned one.
-- **The ring is a static border.** No blur, no shadow. It takes the theme's accent-strong colour (orange under high contrast), 2px wide or 3px in controller mode; `Focusable::ring` overrides it per control.
+- **The ring is a static border.** No blur, no shadow. It takes the theme's accent-strong colour (orange under high contrast), 2px wide like Classic; controller mode widens it to 3px (a native choice, since the native ring has no glow). `Focusable::ring` overrides it per control.
 - **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
 - **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
 - **Every `Focusable` carries an `A11y` role and label.** They are set on the element (gpui `role` and `aria_label`), so AccessKit reports them; the accessibility tree work (M1-51) verifies them with a screen reader.
@@ -106,16 +106,17 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 | `tokens.rs` | Generated from `src/styles/variables.css` by `scripts/gen-theme-tokens.sh`: `ColorToken`, `LengthToken`, `DurationToken`, `ShadowToken`, and the CSS blocks in cascade order. |
 | `resolve`   | `TokenValues::resolve`: applies the blocks whose condition holds (high contrast, controller mode, `max-width`/`max-height`), then `var()` and `color-mix()`.                  |
 | `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows.               |
-| `styles`    | `button`, `surface`, `tone`, `text`, `input` and `icon`: plain style values with an `apply` for any gpui element.                                                             |
+| `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.                     |
 | `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                                        |
 | `gallery`   | `ThemeGallery` (feature `gallery`), opened by `crosshook-ui --gallery`.                                                                                                       |
 
 ### Rules
 
-- **Classic's CSS is the source of truth while it ships.** Change a token in `variables.css`, run `./scripts/gen-theme-tokens.sh`, and commit both. `--check` runs in CI and `lint.sh --theme-tokens`; `--selftest` proves it fails on a changed value and on an unsupported one.
+- **Classic's CSS is the source of truth while it ships.** Change a token in `variables.css`, run `./scripts/gen-theme-tokens.sh`, and commit both. `--check` runs in CI and `lint.sh --theme-tokens`; `--selftest` proves it fails on a changed value and on an unsupported one, and `scripts/test_gen_theme_tokens.py` unit-tests the generator.
 - **No blur, static shadows only.** Only cards, raised elements and modals get one plain box shadow; nothing animates a shadow. Classic's gradients become solid token colours.
 - **Density scales spacing only** (tokens named `padding`, `gap`, `margin`, `offset`), never touch targets. UI scale applies to every length and text size.
-- **Reduced motion** makes every duration zero.
+- **Reduced motion** makes every duration zero and `Theme::animates` false; the shell also sets gpui's `App::set_reduce_motion`, which stops `with_animation` and GPUI Kit's animations. Check `animates` before starting an animation: a zero-length repeating one never settles.
+- **One window drives the breakpoints.** `Theme::sync_viewport` follows the first window that calls it and ignores the rest, so windows of different sizes cannot redraw each other in a loop. Between breakpoints it only compares a signature. Breakpoints use window pixels, before `ui_scale`.
 - **Fonts are explicit.** Text uses `fonts::UI_FAMILY`/`MONO_FAMILY`, so it looks the same on the GNOME and freedesktop runtimes; CJK and emoji fall back to fontconfig. Faces are static because gpui's Linux text system loads variable fonts only at their default weight. `scripts/gen-theme-fonts.sh` rebuilds them from the pinned releases (it keeps every `name` record, so Medium and SemiBold stay in the `Inter` family).
 - **High-contrast primary buttons pick their text colour by WCAG contrast** (Classic's white on yellow fails AA).
 
@@ -123,7 +124,7 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 
 - `theme::tests`: values against `variables.css`, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
 - `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, and the licence texts.
-- `theme::gallery::tests` (`--features gallery`): draws the gallery headless in each variant and checks the breakpoint sync.
+- `theme::gallery::tests` (`--features gallery`): draws the gallery headless in each variant, checks the breakpoint sync, and checks that a second window cannot take over the breakpoints.
 
 ```sh
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery theme
