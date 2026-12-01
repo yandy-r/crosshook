@@ -32,7 +32,9 @@ use super::detect::normalize_flatpak_host_path;
 use super::document_portal_path::{
     document_portal_tail, parse_document_portal_tail, DocumentPortalPath,
 };
-use super::portal_xattr::{decode_portal_host_path, read_document_portal_host_path_xattr_bounded};
+use super::portal_xattr::{
+    decode_portal_host_path, read_document_portal_host_path_xattr_bounded, XATTR_READ_TIMEOUT,
+};
 use super::portals::documents::{DocumentsPortal, ZbusDocumentsPortal};
 
 /// What a picked path will be used for. Sent by the frontend as `pathUse`.
@@ -136,18 +138,29 @@ impl PrefetchedXattr {
     /// Reads the xattr of `path` with the shared bounded read
     /// ([`read_document_portal_host_path_xattr_bounded`]: 1 s timeout, skipped
     /// while the shared read limits are reached), run on a blocking thread so
-    /// the async caller is not blocked. Any failure yields `None`, so resolution falls
+    /// the async caller is not blocked. The wait for that thread, including
+    /// time queued in a busy blocking pool, is bounded by the same
+    /// [`XATTR_READ_TIMEOUT`]. Any failure yields `None`, so resolution falls
     /// back to D-Bus.
     async fn read(path: &str) -> Self {
         let owned = path.to_string();
-        let value = tokio::task::spawn_blocking(move || {
+        let read = tokio::task::spawn_blocking(move || {
             read_document_portal_host_path_xattr_bounded(&owned)
-        })
-        .await
-        .unwrap_or_else(|error| {
-            tracing::debug!(%error, "document-portal xattr read task failed");
-            None
         });
+        let value = match tokio::time::timeout(XATTR_READ_TIMEOUT, read).await {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => {
+                tracing::debug!(%error, "document-portal xattr read task failed");
+                None
+            }
+            Err(_) => {
+                tracing::warn!(
+                    timeout_ms = XATTR_READ_TIMEOUT.as_millis(),
+                    "document-portal xattr read did not finish in time"
+                );
+                None
+            }
+        };
         Self {
             path: path.to_string(),
             value,
