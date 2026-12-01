@@ -144,8 +144,7 @@ impl MenuItem {
 }
 
 /// The ids of the items focus can reach, in order: enabled actions only.
-#[cfg(test)]
-fn focusable_ids(items: &[MenuItem]) -> Vec<&str> {
+pub(crate) fn focusable_ids(items: &[MenuItem]) -> Vec<&str> {
     items
         .iter()
         .filter_map(|item| match item {

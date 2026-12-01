@@ -13,7 +13,7 @@ use crate::overlay::confirmation::{pair as confirmation_pair, Confirmation, Reso
 use crate::overlay::model::{DismissReason, ModalId, OverlayId, ToastQueue};
 use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::view::dialog::{alert_content, confirm_content, AlertSpec, ConfirmSpec};
-use crate::overlay::view::menu::{MenuItem, SelectFn};
+use crate::overlay::view::menu::{focusable_ids, MenuItem, SelectFn};
 use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
 
 /// The handle to one window's overlays: modals, confirms and alerts, menus and popovers, toasts
@@ -180,10 +180,10 @@ impl Overlays {
         })
     }
 
-    /// Opens a menu at `anchor`, replacing any menu or popover above the base surface, or `None`
-    /// when the stack is full. `on_select` runs with the chosen item's id after the menu has
-    /// closed and focus is restored to the opener.
-    #[must_use = "`None` means the stack was full and nothing opened"]
+    /// Opens a menu at `anchor`, replacing any menu on top, or `None` (opening nothing) when the
+    /// stack is full or no item is enabled. `on_select` runs with the chosen item's id after the
+    /// menu has closed and focus is restored to the opener.
+    #[must_use = "`None` means nothing opened: a full stack, or no enabled item"]
     pub fn open_menu(
         &self,
         anchor: AnchorTarget,
@@ -193,6 +193,10 @@ impl Overlays {
     ) -> Option<OverlayId> {
         let on_select: SelectFn = Rc::new(on_select);
         let items: Vec<MenuItem> = items.into_iter().map(MenuItem::sanitized).collect();
+        // A menu with nothing to choose would hold no focus, so Tab could not close it.
+        if focusable_ids(&items).is_empty() {
+            return None;
+        }
         self.0.update(cx, |host, cx| {
             host.open_menu(anchor, Rc::from(items), on_select, cx)
         })

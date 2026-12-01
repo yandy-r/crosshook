@@ -184,3 +184,21 @@ fn a_confirm_then_callback_can_update_the_root_view(cx: &mut TestAppContext) {
         "then updated the root view without a double lease"
     );
 }
+
+#[gpui::test]
+fn a_menu_with_no_enabled_item_opens_nothing(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    let opened = update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.open_menu(
+            AnchorTarget::Point { x: 100.0, y: 100.0 },
+            vec![
+                MenuItem::action("off", "Off").disabled(),
+                MenuItem::Separator,
+            ],
+            |_, _, _| {},
+            cx,
+        )
+    });
+    assert_eq!(opened, None, "nothing could take focus, so nothing opened");
+    assert_eq!(depth(window, &view, cx), 0);
+}

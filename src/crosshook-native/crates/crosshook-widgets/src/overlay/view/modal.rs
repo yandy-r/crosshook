@@ -17,6 +17,7 @@ use gpui::{
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Zone};
 use crate::overlay::model::{DialogRole, DismissPolicy, DismissReason, OverlayId};
 use crate::overlay::motion;
+use crate::overlay::positioned::room;
 use crate::text::sanitize;
 use crate::theme::styles::{surface, SurfaceKind};
 use crate::theme::{LengthToken, Theme};
@@ -199,6 +200,7 @@ pub(crate) fn render_modal(
     };
 
     let body = content(ids, focus, window, cx);
+    let room = room(window);
 
     let backdrop = div()
         .id(("overlay-backdrop", ids.id.get()))
@@ -221,6 +223,9 @@ pub(crate) fn render_modal(
         })
         .w(width)
         .max_w(relative(MAX_WIDTH_SHARE))
+        // Never taller than the window: long content scrolls, so its buttons stay reachable.
+        .max_h(room.height)
+        .overflow_y_scroll()
         .occlude()
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .child(body);
