@@ -422,7 +422,7 @@ class DevNativeScriptTest(ScriptStubTestCase):
         self.assertIn("unknown argument: --bogus", result.stderr)
         self.assertFalse(self.log.exists())
 
-    def test_browser_and_tauri_modes_are_unchanged(self):
+    def test_browser_and_tauri_modes(self):
         result = self.run_dev("--browser")
         self.assertEqual(result.returncode, 0, result.stderr)
         # npm ci runs first only while node_modules is absent.
@@ -430,9 +430,28 @@ class DevNativeScriptTest(ScriptStubTestCase):
         self.log.unlink()
         result = self.run_dev()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(self.commands(), r"(?m)^npm exec tauri dev --config \S+$")
+        self.assertRegex(self.commands(), r"(?m)^npm exec -- tauri dev --config \S+$")
         self.assertIn("WEBKIT_DISABLE_DMABUF_RENDERER=", result.stdout)
         self.assertIn("--help", self.run_dev("--help").stdout)
+
+    def test_tauri_wayland_retry_forwards_the_same_config_to_x11(self):
+        self.stub("npm", '''
+            [[ "$1" == ci ]] && exit 0
+            [[ "$#" == 6 && "$*" == "exec -- tauri dev --config $6" ]] || exit 2
+            [[ -f "$6" ]] || exit 3
+            printf '%s %s\\n' "${GDK_BACKEND-unset}" "$6" >> "$DEPS_TEST_LOG"
+            [[ "${GDK_BACKEND-}" == x11 ]]
+        ''')
+        env = dict(self.env, TMPDIR=str(self.root), XDG_SESSION_TYPE="wayland",
+                   CROSSHOOK_TAURI_DEV_PORT="1420", CROSSHOOK_TAURI_HMR_PORT="1421")
+        env.pop("GDK_BACKEND", None)
+        result = self.run_dev(env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        attempts = [line.split(maxsplit=1) for line in self.commands().splitlines()]
+        self.assertEqual([backend for backend, _ in attempts], ["unset", "x11"])
+        config_path = attempts[0][1]
+        self.assertEqual(attempts[1][1], config_path)
+        self.assertFalse(Path(config_path).exists())
 
 
 if __name__ == "__main__":
