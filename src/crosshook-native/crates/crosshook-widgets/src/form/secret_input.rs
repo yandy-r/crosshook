@@ -28,6 +28,8 @@ pub struct SecretInputState {
     on_change: Option<ChangeFn>,
     /// Whether the input or the toggle had focus in the last frame.
     focused: bool,
+    /// The value of the last frame, or the last one reported since.
+    known: Secret,
     _subscription: Subscription,
 }
 
@@ -41,6 +43,7 @@ impl SecretInputState {
             placeholder: None,
             on_change: None,
             focused: false,
+            known: Secret::default(),
             _subscription: subscription,
         }
     }
@@ -59,7 +62,8 @@ impl SecretInputState {
     }
 
     /// Takes this frame's callback, sets the input's text to `value` unless it already has it or
-    /// is focused (the user is typing in it), and masks a revealed value once focus has left both
+    /// is focused and `value` is only the echo of the user's typing (an outside change replaces
+    /// it; see [`super::show_text`]), and masks a revealed value once focus has left both
     /// the input and the toggle (`toggle_focused` says whether the toggle has it).
     fn sync(
         &mut self,
@@ -82,12 +86,9 @@ impl SecretInputState {
             self.input
                 .update(cx, |input, cx| input.set_placeholder(text, window, cx));
         }
-        let input = self.input.read(cx);
-        if input.value() != value.expose() && !input.focus_handle(cx).is_focused(window) {
-            self.input.update(cx, |input, cx| {
-                input.set_value(value.expose().to_owned(), window, cx);
-            });
-        }
+        let known = self.known.expose();
+        super::show_text(&self.input, value.expose(), Some(known), window, cx);
+        self.known = value.clone();
     }
 
     fn on_input(
@@ -101,6 +102,7 @@ impl SecretInputState {
             return;
         }
         let value = Secret::new(input.read(cx).value().to_string());
+        self.known = value.clone();
         if let Some(on_change) = self.on_change.clone() {
             // After this update, so the callback may read or update this state.
             window.defer(cx, move |window, cx| on_change(value, window, cx));

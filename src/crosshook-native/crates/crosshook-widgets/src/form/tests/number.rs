@@ -120,6 +120,31 @@ fn up_and_down_step_and_stop_at_the_bounds(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn stepping_from_typed_text_snaps_on_the_stepping_side(cx: &mut TestAppContext) {
+    let (view, cx) = open_number(cx, 5.0);
+    keys(cx, "tab backspace");
+    type_text(cx, "2.6");
+    keys(cx, "up");
+    assert_eq!(read(&view, cx), ("3".into(), 3.0, vec![3.0]));
+    keys(cx, "backspace");
+    type_text(cx, "2.4");
+    keys(cx, "down");
+    assert_eq!(read(&view, cx), ("2".into(), 2.0, vec![3.0, 2.0]));
+}
+
+#[gpui::test]
+fn an_outside_change_replaces_the_typed_text(cx: &mut TestAppContext) {
+    let (view, cx) = open_number(cx, 5.0);
+    keys(cx, "tab backspace");
+    type_text(cx, "7");
+    view.update(cx, |v, _| v.value = 20.0);
+    redraw(&view, cx);
+    assert_eq!(read(&view, cx).0, "20");
+    keys(cx, "enter");
+    assert_eq!(read(&view, cx), ("20".into(), 20.0, vec![]));
+}
+
+#[gpui::test]
 fn the_wheel_steps_while_focused(cx: &mut TestAppContext) {
     let (view, cx) = open_number(cx, 10.0);
     let position = cx
@@ -239,6 +264,12 @@ fn spec_steps_on_the_grid_without_drift() {
     assert_eq!(fives.step(1.0, 1), 6.0, "the grid starts at min");
     assert_eq!(fives.step(7.0, 1), 11.0, "off-grid snaps up");
     assert_eq!(fives.step(7.0, -1), 6.0, "off-grid snaps down");
+
+    // A typed off-grid value steps from its unrounded value, not the rounded display.
+    let ints = NumberSpec::integer(0.0, 10.0);
+    let up = ints.parse_unrounded("2.6").map(|v| ints.step(v, 1));
+    let down = ints.parse_unrounded("2.4").map(|v| ints.step(v, -1));
+    assert_eq!((up, down), (Some(3.0), Some(2.0)));
 }
 
 #[test]
@@ -251,6 +282,9 @@ fn spec_parses_numbers_only() {
     assert_eq!(spec.parse(".5"), Some(0.5));
     assert_eq!(spec.parse("2."), Some(2.0));
     assert_eq!(spec.parse("1.26"), Some(1.3), "rounded to the decimals");
+    assert_eq!(spec.parse_unrounded("1.26"), Some(1.26), "not rounded");
+    assert_eq!(spec.parse_unrounded("999"), Some(100.0), "still clamped");
+    assert_eq!(spec.parse_unrounded("1e3"), None);
     assert_eq!(spec.parse("999"), Some(100.0), "clamped");
     for garbage in [
         "", "-", ".", "1.2.3", "1e3", "inf", "NaN", "abc", "4x", "--1",

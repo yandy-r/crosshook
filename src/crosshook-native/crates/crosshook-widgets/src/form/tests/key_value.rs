@@ -168,3 +168,15 @@ fn an_external_reset_replaces_the_cell_text(cx: &mut TestAppContext) {
     type_text(cx, "4");
     assert_eq!(rows(&view, cx), [row("B", "2"), row("C", "34")]);
 }
+
+#[gpui::test]
+fn an_external_reset_of_the_focused_cell_replaces_its_text(cx: &mut TestAppContext) {
+    let (view, cx) = table(cx, vec![row("A", "1")]);
+    keys(cx, "tab");
+    assert_eq!(focus_of(&view, cx).as_deref(), Some("t.0.key"));
+    view.update(cx, |v, _| v.rows = vec![row("B", "1")]);
+    super::redraw(&view, cx);
+    // The cell shows the reset text, so typing appends to it (not to the stale "A").
+    type_text(cx, "X");
+    assert_eq!(rows(&view, cx), [row("BX", "1")]);
+}

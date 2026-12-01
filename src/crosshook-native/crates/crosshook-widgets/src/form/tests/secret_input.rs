@@ -145,3 +145,17 @@ fn leaving_the_field_and_its_toggle_masks_the_value_again(cx: &mut TestAppContex
     assert_eq!(focus_of(&view, cx).as_deref(), Some("next"));
     assert!(masked(&view, cx));
 }
+
+#[gpui::test]
+fn an_outside_reset_replaces_the_focused_text(cx: &mut TestAppContext) {
+    let (view, cx) = secret_field(cx);
+    keys(cx, "tab");
+    type_text(cx, "old");
+    view.update(cx, |v, _| v.value = Secret::from("new"));
+    super::redraw(&view, cx);
+    type_text(cx, "X");
+    assert_eq!(
+        view.read_with(cx, |v, _| v.value.expose().to_owned()),
+        "newX"
+    );
+}

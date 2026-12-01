@@ -252,7 +252,10 @@ impl FormGallery {
         Focusable::new("save", Zone::Content, A11y::new(Role::Button, "Save"), face)
             .on_activate(move |_, cx| {
                 view.update(cx, |gallery, cx| {
-                    gallery.pending = gallery.form.begin_submit().map(|(id, _)| id);
+                    // A Save during an in-flight submit returns `None`; keep that submit's id.
+                    if let Some((id, _)) = gallery.form.begin_submit() {
+                        gallery.pending = Some(id);
+                    }
                     cx.notify();
                 })
                 .ok();

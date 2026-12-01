@@ -59,7 +59,8 @@ pub use select::{filter_options, type_ahead_match, Select, SelectOption, SelectS
 pub use status::FieldStatus;
 pub use tabs::{Orientation, Tab, TabStrip};
 
-use gpui::App;
+use gpui::{App, Entity, Focusable as _, Window};
+use gpui_component::input::InputState;
 
 use crate::theme::Theme;
 
@@ -74,4 +75,25 @@ pub fn bind_keys(cx: &mut App) {
 /// The application's theme, or the default one when none is installed (tests, examples).
 pub(crate) fn theme(cx: &App) -> Theme {
     cx.try_global::<Theme>().cloned().unwrap_or_default()
+}
+
+/// Makes a GPUI Kit input show `text`. A focused input (the user is typing in it) keeps its text
+/// and caret when `text` is only an echo of the user's own edit, i.e. equals `known`, the value
+/// the primitive last saw or reported; any other `text` is an outside change (a reset, a load)
+/// and replaces the input's text even while it is focused.
+pub(crate) fn show_text(
+    input: &Entity<InputState>,
+    text: &str,
+    known: Option<&str>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let state = input.read(cx);
+    if state.value() == text {
+        return;
+    }
+    if known == Some(text) && state.focus_handle(cx).is_focused(window) {
+        return;
+    }
+    input.update(cx, |state, cx| state.set_value(text.to_owned(), window, cx));
 }

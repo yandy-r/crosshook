@@ -91,6 +91,13 @@ impl NumberSpec {
     /// Anything else (empty text, `1e3`, `inf`, `NaN`, letters) is `None`. A parsed value is
     /// rounded to [`NumberSpec::effective_decimals`] and clamped.
     pub fn parse(&self, text: &str) -> Option<f64> {
+        self.parse_unrounded(text)
+            .map(|value| self.clamp(round_to(value, self.effective_decimals())))
+    }
+
+    /// Like [`NumberSpec::parse`], but only clamped, not rounded: the base for stepping from
+    /// typed text, so one Up from a typed `2.6` with step 1 gives 3 (a rounded base would give 4).
+    pub fn parse_unrounded(&self, text: &str) -> Option<f64> {
         let text = text.trim();
         let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
         let digits = unsigned.chars().filter(char::is_ascii_digit).count();
@@ -99,9 +106,7 @@ impl NumberSpec {
             return None;
         }
         let value: f64 = text.parse().ok()?;
-        value
-            .is_finite()
-            .then(|| self.clamp(round_to(value, self.effective_decimals())))
+        value.is_finite().then(|| self.clamp(value))
     }
 
     /// `value` with [`NumberSpec::effective_decimals`] decimals (never `-0`).

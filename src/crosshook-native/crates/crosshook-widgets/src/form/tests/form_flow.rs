@@ -102,6 +102,9 @@ fn a_failed_submit_shows_client_then_backend_errors(cx: &mut TestAppContext) {
     let id = view
         .read_with(cx, |v, _| v.pending)
         .expect("a valid form submits");
+    // A second Save while that submit is in flight starts nothing and keeps its id.
+    keys(cx, "enter");
+    assert_eq!(view.read_with(cx, |v, _| v.pending), Some(id));
     view.update(cx, |v, _| {
         let error = ServiceError::validation("fps_limit", "Must be 240 or lower");
         v.form.finish_submit(id, Err(&error));

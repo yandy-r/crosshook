@@ -22,13 +22,15 @@ pub enum AutosaveStatus {
 }
 
 impl AutosaveStatus {
-    /// The status of `form`'s submit cycle: `Submitting` is saving, `Succeeded` saved, `Failed`
-    /// an error with the form-level message.
+    /// The status of `form`'s submit cycle: `Submitting` is saving, `Succeeded` saved (unless
+    /// edits made during the save left the form dirty, which is idle), `Failed` an error with the
+    /// form-level message.
     pub fn of<T: FormModel>(form: &Form<T>) -> Self {
         match form.submit_state() {
             SubmitState::Idle => Self::Idle,
             SubmitState::Submitting(_) => Self::Saving,
-            SubmitState::Succeeded => Self::Saved,
+            SubmitState::Succeeded if !form.is_form_dirty() => Self::Saved,
+            SubmitState::Succeeded => Self::Idle,
             SubmitState::Failed => Self::Error(
                 form.form_error()
                     .map(|error| SharedString::from(error.message.clone())),

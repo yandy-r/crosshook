@@ -97,7 +97,8 @@ impl ComboboxState {
 /// the list with the first match highlighted. Down opens the full list on the
 /// selected option, Up and Down move the highlight, Enter picks it and puts its label in the
 /// field, and Escape (or leaving the field) closes the list and restores the selected label.
-/// While the field is not focused it shows the selected label, following outside changes.
+/// The field shows the selected label, following outside changes, except while it holds a typed
+/// query.
 ///
 /// Same builder as [`crate::form::Select`]. Debug selectors: `combobox-list:<id>` and
 /// `combobox-option:<id>:<index>`.
@@ -186,31 +187,14 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
             .unwrap_or_default();
         self.sync(focused, &selected_label, window, cx);
 
-        let (open, typed) = {
-            let s = state.read(cx);
-            (s.popup.is_open(), s.typed)
-        };
-        let matches: Vec<usize> = if typed {
-            filter_options(&self.options, &input.read(cx).value())
-        } else {
-            (0..self.options.len()).collect()
-        };
-        let disabled: Vec<bool> = matches.iter().map(|&i| self.options[i].disabled).collect();
-        let highlighted = state
-            .read(cx)
-            .popup
-            .highlighted()
-            .filter(|&row| row < matches.len())
-            .or_else(|| super::select::moved(&disabled, None, Move::First));
         let ctl = Rc::new(Control {
             state: state.clone(),
             options: self.options.clone(),
             selected: self.selected,
-            matches,
-            disabled,
-            highlighted,
             on_change: self.on_change,
         });
+        let open = state.read(cx).popup.is_open();
+        let listing = ctl.listing(cx);
 
         let field = trigger_box(&theme, self.invalid, self.disabled)
             .child(
@@ -246,8 +230,8 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
         .aria(move |el| el.aria_expanded(open).aria_value(selected_label))
         .build(layer, window, cx);
 
-        let list = (open && !ctl.matches.is_empty()).then(|| {
-            let rows = ctl
+        let list = (open && !listing.matches.is_empty()).then(|| {
+            let rows = listing
                 .matches
                 .iter()
                 .map(|&index| Row {
@@ -264,7 +248,7 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
                 id: self.id.as_str().to_owned().into(),
                 label: self.label.clone(),
                 rows,
-                highlighted,
+                highlighted: listing.highlighted,
                 on_pick: Rc::new(move |index, window, cx| pick.commit(index, window, cx)),
                 on_dismiss: Rc::new(move |position, window, cx| {
                     dismiss.update(cx, |s, cx| {
@@ -291,6 +275,7 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
     }
 
     /// Records the selected label and placeholder, selects the field's text when it gains focus,
+    /// follows an outside selection change while focused unless the field holds a typed query,
     /// and while it is unfocused (Tab, a click elsewhere, disabled) closes the list and shows the
     /// selected label. Focus changes always redraw, so this also covers blur.
     fn sync(
@@ -301,6 +286,7 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
         cx: &mut App,
     ) {
         self.state.update(cx, |s, cx| {
+            let outside_change = s.selected_label != *selected_label;
             s.selected_label = selected_label.clone();
             if s.placeholder != self.placeholder {
                 s.placeholder = self.placeholder.clone();
@@ -310,6 +296,11 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
                 });
             }
             if focused {
+                // The selection changed from outside while the field shows the selected label
+                // (not a typed query): show the new one.
+                if outside_change && !s.typed && s.input.read(cx).value() != *selected_label {
+                    s.set_text(selected_label.clone(), window, cx);
+                }
                 if !s.focused {
                     // Selected so the first keystroke replaces the label with a query.
                     s.input.update(cx, |input, cx| input.select_all(window, cx));
@@ -327,26 +318,55 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
     }
 }
 
-/// What the combobox's key and click handlers share: this frame's options, matches and
-/// highlight.
+/// What the combobox's key and click handlers share. The listed options and the highlight are
+/// resolved from the live state when a handler runs (see [`Control::listing`]), never from the
+/// frame the handler was built in.
 struct Control<V> {
     state: Entity<ComboboxState>,
     options: Rc<[SelectOption<V>]>,
     selected: Option<usize>,
+    on_change: Option<ChangeFn<V>>,
+}
+
+/// The listed options and the highlight, as of now.
+struct Listing {
     /// The listed options' indices, in list order.
     matches: Vec<usize>,
     /// Whether each listed option is disabled.
     disabled: Vec<bool>,
-    /// The highlighted row (a position in `matches`).
+    /// The highlighted row (a position in `matches`): the live highlight, else the first
+    /// enabled row.
     highlighted: Option<usize>,
-    on_change: Option<ChangeFn<V>>,
 }
 
 impl<V: Clone + PartialEq + 'static> Control<V> {
+    /// The listed options (filtered by the field's text while the user types) and the
+    /// highlight, limited to them.
+    fn listing(&self, cx: &App) -> Listing {
+        let state = self.state.read(cx);
+        let matches: Vec<usize> = if state.typed {
+            filter_options(&self.options, &state.input.read(cx).value())
+        } else {
+            (0..self.options.len()).collect()
+        };
+        let disabled: Vec<bool> = matches.iter().map(|&i| self.options[i].disabled).collect();
+        let highlighted = state
+            .popup
+            .highlighted()
+            .filter(|&row| row < matches.len())
+            .or_else(|| super::select::moved(&disabled, None, Move::First));
+        Listing {
+            matches,
+            disabled,
+            highlighted,
+        }
+    }
+
     /// Down: opens the full list on the selected option, or moves the highlight down.
     fn down(&self, _: &mut Window, cx: &mut App) {
         if self.state.read(cx).is_open() {
-            let row = super::select::moved(&self.disabled, self.highlighted, Move::Next);
+            let listing = self.listing(cx);
+            let row = super::select::moved(&listing.disabled, listing.highlighted, Move::Next);
             self.state.update(cx, |s, cx| {
                 s.popup.open(row);
                 cx.notify();
@@ -363,7 +383,7 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
         let row = self
             .selected
             .filter(|&i| !self.options[i].disabled)
-            .or(self.highlighted);
+            .or_else(|| self.listing(cx).highlighted);
         self.state.update(cx, |s, cx| {
             s.popup.open(row);
             cx.notify();
@@ -387,8 +407,10 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
         if !self.state.read(cx).is_open() {
             return;
         }
+        let listing = self.listing(cx);
         self.state.update(cx, |s, cx| {
-            s.popup.step(&self.disabled, self.highlighted, Move::Prev);
+            s.popup
+                .step(&listing.disabled, listing.highlighted, Move::Prev);
             cx.notify();
         });
         cx.stop_propagation();
@@ -399,8 +421,9 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
         if !self.state.read(cx).is_open() {
             return;
         }
-        match self.highlighted {
-            Some(row) => self.commit(self.matches[row], window, cx),
+        let listing = self.listing(cx);
+        match listing.highlighted {
+            Some(row) => self.commit(listing.matches[row], window, cx),
             None => self.state.update(cx, |s, cx| s.dismiss(window, cx)),
         }
         cx.stop_propagation();

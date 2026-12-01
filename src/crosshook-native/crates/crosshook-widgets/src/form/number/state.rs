@@ -57,6 +57,8 @@ impl NumberInputState {
 
     /// Takes this frame's value, spec and callback. While the field is not focused, its text
     /// follows the value; the first frame after it lost focus commits the typed text instead.
+    /// While it is focused the typed text stays, unless the value changed from outside (it
+    /// differs from the last frame's or the last reported one), which replaces it.
     pub(super) fn sync(
         &mut self,
         value: f64,
@@ -65,6 +67,7 @@ impl NumberInputState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let outside_change = value != self.value;
         self.value = value;
         self.spec = spec;
         self.on_change = on_change;
@@ -74,7 +77,7 @@ impl NumberInputState {
         if left {
             // GPUI Kit reports the blur after this frame; commit before the text is replaced.
             self.commit(window, cx);
-        } else if !focused {
+        } else if !focused || outside_change {
             self.show(value, window, cx);
         }
     }
@@ -92,8 +95,9 @@ impl NumberInputState {
         }
     }
 
-    /// Steps `dir` grid points from the typed value (or the current one when the text does not
-    /// parse). Returns the new value and the callback to run when the value changed.
+    /// Steps `dir` grid points from the typed value, unrounded so an off-grid one snaps on the
+    /// stepping side (or from the current value when the text does not parse). Returns the new
+    /// value and the callback to run when the value changed.
     pub(super) fn step(
         &mut self,
         dir: i32,
@@ -101,7 +105,7 @@ impl NumberInputState {
         cx: &mut Context<Self>,
     ) -> Option<(f64, OnChange)> {
         let text = self.text(cx);
-        let from = self.spec.parse(&text).unwrap_or(self.value);
+        let from = self.spec.parse_unrounded(&text).unwrap_or(self.value);
         let value = self.spec.step(from, dir);
         self.accept(value, window, cx)
     }

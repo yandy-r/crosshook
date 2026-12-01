@@ -178,3 +178,28 @@ fn clicking_the_chevron_opens_and_closes_the_list(cx: &mut TestAppContext) {
     assert!(!is_open(&view, cx));
     assert!(changes(&view, cx).is_empty());
 }
+
+#[gpui::test]
+fn enter_right_after_typing_commits_the_live_first_match(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab");
+    // Enter resolves the list from the live query and highlight, not from a frame's snapshot
+    // (GPUI redraws a dirty window before each key event, so the harness cannot hold back the
+    // frame in between; this pins the behaviour of the live path).
+    cx.simulate_input("ge");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(changes(&view, cx), [2]);
+    assert_eq!(text(&view, cx), "GE-Proton");
+    assert!(!is_open(&view, cx));
+}
+
+#[gpui::test]
+fn an_outside_change_while_focused_shows_the_new_label(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, Some(0));
+    keys(cx, "tab");
+    assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("runtime"));
+    view.update(cx, |v, _| v.value = Some(4));
+    redraw(&view, cx);
+    assert_eq!(text(&view, cx), "Lutris");
+}

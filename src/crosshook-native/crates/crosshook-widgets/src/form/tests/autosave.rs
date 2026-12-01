@@ -46,6 +46,17 @@ fn status_follows_the_submit_cycle() {
     );
 }
 
+#[test]
+fn edits_during_a_save_leave_the_chip_idle_after_it_succeeds() {
+    let mut form = Form::new(Notes(String::new()));
+    form.edit((), |n| n.0.push('x'));
+    let (id, _) = form.begin_submit().expect("valid");
+    form.edit((), |n| n.0.push('y'));
+    form.finish_submit(id, Ok(()));
+    assert!(form.is_form_dirty());
+    assert_eq!(AutosaveStatus::of(&form), AutosaveStatus::Idle);
+}
+
 struct View(AutosaveStatus);
 
 impl Render for View {

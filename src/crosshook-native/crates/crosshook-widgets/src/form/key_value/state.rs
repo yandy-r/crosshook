@@ -2,12 +2,11 @@
 
 use std::rc::Rc;
 
-use gpui::{
-    App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
-};
+use gpui::{App, AppContext as _, Context, Entity, SharedString, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 
 use super::model::KeyValueRow;
+use crate::form::show_text;
 
 /// The table's change callback: the full new row list.
 pub(super) type ChangeFn = Rc<dyn Fn(Vec<KeyValueRow>, &mut Window, &mut App)>;
@@ -60,7 +59,9 @@ impl KeyValueTableState {
 
     /// Takes this frame's rows, placeholders and callback, and makes the inputs match the rows:
     /// adds or drops input pairs when the count changed, and sets the text of every input that
-    /// differs from its cell, except a focused one (the user is typing in it).
+    /// differs from its cell. A focused input (the user is typing in it) keeps its text unless the
+    /// cell changed from outside, i.e. differs from the last known rows (see
+    /// [`crate::form::show_text`]).
     pub(super) fn sync(
         &mut self,
         rows: &[KeyValueRow],
@@ -81,9 +82,14 @@ impl KeyValueTableState {
             let inputs = self.new_inputs(window, cx);
             self.inputs.push(inputs);
         }
-        for (inputs, row) in self.inputs.iter().zip(rows) {
-            set_text(&inputs.key, &row.key, window, cx);
-            set_text(&inputs.value, &row.value, window, cx);
+        for (index, (inputs, row)) in self.inputs.iter().zip(rows).enumerate() {
+            let known = self.rows.get(index);
+            let (key, value) = (
+                known.map(|k| k.key.as_str()),
+                known.map(|k| k.value.as_str()),
+            );
+            show_text(&inputs.key, &row.key, key, window, cx);
+            show_text(&inputs.value, &row.value, value, window, cx);
         }
         self.rows = rows.to_vec();
     }
@@ -195,13 +201,5 @@ impl KeyValueTableState {
                 None
             }
         })
-    }
-}
-
-/// Sets `input`'s text to `text` unless it already has it or is focused.
-fn set_text(input: &Entity<InputState>, text: &str, window: &mut Window, cx: &mut App) {
-    let state = input.read(cx);
-    if state.value() != text && !state.focus_handle(cx).is_focused(window) {
-        input.update(cx, |state, cx| state.set_value(text.to_owned(), window, cx));
     }
 }
