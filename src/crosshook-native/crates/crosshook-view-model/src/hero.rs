@@ -1,8 +1,9 @@
-//! Hero Detail view-model: tab ids, visibility and default tab, and the
-//! hero-image precedence.
+//! Hero Detail view-model: tab ids, visibility and default tab, the
+//! hero-image precedence ([`model`]), and the screen state with its loads and
+//! per-game tab memory ([`detail`]).
 //!
-//! Parity oracle: React `hero-detail-model.ts` and `AppShell.tsx` (tab
-//! fallback). Runtime-only.
+//! Parity oracle: React `hero-detail-model.ts`, `AppShell.tsx` (tab
+//! fallback) and `GameDetail.tsx`. Runtime-only.
 //!
 //! ```
 //! use crosshook_view_model::hero::HeroTab;
@@ -12,8 +13,15 @@
 //! assert_eq!(HeroTab::resolve(Some("bogus"), LaunchMethod::Native, false), HeroTab::Overview);
 //! ```
 
+#[cfg(feature = "app")]
+mod app;
+pub mod detail;
 pub mod model;
 
+pub use detail::{
+    HealthIssueLine, HealthLevel, HeroDetailViewModel, HeroEffect, HeroHealth, HeroIntent,
+    HeroProfile, Load, OfflineReadiness, StoreMetadata, TabRequest, TabStep, HEALTH_ISSUES_SHOWN,
+};
 pub use model::{
     display_path, resolve_hero_image, visible_tabs, HeroImage, HeroImageInputs, HeroTab,
     ImageSource,

@@ -383,14 +383,15 @@ Ported once from Classic TypeScript so every native screen shares one tested
 copy. Classic keeps its TypeScript; the parity fixtures freeze the behaviour
 both must match.
 
-| Module                    | Classic source                                            |
-| ------------------------- | --------------------------------------------------------- |
-| `launch::state`           | `useLaunchState.ts`                                       |
-| `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`           |
-| `launch::pipeline`        | `derivePipelineNodes.ts`                                  |
-| `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts` |
-| `launch::validation_map`  | `mapValidationToNode.ts`                                  |
-| `hero::model`             | `hero-detail-model.ts`, `AppShell.tsx` tab fallback       |
+| Module                    | Classic source                                                   |
+| ------------------------- | ---------------------------------------------------------------- |
+| `launch::state`           | `useLaunchState.ts`                                              |
+| `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`                  |
+| `launch::pipeline`        | `derivePipelineNodes.ts`                                         |
+| `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts`        |
+| `launch::validation_map`  | `mapValidationToNode.ts`                                         |
+| `hero::model`             | `hero-detail-model.ts`, `AppShell.tsx` tab fallback              |
+| `hero::detail`            | `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailPanels.tsx` |
 
 - **Inputs** are plain data (`launch::preview`): the subset of core
   `LaunchPreview` the derivations read, and `PipelineProfile` (tier-1 profile
@@ -420,6 +421,21 @@ both must match.
   `resolve_hero_image` picks custom background, SteamGridDB background,
   SteamGridDB hero, then Steam header image (a loading source shows a
   skeleton). DOM test ids are not ported.
+- **Hero Detail screen** (`hero::detail`, `HeroDetailViewModel`): which game
+  is open, its active profile, the tab, and the profile / health / store
+  metadata loads (each `HeroEffect::Load*` carries a generation; opening,
+  switching profile, reloading or closing makes older replies stale). The tab
+  is remembered per game for the session: `TabRequest::Remembered` (Enter,
+  click) reopens it, an explicit `TabRequest::Tab` (the card's Launch and Edit
+  buttons) wins. `HeroEffect::Launch` (consumed by M2-07) and
+  `HeroEffect::OpenInClassic` (the host flushes autosave, then hands off) are
+  effects. The summary is read-only; it never writes into the profile
+  editor's draft. With the `app` feature, `HeroProfile::from_profile`
+  (Prefix/Proton fall back to the Steam paths when blank, where Classic only
+  fell back on a missing section) and `From` for health and Steam metadata
+  build the inputs. `LibraryViewModel::same_game_profiles` lists the Profiles
+  tab's cards; an unnamed game is its own group (Classic grouped every
+  unnamed profile together).
 - **Bridge contract**: subscribe to `prefix-dep-complete` before running
   `GateEffect::InstallDependencies` (the job can finish before the request
   returns), drop a gate's pending tasks with the gate, and keep one gate per

@@ -391,6 +391,26 @@ impl LibraryViewModel {
         self.visible().position(|card| card.name == name)
     }
 
+    /// The profiles of the game `name` belongs to, in source order (Hero
+    /// Detail's Profiles tab; Classic `GameDetail` groups by `gameName`). A
+    /// profile without a game name is its own group, rather than Classic's
+    /// grouping of every unnamed profile together. Empty when `name` is not
+    /// in the library.
+    #[must_use]
+    pub fn same_game_profiles(&self, name: &str) -> Vec<&ProfileCard> {
+        let Some(card) = self.cards.iter().find(|card| card.name == name) else {
+            return Vec::new();
+        };
+        let game = card.game_name.trim();
+        if game.is_empty() {
+            return vec![card];
+        }
+        self.cards
+            .iter()
+            .filter(|other| other.game_name.trim() == game)
+            .collect()
+    }
+
     /// Whether favorites can be changed and filtered on.
     #[must_use]
     pub fn favorites_available(&self) -> bool {
