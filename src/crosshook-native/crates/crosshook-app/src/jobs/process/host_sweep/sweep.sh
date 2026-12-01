@@ -105,8 +105,11 @@ scan() {
     candidate=${environ#/proc/}
     candidate=${candidate%/environ}
     case $protected in *" $candidate "*) continue ;; esac
-    # A process that exited since the grep has nothing left to read.
-    entries=$(tr '\000' '\n' <"$environ" 2>/dev/null) || continue
+    # One line per environ entry: NULs become newlines and newlines inside a
+    # value become \001 first, so text in a multiline value of another
+    # variable can never pass for a WINEPREFIX or FLATPAK_ID entry. A process
+    # that exited since the grep has nothing left to read.
+    entries=$(tr '\n\000' '\001\n' <"$environ" 2>/dev/null) || continue
     case "$NL$entries" in *"${NL}FLATPAK_ID="*) continue ;; esac
     values=$(printf '%s\n' "$entries" | sed -n 's/^WINEPREFIX=//p; s/^STEAM_COMPAT_DATA_PATH=//p')
     for value in $values; do

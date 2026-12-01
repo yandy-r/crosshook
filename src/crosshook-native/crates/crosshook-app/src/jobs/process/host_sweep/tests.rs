@@ -171,6 +171,29 @@ fn host_sweep_leaves_sibling_prefixes_and_sandboxed_processes_alone() {
 }
 
 #[test]
+fn host_sweep_ignores_prefix_text_embedded_in_another_variable() {
+    let dir = tempfile::tempdir().unwrap();
+    let (prefix, _) = prefix_with_alias(dir.path());
+    // A multiline value whose second line looks like a prefix variable is
+    // still one entry of another variable, not a WINEPREFIX.
+    let note = PathBuf::from(format!(
+        "example configuration:\nWINEPREFIX={}",
+        prefix.display()
+    ));
+    let bystander = spawn_escapee(dir.path(), "bystander", &[("UNRELATED_NOTE", &note)]);
+
+    let sweep = sweep_on_host(&prefix, GRACE);
+
+    let survived = alive(bystander);
+    reap(bystander);
+    assert_eq!(sweep, PrefixSweep::Clear);
+    assert!(
+        survived,
+        "a process was killed for text inside another variable"
+    );
+}
+
+#[test]
 fn host_sweep_never_signals_itself_or_its_ancestors() {
     let dir = tempfile::tempdir().unwrap();
     let (prefix, _) = prefix_with_alias(dir.path());
