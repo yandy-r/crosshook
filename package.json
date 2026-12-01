@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "scripts/dev-native.sh",
     "dev:browser": "scripts/dev-native.sh --browser",
-    "flatpak:binary": "scripts/build-release-binary.sh",
+    "flatpak:binary": "scripts/build-release-binary.sh --only-tauri",
     "flatpak:build": "scripts/build-flatpak.sh --rebuild",
     "flatpak:install": "scripts/build-flatpak.sh --install",
     "flatpak:update": "scripts/build-flatpak.sh --rebuild --install",

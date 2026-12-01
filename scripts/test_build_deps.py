@@ -1,4 +1,4 @@
-"""Regression tests for dependency setup; never install real system packages."""
+"""Regression tests for the build scripts; they never install real system packages."""
 
 import json
 import os
@@ -11,8 +11,16 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "scripts/lib/native-build-deps.sh"
 
+# One native UI package per package manager, to tell the sets apart.
+UI_PACKAGE = {"fedora": "libxkbcommon-devel", "debian": "libxkbcommon-x11-dev",
+              "arch": "libxkbcommon-x11", "opensuse": "wayland-devel"}
+CLASSIC_PACKAGE = {"fedora": "webkit2gtk4.1-devel", "debian": "libwebkit2gtk-4.1-dev",
+                   "arch": "webkit2gtk-4.1", "opensuse": "pkgconfig(webkit2gtk-4.1)"}
 
-class BuildDependenciesTest(unittest.TestCase):
+
+class ScriptStubTestCase(unittest.TestCase):
+    """A temp PATH whose package managers, toolchain and pkg-config only log."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -21,16 +29,18 @@ class BuildDependenciesTest(unittest.TestCase):
         self.bin.mkdir()
         self.log = self.root / "commands"
         self.release = self.root / "os-release"
-        self.release.write_text('ID=fedora\n')
-        self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
+        self.release.write_text("ID=fedora\n")
+        self.env = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin",
                         CROSSHOOK_OS_RELEASE_FILE=str(self.release),
-                        DEPS_TEST_LOG=str(self.log))
-        for tool in ("apt-get", "dnf", "pacman", "zypper", "sudo"):
+                        DEPS_TEST_LOG=str(self.log), CROSSHOOK_SKIP_HOOK_CHECK="1",
+                        DIST_DIR=str(self.root / "dist"),
+                        CARGO_TARGET_DIR=str(self.root / "target"))
+        for tool in ("apt-get", "dnf", "pacman", "zypper"):
             self.stub(tool, 'printf "%s %s\\n" "${0##*/}" "$*" >> "$DEPS_TEST_LOG"')
         self.stub("sudo", 'exec "$@"')
-        for tool in ("cargo", "rustc", "node", "npm", "cc", "c++", "make",
-                     "pkg-config", "curl", "file", "flatpak", "flatpak-builder",
-                     "rsvg-convert", "desktop-file-validate", "appstreamcli", "magick"):
+        for tool in ("cargo", "rustc", "node", "npm", "npx", "cc", "c++", "make", "curl",
+                     "file", "pkg-config", "flatpak", "flatpak-builder", "rsvg-convert",
+                     "desktop-file-validate", "appstreamcli", "magick"):
             self.stub(tool, "exit 0")
 
     def stub(self, tool, body):
@@ -38,10 +48,31 @@ class BuildDependenciesTest(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\n" + body + "\n")
         path.chmod(0o755)
 
+    def hermetic_path(self, *stubs):
+        """A PATH holding only the named stubs and the system tools the scripts
+        call, so a tool absent from it is absent for real (the host toolchain
+        in ~/.cargo or mise is never reached)."""
+        directory = self.root / "path"
+        directory.mkdir()
+        for name in stubs:
+            shutil.copy2(self.bin / name, directory / name)
+        for tool in ("bash", "grep", "dirname", "mkdir", "cp", "rm", "chmod", "stat", "mktemp", "numfmt"):
+            os.symlink(shutil.which(tool), directory / tool)
+        return str(directory)
+
     def run_bash(self, body):
         return subprocess.run(["bash", "-c", f'set -euo pipefail; source "{LIB}"; {body}'],
                               env=self.env, text=True, capture_output=True)
 
+    def run_script(self, name, *args, env=None):
+        return subprocess.run([str(ROOT / "scripts" / name), *args], env=env or self.env,
+                              text=True, capture_output=True)
+
+    def commands(self):
+        return self.log.read_text() if self.log.exists() else ""
+
+
+class BuildDependenciesTest(ScriptStubTestCase):
     def test_distribution_and_derivative_selection(self):
         for release, expected in (("ID=fedora", "dnf"), ("ID=ubuntu", "apt-get"),
                                   ("ID=arch", "pacman"), ("ID=opensuse-tumbleweed", "zypper"),
@@ -61,22 +92,70 @@ class BuildDependenciesTest(unittest.TestCase):
         self.assertIn("Unsupported Linux distribution", result.stderr)
         self.assertFalse(self.log.exists())
 
-    def test_all_installers_include_native_and_packaging_packages(self):
-        for distro, native, assets, yes in (("fedora", "webkit2gtk4.1-devel", "librsvg2-tools", "-y"),
-                                           ("debian", "libwebkit2gtk-4.1-dev", "librsvg2-bin", "-y"),
-                                           ("arch", "webkit2gtk-4.1", "librsvg", "--noconfirm"),
-                                           ("opensuse", "webkit2gtk3-devel", "rsvg-convert", "--non-interactive")):
+    def test_all_installers_include_both_binaries_and_packaging_packages(self):
+        for distro, native, ui, assets, yes in (
+                ("fedora", "webkit2gtk4.1-devel", "libxkbcommon-devel", "librsvg2-tools", "-y"),
+                ("debian", "libwebkit2gtk-4.1-dev", "libxkbcommon-x11-dev", "librsvg2-bin", "-y"),
+                ("arch", "webkit2gtk-4.1", "libxkbcommon-x11", "librsvg", "--noconfirm"),
+                ("opensuse", "pkgconfig(webkit2gtk-4.1)", "libxkbcommon-devel", "rsvg-convert", "--non-interactive")):
             with self.subTest(distro=distro):
                 self.release.write_text(f"ID={distro}\n")
                 self.log.unlink(missing_ok=True)
                 result = self.run_bash("native_build_deps_install 1 1")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 commands = self.log.read_text()
-                for package in (native, assets, "flatpak-builder", "desktop-file-utils", yes):
+                for package in (native, ui, assets, "flatpak-builder", "desktop-file-utils", yes):
                     self.assertIn(package, commands)
                 # Existing toolchains must not be replaced with distro versions.
                 self.assertNotIn(" cargo", commands)
                 self.assertNotIn(" nodejs", commands)
+
+    def test_native_ui_packages_cover_every_library_family(self):
+        # xkbcommon and xkbcommon-x11, Wayland, Vulkan headers + loader + Mesa
+        # drivers, fontconfig, XCB and libudev, per package manager.
+        expected = {
+            "fedora": ("libxkbcommon-devel", "libxkbcommon-x11-devel", "wayland-devel",
+                       "vulkan-headers", "vulkan-loader-devel", "mesa-vulkan-drivers",
+                       "fontconfig-devel", "libxcb-devel", "libX11-devel", "systemd-devel"),
+            "debian": ("libxkbcommon-dev", "libxkbcommon-x11-dev", "libwayland-dev",
+                       "libvulkan-dev", "mesa-vulkan-drivers", "libfontconfig1-dev",
+                       "libx11-xcb-dev", "libxcb1-dev", "libudev-dev"),
+            "arch": ("libxkbcommon", "libxkbcommon-x11", "wayland", "vulkan-headers",
+                     "vulkan-icd-loader", "vulkan-swrast", "fontconfig", "libxcb", "libx11",
+                     "systemd-libs"),
+            "opensuse": ("libxkbcommon-devel", "libxkbcommon-x11-devel", "wayland-devel",
+                         "vulkan-headers", "vulkan-devel", "libvulkan_lvp", "fontconfig-devel",
+                         "libxcb-devel", "libX11-devel", "systemd-devel"),
+        }
+        for distro, packages in expected.items():
+            with self.subTest(distro=distro):
+                self.release.write_text(f"ID={distro}\n")
+                self.log.unlink(missing_ok=True)
+                result = self.run_bash("native_build_deps_install 0 0 native")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = self.log.read_text()
+                for package in packages:
+                    self.assertIn(package, commands)
+                self.assertNotIn(CLASSIC_PACKAGE[distro], commands)
+                self.assertNotIn("nodejs", commands)
+
+    def test_tauri_scope_omits_native_ui_packages(self):
+        for distro in ("fedora", "debian", "arch", "opensuse"):
+            with self.subTest(distro=distro):
+                self.release.write_text(f"ID={distro}\n")
+                self.log.unlink(missing_ok=True)
+                result = self.run_bash("native_build_deps_install 1 0 tauri")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = self.log.read_text()
+                self.assertIn(CLASSIC_PACKAGE[distro], commands)
+                self.assertNotIn(UI_PACKAGE[distro], commands)
+                self.assertNotIn("xkbcommon", commands)
+
+    def test_unknown_scope_does_not_install(self):
+        result = self.run_bash("native_build_deps_install 1 1 bogus")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unknown dependency scope", result.stderr)
+        self.assertFalse(self.log.exists())
 
     def test_interactive_native_install_omits_packaging(self):
         result = self.run_bash("native_build_deps_install 0 0")
@@ -94,28 +173,169 @@ class BuildDependenciesTest(unittest.TestCase):
         self.assertEqual(self.log.read_text().strip(), "update")
 
     def test_missing_libraries_reported_together(self):
-        self.stub("pkg-config", 'case "$*" in *cairo*|*glib-2.0*) exit 1;; esac')
+        self.stub("pkg-config", 'case "$*" in *cairo*|*glib-2.0*|*xkbcommon*) exit 1;; esac')
         result = self.run_bash("native_build_deps_check 1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("library: cairo", result.stderr)
         self.assertIn("library: glib-2.0", result.stderr)
+        self.assertIn("library: xkbcommon", result.stderr)
         self.assertIn("PKG_CONFIG_PATH", result.stderr)
 
-    def test_check_only_never_installs(self):
-        result = subprocess.run([str(ROOT / "scripts/install-native-build-deps.sh"),
-                                 "--check", "--flatpak"], env=self.env,
-                                text=True, capture_output=True)
+    def test_check_reports_only_the_requested_scope(self):
+        self.stub("pkg-config", 'case "$*" in *webkit*|*xkbcommon*) exit 1;; esac')
+        result = self.run_bash("native_build_deps_check 0 native")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("library: xkbcommon", result.stderr)
+        self.assertNotIn("webkit", result.stderr)
+        result = self.run_bash("native_build_deps_check 0 tauri")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("library: webkit2gtk-4.1", result.stderr)
+        self.assertNotIn("xkbcommon", result.stderr)
+        result = self.run_bash("native_build_deps_check 0 bogus")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unknown dependency scope", result.stderr)
+
+    def test_native_scope_does_not_require_node(self):
+        for tool in ("node", "npm"):
+            (self.bin / tool).unlink()
+        self.stub("pkg-config", 'case "$*" in *webkit*|*gtk*) exit 1;; esac')
+        result = self.run_bash("native_build_deps_check 0 native")
         self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_bash("native_build_deps_check 0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing build tool: node", result.stderr)
+
+    def test_check_only_never_installs(self):
+        result = self.run_script("install-native-build-deps.sh", "--check", "--flatpak")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("are ready", result.stdout)
         self.assertFalse(self.log.exists())
 
     def test_install_failure_stops_before_success(self):
         self.stub("dnf", "exit 19")
-        result = subprocess.run([str(ROOT / "scripts/install-native-build-deps.sh"), "--yes"],
-                                env=self.env, text=True, capture_output=True)
+        result = self.run_script("install-native-build-deps.sh", "--yes")
         self.assertEqual(result.returncode, 19)
         self.assertNotIn("are ready", result.stdout)
 
-    def test_flatpak_setup_installs_native_dependencies_before_build(self):
+    def test_only_flags_are_exclusive(self):
+        for script, args in (("install-native-build-deps.sh", ("--check",)),
+                             ("build-release-binary.sh", ())):
+            with self.subTest(script=script):
+                result = self.run_script(script, *args, "--only-native", "--only-tauri")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("mutually exclusive", result.stderr)
+        self.assertFalse(self.log.exists())
+
+
+class ReleaseBinaryScriptTest(ScriptStubTestCase):
+    """build-release-binary.sh with a cargo that only records what it was asked."""
+
+    def setUp(self):
+        super().setUp()
+        out = "${CARGO_TARGET_DIR}/x86_64-unknown-linux-gnu/release"
+        self.stub("cargo", f'''
+printf 'cargo %s\\n' "$*" >> "$DEPS_TEST_LOG"
+case "$*" in
+  "tauri build"*) mkdir -p "{out}"; printf x > "{out}/crosshook-native"; chmod +x "{out}/crosshook-native" ;;
+  *" -p crosshook-ui "*) mkdir -p "{out}"; printf x > "{out}/crosshook-ui"; chmod +x "{out}/crosshook-ui" ;;
+esac''')
+        self.stub("npm", 'printf "npm %s\\n" "$*" >> "$DEPS_TEST_LOG"')
+        self.stub("strip", ': > "$2"')
+        self.stub("pkg-config", 'case "$*" in *xkbcommon*) exit 1;; esac')
+
+    def test_default_builds_and_stages_both_binaries(self):
+        self.stub("pkg-config", "exit 0")
+        result = self.run_script("build-release-binary.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertIn("cargo tauri build --target x86_64-unknown-linux-gnu --no-bundle", commands)
+        self.assertIn("cargo build --release -p crosshook-ui --target x86_64-unknown-linux-gnu", commands)
+        self.assertLess(commands.index("tauri build"), commands.index("-p crosshook-ui"))
+        for name in ("crosshook-native", "crosshook-ui"):
+            self.assertTrue(os.access(self.env["DIST_DIR"] + "/" + name, os.X_OK), name)
+            with open(self.env["DIST_DIR"] + f"/{name}.target-triple") as marker:
+                self.assertEqual(marker.read(), "x86_64-unknown-linux-gnu\n")
+        self.assertIn("Built release binaries (stripped size):", result.stdout)
+        self.assertIn("crosshook-native  0.0B", result.stdout)
+        self.assertIn("crosshook-ui  0.0B", result.stdout)
+
+    def test_only_tauri_skips_the_native_ui_build_and_its_check(self):
+        result = self.run_script("build-release-binary.sh", "--only-tauri")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertIn("cargo tauri build", commands)
+        self.assertNotIn("-p crosshook-ui", commands)
+        self.assertTrue(os.access(self.env["DIST_DIR"] + "/crosshook-native", os.X_OK))
+        self.assertFalse((Path(self.env["DIST_DIR"]) / "crosshook-ui").exists())
+        self.assertIn("Built release binary (stripped size):", result.stdout)
+
+    def test_only_native_skips_tauri_and_node(self):
+        self.stub("pkg-config", "exit 0")
+        env = dict(self.env, PATH=self.hermetic_path(
+            "cargo", "rustc", "pkg-config", "strip", "cc", "c++", "make", "curl", "file"))
+        result = self.run_script("build-release-binary.sh", "--only-native", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        self.assertNotIn("tauri", commands)
+        self.assertNotIn("npm", commands)
+        self.assertIn("cargo build --release -p crosshook-ui", commands)
+        self.assertFalse((Path(self.env["DIST_DIR"]) / "crosshook-native").exists())
+
+    def test_sdk_preview_and_host_build_share_the_output_directory(self):
+        self.stub("pkg-config", "exit 0")
+        self.stub("flatpak", '''
+case "$*" in
+  --default-arch) echo x86_64 ;;
+  *--command=getconf*) echo 'glibc 2.43' ;;
+  *--command=bash*)
+    for arg; do
+      case "$arg" in
+        --env=CARGO_TARGET_DIR=*) sdk_target="${arg#--env=CARGO_TARGET_DIR=}" ;;
+      esac
+    done
+    mkdir -p "$sdk_target/x86_64-unknown-linux-gnu/release"
+    printf sdk > "$sdk_target/x86_64-unknown-linux-gnu/release/crosshook-ui"
+    ;;
+  *) exit 1 ;;
+esac''')
+        self.stub("objdump", "echo '*UND* (GLIBC_2.34)'")
+        for script, args in (
+            ("build-release-binary.sh", ("--only-native",)),
+            ("build-native-preview-binary.sh", ()),
+            ("build-release-binary.sh", ("--only-native",)),
+        ):
+            result = self.run_script(script, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        dist = Path(self.env["DIST_DIR"])
+        self.assertEqual((dist / "crosshook-ui").read_text(), "x")
+        sdk_binary = dist / "crosshook-ui-gnome-sdk"
+        self.assertEqual(sdk_binary.read_text(), "sdk")
+        module = (ROOT / "packaging/flatpak/native-preview-module.yml").read_text()
+        self.assertIn(f"path: {sdk_binary.name}\n", module)
+        self.assertIn(f"install -Dm755 {sdk_binary.name} /app/bin/crosshook-ui", module)
+
+    def test_missing_native_ui_library_stops_before_either_build(self):
+        result = self.run_script("build-release-binary.sh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("library: xkbcommon", result.stderr)
+        self.assertIn("install-native-build-deps.sh", result.stderr)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(list(Path(self.env["DIST_DIR"]).iterdir()), [])
+
+    def test_install_deps_forwards_the_scope_and_yes(self):
+        self.release.write_text("ID=fedora\n")
+        self.stub("dnf", 'printf "%s %s\\n" "${0##*/}" "$*" >> "$DEPS_TEST_LOG"')
+        result = self.run_script("build-release-binary.sh", "--install-deps", "--yes", "--only-tauri")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = self.commands()
+        install = commands[commands.index("dnf install -y"):commands.index("\n", commands.index("dnf install"))]
+        self.assertIn("webkit2gtk4.1-devel", install)
+        self.assertNotIn("libxkbcommon-devel", install)
+        self.assertIn("cargo tauri build", commands)
+        self.assertNotIn("-p crosshook-ui", commands)
+
+    def test_flatpak_setup_installs_only_classic_before_packaging(self):
         repo = self.root / "repo"
         (repo / "scripts/lib").mkdir(parents=True)
         for name in ("build-flatpak.sh", "install-native-build-deps.sh"):
@@ -123,25 +343,96 @@ class BuildDependenciesTest(unittest.TestCase):
         for name in ("native-build-deps.sh", "build-paths.sh"):
             shutil.copy2(ROOT / "scripts/lib" / name, repo / "scripts/lib" / name)
         build = repo / "scripts/build-release-binary.sh"
-        build.write_text('#!/usr/bin/env bash\nprintf "binary-build\\n" >> "$DEPS_TEST_LOG"\nexit 23\n')
+        build.write_text('#!/usr/bin/env bash\nprintf "binary-build %s\\n" "$*" >> "$DEPS_TEST_LOG"\nexit 23\n')
         build.chmod(0o755)
         packaging = repo / "packaging/flatpak"
         packaging.mkdir(parents=True)
         for suffix in ("yml", "desktop", "metainfo.xml"):
             (packaging / f"dev.crosshook.CrossHook.{suffix}").touch()
         self.stub("flatpak", 'printf "flatpak %s\\n" "$*" >> "$DEPS_TEST_LOG"')
-        env = dict(self.env, DIST_DIR=str(self.root / "dist"),
-                   CARGO_TARGET_DIR=str(self.root / "target"))
         command = json.loads((ROOT / "package.json").read_text())["scripts"]["flatpak:setup"].split()
         result = subprocess.run([str(repo / command[0]), *command[1:], "--yes"],
-                                env=env, text=True, capture_output=True)
+                                env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 23, result.stderr)
-        commands = self.log.read_text()
+        commands = self.commands()
         self.assertIn("webkit2gtk4.1-devel", commands)
+        self.assertNotIn("libxkbcommon-devel", commands)
         self.assertIn("flatpak-builder", commands)
         self.assertIn("--arch=x86_64", commands)
         self.assertLess(commands.index("dnf"), commands.index("flatpak install"))
-        self.assertLess(commands.index("flatpak install"), commands.index("binary-build"))
+        self.assertLess(commands.index("flatpak install"), commands.index("binary-build --only-tauri"))
+
+
+class DevNativeScriptTest(ScriptStubTestCase):
+    """dev-native.sh mode selection; npm and cargo only record what they ran."""
+
+    def setUp(self):
+        super().setUp()
+        self.stub("cargo", 'printf "cargo %s | RUST_LOG=%s\\n" "$*" "${RUST_LOG-<unset>}" >> "$DEPS_TEST_LOG"')
+        self.stub("npm", 'printf "npm %s\\n" "$*" >> "$DEPS_TEST_LOG"')
+
+    def run_dev(self, *args, env=None):
+        return self.run_script("dev-native.sh", *args, env=env or self.env)
+
+    def test_native_mode_runs_crosshook_ui_with_a_dev_rust_log(self):
+        result = self.run_dev("--native")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands().strip(), "cargo run -p crosshook-ui | RUST_LOG=info,crosshook_ui=debug,crosshook_app=debug,crosshook_core=debug")
+        self.assertIn("crosshook.log", result.stdout)
+        self.assertIn(f"CARGO_TARGET_DIR={self.env['CARGO_TARGET_DIR']}", result.stdout)
+        self.assertNotIn("WEBKIT_DISABLE_DMABUF_RENDERER", result.stdout)
+        self.assertNotIn("npm", self.commands())
+
+    def test_native_mode_passes_renderer_and_release_and_keeps_an_exported_rust_log(self):
+        env = dict(self.env, RUST_LOG="crosshook_ui=trace")
+        result = self.run_dev("--native", "--release", "--renderer", "llvmpipe-gl", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands().strip(),
+                         "cargo run -p crosshook-ui --release -- --renderer llvmpipe-gl | RUST_LOG=crosshook_ui=trace")
+        for renderer in ("auto", "vulkan", "gl", "lavapipe"):
+            with self.subTest(renderer=renderer):
+                self.log.unlink(missing_ok=True)
+                result = self.run_dev("--native", f"--renderer={renderer}")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"-- --renderer {renderer} |", self.commands())
+
+    def test_native_mode_rejects_unknown_renderer_and_missing_cargo(self):
+        result = self.run_dev("--native", "--renderer", "wgpu")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown renderer 'wgpu'", result.stderr)
+        self.assertIn("lavapipe", result.stderr)
+        self.assertFalse(self.log.exists())
+        for args in (("--renderer",), ("--renderer=",), ("--renderer", "--release")):
+            result = self.run_dev("--native", *args)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("--renderer needs a value", result.stderr)
+        result = self.run_script("dev-native.sh", "--native", env=dict(self.env, PATH=self.hermetic_path()))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cargo is required", result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_renderer_and_release_need_native_mode(self):
+        for args in (("--renderer", "gl"), ("--release",), ("--browser", "--release")):
+            with self.subTest(args=args):
+                result = self.run_dev(*args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("pass --native", result.stderr)
+        result = self.run_dev("--bogus")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown argument: --bogus", result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_browser_and_tauri_modes_are_unchanged(self):
+        result = self.run_dev("--browser")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # npm ci runs first only while node_modules is absent.
+        self.assertTrue(self.commands().strip().endswith("npm run dev:browser"), self.commands())
+        self.log.unlink()
+        result = self.run_dev()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(self.commands(), r"(?m)^npm exec tauri dev --config \S+$")
+        self.assertIn("WEBKIT_DISABLE_DMABUF_RENDERER=", result.stdout)
+        self.assertIn("--help", self.run_dev("--help").stdout)
 
 
 if __name__ == "__main__":

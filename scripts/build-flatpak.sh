@@ -56,13 +56,13 @@ Build a Flatpak bundle for CrossHook.
 By default the script reuses an existing release binary at
 $DIST_DIR/crosshook-native when one is present (fast path, packaging
 only). If the binary is missing it auto-runs
-./scripts/build-release-binary.sh once. Pass --rebuild to always
+./scripts/build-release-binary.sh --only-tauri once. Pass --rebuild to always
 refresh the Flatpak packaging input first (for the code-change → test
 loop), or --skip-build to fail if the cached binary is missing (for
 explicit "package what I already built" workflows).
 
 Options:
-  --rebuild         Always run ./scripts/build-release-binary.sh before
+  --rebuild         Always rebuild the Classic release binary before
                     packaging, even if a cached binary exists. Use this
                     after code changes that affect the Flatpak binary.
   --skip-build      Never auto-run build-release-binary.sh; require the
@@ -153,7 +153,7 @@ BUNDLE_PATH="$DIST_DIR/$BUNDLE_NAME"
 # ---- Optional: install host tooling + runtime ------------------------------
 if (( INSTALL_DEPS )); then
   log "installing native build dependencies, Flatpak tools, and GNOME ${RUNTIME_VERSION} runtime"
-  install_args=(--flatpak)
+  install_args=(--flatpak --only-tauri)
   (( INSTALL_DEPS_YES )) && install_args+=(--yes)
   "$ROOT_DIR/scripts/install-native-build-deps.sh" "${install_args[@]}"
 
@@ -202,15 +202,16 @@ if [[ -f "$BINARY_TARGET_TRIPLE_PATH" ]]; then
   CACHED_TARGET_TRIPLE="$(<"$BINARY_TARGET_TRIPLE_PATH")"
 fi
 
+# Classic is built on the host. Native Preview uses the GNOME SDK below.
 if (( REBUILD )); then
   log "--rebuild: refreshing Flatpak release binary input"
-  "$ROOT_DIR/scripts/build-release-binary.sh"
+  "$ROOT_DIR/scripts/build-release-binary.sh" --only-tauri
 elif [[ ! -x "$BINARY_PATH" || "$CACHED_TARGET_TRIPLE" != "$TARGET_TRIPLE" ]]; then
   if (( SKIP_BUILD )); then
     die "release binary for $TARGET_TRIPLE not found at $BINARY_PATH and --skip-build was set"
   fi
   log "release binary missing/stale (cached triple: ${CACHED_TARGET_TRIPLE:-none}); rebuilding for $TARGET_TRIPLE"
-  "$ROOT_DIR/scripts/build-release-binary.sh"
+  "$ROOT_DIR/scripts/build-release-binary.sh" --only-tauri
 else
   log "reusing cached release binary: $BINARY_PATH"
   log "(pass --rebuild to refresh the Flatpak release binary input)"

@@ -68,7 +68,7 @@ flatpak run --command=crosshook-ui dev.crosshook.CrossHook
 
 `--native-preview` adds the native UI to the local bundle alongside Classic. It uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. Use `flatpak run dev.crosshook.CrossHook` to start Classic.
 
-Run `./scripts/build-native-preview-binary.sh` to build and stage just `crosshook-ui` in `DIST_DIR`. The same script stages the preview for the bundle, comparing the staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging.
+Run `./scripts/build-native-preview-binary.sh` to build and stage `DIST_DIR/crosshook-ui-gnome-sdk`. The distinct filename keeps it separate from the host-built `DIST_DIR/crosshook-ui`. The bundle installs the SDK artifact as `/app/bin/crosshook-ui`. The same script stages the preview for the bundle, comparing the staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging.
 
 To check another binary against your installed Platform:
 

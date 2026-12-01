@@ -24,9 +24,9 @@ duplicates.
 
 ### Prerequisites
 
-- **Rust** (stable toolchain)
+- **Rust** 1.95 or newer (see the workspace's `rust-version`)
 - **Node.js** 24.22.1+ and **npm** (Node.js 20 is end of life and does not receive the October 2026 security fixes; 22.23.4 and 26.12.1 are the other patched lines, and CI pins 24.22.1)
-- **System libraries**: GTK3, WebKit2GTK 4.1, libsoup3, OpenSSL, patchelf
+- **System libraries**: GTK3, WebKit2GTK 4.1, libsoup3, OpenSSL, patchelf; the native UI also needs xkbcommon, Wayland, Vulkan, fontconfig, XCB and udev development libraries
 - **Optional**: [direnv](https://direnv.net/) (an `.envrc` is provided)
 
 Install system dependencies automatically:
@@ -35,7 +35,10 @@ Install system dependencies automatically:
 ./scripts/install-native-build-deps.sh --yes
 ```
 
-Supports pacman, apt, dnf, and zypper.
+Supports pacman, apt, dnf, and zypper, for both the Classic and the native UI binaries
+(`--only-tauri` or `--only-native` narrows it to one).
+Keep supported Rust and Node versions on `PATH` before running the installer.
+The installer reuses existing toolchains, and distro packages can lag the required versions.
 
 ### Clone and Build
 
@@ -47,11 +50,43 @@ cd crosshook
 ```
 
 By default, build outputs go to XDG locations (`./scripts/build-release-binary.sh --print-paths`).
-CI uses `./dist`. The release binary is the production Tauri binary consumed by Flatpak packaging.
+CI uses `./dist`. The script builds the production Tauri binary consumed by Flatpak packaging
+(`crosshook-native`) and the native UI (`crosshook-ui`); `--only-tauri` or `--only-native` builds one.
 To build a local Flatpak bundle:
 
 ```bash
 ./scripts/build-flatpak.sh --rebuild --strict
+```
+
+### Verify release builds in fresh distro containers
+
+Set `RUST_TOOLCHAIN` and `NODE_TOOLCHAIN` to the absolute paths of Linux toolchain
+installations for the container's architecture. Each directory should contain
+the toolchain's `bin/` and `lib/` directories. Run from the repository root with
+the changes committed.
+
+```bash
+set -o pipefail
+for image in ubuntu:24.04 fedora:43 archlinux:base-devel; do
+  git archive HEAD | docker run --rm -i \
+    --mount "type=bind,src=$RUST_TOOLCHAIN,dst=/rust,readonly" \
+    --mount "type=bind,src=$NODE_TOOLCHAIN,dst=/node,readonly" \
+    -e CARGO_BUILD_JOBS=6 -e DEBIAN_FRONTEND=noninteractive \
+    "$image" bash -euc '
+      export PATH="/rust/bin:/node/bin:$PATH"
+      mkdir /src
+      tar -xf - -C /src
+      cd /src
+      if command -v pacman >/dev/null; then
+        pacman -Syu --noconfirm --needed
+      fi
+      ./scripts/install-native-build-deps.sh --yes
+      DIST_DIR=/out ./scripts/build-release-binary.sh
+      test -x /out/crosshook-native
+      test -x /out/crosshook-ui
+      file /out/crosshook-native /out/crosshook-ui
+    ' || exit 1
+done
 ```
 
 ### Development Mode
@@ -62,6 +97,10 @@ To build a local Flatpak bundle:
 
 Starts the Tauri dev server with hot-reload for both the React frontend and Rust backend. Handles
 Wayland/X11 detection automatically.
+
+For the native UI (`crates/crosshook-ui`, gpui) run `./scripts/dev-native.sh --native`, optionally
+with `--release` and `--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>`; it logs to
+`~/.local/share/crosshook/logs/crosshook.log`.
 
 If git hooks are not installed, the first `./scripts/dev-native.sh` run prints a one-line reminder.
 Set `CROSSHOOK_SKIP_HOOK_CHECK=1` to silence it.
