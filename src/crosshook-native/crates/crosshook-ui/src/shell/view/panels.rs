@@ -7,7 +7,7 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, px, AnyElement, Div, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, SharedString, Styled as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
 };
 
 use super::{DragKind, Shell, OPEN_CLASSIC_ID};
@@ -55,8 +55,9 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     })]
 }
 
-/// The page body: the route's banner, then the placeholder card with the built button.
-pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -> Div {
+/// The page body: the route's banner, then the placeholder card with the built button. It
+/// scrolls when a short window or an enlarged console leaves too little height.
+pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -> impl IntoElement {
     let route = shell.route();
     let mut card = styles::surface(theme, styles::SurfaceKind::Card)
         .apply(div())
@@ -94,13 +95,16 @@ pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -
         );
     }
     div()
+        .id("page.scroll")
         .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&shell.page_scroll)
         .flex()
         .flex_col()
         .gap(theme.spacing(24.0))
         .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
-        .child(banner(theme, route))
-        .child(card)
+        .child(banner(theme, route).flex_none())
+        .child(card.flex_none())
 }
 
 /// The page banner: eyebrow, title (the page heading) and summary, with the route's

@@ -26,6 +26,8 @@ const HANDLE: f32 = 6.0;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
+        // Before `begin_frame`, which clears the last frame's control bounds.
+        self.reveal_focus(window);
         self.focus.begin_frame(window, cx);
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
@@ -56,7 +58,12 @@ impl Render for Shell {
         root = root
             .child(
                 self.region("sidebar", regions.sidebar)
-                    .child(chrome::sidebar_frame(&theme, layout.sidebar, sidebar)),
+                    .child(chrome::sidebar_frame(
+                        &theme,
+                        layout.sidebar,
+                        sidebar,
+                        &self.sidebar_scroll,
+                    )),
             )
             .child(
                 self.region("header", regions.header)

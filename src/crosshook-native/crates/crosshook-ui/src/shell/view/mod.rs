@@ -7,6 +7,7 @@
 mod chrome;
 mod panels;
 mod render;
+mod reveal;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use std::time::Instant;
 
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
 use crosshook_widgets::overlay::Overlays;
-use gpui::{App, Bounds, Context, Pixels, SharedString, WeakEntity, Window};
+use gpui::{App, Bounds, Context, Pixels, ScrollHandle, SharedString, WeakEntity, Window};
 
 use super::history::NavHistory;
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
@@ -78,6 +79,10 @@ pub struct Shell {
     /// The last frame's regions and UI scale: drags and keyboard steps start from the drawn
     /// size, which may be smaller than the stored one.
     drawn: Option<(Regions, f32)>,
+    sidebar_scroll: ScrollHandle,
+    page_scroll: ScrollHandle,
+    /// The focus last scrolled into view; a focus that has not moved is never scrolled again.
+    revealed: Option<FocusId>,
     handoff_error: Option<SharedString>,
     handoff_pending: bool,
     me: WeakEntity<Shell>,
@@ -102,6 +107,9 @@ impl Shell {
             relayouts: 0,
             drag: None,
             drawn: None,
+            sidebar_scroll: ScrollHandle::new(),
+            page_scroll: ScrollHandle::new(),
+            revealed: None,
             handoff_error: None,
             handoff_pending: false,
             me: cx.entity().downgrade(),
@@ -265,6 +273,26 @@ impl Shell {
             DragKind::Drawer => Some(regions.console.h),
         };
         drawn.map_or(stored, |px| (px / scale).round() as u32)
+    }
+
+    /// Scrolls a newly focused control inside the sidebar or the page into view.
+    fn reveal_focus(&mut self, window: &mut Window) {
+        let focused = self.focus.zones().focused().cloned();
+        if focused == self.revealed {
+            return;
+        }
+        let rect = self.focus.focused_rect();
+        if let (Some(id), Some(rect)) = (&focused, rect) {
+            let handle = match reveal::scroller_for(id) {
+                Some(reveal::Scroller::Sidebar) => Some(&self.sidebar_scroll),
+                Some(reveal::Scroller::Page) => Some(&self.page_scroll),
+                None => None,
+            };
+            if handle.is_some_and(|handle| reveal::reveal(handle, rect)) {
+                window.refresh();
+            }
+        }
+        self.revealed = focused;
     }
 
     fn persist(&self) {

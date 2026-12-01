@@ -4,7 +4,10 @@ use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
-use gpui::{div, px, AnyElement, Div, IntoElement, ParentElement as _, Styled as _};
+use gpui::{
+    div, px, AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _,
+};
 
 use super::Shell;
 use crate::shell::layout::SidebarVariant;
@@ -108,7 +111,14 @@ fn nav_row(
 }
 
 /// The sidebar around its built entries: brand, sections, the collections slot, the footer.
-pub(super) fn sidebar_frame(theme: &Theme, variant: SidebarVariant, built: Vec<AnyElement>) -> Div {
+/// The brand and the footer stay fixed; the sections and collections scroll when the window is
+/// too short for them (a short desk window or a large UI scale).
+pub(super) fn sidebar_frame(
+    theme: &Theme,
+    variant: SidebarVariant,
+    built: Vec<AnyElement>,
+    scroll_handle: &ScrollHandle,
+) -> Div {
     let full = variant.shows_labels();
     let mut built = built.into_iter();
     let mut nav = div().flex().flex_col().gap(theme.spacing(4.0));
@@ -128,7 +138,22 @@ pub(super) fn sidebar_frame(theme: &Theme, variant: SidebarVariant, built: Vec<A
             .take(Route::in_section(SidebarSection::Footer).count()),
     );
     footer = footer.children(built); // the collapse toggle
-    let mut column = div()
+    let mut scroll = div()
+        .id("sidebar.scroll")
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .overflow_y_scroll()
+        .track_scroll(scroll_handle)
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(theme.spacing(16.0))
+        .child(nav.flex_none());
+    if full {
+        scroll = scroll.child(collections_slot(theme).flex_none());
+    }
+    div()
         .size_full()
         .flex()
         .flex_col()
@@ -138,12 +163,9 @@ pub(super) fn sidebar_frame(theme: &Theme, variant: SidebarVariant, built: Vec<A
         .bg(theme.color(ColorToken::Surface))
         .border_r_1()
         .border_color(theme.color(ColorToken::Border))
-        .child(brand(theme, full))
-        .child(nav);
-    if full {
-        column = column.child(collections_slot(theme));
-    }
-    column.child(div().flex_1()).child(footer)
+        .child(brand(theme, full).flex_none())
+        .child(scroll)
+        .child(footer.flex_none())
 }
 
 fn section_heading(theme: &Theme, heading: &'static str) -> Div {

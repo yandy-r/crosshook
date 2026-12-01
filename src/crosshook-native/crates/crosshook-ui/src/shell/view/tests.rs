@@ -117,7 +117,12 @@ fn navigate(view: &Entity<Shell>, cx: &mut VisualTestContext, to: Route) {
 
 fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
     let id = id.into();
-    let done = view.update_in(cx, |shell, window, cx| shell.focus.focus(&id, window, cx));
+    let done = view.update_in(cx, |shell, window, cx| {
+        let done = shell.focus.focus(&id, window, cx);
+        // A focus move repaints the rings (and scrolls the control into view).
+        cx.notify();
+        done
+    });
     assert!(done, "could not focus {id}");
     cx.run_until_parked();
 }
@@ -431,5 +436,56 @@ fn dragging_the_inspector_edge_resizes_and_persists_on_release(cx: &mut TestAppC
     assert_eq!(
         log.borrow().saved.last().map(|p| p.inspector_width),
         Some(380)
+    );
+}
+
+/// The focused control's bounds in the last frame.
+fn focused_rect(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+) -> crosshook_widgets::focus::Rect {
+    view.read_with(cx, |shell, _| shell.focus().focused_rect())
+        .expect("a focused control")
+}
+
+#[gpui::test]
+fn a_short_window_keeps_the_sidebar_footer_and_scrolls_focus_into_view(cx: &mut TestAppContext) {
+    // 1440x600 is a desk window: the full sidebar does not fit its height.
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 600.0));
+    focus(&view, cx, TOGGLE_SIDEBAR_ID);
+    let toggle = focused_rect(&view, cx);
+    assert!(
+        toggle.y + toggle.height <= 600.0,
+        "footer clipped: {toggle:?}"
+    );
+
+    focus(&view, cx, nav_id(Route::Compatibility));
+    cx.run_until_parked();
+    let item = focused_rect(&view, cx);
+    // Revealed inside the scroll area, above the fixed footer (Settings, then the toggle).
+    assert!(
+        item.y >= 0.0 && item.y + item.height <= toggle.y,
+        "not revealed: {item:?}"
+    );
+}
+
+#[gpui::test]
+fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppContext) {
+    let tall_drawer = LayoutPrefs {
+        console_drawer_height: 800,
+        ..DEFAULTS
+    };
+    let (view, cx, _) = open(cx, tall_drawer, (1440.0, 721.0));
+    let body = view
+        .read_with(cx, |shell, _| shell.layout())
+        .expect("laid out")
+        .regions((1440.0, 721.0), tall_drawer, 1.0)
+        .body;
+    focus(&view, cx, OPEN_CLASSIC_ID);
+    cx.run_until_parked();
+    let button = focused_rect(&view, cx);
+    assert!(
+        button.y >= body.y && button.y + button.height <= body.y + body.h,
+        "button {button:?} outside the body {body}"
     );
 }
