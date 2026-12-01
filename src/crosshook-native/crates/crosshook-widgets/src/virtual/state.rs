@@ -207,6 +207,22 @@ impl VirtualListState {
         }
     }
 
+    /// Scrolls by `delta` pixels (positive moves down the list), for a held D-pad or a scripted
+    /// scroll.
+    pub fn scroll_by(&self, delta: Pixels) {
+        let inner = self.0.borrow();
+        match &inner.measured {
+            Some(state) => state.scroll_by(delta),
+            None => {
+                let handle = inner.scroll.0.borrow().base_handle.clone();
+                let offset = handle.offset();
+                let max = handle.max_offset().y;
+                let y = (offset.y - delta).clamp(-max, px(0.));
+                handle.set_offset(point(offset.x, y));
+            }
+        }
+    }
+
     /// Scrolls to the last item.
     pub fn scroll_to_end(&self) {
         let inner = self.0.borrow();
