@@ -73,7 +73,18 @@ enum { OP_DESTROY = 0, OP_ATTACH = 1, OP_GET_TOPLEVEL = 1, OP_GET_XDG_SURFACE = 
 typedef struct wl_proxy *(*array_flags_fn)(struct wl_proxy *, uint32_t, const struct wl_interface *,
                                            uint32_t, uint32_t, union wl_argument *);
 
-struct fb_ctx { uint64_t seq; };
+typedef void (*native_present_fn)(uint64_t, uint64_t);
+struct fb_ctx { uint64_t seq, native_tag; };
+
+/* The native shell tags a buffer from its paint callback. This API is only
+ * reached through dlsym by the benchmark window. */
+static native_present_fn g_native_present;
+static uint64_t g_native_tag, g_native_reported;
+
+void crosshook_bench_tag_frame(uint64_t tag, native_present_fn callback) {
+    __atomic_store_n(&g_native_present, callback, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_native_tag, tag, __ATOMIC_RELEASE);
+}
 
 static pthread_once_t g_arm_once = PTHREAD_ONCE_INIT;
 static int g_armed;
@@ -180,6 +191,11 @@ static void fb_presented(void *d, struct wp_presentation_feedback *f, uint32_t h
     uint64_t msc = ((uint64_t)seq_hi << 32) | seq_lo;
     rec("P\t%llu\t%llu\t%llu\t%u\t%llu\t%u", ULL(recv), ULL(c->seq), ULL(presented), refresh,
         ULL(msc), flags);
+    if (c->native_tag > g_native_reported) {
+        g_native_reported = c->native_tag;
+        native_present_fn report = __atomic_load_n(&g_native_present, __ATOMIC_ACQUIRE);
+        if (report) report(c->native_tag, presented);
+    }
     wp_presentation_feedback_destroy(f);
     free(c);
 }
@@ -380,17 +396,20 @@ static void on_commit(struct wl_proxy *p) {
     if (__atomic_load_n(&g_state, __ATOMIC_ACQUIRE) != 1) return;
     uint64_t t = now_ns();
     uint32_t sid = wl_proxy_get_id(p);
-    int has_buffer = 0;
+    int has_buffer = 0, toplevel = 0;
     pthread_mutex_lock(&g_tab_lock);
     struct surf *s = surf_find(sid, 0);
     if (s) {
         has_buffer = s->has_buffer;
+        toplevel = s->toplevel;
         s->has_buffer = 0;
     }
     pthread_mutex_unlock(&g_tab_lock);
     struct fb_ctx *c = calloc(1, sizeof *c);
     if (!c) return;
     c->seq = __atomic_fetch_add(&g_seq, 1, __ATOMIC_RELAXED);
+    if (toplevel && has_buffer)
+        c->native_tag = __atomic_load_n(&g_native_tag, __ATOMIC_ACQUIRE);
     struct wp_presentation_feedback *f = wp_presentation_feedback(g_pres, (struct wl_surface *)p);
     if (!f) {
         free(c);

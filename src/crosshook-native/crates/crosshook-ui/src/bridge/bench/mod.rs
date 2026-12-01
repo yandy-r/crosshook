@@ -1,0 +1,298 @@
+//! Bench-only fixture reads, replay and compositor feedback.
+
+use std::io::{self, BufRead};
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use crosshook_app::bench;
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+
+use super::Session;
+
+const READY_TAG: u64 = 1;
+const MAX_TRIALS: u64 = 1000;
+
+pub(crate) struct Card {
+    pub name: String,
+    pub cover: Option<PathBuf>,
+}
+
+pub(crate) enum Update {
+    Library(Vec<Card>),
+    Command(Command, u64),
+    Line(String),
+    Quit,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Command {
+    Search,
+    Favorite,
+    Optimization,
+    Dpad,
+    DpadBack,
+    Route,
+    Scroll,
+}
+
+impl Command {
+    fn parse(line: &str) -> Option<Self> {
+        Some(match line {
+            "search" => Self::Search,
+            "toggle_favorite" => Self::Favorite,
+            "toggle_optimization" => Self::Optimization,
+            "dpad" => Self::Dpad,
+            "route_switch" => Self::Route,
+            "scroll" => Self::Scroll,
+            _ => return None,
+        })
+    }
+}
+
+type Report = extern "C" fn(u64, u64);
+type TagFrame = unsafe extern "C" fn(u64, Report);
+static PROBE_ORIGIN: OnceLock<Instant> = OnceLock::new();
+
+fn elapsed_ms() -> f64 {
+    PROBE_ORIGIN
+        .get_or_init(Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1000.0
+}
+
+pub(crate) fn hardware_scenario() -> Option<&'static str> {
+    if std::env::var("CROSSHOOK_BENCH_HEADLESS").as_deref() == Ok("1") {
+        return None;
+    }
+    bench::active_scenario()
+        .map(|scenario| scenario.name)
+        .filter(|name| Command::parse(name).is_some())
+}
+
+pub(crate) fn hardware_key(scenario: &str, key: &str, odd: bool) -> Option<Command> {
+    match (scenario, key, odd) {
+        ("search", "q", false) | ("search", "backspace", true) => Some(Command::Search),
+        ("dpad", "right", false) => Some(Command::Dpad),
+        ("dpad", "left", true) => Some(Command::DpadBack),
+        ("toggle_favorite" | "toggle_optimization" | "route_switch", "enter", _) => {
+            Command::parse(scenario)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn scenario_mark(scenario: &str, seq: u32, phase: &str) {
+    if let Err(error) = bench::bench_mark(scenario, seq, phase, elapsed_ms()) {
+        eprintln!("BENCH_ERROR: {error}");
+    }
+}
+
+fn arm_hardware(scenario: &str) -> Result<(), String> {
+    for seq in 0..32 {
+        bench::bench_clock(seq, elapsed_ms())?;
+    }
+    bench::bench_begin()?;
+    scenario_mark(scenario, 0, "armed");
+    Ok(())
+}
+
+static FEEDBACK: OnceLock<UnboundedSender<(u64, u64)>> = OnceLock::new();
+
+extern "C" fn presented(tag: u64, ns: u64) {
+    if let Some(sender) = FEEDBACK.get() {
+        let _ = sender.send((tag, ns));
+    }
+}
+
+pub(crate) fn monotonic_ns() -> u64 {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: the writable timespec lives until clock_gettime returns.
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut time) };
+    assert_eq!(result, 0, "CLOCK_MONOTONIC unavailable");
+    u64::try_from(time.tv_sec).expect("nonnegative monotonic seconds") * 1_000_000_000
+        + u64::try_from(time.tv_nsec).expect("nonnegative monotonic nanoseconds")
+}
+
+pub(crate) fn enabled() -> bool {
+    bench::bench_enabled()
+}
+
+pub(crate) struct Presentation(TagFrame);
+
+impl Presentation {
+    pub fn tag(&self, tag: u64) {
+        // SAFETY: the symbol has the signature declared by wlpresent.c. Its
+        // callback only sends integers and remains valid for the process lifetime.
+        unsafe { (self.0)(tag, presented) };
+    }
+}
+
+fn start_common(
+    session: &Session,
+) -> anyhow::Result<(
+    Presentation,
+    UnboundedSender<Update>,
+    UnboundedReceiver<Update>,
+)> {
+    // SAFETY: dlsym receives a NUL-terminated static symbol name. The preload
+    // stays loaded for the life of the process.
+    let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"crosshook_bench_tag_frame".as_ptr()) };
+    anyhow::ensure!(
+        !symbol.is_null(),
+        "BENCH_ERROR: native bench requires the presentation shim"
+    );
+    // SAFETY: this is the exact extern C signature exported by the shim.
+    let tag = unsafe { std::mem::transmute::<*mut libc::c_void, TagFrame>(symbol) };
+    let (updates, receiver) = mpsc::unbounded_channel();
+    let (reported, report_rx) = mpsc::unbounded_channel();
+    anyhow::ensure!(
+        FEEDBACK.set(reported).is_ok(),
+        "BENCH_ERROR: benchmark already started"
+    );
+
+    session.handle().spawn(report(report_rx, updates.clone()));
+    Ok((Presentation(tag), updates, receiver))
+}
+
+pub(crate) fn start_idle(session: &Session) -> anyhow::Result<Presentation> {
+    let (presentation, _, _) = start_common(session)?;
+    Ok(presentation)
+}
+
+pub(crate) fn start(
+    session: &Session,
+) -> anyhow::Result<(Presentation, UnboundedReceiver<Update>)> {
+    let (presentation, updates, receiver) = start_common(session)?;
+    let profiles = session.app().services().profiles.clone();
+    let collections = session.app().services().collections.clone();
+    let library = updates.clone();
+    let covers = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+    session.handle().spawn(async move {
+        match profiles
+            .list_summaries(move || collections.resolve_defaults_sync(None))
+            .await
+        {
+            Ok(summaries) => {
+                let cards = summaries
+                    .into_iter()
+                    .map(|profile| Card {
+                        name: profile.game_name,
+                        cover: profile
+                            .custom_portrait_art_path
+                            .map(PathBuf::from)
+                            .or_else(|| {
+                                let id = profile.steam_app_id;
+                                (!id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()))
+                                    .then(|| {
+                                        covers.as_ref().map(|root| {
+                                            root.join("crosshook/cache/images")
+                                                .join(id)
+                                                .join("portrait_steam_cdn.jpg")
+                                        })
+                                    })
+                                    .flatten()
+                            }),
+                    })
+                    .collect();
+                let _ = library.send(Update::Library(cards));
+            }
+            Err(error) => {
+                eprintln!("BENCH_ERROR: could not load fixture library: {error}");
+                let _ = library.send(Update::Quit);
+            }
+        }
+    });
+    Ok((presentation, receiver))
+}
+
+async fn report(mut reports: UnboundedReceiver<(u64, u64)>, updates: UnboundedSender<Update>) {
+    while let Some((tag, ns)) = reports.recv().await {
+        if tag == READY_TAG {
+            ready(ns, &updates).await;
+        } else {
+            eprintln!("BENCH_PRESENT {tag} {ns}");
+        }
+    }
+}
+
+async fn ready(ns: u64, updates: &UnboundedSender<Update>) {
+    match bench::signal_presented_ready(ns) {
+        Ok(bench::ReadyAction::Exit) | Err(_) => {
+            let _ = updates.send(Update::Quit);
+        }
+        Ok(bench::ReadyAction::Replay(plan)) => {
+            bench::replay_log(plan, |event| send_line(event, updates)).await;
+        }
+        Ok(bench::ReadyAction::None) => {
+            if bench::active_scenario().is_some_and(|scenario| scenario.name == "replay_scroll") {
+                if let Err(error) = bench::bench_begin() {
+                    eprintln!("BENCH_ERROR: {error}");
+                    return;
+                }
+                scenario_mark("replay_scroll", 0, "follow_on");
+                if let Some(plan) = bench::take_deferred_replay() {
+                    bench::replay_after_go(plan, |event| send_line(event, updates)).await;
+                }
+            } else if std::env::var("CROSSHOOK_BENCH_CONTROL").as_deref() == Ok("1") {
+                let updates = updates.clone();
+                std::thread::spawn(move || read_commands(&updates));
+            } else if let Some(scenario) = hardware_scenario() {
+                if let Err(error) = arm_hardware(scenario) {
+                    eprintln!("BENCH_ERROR: {error}");
+                }
+            }
+        }
+    }
+}
+
+fn send_line(event: crosshook_app::ipc::WireEvent, updates: &UnboundedSender<Update>) -> bool {
+    let Ok(payload) = serde_json::from_str::<serde_json::Value>(&event.payload) else {
+        return false;
+    };
+    payload["line"]
+        .as_str()
+        .is_some_and(|line| updates.send(Update::Line(line.to_owned())).is_ok())
+}
+
+fn read_commands(updates: &UnboundedSender<Update>) {
+    for (tag, line) in (2..=MAX_TRIALS + 1).zip(io::stdin().lock().lines()) {
+        let Ok(line) = line else { return };
+        let Some(command) = Command::parse(&line) else {
+            eprintln!("BENCH_ERROR: unknown native benchmark command");
+            return;
+        };
+        let received = monotonic_ns();
+        eprintln!("BENCH_INPUT {tag} {received}");
+        if updates.send(Update::Command(command, tag)).is_err() {
+            return;
+        }
+    }
+}
+
+pub(crate) fn clock_floor() {
+    eprintln!("BENCH_CLOCK_FLOOR 1");
+}
+
+pub(crate) fn console_bounds(width: f32, height: f32, bounds: gpui::Bounds<gpui::Pixels>) {
+    eprintln!(
+        "BENCH_CONSOLE {} {width:.0} {height:.0} {:.0} {:.0} {:.0} {:.0}",
+        monotonic_ns(),
+        f32::from(bounds.origin.x),
+        f32::from(bounds.origin.y),
+        f32::from(bounds.size.width),
+        f32::from(bounds.size.height),
+    );
+}
+
+pub(crate) fn startup_delay() -> Duration {
+    if std::env::var("CROSSHOOK_BENCH_INJECT_STARTUP").as_deref() == Ok("1") {
+        Duration::from_millis(50)
+    } else {
+        Duration::ZERO
+    }
+}

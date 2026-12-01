@@ -46,6 +46,14 @@ fn defers_replay(env: &BenchEnv) -> bool {
 /// Validate everything, then claim the one-shot. Any error leaves the flag unclaimed.
 /// `Ok(None)`: disabled or already fired.
 fn begin(flag: &AtomicBool, env: &BenchEnv) -> Result<Option<Started>, String> {
+    begin_at(flag, env, monotonic_ns)
+}
+
+fn begin_at(
+    flag: &AtomicBool,
+    env: &BenchEnv,
+    stamp: impl FnOnce() -> Result<u64, String>,
+) -> Result<Option<Started>, String> {
     let BenchMode::Ready {
         exit_after_ready,
         replay,
@@ -69,7 +77,7 @@ fn begin(flag: &AtomicBool, env: &BenchEnv) -> Result<Option<Started>, String> {
         )?),
         None => None,
     };
-    let ns = monotonic_ns()?;
+    let ns = stamp()?;
     if !claim(flag) {
         return Ok(None);
     }
@@ -110,7 +118,23 @@ fn route_replay(
 /// runner sees why READY never came; messages carry env var names and OS error
 /// text only, never file contents) or a failed marker write.
 pub fn signal_ready() -> Result<ReadyAction, String> {
-    let started = begin(&READY_FIRED, &BenchEnv::from_process()).inspect_err(|error| {
+    finish(begin(&READY_FIRED, &BenchEnv::from_process()))
+}
+
+/// Signal READY with the native compositor's monotonic presentation timestamp.
+/// Supports the native exit flag in addition to the shared runner flag.
+/// # Errors
+/// Invalid benchmark configuration or a failed marker write.
+pub fn signal_presented_ready(ns: u64) -> Result<ReadyAction, String> {
+    let mut env = BenchEnv::from_process();
+    if std::env::var("CROSSHOOK_BENCH_EXIT").as_deref() == Ok("1") {
+        env.exit_after_ready = Some("1".into());
+    }
+    finish(begin_at(&READY_FIRED, &env, || Ok(ns)))
+}
+
+fn finish(started: Result<Option<Started>, String>) -> Result<ReadyAction, String> {
+    let started = started.inspect_err(|error| {
         eprintln!("BENCH_ERROR: {error}");
     })?;
     let Some(started) = started else {

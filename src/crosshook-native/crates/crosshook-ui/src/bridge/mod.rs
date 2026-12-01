@@ -19,6 +19,7 @@
 //! subscription is event-driven: no tick or interval.
 
 mod appearance;
+pub(crate) mod bench;
 mod call;
 mod cover_art;
 mod crash;

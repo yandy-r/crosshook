@@ -1769,6 +1769,7 @@ dependencies = [
  "gpui-pre-platform",
  "gpui-pre-util",
  "image",
+ "libc",
  "log",
  "raw-window-handle",
  "serde_json",

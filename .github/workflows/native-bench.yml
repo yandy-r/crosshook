@@ -1,0 +1,78 @@
+name: Native benchmark
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-bench.yml'
+      - 'scripts/bench/**'
+      - 'src/crosshook-native/Cargo.lock'
+      - 'src/crosshook-native/Cargo.toml'
+      - 'src/crosshook-native/crates/crosshook-app/**'
+      - 'src/crosshook-native/crates/crosshook-core/**'
+      - 'src/crosshook-native/crates/crosshook-ui/**'
+      - 'src/crosshook-native/crates/crosshook-view-model/**'
+      - 'src/crosshook-native/crates/crosshook-widgets/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-bench.yml'
+      - 'scripts/bench/**'
+      - 'src/crosshook-native/Cargo.lock'
+      - 'src/crosshook-native/Cargo.toml'
+      - 'src/crosshook-native/crates/crosshook-app/**'
+      - 'src/crosshook-native/crates/crosshook-core/**'
+      - 'src/crosshook-native/crates/crosshook-ui/**'
+      - 'src/crosshook-native/crates/crosshook-view-model/**'
+      - 'src/crosshook-native/crates/crosshook-widgets/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-headless:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src/crosshook-native/target/release
+          key: native-bench-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('src/crosshook-native/Cargo.lock') }}
+          restore-keys: native-bench-ubuntu-26.04-${{ runner.arch }}-
+      - name: Install software compositor, build dependencies and counters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cage hyperfine sysstat dbus libglib2.0-bin mesa-vulkan-drivers linux-tools-common "linux-tools-$(uname -r)" \
+            libudev-dev libssl-dev libwayland-dev libwayland-bin libxkbcommon-dev \
+            libxkbcommon-x11-dev libxcb1-dev libfontconfig1-dev libfreetype-dev
+          sudo -n perf stat -e sched:sched_wakeup -- true
+      - name: Build the native UI and fixture generator
+        working-directory: src/crosshook-native
+        run: |
+          cargo build --locked --release -p crosshook-ui --bin crosshook-ui
+          cargo build --locked --release -p crosshook-core --example bench_fixtures
+      - name: Measure and check the native performance budgets
+        run: |
+          baseline=scripts/bench/baselines/github-ubuntu-26.04-x64.json
+          args=()
+          if [[ -f "$baseline" ]]; then
+            args+=(--baseline "$baseline")
+          fi
+          scripts/bench/run-headless.sh --out results/native-headless --perf-sudo --verify-regressions "${args[@]}"
+      - name: Publish native performance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-headless-ubuntu-26.04-x64
+          path: results/native-headless/
+          if-no-files-found: warn
