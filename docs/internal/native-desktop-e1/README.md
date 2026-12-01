@@ -6,11 +6,11 @@ The dual-UI bundle was built with `./scripts/build-flatpak.sh --rebuild --strict
 
 ## Dev launchers ([YAN-2694](https://linear.app/itcn/issue/YAN-2694))
 
-| Command | Result |
-| --- | --- |
-| `./scripts/dev-native.sh --native` | CrossHook opened on Wayland. The log recorded `renderer=auto`, RX 9070 XT RADV, `backend=Vulkan`, and `software=false`. |
-| `./scripts/dev-native.sh --native --renderer gl` | CrossHook opened on Wayland. The log recorded `renderer=gl`, RX 9070 XT radeonsi, `backend=Gl`, and `software=false`. |
-| `./scripts/dev-native.sh` | npm 12.2.3 consumed `--config` and stopped with `EUNKNOWNCONFIG` on both attempts. After adding the argument separator, Vite served the configured loopback URL and the Classic WebView rendered the Library on Wayland. Classic logged `disabled_for_nvidia` with the override unset. |
+| Command                                          | Result                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./scripts/dev-native.sh --native`               | CrossHook opened on Wayland. The log recorded `renderer=auto`, RX 9070 XT RADV, `backend=Vulkan`, and `software=false`.                                                                                                                                                                |
+| `./scripts/dev-native.sh --native --renderer gl` | CrossHook opened on Wayland. The log recorded `renderer=gl`, RX 9070 XT radeonsi, `backend=Gl`, and `software=false`.                                                                                                                                                                  |
+| `./scripts/dev-native.sh`                        | npm 12.2.3 consumed `--config` and stopped with `EUNKNOWNCONFIG` on both attempts. After adding the argument separator, Vite served the configured loopback URL and the Classic WebView rendered the Library on Wayland. Classic logged `disabled_for_nvidia` with the override unset. |
 
 Both Classic launch attempts use the same argument forwarding function. The X11 retry keeps the shell's exit trap so it removes the temporary Tauri config. The X11 retry and cleanup were exercised with stubs.
 
@@ -34,12 +34,12 @@ Both Classic launch attempts use the same argument forwarding function. The X11 
 - Resizing the normal app to 1440×900, 1360×900, 960×900, 1000×820 and back to 1440×900 updated the layout. Its 960 px minimum width blocked 900 px. A two-window GPUI probe let the standard theme cross all three boundaries and recorded the values below. After closing its first window, the gallery stayed open and rendered at 880×710. [Gallery screenshot](gallery-after-owner-close.png).
 
 | Probe viewport | Page padding | Minimum touch target |
-| --- | ---: | ---: |
-| 1440×900 | 32 | 48 |
-| 1360×900 | 20 | 48 |
-| 900×900 | 16 | 48 |
-| 900×820 | 14 | 44 |
-| 1440×900 | 32 | 48 |
+| -------------- | -----------: | -------------------: |
+| 1440×900       |           32 |                   48 |
+| 1360×900       |           20 |                   48 |
+| 900×900        |           16 |                   48 |
+| 900×820        |           14 |                   44 |
+| 1440×900       |           32 |                   48 |
 
 ## Portal coverage ([YAN-2682](https://linear.app/itcn/issue/YAN-2682))
 
