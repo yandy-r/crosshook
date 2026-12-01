@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
@@ -248,6 +248,30 @@ class GuardTests(unittest.TestCase):
 
 
 class InstrumentTests(unittest.TestCase):
+    def test_sizes_strips_with_the_short_output_flag(self):
+        # `-o`, not `--output`: binutils 2.47 rejects `--output` as ambiguous. The real-strip test
+        # below only fails where the host `strip` rejects it, so the argv is pinned for every host.
+        import bench_instruments as instruments
+        calls = []
+
+        def fake_tools(command, timeout=10):
+            calls.append(command)
+            if command[0] == "strip":  # takes any output flag, like a binutils without the ambiguity
+                Path(command[-2]).write_bytes(b"s" * 4096)
+                return ""
+            assert command[0] == "flatpak", command
+            return "1048576\n"
+
+        with tempfile.TemporaryDirectory() as directory:
+            binary, bundle = Path(directory) / "app", Path(directory) / "app.flatpak"
+            binary.write_bytes(b"x" * 8192)
+            bundle.write_bytes(b"x" * 1024)
+            with patch.object(instruments, "output", side_effect=fake_tools):
+                row = instruments.sizes(binary, bundle, "master", 0.0)
+        strip_calls = [call for call in calls if call[0] == "strip"]
+        self.assertEqual(strip_calls, [["strip", "--strip-unneeded", "-o", ANY, str(binary)]])
+        self.assertEqual(row["binary_mb"], 4096 / 1024**2)  # the size of the file `-o` named
+
     @unittest.skipUnless(shutil.which("strip") and Path("/bin/true").is_file(), "needs binutils strip")
     def test_sizes_strips_with_the_real_strip(self):
         import bench_instruments as instruments
