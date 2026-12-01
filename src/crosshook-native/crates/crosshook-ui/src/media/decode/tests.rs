@@ -139,6 +139,36 @@ fn only_jpeg_png_and_webp_are_accepted() {
 }
 
 #[test]
+fn extreme_aspect_ratios_stay_within_the_source_and_target() {
+    // resize_to_fill would scale an 8192x1 strip to millions of pixels wide
+    // before cropping; cropping first keeps it small and fast.
+    for (width, height) in [(8192, 1), (1, 8192)] {
+        let cover = decode_cover(
+            &fixture(width, height, ImageFormat::Png),
+            TextureSize::new(300, 450),
+            &ColourCache::default(),
+        )
+        .expect("decodes");
+        assert_eq!(cover.bytes, 300 * 450 * 4, "{width}x{height}");
+    }
+}
+
+#[test]
+fn sixteen_bit_png_decodes() {
+    let image = image::DynamicImage::ImageRgba16(image::ImageBuffer::from_pixel(
+        32,
+        32,
+        Rgba([65_535u16, 0, 0, 65_535]),
+    ));
+    let mut bytes = Cursor::new(Vec::new());
+    image
+        .write_to(&mut bytes, ImageFormat::Png)
+        .expect("encode");
+    let cover = decode(bytes.get_ref()).expect("decodes");
+    assert_eq!(cover.colour, Some(Rgb { r: 255, g: 0, b: 0 }));
+}
+
+#[test]
 fn oversized_input_is_rejected_before_decoding() {
     let huge = vec![0u8; MAX_ENCODED_BYTES + 1];
     assert_eq!(
@@ -155,10 +185,10 @@ fn oversized_input_is_rejected_before_decoding() {
         }
     );
     assert_eq!(
-        rejection(&png_header_only(6000, 5000)),
+        rejection(&png_header_only(4097, 4096)),
         DecodeError::TooLarge {
-            width: 6000,
-            height: 5000
+            width: 4097,
+            height: 4096
         }
     );
 }

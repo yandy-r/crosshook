@@ -6,13 +6,21 @@
 //! download and its URL and format checks; there is no second fetch path),
 //! then a blocking worker reads at most [`MAX_ENCODED_BYTES`] and decodes with
 //! [`decode_cover`]. Everything runs on the app runtime; the foreground
-//! thread only awaits the result. Dropping the load's future marks it
-//! cancelled, so a worker that has not started reading or decoding skips it.
+//! thread only awaits the result.
+//!
+//! At most [`MAX_CONCURRENT_LOADS`] loads run at once, so a fast scroll
+//! cannot fill the blocking pool or stack decode buffers. Dropping a load's
+//! future marks it cancelled: a queued load then never starts, and a running
+//! one skips the read and decode it has not reached. A download or decode
+//! already under way runs to completion (core's download cannot be
+//! interrupted) and its result is discarded.
 
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+
+use tokio::sync::Semaphore;
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::AppErrorKind;
@@ -26,10 +34,14 @@ use crate::media::{
     MAX_ENCODED_BYTES,
 };
 
+/// Loads that resolve, read or decode at the same time.
+pub const MAX_CONCURRENT_LOADS: usize = 2;
+
 /// Loads cover art through `crosshook-app`.
 pub struct AppCoverArt {
     session: Session,
     colours: Arc<ColourCache>,
+    loads: Arc<Semaphore>,
 }
 
 impl AppCoverArt {
@@ -38,6 +50,7 @@ impl AppCoverArt {
         Self {
             session,
             colours: Arc::default(),
+            loads: Arc::new(Semaphore::new(MAX_CONCURRENT_LOADS)),
         }
     }
 }
@@ -48,7 +61,16 @@ impl CoverSource for AppCoverArt {
         let flag = cancel.flag();
         let app = self.session.app().clone();
         let colours = self.colours.clone();
+        let loads = self.loads.clone();
         let work = self.session.run(async move {
+            // Held until the decode finishes. The semaphore is never closed.
+            let _permit = loads
+                .acquire_owned()
+                .await
+                .map_err(|_| CoverFailure::Cancelled)?;
+            if flag.load(Ordering::Acquire) {
+                return Err(CoverFailure::Cancelled);
+            }
             let path = resolve(&app, key.app_id).await?;
             if flag.load(Ordering::Acquire) {
                 return Err(CoverFailure::Cancelled);
@@ -109,14 +131,23 @@ fn load_file(
 }
 
 /// The bytes of the regular file at `path`, refusing anything over `limit`
-/// without reading past it. Errors carry no path.
+/// without reading past it. A symlink, FIFO or device is refused before it
+/// is opened (opening a FIFO would block the worker). Errors carry no path.
 #[allow(clippy::disallowed_methods)] // runs on a blocking worker, never the UI thread
 fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, CoverFailure> {
     let read_error = |error: std::io::Error| CoverFailure::Read(error.kind().to_string());
+    let not_regular = || CoverFailure::Read("not a regular file".into());
+    if !std::fs::symlink_metadata(path)
+        .map_err(read_error)?
+        .file_type()
+        .is_file()
+    {
+        return Err(not_regular());
+    }
     let file = std::fs::File::open(path).map_err(read_error)?;
     let metadata = file.metadata().map_err(read_error)?;
     if !metadata.is_file() {
-        return Err(CoverFailure::Read("not a regular file".into()));
+        return Err(not_regular());
     }
     let too_large = || CoverFailure::Read(format!("larger than {limit} bytes"));
     if metadata.len() > limit as u64 {
@@ -212,6 +243,12 @@ mod tests {
         ));
         assert!(matches!(
             read_bounded(dir.path(), 10),
+            Err(CoverFailure::Read(_))
+        ));
+        let link = dir.path().join("link.bin");
+        std::os::unix::fs::symlink(&path, &link).expect("symlink");
+        assert!(matches!(
+            read_bounded(&link, 100),
             Err(CoverFailure::Read(_))
         ));
         let missing = read_bounded(&dir.path().join("nope"), 10);

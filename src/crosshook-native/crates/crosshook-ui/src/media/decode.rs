@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 
 use gpui::RenderImage;
 use image::imageops::FilterType;
-use image::{DynamicImage, Frame, ImageFormat, ImageReader, Limits};
+use image::metadata::Orientation;
+use image::{DynamicImage, Frame, ImageDecoder as _, ImageFormat, ImageReader, Limits};
 
 use super::colour::{dominant_colour, Rgb, SAMPLE_SIDE};
 use super::cover::{ContentHash, Cover, TextureSize};
@@ -24,11 +25,12 @@ use super::lru::WeightedLru;
 pub const MAX_ENCODED_BYTES: usize = 16 * 1024 * 1024;
 /// Largest source width or height accepted from the header.
 pub const MAX_SOURCE_SIDE: u32 = 8192;
-/// Largest source pixel count accepted from the header (about 6000x4000).
-pub const MAX_SOURCE_PIXELS: u64 = 24_000_000;
+/// Largest source pixel count accepted from the header (4096x4096; cover
+/// art is far smaller).
+pub const MAX_SOURCE_PIXELS: u64 = 4096 * 4096;
 /// The decoder's own allocation ceiling, a second line behind the header
-/// checks (a 24 MP RGBA16 buffer is 192 MB).
-const MAX_DECODE_ALLOC: u64 = 200 * 1024 * 1024;
+/// checks (a 16 MP RGBA16 buffer is 128 MB).
+const MAX_DECODE_ALLOC: u64 = 128 * 1024 * 1024;
 /// How many content hashes keep their dominant colour.
 pub const COLOUR_CACHE_ENTRIES: usize = 4096;
 
@@ -99,16 +101,12 @@ pub fn decode_cover(
     let hash = ContentHash::of(bytes);
     let source = decode_bounded(bytes).map_err(|error| (hash, error))?;
     let colour = colours.get(hash).unwrap_or_else(|| {
-        let sample = source
-            .resize_exact(SAMPLE_SIDE, SAMPLE_SIDE, FilterType::Triangle)
-            .into_rgba8();
+        let sample = scale(&source, SAMPLE_SIDE, SAMPLE_SIDE).into_rgba8();
         let colour = dominant_colour(&sample);
         colours.insert(hash, colour);
         colour
     });
-    let mut texture = source
-        .resize_to_fill(size.width(), size.height(), FilterType::Triangle)
-        .into_rgba8();
+    let mut texture = fill(&source, size).into_rgba8();
     drop(source);
     // gpui textures are BGRA.
     for pixel in texture.chunks_exact_mut(4) {
@@ -123,7 +121,43 @@ pub fn decode_cover(
     })
 }
 
-/// Decodes `bytes` after the size, format and dimension checks.
+/// `source` centre-cropped to `size`'s aspect, then scaled to exactly `size`.
+/// Cropping first keeps every intermediate within the source or the target:
+/// `DynamicImage::resize_to_fill` scales the whole image before cropping, so
+/// an 8192x1 strip filling a tall tile would need gigabytes.
+fn fill(source: &DynamicImage, size: TextureSize) -> DynamicImage {
+    let (width, height) = (u64::from(source.width()), u64::from(source.height()));
+    let (target_w, target_h) = (u64::from(size.width()), u64::from(size.height()));
+    // Compare width / height with target_w / target_h without division.
+    let (crop_w, crop_h) = if width * target_h > height * target_w {
+        ((height * target_w / target_h).max(1), height)
+    } else {
+        (width, (width * target_h / target_w).max(1))
+    };
+    // Both fit in u32: each is at most the source side.
+    let (crop_w, crop_h) = (crop_w as u32, crop_h as u32);
+    let x = (source.width() - crop_w) / 2;
+    let y = (source.height() - crop_h) / 2;
+    scale(
+        &source.crop_imm(x, y, crop_w, crop_h),
+        size.width(),
+        size.height(),
+    )
+}
+
+/// `image` scaled to exactly `width` x `height`. Shrinking uses the box
+/// filter of `thumbnail_exact`, whose memory is the output only; enlarging
+/// uses a triangle filter, whose intermediate is bounded by the target.
+fn scale(image: &DynamicImage, width: u32, height: u32) -> DynamicImage {
+    if image.width() >= width && image.height() >= height {
+        image.thumbnail_exact(width, height)
+    } else {
+        image.resize_exact(width, height, FilterType::Triangle)
+    }
+}
+
+/// Decodes `bytes` after the size, format and dimension checks, upright
+/// (EXIF orientation applied, as gpui's own loader does).
 fn decode_bounded(bytes: &[u8]) -> Result<DynamicImage, DecodeError> {
     if bytes.len() > MAX_ENCODED_BYTES {
         return Err(DecodeError::TooManyBytes(bytes.len()));
@@ -148,11 +182,15 @@ fn decode_bounded(bytes: &[u8]) -> Result<DynamicImage, DecodeError> {
     {
         return Err(DecodeError::TooLarge { width, height });
     }
+    let corrupt = |error: image::ImageError| DecodeError::Corrupt(error.to_string());
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     reader.limits(limits());
-    reader
-        .decode()
-        .map_err(|error| DecodeError::Corrupt(error.to_string()))
+    let mut decoder = reader.into_decoder().map_err(corrupt)?;
+    // Unreadable EXIF only loses the rotation.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder).map_err(corrupt)?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 fn limits() -> Limits {

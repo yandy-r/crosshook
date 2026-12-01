@@ -13,7 +13,9 @@ use super::cover::{Cover, CoverFailure, CoverKey, FailureLogKey};
 use super::lru::WeightedLru;
 
 /// Default texture budget: decoded bytes, not entries (96 MB, about 180
-/// covers at 300x450 device pixels).
+/// covers at 300x450 device pixels). It counts the CPU-side pixels each
+/// cover keeps; gpui uploads a copy into its atlas (GPU memory, or system
+/// memory on a CPU renderer), which eviction releases too.
 pub const DEFAULT_TEXTURE_BUDGET: usize = 96 * 1024 * 1024;
 
 /// What a tile shows for its key.
@@ -92,7 +94,10 @@ impl<T> CoverStore<T> {
 
     /// Records the outcome of `key`'s request. A result for a request that
     /// was cancelled in the meantime is discarded (its cover is returned as
-    /// evicted so nothing leaks).
+    /// evicted so nothing leaks). Any failure, transient ones included,
+    /// leaves the key missing until [`Self::forget_missing`]: retrying on
+    /// every render would spin on a persistent failure, so the view retries
+    /// on a resync or a new visit instead.
     pub fn finish(&mut self, key: CoverKey, result: Result<Cover, CoverFailure>) -> Finished {
         if self.in_flight.remove(&key).is_none() {
             return Finished {
@@ -108,7 +113,12 @@ impl<T> CoverStore<T> {
                     log: None,
                 }
             }
-            Err(CoverFailure::Cancelled) => Finished::default(),
+            // Cancelled while still wanted: the app is shutting down. Showing
+            // it as missing stops the view from asking again in a loop.
+            Err(CoverFailure::Cancelled) => {
+                self.missing.insert(key);
+                Finished::default()
+            }
             Err(failure) => {
                 let log = failure
                     .log_key(&key)

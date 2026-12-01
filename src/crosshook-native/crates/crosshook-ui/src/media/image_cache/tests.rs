@@ -196,15 +196,18 @@ fn failures_show_missing_and_log_once_per_hash() {
 }
 
 #[test]
-fn a_cancelled_result_leaves_the_key_loading() {
+fn a_load_cancelled_while_wanted_is_not_restarted() {
+    // E.g. app shutdown cancels every load: the view must not re-request.
     let mut harness = Harness::new(1000);
     harness.want(&["1"]);
     let finished = harness.store.finish(key("1"), Err(CoverFailure::Cancelled));
     assert!(finished.log.is_none() && finished.evicted.is_empty());
     assert!(matches!(
         harness.store.state(&key("1")),
-        CoverState::Loading
+        CoverState::Missing
     ));
+    harness.want(&["1"]);
+    assert_eq!(harness.started.len(), 1);
 }
 
 #[test]
