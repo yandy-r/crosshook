@@ -1,7 +1,8 @@
 //! The seam for screen-reader announcements of toasts and alerts.
 //!
-//! gpui has no live-region setter yet. Until the accessibility work (M1-51) lands, the host
-//! announces through [`SilentAnnouncer`], which does nothing.
+//! The window's [`crate::a11y::Announcer`] implements it; pass a clone to
+//! [`super::Overlays::with_announcer`]. Without one, the host announces through
+//! [`SilentAnnouncer`], which does nothing.
 
 use gpui::App;
 

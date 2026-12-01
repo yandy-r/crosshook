@@ -1,6 +1,6 @@
 # crosshook-widgets
 
-Reusable widgets, the focus layer, the overlays (modals, confirms, menus, toasts, tooltips), the icon set, the theme, a text sanitizer and the form primitives for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer and the overlays are wired in by the navigation shell (M1-19).
+Reusable widgets, the focus layer, the accessibility layer (names, roles and states for screen readers, and the live-region announcer), the overlays (modals, confirms, menus, toasts, tooltips), the icon set, the theme, a text sanitizer and the form primitives for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer and the overlays are wired in by the navigation shell (M1-19).
 
 Widgets take plain data and report user intent through callbacks. They never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only `crosshook-ui/src/bridge/` does. `scripts/check-app-deps.sh` enforces this on the dependency tree.
 
@@ -45,7 +45,7 @@ Per-role arrow semantics:
 - **The ring is a static border.** No blur, no shadow. It takes the theme's accent-strong colour (orange under high contrast), 2px wide like Classic; controller mode widens it to 3px (a native choice, since the native ring has no glow). `Focusable::ring` overrides it per control.
 - **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
 - **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
-- **Every `Focusable` carries an `A11y` role and label.** They are set on the element (gpui `role` and `aria_label`), so AccessKit reports them; the accessibility tree work (M1-51) verifies them with a screen reader.
+- **Every `Focusable` carries an `A11y` role, label and state.** They are set on the element through gpui's setters, so AccessKit reports them; see the accessibility layer below.
 
 ### Wiring
 
@@ -63,6 +63,30 @@ For routes and modals:
 - When an update hides or disables the focused control, the layer asks for one more frame and moves focus to the zone's remembered or first control. Call `sync` only to repair at once, between frames.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
 
+## Accessibility layer (`src/a11y/`, M1-51)
+
+What the widgets report to screen readers through gpui's AccessKit integration (`accesskit_unix`, AT-SPI on Linux). It closes ADR-0006 condition C4 for the widgets; [`docs/internal/native-parity/a11y-orca.md`](../../../../docs/internal/native-parity/a11y-orca.md) has the Orca checklist, the E1 results and the Flatpak permission.
+
+| Part        | What it does                                                                                                                                                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`     | `A11yState` and the `A11y` setters: `checked`, `expanded`, `selected`, `value`, `range`, `description`, `position`. `Focusable` writes them with gpui's `role`/`aria_*` setters, plus a disabled node for a disabled control.                |
+| `live`      | `LiveRegions`, the toolkit-free announcer model: one message per region, de-duplication (2 s), rate limiting (one message per 500 ms; a burst speaks its first and last message) and expiry (10 s). Text is flattened with `text::one_line`. |
+| `announcer` | `Announcer`, with `polite(msg)` and `assertive(msg)`: a `Role::Status`/`Live::Polite` node and a `Role::Alert`/`Live::Assertive` node, each with a synthetic label per message. Implements `overlay::Announcer`.                             |
+| `log`       | `LogA11y`: makes a log view a `Role::Log` node with a synthetic row per visible line, keyed by line number, with its position in the whole log. Not live by default.                                                                         |
+| `gallery`   | `A11yGallery` (feature `gallery`): every control kind with its state, a sidebar, cards, a log, the announcer, a toast and a dialog. `a11y::tests` reads its tree; `examples/a11y_gallery.rs` opens it for Orca.                              |
+
+### Rules
+
+- **Announcing never moves focus.** The region nodes hold no focus handle, and announcing only re-renders the announcer's own view.
+- **No timer while idle.** The announcer runs one timer, only while a message waits or has yet to expire.
+- **Announced text is path-free.** Callers pass fixed, user-safe wording, as for toasts.
+- **A label's name is its value.** For a synthetic `Role::Label` node, set `value`, not `label`: AccessKit's AT-SPI adapter names labels from their value.
+- **Modal dialogs are modal nodes.** The overlay host marks every modal surface `modal`, so Orca keeps its review cursor inside.
+
+### Wiring
+
+The root view owns one `a11y::Announcer`, places `announcer.view()` once in its root element (it takes no space), and passes a clone to `Overlays::with_announcer`. `LogView` applies `LogA11y` to the `div` around its line list (gpui's `uniform_list` has no accessibility support), with a row per line the last frame drew.
+
 ## Overlays (`src/overlay/`, M1-16)
 
 Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reachable by keyboard, mouse and Steam Deck. The layer is native rather than GPUI Kit's, so one focus system (`FocusZones`) owns every focus change. State is runtime-only and never persisted. Overlays are not wired into the shell until M1-19.
@@ -77,7 +101,7 @@ Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reach
 | Confirm and alert            | `ConfirmSpec` (`destructive` opens focused on Cancel) and `AlertSpec` (one OK button). The caller awaits a `Confirmation`, or uses `confirm_then` for a callback.                                                                                                                                                                                  |
 | `placement` and `Positioned` | `place()` is the pure edge-collision placement: preferred side, flip, shift, margin, whole pixels. `place()` reports `Placed::clamped` when the child does not fit. `Positioned` is the gpui element that measures its child and applies the placement; menus and popovers cap themselves to the window (`room()`) and scroll, so they always fit. |
 | `Confirmation`               | A hand-written future that resolves to a `bool`, with its `Resolver` half held by the host. A dropped `Resolver` (a closed window, a dropped host) resolves `false`.                                                                                                                                                                               |
-| `Announcer`                  | The screen-reader seam for toasts and alerts, with `Politeness`. The default `SilentAnnouncer` says nothing until the accessibility work (M1-51).                                                                                                                                                                                                  |
+| `Announcer`                  | The screen-reader seam for toasts and alerts, with `Politeness`. The default `SilentAnnouncer` says nothing; pass `a11y::Announcer` to `with_announcer`.                                                                                                                                                                                           |
 | `text::one_line`/`sanitize`  | Untrusted text made safe for one line: control and invisible Unicode become spaces, whitespace collapses, and the result is cut to a bound with `…`. `sanitize` falls back to a placeholder. Moved here from the app crates.                                                                                                                       |
 
 ### Keys
@@ -101,7 +125,7 @@ Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reach
 - **Motion is enter-only.** Modals, menus and popovers animate in with `motion::enter` and never out; toasts and tooltips appear at once. Under reduced motion (the theme's, or gpui's) they draw their final state at once.
 - **Roles are set on every surface.** Dialogs use the dialog role (the alert-dialog role when destructive), menus the menu role, Info and Success toasts the status role, Warning and Error toasts the alert role, and tooltips the tooltip role.
 - **Text is path-free and sanitized at the boundary.** Toast and alert text never holds a filesystem path or a raw error string: callers pass fixed, user-safe wording. The spec constructors flatten titles, bodies and labels through `text::one_line` and cut them to a bound.
-- **The `Announcer` is silent until M1-51.** gpui has no live-region setter yet, so the host uses `SilentAnnouncer`. `with_announcer` installs a real one.
+- **Toasts and alerts speak through the window's `a11y::Announcer`.** `Overlays::new(cx).with_announcer(announcer.clone(), cx)`; without it the host uses `SilentAnnouncer`.
 - **An outside click keeps focus on the clicked control.** When the press already focused a control that is reachable once the overlay closes, the close does not pull focus back to the opener.
 
 ### Wiring
@@ -135,6 +159,12 @@ Draw order is fixed: modals use priority `1 + i`, the toast region 900 and the t
 cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example focus_gallery
 ```
 
+`examples/a11y_gallery.rs` (feature `gallery`) is the accessibility gallery, for an Orca walk-through:
+
+```sh
+cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery --example a11y_gallery
+```
+
 `examples/overlay_gallery.rs` opens every overlay: confirm and alert dialogs, a context menu, a popover, toasts of each severity (including the queue and pause behaviour) and tooltips:
 
 ```sh
@@ -149,6 +179,7 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
 
 - `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
 - `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, and the ring.
+- `a11y::` tests cover the announcer model, the node state, the log rows, and `#[gpui::test]` tests that read the accessibility gallery's tree through `accesskit_consumer`: names and roles of every control, checked state, actions of enabled and disabled controls, the live regions and log, a modal dialog node, a toast spoken through the announcer, and focus kept while announcing. gpui's test platform never activates AccessKit, so these tests record the node gpui builds for each widget (`a11y::snapshot`); the AT-SPI adapter and Orca are covered by the checklist.
 - `overlay::` tests cover the models (stack, toasts, tooltip delays, placement, `Confirmation`) and `#[gpui::test]` tests on a headless window with a fake clock: the modal stack and focus restore, Escape and Back, the confirm arming delay, toast timing and pause, tooltips, menus and motion.
 
 ```sh

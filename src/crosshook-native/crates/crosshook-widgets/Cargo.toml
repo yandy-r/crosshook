@@ -10,8 +10,9 @@ description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): foc
 workspace = true
 
 [features]
-# The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`, and the form
-# gallery (`form::gallery`, the `form_gallery` example).
+# The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`, the form
+# gallery (`form::gallery`, the `form_gallery` example) and the accessibility gallery
+# (`a11y::gallery`, the `a11y_gallery` example).
 gallery = []
 test-support = ["dep:gpui-base", "gpui-base/test-support"]
 
@@ -26,7 +27,14 @@ crosshook-view-model = { path = "../crosshook-view-model" }
 gpui = { workspace = true, features = ["test-support"] }
 # The `focus_gallery` example opens a real window.
 gpui_platform.workspace = true
+# Reads the recorded accessibility tree as a screen reader does (`a11y::tests`). Already in the
+# graph through gpui's `accesskit_unix`; pinned to the version gpui's `accesskit` 0.24 uses.
+accesskit_consumer = "=0.38.0"
 
 [[example]]
 name = "form_gallery"
+required-features = ["gallery"]
+
+[[example]]
+name = "a11y_gallery"
 required-features = ["gallery"]

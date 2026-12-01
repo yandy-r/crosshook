@@ -130,11 +130,13 @@ impl Role {
     }
 }
 
-/// The accessible name and role of a focusable.
+/// The accessible name, role and state of a focusable. The state setters (`checked`,
+/// `expanded`, …) live in [`crate::a11y`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct A11y {
     pub role: Role,
     pub label: Cow<'static, str>,
+    pub state: crate::a11y::A11yState,
 }
 
 impl A11y {
@@ -142,6 +144,7 @@ impl A11y {
         Self {
             role,
             label: label.into(),
+            state: crate::a11y::A11yState::default(),
         }
     }
 }

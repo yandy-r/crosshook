@@ -1,0 +1,33 @@
+//! The accessibility layer (M1-51, ADR-0006 condition C4): what each widget reports to screen
+//! readers through gpui's AccessKit integration (`accesskit_unix`, AT-SPI on Linux), and the
+//! live-region [`Announcer`].
+//!
+//! - **Names, roles and state.** Every [`crate::focus::Focusable`] reports its [`A11y`] role and
+//!   label, its [`A11yState`] (checked, expanded, selected, value, numeric range, description, list position)
+//!   and, when disabled, a disabled node. gpui adds the actions: `Click` for a control that
+//!   activates, `Focus` for one that takes focus, and the focusable adds `Increment` and
+//!   `Decrement` for a stepper.
+//! - **Announcements.** One [`Announcer`] per window, with a polite and an assertive region, de-
+//!   duplication and rate limiting ([`live`]). Announcing never moves focus. The overlay host's
+//!   toasts and alerts speak through it (`Overlays::with_announcer`).
+//! - **Containers.** Modal dialogs are marked modal; a log view reports a `Role::Log` node with a
+//!   row per visible line ([`LogA11y`]); cards are `Role::ListItem` focusables with a position.
+//!
+//! The tree is runtime-only and never persisted.
+
+mod announcer;
+pub mod live;
+mod log;
+pub(crate) mod state;
+
+#[cfg(any(test, feature = "gallery"))]
+pub mod gallery;
+#[cfg(test)]
+pub(crate) mod snapshot;
+#[cfg(test)]
+mod tests;
+
+pub use announcer::Announcer;
+pub use live::{LiveConfig, LiveMessage, Outcome};
+pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
+pub use state::{A11yState, Range};

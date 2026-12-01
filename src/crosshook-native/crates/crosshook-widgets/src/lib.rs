@@ -4,6 +4,7 @@
 //! `crosshook-ui/src/bridge/` does (`scripts/check-app-deps.sh` enforces the dependency side).
 //! They take plain data and report user intent through callbacks.
 
+pub mod a11y;
 pub mod focus;
 pub mod form;
 pub mod icons;

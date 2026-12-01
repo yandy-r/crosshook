@@ -10,8 +10,9 @@ use gpui::{
 };
 
 use super::geometry::Rect;
-use super::item::{A11y, FocusId, FocusItem, Role, Zone};
+use super::item::{A11y, FocusId, FocusItem, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
+use crate::a11y::state::{describe, with_flags, NodeFlags};
 use crate::theme::{ColorToken, Theme};
 
 /// An invisible element filling its parent that reports the parent's window bounds, as a
@@ -225,10 +226,14 @@ impl Focusable {
             (false, false) => None,
         }
         .filter(|_| activates);
-        let element = div()
-            .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
-            .role(accessible_role(self.a11y.role))
-            .aria_label(self.a11y.label.clone());
+        let flags = NodeFlags {
+            disabled: self.disabled,
+            modal: false,
+        };
+        let element = describe(
+            div().id(gpui::ElementId::Name(self.id.as_str().to_owned().into())),
+            &self.a11y,
+        );
         let element = match self.aria {
             Some(aria) => aria(element),
             None => element,
@@ -236,7 +241,7 @@ impl Focusable {
         // Observed before `track_focus`, so test-support can see the focus binding.
         #[cfg(feature = "test-support")]
         let element = gpui_base::TestSupportExt::test_support(element);
-        element
+        let element = element
             .relative()
             .when(self.fill, gpui::Styled::size_full)
             .rounded(ring.radius)
@@ -250,8 +255,17 @@ impl Focusable {
             .when_some(context, |el, context| el.key_context(context.as_str()))
             .when_some(step, |el, step| {
                 let up = step.clone();
+                let a11y_down = step.clone();
+                let a11y_up = step.clone();
                 el.on_action(move |_: &StepDown, window, cx| step(-1, window, cx))
                     .on_action(move |_: &StepUp, window, cx| up(1, window, cx))
+                    // A screen reader steps a slider with its own increment and decrement.
+                    .on_a11y_action(gpui::AccessibleAction::Decrement, move |_, window, cx| {
+                        a11y_down(-1, window, cx);
+                    })
+                    .on_a11y_action(gpui::AccessibleAction::Increment, move |_, window, cx| {
+                        a11y_up(1, window, cx);
+                    })
             })
             .when_some(activate.filter(|_| activates), |el, activate| {
                 let on_pointer = click.unwrap_or_else(|| activate.clone());
@@ -266,51 +280,10 @@ impl Focusable {
                     })
             })
             .child(self.child)
-            .child(probe)
-            .into_any_element()
-    }
-}
-
-/// The AccessKit role gpui reports for `role`.
-fn accessible_role(role: Role) -> gpui::Role {
-    match role {
-        Role::Button => gpui::Role::Button,
-        Role::Checkbox => gpui::Role::CheckBox,
-        Role::Switch => gpui::Role::Switch,
-        Role::ComboBox => gpui::Role::ComboBox,
-        Role::Slider => gpui::Role::Slider,
-        Role::Radio => gpui::Role::RadioButton,
-        Role::TextInput => gpui::Role::TextInput,
-        Role::Link => gpui::Role::Link,
-        Role::Tab => gpui::Role::Tab,
-        Role::ListItem => gpui::Role::ListItem,
-        Role::Menu => gpui::Role::Menu,
-        Role::MenuItem => gpui::Role::MenuItem,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{accessible_role, Role};
-
-    #[test]
-    fn every_role_maps_to_its_accesskit_role() {
-        let expected = [
-            (Role::Button, gpui::Role::Button),
-            (Role::Checkbox, gpui::Role::CheckBox),
-            (Role::Switch, gpui::Role::Switch),
-            (Role::ComboBox, gpui::Role::ComboBox),
-            (Role::Slider, gpui::Role::Slider),
-            (Role::Radio, gpui::Role::RadioButton),
-            (Role::TextInput, gpui::Role::TextInput),
-            (Role::Link, gpui::Role::Link),
-            (Role::Tab, gpui::Role::Tab),
-            (Role::ListItem, gpui::Role::ListItem),
-            (Role::Menu, gpui::Role::Menu),
-            (Role::MenuItem, gpui::Role::MenuItem),
-        ];
-        for (role, accesskit) in expected {
-            assert_eq!(accessible_role(role), accesskit, "{role:?}");
-        }
+            .child(probe);
+        let element = with_flags(element, flags);
+        #[cfg(test)]
+        crate::a11y::snapshot::record(&self.id, &element, flags, cx);
+        element.into_any_element()
     }
 }

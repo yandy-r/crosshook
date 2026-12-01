@@ -14,6 +14,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use crate::a11y::state::{with_flags, NodeFlags};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Zone};
 use crate::overlay::model::{DialogRole, DismissPolicy, DismissReason, OverlayId};
 use crate::overlay::motion;
@@ -229,6 +230,14 @@ pub(crate) fn render_modal(
         .occlude()
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .child(body);
+    // A screen reader keeps its virtual cursor inside a modal dialog (M1-51).
+    let modal = NodeFlags {
+        modal: true,
+        disabled: false,
+    };
+    let dialog = with_flags(dialog, modal);
+    #[cfg(test)]
+    crate::a11y::snapshot::record(&ids.focus_id("dialog"), &dialog, modal, cx);
 
     let dialog = match animation {
         Some(animation) => dialog
