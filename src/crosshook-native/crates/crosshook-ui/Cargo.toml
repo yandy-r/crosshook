@@ -47,6 +47,8 @@ gpui-kit-assets.workspace = true
 crosshook-view-model = { path = "../crosshook-view-model" }
 crosshook-app = { path = "../crosshook-app", features = ["test-seams"] }
 gpui = { workspace = true, features = ["test-support"] }
+# The `focus_kit` tests drive GPUI Kit widgets headless.
+gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 sha2 = "0.10"

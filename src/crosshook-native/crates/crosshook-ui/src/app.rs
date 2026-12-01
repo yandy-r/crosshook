@@ -8,7 +8,7 @@ use gpui::{px, size, AppContext as _, Bounds, Size, TitlebarOptions, WindowBound
 use std::rc::Rc;
 
 use crate::bridge::{self, Session, Started};
-use crate::platform::{kit_theme, logging};
+use crate::platform::{kit_focus, kit_theme, logging};
 use crate::shell::{self, Shell, ShellHost};
 
 /// gpui's compositor name when no display server is reachable.
@@ -52,7 +52,8 @@ pub fn run(platform: gpui::Application, started: Started, root: RootView) {
         bridge::quit_on_termination(cx);
         gpui_kit::init(cx);
         install_theme(&session, cx);
-        crosshook_widgets::focus::bind_keys(cx);
+        // The focus keys plus the GPUI Kit overrides; after `gpui_kit::init`.
+        kit_focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
         shell::actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| {

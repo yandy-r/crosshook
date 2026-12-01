@@ -29,10 +29,13 @@ Enter and Space activate a control and are bound in `CrosshookFocusable`, which 
 
 A GPUI Kit widget that owns its focus handle (an input, a select) is wrapped with `Focusable::handle`. It then keeps its own keys and activation, and `on_activate` is ignored.
 
+`crosshook-ui` binds these keys with `platform::kit_focus::bind_keys` (after `gpui_kit::init`), which adds one GPUI Kit override: Up and Down on a closed `Select` move focus instead of opening it. Enter or Space opens it, and the open menu keeps Up and Down for its items. Typed spaces reach a Kit `Input`. It keeps Left and Right for its caret (at either end of the text they move focus) and passes Up and Down. The `crosshook-ui` `focus_kit` example and tests cover both widgets.
+
 Per-role arrow semantics:
 
 - **Sliders** use `Focusable::on_step`. While a slider is focused, Left and Right step its value (bound in `CrosshookFocusStepper`), as on the Steam Deck; Up, Down and Tab still move focus. Arrows cannot move sideways past a slider, so **give a slider a row of its own**.
 - **Radio groups** need nothing extra. Arrows move focus between the radios without changing the selection, and Enter or Space selects. Selecting on every arrow move would change settings whenever a D-pad user passes through the group.
+- **Selects** follow the same rule: arrows pass a closed GPUI Kit `Select`, and Enter or Space opens it.
 
 ### Rules
 
@@ -105,7 +108,7 @@ Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reach
 
 The root view owns a `FocusLayer` and an `Overlays`.
 
-1. Call `focus::bind_keys(cx)` and `overlay::bind_keys(cx)` once at startup.
+1. Call `focus::bind_keys(cx)` and `overlay::bind_keys(cx)` once at startup. `crosshook-ui` calls `platform::kit_focus::bind_keys` instead of `focus::bind_keys`, after `gpui_kit::init`.
 2. Create the host with `Overlays::new(cx)`.
 3. Call `overlays.attach(window, cx, |view| &mut view.focus)` once, when the root view is built. It keeps the layer's modal depth equal to the stack depth, so always open modals through `Overlays`, never on the `FocusLayer` directly.
 4. In `render`, build the base UI and add `overlays.render(&mut self.focus, window, cx)` as the last child.
