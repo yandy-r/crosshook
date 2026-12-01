@@ -47,6 +47,11 @@ use crosshook_app::{AppErrorKind, AppEvent};
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileBase(pub(super) GameProfile);
 
+/// Type-only profile fixture input for the editor's bridge-port fake. This
+/// alias exists only with test-support and exposes no app/core operation.
+#[cfg(feature = "test-support")]
+pub type ProfileEditorTestProfile = GameProfile;
+
 /// The editor view-model as views hold it.
 pub type ProfileEditorModel = ProfileEditor<ProfileBase>;
 /// An editor intent as views send it.

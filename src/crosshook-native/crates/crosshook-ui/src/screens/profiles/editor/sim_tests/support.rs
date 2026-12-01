@@ -32,7 +32,7 @@ use crate::theme::backdrop::BackdropCache;
 
 // The fake below implements the bridge's port, whose signature names the
 // profile type; nothing here calls the core crate.
-use crosshook_core::profile::GameProfile; // allow: ui-layering test fake implements the bridge port trait
+use crate::bridge::ProfileEditorTestProfile;
 
 pub(super) const COVER: ProfileField = ProfileField::CoverArtPath;
 pub(super) const APP_ID: &str = "1245620";
@@ -61,12 +61,12 @@ pub(super) struct Log {
 /// art per kind (`ArtKind::ALL` order), which is what `fetch_art` answers.
 pub(super) struct Script {
     context: EditorContext,
-    profile: GameProfile,
+    profile: ProfileEditorTestProfile,
     cached: [Option<String>; 3],
 }
 
 impl Script {
-    pub(super) fn new(profile: GameProfile) -> Self {
+    pub(super) fn new(profile: ProfileEditorTestProfile) -> Self {
         Self {
             context: EditorContext {
                 default_steam_client_install_path: "/steam".to_owned(),
@@ -96,7 +96,7 @@ impl Script {
 }
 
 /// A saved `proton_run` profile; `app_id` feeds automatic art, `cover` a custom file.
-pub(super) fn profile(app_id: &str, cover: &str) -> GameProfile {
+pub(super) fn profile(app_id: &str, cover: &str) -> ProfileEditorTestProfile {
     let mut profile = crosshook_view_model::profile::editor::empty_profile();
     profile.game.name = "Alpha Quest".to_owned();
     profile.game.executable_path = "/games/alpha/alpha.exe".to_owned();
@@ -122,7 +122,10 @@ impl ProfileEditorPort for FakePort {
         Box::pin(ready(Ok(self.script.context.clone())))
     }
 
-    fn load_profile(&self, _: String) -> LocalFuture<Result<GameProfile, ServiceError>> {
+    fn load_profile(
+        &self,
+        _: String,
+    ) -> LocalFuture<Result<ProfileEditorTestProfile, ServiceError>> {
         Box::pin(ready(Ok(self.script.profile.clone())))
     }
 
@@ -158,7 +161,11 @@ impl ProfileEditorPort for FakePort {
         Box::pin(ready(Ok(self.script.cached[kind as usize].clone())))
     }
 
-    fn save(&self, _: String, _: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
+    fn save(
+        &self,
+        _: String,
+        _: ProfileEditorTestProfile,
+    ) -> LocalFuture<Result<(), ServiceError>> {
         self.log.borrow_mut().saves += 1;
         Box::pin(ready(Ok(())))
     }

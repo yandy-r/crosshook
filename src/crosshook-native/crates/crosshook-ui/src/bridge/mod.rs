@@ -85,6 +85,8 @@ pub use profile_autosave::{
     changed_fields, draft_revision, loaded_revision, AppProfileAutosave, ProfileAutosavePort,
     ProfileChanges, SaveJob, SaveOutcome,
 };
+#[cfg(feature = "test-support")]
+pub use profile_editor::ProfileEditorTestProfile;
 pub use profile_editor::{
     AppProfileEditor, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects, ProfileEditorIntent,
     ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
