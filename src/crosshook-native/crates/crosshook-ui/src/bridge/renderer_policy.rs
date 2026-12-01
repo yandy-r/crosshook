@@ -1,34 +1,44 @@
 //! Phase A hook: applies the renderer override before CrossHook starts any
 //! thread (`EnvPolicy`, run inside `pre_runtime` after both migrations and
 //! the Flatpak gate, so settings resolve to the right directory). The same
-//! `settings.toml` read also yields the theme options for the event loop.
+//! `settings.toml` read also yields the theme options and the shell layout
+//! for the event loop.
 
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
-use crosshook_core::settings::{SettingsStore, UiRenderer};
+use crosshook_core::settings::{AppSettingsData, SettingsStore, UiRenderer};
 use crosshook_widgets::theme::ThemeOptions;
 
+use super::layout_prefs::layout_prefs;
 use super::theme_prefs::theme_options;
 use crate::platform::renderer::{self, EnvAccess, FileProbe, RendererInputs, RendererPlan};
+use crate::shell::LayoutPrefs;
+
+/// The display preferences the event loop starts with.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct StartupUi {
+    pub theme: ThemeOptions,
+    pub layout: LayoutPrefs,
+}
 
 /// Applies the renderer plan in Phase A and hands it out through `slot`, with
-/// the theme options through `theme`.
+/// the theme options and layout through `ui`.
 pub(super) struct RendererEnvPolicy {
     flag: Option<String>,
     slot: Arc<OnceLock<RendererPlan>>,
-    theme: Arc<OnceLock<ThemeOptions>>,
+    ui: Arc<OnceLock<StartupUi>>,
 }
 
 impl RendererEnvPolicy {
     pub(super) fn new(
         flag: Option<String>,
         slot: Arc<OnceLock<RendererPlan>>,
-        theme: Arc<OnceLock<ThemeOptions>>,
+        ui: Arc<OnceLock<StartupUi>>,
     ) -> Self {
-        Self { flag, slot, theme }
+        Self { flag, slot, ui }
     }
 }
 
@@ -43,26 +53,51 @@ impl EnvPolicy for RendererEnvPolicy {
         let mut plan = renderer::apply(&inputs, &mut GuardedEnv(env), &SystemFiles);
         plan.warnings.extend(prefs.warning);
         let _ = self.slot.set(plan);
-        let _ = self.theme.set(prefs.theme);
+        let _ = self.ui.set(StartupUi {
+            theme: prefs.theme,
+            layout: prefs.layout,
+        });
     }
 }
 
-/// `[ui]` renderer preferences, read synchronously in Phase A.
-#[derive(Debug, Default)]
-struct UiPrefs {
+/// `[ui]` preferences, read synchronously in Phase A.
+#[derive(Debug)]
+pub(super) struct UiPrefs {
     /// `None` when unset (`auto`) or unreadable.
     renderer: Option<String>,
     gpu_device: Option<String>,
     /// Defaults when the file is missing or unreadable.
     theme: ThemeOptions,
+    pub(super) layout: LayoutPrefs,
     warning: Option<String>,
 }
 
+impl Default for UiPrefs {
+    fn default() -> Self {
+        Self {
+            renderer: None,
+            gpu_device: None,
+            theme: ThemeOptions::default(),
+            layout: layout_prefs(&AppSettingsData::default()),
+            warning: None,
+        }
+    }
+}
+
+/// The default layout, for a Phase A that did not run the policy.
+pub(super) fn read_ui_prefs_defaults() -> LayoutPrefs {
+    UiPrefs::default().layout
+}
+
 fn read_ui_prefs() -> UiPrefs {
-    let store = match SettingsStore::try_new() {
-        Ok(store) => store,
-        Err(_) => return unreadable("settings directory could not be resolved"),
-    };
+    match SettingsStore::try_new() {
+        Ok(store) => read_ui_prefs_from(&store),
+        Err(_) => unreadable("settings directory could not be resolved"),
+    }
+}
+
+/// The `[ui]` preferences in `store`; defaults when its file is missing.
+pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
     // Never create the config directory from Phase A: a missing file means
     // no preference, and Phase B's stores create it as usual.
     if !store.settings_path().is_file() {
@@ -73,6 +108,7 @@ fn read_ui_prefs() -> UiPrefs {
             renderer: (settings.ui.renderer != UiRenderer::Auto)
                 .then(|| settings.ui.renderer.as_str().to_owned()),
             theme: theme_options(&settings),
+            layout: layout_prefs(&settings),
             gpu_device: settings.ui.gpu_device,
             warning: None,
         },

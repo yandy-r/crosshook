@@ -1,0 +1,422 @@
+//! Simulator tests (`#[gpui::test]`): the real shell on a headless window, driven by real
+//! keystrokes, mouse events and actions.
+
+use std::cell::RefCell;
+use std::fmt::Write as _;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crosshook_widgets::focus::{FocusId, ModalZone, Zone};
+use crosshook_widgets::theme::Theme;
+use gpui::{
+    point, px, size, Entity, Modifiers, MouseButton, NavigationDirection, TestAppContext,
+    VisualTestContext,
+};
+
+use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
+use super::panels::{INSPECTOR_HANDLE_ID, RESIZE_STEP};
+use super::{RegionProbe, Shell, ShellHost, OPEN_CLASSIC_ID};
+use crate::shell::actions::{self, GamepadBack, SkipToContent};
+use crate::shell::layout::{LayoutLimits, LayoutPrefs, Rect};
+use crate::shell::route::Route;
+use crate::shell::HISTORY_CAP;
+
+const SNAPSHOT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/shell_layout.txt"
+);
+/// The acceptance sizes.
+const SIZES: [(f32, f32); 4] = [
+    (1280.0, 800.0),
+    (1440.0, 900.0),
+    (2560.0, 1440.0),
+    (3440.0, 1440.0),
+];
+const DEFAULTS: LayoutPrefs = LayoutPrefs {
+    sidebar_collapsed: false,
+    inspector_width: 320,
+    console_drawer_height: 280,
+};
+const LIMITS: LayoutLimits = LayoutLimits {
+    inspector_width: (240, 640),
+    console_drawer_height: (120, 800),
+};
+
+/// What the fake host saw.
+#[derive(Default)]
+struct HostLog {
+    saved: Vec<LayoutPrefs>,
+    handoffs: u32,
+    /// The handoff result: `Some(message)` fails with it, `None` succeeds.
+    fail_with: Option<String>,
+}
+
+fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
+    let saved = log.clone();
+    let handoff = log.clone();
+    ShellHost {
+        prefs,
+        limits: LIMITS,
+        persist: Rc::new(move |prefs| saved.borrow_mut().saved.push(prefs)),
+        open_classic: Rc::new(move |cx, on_error| {
+            let fail = {
+                let mut log = handoff.borrow_mut();
+                log.handoffs += 1;
+                log.fail_with.clone()
+            };
+            if let Some(message) = fail {
+                on_error(message, cx);
+            }
+        }),
+        detail: "test".into(),
+    }
+}
+
+fn open(
+    cx: &mut TestAppContext,
+    prefs: LayoutPrefs,
+    (w, h): (f32, f32),
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<HostLog>>) {
+    let log = Rc::new(RefCell::new(HostLog::default()));
+    cx.update(|cx| {
+        Theme::set_global(Theme::default(), cx);
+        crosshook_widgets::focus::bind_keys(cx);
+        actions::bind_keys(cx);
+    });
+    let shell_host = host(&log, prefs);
+    let (view, cx) = cx.add_window_view(|_, cx| Shell::new(shell_host, cx));
+    resize(cx, w, h);
+    (view, cx, log)
+}
+
+fn resize(cx: &mut VisualTestContext, w: f32, h: f32) {
+    cx.simulate_resize(size(px(w), px(h)));
+    cx.run_until_parked();
+}
+
+fn route(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Route {
+    view.read_with(cx, |shell, _| shell.route())
+}
+
+fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(cx, |shell, _| {
+        shell
+            .focus()
+            .zones()
+            .focused()
+            .map(|id| id.as_str().to_owned())
+    })
+}
+
+fn navigate(view: &Entity<Shell>, cx: &mut VisualTestContext, to: Route) {
+    view.update_in(cx, |shell, window, cx| shell.navigate(to, window, cx));
+    cx.run_until_parked();
+}
+
+fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
+    let id = id.into();
+    let done = view.update_in(cx, |shell, window, cx| shell.focus.focus(&id, window, cx));
+    assert!(done, "could not focus {id}");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn layout_snapshots_match_at_the_acceptance_sizes(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, SIZES[0]);
+    let probe: RegionProbe = RegionProbe::default();
+    view.update(cx, |shell, _| shell.set_probe(probe.clone()));
+    let mut text = String::new();
+    for (w, h) in SIZES {
+        resize(cx, w, h);
+        let layout = view
+            .read_with(cx, |shell, _| shell.layout())
+            .expect("laid out");
+        let regions = layout.regions((w, h), DEFAULTS, 1.0);
+        let measured = probe.borrow();
+        writeln!(
+            text,
+            "## {w}x{h} {} sidebar={:?} console={:?}",
+            layout.key.bucket.as_str(),
+            layout.sidebar,
+            layout.console
+        )
+        .unwrap();
+        for (name, rect) in regions.named() {
+            let bounds = measured
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} not drawn"));
+            let drawn = Rect::new(
+                f32::from(bounds.origin.x),
+                f32::from(bounds.origin.y),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+            );
+            assert!(
+                drawn.approx_eq(&rect),
+                "{w}x{h} {name}: drawn {drawn}, layout {rect}"
+            );
+            writeln!(text, "{name} {rect}").unwrap();
+        }
+        drop(measured);
+        probe.borrow_mut().clear();
+    }
+    if std::env::var_os("UPDATE_SHELL_SNAPSHOTS").is_some() {
+        std::fs::write(SNAPSHOT, &text).expect("write snapshot");
+    }
+    let expected = std::fs::read_to_string(SNAPSHOT)
+        .expect("missing snapshot; run with UPDATE_SHELL_SNAPSHOTS=1 and review it");
+    assert_eq!(
+        text, expected,
+        "shell layout changed; review and rerun with UPDATE_SHELL_SNAPSHOTS=1"
+    );
+}
+
+#[gpui::test]
+fn a_resize_inside_a_bucket_does_not_relayout(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1500.0, 900.0));
+    let relayouts = |cx: &mut VisualTestContext| view.read_with(cx, |shell, _| shell.relayouts());
+    let start = relayouts(cx);
+    for (w, h) in [(1600.0, 900.0), (2000.0, 1000.0), (1441.0, 821.0)] {
+        resize(cx, w, h);
+        assert_eq!(relayouts(cx), start, "{w}x{h} is still desk");
+    }
+    resize(cx, 1300.0, 900.0);
+    assert_eq!(relayouts(cx), start + 1, "narrow is a new bucket");
+    resize(cx, 1200.0, 950.0);
+    assert_eq!(relayouts(cx), start + 1);
+}
+
+#[gpui::test]
+fn back_and_forward_work_by_keyboard(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    navigate(&view, cx, Route::Health);
+    navigate(&view, cx, Route::Settings);
+    cx.simulate_keystrokes("alt-left");
+    assert_eq!(route(&view, cx), Route::Health);
+    cx.simulate_keystrokes("alt-left");
+    assert_eq!(route(&view, cx), Route::Library);
+    cx.simulate_keystrokes("alt-right alt-right");
+    assert_eq!(route(&view, cx), Route::Settings);
+}
+
+#[gpui::test]
+fn back_and_forward_work_with_mouse_buttons_4_and_5(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    navigate(&view, cx, Route::Discover);
+    let at = point(px(700.0), px(400.0));
+    cx.simulate_mouse_down(
+        at,
+        MouseButton::Navigate(NavigationDirection::Back),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Library);
+    cx.simulate_mouse_down(
+        at,
+        MouseButton::Navigate(NavigationDirection::Forward),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Discover);
+}
+
+#[gpui::test]
+fn header_and_sidebar_controls_navigate(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, nav_id(Route::HostTools));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::HostTools);
+    focus(&view, cx, BACK_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Library);
+}
+
+#[gpui::test]
+fn gamepad_b_goes_back_only_from_the_content_root(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    navigate(&view, cx, Route::Install);
+    focus(&view, cx, OPEN_CLASSIC_ID);
+
+    // An open overlay keeps B: history does not move.
+    view.update_in(cx, |shell, window, cx| {
+        shell.focus.open_modal(ModalZone::Overlay, 0, window, cx);
+    });
+    cx.run_until_parked();
+    cx.dispatch_action(GamepadBack);
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Install);
+    view.update_in(cx, |shell, window, cx| shell.focus.close_modal(window, cx));
+    cx.run_until_parked();
+
+    // In the sidebar, B returns to the content first.
+    focus(&view, cx, nav_id(Route::Health));
+    cx.dispatch_action(GamepadBack);
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Install);
+    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+
+    // At the content root, B goes back.
+    cx.dispatch_action(GamepadBack);
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Library);
+}
+
+#[gpui::test]
+fn history_is_capped_through_the_shell(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    for n in 0..HISTORY_CAP + 15 {
+        navigate(&view, cx, Route::ALL[n % Route::ALL.len()]);
+    }
+    let back = view.read_with(cx, |shell, _| shell.history().back_len());
+    assert_eq!(back, HISTORY_CAP);
+}
+
+#[gpui::test]
+fn f6_cycles_the_routes_focus_zones(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    let zone =
+        |cx: &mut VisualTestContext| view.read_with(cx, |shell, _| shell.focus().zones().zone());
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    assert_eq!(zone(cx), Zone::Sidebar);
+    cx.simulate_keystrokes("f6");
+    cx.run_until_parked();
+    assert_eq!(zone(cx), Zone::Content);
+    cx.simulate_keystrokes("f6");
+    cx.run_until_parked();
+    assert_eq!(zone(cx), Zone::Inspector, "the Library has an inspector");
+    cx.dispatch_action(SkipToContent);
+    cx.run_until_parked();
+    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+}
+
+#[gpui::test]
+fn a_route_switch_draws_within_50_ms(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (2560.0, 1440.0));
+    // Warm every route once (first draws register focus handles).
+    for route in Route::ALL {
+        navigate(&view, cx, route);
+    }
+    let mut worst = Duration::ZERO;
+    for route in Route::ALL.into_iter().cycle().take(36) {
+        let started = Instant::now();
+        navigate(&view, cx, route);
+        worst = worst.max(started.elapsed());
+    }
+    assert!(
+        worst <= Duration::from_millis(50),
+        "slowest switch took {worst:?}"
+    );
+}
+
+#[gpui::test]
+fn layout_changes_are_persisted(cx: &mut TestAppContext) {
+    let (view, cx, log) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, TOGGLE_SIDEBAR_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let layout = view
+        .read_with(cx, |shell, _| shell.layout())
+        .expect("laid out");
+    assert_eq!(layout.sidebar, crate::shell::SidebarVariant::Rail);
+    assert!(log.borrow().saved.last().expect("saved").sidebar_collapsed);
+
+    // Left widens the inspector by one step.
+    focus(&view, cx, INSPECTOR_HANDLE_ID);
+    cx.simulate_keystrokes("left");
+    cx.run_until_parked();
+    let saved = *log.borrow().saved.last().expect("saved");
+    assert_eq!(i64::from(saved.inspector_width), 320 + RESIZE_STEP);
+    assert!(saved.sidebar_collapsed);
+}
+
+#[gpui::test]
+fn stored_layout_applies_and_out_of_range_values_are_clamped(cx: &mut TestAppContext) {
+    let stored = LayoutPrefs {
+        sidebar_collapsed: true,
+        inspector_width: 9000,
+        console_drawer_height: 10,
+    };
+    let (view, cx, _) = open(cx, stored, (2560.0, 1440.0));
+    let prefs = view.read_with(cx, |shell, _| shell.prefs());
+    assert_eq!(prefs.inspector_width, LIMITS.inspector_width.1);
+    assert_eq!(prefs.console_drawer_height, LIMITS.console_drawer_height.0);
+    let layout = view
+        .read_with(cx, |shell, _| shell.layout())
+        .expect("laid out");
+    assert_eq!(layout.sidebar, crate::shell::SidebarVariant::Rail);
+}
+
+#[gpui::test]
+fn a_failed_classic_handoff_is_shown_and_can_be_retried(cx: &mut TestAppContext) {
+    let (view, cx, log) = open(cx, DEFAULTS, (1440.0, 900.0));
+    log.borrow_mut().fail_with = Some("The Classic UI could not be started.".into());
+    focus(&view, cx, OPEN_CLASSIC_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let error = view.read_with(cx, |shell, _| shell.handoff_error.clone());
+    assert_eq!(
+        error.as_deref(),
+        Some("The Classic UI could not be started.")
+    );
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(log.borrow().handoffs, 2);
+}
+
+#[gpui::test]
+fn skip_to_content_and_gamepad_b_on_a_deck_window(cx: &mut TestAppContext) {
+    // Deck width: no inspector and a status bar; no history. A pending handoff (the fake never
+    // answers) ignores repeated presses.
+    let (view, cx, log) = open(cx, DEFAULTS, (1000.0, 700.0));
+    focus(&view, cx, OPEN_CLASSIC_ID);
+    cx.simulate_keystrokes("enter enter");
+    cx.run_until_parked();
+    assert_eq!(log.borrow().handoffs, 1);
+    focus(&view, cx, nav_id(Route::Health));
+    cx.dispatch_action(SkipToContent);
+    cx.run_until_parked();
+    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+    cx.dispatch_action(GamepadBack);
+    cx.run_until_parked();
+    assert_eq!(route(&view, cx), Route::Library);
+}
+
+#[gpui::test]
+fn resizing_starts_from_the_drawn_width(cx: &mut TestAppContext) {
+    let stored = LayoutPrefs {
+        inspector_width: 640,
+        ..DEFAULTS
+    };
+    // At 1100 wide only 1100 - 68 - 480 = 552 px fit.
+    let (view, cx, log) = open(cx, stored, (1100.0, 900.0));
+    focus(&view, cx, INSPECTOR_HANDLE_ID);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    let saved = *log.borrow().saved.last().expect("saved");
+    assert_eq!(i64::from(saved.inspector_width), 552 - RESIZE_STEP);
+}
+
+#[gpui::test]
+fn dragging_the_inspector_edge_resizes_and_persists_on_release(cx: &mut TestAppContext) {
+    let (view, cx, log) = open(cx, DEFAULTS, (1440.0, 900.0));
+    // The inspector's left edge: 1440 - 320 = 1120; the strip is 6 px wide.
+    let y = px(450.0);
+    cx.simulate_mouse_move(point(px(1122.0), y), None, Modifiers::none());
+    cx.simulate_mouse_down(point(px(1122.0), y), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(px(1062.0), y), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |shell, _| shell.prefs().inspector_width),
+        380
+    );
+    assert!(log.borrow().saved.is_empty(), "nothing persists mid-drag");
+    cx.simulate_mouse_up(point(px(1062.0), y), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        log.borrow().saved.last().map(|p| p.inspector_width),
+        Some(380)
+    );
+}

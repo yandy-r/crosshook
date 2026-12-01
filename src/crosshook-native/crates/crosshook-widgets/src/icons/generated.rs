@@ -5,6 +5,10 @@
 pub enum Icon {
     /// `assets/icons/lucide/arrow-down.svg`
     ArrowDown,
+    /// `assets/icons/lucide/arrow-left.svg`
+    ArrowLeft,
+    /// `assets/icons/lucide/arrow-right.svg`
+    ArrowRight,
     /// `assets/icons/lucide/arrow-up.svg`
     ArrowUp,
     /// `assets/icons/art/brand-crosshair.svg`
@@ -43,6 +47,8 @@ pub enum Icon {
     Compass,
     /// `assets/icons/lucide/download.svg`
     Download,
+    /// `assets/icons/lucide/external-link.svg`
+    ExternalLink,
     /// `assets/icons/lucide/globe.svg`
     Globe,
     /// `assets/icons/lucide/hard-drive-download.svg`
@@ -59,6 +65,10 @@ pub enum Icon {
     LayoutGrid,
     /// `assets/icons/lucide/list.svg`
     List,
+    /// `assets/icons/lucide/panel-left-close.svg`
+    PanelLeftClose,
+    /// `assets/icons/lucide/panel-left-open.svg`
+    PanelLeftOpen,
     /// `assets/icons/lucide/pencil.svg`
     Pencil,
     /// `assets/icons/lucide/play.svg`
@@ -101,6 +111,8 @@ pub enum Icon {
     SteamDeckR1,
     /// `assets/icons/controller/steam-deck/r2.svg`
     SteamDeckR2,
+    /// `assets/icons/lucide/terminal.svg`
+    Terminal,
     /// `assets/icons/lucide/triangle-alert.svg`
     TriangleAlert,
     /// `assets/icons/lucide/user.svg`
@@ -129,6 +141,8 @@ impl Icon {
     /// Every icon, in variant-name order.
     pub const ALL: &'static [Icon] = &[
         Icon::ArrowDown,
+        Icon::ArrowLeft,
+        Icon::ArrowRight,
         Icon::ArrowUp,
         Icon::ArtBrandCrosshair,
         Icon::ArtCommunity,
@@ -148,6 +162,7 @@ impl Icon {
         Icon::CircleX,
         Icon::Compass,
         Icon::Download,
+        Icon::ExternalLink,
         Icon::Globe,
         Icon::HardDriveDownload,
         Icon::Heart,
@@ -156,6 +171,8 @@ impl Icon {
         Icon::Info,
         Icon::LayoutGrid,
         Icon::List,
+        Icon::PanelLeftClose,
+        Icon::PanelLeftOpen,
         Icon::Pencil,
         Icon::Play,
         Icon::PlaystationCircle,
@@ -177,6 +194,7 @@ impl Icon {
         Icon::SteamDeckL2,
         Icon::SteamDeckR1,
         Icon::SteamDeckR2,
+        Icon::Terminal,
         Icon::TriangleAlert,
         Icon::User,
         Icon::Wrench,
@@ -194,6 +212,8 @@ impl Icon {
     pub const fn path(self) -> &'static str {
         match self {
             Icon::ArrowDown => "crosshook/icons/lucide/arrow-down.svg",
+            Icon::ArrowLeft => "crosshook/icons/lucide/arrow-left.svg",
+            Icon::ArrowRight => "crosshook/icons/lucide/arrow-right.svg",
             Icon::ArrowUp => "crosshook/icons/lucide/arrow-up.svg",
             Icon::ArtBrandCrosshair => "crosshook/icons/art/brand-crosshair.svg",
             Icon::ArtCommunity => "crosshook/icons/art/community.svg",
@@ -213,6 +233,7 @@ impl Icon {
             Icon::CircleX => "crosshook/icons/lucide/circle-x.svg",
             Icon::Compass => "crosshook/icons/lucide/compass.svg",
             Icon::Download => "crosshook/icons/lucide/download.svg",
+            Icon::ExternalLink => "crosshook/icons/lucide/external-link.svg",
             Icon::Globe => "crosshook/icons/lucide/globe.svg",
             Icon::HardDriveDownload => "crosshook/icons/lucide/hard-drive-download.svg",
             Icon::Heart => "crosshook/icons/lucide/heart.svg",
@@ -221,6 +242,8 @@ impl Icon {
             Icon::Info => "crosshook/icons/lucide/info.svg",
             Icon::LayoutGrid => "crosshook/icons/lucide/layout-grid.svg",
             Icon::List => "crosshook/icons/lucide/list.svg",
+            Icon::PanelLeftClose => "crosshook/icons/lucide/panel-left-close.svg",
+            Icon::PanelLeftOpen => "crosshook/icons/lucide/panel-left-open.svg",
             Icon::Pencil => "crosshook/icons/lucide/pencil.svg",
             Icon::Play => "crosshook/icons/lucide/play.svg",
             Icon::PlaystationCircle => "crosshook/icons/controller/playstation/circle.svg",
@@ -242,6 +265,7 @@ impl Icon {
             Icon::SteamDeckL2 => "crosshook/icons/controller/steam-deck/l2.svg",
             Icon::SteamDeckR1 => "crosshook/icons/controller/steam-deck/r1.svg",
             Icon::SteamDeckR2 => "crosshook/icons/controller/steam-deck/r2.svg",
+            Icon::Terminal => "crosshook/icons/lucide/terminal.svg",
             Icon::TriangleAlert => "crosshook/icons/lucide/triangle-alert.svg",
             Icon::User => "crosshook/icons/lucide/user.svg",
             Icon::Wrench => "crosshook/icons/lucide/wrench.svg",
@@ -262,6 +286,14 @@ impl Icon {
             Icon::ArrowDown => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/arrow-down.svg"
+            )),
+            Icon::ArrowLeft => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/arrow-left.svg"
+            )),
+            Icon::ArrowRight => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/arrow-right.svg"
             )),
             Icon::ArrowUp => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -339,6 +371,10 @@ impl Icon {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/download.svg"
             )),
+            Icon::ExternalLink => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/external-link.svg"
+            )),
             Icon::Globe => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/globe.svg"
@@ -370,6 +406,14 @@ impl Icon {
             Icon::List => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/list.svg"
+            )),
+            Icon::PanelLeftClose => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/panel-left-close.svg"
+            )),
+            Icon::PanelLeftOpen => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/panel-left-open.svg"
             )),
             Icon::Pencil => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -454,6 +498,10 @@ impl Icon {
             Icon::SteamDeckR2 => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/controller/steam-deck/r2.svg"
+            )),
+            Icon::Terminal => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/terminal.svg"
             )),
             Icon::TriangleAlert => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),

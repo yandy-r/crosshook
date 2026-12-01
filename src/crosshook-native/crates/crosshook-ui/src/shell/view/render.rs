@@ -1,0 +1,259 @@
+//! Rendering: build every focusable in Tab order (sidebar, header, page, inspector, console),
+//! then place each region at the rectangle [`ShellLayout::regions`] gives it.
+//!
+//! Regions are positioned absolutely from the pure layout, so the drawn shell and the snapshot
+//! geometry cannot diverge, and a resize only moves rectangles: no flex negotiation between
+//! panes.
+
+use crosshook_widgets::focus::Focusable;
+use crosshook_widgets::theme::{ColorToken, Theme};
+use gpui::{
+    canvas, div, px, AnyElement, Context, CursorStyle, Div, InteractiveElement as _, IntoElement,
+    MouseButton, MouseMoveEvent, NavigationDirection, ParentElement as _, Render, Styled as _,
+    Window,
+};
+
+use super::{chrome, panels, Drag, DragKind, Shell};
+use crate::shell::actions::{
+    GamepadBack, NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
+};
+use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
+
+/// Thickness of the drag strips on the inspector's and the drawer's edge, in logical pixels.
+const HANDLE: f32 = 6.0;
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Theme::sync_viewport(window, cx);
+        self.focus.begin_frame(window, cx);
+        let size = window.viewport_size();
+        let viewport = (f32::from(size.width), f32::from(size.height));
+        let layout = self.ensure_layout(viewport);
+        let theme = Theme::global(cx).clone();
+        let scale = f32::from(theme.scaled(1.0));
+        let regions = layout.regions(viewport, self.prefs, scale);
+        self.drawn = Some((regions, scale));
+        self.log_route_switch(window);
+
+        // Build in Tab order.
+        let sidebar = chrome::sidebar(self, &theme, layout.sidebar);
+        let header = chrome::header(self, &theme);
+        let page = panels::page(self, &theme);
+        let strip = HANDLE * scale;
+        let inspector_handle = regions
+            .inspector
+            .map(|rect| panels::inspector_handle(self, (strip, rect.h)));
+        let drawer_handle = (layout.console == ConsoleMode::Drawer)
+            .then(|| panels::drawer_handle(self, (regions.console.w, strip)));
+        let sidebar = self.build_all(sidebar, window, cx);
+        let header = self.build_all(header, window, cx);
+        let page = self.build_all(page, window, cx);
+        let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
+        let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
+
+        let mut root = div().size_full().relative();
+        root = root
+            .child(
+                self.region("sidebar", regions.sidebar)
+                    .child(chrome::sidebar_frame(&theme, layout.sidebar, sidebar)),
+            )
+            .child(
+                self.region("header", regions.header)
+                    .child(chrome::header_frame(&theme, self.route(), header)),
+            )
+            .child(
+                self.region("body", regions.body)
+                    .child(panels::page_frame(&theme, self, page)),
+            );
+        if let Some(rect) = regions.inspector {
+            root = root.child(
+                self.region("inspector", rect)
+                    .child(panels::inspector(&theme))
+                    .children(inspector_handle.map(|h| edge(h, Edge::Left, scale))),
+            );
+        }
+        root = root.child(
+            self.region("console", regions.console)
+                .child(panels::console(
+                    &theme,
+                    layout.console,
+                    &self.host.detail,
+                    drawer_handle.map(|h| edge(h, Edge::Top, scale)),
+                )),
+        );
+        if let Some(rect) = regions.context_rail {
+            root = root.child(
+                self.region("context-rail", rect)
+                    .child(panels::context_rail(&theme)),
+            );
+        }
+        let root = root.bg(theme.color(ColorToken::Bg));
+        let root = self
+            .focus
+            .install(root, |shell: &mut Shell| &mut shell.focus, cx);
+        self.wire(div().size_full().child(root), layout, cx)
+    }
+}
+
+/// Which edge of its region a drag strip sits on.
+#[derive(Clone, Copy)]
+enum Edge {
+    Left,
+    Top,
+}
+
+/// Places a resize strip on `edge`, with the matching resize cursor.
+fn edge(handle: AnyElement, edge: Edge, scale: f32) -> Div {
+    let strip = div().absolute().child(handle);
+    match edge {
+        Edge::Left => strip
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .w(px(HANDLE * scale))
+            .cursor(CursorStyle::ResizeLeftRight),
+        Edge::Top => strip
+            .left_0()
+            .right_0()
+            .top_0()
+            .h(px(HANDLE * scale))
+            .cursor(CursorStyle::ResizeUpDown),
+    }
+}
+
+impl Shell {
+    fn build_all(
+        &mut self,
+        items: Vec<Focusable>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        items
+            .into_iter()
+            .map(|item| item.build(&mut self.focus, window, cx))
+            .collect()
+    }
+
+    /// An absolutely placed, clipped region. With a probe set, its bounds are recorded during
+    /// prepaint.
+    fn region(&self, name: &'static str, rect: Rect) -> Div {
+        let region = div()
+            .absolute()
+            .left(px(rect.x))
+            .top(px(rect.y))
+            .w(px(rect.w))
+            .h(px(rect.h))
+            .overflow_hidden();
+        match &self.probe {
+            Some(probe) => {
+                let probe = probe.clone();
+                region.child(
+                    canvas(
+                        move |bounds, _, _| {
+                            probe.borrow_mut().insert(name, bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            }
+            None => region,
+        }
+    }
+
+    /// Logs how long the last route switch took, once the frame drawing it is presented.
+    fn log_route_switch(&mut self, window: &Window) {
+        if let Some(started) = self.switch_started.take() {
+            let route = self.route().info().id;
+            window.on_next_frame(move |_, _| {
+                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                tracing::info!(route, elapsed_ms, "route switched");
+            });
+        }
+    }
+
+    /// The shell's actions, mouse navigation buttons and the drag handlers.
+    fn wire(&self, root: Div, layout: ShellLayout, cx: &mut Context<Self>) -> Div {
+        root.key_context(SHELL_CONTEXT)
+            .on_action(cx.listener(|shell, _: &NavigateBack, window, cx| shell.go_back(window, cx)))
+            .on_action(
+                cx.listener(|shell, _: &NavigateForward, window, cx| shell.go_forward(window, cx)),
+            )
+            .on_action(
+                cx.listener(|shell, _: &GamepadBack, window, cx| shell.gamepad_back(window, cx)),
+            )
+            .on_action(cx.listener(|shell, _: &SkipToContent, window, cx| {
+                shell.skip_to_content(window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|shell, _, window, cx| shell.go_back(window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|shell, _, window, cx| shell.go_forward(window, cx)),
+            )
+            .on_mouse_move(cx.listener(move |shell, event: &MouseMoveEvent, _, cx| {
+                shell.drag_to(event, layout, cx);
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|shell, _, _, cx| shell.end_drag(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|shell, _, _, cx| shell.end_drag(cx)),
+            )
+    }
+
+    /// Starts dragging the inspector's or the drawer's edge at `position` (window pixels along
+    /// the drag axis).
+    pub(super) fn begin_drag(&mut self, kind: DragKind, position: f32) {
+        let start = self.drawn_size(kind);
+        self.drag = Some(Drag {
+            kind,
+            origin: position,
+            start,
+        });
+    }
+
+    fn drag_to(&mut self, event: &MouseMoveEvent, layout: ShellLayout, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag else {
+            return;
+        };
+        // The button was released outside the window: finish with the last value.
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.end_drag(cx);
+            return;
+        }
+        let scale = f32::from(Theme::global(cx).scaled(1.0));
+        let (position, visible) = match drag.kind {
+            DragKind::Inspector => (f32::from(event.position.x), layout.inspector),
+            DragKind::Drawer => (
+                f32::from(event.position.y),
+                layout.console == ConsoleMode::Drawer,
+            ),
+        };
+        if !visible {
+            // The pane went away mid-drag (a resize or route change): keep what was set.
+            self.end_drag(cx);
+            return;
+        }
+        // Both grow toward the window's top-left: left for the inspector, up for the drawer.
+        let delta = ((drag.origin - position) / scale).round() as i64;
+        let value = i64::from(drag.start) + delta;
+        match drag.kind {
+            DragKind::Inspector => self.set_inspector_width(value, false, cx),
+            DragKind::Drawer => self.set_drawer_height(value, false, cx),
+        }
+    }
+
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            self.persist();
+            cx.notify();
+        }
+    }
+}

@@ -2,14 +2,14 @@
 //!
 //! Layering: `bridge` is the only module that reaches `crosshook-app` or
 //! `crosshook-core`; `platform` holds toolkit glue with no app calls; `app`
-//! runs the gpui event loop; `screens` holds views.
+//! runs the gpui event loop; `shell` is the navigation shell (the root view).
 //!
 //! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
 
 pub mod app;
 pub mod bridge;
 pub mod platform;
-mod screens;
+pub mod shell;
 
 use std::process::ExitCode;
 

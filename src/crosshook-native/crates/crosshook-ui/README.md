@@ -3,10 +3,11 @@
 CrossHook's native UI binary on gpui (`gpui-pre` and GPUI Kit), per
 [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md).
 
-**Status: preview scaffold (M1-13, YAN-880).** It bootstraps the app, opens a
-dark placeholder window and implements the renderer override and the CPU
-fallback. It is not shipped: the Flatpak and the launchers still start Classic
-until M1-26 adds a NativePreview launcher.
+**Status: preview (M1-13, M1-19).** It bootstraps the app, implements the
+renderer override and the CPU fallback, and opens the navigation shell. No page
+is ported yet: each route shows its banner and an "Open in Classic UI" button.
+It is not shipped: the Flatpak and the launchers still start Classic until
+M1-26 adds a NativePreview launcher.
 
 ## Layout
 
@@ -17,7 +18,7 @@ until M1-26 adds a NativePreview launcher.
 | `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.    |
 | `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio). |
 | `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.        |
-| `screens/`  | Views. Only the placeholder until the navigation shell (M1-19).                                                   |
+| `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.        |
 | `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                    |
 
 The `core_calls_stay_in_bridge` test fails if `crosshook_app` or
@@ -29,6 +30,52 @@ and after the event loop, and `mark_event_loop_begin` records an in-memory
 trace mark (a no-op unless the test-only `bootstrap-trace` feature is on).
 New core calls go through tokio and start with the same assertion (M1-20 adds
 the general async bridge).
+
+## Navigation shell
+
+`shell/` (M1-19) is the main window's root view. It never calls the app:
+`ShellHost` gives it the startup layout, a persistence callback and the Classic
+handoff, which `app.rs` fills from the bridge.
+
+- **Routes.** `Route` has the nine Classic routes; `Route::info()` is the
+  registration table (sidebar label, section and icon, banner eyebrow, title,
+  summary and art, the focus zones the route draws, whether it is ported).
+- **Layout.** `LayoutKey` is Classic's bucket (deck < 1100, narrow, desk ≥ 1440,
+  uw ≥ 2200) plus three thresholds: height ≤ 820 (narrow uses the rail
+  sidebar), height ≤ 720 (the console is a status bar) and width ≥ 3300 (the
+  Library's context rail). `ShellLayout` (sidebar variant 56/68/264 px, console
+  mode, inspector, context rail) is rebuilt only when the key, the route's
+  inspector or the collapse preference changes; a resize inside a bucket only
+  recomputes rectangles (`ShellLayout::regions`), and regions are placed
+  absolutely from them. A collapsed sidebar is the rail at every width.
+- **Persisted layout.** `[ui].sidebar_collapsed`, `inspector_width` and
+  `console_drawer_height` are read in Phase A with the other `[ui]` keys and
+  written by `bridge::LayoutWriter`, which coalesces changes (the newest wins)
+  and writes on tokio. Drags persist on release; keyboard resizing (the handles
+  are sliders: Left/Right in steps of 16 px) persists each step. A failed write
+  is logged and the layout still applies until exit. The inspector and drawer
+  shrink to keep the content at least 480 px wide and the drawer at most 60%
+  of the column.
+- **History.** `NavHistory` keeps up to 50 entries back and 50 forward,
+  runtime-only. Alt+Left/Alt+Right, mouse buttons 4/5 and the header buttons
+  move through it. `GamepadBack` (dispatched by the gamepad layer, M1-23) does
+  nothing while an overlay is open (the overlay handles it), returns focus to
+  the content from the sidebar or inspector, and goes back from the content.
+- **Focus.** Sidebar entries, the header buttons and the page are focus zones
+  (`crosshook_widgets::focus`); F6 cycles them and `SkipToContent` focuses the
+  page's main control.
+- **Open in Classic UI.** `bridge::open_classic` runs `crosshook-native` from
+  this binary's directory (never `PATH`) through
+  `InstanceGuard::release_and_handoff`, without the loader variables this
+  process set, then quits; on failure the page shows why and the native UI
+  keeps the lock.
+- **Route switch timing.** Each switch logs `route switched` with the time
+  until the frame after it was presented.
+
+`cargo test -p crosshook-ui shell` runs the simulator tests; the layout snapshot
+at 1280x800, 1440x900, 2560x1440 and 3440x1440 is
+`tests/snapshots/shell_layout.txt` (regenerate with `UPDATE_SHELL_SNAPSHOTS=1`
+and review the diff).
 
 ## Startup order
 
