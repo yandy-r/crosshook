@@ -105,8 +105,8 @@ jobs:
           done
 
       - name: Check widget icons match the pinned gpui-kit-assets
-        # Byte-compares assets/icons/lucide/ with the locked pin. It needs cargo and the
-        # registry the earlier steps populated, so it runs here and not in the shell job.
+        # Byte-compares assets/icons/lucide/ with the locked pin. It needs cargo, which
+        # downloads the pinned crate, so it runs here and not in the cargo-less shell job.
         run: ./scripts/gen-widget-icons.sh --check-pin
 
       - name: Widget icon pin self-test

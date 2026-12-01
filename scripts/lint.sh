@@ -181,7 +181,7 @@ if (( RUN_RUST )); then
     fi
   done
 
-  # Needs cargo and the registry, so it rides with the Rust checks instead of --widget-icons.
+  # Needs cargo, so it rides with the Rust checks instead of --widget-icons.
   echo "=== Rust: widget icon pin ==="
   "$ROOT_DIR/scripts/gen-widget-icons.sh" --check-pin || EXIT_CODE=1
 fi

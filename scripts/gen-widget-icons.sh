@@ -15,13 +15,13 @@
 #   --check         Fail when generated.rs is stale or lucide/ does not match lucide.txt.
 #                   Needs no cargo.
 #   --check-pin     Fail when a lucide/ SVG differs from the pinned gpui-kit-assets crate.
-#                   Needs cargo and a populated registry.
+#                   Needs cargo, which downloads the pinned crate when it is not cached.
 #   --sync          Copy the lucide.txt selection from the pinned gpui-kit-assets crate
 #                   (removing unlisted files), then regenerate.
 #   --selftest      Prove --check fails on a stale enum and on an orphan Lucide file.
 #                   Needs no cargo.
 #   --selftest-pin  Prove --check-pin fails on a hand-edited Lucide SVG and names the
-#                   file. Needs cargo and a populated registry.
+#                   file. Needs cargo, which downloads the pinned crate when not cached.
 #
 set -euo pipefail
 
@@ -257,7 +257,7 @@ selftest_cases() {
   echo "gen-widget-icons selftest: ok"
 }
 
-# Needs cargo and a populated registry: the copies are compared with the real pin.
+# Needs cargo: the copies are compared with the real pin.
 selftest_pin() {
   local tmp rc=0
   tmp="$(mktemp -d)"
