@@ -131,6 +131,8 @@ fn crud(
             let overlays = view.overlays.clone();
             let workspace = factory(overlays, window, cx);
             screen.update(cx, |view, cx| {
+                // The workspace isn't mounted here, but its dialogs render in the shell.
+                cx.observe(&workspace, |_, _, cx| cx.notify()).detach();
                 cx.subscribe(&workspace, |view, _, event, cx| {
                     let (source, destination) = match event {
                         WorkspaceEvent::Renamed { from, to } => (from, Some(to)),
