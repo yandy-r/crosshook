@@ -6,8 +6,27 @@ use crosshook_app::services::launch::{
 use crosshook_app::services::profiles::ProfileSummary;
 use crosshook_app::AppEvent;
 use crosshook_core::launch::{SessionId as CoreSessionId, SessionKind as CoreSessionKind};
+use crosshook_core::settings::LibraryViewMode as CoreViewMode;
 
-use super::{ProfileCard, RunningSession, SessionEvent, SessionId, SessionKind};
+use super::{LibraryViewMode, ProfileCard, RunningSession, SessionEvent, SessionId, SessionKind};
+
+impl From<CoreViewMode> for LibraryViewMode {
+    fn from(mode: CoreViewMode) -> Self {
+        match mode {
+            CoreViewMode::Grid => Self::Grid,
+            CoreViewMode::List => Self::List,
+        }
+    }
+}
+
+impl From<LibraryViewMode> for CoreViewMode {
+    fn from(mode: LibraryViewMode) -> Self {
+        match mode {
+            LibraryViewMode::Grid => Self::Grid,
+            LibraryViewMode::List => Self::List,
+        }
+    }
+}
 
 impl ProfileCard {
     /// Builds a card from a profile summary. The favorite flag comes from the
