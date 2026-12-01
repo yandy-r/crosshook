@@ -60,12 +60,14 @@ impl LaunchService {
         })
         .await?;
 
-        enrich_umu_gameid(&self.settings, &self.metadata, &mut request).await;
+        enrich_umu_gameid(&self.settings, &self.umu_cache, &mut request).await;
         let collected = collect_launch_warnings(&request, &self.profiles, &self.metadata).await;
         let method = execution_method(&request, kind, env);
         let log_dir = self.log_dir.clone();
-        let prefix = log_prefix(kind);
-        let slug = request.log_target_slug();
+        let (prefix, slug) = self
+            .log_name
+            .clone()
+            .unwrap_or_else(|| (log_prefix(kind), request.log_target_slug()));
         let log_path =
             run_blocking(move || create_log_path_in(require(&log_dir)?, prefix, &slug)).await?;
         let gamescope = gamescope_plan(&request, kind, env, &log_path);

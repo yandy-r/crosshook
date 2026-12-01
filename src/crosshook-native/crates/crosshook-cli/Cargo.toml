@@ -17,10 +17,9 @@ clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "process", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -11,8 +11,10 @@
 //! helpers, `streaming` stdio tee, `snapshot` post-exit effects, `finalizer`
 //! drop-safe wrap-up, `queries` read-only commands, `sessions` running-session
 //! events and snapshot, `steam_watch` Steam game exit watch, `prepare`/`run`
-//! shared start path, `game`/`trainer` builder dispatch.
+//! shared start path, `game`/`trainer` builder dispatch, `cli` the CLI's
+//! construction (log name and `--scripts-dir`).
 
+mod cli;
 mod diagnostics;
 mod finalizer;
 mod game;
@@ -41,9 +43,7 @@ use crosshook_core::metadata::MetadataStore;
 #[cfg(test)]
 use crosshook_core::platform::inherited_env::InheritedEnvRestore;
 use crosshook_core::profile::ProfileStore;
-#[cfg(test)]
-use crosshook_core::runtime_helpers::HelperRoots;
-use crosshook_core::runtime_helpers::{self, RuntimeHelper};
+use crosshook_core::runtime_helpers::{self, HelperRoots, RuntimeHelper};
 use crosshook_core::settings::SettingsStore;
 
 use super::BackgroundGrantHolder;
@@ -53,24 +53,26 @@ use crate::{AppError, AppErrorKind};
 use sessions::session_observer;
 use steam_watch::{default_probe, ProcessProbe};
 
-pub use diagnostics::read_log_tail;
+pub use cli::CliLaunchOptions;
 pub use gamescope::{gamescope_required, pid_capture_required};
 pub use sessions::{RunningSession, RunningSessions};
 pub(crate) use spawner::{ProcessSpawner, TokioSpawner};
-pub use streaming::stream_child_log;
 pub(crate) use types::LaunchEnv;
 pub use types::{
     InjectionLevel, InjectionLogData, InjectionSource, LaunchEvent, LaunchEvents, LaunchSession,
-    LaunchStartError, LAUNCH_EVENT_CAPACITY,
+    LaunchStartError, SessionEnd, LAUNCH_EVENT_CAPACITY,
 };
 
 pub(super) use crate::services::run_blocking;
 
 /// Where the service looks for the Steam runtime helper scripts.
 #[derive(Debug, Clone)]
-pub enum HelperSource {
+pub(crate) enum HelperSource {
     /// Roots detected for the current process (production).
     Detect,
+    /// The one directory named by the CLI's `--scripts-dir`, with no fallback
+    /// to the detected roots. Only [`LaunchService::for_cli`] sets it.
+    Directory(PathBuf),
     /// Fixed roots, so tests never depend on the install layout.
     #[cfg(test)]
     Roots(HelperRoots),
@@ -111,6 +113,9 @@ pub struct LaunchService {
     profiles: ProfileStore,
     settings: SettingsStore,
     metadata: MetadataStore,
+    /// Holds the UMU GAMEID lookup cache. The same store as `metadata`, except
+    /// when [`LaunchService::for_cli`] turns off profile records.
+    umu_cache: MetadataStore,
     registry: Arc<LaunchSessionRegistry>,
     /// Game-executable probe of the Steam game watch (test seam).
     probe: ProcessProbe,
@@ -125,6 +130,10 @@ pub struct LaunchService {
     /// private directory resolved at bootstrap. Tests pass a tempdir-backed
     /// one so no test touches the real runtime or state directory.
     log_dir: LogDir,
+    /// Fixed `(prefix, slug)` of the session log name, or `None` for the
+    /// kind-based prefix and the request's slug. Only
+    /// [`LaunchService::for_cli`] sets it.
+    log_name: Option<(&'static str, String)>,
 }
 
 impl LaunchService {
@@ -146,6 +155,7 @@ impl LaunchService {
         Self {
             profiles,
             settings,
+            umu_cache: metadata.clone(),
             metadata,
             registry: Arc::new(LaunchSessionRegistry::with_observer(session_observer(
                 events,
@@ -157,6 +167,7 @@ impl LaunchService {
             inherited_env: InheritedEnvSource::Installed,
             env: None,
             log_dir,
+            log_name: None,
         }
     }
 
@@ -187,7 +198,7 @@ impl LaunchService {
     /// Replaces where runtime helpers are resolved from (test seam).
     #[cfg(test)]
     #[must_use]
-    pub fn with_helper_source(mut self, helpers: HelperSource) -> Self {
+    pub(crate) fn with_helper_source(mut self, helpers: HelperSource) -> Self {
         self.helpers = helpers;
         self
     }
@@ -214,6 +225,15 @@ impl LaunchService {
     ) -> Result<PathBuf, AppError> {
         let resolved = match helpers {
             HelperSource::Detect => runtime_helpers::resolve(helper),
+            // `dev_dir` is the single-candidate root: exactly `<dir>/<helper>`,
+            // always behind the core trust check.
+            HelperSource::Directory(dir) => runtime_helpers::resolve_with(
+                &HelperRoots {
+                    dev_dir: Some(dir.clone()),
+                    ..HelperRoots::default()
+                },
+                helper,
+            ),
             #[cfg(test)]
             HelperSource::Roots(roots) => runtime_helpers::resolve_with(roots, helper),
         };

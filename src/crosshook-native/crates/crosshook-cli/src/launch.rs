@@ -1,25 +1,18 @@
-use std::error::Error;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::path::Path;
 use std::time::SystemTime;
 
 use crate::args::{GlobalOptions, LaunchCommand};
 use crate::cli_error::CliError;
-use crate::store::profile_store;
-use crosshook_app::jobs::{create_log_path_in, slugify_target};
-use crosshook_app::log_tail::LogBatch;
-use crosshook_app::services::launch::{read_log_tail, stream_child_log};
-use crosshook_core::launch::diagnostics::MAX_LOG_TAIL_BYTES;
+use crate::session_presenter::SessionPresenter;
+use crate::store::{is_configured_profiles_dir, profile_store};
+use crosshook_app::services::launch::{CliLaunchOptions, LaunchService, LaunchStartError};
+use crosshook_app::AppErrorKind;
 use crosshook_core::launch::runtime_helpers::resolve_steam_client_install_path;
-use crosshook_core::launch::{
-    self, build_launch_preview, LaunchRequest, ValidationSeverity, METHOD_NATIVE,
-    METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
-};
+use crosshook_core::launch::{self, build_launch_preview, LaunchRequest, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::runtime_files::{launch_log_dir, prune_stale, RetentionPolicy};
-use crosshook_core::runtime_helpers::{self, RuntimeHelper};
+use crosshook_core::runtime_helpers::RuntimeHelper;
 use crosshook_core::settings::SettingsStore;
 use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_core::umu_database;
@@ -60,13 +53,18 @@ pub(crate) async fn launch_profile(
     .map_err(|e| CliError::LaunchFailure(e.to_string()))?;
     request.launch_game_only = true;
     let metadata_store = MetadataStore::try_new().unwrap_or_else(|_| MetadataStore::disabled());
-    request.resolved_umu_game_id = Some(
-        umu_database::resolve_umu_game_id(&request, settings.umu_database_lookup, &metadata_store)
-            .await,
-    );
     launch::validate(&request).map_err(|e| CliError::LaunchFailure(e.to_string()))?;
 
     if command.dry_run {
+        // A real launch gets its GAMEID from the service.
+        request.resolved_umu_game_id = Some(
+            umu_database::resolve_umu_game_id(
+                &request,
+                settings.umu_database_lookup,
+                &metadata_store,
+            )
+            .await,
+        );
         if global.json {
             let preview = build_launch_preview(&request)
                 .map_err(|e| CliError::LaunchFailure(e.to_string()))?;
@@ -105,202 +103,74 @@ pub(crate) async fn launch_profile(
         return Ok(());
     }
 
-    let method = request.method.as_str();
-    let log_path = create_launch_log(&profile_name)?;
+    let steam_helper = request.method == METHOD_STEAM_APPLAUNCH;
+    let scripts_dir = command.scripts_dir.clone();
+    // `RuntimeDirError` text is path-free, so it is safe to show.
+    let log_dir = launch_log_dir().map_err(|e| CliError::LaunchFailure(e.to_string()))?;
+    prune_stale(&log_dir, &RetentionPolicy::default(), SystemTime::now());
+    // History and tags are keyed by profile name, so a profile from another
+    // directory must not write to the same-named profile's records.
+    let record_profile = is_configured_profiles_dir(&store, &settings, &settings_store);
+    let service = LaunchService::for_cli(
+        store,
+        settings_store,
+        metadata_store,
+        log_dir,
+        CliLaunchOptions {
+            profile_name,
+            scripts_dir: command.scripts_dir,
+            record_profile,
+        },
+    );
+    let mut session = service
+        .start_game(request)
+        .await
+        .map_err(|failure| start_failure(&failure, steam_helper, scripts_dir.as_deref()))?;
 
-    let mut child = match method {
-        METHOD_STEAM_APPLAUNCH => {
-            let helper = match command.scripts_dir.as_deref() {
-                Some(dir) => {
-                    let helper = dir.join(RuntimeHelper::SteamLaunchHelper.file_name());
-                    validate_explicit_helper(&helper)?;
-                    helper
-                }
-                // Already vetted by the core trust check.
-                None => {
-                    runtime_helpers::resolve(RuntimeHelper::SteamLaunchHelper).map_err(|e| {
-                        CliError::LaunchFailure(format!(
-                            "{e}; pass --scripts-dir <dir containing steam-launch-helper.sh>"
-                        ))
-                    })?
-                }
-            };
-            spawn_helper(&request, &helper, &log_path)
-                .map_err(|e| CliError::LaunchFailure(e.to_string()))?
-        }
-        METHOD_PROTON_RUN => {
-            let mut cmd = launch::script_runner::build_proton_game_command(&request, &log_path)
-                .map_err(|e| CliError::LaunchFailure(e.to_string()))?;
-            cmd.stdout(Stdio::null()).stderr(Stdio::null());
-            cmd.spawn()
-                .map_err(|e| CliError::LaunchFailure(e.to_string()))?
-        }
-        METHOD_NATIVE => {
-            let mut cmd = launch::script_runner::build_native_game_command(&request, &log_path)
-                .map_err(|e| CliError::LaunchFailure(e.to_string()))?;
-            cmd.stdout(Stdio::null()).stderr(Stdio::null());
-            cmd.spawn()
-                .map_err(|e| CliError::LaunchFailure(e.to_string()))?
-        }
-        other => {
-            return Err(CliError::LaunchFailure(format!(
-                "unsupported launch method: {other}"
-            )))
-        }
-    };
-    let mut output_error = None;
-    let status = stream_child_log(&mut child, &log_path, |batch| match batch {
-        LogBatch::Lines(lines) => {
-            if output_error.is_none() {
-                let mut stdout = std::io::stdout().lock();
-                output_error = lines
-                    .iter()
-                    .try_for_each(|line| writeln!(stdout, "{line}"))
-                    .and_then(|()| stdout.flush())
-                    .err();
-            }
-        }
-        LogBatch::Dropped { .. } | LogBatch::Truncated { .. } => {
-            if let Some(notice) = output_loss_notice(&batch, &log_path) {
-                eprintln!("{notice}");
-            }
+    let mut presenter =
+        SessionPresenter::new(std::io::stdout(), std::io::stderr(), &session.log_path);
+    presenter.warnings(&session.warnings);
+    while let Some(event) = session.events.recv().await {
+        presenter.event(event);
+    }
+    // The process ends with this session: let the post-exit hooks, cascade
+    // and portal cleanup finish before the runtime is dropped.
+    let end = session.events.finished().await;
+    presenter.finish(end)
+}
+
+/// The CLI error for a launch that never started. Helper resolution is the
+/// service's only `Unavailable` start failure.
+fn start_failure(
+    failure: &LaunchStartError,
+    steam_helper: bool,
+    scripts_dir: Option<&Path>,
+) -> CliError {
+    let message = failure.error.message();
+    if !steam_helper || failure.error.kind() != AppErrorKind::Unavailable {
+        return CliError::LaunchFailure(message.to_string());
+    }
+    CliError::LaunchFailure(match scripts_dir {
+        Some(dir) => explicit_helper_problem(dir).unwrap_or_else(|| message.to_string()),
+        None => {
+            format!("{message}; pass --scripts-dir <dir containing steam-launch-helper.sh>")
         }
     })
-    .await
-    .map_err(|e| CliError::LaunchFailure(e.to_string()))?;
-    if let Some(error) = output_error {
-        return Err(CliError::LaunchFailure(error.to_string()));
-    }
-
-    let log_tail = read_log_tail(&log_path, MAX_LOG_TAIL_BYTES).await;
-    let report = launch::analyze(Some(status), &log_tail, &request.method);
-    if launch::should_surface_report(&report) {
-        eprintln!("{}", report.summary);
-        for pattern_match in &report.pattern_matches {
-            eprintln!(
-                "[{}] {}: {}",
-                severity_label(pattern_match.severity),
-                pattern_match.summary,
-                pattern_match.suggestion
-            );
-        }
-    }
-    if !status.success() {
-        return Err(CliError::LaunchFailure(format!(
-            "launch process exited with status {status}"
-        )));
-    }
-
-    Ok(())
 }
 
-/// C-1 mitigation for a user-supplied `--scripts-dir`: the helper must be a
-/// regular file owned by the current user.
-fn validate_explicit_helper(helper: &Path) -> Result<(), CliError> {
-    let meta = std::fs::metadata(helper).map_err(|e| {
-        CliError::LaunchFailure(format!(
-            "helper script not found at {}: {e}",
+/// Why a `--scripts-dir` holds no helper, in the CLI's own words. The service
+/// has already refused it; `None` means it failed the core trust check.
+fn explicit_helper_problem(dir: &Path) -> Option<String> {
+    let helper = dir.join(RuntimeHelper::SteamLaunchHelper.file_name());
+    match std::fs::metadata(&helper) {
+        Err(error) => Some(format!(
+            "helper script not found at {}: {error}",
             helper.display()
-        ))
-    })?;
-    if !meta.is_file() {
-        return Err(CliError::LaunchFailure(format!(
+        )),
+        Ok(meta) if !meta.is_file() => Some(format!(
             "helper script is not a regular file: {}",
             helper.display()
-        )));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let uid = unsafe { libc::getuid() };
-        if meta.uid() != uid {
-            return Err(CliError::LaunchFailure(format!(
-                "helper script {} is not owned by current user (uid {})",
-                helper.display(),
-                uid
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// Creates this run's private `0600` log file before the child is spawned.
-///
-/// Builders and the log tail reopen it by path, so the handle is dropped here.
-fn create_launch_log(profile_name: &str) -> Result<PathBuf, CliError> {
-    // `RuntimeDirError` text is path-free, so it is safe to show.
-    let dir = launch_log_dir().map_err(|e| CliError::LaunchFailure(e.to_string()))?;
-    prune_stale(&dir, &RetentionPolicy::default(), SystemTime::now());
-    create_log_path_in(&dir, "cli", &slugify_target(profile_name, "profile"))
-        .map_err(|e| CliError::LaunchFailure(format!("failed to create launch log: {e}")))
-}
-
-fn spawn_helper(
-    request: &LaunchRequest,
-    helper_script: &Path,
-    log_path: &Path,
-) -> Result<tokio::process::Child, Box<dyn Error>> {
-    let mut command =
-        launch::script_runner::build_helper_command(request, helper_script, log_path)?;
-    command.stdout(Stdio::null());
-    command.stderr(Stdio::null());
-    Ok(command.spawn()?)
-}
-
-/// Stderr notice for a [`LogBatch`] that reports lost console output; `None`
-/// for batches that carry lines. stdout stays untouched.
-fn output_loss_notice(batch: &LogBatch, log_path: &Path) -> Option<String> {
-    match batch {
-        LogBatch::Lines(_) => None,
-        LogBatch::Dropped { n } => Some(format!(
-            "warning: launch output skipped {n} log batches; see the log at {}",
-            log_path.display()
         )),
-        LogBatch::Truncated { bytes } => Some(format!(
-            "warning: launch output truncated (about {bytes} bytes not shown); see the log at {}",
-            log_path.display()
-        )),
-    }
-}
-
-fn severity_label(severity: ValidationSeverity) -> &'static str {
-    match severity {
-        ValidationSeverity::Fatal => "fatal",
-        ValidationSeverity::Warning => "warning",
-        ValidationSeverity::Info => "info",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn truncated_batch_warns_with_bytes_and_log_path() {
-        let notice = output_loss_notice(
-            &LogBatch::Truncated { bytes: 4096 },
-            Path::new("/tmp/launch.log"),
-        )
-        .expect("notice");
-        assert_eq!(
-            notice,
-            "warning: launch output truncated (about 4096 bytes not shown); see the log at /tmp/launch.log"
-        );
-    }
-
-    #[test]
-    fn dropped_batch_warns_with_count_and_log_path() {
-        let notice = output_loss_notice(&LogBatch::Dropped { n: 7 }, Path::new("/tmp/launch.log"))
-            .expect("notice");
-        assert!(notice.starts_with("warning: launch output skipped 7 log batches"));
-        assert!(notice.ends_with("/tmp/launch.log"));
-    }
-
-    #[test]
-    fn line_batches_produce_no_notice() {
-        assert_eq!(
-            output_loss_notice(&LogBatch::Lines(vec!["x".into()]), Path::new("/tmp/l.log")),
-            None
-        );
+        Ok(_) => None,
     }
 }

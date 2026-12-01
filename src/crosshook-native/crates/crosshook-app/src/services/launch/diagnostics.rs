@@ -17,7 +17,7 @@ use crate::presenter::display_path_tilde;
 /// owned by the current user. A symlink, FIFO, other non-regular file, missing
 /// file or any I/O error is logged (without the path) and yields an empty
 /// string, so callers never fail a launch over an unreadable log.
-pub async fn read_log_tail(path: &Path, max_bytes: u64) -> String {
+pub(super) async fn read_log_tail(path: &Path, max_bytes: u64) -> String {
     let owned_path = path.to_path_buf();
     let mut file = match tokio::task::spawn_blocking(move || open_private_read(&owned_path)).await {
         Ok(Ok(file)) => tokio::fs::File::from_std(file),

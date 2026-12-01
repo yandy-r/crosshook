@@ -3,6 +3,7 @@ mod cli_error;
 mod diagnostics;
 mod launch;
 mod profile;
+mod session_presenter;
 mod status;
 mod steam;
 mod store;

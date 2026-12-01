@@ -109,7 +109,7 @@ impl LaunchService {
     /// # Errors
     /// [`AppError`] with the core preview builder's message verbatim.
     pub async fn preview(&self, mut req: LaunchRequest) -> Result<LaunchPreview, AppError> {
-        enrich_umu_gameid(&self.settings, &self.metadata, &mut req).await;
+        enrich_umu_gameid(&self.settings, &self.umu_cache, &mut req).await;
         let (req, mut preview) = run_blocking(move || {
             let preview = build_launch_preview(&req).map_err(|error| {
                 AppError::new(crate::AppErrorKind::Validation { field: "launch" }, error)

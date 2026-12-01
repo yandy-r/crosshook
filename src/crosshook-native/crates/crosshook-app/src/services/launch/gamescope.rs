@@ -20,6 +20,7 @@ use crosshook_core::launch::{
 use crosshook_core::platform::portals::background::background_supported;
 use crosshook_core::profile::{resolve_trainer_launch_method, GamescopeConfig};
 use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
 
 use super::types::LaunchEnv;
 use crate::services::BackgroundGrantHolder;
@@ -159,21 +160,19 @@ pub(super) fn spawn_cancel_consumer(
     outcome: WatchdogOutcome,
     cancel_rx: broadcast::Receiver<TeardownReason>,
     background: Option<Arc<BackgroundGrantHolder>>,
-) {
+) -> JoinHandle<()> {
     match consumer {
         CancelConsumer::Drain => {
-            tokio::spawn(drain_cancel_into_outcome(session_id, outcome, cancel_rx));
+            tokio::spawn(drain_cancel_into_outcome(session_id, outcome, cancel_rx))
         }
         CancelConsumer::Watchdog {
             pid,
             exe_name,
             capture,
-        } => {
-            tokio::spawn(async move {
-                log_background_grant(pid, background.as_deref()).await;
-                gamescope_watchdog(pid, &exe_name, outcome, capture, cancel_rx).await;
-            });
-        }
+        } => tokio::spawn(async move {
+            log_background_grant(pid, background.as_deref()).await;
+            gamescope_watchdog(pid, &exe_name, outcome, capture, cancel_rx).await;
+        }),
     }
 }
 

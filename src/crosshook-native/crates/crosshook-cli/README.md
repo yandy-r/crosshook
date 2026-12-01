@@ -1,0 +1,72 @@
+# crosshook-cli
+
+The `crosshook` command: a thin shell over `crosshook-core` (profiles, Steam
+discovery, status, diagnostics) and `crosshook-app` (launches).
+
+## `crosshook launch`
+
+Loads a profile, builds the game request and starts it through
+`crosshook_app::services::launch::LaunchService`, the pipeline the GUI uses.
+The CLI adds no launch logic of its own:
+
+- `launch.rs` builds the request, handles `--dry-run` and starts the session.
+- `session_presenter.rs` prints the session's events.
+
+The service is built with `LaunchService::for_cli`, not `App::bootstrap`: the
+bootstrap takes the single-instance lock, so a CLI launch could not run while
+the GUI is open, and it would run the GUI's migrations and startup jobs.
+
+Like a GUI launch, a CLI launch records launch history, the version snapshot
+and the known-good tag, collects launch warnings, runs the profile's launch
+hooks and gets the gamescope watchdog. The command returns once the session's
+post-exit work is done, which includes the output of any process that still
+holds the launch's output pipes. For `steam_applaunch` profiles that is when the launch
+helper exits, as before, not when the game does. There is no trainer command:
+`crosshook launch` starts the game only, with or without a trainer in the
+profile.
+
+| Stream | Content                                                           |
+| ------ | ----------------------------------------------------------------- |
+| stdout | The launch log, line by line                                      |
+| stderr | `warning: …` advisories, skipped-output notices, exit diagnostics |
+| log    | `cli-<profile>-<ms>.log` in the private per-user log directory    |
+
+| Exit code      | Meaning                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| 0              | The launched process exited successfully                                                   |
+| its exit code  | The launched process exited unsuccessfully                                                 |
+| `128 + signal` | A signal ended the launched process                                                        |
+| 1              | General error (settings, missing profile name)                                             |
+| 3              | Profile not found                                                                          |
+| 4              | The launch could not start, its output could not be written, or its exit status is unknown |
+
+A launched process may itself exit with 1, 3 or 4; the stderr line
+`launch process exited with status …` is printed for every unsuccessful process.
+A gamescope compositor that the watchdog ends after the game exited counts as a
+success, as it does in the launch history.
+
+### Differences from v0.6.1 and earlier
+
+- The launched process's status is the exit code. Every unsuccessful process
+  used to exit with 4.
+- `proton_run` and native output is captured in the log, printed and analyzed.
+  It used to be discarded.
+- Start failures name the step that failed (`failed to build …`,
+  `failed to launch …`).
+- A stdout reader that falls far behind skips log batches with a notice instead
+  of slowing the tail.
+- Launch hooks run, launch warnings are printed to stderr, and history and
+  version snapshots are recorded.
+- A helper from `--scripts-dir` must pass the full runtime-helper trust check
+  (owned by you or root; neither it, its directory nor its sibling helpers
+  writable by others). Only its owner used to be checked.
+- Paths under the home directory are shown as `~` in diagnostics.
+
+### Limits
+
+- History, snapshots and tags are recorded only when the profile comes from the
+  configured profiles directory, because they are keyed by profile name. A
+  launch with `--profile-dir` or `--config` pointing elsewhere records nothing.
+  Snapshots and tags also need a profile the GUI has already registered.
+- A CLI ended by a signal (Ctrl-C) skips the post-exit work. Its history row
+  stays started until the GUI's next start marks it abandoned.

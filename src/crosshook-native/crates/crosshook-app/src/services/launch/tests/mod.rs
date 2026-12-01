@@ -2,6 +2,7 @@
 //! slice owns its own file.
 
 mod cascade;
+mod cli;
 mod diagnostics;
 mod finalizer;
 mod gamescope;
