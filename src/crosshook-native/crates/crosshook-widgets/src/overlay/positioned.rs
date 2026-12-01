@@ -6,7 +6,7 @@
 //! shifts its siblings. Wrap it in `deferred(..)` to draw it
 //! above the base layout; give the child no margin, since the offset is computed from its bounds.
 //!
-//! The child is measured at its natural size. Callers cap the child to [`room`] and let it scroll,
+//! The child is measured at its natural size. Callers cap the child to `room` and let it scroll,
 //! so it always fits; [`place`] still clamps a child that does not.
 
 use std::panic::Location;

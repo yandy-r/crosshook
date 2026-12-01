@@ -14,7 +14,7 @@ workspace = true
 # gallery (`form::gallery`, the `form_gallery` example) and the accessibility gallery
 # (`a11y::gallery`, the `a11y_gallery` example).
 gallery = []
-test-support = ["dep:gpui-base", "gpui-base/test-support"]
+test-support = ["dep:gpui-base", "gpui-base/test-support", "gpui-component/test-support"]
 
 [dependencies]
 gpui.workspace = true

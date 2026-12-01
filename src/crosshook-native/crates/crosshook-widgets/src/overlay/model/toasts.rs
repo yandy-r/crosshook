@@ -215,7 +215,7 @@ impl ToastSpec {
     }
 
     /// The time the toast stays up once visible: the duration, raised to
-    /// [`ACTION_MIN_DURATION`] when there is an action. `None` is sticky.
+    /// `ACTION_MIN_DURATION` when there is an action. `None` is sticky.
     pub fn effective_duration(&self) -> Option<Duration> {
         self.duration.map(|duration| {
             if self.action.is_some() {
@@ -349,7 +349,7 @@ impl ToastQueue {
 
     /// Adds a toast at `now`. It is visible at once when there is room and queued otherwise.
     ///
-    /// When [`MAX_QUEUED`] toasts already wait, the oldest queued toast that is not sticky is
+    /// When `MAX_QUEUED` toasts already wait, the oldest queued toast that is not sticky is
     /// dropped to make room; if every queued toast is sticky, the oldest of them is.
     pub fn push(&mut self, spec: ToastSpec, now: Instant) -> ToastId {
         self.push_tracked(spec, now).0

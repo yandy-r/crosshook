@@ -35,7 +35,7 @@ pub struct Tooltip {
 
 impl Tooltip {
     /// A tooltip for the target `key`. The text is flattened to one line and bounded to
-    /// [`MAX_TOOLTIP_CHARS`] characters; the placement is [`Placement::ABOVE_CENTER`].
+    /// `MAX_TOOLTIP_CHARS` characters; the placement is [`Placement::ABOVE_CENTER`].
     pub fn new(key: impl Into<FocusId>, text: impl Into<Cow<'static, str>>) -> Self {
         let text = text.into();
         let key = key.into();

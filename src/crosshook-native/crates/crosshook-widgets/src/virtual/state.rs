@@ -13,7 +13,7 @@ use super::cursor::{self, Step};
 /// not pop in while scrolling.
 const MEASURED_OVERDRAW: f32 = 120.0;
 
-/// How a [`VirtualList`] lays its items out.
+/// How a [`super::VirtualList`] lays its items out.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Layout {
     /// One item per row, every row `height` tall. The cheapest layout: nothing is measured.
@@ -59,7 +59,7 @@ pub(super) struct Inner {
     pub(super) user_scrolled: bool,
 }
 
-/// The state of one [`VirtualList`], kept by the view across frames. Cloning shares it.
+/// The state of one [`super::VirtualList`], kept by the view across frames. Cloning shares it.
 #[derive(Clone)]
 pub struct VirtualListState(pub(super) Rc<RefCell<Inner>>);
 

@@ -1,16 +1,18 @@
-//! Virtualized widgets: [`VirtualList`] (rows, measured rows or a card grid), [`LogView`] (a
-//! ring-buffered console) and [`VirtualTable`] (sortable columns over a culled list).
+//! Virtualized widgets: [`VirtualList`](crate::virtual::VirtualList) (rows, measured rows or a
+//! card grid), [`LogView`](crate::virtual::LogView) (a ring-buffered console) and
+//! [`VirtualTable`](crate::virtual::VirtualTable) (sortable columns over a culled list).
 //!
 //! Nothing here scales with the data: each frame builds only the items in view, built on gpui's
 //! own culled `uniform_list` and `list` (ADR-0006, addendum M1-18). Each widget splits into a
-//! toolkit-free model ([`cursor`], [`ring`], [`sort`]) with unit tests and a thin gpui layer.
+//! toolkit-free model ([`cursor`](crate::virtual::cursor), [`ring`](crate::virtual::ring),
+//! [`sort`](crate::virtual::sort)) with unit tests and a thin gpui layer.
 //!
 //! # Keyboard and focus
 //!
 //! A list, grid or table is one focus stop in the focus layer. While it has focus, its own keys
-//! ([`bind_keys`]) move a cursor over every item, including ones that are not built yet, and
-//! scroll it into view. A move off the edge propagates to the layer, so focus continues to the
-//! next control.
+//! ([`bind_keys`](crate::virtual::bind_keys)) move a cursor over every item, including ones
+//! that are not built yet, and scroll it into view. A move off the edge propagates to the
+//! layer, so focus continues to the next control.
 //!
 //! # State
 //!
