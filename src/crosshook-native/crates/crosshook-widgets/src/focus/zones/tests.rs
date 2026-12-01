@@ -474,3 +474,25 @@ fn a_move_among_500_focusables_stays_under_a_millisecond() {
         "median focus move took {median:?}"
     );
 }
+
+#[test]
+fn tab_skips_items_that_are_not_tab_stops_but_arrows_reach_them() {
+    // A tab strip's unselected tabs sit between a field and a button.
+    let items = vec![
+        item("field", Zone::Content, 0.0, 0.0),
+        item("tab.a", Zone::Content, 0.0, 60.0),
+        item("tab.b", Zone::Content, 120.0, 60.0).tab_stop(false),
+        item("tab.c", Zone::Content, 240.0, 60.0).tab_stop(false),
+        item("save", Zone::Content, 0.0, 120.0),
+    ];
+    let mut z = FocusZones::new("form");
+    assert!(z.focus(&items, &id("tab.a")));
+    assert_eq!(z.next(&items, true), Some(id("save")), "forward skips");
+    assert_eq!(z.next(&items, false), Some(id("tab.a")), "backward skips");
+    assert_eq!(z.arrow(&items, Dir::Right), Some(id("tab.b")));
+    assert_eq!(z.arrow(&items, Dir::Right), Some(id("tab.c")));
+    // Tab from an item that is not a stop moves on to the next stop either way.
+    assert_eq!(z.next(&items, true), Some(id("save")));
+    assert!(z.focus(&items, &id("tab.c")));
+    assert_eq!(z.next(&items, false), Some(id("tab.a")));
+}

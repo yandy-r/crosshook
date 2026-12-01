@@ -1,0 +1,93 @@
+//! Controls the key/value table shares with [`crate::form::SecretInput`]: a GPUI Kit text input
+//! in the theme's input box, and a compact ghost button.
+
+use gpui::{
+    div, AnyElement, App, Div, ElementId, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, Stateful, Styled as _, Window,
+};
+use gpui_component::input::{Input, InputState};
+
+use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crate::theme::styles::{self, ButtonSize, ButtonVariant};
+use crate::theme::Theme;
+
+/// A Kit text input as a focus-layer text field.
+pub(in crate::form) struct TextCell<'a> {
+    pub id: FocusId,
+    pub input: &'a Entity<InputState>,
+    /// The accessible name. Fixed text, never the value.
+    pub label: String,
+    pub zone: Zone,
+    pub invalid: bool,
+    pub disabled: bool,
+}
+
+impl TextCell<'_> {
+    /// Draws the input in the theme's input box (danger border when invalid, accent when
+    /// focused) and registers it with `layer` under its own Kit focus handle.
+    pub fn build(
+        self,
+        theme: &Theme,
+        layer: &mut FocusLayer,
+        window: &Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let style = styles::input(theme);
+        let handle = self.input.read(cx).focus_handle(cx);
+        let border = if self.invalid {
+            style.border_invalid
+        } else if handle.is_focused(window) {
+            style.border_focused
+        } else {
+            style.border
+        };
+        let field = style
+            .apply(div())
+            .border_color(border)
+            .flex()
+            .items_center()
+            .child(
+                Input::new(self.input)
+                    .appearance(false)
+                    .disabled(self.disabled)
+                    .aria_label(self.label.clone()),
+            );
+        Focusable::new(
+            self.id,
+            self.zone,
+            A11y::new(Role::TextInput, self.label),
+            field,
+        )
+        .handle(handle)
+        .disabled(self.disabled)
+        .build(layer, window, cx)
+    }
+}
+
+/// A compact ghost button face with element id `id` (gpui needs one for hover). Wrap it in a
+/// [`Focusable`] for focus and activation.
+pub(in crate::form) fn ghost_button(
+    theme: &Theme,
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
+) -> Stateful<Div> {
+    // Controller mode needs full-size touch targets.
+    let size = if theme.options().controller_mode {
+        ButtonSize::Regular
+    } else {
+        ButtonSize::Compact
+    };
+    let style = styles::button(theme, ButtonVariant::Ghost, size);
+    style
+        .apply(div())
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(theme.spacing(6.0))
+        .hover(move |el| {
+            el.bg(style.background_hover)
+                .text_color(style.foreground_hover)
+        })
+        .child(content)
+}

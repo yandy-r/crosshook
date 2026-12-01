@@ -5,6 +5,7 @@
 //! They take plain data and report user intent through callbacks.
 
 pub mod focus;
+pub mod form;
 pub mod icons;
 pub mod overlay;
 pub mod text;

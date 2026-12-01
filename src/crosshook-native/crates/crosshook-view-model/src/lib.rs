@@ -17,12 +17,14 @@ pub mod hero;
 pub mod launch;
 pub mod library;
 pub mod profile;
+pub mod secret;
 pub mod settings;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
 pub use error::{ServiceError, ServiceErrorKind};
 pub use form::{Form, FormError, FormModel, SubmitId, SubmitState};
+pub use secret::Secret;
 
 /// Compiles and runs the `rust` code blocks of the crate `README.md` as
 /// doctests (`cargo test --doc`), so the examples cannot drift.

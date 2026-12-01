@@ -193,7 +193,7 @@ impl FocusZones {
                 (Some(p), true) => (p + 1 + k) % n,
                 (Some(p), false) => (p + n - 1 - k) % n,
             })
-            .find(|&i| in_scope(scope, &items[i]))?;
+            .find(|&i| items[i].tab_stop && in_scope(scope, &items[i]))?;
         let item = items[index].clone();
         Some(self.set(&item))
     }
