@@ -68,12 +68,12 @@ These stay custom. Each is exported verbatim from Classic as a standalone 64×64
 
 Classic draws these with browser chrome or text; the native shell (`crates/crosshook-ui/src/shell/`) uses Lucide icons.
 
-| Where                                     | Classic                                  | Native icon                                     |
-| ----------------------------------------- | ---------------------------------------- | ----------------------------------------------- |
-| Header back / forward buttons             | None (no in-app history)                 | `Icon::ArrowLeft`, `Icon::ArrowRight`           |
-| Sidebar collapse / expand toggle          | None (the variant follows the window)    | `Icon::PanelLeftClose`, `Icon::PanelLeftOpen`   |
-| Console drawer and status bar title       | `ConsoleDrawer` text label               | `Icon::Terminal`                                |
-| "Open in Classic UI" on unported routes   | None                                     | `Icon::ExternalLink`                            |
+| Where                                   | Classic                               | Native icon                                   |
+| --------------------------------------- | ------------------------------------- | --------------------------------------------- |
+| Header back / forward buttons           | None (no in-app history)              | `Icon::ArrowLeft`, `Icon::ArrowRight`         |
+| Sidebar collapse / expand toggle        | None (the variant follows the window) | `Icon::PanelLeftClose`, `Icon::PanelLeftOpen` |
+| Console drawer and status bar title     | `ConsoleDrawer` text label            | `Icon::Terminal`                              |
+| "Open in Classic UI" on unported routes | None                                  | `Icon::ExternalLink`                          |
 
 ## Text glyphs used as icons
 
