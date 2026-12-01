@@ -13,6 +13,10 @@ pub struct CliArgs {
     /// `--gallery`: open the theme gallery instead of the app (builds with the
     /// `gallery` feature only).
     pub gallery: bool,
+    /// `--gallery=profile-editor[:<profile>]`: open the native profile editor
+    /// alone (a new profile, or `<profile>`), for a manual run against an
+    /// isolated `XDG_*` setup until the editor is routed (`gallery` only).
+    pub profile_editor: Option<Option<String>>,
     /// `--crash-test`: panic on purpose after the crash hook is installed
     /// (debug builds only).
     pub crash_test: bool,
@@ -29,6 +33,9 @@ Options:
                       [ui].renderer in settings.toml.
   --gallery           Open the theme gallery (debug builds with the
                       `gallery` feature only).
+  --gallery=profile-editor[:<profile>]
+                      Open the profile editor alone (`gallery` feature
+                      only).
   --crash-test        Crash on purpose to test the crash log (debug builds
                       only).
   -h, --help          Show this help.";
@@ -56,6 +63,15 @@ impl CliArgs {
                 );
             } else if cfg!(feature = "gallery") && arg == "--gallery" {
                 parsed.gallery = true;
+            } else if let Some(page) = arg
+                .strip_prefix("--gallery=profile-editor")
+                .filter(|_| cfg!(feature = "gallery"))
+            {
+                parsed.profile_editor = Some(match page.strip_prefix(':') {
+                    Some(name) if !name.is_empty() => Some(name.to_owned()),
+                    None if page.is_empty() => None,
+                    _ => return Err(format!("unknown argument {arg:?}; see --help")),
+                });
             } else if cfg!(debug_assertions) && arg == "--crash-test" {
                 parsed.crash_test = true;
             } else if arg == "--help" || arg == "-h" {
@@ -106,6 +122,23 @@ mod tests {
         assert_eq!(parse(&["--crash-test"]).is_ok(), cfg!(debug_assertions));
         if cfg!(debug_assertions) {
             assert!(parse(&["--crash-test"]).unwrap().crash_test);
+        }
+    }
+
+    #[test]
+    fn profile_editor_page_needs_the_gallery_feature() {
+        let parsed = parse(&["--gallery=profile-editor:Alpha"]);
+        assert_eq!(parsed.is_ok(), cfg!(feature = "gallery"));
+        if cfg!(feature = "gallery") {
+            assert_eq!(
+                parsed.unwrap().profile_editor,
+                Some(Some("Alpha".to_owned()))
+            );
+            assert_eq!(
+                parse(&["--gallery=profile-editor"]).unwrap().profile_editor,
+                Some(None)
+            );
+            assert!(parse(&["--gallery=profile-editor:"]).is_err());
         }
     }
 

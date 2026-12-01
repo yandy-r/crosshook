@@ -301,6 +301,10 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 Vec::new()
             }
             Err(error) => {
+                self.signal(EditorSignal::Announce {
+                    message: error.message.clone(),
+                    assertive: true,
+                });
                 self.load = LoadState::Failed(error.message);
                 Vec::new()
             }

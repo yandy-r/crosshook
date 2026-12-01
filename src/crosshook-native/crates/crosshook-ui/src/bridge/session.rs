@@ -89,11 +89,7 @@ impl Session {
         &self,
         work: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, ServiceError>> + 'static {
-        let spawned = self.app.spawn(async move {
-            runtime::assert_off_ui_thread();
-            work.await
-        });
-        async move { spawned.await.map_err(ServiceError::from) }
+        run_on(&self.app, work)
     }
 
     /// Re-attaches to a job by id: live events from now on, or the retained
@@ -106,6 +102,19 @@ impl Session {
         let subscribed = self.run(async move { app.jobs().subscribe(&JobId::from_string(job_id)) });
         async move { Ok(JobStream::from(subscribed.await??)) }
     }
+}
+
+/// [`Session::run`] for a bare app handle (ports that tests build from a
+/// fixture app without a full session).
+pub(super) fn run_on<T: Send + 'static>(
+    app: &BootstrappedApp,
+    work: impl Future<Output = T> + Send + 'static,
+) -> impl Future<Output = Result<T, ServiceError>> + 'static {
+    let spawned = app.spawn(async move {
+        runtime::assert_off_ui_thread();
+        work.await
+    });
+    async move { spawned.await.map_err(ServiceError::from) }
 }
 
 /// Bounded app shutdown; must run on a tokio worker.

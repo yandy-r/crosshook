@@ -52,6 +52,13 @@ impl Simulator {
         self.render(cx);
     }
 
+    /// Types into whatever holds focus, for controls whose focus the observed
+    /// wrapper does not report (a focus-layer field around a Kit input).
+    pub fn type_text(&self, cx: &mut TestAppContext, text: &str) {
+        self.with_window(cx, |window, cx| window.input(text, cx));
+        self.render(cx);
+    }
+
     /// Sends key down and up through the keymap, using GPUI keystroke syntax.
     pub fn tap_key(&self, cx: &mut TestAppContext, key: &str) {
         self.with_window(cx, |window, cx| window.press(key, cx));

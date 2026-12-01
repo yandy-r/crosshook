@@ -33,12 +33,15 @@ pub fn platform() -> gpui::Application {
 }
 
 /// Which root view the main window shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum RootView {
     #[default]
     App,
     /// The theme gallery (`--gallery`, `gallery` feature).
     Gallery,
+    /// The profile editor alone, on a new or the named profile
+    /// (`--gallery=profile-editor[:<profile>]`, `gallery` feature).
+    ProfileEditor(Option<String>),
 }
 
 /// Runs gpui until the last window closes, then shuts the app down.
@@ -162,6 +165,9 @@ fn open_main_window(
             }
         }
         RootView::Gallery => open_gallery(options, describe, cx)?,
+        RootView::ProfileEditor(profile) => {
+            open_profile_editor(session, profile, options, describe, cx)?;
+        }
     }
     Ok(())
 }
@@ -192,6 +198,42 @@ fn open_gallery(
         cx.new(|cx| theme::gallery::ThemeGallery::new(cx))
     })?;
     Ok(())
+}
+
+#[cfg(feature = "gallery")]
+fn open_profile_editor(
+    session: &Session,
+    profile: Option<String>,
+    options: WindowOptions,
+    describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    cx: &mut gpui::App,
+) -> anyhow::Result<()> {
+    use crate::screens::profiles::editor::ProfileEditorView;
+    use crosshook_view_model::profile::editor::OpenTarget;
+    let runner = bridge::ProfileEditorEffects::runner(
+        bridge::AppProfileEditor::new(session),
+        Rc::new(bridge::UnavailableChooser),
+    );
+    gpui_kit::open_window(options, cx, move |window, cx| {
+        describe(window);
+        cx.new(|cx| {
+            let mut view = ProfileEditorView::new(runner, window, cx);
+            view.open(profile.map_or(OpenTarget::New, OpenTarget::Existing), cx);
+            view
+        })
+    })?;
+    Ok(())
+}
+
+#[cfg(not(feature = "gallery"))]
+fn open_profile_editor(
+    _session: &Session,
+    _profile: Option<String>,
+    _options: WindowOptions,
+    _describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    _cx: &mut gpui::App,
+) -> anyhow::Result<()> {
+    anyhow::bail!("--gallery=profile-editor needs a build with the gallery feature")
 }
 
 #[cfg(not(feature = "gallery"))]

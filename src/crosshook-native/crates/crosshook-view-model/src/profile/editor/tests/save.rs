@@ -382,4 +382,11 @@ fn save_is_refused_after_a_failed_open() {
     });
     assert!(editor.reduce(Intent::Save).is_empty());
     assert!(!editor.can_save());
+    assert_eq!(
+        editor.take_signals(),
+        [EditorSignal::Announce {
+            message: "missing".to_owned(),
+            assertive: true,
+        }]
+    );
 }
