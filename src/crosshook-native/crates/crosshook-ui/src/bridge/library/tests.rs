@@ -6,7 +6,8 @@ use std::future::ready;
 use std::rc::Rc;
 
 use crosshook_view_model::library::{
-    LibraryIntent, LibraryViewModel, ProfileCard, RunningSession, SessionEvent,
+    LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel, ProfileCard, RunningSession,
+    SessionEvent,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use gpui::{AppContext as _, Entity, TestAppContext};
@@ -26,6 +27,9 @@ struct FakePort {
     deferred_loads: Option<Rc<RefCell<Vec<LoadReply>>>>,
     saves: Rc<RefCell<Vec<(String, bool)>>>,
     snapshots: Rc<Cell<usize>>,
+    favorite_reads: Rc<Cell<usize>>,
+    stored_mode: Option<LibraryViewMode>,
+    mode_saves: Rc<RefCell<Vec<LibraryViewMode>>>,
 }
 
 impl LibraryPort for FakePort {
@@ -54,6 +58,28 @@ impl LibraryPort for FakePort {
     fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>> {
         self.snapshots.set(self.snapshots.get() + 1);
         Box::pin(ready(Ok((Vec::new(), 0))))
+    }
+
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        self.favorite_reads.set(self.favorite_reads.get() + 1);
+        Box::pin(ready(Ok(vec!["alpha".to_owned()])))
+    }
+
+    fn load_view_mode(&self) -> LocalFuture<Result<Option<LibraryViewMode>, ServiceError>> {
+        Box::pin(ready(Ok(self.stored_mode)))
+    }
+
+    fn save_view_mode(&self, mode: LibraryViewMode) -> LocalFuture<Result<(), ServiceError>> {
+        self.mode_saves.borrow_mut().push(mode);
+        let result = if self.fail_saves {
+            Err(ServiceError::new(
+                ServiceErrorKind::Io,
+                "read-only file system",
+            ))
+        } else {
+            Ok(())
+        };
+        Box::pin(ready(result))
     }
 }
 
@@ -130,10 +156,20 @@ fn favorite_toggle_shows_in_the_same_frame_and_reverts_on_error(cx: &mut TestApp
 
     cx.run_until_parked();
     assert!(!alpha_is_favorite(&screen, cx), "reverted after the error");
-    let error = screen.read_with(cx, |screen, _| screen.library.load_error().cloned());
-    assert_eq!(
-        error.map(|error| error.kind),
-        Some(ServiceErrorKind::Unavailable)
+    let notice = screen.read_with(cx, |screen, _| {
+        screen
+            .library
+            .notices_after(0)
+            .map(|(_, n)| n.clone())
+            .last()
+    });
+    assert!(
+        matches!(
+            notice,
+            Some(LibraryNotice::FavoriteNotSaved { ref name, ref error })
+                if name == "alpha" && error.kind == ServiceErrorKind::Unavailable
+        ),
+        "{notice:?}"
     );
     assert_eq!(*saves.borrow(), [("alpha".to_owned(), true)]);
 }
@@ -209,8 +245,63 @@ fn app_events_map_to_library_intents() {
         }),
         [LibraryIntent::Refresh]
     );
+    assert_eq!(
+        library_intents(UiEvent::ProfilesChanged {
+            names: vec!["alpha".into()],
+            favorite_only: true
+        }),
+        [LibraryIntent::RefreshFavorites],
+        "a favorite toggle re-reads favorites only"
+    );
     assert!(library_intents(UiEvent::StartupJobFinished(
         crate::bridge::startup_report::StartupJob::Health
     ))
     .is_empty());
+}
+
+#[gpui::test]
+fn a_favorite_change_event_rereads_only_the_favorites(cx: &mut TestAppContext) {
+    let port = FakePort::default();
+    let reads = port.favorite_reads.clone();
+    let screen = screen(port, cx);
+    for intent in library_intents(UiEvent::ProfilesChanged {
+        names: vec!["alpha".into()],
+        favorite_only: true,
+    }) {
+        send(&screen, intent, cx);
+    }
+    assert_eq!(reads.get(), 1);
+    assert!(
+        alpha_is_favorite(&screen, cx),
+        "applied from the favorites list"
+    );
+}
+
+#[gpui::test]
+fn the_stored_view_mode_loads_and_a_failed_save_keeps_the_pick(cx: &mut TestAppContext) {
+    let port = FakePort {
+        stored_mode: Some(LibraryViewMode::List),
+        fail_saves: true,
+        ..FakePort::default()
+    };
+    let saves = port.mode_saves.clone();
+    let screen = screen(port, cx);
+    send(&screen, LibraryIntent::LoadViewMode, cx);
+    let mode = screen.read_with(cx, |screen, _| screen.library.view_mode());
+    assert_eq!(mode, LibraryViewMode::List);
+
+    send(
+        &screen,
+        LibraryIntent::SetViewMode(LibraryViewMode::Grid),
+        cx,
+    );
+    let (mode, notices) = screen.read_with(cx, |screen, _| {
+        (
+            screen.library.view_mode(),
+            screen.library.notices_after(0).count(),
+        )
+    });
+    assert_eq!(mode, LibraryViewMode::Grid, "kept for the session");
+    assert_eq!(notices, 1, "the failure is reported");
+    assert_eq!(*saves.borrow(), [LibraryViewMode::Grid]);
 }

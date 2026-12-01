@@ -4,7 +4,12 @@
 //! [`AppLibrary`] is the production port over `crosshook-app`, and tests
 //! inject their own (e.g. a failing favorite save). [`library_intents`] maps
 //! app events to library intents, with `Resync` refetching both the cards and
-//! the running-sessions snapshot.
+//! the running-sessions snapshot, and a favorite-only change re-reading just
+//! the favorites (never a health re-validation).
+//!
+//! The view mode is read and written through the settings service
+//! (`[ui] library_view_mode`, TOML); writes go through one ordered writer
+//! ([`view_mode::ViewModeWriter`]) so the last pick always wins.
 //!
 //! Order on mount: start [`super::app_events`] first (it subscribes before
 //! returning), then dispatch `LibraryIntent::Refresh` and
@@ -15,8 +20,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crosshook_view_model::library::{
-    running_snapshot, LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard, RunningSession,
-    SessionEvent,
+    running_snapshot, LibraryEffect, LibraryIntent, LibraryViewMode, LibraryViewModel, ProfileCard,
+    RunningSession, SessionEvent,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
@@ -24,6 +29,9 @@ use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::events::UiEvent;
 use super::Session;
+use view_mode::ViewModeWriter;
+
+mod view_mode;
 
 /// The service calls the Library needs. Every future resolves off the
 /// foreground thread's critical path (the production port runs the work on
@@ -35,6 +43,12 @@ pub trait LibraryPort: 'static {
     fn set_favorite(&self, name: String, favorite: bool) -> LocalFuture<Result<(), ServiceError>>;
     /// Live sessions and the registry `seq` they reflect.
     fn running_sessions(&self) -> LocalFuture<Result<(Vec<RunningSession>, u64), ServiceError>>;
+    /// The favorite profile names.
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
+    /// The stored view mode (`None` when unset: the default applies).
+    fn load_view_mode(&self) -> LocalFuture<Result<Option<LibraryViewMode>, ServiceError>>;
+    /// Stores the view mode. Saves apply in call order.
+    fn save_view_mode(&self, mode: LibraryViewMode) -> LocalFuture<Result<(), ServiceError>>;
 }
 
 /// How many failed running-sessions snapshots in a row are retried.
@@ -86,6 +100,43 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
                     })
                 })
             }
+            LibraryEffect::LoadFavorites => {
+                let load = self.port.favorites();
+                Box::pin(async move {
+                    let result = load.await;
+                    if let Err(error) = &result {
+                        tracing::warn!(%error, "favorites could not be re-read");
+                    }
+                    Some(LibraryIntent::FavoritesLoaded(result))
+                })
+            }
+            LibraryEffect::LoadViewMode => {
+                let load = self.port.load_view_mode();
+                Box::pin(async move {
+                    match load.await {
+                        Ok(Some(mode)) => Some(LibraryIntent::ViewModeLoaded(Ok(mode))),
+                        Ok(None) => None,
+                        Err(error) => {
+                            tracing::warn!(%error, "library view mode could not be read; using grid");
+                            Some(LibraryIntent::ViewModeLoaded(Err(error)))
+                        }
+                    }
+                })
+            }
+            LibraryEffect::SaveViewMode(mode) => {
+                let save = self.port.save_view_mode(mode);
+                Box::pin(async move {
+                    let result = save.await;
+                    if let Err(error) = &result {
+                        tracing::warn!(
+                            %error,
+                            mode = ?mode,
+                            "library view mode could not be saved; it applies until exit"
+                        );
+                    }
+                    Some(LibraryIntent::ViewModeSaved { mode, result })
+                })
+            }
             LibraryEffect::RequestRunningSessions { token } => {
                 let snapshot = self.port.running_sessions();
                 let failures = self.snapshot_failures.clone();
@@ -125,9 +176,14 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
             LibraryIntent::Refresh,
             LibraryIntent::Session(SessionEvent::Resync),
         ],
-        // The view-model's pending-save bookkeeping keeps an optimistic flag
-        // shown while its save is in flight, and only the newest load applies,
-        // so reloading on every change (favorites included) is safe.
+        // Favorite flags are metadata only: re-read the favorites, not every
+        // profile file (and never health). The view-model's pending-save
+        // bookkeeping keeps an optimistic flag shown while its save is in
+        // flight, and only the newest load applies, so both are safe.
+        UiEvent::ProfilesChanged {
+            favorite_only: true,
+            ..
+        } => vec![LibraryIntent::RefreshFavorites],
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
         UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
         UiEvent::StartupJobFinished(_) => Vec::new(),
@@ -138,12 +194,22 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
 #[derive(Clone)]
 pub struct AppLibrary {
     session: Session,
+    view_mode: ViewModeWriter,
 }
 
 impl AppLibrary {
-    /// A port over the bootstrapped app.
+    /// A port over the bootstrapped app. Starts the view-mode writer on the
+    /// app runtime.
     pub fn new(session: Session) -> Self {
-        Self { session }
+        let view_mode =
+            ViewModeWriter::spawn(session.app().services().settings.clone(), session.handle());
+        Self { session, view_mode }
+    }
+
+    /// Whether favorites can be stored: false when the metadata store is
+    /// disabled (`MetadataStore::disabled()`). A flag read, no I/O.
+    pub fn favorites_available(&self) -> bool {
+        self.session.app().stores().metadata.is_available()
     }
 }
 
@@ -188,6 +254,32 @@ impl LibraryPort for AppLibrary {
             running_snapshot(&app.services().launch.running_sessions_snapshot())
         });
         Box::pin(work)
+    }
+
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let app = self.session.app().clone();
+        let work = self
+            .session
+            .run(async move { app.services().profiles.list_favorites().await });
+        Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn load_view_mode(&self) -> LocalFuture<Result<Option<LibraryViewMode>, ServiceError>> {
+        let app = self.session.app().clone();
+        let work = self.session.run(async move {
+            app.services().settings.load().await.map(|snapshot| {
+                snapshot
+                    .data
+                    .ui
+                    .library_view_mode
+                    .map(LibraryViewMode::from)
+            })
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn save_view_mode(&self, mode: LibraryViewMode) -> LocalFuture<Result<(), ServiceError>> {
+        Box::pin(self.view_mode.save(mode))
     }
 }
 

@@ -189,12 +189,31 @@ and sort always runs last.
   `SetFavorite { name, favorite }`; the bridge echoes both in
   `FavoriteSaved { name, favorite, result }`. Per profile the view-model keeps
   the confirmed value (`Ok` confirms the echoed `favorite`; `Err` leaves it
-  and sets `load_error`), the latest requested value and the number of saves
+  and adds a `LibraryNotice::FavoriteNotSaved` toast), the latest requested value and the number of saves
   in flight. While saves are in flight the card shows the latest request; once
   none are, it shows the confirmed value. A `ProfilesLoaded` taken while saves
   are in flight makes the loaded value the confirmed one of those profiles
   (what a failed save falls back to) but keeps their latest request on the
   cards; other cards take the loaded value. Replies may arrive in any order.
+  A favorite-only change (`favorite_toggled`) sends `RefreshFavorites`, which
+  re-reads only the favorite names (`LoadFavorites` → `FavoritesLoaded`) with
+  the same pending-save rule, never every profile and never health. Without a
+  metadata store (`SetFavoritesAvailable(false)`) toggles are ignored and the
+  `Favorites` filter falls back to `All`.
+- **View mode** (`[ui] library_view_mode`, TOML): `LoadViewMode` reads the
+  stored value (`ViewModeLoaded`, ignored once the user picked one; a read
+  error keeps `Grid`). `SetViewMode` applies at once and emits `SaveViewMode`
+  only when the mode changed; the bridge writes saves in request order, and a
+  failed `ViewModeSaved` keeps the mode for the session and adds a
+  `LibraryNotice::ViewModeNotSaved`.
+- **Selection** (`Select`) is kept by name, so it survives search, filter and
+  reloads; `selected()` is `None` once the profile is gone.
+- **Load state**: `load_state()` is `Loading` until the first load answers,
+  `Failed` when that first load failed, then `Loaded`; `has_no_profiles()`
+  tells the empty library from a search with no matches.
+- **Notices** (toasts) are kept as numbered entries, at most
+  `NOTICE_HISTORY`; the UI shows `notices_after(last_seen)`, so reading them
+  needs no state change.
 - **Currently Playing count**: distinct profile names with a live **game**
   session. Trainer and anonymous (unsaved) sessions do not count, and the
   count is not intersected with loaded profiles (React parity). The UI hides

@@ -1,7 +1,7 @@
 use super::sessions::MAX_BUFFERED_EVENTS;
 use super::{
-    LibraryEffect as Effect, LibraryFilter, LibraryIntent as Intent, LibrarySort, LibraryViewModel,
-    ProfileCard, RunningProfiles, RunningSession, SessionEvent, SessionKind,
+    LibraryEffect as Effect, LibraryFilter, LibraryIntent as Intent, LibraryNotice, LibrarySort,
+    LibraryViewModel, ProfileCard, RunningProfiles, RunningSession, SessionEvent, SessionKind,
 };
 use crate::testing::fixtures::{card, exited, running, started, synced};
 use crate::testing::Script;
@@ -447,7 +447,21 @@ fn toggle_favorite_is_optimistic_and_a_failed_save_reverts_it() {
         .step(saved("beta", true, Err(unavailable())), [])
         .assert_state(|vm| {
             assert!(names(vm).is_empty());
-            assert_eq!(vm.load_error(), Some(&unavailable()));
+            assert_eq!(
+                vm.load_error(),
+                None,
+                "a save failure is a toast, not a banner"
+            );
+            assert_eq!(
+                vm.notices_after(0).collect::<Vec<_>>(),
+                [(
+                    1,
+                    &LibraryNotice::FavoriteNotSaved {
+                        name: "beta".into(),
+                        error: unavailable(),
+                    }
+                )]
+            );
         })
         .step(toggle("missing"), [])
         .into_inner();
@@ -482,7 +496,7 @@ fn a_failed_first_save_does_not_undo_later_successes() {
         .step(saved("alpha", true, Ok(())), [])
         .assert_state(|vm| {
             shows_favorite(vm, "alpha", true);
-            assert_eq!(vm.load_error(), Some(&unavailable()));
+            assert_eq!(vm.notices_after(0).count(), 1);
         })
         .into_inner();
 }
