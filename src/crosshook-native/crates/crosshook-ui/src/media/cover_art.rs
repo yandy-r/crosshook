@@ -1,0 +1,106 @@
+//! [`CoverArt`]: the gpui entity a library view holds to show cover art.
+//!
+//! The view calls [`CoverArt::want`] with the keys of its visible range plus
+//! prefetch ([`super::with_prefetch`]) whenever that range changes, observes
+//! the entity, and reads [`CoverArt::state`] per tile while rendering. Loads
+//! run through a [`CoverSource`] (in production the bridge's art loader,
+//! which fetches, reads and decodes on the app runtime); the entity only
+//! awaits them on the foreground thread, so nothing polls while idle.
+
+use std::rc::Rc;
+
+use gpui::{Context, Task};
+
+use super::cover::{Cover, CoverFailure, CoverKey};
+use super::image_cache::{CoverState, CoverStore, DEFAULT_TEXTURE_BUDGET};
+use crate::bridge::LocalFuture;
+
+/// Loads one cover. Dropping the returned future cancels the load: work not
+/// started yet is skipped.
+pub trait CoverSource: 'static {
+    fn load(&self, key: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>>;
+}
+
+/// Cover textures for the views that observe it.
+pub struct CoverArt {
+    store: CoverStore<Task<()>>,
+    source: Rc<dyn CoverSource>,
+}
+
+impl CoverArt {
+    /// A cache over `source` with the default 96 MB texture budget.
+    pub fn new(source: Rc<dyn CoverSource>, cx: &mut Context<Self>) -> Self {
+        Self::with_budget(source, DEFAULT_TEXTURE_BUDGET, cx)
+    }
+
+    /// A cache over `source` holding at most `budget` decoded bytes.
+    pub fn with_budget(source: Rc<dyn CoverSource>, budget: usize, cx: &mut Context<Self>) -> Self {
+        // Textures outlive the entity in gpui's atlas unless dropped.
+        cx.on_release(|this: &mut Self, cx| {
+            for cover in this.store.clear() {
+                cx.drop_image(cover.image, None);
+            }
+        })
+        .detach();
+        Self {
+            store: CoverStore::new(budget),
+            source,
+        }
+    }
+
+    /// Makes `keys` the covers being loaded: starts the missing ones once and
+    /// cancels loads for keys no longer listed (tiles scrolled away).
+    pub fn want(&mut self, keys: impl IntoIterator<Item = CoverKey>, cx: &mut Context<Self>) {
+        let source = self.source.clone();
+        self.store.want(keys, |key| {
+            let load = source.load(key.clone());
+            let key = key.clone();
+            cx.spawn(async move |this, cx| {
+                let result = load.await;
+                // An error only means the entity was released.
+                let _ = this.update(cx, |this, cx| this.finish(key, result, cx));
+            })
+        });
+    }
+
+    /// What the tile for `key` shows; a cached cover becomes most recently
+    /// used.
+    pub fn state(&mut self, key: &CoverKey) -> CoverState {
+        self.store.state(key)
+    }
+
+    /// Asks again for covers that had no art, at the next [`Self::want`]
+    /// (after a resync, or when the network is back).
+    pub fn retry_missing(&mut self) {
+        self.store.forget_missing();
+    }
+
+    /// Decoded bytes cached.
+    pub fn texture_bytes(&self) -> usize {
+        self.store.texture_bytes()
+    }
+
+    /// Loads in flight.
+    pub fn in_flight(&self) -> usize {
+        self.store.in_flight()
+    }
+
+    fn finish(
+        &mut self,
+        key: CoverKey,
+        result: Result<Cover, CoverFailure>,
+        cx: &mut Context<Self>,
+    ) {
+        let finished = self.store.finish(key, result);
+        if let Some(failure) = finished.log {
+            tracing::warn!(%failure, "cover art unavailable; showing the placeholder");
+        }
+        for cover in finished.evicted {
+            cx.drop_image(cover.image, None);
+        }
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests;

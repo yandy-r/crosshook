@@ -1,0 +1,234 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::RenderImage;
+use image::{Frame, RgbaImage};
+
+use super::{with_prefetch, CoverState, CoverStore};
+use crate::media::cover::{ContentHash, Cover, CoverFailure, CoverKey, TextureSize};
+use crate::media::decode::DecodeError;
+
+/// A cover claiming `bytes` decoded bytes (the LRU weight).
+fn cover(bytes: usize) -> Cover {
+    Cover {
+        image: Arc::new(RenderImage::new([Frame::new(RgbaImage::new(1, 1))])),
+        colour: None,
+        hash: ContentHash::of(&bytes.to_le_bytes()),
+        bytes,
+    }
+}
+
+fn key(app_id: &str) -> CoverKey {
+    CoverKey::new(app_id, TextureSize::new(10, 10)).expect("valid id")
+}
+
+/// An in-flight handle that counts live requests, like a gpui task whose drop
+/// cancels the work.
+struct Request(Rc<Cell<usize>>);
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
+    }
+}
+
+struct Harness {
+    store: CoverStore<Request>,
+    live: Rc<Cell<usize>>,
+    started: Vec<String>,
+}
+
+impl Harness {
+    fn new(budget: usize) -> Self {
+        Self {
+            store: CoverStore::new(budget),
+            live: Rc::default(),
+            started: Vec::new(),
+        }
+    }
+
+    fn want(&mut self, ids: &[&str]) {
+        let live = &self.live;
+        let started = &mut self.started;
+        self.store.want(ids.iter().map(|id| key(id)), |key| {
+            started.push(key.app_id.clone());
+            live.set(live.get() + 1);
+            Request(live.clone())
+        });
+    }
+}
+
+#[test]
+fn concurrent_requests_for_one_key_start_once() {
+    let mut harness = Harness::new(1000);
+    harness.want(&["10", "20"]);
+    harness.want(&["10", "20"]);
+    harness.want(&["20", "10"]);
+    let mut started = harness.started.clone();
+    started.sort();
+    assert_eq!(started, ["10", "20"], "re-wanting never restarts");
+    assert_eq!(harness.live.get(), 2);
+    assert!(matches!(
+        harness.store.state(&key("10")),
+        CoverState::Loading
+    ));
+
+    harness.store.finish(key("10"), Ok(cover(100)));
+    harness.want(&["10", "20"]);
+    assert_eq!(
+        harness.started.len(),
+        2,
+        "a cached key is not requested again"
+    );
+    assert!(matches!(
+        harness.store.state(&key("10")),
+        CoverState::Ready(_)
+    ));
+}
+
+#[test]
+fn scrolling_away_cancels_the_request_and_drops_its_late_result() {
+    let mut harness = Harness::new(1000);
+    harness.want(&["10", "20"]);
+    harness.want(&["20", "30"]);
+    assert_eq!(harness.live.get(), 2, "the request for 10 was dropped");
+    assert_eq!(harness.store.in_flight(), 2);
+
+    let late = harness.store.finish(key("10"), Ok(cover(100)));
+    assert_eq!(
+        late.evicted.len(),
+        1,
+        "the late cover is handed back, not cached"
+    );
+    assert_eq!(harness.store.texture_bytes(), 0);
+
+    // Scrolling back starts it again.
+    harness.want(&["10"]);
+    assert_eq!(harness.started.iter().filter(|id| *id == "10").count(), 2);
+}
+
+#[test]
+fn textures_are_evicted_by_bytes_least_recently_used_first() {
+    let mut harness = Harness::new(250);
+    harness.want(&["1", "2", "3"]);
+    assert!(harness
+        .store
+        .finish(key("1"), Ok(cover(100)))
+        .evicted
+        .is_empty());
+    assert!(harness
+        .store
+        .finish(key("2"), Ok(cover(100)))
+        .evicted
+        .is_empty());
+    // Showing "1" again makes "2" the least recently used.
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Ready(_)
+    ));
+    let finished = harness.store.finish(key("3"), Ok(cover(100)));
+    assert_eq!(finished.evicted.len(), 1);
+    assert_eq!(finished.evicted[0].bytes, 100);
+    assert_eq!(harness.store.texture_bytes(), 200);
+    assert!(matches!(
+        harness.store.state(&key("2")),
+        CoverState::Loading
+    ));
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Ready(_)
+    ));
+
+    // An evicted key that is wanted again is requested again.
+    harness.want(&["1", "2", "3"]);
+    assert_eq!(harness.started.iter().filter(|id| *id == "2").count(), 2);
+}
+
+#[test]
+fn a_cover_over_the_whole_budget_is_not_cached() {
+    let mut harness = Harness::new(50);
+    harness.want(&["1"]);
+    let finished = harness.store.finish(key("1"), Ok(cover(51)));
+    assert_eq!(finished.evicted.len(), 1);
+    assert_eq!(harness.store.texture_bytes(), 0);
+}
+
+#[test]
+fn failures_show_missing_and_log_once_per_hash() {
+    let mut harness = Harness::new(1000);
+    let corrupt = |hash: u8| CoverFailure::Decode {
+        hash: ContentHash::of(&[hash]),
+        error: DecodeError::Corrupt("bad".into()),
+    };
+    harness.want(&["1", "2", "3", "4"]);
+    let first = harness.store.finish(key("1"), Err(corrupt(7)));
+    assert_eq!(first.log, Some(corrupt(7)));
+    // Same art bytes behind another profile: logged already.
+    assert_eq!(harness.store.finish(key("2"), Err(corrupt(7))).log, None);
+    assert!(harness
+        .store
+        .finish(key("3"), Err(corrupt(8)))
+        .log
+        .is_some());
+    // No art (e.g. offline) is expected and never logged.
+    assert_eq!(
+        harness
+            .store
+            .finish(key("4"), Err(CoverFailure::Unavailable))
+            .log,
+        None
+    );
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Missing
+    ));
+    assert!(matches!(
+        harness.store.state(&key("4")),
+        CoverState::Missing
+    ));
+
+    harness.want(&["1", "4"]);
+    assert_eq!(harness.started.len(), 4, "missing keys are not retried");
+    harness.store.forget_missing();
+    harness.want(&["1", "4"]);
+    assert_eq!(harness.started.len(), 6, "until forgotten");
+}
+
+#[test]
+fn a_cancelled_result_leaves_the_key_loading() {
+    let mut harness = Harness::new(1000);
+    harness.want(&["1"]);
+    let finished = harness.store.finish(key("1"), Err(CoverFailure::Cancelled));
+    assert!(finished.log.is_none() && finished.evicted.is_empty());
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Loading
+    ));
+}
+
+#[test]
+fn clear_cancels_and_returns_everything() {
+    let mut harness = Harness::new(1000);
+    harness.want(&["1", "2"]);
+    harness.store.finish(key("1"), Ok(cover(10)));
+    assert_eq!(harness.store.clear().len(), 1);
+    assert_eq!(harness.live.get(), 0);
+    assert_eq!(
+        (harness.store.texture_bytes(), harness.store.in_flight()),
+        (0, 0)
+    );
+}
+
+#[test]
+fn prefetch_adds_one_row_each_side() {
+    assert_eq!(with_prefetch(8..16, 4, 100), 4..20);
+    assert_eq!(with_prefetch(0..3, 4, 5), 0..5);
+    assert_eq!(with_prefetch(5..9, 1, 9), 4..9);
+    assert_eq!(with_prefetch(0..0, 0, 0), 0..0);
+    assert_eq!(
+        with_prefetch(50..60, 4, 10),
+        10..10,
+        "a stale range past the end is empty"
+    );
+}

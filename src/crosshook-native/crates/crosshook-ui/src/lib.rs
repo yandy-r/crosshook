@@ -1,7 +1,8 @@
 //! CrossHook's native UI on gpui (ADR-0006).
 //!
 //! Layering: `bridge` is the only module that reaches `crosshook-app` or
-//! `crosshook-core`; `platform` holds toolkit glue with no app calls; `app`
+//! `crosshook-core`; `platform` holds toolkit glue with no app calls; `media`
+//! holds cover art (textures, colours, placeholder) with no I/O; `app`
 //! runs the gpui event loop; `shell` is the navigation shell (the root view).
 //!
 //! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
@@ -10,6 +11,7 @@ pub mod app;
 pub mod bridge;
 pub mod crash;
 mod crash_notice;
+pub mod media;
 pub mod platform;
 pub mod shell;
 #[cfg(feature = "test-support")]

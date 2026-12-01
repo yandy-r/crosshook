@@ -29,6 +29,9 @@ crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
 crosshook-view-model = { path = "../crosshook-view-model", features = ["app"] }
 crosshook-widgets = { path = "../crosshook-widgets" }
+# Cover-art decoding (M1-21). Already in the graph through gpui; only the
+# formats the art service accepts are named here.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 tempfile = { version = "3", optional = true }
 log = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
@@ -51,7 +54,6 @@ gpui = { workspace = true, features = ["test-support"] }
 # The `focus_kit` tests drive GPUI Kit widgets headless.
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
-image = { version = "0.25", default-features = false, features = ["png"] }
 sha2 = "0.10"
 
 [[test]]
