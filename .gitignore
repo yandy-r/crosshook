@@ -45,8 +45,7 @@ tasks/todo.md
 # VSCode
 .vscode/
 
-# Internal Planning Docs
-docs/internal/
+# Scratch files under docs (docs/internal is tracked)
 docs/**/tmp*
 docs/**/.cache/
 docs/**/.DS_Store
