@@ -22,13 +22,12 @@ mod actions;
 mod rename;
 pub mod rules;
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use crosshook_view_model::profile::autosave::ExternalChange;
 use crosshook_view_model::profile::editor::OpenTarget;
 use crosshook_widgets::a11y::Announcer;
-use crosshook_widgets::overlay::{Overlays, ToastId};
+use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _, IntoElement,
@@ -90,8 +89,6 @@ pub struct ProfileWorkspaceView {
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
     rename_input: Entity<crosshook_widgets::form::TextInputState>,
-    /// Rename toasts' Undo: toast → (current name, name to restore).
-    undo: HashMap<ToastId, (String, String)>,
 }
 
 impl EventEmitter<WorkspaceEvent> for ProfileWorkspaceView {}
@@ -133,7 +130,6 @@ impl ProfileWorkspaceView {
             busy: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
-            undo: HashMap::new(),
         };
         view.install_hooks(cx);
         view
@@ -218,15 +214,6 @@ impl ProfileWorkspaceView {
     }
 
     fn install_hooks(&mut self, cx: &mut Context<Self>) {
-        let weak = cx.weak_entity();
-        self.overlays.on_toast_action(
-            move |toast, action, _, cx| {
-                if action == rename::UNDO_ACTION {
-                    weak.update(cx, |view, cx| view.undo_rename(toast, cx)).ok();
-                }
-            },
-            cx,
-        );
         let weak = cx.weak_entity();
         let review: crate::screens::profiles::editor::SaveReview = Rc::new(move |request, cx| {
             let weak = weak.clone();

@@ -54,7 +54,7 @@ pub use api::{Overlays, WeakOverlays};
 type ThenFn = Box<dyn FnOnce(DialogOutcome, &mut Window, &mut App)>;
 
 type ToastClosedFn = Rc<dyn Fn(ToastId, ToastCloseReason, &mut Window, &mut App)>;
-type ToastActionFn = Rc<dyn Fn(ToastId, &str, &mut Window, &mut App)>;
+type ToastActionFn = Box<dyn FnOnce(ToastId, &str, &mut Window, &mut App)>;
 
 /// A tooltip target as its last prepaint registered it.
 #[derive(Clone)]
@@ -165,7 +165,7 @@ pub(crate) struct OverlayHost {
     /// The toast that last held focus, so the pause only changes with it.
     toast_focus: Option<ToastId>,
     announcer: Rc<dyn Announcer>,
-    on_toast_action: Option<ToastActionFn>,
+    toast_actions: HashMap<ToastId, ToastActionFn>,
     on_toast_closed: Option<ToastClosedFn>,
     on_menu_closed: Option<DismissFn>,
     effects: VecDeque<Effect>,
@@ -190,7 +190,7 @@ impl OverlayHost {
             keyboard_tooltip: None,
             toast_focus: None,
             announcer: Rc::new(SilentAnnouncer),
-            on_toast_action: None,
+            toast_actions: HashMap::new(),
             on_toast_closed: None,
             on_menu_closed: None,
             effects: VecDeque::new(),

@@ -7,9 +7,7 @@ use crosshook_view_model::profile::editor::OpenTarget;
 use crosshook_view_model::ServiceErrorKind;
 use crosshook_widgets::focus::Zone;
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
-use crosshook_widgets::overlay::{
-    DialogRole, DismissPolicy, ModalId, ModalSpec, ToastId, ToastSpec,
-};
+use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec, ToastSpec};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::ButtonVariant;
 use crosshook_widgets::theme::Theme;
@@ -21,7 +19,7 @@ use crate::bridge::{call, INVALID_NAME};
 use crate::screens::profiles::dialogs;
 
 /// The rename toast's Undo action id.
-pub const UNDO_ACTION: &str = "profile-rename-undo";
+const UNDO_ACTION: &str = "profile-rename-undo";
 /// Dialog title.
 pub const TITLE: &str = "Rename Profile";
 /// Focus suffix of the name field.
@@ -267,14 +265,23 @@ impl ProfileWorkspaceView {
                         editor.focus_when_ready(super::actions::action_id("rename").into(), cx);
                     });
                     let mut toast =
-                        ToastSpec::success(format!("Renamed to ‘{}’", one_line(&new, 80)))
-                            .action(UNDO_ACTION, "Undo");
+                        ToastSpec::success(format!("Renamed to ‘{}’", one_line(&new, 80)));
                     if had_launcher {
                         toast = toast
                             .body("Its exported launcher was removed. Export it again to use it.");
                     }
-                    let id = view.overlays.toast(toast, cx);
-                    view.undo.insert(id, (new.clone(), old.clone()));
+                    let weak = cx.weak_entity();
+                    let (current, previous) = (new.clone(), old.clone());
+                    view.overlays.toast_with_action(
+                        toast,
+                        UNDO_ACTION,
+                        "Undo",
+                        move |_, _, _, cx| {
+                            weak.update(cx, |view, cx| view.undo_rename(current, previous, cx))
+                                .ok();
+                        },
+                        cx,
+                    );
                     cx.emit(WorkspaceEvent::Renamed { from: old, to: new });
                     cx.notify();
                 }
@@ -312,7 +319,7 @@ impl ProfileWorkspaceView {
     }
 
     /// The rename toast's Undo: renames back, without another toast.
-    pub(super) fn undo_rename(&mut self, toast: ToastId, cx: &mut Context<Self>) {
+    fn undo_rename(&mut self, current: String, previous: String, cx: &mut Context<Self>) {
         if self.busy.is_some() {
             self.toast_error(
                 "Another profile action is running; Undo was not applied.".to_owned(),
@@ -320,9 +327,6 @@ impl ProfileWorkspaceView {
             );
             return;
         }
-        let Some((current, previous)) = self.undo.remove(&toast) else {
-            return;
-        };
         self.set_busy(Some(Busy::Renaming), cx);
         cx.notify();
         let weak = cx.weak_entity();
