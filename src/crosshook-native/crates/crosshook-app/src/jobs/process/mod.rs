@@ -1,6 +1,7 @@
 //! Child-process supervision and process-related helpers moved from the Tauri
 //! shell: log-file creation, target slugs, and the Wine-prefix `/proc` scan.
 
+mod host_sweep;
 mod logs;
 mod supervise;
 mod sweep;

@@ -55,7 +55,7 @@ pub(crate) fn survivors_notice(sweep: PrefixSweep) -> Option<String> {
         PrefixSweep::Incomplete { survivors } => Some(format!(
             "{survivors} process(es) still use the prefix after the run ended."
         )),
-        PrefixSweep::Clear | PrefixSweep::Skipped => None,
+        PrefixSweep::Clear => None,
     }
 }
 

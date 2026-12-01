@@ -17,6 +17,8 @@ use nix::errno::Errno;
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 
+use super::host_sweep::sweep_on_host;
+
 /// Environment variables whose value names a process's Wine prefix (or its
 /// Proton compat-data root, whose `pfx` child is the prefix).
 const PREFIX_ENV_KEYS: [&[u8]; 2] = [b"WINEPREFIX", b"STEAM_COMPAT_DATA_PATH"];
@@ -150,16 +152,16 @@ pub enum PrefixSweep {
     /// No process (other than CrossHook and its ancestors) uses the prefix.
     Clear,
     /// `survivors` processes still used the prefix when the grace ran out.
+    /// Zero survivors means the sweep could not tell (an unreadable `/proc`,
+    /// or a host sweep that did not report): callers fail closed.
     Incomplete {
         /// How many processes were still using the prefix.
         survivors: usize,
     },
-    /// Not run: under Flatpak the sandbox cannot see or signal host pids.
-    Skipped,
 }
 
 /// How often [`sweep_prefix_until_clear`] rescans `/proc`.
-const SWEEP_POLL_INTERVAL: Duration = Duration::from_millis(50);
+pub(super) const SWEEP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// `SIGKILL`s every process using the prefix (see
 /// [`kill_processes_using_prefix`]) and rescans until none is left or
@@ -167,21 +169,27 @@ const SWEEP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 ///
 /// Processes that left the job's process group (`setsid`: wineserver, Wine
 /// GUI processes, umu-run and pressure-vessel children) are only reachable
-/// this way. Never signals CrossHook or its ancestors. Blocking; call it on
-/// the blocking pool.
+/// this way. Never signals CrossHook or its ancestors. Under Flatpak, where
+/// the job's processes run on the host, the sweep runs on the host through
+/// the gateway (see [`super::host_sweep`]). Blocking; call it on the blocking
+/// pool.
 pub fn sweep_prefix_until_clear(prefix_path: &Path, grace: Duration) -> PrefixSweep {
     sweep_prefix_until_clear_with(prefix_path, is_flatpak(), &protected_pids(), grace)
 }
 
 /// [`sweep_prefix_until_clear`] with an explicit Flatpak decision and set of
-/// pids that are never signalled.
+/// pids that are never signalled locally (the host sweep protects its own
+/// ancestry).
 pub(super) fn sweep_prefix_until_clear_with(
     prefix_path: &Path,
     flatpak: bool,
     protected: &HashSet<u32>,
     grace: Duration,
 ) -> PrefixSweep {
-    sweep_with_scan(prefix_path, flatpak, protected, grace, scan_prefix)
+    if flatpak {
+        return sweep_on_host(prefix_path, grace);
+    }
+    sweep_with_scan(prefix_path, protected, grace, scan_prefix)
 }
 
 /// [`sweep_prefix_until_clear_with`] over an explicit scan (`None`: `/proc`
@@ -189,15 +197,10 @@ pub(super) fn sweep_prefix_until_clear_with(
 /// [`PrefixSweep::Incomplete`] with no counted survivors.
 pub(super) fn sweep_with_scan(
     prefix_path: &Path,
-    flatpak: bool,
     protected: &HashSet<u32>,
     grace: Duration,
     scan: impl Fn(&Path) -> Option<Vec<u32>>,
 ) -> PrefixSweep {
-    if flatpak {
-        tracing::debug!("prefix sweep: skipped under Flatpak");
-        return PrefixSweep::Skipped;
-    }
     let deadline = Instant::now() + grace;
     loop {
         let Some(survivors) = scan(prefix_path) else {
@@ -249,8 +252,9 @@ fn kill_pids(prefix_path: &Path, pids: &[u32]) {
 }
 
 /// `SIGKILL`s every process found by [`processes_using_prefix`], locally,
-/// except CrossHook itself and its ancestors. Skipped under Flatpak, where
-/// the scan sees only the sandbox and host pids cannot be addressed.
+/// except CrossHook itself and its ancestors: one pass, without waiting for
+/// the processes to go. Under Flatpak the pass runs on the host (see
+/// [`super::host_sweep`]).
 pub fn kill_processes_using_prefix(prefix_path: &Path) {
     kill_processes_using_prefix_with(prefix_path, is_flatpak(), &protected_pids());
 }
@@ -263,7 +267,7 @@ pub(super) fn kill_processes_using_prefix_with(
     protected: &HashSet<u32>,
 ) {
     if flatpak {
-        tracing::debug!("kill_processes_using_prefix: skipped under Flatpak");
+        sweep_on_host(prefix_path, SWEEP_POLL_INTERVAL);
         return;
     }
     let pids = without_protected(processes_using_prefix(prefix_path), protected);
