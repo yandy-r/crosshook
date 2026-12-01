@@ -127,6 +127,8 @@ pub enum Role {
     Menu,
     /// An entry in a [`Role::Menu`].
     MenuItem,
+    /// Read-only text that can be focused to select and copy it ([`crate::selectable`]).
+    Text,
 }
 
 impl Role {

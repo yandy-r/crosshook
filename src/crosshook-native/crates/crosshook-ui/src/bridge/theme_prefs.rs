@@ -1,16 +1,24 @@
 //! Maps the persisted display preferences to the widgets theme's options.
 //!
-//! OS high contrast is supplied by the portal listener. Automatic reduced motion still resolves
-//! to off until its own detector lands; Steam Deck controller detection is M1-41.
+//! OS high contrast and reduced motion are supplied by the portal listener; only `auto`
+//! preferences follow them. Steam Deck controller detection is M1-41.
 
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference, UiDensity,
 };
 use crosshook_widgets::theme::{Contrast, Density, ThemeOptions};
 
+/// The OS appearance values the theme resolves `auto` preferences against.
+/// The default (no OS preference) is what applies before the portal answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PortalAppearance {
+    pub high_contrast: bool,
+    pub reduced_motion: bool,
+}
+
 /// The theme options `settings` asks for before the portal's initial value arrives.
 pub(super) fn theme_options(settings: &AppSettingsData) -> ThemeOptions {
-    theme_options_with_portal_contrast(settings, false)
+    theme_options_with_portal(settings, PortalAppearance::default())
 }
 
 /// Resolves explicit contrast first; only `auto` follows the OS portal value.
@@ -26,14 +34,27 @@ pub(super) fn resolve_contrast(
     }
 }
 
-pub(super) fn theme_options_with_portal_contrast(
+/// Resolves explicit motion choices first; only `auto` follows the OS portal value.
+pub(super) fn resolve_reduced_motion(
+    preference: ReducedMotionPreference,
+    portal_reduced: bool,
+) -> bool {
+    match preference {
+        ReducedMotionPreference::Reduced => true,
+        ReducedMotionPreference::Full => false,
+        ReducedMotionPreference::Auto => portal_reduced,
+    }
+}
+
+/// The theme options `settings` asks for, with `auto` preferences resolved against `portal`.
+pub(super) fn theme_options_with_portal(
     settings: &AppSettingsData,
-    portal_high_contrast: bool,
+    portal: PortalAppearance,
 ) -> ThemeOptions {
     ThemeOptions {
-        contrast: resolve_contrast(settings.high_contrast, portal_high_contrast),
+        contrast: resolve_contrast(settings.high_contrast, portal.high_contrast),
         controller_mode: settings.ui.controller_mode == ControllerMode::On,
-        reduced_motion: settings.reduced_motion == ReducedMotionPreference::Reduced,
+        reduced_motion: resolve_reduced_motion(settings.reduced_motion, portal.reduced_motion),
         density: match settings.ui.density {
             UiDensity::Compact => Density::Compact,
             UiDensity::Comfortable => Density::Comfortable,
@@ -68,6 +89,59 @@ mod tests {
         ] {
             assert_eq!(resolve_contrast(preference, portal), expected);
         }
+    }
+
+    #[test]
+    fn reduced_motion_resolution_honours_explicit_choices_and_auto() {
+        for (preference, portal, expected) in [
+            (ReducedMotionPreference::Auto, false, false),
+            (ReducedMotionPreference::Auto, true, true),
+            (ReducedMotionPreference::Reduced, false, true),
+            (ReducedMotionPreference::Reduced, true, true),
+            (ReducedMotionPreference::Full, false, false),
+            (ReducedMotionPreference::Full, true, false),
+        ] {
+            assert_eq!(resolve_reduced_motion(preference, portal), expected);
+        }
+    }
+
+    #[test]
+    fn auto_preferences_follow_the_portal() {
+        let settings = AppSettingsData::default();
+        assert_eq!(
+            theme_options_with_portal(
+                &settings,
+                PortalAppearance {
+                    high_contrast: true,
+                    reduced_motion: true,
+                },
+            ),
+            ThemeOptions {
+                contrast: Contrast::High,
+                reduced_motion: true,
+                ..ThemeOptions::default()
+            }
+        );
+        assert_eq!(
+            theme_options_with_portal(&settings, PortalAppearance::default()),
+            theme_options(&settings)
+        );
+    }
+
+    #[test]
+    fn explicit_preferences_override_the_portal() {
+        let mut settings = AppSettingsData::default();
+        settings.high_contrast = HighContrastPreference::Off;
+        settings.reduced_motion = ReducedMotionPreference::Full;
+        let options = theme_options_with_portal(
+            &settings,
+            PortalAppearance {
+                high_contrast: true,
+                reduced_motion: true,
+            },
+        );
+        assert_eq!(options.contrast, Contrast::Standard);
+        assert!(!options.reduced_motion);
     }
 
     #[test]

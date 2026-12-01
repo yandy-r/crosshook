@@ -143,6 +143,7 @@ pub fn start<T>(
     let ui = ui.get().cloned().unwrap_or_else(|| StartupUi {
         theme: Default::default(),
         high_contrast: Default::default(),
+        reduced_motion: Default::default(),
         layout: read_ui_prefs_defaults(),
         panes: Default::default(),
     });

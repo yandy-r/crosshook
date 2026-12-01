@@ -2,24 +2,25 @@
 //! coalesced snapshots through a watch channel and never polls the bus.
 
 use crosshook_core::platform::portals::settings::{
-    parse_setting_changed_message, Appearance, PortalContrast, SettingsPortal,
+    parse_setting_changed_message, Appearance, PortalContrast, PortalReducedMotion, SettingsPortal,
 };
 use crosshook_widgets::theme::Theme;
 use futures_util::StreamExt as _;
 use tokio::sync::watch;
 
+use super::theme_prefs::PortalAppearance;
 use super::{gpui_tokio::Tokio, Session};
 use crate::app::apply_theme;
 
 /// Follows the desktop portal after the startup theme has been installed.
-/// Explicit `on`/`off` preferences are unaffected by these snapshots.
+/// Explicit contrast and motion preferences are unaffected by these snapshots.
 pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
     let (sender, mut receiver) = watch::channel(Appearance::default());
     Tokio::spawn(cx, async move {
         match SettingsPortal::connect().await {
             Ok(portal) => run_portal(portal, sender).await,
             Err(error) => {
-                tracing::debug!(%error, "settings portal unavailable; using normal contrast");
+                tracing::debug!(%error, "settings portal unavailable; using no OS appearance preference");
             }
         }
     })
@@ -28,9 +29,8 @@ pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
     let ui_session = session.clone();
     cx.spawn(async move |cx| {
         while receiver.changed().await.is_ok() {
-            let portal_high_contrast =
-                matches!(receiver.borrow_and_update().contrast, PortalContrast::High);
-            let options = ui_session.theme_options_with_portal_contrast(portal_high_contrast);
+            let options = ui_session
+                .theme_options_with_portal(portal_appearance(*receiver.borrow_and_update()));
             cx.update(|cx| {
                 if Theme::global(cx).options() != &options {
                     apply_theme(options, cx);
@@ -40,6 +40,14 @@ pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
         }
     })
     .detach();
+}
+
+/// The portal state the theme resolves `auto` preferences against.
+fn portal_appearance(appearance: Appearance) -> PortalAppearance {
+    PortalAppearance {
+        high_contrast: appearance.contrast == PortalContrast::High,
+        reduced_motion: appearance.reduced_motion == PortalReducedMotion::Reduced,
+    }
 }
 
 async fn run_portal(portal: SettingsPortal, sender: watch::Sender<Appearance>) {
@@ -77,4 +85,38 @@ async fn run_portal(portal: SettingsPortal, sender: watch::Sender<Appearance>) {
         }
     }
     tracing::debug!("settings portal change stream ended");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portal_appearance_maps_each_key() {
+        assert_eq!(
+            portal_appearance(Appearance::default()),
+            PortalAppearance::default()
+        );
+        assert_eq!(
+            portal_appearance(Appearance {
+                contrast: PortalContrast::High,
+                reduced_motion: PortalReducedMotion::Reduced,
+                ..Appearance::default()
+            }),
+            PortalAppearance {
+                high_contrast: true,
+                reduced_motion: true,
+            }
+        );
+        assert_eq!(
+            portal_appearance(Appearance {
+                reduced_motion: PortalReducedMotion::Reduced,
+                ..Appearance::default()
+            }),
+            PortalAppearance {
+                high_contrast: false,
+                reduced_motion: true,
+            }
+        );
+    }
 }
