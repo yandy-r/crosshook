@@ -43,6 +43,9 @@ pub fn cut_line(text: &mut String) -> bool {
     }
     text.truncate(cut);
     text.push_str(CUT_MARKER);
+    // Truncating keeps the original allocation; release it so a queued cut line costs only
+    // what it keeps.
+    text.shrink_to_fit();
     true
 }
 
@@ -397,6 +400,12 @@ mod tests {
         ring.append(LogChunk::Lines(vec!["é".repeat(MAX_LINE_BYTES)]));
         let text = &ring.shown(0).unwrap().text;
         assert!(text.len() <= MAX_LINE_BYTES + CUT_MARKER.len());
+        let mut long = "x".repeat(4 * MAX_LINE_BYTES);
+        assert!(cut_line(&mut long));
+        assert!(
+            long.capacity() <= MAX_LINE_BYTES + CUT_MARKER.len(),
+            "the cut releases memory"
+        );
         assert!(text.ends_with(CUT_MARKER));
     }
 
