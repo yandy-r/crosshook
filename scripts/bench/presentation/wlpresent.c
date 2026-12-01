@@ -537,6 +537,18 @@ static struct wl_proxy *forward(struct wl_proxy *proxy, uint32_t opcode,
 
 /* ---- exported hooks ---- */
 
+/* The wayland-rs guest backend uses these two entry points, with explicit
+ * proxy destruction. Marshal through array_flags without implying a destroy. */
+void wl_proxy_marshal_array(struct wl_proxy *proxy, uint32_t opcode, union wl_argument *args) {
+    (void)forward_request(proxy, opcode, NULL, wl_proxy_get_version(proxy), 0, args);
+}
+
+struct wl_proxy *wl_proxy_marshal_array_constructor_versioned(
+    struct wl_proxy *proxy, uint32_t opcode, union wl_argument *args,
+    const struct wl_interface *interface, uint32_t version) {
+    return forward_request(proxy, opcode, interface, version, 0, args);
+}
+
 struct wl_proxy *wl_proxy_marshal_array_flags(struct wl_proxy *proxy, uint32_t opcode,
                                               const struct wl_interface *interface,
                                               uint32_t version, uint32_t flags,

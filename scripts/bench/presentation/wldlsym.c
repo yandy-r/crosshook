@@ -41,6 +41,9 @@ static const struct {
     {"wl_proxy_destroy", (void (*)(void))wl_proxy_destroy},
     {"wl_proxy_marshal_flags", (void (*)(void))wl_proxy_marshal_flags},
     {"wl_proxy_marshal_array_flags", (void (*)(void))wl_proxy_marshal_array_flags},
+    {"wl_proxy_marshal_array", (void (*)(void))wl_proxy_marshal_array},
+    {"wl_proxy_marshal_array_constructor_versioned",
+     (void (*)(void))wl_proxy_marshal_array_constructor_versioned},
 };
 
 /* The shim's hook for a libwayland entry point, or NULL for a name the shim does not hook. */
