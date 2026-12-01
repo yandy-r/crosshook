@@ -170,6 +170,10 @@ impl SplitModel {
         let delta = i64::from(self.limits.step) * i64::from(direction.signum());
         // From the size as drawn, so a stored size larger than the room moves visibly.
         let from = self.size.min(self.effective_max());
+        if delta > 0 && from >= self.effective_max() {
+            // Already as large as fits: keep a stored size larger than the room.
+            return self.change(true);
+        }
         self.size = clamp_size(i64::from(from) + delta, self.bounds());
         self.change(true)
     }
@@ -230,8 +234,12 @@ impl SplitModel {
             self.collapsed = true;
         } else {
             self.collapsed = false;
-            // `target` is finite; the cast saturates and the clamp bounds it.
-            self.size = clamp_size(target.round() as i64, self.bounds());
+            // `target` is finite; the cast saturates and the clamp bounds it. A move that leaves
+            // the drawn size as it is keeps the stored size, which may be larger than the room.
+            let size = clamp_size(target.round() as i64, self.bounds());
+            if size != self.size.min(self.effective_max()) {
+                self.size = size;
+            }
         }
         self.change(false)
     }

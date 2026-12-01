@@ -90,13 +90,10 @@ impl MultilineState {
         }
     }
 
-    /// Inserts a literal tab at the caret when it fits the max length (Ctrl+Tab with
+    /// Inserts a literal tab at the caret (replacing a selection) when it fits the max length (Ctrl+Tab with
     /// [`super::MultilineField::allow_tab`]). The edit is reported like typing.
     pub(super) fn insert_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let len = self.textarea.read(cx).text().len_chars();
-        if self.max_length.is_some_and(|max| len >= max) {
-            return;
-        }
+        // An insertion that does not fit (no room, no selection to replace) is cut by `on_input`.
         self.textarea
             .update(cx, |state, cx| state.insert("\t", window, cx));
     }

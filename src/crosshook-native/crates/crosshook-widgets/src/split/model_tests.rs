@@ -268,3 +268,15 @@ fn collapse_and_expand_are_explicit_and_keep_the_size() {
     });
     assert!(!fixed.collapse().collapsed, "a fixed pane never collapses");
 }
+
+#[test]
+fn a_no_op_grow_or_a_still_pointer_keeps_an_oversized_stored_size() {
+    let mut model = SplitModel::restore(LIMITS, Some(600), false);
+    model.set_room(Some(392));
+    model.step(1);
+    assert_eq!(state(&model), (600, false), "grow at the room's edge");
+    model.drag_to(0.3, model.drawn_size());
+    assert_eq!(state(&model), (600, false), "sub-pixel jiggle");
+    model.drag_to(-8.0, 392);
+    assert_eq!(state(&model), (384, false), "a real move rewrites it");
+}

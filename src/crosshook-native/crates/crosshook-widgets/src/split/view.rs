@@ -247,7 +247,12 @@ impl Split {
         let horizontal = self.axis == Axis::Horizontal;
         let limits = model.limits();
         let collapsible = limits.collapsible();
-        let range_min = if collapsible { 0 } else { limits.min };
+        // A pane squeezed below its minimum by the container still reports an in-range value.
+        let range_min = if collapsible {
+            0
+        } else {
+            limits.min.min(model.drawn_size())
+        };
         let mut a11y = A11y::new(Role::Slider, self.label.clone()).range(
             f64::from(model.drawn_size()),
             f64::from(range_min),
