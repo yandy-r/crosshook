@@ -32,7 +32,7 @@ use std::fmt;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gilrs::{Axis, Button, EventType, GilrsBuilder};
+use gilrs::{Axis, Button, Error, EventType, GilrsBuilder};
 use tokio::sync::mpsc;
 
 /// Name of the reader thread.
@@ -229,8 +229,11 @@ pub fn start() -> Result<mpsc::Receiver<PadEvent>, SpawnError> {
 fn read(tx: mpsc::Sender<PadEvent>) {
     let mut gilrs = match GilrsBuilder::new().with_force_feedback(false).build() {
         Ok(gilrs) => gilrs,
-        Err(_) => {
-            tracing::warn!("gamepad input unavailable: the device reader could not start");
+        Err(error) => {
+            tracing::warn!(
+                category = start_failure(&error),
+                "gamepad input unavailable: the device reader could not start"
+            );
             let _ = tx.blocking_send(PadEvent::Unavailable);
             return;
         }
@@ -256,6 +259,18 @@ fn read(tx: mpsc::Sender<PadEvent>) {
                 return;
             }
         }
+    }
+}
+
+/// The fixed category of a reader that could not start, for the log only. The error itself is
+/// never formatted: its text may carry a device path, an OS error or mapping details. The
+/// enum is non-exhaustive, so a variant added later gets the last line instead of a leak.
+fn start_failure(error: &Error) -> &'static str {
+    match error {
+        Error::NotImplemented(_) => "unsupported platform",
+        Error::InvalidAxisToBtn => "invalid axis-button configuration",
+        Error::Other(_) => "device backend unavailable",
+        _ => "unrecognized error",
     }
 }
 

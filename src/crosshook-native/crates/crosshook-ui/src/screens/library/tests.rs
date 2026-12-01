@@ -23,6 +23,9 @@ use crate::media::{Cover, CoverFailure, CoverKey, CoverSource};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
+/// The controller's route contract against the real page, on this module's harness.
+mod gamepad;
+
 /// What the fake services saw and answer.
 #[derive(Default)]
 struct Backend {

@@ -235,10 +235,22 @@ build script; the unmodified upstream notice ships as
 `packaging/licenses/SDL_GameControllerDB-Zlib.txt` and the Flatpak installs it with
 the other notices. Nothing is downloaded at run time.
 
+**Known limitation.** With `auto` on a Steam Deck or in gamescope, a physical pad
+that Steam mirrors as a virtual pad can produce duplicate actions until YAN-845
+implements Steam Input classification and de-duplication. This branch neither claims
+nor implements that policy.
+
 **Not validated here.** No physical controller (Xbox/DualSense), Steam Input
 configuration, real display, Steam Deck or Flatpak `--device=input` run was
-performed for this change; those are hardware follow-ups. Device de-duplication,
-hot-plug and resume policy are YAN-845, and controller glyphs are YAN-813.
+performed for this change; those are hardware follow-ups. The gamescope/Steam Deck
+runs must also confirm that GPUI window activation reaches the `Gamepad` entity
+(`Gamepad::track_window_activation`), because an inactive window intentionally
+drops controller input. Device de-duplication, hot-plug and resume policy are
+YAN-845, and controller glyphs are YAN-813. The exact production reader was run
+headlessly for 60 s: the `perf` counters read `<not counted>` (not a numeric zero),
+while the `/proc` voluntary and non-voluntary context-switch deltas were both zero.
+Numeric perf validation is tracked in YAN-2697 along with the physical-pad, display
+and Steam Input checks.
 
 ## Startup order
 

@@ -5,11 +5,11 @@ use std::io;
 use std::time::Duration;
 
 use gilrs::ev::Code;
-use gilrs::{Axis, Button, EventType};
+use gilrs::{Axis, Button, Error, EventType};
 
 use super::{
-    axis_value, normalize, EmptyReadBurst, GamepadDeviceId, PadAxis, PadControl, PadEvent,
-    SpawnError, CHANNEL_CAPACITY, READER_THREAD,
+    axis_value, normalize, start_failure, EmptyReadBurst, GamepadDeviceId, PadAxis, PadControl,
+    PadEvent, SpawnError, CHANNEL_CAPACITY, READER_THREAD,
 };
 
 const PAD: GamepadDeviceId = GamepadDeviceId(7);
@@ -221,6 +221,35 @@ fn a_spawn_error_shows_only_fixed_text() {
     let error = SpawnError::from(io::Error::other("/home/user/private/device"));
     assert_eq!(error.to_string(), "the gamepad reader could not be started");
     assert!(std::error::Error::source(&error).is_some());
+}
+
+#[test]
+fn a_start_failure_input_logs_only_a_fixed_category_and_no_path() {
+    // Only the safely constructible variants: `NotImplemented` holds a live gilrs context and
+    // is only matched where it is used, never built in a test.
+    assert_eq!(
+        start_failure(&Error::InvalidAxisToBtn),
+        "invalid axis-button configuration"
+    );
+    // `Other` boxes any error. A path-bearing one and an OS error give the same fixed line:
+    // the return type is `&'static str`, so nothing from inside the box can reach the log.
+    let with_path = Error::Other(Box::new(io::Error::other(
+        "/home/user/private/devices/event13",
+    )));
+    let with_os_error = Error::Other(Box::new(io::Error::from_raw_os_error(13)));
+    assert_eq!(start_failure(&with_path), "device backend unavailable");
+    assert_eq!(start_failure(&with_path), start_failure(&with_os_error));
+    for category in [
+        start_failure(&Error::InvalidAxisToBtn),
+        start_failure(&with_path),
+    ] {
+        for leak in ["home", "user", "private", "event13", "/", "13"] {
+            assert!(
+                !category.contains(leak),
+                "{leak:?} leaked into {category:?}"
+            );
+        }
+    }
 }
 
 #[test]
