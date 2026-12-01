@@ -26,6 +26,8 @@ pub enum UiEvent {
         /// Only favorite flags changed (metadata; never affects health).
         favorite_only: bool,
     },
+    /// Explicitly fetched art changed; invalidate runtime image caches.
+    GameArtChanged,
     /// A startup job finished: re-read the startup report.
     StartupJobFinished(StartupJob),
     /// A launch session started or exited.
@@ -48,6 +50,7 @@ pub fn ui_event(event: &AppEvent) -> Option<UiEvent> {
             names: names.clone(),
             favorite_only: *reason == ProfileChangeReason::FavoriteToggled,
         }),
+        AppEvent::GameArtChanged => Some(UiEvent::GameArtChanged),
         AppEvent::StartupJobFinished { job } => Some(UiEvent::StartupJobFinished((*job).into())),
         AppEvent::SessionStarted { .. } | AppEvent::SessionExited { .. } => {
             session_event(event).map(UiEvent::Session)
@@ -106,6 +109,14 @@ mod tests {
         let event = ui_event(&AppEvent::Resync { missed: 4 }).expect("mapped");
         assert_eq!(event, UiEvent::Resync);
         assert!(event.refreshes_startup_report());
+    }
+
+    #[test]
+    fn art_changes_reach_image_consumers_without_a_profile_write() {
+        assert_eq!(
+            ui_event(&AppEvent::GameArtChanged),
+            Some(UiEvent::GameArtChanged)
+        );
     }
 
     #[test]

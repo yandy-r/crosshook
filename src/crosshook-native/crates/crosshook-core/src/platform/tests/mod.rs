@@ -1,6 +1,7 @@
 pub(crate) mod common;
 mod detect;
 mod gateway;
+mod host_fs;
 mod persisted_path_normalization;
 mod picked_path;
 mod picked_path_normalization;

@@ -1,0 +1,57 @@
+# profile editor sub-tabs: text/style snapshot from the headless simulator (not pixels)
+# bounds are whole window pixels; text-metric-dependent bounds are not recorded
+# contrast=Standard reduced_motion=true controller_mode=false density=Comfortable ui_scale=1.00 window_scale=1.00
+## art=none 1280x800 deck selected=Identity
+backdrop none
+tabs Identity[selected] Runtime Trainer Media
+## art=none 1280x800 deck selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=none 1280x800 deck selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=none 1280x800 deck selected=Media
+tabs Identity Runtime Trainer Media[selected]
+## art=none 1440x900 desk selected=Identity
+backdrop none
+tabs Identity[selected] Runtime Trainer Media
+## art=none 1440x900 desk selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=none 1440x900 desk selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=none 1440x900 desk selected=Media
+tabs Identity Runtime Trainer Media[selected]
+## art=auto 1280x800 deck selected=Identity
+backdrop drawn width=1232 texture=1280x64 scrim=#181a24 alpha=0.84 composite=#1a253c body=7.28 large=7.28 active_bg=#2460bc accent=#ffffff
+tabs Identity[selected] Runtime Trainer Media
+## art=auto 1280x800 deck selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=auto 1280x800 deck selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=auto 1280x800 deck selected=Media
+tabs Identity Runtime Trainer Media[selected]
+## art=auto 1440x900 desk selected=Identity
+backdrop drawn width=1392 texture=1536x64 scrim=#181a24 alpha=0.84 composite=#1a253c body=7.28 large=7.28 active_bg=#2460bc accent=#ffffff
+tabs Identity[selected] Runtime Trainer Media
+## art=auto 1440x900 desk selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=auto 1440x900 desk selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=auto 1440x900 desk selected=Media
+tabs Identity Runtime Trainer Media[selected]
+## art=custom 1280x800 deck selected=Identity
+backdrop drawn width=1232 texture=1280x64 scrim=#181a24 alpha=0.84 composite=#3a352c body=6.07 large=6.07 active_bg=#685626 accent=#ecc456
+tabs Identity[selected] Runtime Trainer Media
+## art=custom 1280x800 deck selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=custom 1280x800 deck selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=custom 1280x800 deck selected=Media
+tabs Identity Runtime Trainer Media[selected]
+## art=custom 1440x900 desk selected=Identity
+backdrop drawn width=1392 texture=1536x64 scrim=#181a24 alpha=0.84 composite=#3a352c body=6.07 large=6.07 active_bg=#685626 accent=#ecc456
+tabs Identity[selected] Runtime Trainer Media
+## art=custom 1440x900 desk selected=Runtime
+tabs Identity Runtime[selected] Trainer Media
+## art=custom 1440x900 desk selected=Trainer
+tabs Identity Runtime Trainer[selected] Media
+## art=custom 1440x900 desk selected=Media
+tabs Identity Runtime Trainer Media[selected]

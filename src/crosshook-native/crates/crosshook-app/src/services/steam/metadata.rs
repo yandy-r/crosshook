@@ -1,6 +1,8 @@
 use std::future::Future;
 
-use crosshook_core::game_images::{download_and_cache_image, import_custom_art, GameImageType};
+use crosshook_core::game_images::{
+    cached_game_image, download_and_cache_image, import_custom_art, GameImageType,
+};
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::settings::SettingsStore;
 use crosshook_core::steam_metadata::{lookup_steam_metadata, SteamMetadataLookupResult};
@@ -31,19 +33,47 @@ impl SteamService {
         .await
     }
 
-    /// Returns cached/downloaded art, or Unavailable when core has no usable art.
+    /// The shared art lookup (library, Hero, Classic): core's cache-first
+    /// chain, which may download without a SteamGridDB key through the public
+    /// Steam CDN. Offline mode, or settings that cannot be read, makes it
+    /// cache-only: a fresh cached file, else a stale one, else `Unavailable`.
     #[tracing::instrument(skip_all)]
     pub async fn fetch_cover_art(
         &self,
         app_id: String,
         image_type: Option<String>,
     ) -> Result<Option<String>, AppError> {
+        self.fetch_art(app_id, image_type, KeyPolicy::CdnWithoutKey)
+            .await
+    }
+
+    /// The profile editor's explicit Fetch. Cache-only when offline, when no
+    /// SteamGridDB key is configured, or when settings cannot be read, so a
+    /// keyless user is never sent to the network from the editor; online and
+    /// keyed, core's cache-first SteamGridDB → Steam CDN → stale chain runs.
+    #[tracing::instrument(skip_all)]
+    pub async fn fetch_profile_art(
+        &self,
+        app_id: String,
+        image_type: Option<String>,
+    ) -> Result<Option<String>, AppError> {
+        self.fetch_art(app_id, image_type, KeyPolicy::CacheOnlyWithoutKey)
+            .await
+    }
+
+    async fn fetch_art(
+        &self,
+        app_id: String,
+        image_type: Option<String>,
+        policy: KeyPolicy,
+    ) -> Result<Option<String>, AppError> {
         let image_type = parse_image_type(image_type.as_deref(), false)?;
-        fetch_cover_art_with(
+        fetch_art_with(
             self.metadata.clone(),
             self.settings.clone(),
             app_id,
             image_type,
+            policy,
             |store, app_id, image_type, api_key| async move {
                 download_and_cache_image(&store, &app_id, image_type, api_key.as_deref()).await
             },
@@ -87,13 +117,92 @@ pub(super) fn parse_image_type(
     }
 }
 
-// The injected operation lets offline and key-handling tests remain deterministic
+/// Whether a fetch may download without a SteamGridDB key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum KeyPolicy {
+    /// The shared library lookup: keyless, core still tries the public Steam
+    /// CDN (the long-standing keyless chain).
+    CdnWithoutKey,
+    /// The profile editor's explicit fetch: keyless is cache-only.
+    CacheOnlyWithoutKey,
+}
+
+/// How an art fetch may reach game art.
+#[derive(PartialEq, Eq)]
+pub(super) enum ArtAccess {
+    /// Offline mode, no key where one is required, or settings that could not
+    /// be read: only the local cache is consulted and nothing is downloaded.
+    CacheOnly,
+    /// Art may be downloaded, authenticated with the key when one is present.
+    Online(Option<String>),
+}
+
+impl std::fmt::Debug for ArtAccess {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CacheOnly => formatter.write_str("CacheOnly"),
+            Self::Online(Some(_)) => formatter.write_str("Online(Some(<redacted>))"),
+            Self::Online(None) => formatter.write_str("Online(None)"),
+        }
+    }
+}
+
+impl ArtAccess {
+    /// Reads the current settings under `policy`. The key only ever lives in
+    /// the [`Self::Online`] value: it is never a tracing field or error
+    /// message. Offline mode is cache-only for every policy. Unreadable or
+    /// malformed settings fail closed: the offline state is unknown, so the
+    /// lookup stays cache-only rather than being allowed onto the network.
+    pub(super) fn from_settings(settings: &SettingsStore, policy: KeyPolicy) -> Self {
+        let settings = match settings.load() {
+            Ok(settings) => settings,
+            Err(error) => {
+                tracing::debug!(
+                    summary = %error.redacted_summary(),
+                    "settings unreadable; game art is cache-only"
+                );
+                return Self::CacheOnly;
+            }
+        };
+        if settings.offline_mode {
+            return Self::CacheOnly;
+        }
+        match settings
+            .steamgriddb_api_key
+            .filter(|key| !key.trim().is_empty())
+        {
+            Some(key) => Self::Online(Some(key)),
+            None => match policy {
+                KeyPolicy::CdnWithoutKey => Self::Online(None),
+                KeyPolicy::CacheOnlyWithoutKey => Self::CacheOnly,
+            },
+        }
+    }
+}
+
+/// Maps core's `Result<Option<String>, String>` onto the service contract:
+/// `None` is `Unavailable` and a hard failure is `Io`.
+fn art_result(result: Result<Option<String>, String>) -> Result<Option<String>, AppError> {
+    match result {
+        Ok(Some(path)) => Ok(Some(path)),
+        // Core has already attempted its stale-cache fallback before None.
+        Ok(None) => Err(AppError::new(
+            AppErrorKind::Unavailable,
+            "game image is unavailable",
+        )),
+        Err(message) => Err(AppError::new(AppErrorKind::Io, message)),
+    }
+}
+
+// The injected download lets offline and key-handling tests remain deterministic
 // without changing URLs, environment variables or the public service contract.
-pub(super) async fn fetch_cover_art_with<F, Fut>(
+// It is invoked only when settings allow the network.
+pub(super) async fn fetch_art_with<F, Fut>(
     store: MetadataStore,
     settings: SettingsStore,
     app_id: String,
     image_type: GameImageType,
+    policy: KeyPolicy,
     fetch: F,
 ) -> Result<Option<String>, AppError>
 where
@@ -102,21 +211,15 @@ where
 {
     let runtime = tokio::runtime::Handle::current();
     run_blocking(move || {
-        // This value is deliberately never a tracing field or error message.
-        let api_key = settings
-            .load()
-            .ok()
-            .and_then(|settings| settings.steamgriddb_api_key)
-            .filter(|key| !key.trim().is_empty());
-        match runtime.block_on(fetch(store, app_id, image_type, api_key)) {
-            Ok(Some(path)) => Ok(Some(path)),
-            // Core has already attempted its stale-cache fallback before None.
-            Ok(None) => Err(AppError::new(
-                AppErrorKind::Unavailable,
-                "game image is unavailable",
-            )),
-            Err(message) => Err(AppError::new(AppErrorKind::Io, message)),
-        }
+        let api_key = match ArtAccess::from_settings(&settings, policy) {
+            // Offline, keyless where a key is required, or unreadable settings:
+            // the cache only, so `fetch` is never invoked.
+            ArtAccess::CacheOnly => {
+                return art_result(cached_game_image(&store, &app_id, image_type))
+            }
+            ArtAccess::Online(api_key) => api_key,
+        };
+        art_result(runtime.block_on(fetch(store, app_id, image_type, api_key)))
     })
     .await
 }

@@ -27,7 +27,7 @@ pub use detect::{is_flatpak, normalize_flatpak_host_path};
 pub use dirs::base_dirs;
 pub use gateway::{
     host_command_exists, host_command_with_env, host_command_with_env_and_directory,
-    host_command_with_env_and_directory_lifecycle, host_std_command,
+    host_command_with_env_and_directory_lifecycle, host_std_command, host_std_command_lifecycle,
     host_std_command_with_env_and_directory,
 };
 pub use gpu::has_nvidia_gpu;
@@ -48,6 +48,7 @@ pub(crate) use gateway::{
     host_command_with_env_and_directory_inner, host_command_with_env_and_directory_lifecycle_inner,
     is_safe_host_path_lookup_name,
 };
+pub(crate) use host_fs::host_read_file_bytes_bounded;
 pub(crate) use steam_deck::read_host_os_release_body;
 
 /// Flatpak desktop-portal contracts (GameMode PID registration, Background

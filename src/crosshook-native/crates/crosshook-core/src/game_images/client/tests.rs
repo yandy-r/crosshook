@@ -1,8 +1,9 @@
 use crate::game_images::models::{GameImageError, GameImageSource, GameImageType};
 use crate::metadata::MetadataStore;
 
-use super::cache::{filename_for, parse_expiration};
+use super::cache::{filename_for, parse_expiration, validate_app_id};
 use super::download::{build_download_url, portrait_candidate_urls};
+use super::download_and_cache_image;
 use super::http::is_allowed_redirect_host;
 use super::validation::{safe_image_cache_path, validate_image_bytes, MAX_IMAGE_BYTES};
 
@@ -313,12 +314,152 @@ fn disallowed_redirect_hosts_are_rejected() {
 }
 
 // -----------------------------------------------------------------------
-// Helper: guard-only validation without I/O
+// cached_game_image: the cache-only lookup (offline / keyless)
+// -----------------------------------------------------------------------
+
+mod cached_lookup {
+    use std::path::Path;
+
+    use super::super::cached_game_image;
+    use super::*;
+
+    /// RFC 3339 stamps far in the future / the past, as `upsert_game_image` stores them.
+    fn future() -> &'static str {
+        "9999-12-31T00:00:00+00:00"
+    }
+    fn past() -> &'static str {
+        "2000-01-01T00:00:00+00:00"
+    }
+
+    /// A minimal PNG, so a row's file is a real artefact on disk.
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01";
+
+    /// An in-memory store with one `cover` row for app 220 that expires at
+    /// `expires_at` and points at `file` (written with `PNG` bytes when `Some`).
+    fn store_with_cover_row(
+        dir: &Path,
+        expires_at: Option<&str>,
+        file: Option<&str>,
+    ) -> (MetadataStore, String) {
+        let store = MetadataStore::open_in_memory().expect("open in-memory store");
+        let file_path = match file {
+            Some(name) => {
+                let path = dir.join(name);
+                std::fs::write(&path, PNG).unwrap();
+                path.to_str().unwrap().to_string()
+            }
+            None => dir.join("deleted.png").to_str().unwrap().to_string(),
+        };
+        store
+            .upsert_game_image(
+                "220",
+                "cover",
+                "steam_cdn",
+                &file_path,
+                Some(PNG.len() as i64),
+                None,
+                Some("image/png"),
+                None,
+                expires_at,
+            )
+            .unwrap();
+        (store, file_path)
+    }
+
+    #[test]
+    fn validates_the_app_id_like_the_download_path() {
+        let store = MetadataStore::open_in_memory().unwrap();
+        for bad in ["", "../etc", "/etc/shadow", "44 0", "123abc"] {
+            let error = cached_game_image(&store, bad, GameImageType::Cover).unwrap_err();
+            assert!(error.contains("invalid app_id"), "{bad:?}: {error}");
+            assert!(error.contains("decimal integer"), "{bad:?}: {error}");
+        }
+        assert_eq!(
+            cached_game_image(&store, "999999", GameImageType::Cover).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn prefers_a_fresh_entry_whose_file_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, path) = store_with_cover_row(tmp.path(), Some(future()), Some("fresh.png"));
+        assert_eq!(
+            cached_game_image(&store, "220", GameImageType::Cover).unwrap(),
+            Some(path)
+        );
+    }
+
+    #[test]
+    fn serves_a_stale_entry_whose_file_still_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        for expires_at in [Some(past()), None] {
+            let (store, path) = store_with_cover_row(
+                tmp.path(),
+                expires_at,
+                Some(&format!("stale-{expires_at:?}.png")),
+            );
+            assert_eq!(
+                cached_game_image(&store, "220", GameImageType::Cover).unwrap(),
+                Some(path),
+                "expires_at = {expires_at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn drops_a_row_whose_file_is_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        for expires_at in [Some(future()), Some(past()), None] {
+            let (store, _) = store_with_cover_row(tmp.path(), expires_at, None);
+            assert_eq!(
+                cached_game_image(&store, "220", GameImageType::Cover).unwrap(),
+                None,
+                "expires_at = {expires_at:?}"
+            );
+            assert!(
+                store.get_game_image("220", "cover").unwrap().is_none(),
+                "the dangling row must be deleted (expires_at = {expires_at:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_image_types_apart_and_reads_a_disabled_store_as_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, _) = store_with_cover_row(tmp.path(), Some(future()), Some("cover.png"));
+        assert_eq!(
+            cached_game_image(&store, "220", GameImageType::Portrait).unwrap(),
+            None
+        );
+        assert_eq!(
+            cached_game_image(&MetadataStore::disabled(), "220", GameImageType::Cover).unwrap(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn download_path_still_serves_a_fresh_cached_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, path) = store_with_cover_row(tmp.path(), Some(future()), Some("fresh.png"));
+        // The fresh hit is answered by the shared cache check, before the download step.
+        assert_eq!(
+            download_and_cache_image(&store, "220", GameImageType::Cover, None)
+                .await
+                .unwrap(),
+            Some(path)
+        );
+        let error = download_and_cache_image(&store, "../bad", GameImageType::Cover, None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("invalid app_id"), "{error}");
+    }
+}
+
+// -----------------------------------------------------------------------
+// Helper: the real `app_id` guard, exercised without I/O
 // -----------------------------------------------------------------------
 
 fn download_and_cache_image_guard_app_id(app_id: &str) -> Result<(), String> {
-    if app_id.is_empty() || !app_id.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!("invalid app_id: {app_id:?}"));
-    }
-    Ok(())
+    validate_app_id(app_id)
 }

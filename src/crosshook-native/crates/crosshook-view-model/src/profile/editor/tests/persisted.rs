@@ -95,6 +95,22 @@ fn fields_not_edited_during_the_write_show_what_was_written() {
 }
 
 #[test]
+fn a_persisted_media_change_invalidates_art_but_an_unrelated_write_does_not() {
+    let mut editor = opened();
+    let saved = editor.draft().clone();
+    let mut written = saved.clone();
+    written.media.cover_art_path = "/media/new-cover.png".to_owned();
+    editor.reduce(persisted("Alpha", saved.clone(), written, 9));
+    assert!(editor.take_signals().contains(&EditorSignal::ArtChanged));
+
+    let saved = editor.draft().clone();
+    let mut normalized = saved.clone();
+    normalized.identity.game_name = "Normalized".to_owned();
+    editor.reduce(persisted("Alpha", saved, normalized, 10));
+    assert!(!editor.take_signals().contains(&EditorSignal::ArtChanged));
+}
+
+#[test]
 fn a_write_that_followed_a_rename_elsewhere_takes_the_new_name() {
     let mut editor = opened();
     editor.reduce(text(ProfileField::GameName, "Mine"));

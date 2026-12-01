@@ -5,10 +5,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use image::{imageops, RgbaImage};
+use gpui::RenderImage;
+use image::{imageops, Frame, RgbaImage};
 use tokio::sync::watch;
 
-use crate::media::lru::WeightedLru;
+use crate::media::{lru::WeightedLru, Rgb};
+use crosshook_view_model::profile::backdrop::{relative_luminance, Rgb as ContrastRgb};
 
 /// A backdrop-specific budget, separate from M1-21's 96 MiB cover-texture cache.
 pub const DEFAULT_BACKDROP_CAPACITY: usize = 16 * 1024 * 1024;
@@ -33,25 +35,41 @@ impl BackdropKey {
 
 #[derive(Debug)]
 pub struct BackdropTexture {
-    image: Arc<RgbaImage>,
+    image: Arc<RenderImage>,
     bytes: usize,
+    darkest: Rgb,
+    brightest: Rgb,
 }
 
 impl BackdropTexture {
-    fn new(image: RgbaImage) -> Arc<Self> {
+    fn new(mut image: RgbaImage) -> Arc<Self> {
         let bytes = image.as_raw().len();
+        let (darkest, brightest) = contrast_extremes(&image);
+        // gpui textures are BGRA; the cache's image operations use RGBA.
+        for pixel in image.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
         Arc::new(Self {
-            image: Arc::new(image),
+            image: Arc::new(RenderImage::new([Frame::new(image)])),
             bytes,
+            darkest,
+            brightest,
         })
     }
 
-    pub fn image(&self) -> &Arc<RgbaImage> {
+    /// The pre-blurred BGRA texture, ready for `ImageSource::Render`.
+    pub fn image(&self) -> &Arc<RenderImage> {
         &self.image
     }
 
     pub fn decoded_bytes(&self) -> usize {
         self.bytes
+    }
+
+    /// Actual pre-blurred pixels with the lowest and highest WCAG luminance.
+    /// The view checks text against the conservative one, not a global mean.
+    pub fn contrast_extremes(&self) -> (Rgb, Rgb) {
+        (self.darkest, self.brightest)
     }
 }
 
@@ -68,9 +86,17 @@ pub struct BackdropLookup {
     pub updates: watch::Receiver<BackdropState>,
 }
 
+struct InFlight {
+    id: u64,
+    updates: watch::Sender<BackdropState>,
+}
+
 struct CacheInner {
     textures: WeightedLru<BackdropKey, Arc<BackdropTexture>>,
-    in_flight: HashMap<BackdropKey, watch::Sender<BackdropState>>,
+    in_flight: HashMap<BackdropKey, InFlight>,
+    next_request: u64,
+    /// Textures evicted on a worker; the view drains and drops their atlas entries.
+    retired: Vec<Arc<BackdropTexture>>,
     /// Oversized or failed keys retain no pixels and do not restart work every frame.
     missing: HashSet<BackdropKey>,
 }
@@ -80,6 +106,8 @@ impl CacheInner {
         Self {
             textures: WeightedLru::new(capacity),
             in_flight: HashMap::new(),
+            next_request: 0,
+            retired: Vec::new(),
             missing: HashSet::new(),
         }
     }
@@ -132,11 +160,30 @@ impl BackdropCache {
 
     /// Returns a cached/pending state immediately. Duplicate misses share one worker and receiver.
     pub fn request(&self, key: BackdropKey, source: Arc<RgbaImage>) -> BackdropLookup {
-        if key.image_hash.trim().is_empty() || key.width == 0 || key.height == 0 {
+        self.request_with(key, move || Ok(source))
+    }
+
+    /// Requests a pre-blur of a decoded cover. BGRA-to-RGBA conversion, resize
+    /// and blur all run on the blocking worker, never on the gpui thread.
+    pub fn request_render(&self, key: BackdropKey, source: Arc<RenderImage>) -> BackdropLookup {
+        self.request_with(key, move || rgba_from_render(source))
+    }
+
+    fn request_with(
+        &self,
+        key: BackdropKey,
+        source: impl FnOnce() -> Result<Arc<RgbaImage>, BackdropError> + Send + 'static,
+    ) -> BackdropLookup {
+        if key.image_hash.trim().is_empty()
+            || key.width == 0
+            || key.height == 0
+            || key.width > crate::media::MAX_TEXTURE_SIDE
+            || key.height > crate::media::MAX_TEXTURE_SIDE
+        {
             return failed_lookup();
         }
 
-        let receiver = {
+        let (receiver, request_id) = {
             let mut inner = CacheInner::lock(&self.inner);
             if let Some(texture) = inner.textures.get(&key) {
                 let (sender, receiver) = watch::channel(BackdropState::Ready(texture.clone()));
@@ -149,41 +196,67 @@ impl BackdropCache {
             if inner.missing.contains(&key) {
                 return failed_lookup();
             }
-            if let Some(updates) = inner.in_flight.get(&key) {
+            if let Some(in_flight) = inner.in_flight.get(&key) {
                 return BackdropLookup {
                     state: BackdropState::Pending,
-                    updates: updates.subscribe(),
+                    updates: in_flight.updates.subscribe(),
                 };
             }
             let (sender, receiver) = watch::channel(BackdropState::Pending);
-            inner.in_flight.insert(key.clone(), sender);
-            receiver
+            let request_id = inner.next_request;
+            inner.next_request = inner.next_request.wrapping_add(1);
+            inner.in_flight.insert(
+                key.clone(),
+                InFlight {
+                    id: request_id,
+                    updates: sender,
+                },
+            );
+            (receiver, request_id)
         };
         let processor = self.processor.clone();
         let worker_key = key.clone();
         let inner = self.inner.clone();
         self.runtime.spawn_blocking(move || {
-            let result = processor(source, worker_key.width, worker_key.height);
+            let result =
+                source().and_then(|source| processor(source, worker_key.width, worker_key.height));
             let mut inner = CacheInner::lock(&inner);
-            let Some(updates) = inner.in_flight.remove(&worker_key) else {
+            // A clear followed by a same-key request must not let this old
+            // worker remove or publish over the replacement request.
+            if inner
+                .in_flight
+                .get(&worker_key)
+                .is_none_or(|current| current.id != request_id)
+            {
+                return;
+            }
+            let Some(in_flight) = inner.in_flight.remove(&worker_key) else {
                 return;
             };
             match result {
                 Ok(texture) => {
                     let bytes = texture.bytes;
-                    inner
+                    let evicted = inner
                         .textures
                         .insert(worker_key.clone(), texture.clone(), bytes);
+                    // An oversized value is returned by the LRU but still
+                    // delivered to this waiter. Never retire that live image;
+                    // replaced/evicted older textures are drained by the view.
+                    inner.retired.extend(
+                        evicted
+                            .into_iter()
+                            .filter(|old| !Arc::ptr_eq(old, &texture)),
+                    );
                     // M1-21's LRU returns oversized values instead of storing them. Deliver
                     // this one, then mark it missing so the next frame does not recompute it.
                     if !inner.textures.contains(&worker_key) {
                         inner.missing.insert(worker_key);
                     }
-                    let _ = updates.send(BackdropState::Ready(texture));
+                    let _ = in_flight.updates.send(BackdropState::Ready(texture));
                 }
                 Err(_) => {
                     inner.missing.insert(worker_key);
-                    let _ = updates.send(BackdropState::Failed);
+                    let _ = in_flight.updates.send(BackdropState::Failed);
                 }
             }
         });
@@ -191,6 +264,23 @@ impl BackdropCache {
             state: BackdropState::Pending,
             updates: receiver,
         }
+    }
+
+    /// Forgets every texture and cancels publication of in-flight work. The
+    /// caller must `drop_image` every returned texture on the gpui thread.
+    pub fn clear(&self) -> Vec<Arc<BackdropTexture>> {
+        let mut inner = CacheInner::lock(&self.inner);
+        let mut textures = inner.textures.drain();
+        textures.append(&mut inner.retired);
+        inner.in_flight.clear();
+        inner.missing.clear();
+        textures
+    }
+
+    /// Takes worker-side LRU evictions for the view to `drop_image` on gpui's
+    /// thread. No worker talks to the atlas directly.
+    pub fn drain_retired(&self) -> Vec<Arc<BackdropTexture>> {
+        CacheInner::lock(&self.inner).retired.drain(..).collect()
     }
 
     #[cfg(test)]
@@ -202,6 +292,53 @@ impl BackdropCache {
     fn cached_texture_count(&self) -> usize {
         CacheInner::lock(&self.inner).textures.len()
     }
+}
+
+fn contrast_extremes(image: &RgbaImage) -> (Rgb, Rgb) {
+    let mut darkest = Rgb { r: 0, g: 0, b: 0 };
+    let mut brightest = Rgb {
+        r: 255,
+        g: 255,
+        b: 255,
+    };
+    let mut darkest_lum = f32::INFINITY;
+    let mut brightest_lum = f32::NEG_INFINITY;
+    for pixel in image.pixels() {
+        let colour = Rgb {
+            r: pixel[0],
+            g: pixel[1],
+            b: pixel[2],
+        };
+        let lum = relative_luminance(ContrastRgb::new(colour.r, colour.g, colour.b));
+        if lum < darkest_lum {
+            darkest = colour;
+            darkest_lum = lum;
+        }
+        if lum > brightest_lum {
+            brightest = colour;
+            brightest_lum = lum;
+        }
+    }
+    (darkest, brightest)
+}
+
+fn rgba_from_render(image: Arc<RenderImage>) -> Result<Arc<RgbaImage>, BackdropError> {
+    let size = image.size(0);
+    let width = u32::try_from(size.width.0.max(0)).map_err(|_| BackdropError)?;
+    let height = u32::try_from(size.height.0.max(0)).map_err(|_| BackdropError)?;
+    if width == 0 || height == 0 {
+        return Err(BackdropError);
+    }
+    let mut bytes = image.as_bytes(0).ok_or(BackdropError)?.to_vec();
+    if bytes.len() != width as usize * height as usize * 4 {
+        return Err(BackdropError);
+    }
+    for pixel in bytes.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    RgbaImage::from_raw(width, height, bytes)
+        .map(Arc::new)
+        .ok_or(BackdropError)
 }
 
 fn failed_lookup() -> BackdropLookup {
@@ -237,119 +374,4 @@ fn preblur(
 }
 
 #[cfg(test)]
-mod tests {
-    // Test threads intentionally join the runtime and gate a worker; no UI thread exists here.
-    #![allow(clippy::disallowed_methods)]
-
-    use super::*;
-    use image::Rgba;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
-
-    fn source(width: u32, height: u32) -> Arc<RgbaImage> {
-        Arc::new(RgbaImage::from_pixel(
-            width,
-            height,
-            Rgba([40, 80, 120, 255]),
-        ))
-    }
-
-    async fn await_ready(updates: &mut watch::Receiver<BackdropState>) -> Arc<BackdropTexture> {
-        loop {
-            if let BackdropState::Ready(texture) = updates.borrow_and_update().clone() {
-                return texture;
-            }
-            updates
-                .changed()
-                .await
-                .expect("worker sends a terminal state");
-        }
-    }
-
-    #[test]
-    fn request_returns_pending_while_worker_is_blocked_and_dedupes() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let (release_tx, release_rx) = std::sync::mpsc::channel();
-        let release_rx = Arc::new(Mutex::new(release_rx));
-        let processor = {
-            let calls = calls.clone();
-            let release_rx = release_rx.clone();
-            Arc::new(move |image: Arc<RgbaImage>, width, height| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                started_tx.send(()).unwrap();
-                release_rx.lock().unwrap().recv().unwrap();
-                preblur(image, width, height)
-            }) as Processor
-        };
-        let cache = BackdropCache::with_processor(runtime.handle().clone(), 1024, processor);
-        let key = BackdropKey::new("same-image", 2, 2);
-        let first = cache.request(key.clone(), source(4, 4));
-        assert!(matches!(first.state, BackdropState::Pending));
-        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        let second = cache.request(key.clone(), source(4, 4));
-        assert!(matches!(second.state, BackdropState::Pending));
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        release_tx.send(()).unwrap();
-
-        let mut updates = first.updates.clone();
-        let texture = runtime.block_on(await_ready(&mut updates));
-        assert_eq!(texture.image().dimensions(), (2, 2));
-        assert_eq!(cache.cached_texture_count(), 1);
-        let cached = cache.request(key, source(4, 4));
-        assert!(matches!(cached.state, BackdropState::Ready(_)));
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn lru_is_bounded_by_bytes_and_keys_include_size() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let cache = BackdropCache::with_capacity(runtime.handle().clone(), 16);
-        let mut first = cache.request(BackdropKey::new("art", 1, 1), source(4, 4));
-        runtime.block_on(await_ready(&mut first.updates));
-        assert_eq!(cache.ready_bytes(), 4);
-
-        let mut other_size = cache.request(BackdropKey::new("art", 2, 2), source(4, 4));
-        runtime.block_on(await_ready(&mut other_size.updates));
-        assert!(matches!(other_size.state, BackdropState::Pending));
-        assert_eq!(cache.ready_bytes(), 16);
-        assert_eq!(cache.cached_texture_count(), 1);
-    }
-
-    #[test]
-    fn oversized_result_is_delivered_without_retaining_pixels() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let cache = BackdropCache::with_capacity(runtime.handle().clone(), 4);
-        let mut lookup = cache.request(BackdropKey::new("large", 2, 2), source(4, 4));
-        let texture = runtime.block_on(await_ready(&mut lookup.updates));
-        assert_eq!(texture.decoded_bytes(), 16);
-        assert_eq!(cache.cached_texture_count(), 0);
-        assert_eq!(cache.ready_bytes(), 0);
-        let weak = Arc::downgrade(&texture);
-        drop(texture);
-        drop(lookup);
-        assert!(
-            weak.upgrade().is_none(),
-            "the cache must not retain oversized pixels"
-        );
-        let next = cache.request(BackdropKey::new("large", 2, 2), source(4, 4));
-        assert!(matches!(next.state, BackdropState::Failed));
-    }
-
-    #[test]
-    fn invalid_dimensions_fail_without_starting_work() {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let cache = BackdropCache::new(runtime.handle().clone());
-        let lookup = cache.request(BackdropKey::new("empty", 0, 2), source(2, 2));
-        assert!(matches!(lookup.state, BackdropState::Failed));
-        assert_eq!(cache.cached_texture_count(), 0);
-    }
-
-    #[test]
-    fn preblur_downscales_to_the_requested_size() {
-        let texture = preblur(source(8, 4), 4, 2).unwrap();
-        assert_eq!(texture.image().dimensions(), (4, 2));
-        assert_eq!(texture.decoded_bytes(), 32);
-    }
-}
+mod tests;

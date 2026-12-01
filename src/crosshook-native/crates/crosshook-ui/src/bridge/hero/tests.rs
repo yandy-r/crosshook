@@ -91,4 +91,5 @@ fn app_events_map_to_hero_intents() {
     })
     .is_empty());
     assert!(hero_intents(UiEvent::Session(SessionEvent::Resync)).is_empty());
+    assert!(hero_intents(UiEvent::GameArtChanged).is_empty());
 }

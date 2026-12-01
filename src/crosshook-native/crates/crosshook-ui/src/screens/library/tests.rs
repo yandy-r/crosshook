@@ -16,10 +16,8 @@ use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc;
 
 use super::{DetailTab, LibraryHost, LibraryScreen};
-use crate::bridge::{
-    library_intents, stream, EventSource, LibraryEffects, LibraryPort, LocalFuture, UiEvent,
-};
-use crate::media::{Cover, CoverFailure, CoverKey, CoverSource};
+use crate::bridge::{stream, EventSource, LibraryEffects, LibraryPort, LocalFuture, UiEvent};
+use crate::media::{Cover, CoverFailure, CoverKey, CoverSource, TextureSize};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
@@ -107,11 +105,13 @@ impl LibraryPort for FakePort {
     }
 }
 
-/// No art: every tile shows its initials.
-struct NoArt;
+/// No art: every tile shows its initials; the counter observes invalidation.
+#[derive(Clone, Default)]
+struct NoArt(Rc<Cell<usize>>);
 
 impl CoverSource for NoArt {
     fn load(&self, _: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
+        self.0.set(self.0.get() + 1);
         Box::pin(ready(Err(CoverFailure::Unavailable)))
     }
 }
@@ -131,6 +131,7 @@ struct Harness {
     backend: Rc<RefCell<Backend>>,
     events: mpsc::UnboundedSender<UiEvent>,
     details: Rc<RefCell<Vec<(String, DetailTab)>>>,
+    art: Rc<Cell<usize>>,
 }
 
 fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
@@ -138,8 +139,22 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         name: name.into(),
         game_name: game.into(),
         steam_app_id: app_id.into(),
+        custom_cover_art_path: None,
         is_favorite: false,
     }
+}
+
+#[test]
+fn custom_cover_art_wins_at_the_library_call_site() {
+    let mut card = card("alpha", "Alpha Quest", "100");
+    card.custom_cover_art_path = Some(" /media/custom.webp ".into());
+    let key = super::card::cover_key(&card, TextureSize::new(20, 20)).expect("art key");
+    assert_eq!(key.app_id, "100");
+    assert_eq!(key.custom_path.as_deref(), Some("/media/custom.webp"));
+    assert_eq!(
+        key.kind,
+        crosshook_view_model::profile::editor::ArtKind::Cover
+    );
 }
 
 fn library_backend() -> Backend {
@@ -158,6 +173,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
     let (events, receiver) = mpsc::unbounded_channel();
     let receiver = Rc::new(Cell::new(Some(receiver)));
     let details = Rc::new(RefCell::new(Vec::new()));
+    let art = NoArt::default();
     let opened = details.clone();
     let library = LibraryHost {
         runner: LibraryEffects::runner(FakePort(backend.clone())),
@@ -167,13 +183,11 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
                 cx,
                 Events(receiver),
                 |screen: &mut LibraryScreen, event, cx| {
-                    for intent in library_intents(event) {
-                        screen.send(intent, cx);
-                    }
+                    screen.on_app_event(event, cx);
                 },
             )
         }),
-        covers: Rc::new(NoArt),
+        covers: Rc::new(art.clone()),
         favorites_available,
         open_detail: Some(Rc::new(move |name, tab, _, _| {
             opened.borrow_mut().push((name.to_owned(), tab));
@@ -203,6 +217,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
             backend,
             events,
             details,
+            art: art.0,
         },
     )
 }
@@ -339,6 +354,22 @@ fn currently_playing_follows_session_events_without_polling(cx: &mut TestAppCont
     assert_eq!(count(&view, cx), 0);
     assert!(visible(&view, cx).is_empty());
     assert_eq!(harness.backend.borrow().snapshots, 1, "no snapshot polling");
+}
+
+#[gpui::test]
+fn an_art_change_reloads_library_art_without_rereading_profiles(cx: &mut TestAppContext) {
+    let (_view, cx, harness) = open(cx, library_backend(), true);
+    let art_before = harness.art.get();
+    let profile_loads = harness.backend.borrow().profile_loads;
+    harness
+        .events
+        .send(UiEvent::GameArtChanged)
+        .expect("art event");
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(harness.art.get(), art_before + 1);
+    assert_eq!(harness.backend.borrow().profile_loads, profile_loads);
 }
 
 #[gpui::test]

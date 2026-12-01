@@ -210,6 +210,8 @@ pub struct FileFilter {
     pub name: &'static str,
     /// Extensions without the dot.
     pub extensions: &'static [&'static str],
+    /// MIME types offered alongside the extension globs.
+    pub mime_types: &'static [&'static str],
 }
 
 /// A Browse request: the chooser title and what to pick.
@@ -224,10 +226,12 @@ pub struct PickerSpec {
 const WINDOWS_EXECUTABLE: FileFilter = FileFilter {
     name: "Windows Executable",
     extensions: &["exe"],
+    mime_types: &[],
 };
 const ICON_IMAGES: FileFilter = FileFilter {
     name: "Images",
     extensions: &["png", "jpg", "jpeg"],
+    mime_types: &["image/png", "image/jpeg"],
 };
 
 impl ProfileField {
@@ -438,8 +442,8 @@ impl ProfileField {
     }
 
     /// The Browse picker of a path field for `method`; `None` for fields
-    /// without Browse. Media art Browse imports into the media directory and
-    /// belongs to the media slots (M2-08), so art fields are typed paths here.
+    /// without Browse. Art fields import through `ImportArt` with the
+    /// chooser of `ArtKind::picker` (YAN-819), so they are typed paths here.
     pub fn picker(self, method: LaunchMethod) -> Option<PickerSpec> {
         let file = |title, filter| PickerSpec {
             title,

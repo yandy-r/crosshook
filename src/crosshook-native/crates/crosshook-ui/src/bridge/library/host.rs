@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
-use super::{library_intents, AppLibrary, LibraryEffects};
+use super::{AppLibrary, LibraryEffects};
 use crate::bridge::{app_events, AppCoverArt, Session};
 
 /// The production host: effects through [`AppLibrary`], app events through one bus
@@ -18,9 +18,7 @@ pub fn library_host(session: &Session) -> LibraryHost {
         runner: LibraryEffects::runner(port),
         events: Rc::new(move |cx| {
             app_events(&events, cx, |screen: &mut LibraryScreen, event, cx| {
-                for intent in library_intents(event) {
-                    screen.send(intent, cx);
-                }
+                screen.on_app_event(event, cx);
             })
         }),
         covers: Rc::new(AppCoverArt::new(session.clone())),

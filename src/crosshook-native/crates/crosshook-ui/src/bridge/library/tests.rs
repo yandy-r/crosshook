@@ -96,6 +96,7 @@ fn card(name: &str) -> ProfileCard {
         name: name.into(),
         game_name: name.into(),
         steam_app_id: String::new(),
+        custom_cover_art_path: None,
         is_favorite: false,
     }
 }
@@ -265,6 +266,10 @@ fn app_events_map_to_library_intents() {
         crate::bridge::startup_report::StartupJob::Health
     ))
     .is_empty());
+    assert!(
+        library_intents(UiEvent::GameArtChanged).is_empty(),
+        "art invalidation does not re-read profile TOML"
+    );
 }
 
 #[gpui::test]

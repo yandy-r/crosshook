@@ -86,8 +86,8 @@ pub use profile_autosave::{
     ProfileChanges, SaveJob, SaveOutcome,
 };
 pub use profile_editor::{
-    AppProfileEditor, ProfileBase, ProfileEditorEffects, ProfileEditorIntent, ProfileEditorModel,
-    ProfileEditorPort,
+    AppProfileEditor, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects, ProfileEditorIntent,
+    ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
 };
 pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};

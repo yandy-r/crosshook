@@ -8,6 +8,6 @@ pub mod runtime;
 pub mod trainer;
 
 pub use identity::IdentityDraft;
-pub use media::{art_source, ArtSource, MediaDraft};
+pub use media::{art_source, ArtKind, ArtSource, MediaDraft};
 pub use runtime::{RuntimeDraft, UmuPreference};
 pub use trainer::{TrainerDraft, TrainerLoadingMode};

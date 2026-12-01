@@ -5,10 +5,11 @@ use std::fmt::Debug;
 
 use super::autopopulate::{AutoPopulateCard, AutoPopulateState, AutoPopulateTarget};
 use super::fields::{EditorSection, ProfileField};
+use super::media::{ArtAction, ArtNotice, ART_API_KEY_HINT};
 use super::reduce::{LoadState, ProfileEditor, ProtonInstalls};
 use super::sections::{art_source, ArtSource, UmuPreference};
 use super::state::{ProfileDraft, ProtonInstallOption};
-use super::validation::inline_error;
+use super::validation::{inline_error, is_valid_art_app_id};
 use crate::form::{Form, FormError, FormModel, SubmitState};
 
 /// Notice shown while the trainer gamescope config is generated from the
@@ -233,5 +234,50 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             ArtSource::Auto => "Steam",
             ArtSource::NotSet => "None",
         }
+    }
+
+    /// The media operation in flight for the art slot `field`; `None` when
+    /// the slot is idle or `field` is not an art field.
+    pub fn art_action(&self, field: ProfileField) -> Option<ArtAction> {
+        field.art_kind().and_then(|kind| self.media.action(kind))
+    }
+
+    /// Whether an import or fetch is in flight for the art slot `field`.
+    /// [`Self::is_editable`] is `false` meanwhile, so a manual edit cannot
+    /// slip in before the answer lands.
+    pub fn art_busy(&self, field: ProfileField) -> bool {
+        self.art_action(field).is_some()
+    }
+
+    /// The last media outcome of the art slot `field` (fixed, path-free
+    /// text); `None` until one happened or after the field was edited.
+    pub fn art_notice(&self, field: ProfileField) -> Option<&ArtNotice> {
+        field.art_kind().and_then(|kind| self.media.notice(kind))
+    }
+
+    /// Whether Import can start on `field`: a profile is open and ready and
+    /// the slot is idle.
+    pub fn can_import_art(&self, field: ProfileField) -> bool {
+        self.art_slot_ready(field).is_some()
+    }
+
+    /// Whether Fetch can start on `field`: as [`Self::can_import_art`], and
+    /// the profile has a valid, nonzero art app id. Offline mode and a
+    /// missing API key do not block it (the lookup is cache first).
+    pub fn can_fetch_art(&self, field: ProfileField) -> bool {
+        self.art_slot_ready(field).is_some()
+            && is_valid_art_app_id(self.draft().runtime.art_app_id())
+    }
+
+    /// The Settings-directed hint while no SteamGridDB API key is configured
+    /// and a profile is open; `None` otherwise (also until the context has
+    /// loaded, while the key is unknown).
+    pub fn art_api_key_hint(&self) -> Option<&'static str> {
+        (self.is_open()
+            && self
+                .context
+                .as_ref()
+                .is_some_and(|context| !context.has_steamgriddb_api_key))
+        .then_some(ART_API_KEY_HINT)
     }
 }

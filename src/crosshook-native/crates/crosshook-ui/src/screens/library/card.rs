@@ -32,9 +32,14 @@ pub(super) fn initials(card: &ProfileCard) -> String {
         .to_uppercase()
 }
 
-/// The cover key for `card` at `size`, or `None` without a usable Steam App ID.
+/// The cover key for `card` at `size`; custom art wins and needs no app ID.
 pub(super) fn cover_key(card: &ProfileCard, size: TextureSize) -> Option<CoverKey> {
-    CoverKey::new(&card.steam_app_id, size)
+    CoverKey::for_art(
+        &card.steam_app_id,
+        card.custom_cover_art_path.as_deref(),
+        crosshook_view_model::profile::editor::ArtKind::Cover,
+        size,
+    )
 }
 
 /// What one card or row draws, read from the screen before drawing.

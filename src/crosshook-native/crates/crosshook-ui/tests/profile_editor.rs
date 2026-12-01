@@ -29,8 +29,8 @@ use crosshook_ui::screens::profiles::editor::ProfileEditorView;
 use crosshook_ui::testing::{fixture_app, open, FixtureApp, Simulator};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::editor::{
-    AutoPopulateResult, EditorContext, LoadState, OpenTarget, ProfileField, ProtonInstallOption,
-    TrainerLoadingMode, UmuPreference,
+    ArtKind, AutoPopulateResult, EditorContext, LoadState, OpenTarget, ProfileField,
+    ProtonInstallOption, TrainerLoadingMode, UmuPreference,
 };
 use crosshook_view_model::ServiceError;
 use gpui::{AppContext as _, Entity, TestAppContext};
@@ -60,6 +60,8 @@ impl ProfileEditorPort for Counting {
             trainer_types: Vec::new(),
             trainer_types_error: None,
             global_umu_preference: UmuPreference::Auto,
+            offline_mode: true,
+            has_steamgriddb_api_key: false,
         })))
     }
     fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>> {
@@ -81,6 +83,18 @@ impl ProfileEditorPort for Counting {
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         self.tick();
         self.inner.auto_populate(game_path, root)
+    }
+    fn import_art(&self, path: String, kind: ArtKind) -> LocalFuture<Result<String, ServiceError>> {
+        self.tick();
+        self.inner.import_art(path, kind)
+    }
+    fn fetch_art(
+        &self,
+        app_id: String,
+        kind: ArtKind,
+    ) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        self.tick();
+        self.inner.fetch_art(app_id, kind)
     }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         self.tick();
@@ -201,6 +215,22 @@ fn text_id(field: ProfileField) -> String {
     format!("profile-editor.{}", field.id())
 }
 
+/// Drives the UI's non-Send local future on the test thread while the fixture
+/// app does its work. The noop waker is sufficient because this test polls on
+/// a short deadline; no UI thread or runtime block_on is involved.
+fn block_on_local<T>(future: LocalFuture<T>) -> T {
+    let mut future = future;
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let std::task::Poll::Ready(value) = std::future::Future::poll(future.as_mut(), &mut cx) {
+            return value;
+        }
+        assert!(Instant::now() < deadline, "local future did not finish");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn replace_text(h: &Harness, cx: &mut TestAppContext, field: ProfileField, text: &str) {
     let id = text_id(field);
     h.sim.click(cx, id);
@@ -244,7 +274,9 @@ fn every_section_saves_byte_identical_to_classic(cx: &mut TestAppContext) {
         p.trainer.loading_mode = crosshook_core::profile::TrainerLoadingMode::CopyToPrefix;
         p.trainer.required_protontricks = vec!["dxvk".to_owned()];
         p.launch.network_isolation = false;
+        p.game.custom_cover_art_path = "/art/cover.png".to_owned();
         p.game.custom_portrait_art_path = "/art/portrait.png".to_owned();
+        p.game.custom_background_art_path = "/art/background.png".to_owned();
         p.steam.launcher.icon_path = "/art/icon.png".to_owned();
     });
     let classic = fs::read(&path).unwrap();
@@ -261,7 +293,9 @@ fn every_section_saves_byte_identical_to_classic(cx: &mut TestAppContext) {
         (ProfileField::RuntimeProtonPath, "/proton/edited/proton"),
         (ProfileField::LauncherDisplayName, "Edited Launcher"),
         (ProfileField::TrainerPath, "/trainers/edited.exe"),
+        (ProfileField::CoverArtPath, "/art/cover.png"),
         (ProfileField::PortraitArtPath, "/art/portrait.png"),
+        (ProfileField::BackgroundArtPath, "/art/background.png"),
         (ProfileField::LauncherIconPath, "/art/icon.png"),
     ] {
         h.send(
@@ -420,6 +454,14 @@ fn tabbing_through_a_long_section_scrolls_each_control_into_view(cx: &mut TestAp
         );
     }
     assert!(lowest > 300.0, "tabbing never left the top of the section");
+}
+
+#[gpui::test]
+fn an_offline_fetch_miss_is_an_empty_result_not_an_error(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    let port = AppProfileEditor::for_fixture(&h.fixture);
+    let result = block_on_local(port.fetch_art("220".into(), ArtKind::Cover));
+    assert_eq!(result, Ok(None));
 }
 
 #[gpui::test]

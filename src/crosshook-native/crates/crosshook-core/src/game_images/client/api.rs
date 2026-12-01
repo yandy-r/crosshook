@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use chrono::{Duration as ChronoDuration, Utc};
 
 use crate::game_images::models::{GameImageError, GameImageSource, GameImageType};
@@ -7,8 +5,7 @@ use crate::game_images::steamgriddb::fetch_steamgriddb_image;
 use crate::metadata::{sha256_hex, MetadataStore};
 
 use super::cache::{
-    delete_game_image_row, filename_for, image_cache_base_dir, parse_expiration,
-    stale_fallback_path,
+    filename_for, fresh_cached_path, image_cache_base_dir, stale_fallback_path, validate_app_id,
 };
 use super::download::{build_download_url, download_image_bytes, try_portrait_candidates};
 use super::validation::{mime_extension, safe_image_cache_path, validate_image_bytes};
@@ -28,6 +25,13 @@ const CACHE_TTL_HOURS: i64 = 24;
 /// Returns `Ok(Some(absolute_path))` on success, `Ok(None)` when the download
 /// fails or the image is rejected (network error, size limit, forbidden
 /// format), and `Err(String)` only for hard configuration or I/O failures.
+///
+/// This always may touch the network, and does so without a key too: the
+/// shared library lookup (`SteamService::fetch_cover_art`) calls it keyless to
+/// reach the public Steam CDN. Callers that must not download — offline mode,
+/// unreadable settings, or no key under the editor's `fetch_profile_art`
+/// policy — use [`super::cached_game_image`] instead, which shares the same
+/// `app_id` guard and fresh-cache check.
 ///
 /// # Fallback chain
 ///
@@ -53,44 +57,15 @@ pub async fn download_and_cache_image(
     // ------------------------------------------------------------------
     // Step (a): Validate app_id — pure decimal integers only (I2)
     // ------------------------------------------------------------------
-    if app_id.is_empty() || !app_id.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!(
-            "invalid app_id {app_id:?}: must be a non-empty decimal integer"
-        ));
-    }
+    validate_app_id(app_id)?;
 
     let image_type_str = image_type.to_string();
 
     // ------------------------------------------------------------------
     // Step (b): Check for a valid cached entry
     // ------------------------------------------------------------------
-    if let Ok(Some(row)) = store.get_game_image(app_id, &image_type_str) {
-        let is_expired = row
-            .expires_at
-            .as_deref()
-            .and_then(parse_expiration)
-            .map(|expires_at| expires_at <= Utc::now())
-            .unwrap_or(false);
-
-        if !is_expired {
-            let cached_path = PathBuf::from(&row.file_path);
-            if cached_path.exists() {
-                tracing::debug!(
-                    app_id,
-                    image_type = image_type_str,
-                    "returning valid cached game image"
-                );
-                return Ok(Some(row.file_path));
-            }
-            // Cached path no longer exists — delete the stale DB row
-            tracing::warn!(
-                app_id,
-                image_type = image_type_str,
-                file_path = row.file_path,
-                "cached game image file missing from disk; deleting DB row"
-            );
-            delete_game_image_row(store, app_id, &image_type_str);
-        }
+    if let Some(path) = fresh_cached_path(store, app_id, &image_type_str) {
+        return Ok(Some(path));
     }
 
     // ------------------------------------------------------------------

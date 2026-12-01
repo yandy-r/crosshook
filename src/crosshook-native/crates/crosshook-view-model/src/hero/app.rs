@@ -38,6 +38,7 @@ impl HeroProfile {
         Self {
             game_name: profile.game.name.trim().to_owned(),
             art_app_id: resolve_art_app_id(profile).trim().to_owned(),
+            custom_portrait_art_path: profile.game.custom_portrait_art_path.trim().to_owned(),
             method,
             game_path: profile.game.executable_path.trim().to_owned(),
             trainer_path: profile.trainer.path.trim().to_owned(),

@@ -6,6 +6,7 @@
 //! M1-46 / YAN-857.
 
 use crosshook_view_model::hero::{HealthLevel, HeroIntent, HeroTab, Load};
+use crosshook_view_model::profile::editor::ArtKind;
 use crosshook_view_model::profile::exchange::ExchangeAction;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::icons::Icon;
@@ -71,7 +72,7 @@ pub(super) fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (game, active, method, health, covers) = {
+    let (game, active, method, custom_portrait, health, covers) = {
         let s = screen.read(cx);
         let vm = &s.vm;
         let profile = vm.profile();
@@ -82,6 +83,10 @@ pub(super) fn build(
                 Some(Load::Loading) => Some("Loading…".to_owned()),
                 Some(Load::Ready(p)) => p.method.map(|m| method_id(m).to_owned()),
                 _ => None,
+            },
+            match profile {
+                Some(Load::Ready(p)) => p.custom_portrait_art_path.clone(),
+                _ => String::new(),
             },
             vm.health().and_then(Load::ready).map(|h| h.level),
             s.covers.clone(),
@@ -213,12 +218,13 @@ pub(super) fn build(
         f32::from(theme.scaled(PORTRAIT.1)),
         window.scale_factor(),
     );
-    let cover = CoverKey::new(&app_id, size).map(|key| {
-        covers.update(cx, |c, cx| {
-            c.want([key.clone()], cx);
-            c.state(&key)
-        })
-    });
+    let cover =
+        CoverKey::for_art(&app_id, Some(&custom_portrait), ArtKind::Portrait, size).map(|key| {
+            covers.update(cx, |c, cx| {
+                c.want([key.clone()], cx);
+                c.state(&key)
+            })
+        });
     let portrait = portrait(theme, cover, &name);
 
     let mut chips = Vec::new();

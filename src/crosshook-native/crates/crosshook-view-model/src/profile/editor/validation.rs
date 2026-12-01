@@ -55,6 +55,14 @@ pub fn is_valid_steam_app_id(value: &str) -> bool {
         || (value.len() <= MAX_STEAM_APP_ID_DIGITS && value.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Whether the trimmed `value` names a game whose art can be looked up: 1 to
+/// 12 ASCII digits with at least one nonzero digit. `"0"` is unset, as in
+/// the art cache keys.
+pub fn is_valid_art_app_id(value: &str) -> bool {
+    let value = value.trim();
+    is_valid_steam_app_id(value) && value.bytes().any(|b| b != b'0')
+}
+
 /// Errors that block a save, in field display order.
 pub fn blocking_errors(draft: &ProfileDraft) -> Vec<(ProfileField, &'static str)> {
     let mut errors = Vec::new();

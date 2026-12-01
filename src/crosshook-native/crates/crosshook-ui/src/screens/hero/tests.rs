@@ -24,8 +24,8 @@ use super::profiles_tab::card_focus_id;
 use super::{tab_focus_id, HeroHost, HeroScreen};
 use crate::bridge::ClassicTarget;
 use crate::bridge::{
-    hero_intents, library_intents, stream, EventSource, HeroEffects, HeroPort, LibraryEffects,
-    LibraryPort, LocalFuture, UiEvent,
+    library_intents, stream, EventSource, HeroEffects, HeroPort, LibraryEffects, LibraryPort,
+    LocalFuture, UiEvent,
 };
 use crate::media::{Cover, CoverFailure, CoverKey, CoverSource};
 use crate::screens::library::{LibraryHost, LibraryScreen};
@@ -44,6 +44,7 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         name: name.into(),
         game_name: game.into(),
         steam_app_id: app_id.into(),
+        custom_cover_art_path: None,
         is_favorite: false,
     }
 }
@@ -125,10 +126,12 @@ impl HeroPort for Fake {
     }
 }
 
-struct NoArt;
+#[derive(Clone, Default)]
+struct NoArt(Rc<Cell<usize>>);
 
 impl CoverSource for NoArt {
     fn load(&self, _: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
+        self.0.set(self.0.get() + 1);
         Box::pin(ready(Err(CoverFailure::Unavailable)))
     }
 }
@@ -146,6 +149,7 @@ impl EventSource for Events {
 struct Harness {
     backend: Rc<RefCell<Backend>>,
     hero_events: mpsc::UnboundedSender<UiEvent>,
+    hero_art: Rc<Cell<usize>>,
 }
 
 fn shell_host() -> (ShellHost, Harness) {
@@ -155,6 +159,7 @@ fn shell_host() -> (ShellHost, Harness) {
     let library_rx = Rc::new(Cell::new(Some(library_rx)));
     let (hero_tx, hero_rx) = mpsc::unbounded_channel();
     let hero_rx = Rc::new(Cell::new(Some(hero_rx)));
+    let hero_art = NoArt::default();
     let library = LibraryHost {
         runner: LibraryEffects::runner(fake.clone()),
         events: Rc::new(move |cx| {
@@ -165,7 +170,7 @@ fn shell_host() -> (ShellHost, Harness) {
                 }
             })
         }),
-        covers: Rc::new(NoArt),
+        covers: Rc::new(NoArt::default()),
         favorites_available: true,
         open_detail: None,
     };
@@ -174,12 +179,10 @@ fn shell_host() -> (ShellHost, Harness) {
         events: Rc::new(move |cx| {
             let rx = hero_rx.take().expect("one hero subscription");
             stream(cx, Events(rx), |screen: &mut HeroScreen, event, cx| {
-                for intent in hero_intents(event) {
-                    screen.send(intent, cx);
-                }
+                screen.on_app_event(event, cx);
             })
         }),
-        covers: Rc::new(NoArt),
+        covers: Rc::new(hero_art.clone()),
         known_good: None,
     };
     let handoffs = backend.clone();
@@ -212,6 +215,7 @@ fn shell_host() -> (ShellHost, Harness) {
         Harness {
             backend,
             hero_events: hero_tx,
+            hero_art: hero_art.0,
         },
     )
 }
@@ -444,6 +448,21 @@ fn launch_and_favorite_go_through_the_shell(cx: &mut TestAppContext) {
         harness.backend.borrow().favorite_saves,
         [("alpha".to_owned(), true)]
     );
+}
+
+#[gpui::test]
+fn an_art_change_reloads_hero_art_without_reloading_the_profile(cx: &mut TestAppContext) {
+    let (view, cx, harness) = open(cx);
+    enter_alpha(&view, cx);
+    let art_before = harness.hero_art.get();
+    let profile_loads = harness.backend.borrow().profile_loads.len();
+    harness
+        .hero_events
+        .send(UiEvent::GameArtChanged)
+        .expect("art event");
+    settle(cx);
+    assert_eq!(harness.hero_art.get(), art_before + 1);
+    assert_eq!(harness.backend.borrow().profile_loads.len(), profile_loads);
 }
 
 #[gpui::test]

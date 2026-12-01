@@ -38,9 +38,7 @@ use gpui::{
     KeyDownEvent, ParentElement as _, Render, Styled as _, Window,
 };
 
-use crate::bridge::{
-    EffectRunner, EventSource, ProfileActionsPort, ProfileAutosavePort, ProfileEditorModel,
-};
+use crate::bridge::{EventSource, ProfileActionsPort, ProfileAutosavePort, ProfileEditorRuntime};
 use crate::screens::profiles::editor::ProfileEditorView;
 
 pub use exchange::{FavoriteState, OPEN_FOLDER_ACTION};
@@ -115,7 +113,7 @@ impl ProfileWorkspaceView {
     /// through `actions`. `overlays` is the root view's host when embedded;
     /// `None` makes this view a root that owns its overlays.
     pub fn new(
-        runner: Rc<dyn EffectRunner<ProfileEditorModel>>,
+        runner: Rc<dyn ProfileEditorRuntime>,
         autosave: impl ProfileAutosavePort,
         changes: impl EventSource<Item = ExternalChange>,
         actions: impl ProfileActionsPort,

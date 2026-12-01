@@ -11,13 +11,18 @@
 //! owns its focus layer and live-region announcer until a host passes its
 //! own (a seam for the route ports); it is not wired into navigation yet.
 
+mod art;
 mod autosave_view;
+mod backdrop;
 mod chip;
 mod conflict;
 mod controls;
 mod media;
 mod runtime;
 mod sections;
+
+#[cfg(all(test, feature = "test-support"))]
+mod sim_tests;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,10 +39,12 @@ use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, AppContext as _, Context, Entity,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
 };
 
-use crate::bridge::{dispatch_observed, EffectRunner, ProfileEditorIntent, ProfileEditorModel};
+use crate::bridge::{
+    dispatch_observed, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime,
+};
 
 /// Focus id prefix of every editor control.
 pub const ID_PREFIX: &str = "profile-editor";
@@ -59,7 +66,12 @@ fn in_body(id: &FocusId) -> bool {
 pub struct ProfileEditorView {
     focus: FocusLayer,
     editor: ProfileEditorModel,
-    runner: Rc<dyn EffectRunner<ProfileEditorModel>>,
+    runner: Rc<dyn ProfileEditorRuntime>,
+    art: Option<art::EditorArt>,
+    /// Art inputs may change on load/blur/import/Clear, never per keystroke.
+    art_refresh: bool,
+    /// Last reduced load state; the next Ready transition refreshes art.
+    art_load_state: LoadState,
     announcer: Announcer,
     texts: HashMap<ProfileField, Entity<TextInputState>>,
     selects: HashMap<ProfileField, Entity<SelectState>>,
@@ -89,6 +101,7 @@ pub struct ProfileEditorView {
     /// A host action (rename, duplicate, delete) is running: edits are
     /// refused.
     locked: bool,
+    _subscriptions: Vec<Subscription>,
 }
 
 /// Builds the host's toolbar; `actionable` is whether a saved profile is
@@ -127,6 +140,7 @@ fn is_edit(intent: &ProfileEditorIntent) -> bool {
             | I::AddDependency
             | I::RemoveDependency(_)
             | I::Browse(_)
+            | I::ImportArt(_)
             | I::RunAutoPopulate
             | I::ApplyAutoPopulate(_)
             | I::Save
@@ -142,7 +156,7 @@ const FOCUS_ATTEMPTS: u8 = 3;
 impl ProfileEditorView {
     /// A view running effects through `runner`; loads the editor context.
     pub fn new(
-        runner: Rc<dyn EffectRunner<ProfileEditorModel>>,
+        runner: Rc<dyn ProfileEditorRuntime>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -151,6 +165,12 @@ impl ProfileEditorView {
             .copied()
             .filter(|field| field.is_text())
             .map(|field| (field, cx.new(|cx| TextInputState::new(window, cx))))
+            .collect();
+        let art = runner.art_host().map(|host| art::EditorArt::new(host, cx));
+        let subscriptions = art
+            .as_ref()
+            .map(|art| cx.observe(&art.covers, |_, _, cx| cx.notify()))
+            .into_iter()
             .collect();
         let selects = [
             ProfileField::LaunchMethod,
@@ -165,6 +185,9 @@ impl ProfileEditorView {
             focus: FocusLayer::new(ID_PREFIX, cx),
             editor: ProfileEditorModel::default(),
             runner,
+            art,
+            art_refresh: true,
+            art_load_state: LoadState::Empty,
             announcer: Announcer::new(cx),
             texts,
             selects,
@@ -180,7 +203,9 @@ impl ProfileEditorView {
             root_overlays: None,
             focus_when_ready: None,
             locked: false,
+            _subscriptions: subscriptions,
         };
+        cx.on_release(ProfileEditorView::release_art).detach();
         view.send(ProfileEditorIntent::Mount, cx);
         view
     }
@@ -217,6 +242,7 @@ impl ProfileEditorView {
     /// saved profile writes pending edits through the autosave instead, so
     /// the two never write at once.
     pub fn send(&mut self, intent: ProfileEditorIntent, cx: &mut Context<Self>) {
+        self.note_art_intent(&intent);
         if self.locked && is_edit(&intent) {
             cx.notify();
             return;
@@ -393,6 +419,7 @@ impl ProfileEditorView {
                     self.pending_focus = Some((field, FOCUS_ATTEMPTS));
                     cx.notify();
                 }
+                EditorSignal::ArtChanged => self.invalidate_art(cx),
             }
         }
     }
@@ -407,9 +434,18 @@ impl ProfileEditorView {
         let on_select = self.sender(cx, |section: EditorSection| {
             ProfileEditorIntent::SelectSection(section)
         });
-        TabStrip::new(format!("{ID_PREFIX}.section"), tabs, self.editor.section())
-            .on_select(move |section, window, cx| on_select(*section, window, cx))
-            .build(&mut self.focus, window, cx)
+        let theme = Theme::global(cx).clone();
+        let style = self.backdrop_style(&theme);
+        let mut strip = TabStrip::new(format!("{ID_PREFIX}.section"), tabs, self.editor.section())
+            .on_select(move |section, window, cx| on_select(*section, window, cx));
+        if let Some(style) = style {
+            strip = strip.tint(style.accent.to_hsla(), backdrop::active_background(&style));
+        }
+        let tabs = strip.build(&mut self.focus, window, cx);
+        match style {
+            Some(style) => self.draw_backdrop(tabs, &theme, style),
+            None => tabs,
+        }
     }
 
     fn header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -487,6 +523,7 @@ impl Render for ProfileEditorView {
         self.focus.begin_frame(window, cx);
         self.focus.track_scroll(&self.body_scroll, in_body);
         self.apply_signals(cx);
+        self.sync_art(window, cx);
         let theme = Theme::global(cx).clone();
         let actionable = self.is_actionable();
         let toolbar = self

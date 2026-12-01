@@ -20,6 +20,7 @@
 //!     name: name.into(),
 //!     game_name: String::new(),
 //!     steam_app_id: String::new(),
+//!     custom_cover_art_path: None,
 //!     is_favorite: false,
 //! };
 //! vm.reduce(LibraryIntent::ProfilesLoaded(Ok(vec![card("alpha"), card("beta")])));
@@ -50,6 +51,8 @@ pub struct ProfileCard {
     pub game_name: String,
     /// Trimmed Steam App ID used for art; may be empty.
     pub steam_app_id: String,
+    /// Custom cover art path; takes precedence over the app-id lookup.
+    pub custom_cover_art_path: Option<String>,
     /// Whether the profile is a favorite.
     pub is_favorite: bool,
 }

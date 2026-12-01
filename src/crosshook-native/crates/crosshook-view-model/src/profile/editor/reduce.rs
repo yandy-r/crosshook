@@ -78,6 +78,7 @@ pub struct ProfileEditor<B> {
     pub(super) dependency_error: Option<String>,
     pub(super) pick_request: Option<RequestId>,
     pub(super) picker_notice: Option<(ProfileField, String)>,
+    pub(super) media: super::media::MediaSlots,
     /// An open requested while a save ran; issued once the save finishes.
     pub(super) pending_open: Option<OpenTarget>,
     pub(super) signals: Vec<EditorSignal>,
@@ -104,6 +105,7 @@ impl<B> Default for ProfileEditor<B> {
             dependency_error: None,
             pick_request: None,
             picker_notice: None,
+            media: super::media::MediaSlots::default(),
             pending_open: None,
             signals: Vec::new(),
             next_request: 0,
@@ -184,6 +186,18 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
                 field,
                 result,
             } => self.path_picked(request, field, result),
+            I::ImportArt(field) => self.import_art(field),
+            I::FetchArt(field) => self.fetch_art(field),
+            I::ArtImported {
+                request,
+                field,
+                result,
+            } => self.art_imported(request, field, result),
+            I::ArtFetched {
+                request,
+                field,
+                result,
+            } => self.art_fetched(request, field, result),
             I::RunAutoPopulate => self.run_autopopulate(),
             I::AutoPopulated { request, result } => {
                 if self.autopopulate_request == Some(request) {
@@ -246,6 +260,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         self.load_request = Some(request);
         self.reload_after_save = None;
         self.load = LoadState::Loading;
+        self.media.clear();
         vec![match target {
             OpenTarget::Existing(name) => EditorEffect::LoadProfile { request, name },
             OpenTarget::New => EditorEffect::CreateProfile { request },
@@ -344,6 +359,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 trainer_types: Vec::new(),
                 trainer_types_error: Some(error.message),
                 global_umu_preference: super::sections::UmuPreference::Auto,
+                offline_mode: false,
+                has_steamgriddb_api_key: false,
             },
         };
         self.context = Some(context);
@@ -371,6 +388,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         {
             self.picker_notice = None;
         }
+        self.media.edited(field);
         Vec::new()
     }
 
@@ -435,7 +453,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
     /// profile is first saved (renames are a separate flow) and not while
     /// that save runs, and nothing while a load is replacing the profile.
     pub fn is_editable(&self, field: ProfileField) -> bool {
-        if self.load == LoadState::Loading {
+        if self.load == LoadState::Loading || self.art_busy(field) {
             return false;
         }
         match field {
