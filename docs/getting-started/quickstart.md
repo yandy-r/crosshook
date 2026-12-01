@@ -381,7 +381,9 @@ crosshook launch --profile elden-ring --dry-run
 crosshook launch --profile elden-ring --dry-run --json
 ```
 
-For `steam_applaunch` profiles, non-Flatpak release builds of the CLI need `--scripts-dir path/to/src/crosshook-native/runtime-helpers`. Debug builds find the source-tree helpers automatically.
+For `steam_applaunch` profiles, non-Flatpak release builds of the CLI need `--scripts-dir path/to/src/crosshook-native/runtime-helpers`. Debug builds find the source-tree helpers automatically. The helper scripts must be owned by you or root, and neither they nor their directory may be writable by others.
+
+`crosshook launch` prints the launch output to stdout and warnings and diagnostics to stderr. It exits with the launched process's exit code, or `128 + signal` when a signal ended it; a launch that could not start exits with 4.
 
 ### Generate shell completions
 

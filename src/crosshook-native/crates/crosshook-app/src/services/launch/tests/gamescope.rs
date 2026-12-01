@@ -525,7 +525,13 @@ async fn drain_consumer_records_the_cancel_reason_without_a_kill() {
     );
     let outcome = WatchdogOutcome::new();
 
-    spawn_cancel_consumer(CancelConsumer::Drain, id, outcome.clone(), rx, None);
+    drop(spawn_cancel_consumer(
+        CancelConsumer::Drain,
+        id,
+        outcome.clone(),
+        rx,
+        None,
+    ));
     assert!(registry.cancel_session(id, TeardownReason::UserRequest));
 
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -555,7 +561,13 @@ async fn empty_exe_name_session_still_records_the_cascade_reason() {
     );
     let outcome = WatchdogOutcome::new();
 
-    spawn_cancel_consumer(consumer, id, outcome.clone(), rx, None);
+    drop(spawn_cancel_consumer(
+        consumer,
+        id,
+        outcome.clone(),
+        rx,
+        None,
+    ));
     assert!(registry.cancel_session(id, TeardownReason::LinkedSessionExit));
 
     tokio::time::timeout(Duration::from_secs(5), async {

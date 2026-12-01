@@ -1,2 +1,3 @@
-Process exited with code 3.
+Process exited with code 3. Matched 1 known issue: The executable could not be started due to a permission error..
+[fatal] The executable could not be started due to a permission error.: Check file permissions on the game or trainer executable and ensure it is runnable.
 launch process exited with status exit status: 3

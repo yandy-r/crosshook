@@ -8,6 +8,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -22,6 +23,7 @@ use crosshook_core::platform::portals::gamemode::GameModeRegistration;
 use crosshook_core::profile::LaunchHook;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, oneshot};
+use tokio::task::JoinHandle;
 
 use crate::log_tail::LogBatch;
 use crate::AppError;
@@ -172,6 +174,19 @@ pub struct LaunchEvents {
     id: SessionId,
     rx: broadcast::Receiver<LaunchEvent>,
     done: bool,
+    /// Set by the finalizer when the gamescope watchdog ended the session.
+    gamescope_cleaned_up: Arc<AtomicBool>,
+    /// The session's cancel consumer (the watchdog, if it has one).
+    pub(super) cancel_consumer: Option<JoinHandle<()>>,
+}
+
+/// How a session ended, beyond its [`LaunchEvent::Exited`] status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionEnd {
+    /// The game had exited and the gamescope watchdog ended the lingering
+    /// compositor, so the process status is the watchdog's signal. History
+    /// records such a session as a clean exit.
+    pub gamescope_cleaned_up: bool,
 }
 
 impl LaunchEvents {
@@ -212,6 +227,29 @@ impl LaunchEvents {
             }
         }
         ready
+    }
+
+    /// Waits until the session has finished all its post-exit work.
+    ///
+    /// [`LaunchEvent::Exited`] is the last *event*, but the finalizer still
+    /// cascades, runs post-exit hooks, deregisters and unregisters portals
+    /// after it. A process that ends with its session (the CLI) awaits this
+    /// first, or dropping its runtime would cut that work short. Remaining
+    /// events are discarded. A gamescope watchdog that ended the session is
+    /// waited for too, since it then cleans up the compositor's descendants;
+    /// the Steam game watch is not.
+    pub async fn finished(mut self) -> SessionEnd {
+        while !matches!(self.rx.recv().await, Err(RecvError::Closed)) {}
+        let gamescope_cleaned_up = self.gamescope_cleaned_up.load(Ordering::Acquire);
+        // Only then is the watchdog already past its poll loop and bounded.
+        if let (true, Some(consumer)) = (gamescope_cleaned_up, self.cancel_consumer) {
+            if let Err(error) = consumer.await {
+                tracing::warn!(%error, "gamescope watchdog task failed");
+            }
+        }
+        SessionEnd {
+            gamescope_cleaned_up,
+        }
     }
 
     fn observe(&mut self, event: LaunchEvent) -> LaunchEvent {
@@ -280,18 +318,26 @@ impl LaunchEnv {
 pub(super) struct EventPublisher {
     id: SessionId,
     tx: broadcast::Sender<LaunchEvent>,
+    gamescope_cleaned_up: Arc<AtomicBool>,
 }
 
 impl EventPublisher {
     /// Creates the session channel and its first receiver, before any spawn.
     pub(super) fn channel(id: SessionId) -> (Self, LaunchEvents) {
         let (tx, rx) = broadcast::channel(LAUNCH_EVENT_CAPACITY);
+        let gamescope_cleaned_up = Arc::new(AtomicBool::new(false));
         (
-            Self { id, tx },
+            Self {
+                id,
+                tx,
+                gamescope_cleaned_up: Arc::clone(&gamescope_cleaned_up),
+            },
             LaunchEvents {
                 id,
                 rx,
                 done: false,
+                gamescope_cleaned_up,
+                cancel_consumer: None,
             },
         )
     }
@@ -300,6 +346,11 @@ impl EventPublisher {
     /// the session keeps running when the presenter dropped its stream.
     pub(super) fn publish(&self, event: LaunchEvent) {
         let _ = self.tx.send(event);
+    }
+
+    /// Records that the gamescope watchdog ended the session.
+    pub(super) fn gamescope_cleaned_up(&self) {
+        self.gamescope_cleaned_up.store(true, Ordering::Release);
     }
 
     pub(super) fn log(&self, batch: LogBatch) {

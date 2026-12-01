@@ -111,6 +111,7 @@ impl SessionGuard {
         let mut report = sanitize_diagnostic_report(report);
 
         if self.ctx.watchdog_outcome.was_killed() {
+            self.publisher.gamescope_cleaned_up();
             let message = match self.ctx.kind {
                 SessionKind::Trainer => "Trainer exited; gamescope compositor cleaned up.",
                 SessionKind::Game => "Game exited; gamescope compositor cleaned up.",

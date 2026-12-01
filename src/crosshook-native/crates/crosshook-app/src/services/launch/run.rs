@@ -190,13 +190,13 @@ impl LaunchService {
             }
             _ => {
                 let consumer = choose_cancel_consumer(&gamescope, &request, kind, child_pid);
-                spawn_cancel_consumer(
+                events.cancel_consumer = Some(spawn_cancel_consumer(
                     consumer,
                     session_id,
                     watchdog_outcome,
                     cancel_rx,
                     self.background.clone(),
-                );
+                ));
             }
         }
 

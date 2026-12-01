@@ -50,7 +50,7 @@ use crate::services::process::tee::spawn_pipe_tee;
 /// read task) is logged and does not fail the call: the real exit status is
 /// still returned. Pipe tee errors (open, write, reader) are likewise logged
 /// and absorbed.
-pub async fn stream_child_log(
+pub(super) async fn stream_child_log(
     child: &mut Child,
     log_path: &Path,
     sink: impl FnMut(LogBatch) + Send,
