@@ -572,3 +572,23 @@ fn a_reload_during_a_save_confirms_the_loaded_value() {
         .assert_state(|vm| shows_favorite(vm, "alpha", true))
         .into_inner();
 }
+
+#[test]
+fn same_game_profiles_group_by_trimmed_game_name() {
+    let vm = loaded(vec![
+        card("elden").game_name("Elden Ring").build(),
+        card("lone").build(),
+        card("elden-coop").game_name(" Elden Ring ").build(),
+        card("other").game_name("Hades").build(),
+        card("nameless").build(),
+    ]);
+    let names = |name: &str| -> Vec<String> {
+        vm.same_game_profiles(name)
+            .into_iter()
+            .map(|card| card.name.clone())
+            .collect()
+    };
+    assert_eq!(names("elden-coop"), ["elden", "elden-coop"]);
+    assert_eq!(names("lone"), ["lone"]);
+    assert_eq!(names("missing"), Vec::<String>::new());
+}
