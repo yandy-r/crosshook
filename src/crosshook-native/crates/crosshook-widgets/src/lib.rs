@@ -13,3 +13,6 @@ pub mod text;
 pub mod theme;
 /// `virtual` is a reserved word, so the module is `r#virtual`.
 pub mod r#virtual;
+
+#[cfg(test)]
+mod test_support;
