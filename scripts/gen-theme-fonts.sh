@@ -10,12 +10,14 @@
 # `theme::fonts` tests check the committed files.
 #
 # Usage: ./scripts/gen-theme-fonts.sh [--help]
-#   Needs curl, unzip, sha256sum and python3 with fontTools (`pip install fonttools`).
+#   Needs curl, unzip, sha256sum and python3 with fontTools 4.69.1
+#   (`python3 -m pip install fonttools==4.69.1` in a virtual environment).
 #
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/src/crosshook-native/crates/crosshook-widgets/assets/fonts"
+FONTTOOLS_VERSION="4.69.1"
 
 INTER_URL="https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
 INTER_SHA256="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
@@ -37,13 +39,25 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 
-for tool in curl unzip sha256sum python3; do
+for tool in curl unzip sha256sum python3 install; do
   command -v "$tool" >/dev/null || { echo "gen-theme-fonts: $tool not found" >&2; exit 1; }
 done
-python3 -I -c 'import fontTools.subset' 2>/dev/null || {
-  echo "gen-theme-fonts: python3 fontTools not found (pip install fonttools)" >&2
-  exit 1
-}
+python3 -I - "$FONTTOOLS_VERSION" <<'PY'
+import sys
+
+try:
+    import fontTools
+except ImportError:
+    raise SystemExit(
+        f"gen-theme-fonts: fontTools {sys.argv[1]} not found "
+        f"(python3 -m pip install fonttools=={sys.argv[1]} in a virtual environment)"
+    )
+if fontTools.__version__ != sys.argv[1]:
+    raise SystemExit(
+        f"gen-theme-fonts: need fontTools {sys.argv[1]}, found {fontTools.__version__}; "
+        f"run python3 -m pip install fonttools=={sys.argv[1]} in a virtual environment"
+    )
+PY
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -51,7 +65,8 @@ trap 'rm -rf "$work"' EXIT
 # fetch <url> <sha256> <name>: downloads into its own directory and verifies the checksum.
 fetch() {
   mkdir -p "$work/$3"
-  curl -sSfL --retry 3 -o "$work/$3/release.zip" "$1"
+  curl -sSfL --retry 3 --proto '=https' --proto-redir '=https' --max-time 120 \
+    --max-filesize 50000000 -o "$work/$3/release.zip" "$1"
   echo "$2  $work/$3/release.zip" | sha256sum -c --quiet -
 }
 
@@ -65,15 +80,40 @@ subset() {
 fetch "$INTER_URL" "$INTER_SHA256" inter
 fetch "$MONO_URL" "$MONO_SHA256" mono
 mkdir -p "$work/out"
+output_faces=()
 for face in "${INTER_FACES[@]}"; do
+  output="Inter-$face.ttf"
   unzip -oq "$work/inter/release.zip" "extras/ttf/Inter-$face.ttf" -d "$work/inter"
-  subset "$work/inter/extras/ttf/Inter-$face.ttf" "Inter-$face.ttf"
+  subset "$work/inter/extras/ttf/Inter-$face.ttf" "$output"
+  output_faces+=("$output")
 done
 for face in "${MONO_FACES[@]}"; do
+  output="JetBrainsMono-$face.ttf"
   unzip -oq "$work/mono/release.zip" "fonts/ttf/JetBrainsMono-$face.ttf" -d "$work/mono"
-  subset "$work/mono/fonts/ttf/JetBrainsMono-$face.ttf" "JetBrainsMono-$face.ttf"
+  subset "$work/mono/fonts/ttf/JetBrainsMono-$face.ttf" "$output"
+  output_faces+=("$output")
 done
+
+# Replace every expected face and its manifest before removing stale faces. A failed install can
+# leave a mixture of old and new files (which the hash test rejects), but never an empty directory.
 mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR"/*.ttf
-mv "$work"/out/*.ttf "$OUT_DIR"/
-du -b "$OUT_DIR"/*.ttf
+install -m 0644 -t "$OUT_DIR" "${output_faces[@]/#/$work/out/}"
+(
+  cd "$work/out"
+  sha256sum "${output_faces[@]}"
+) >"$work/SHA256SUMS"
+install -m 0644 "$work/SHA256SUMS" "$OUT_DIR/SHA256SUMS"
+for old in "$OUT_DIR"/*.ttf; do
+  [[ -e "$old" ]] || continue
+  stale=1
+  for face in "${output_faces[@]}"; do
+    if [[ "$old" == "$OUT_DIR/$face" ]]; then
+      stale=0
+      break
+    fi
+  done
+  if ((stale)); then
+    rm -f -- "$old"
+  fi
+done
+du -b "${output_faces[@]/#/$OUT_DIR/}"

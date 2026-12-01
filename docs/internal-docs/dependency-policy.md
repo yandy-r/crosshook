@@ -99,12 +99,14 @@ three places: the asset's source directory README, a licence text in
 `packaging/licenses/` (installed by the Flatpak to
 `/app/share/licenses/dev.crosshook.CrossHook/`), and the parity map that lists them.
 
-| Asset                                                     | Licence                                | Recorded in                                       |
-| --------------------------------------------------------- | -------------------------------------- | ------------------------------------------------- |
-| Lucide 1.43.0 icons (`crosshook-widgets/assets/icons/`)   | ISC, and MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`               |
-| Kenney Input Prompts 1.5A controller glyphs (same folder) | CC0-1.0                                | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
-| Inter 4.1, subset (`crosshook-widgets/assets/fonts/`)     | OFL-1.1, no Reserved Font Name         | `packaging/licenses/Inter-OFL.txt`                |
-| JetBrains Mono 2.304, subset (same folder)                | OFL-1.1, no Reserved Font Name         | `packaging/licenses/JetBrains-Mono-OFL.txt`       |
+| Asset                                                     | Licence                                | Recorded in                                                                |
+| --------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| Lucide 1.43.0 icons (`crosshook-widgets/assets/icons/`)   | ISC, and MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`                                        |
+| Kenney Input Prompts 1.5A controller glyphs (same folder) | CC0-1.0                                | `packaging/licenses/Kenney-Input-Prompts-CC0.txt`                          |
+| Inter 4.1, subset (`crosshook-widgets/assets/fonts/`)     | OFL-1.1, no Reserved Font Name         | [Font README][embedded-fonts]; `packaging/licenses/Inter-OFL.txt`          |
+| JetBrains Mono 2.304, subset (same folder)                | OFL-1.1, no Reserved Font Name         | [Font README][embedded-fonts]; `packaging/licenses/JetBrains-Mono-OFL.txt` |
+
+[embedded-fonts]: ../../src/crosshook-native/crates/crosshook-widgets/assets/fonts/README.md
 
 Lucide SVGs are copied from the pinned `gpui-kit-assets` crate by
 `scripts/gen-widget-icons.sh --sync`, so they move with the GPUI Kit pin.

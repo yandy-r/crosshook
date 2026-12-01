@@ -54,6 +54,10 @@ pub fn register(cx: &gpui::App) -> gpui::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::{collections::BTreeMap, fmt::Write as _};
+
+    use sha2::{Digest as _, Sha256};
+
     use super::*;
 
     /// Size budget for the embedded faces; they ship in a binary that is already over G10.
@@ -121,6 +125,42 @@ mod tests {
                 face.file
             );
         }
+    }
+
+    #[test]
+    fn faces_match_the_committed_sha256sums() {
+        let manifest = include_str!("../../assets/fonts/SHA256SUMS");
+        let mut expected = BTreeMap::new();
+        for line in manifest.lines() {
+            let (hash, file) = line.split_once("  ").expect("malformed SHA256SUMS line");
+            assert_eq!(hash.len(), 64, "invalid SHA-256 for {file}");
+            assert!(
+                hash.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "invalid SHA-256 for {file}"
+            );
+            assert!(expected.insert(file, hash).is_none(), "duplicate {file}");
+        }
+        assert_eq!(expected.len(), FACES.len(), "incomplete SHA256SUMS");
+
+        for face in FACES {
+            let digest = Sha256::digest(face.bytes);
+            let mut actual = String::with_capacity(digest.len() * 2);
+            for byte in digest {
+                let _ = write!(actual, "{byte:02x}");
+            }
+            let expected_hash = expected
+                .remove(face.file)
+                .unwrap_or_else(|| panic!("{} is missing from SHA256SUMS", face.file));
+            assert_eq!(
+                actual, expected_hash,
+                "{} changed without updating SHA256SUMS; rerun ./scripts/gen-theme-fonts.sh and review both changes",
+                face.file
+            );
+        }
+        assert!(
+            expected.is_empty(),
+            "unexpected SHA256SUMS entries: {expected:?}"
+        );
     }
 
     #[test]
