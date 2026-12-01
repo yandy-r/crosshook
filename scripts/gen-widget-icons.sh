@@ -10,12 +10,18 @@
 #     controller/<pad>/<button>.svg  Kenney Input Prompts (CC0)                     -> <Pad><Button>
 # and writes src/crosshook-native/crates/crosshook-widgets/src/icons/generated.rs.
 #
-# Usage: ./scripts/gen-widget-icons.sh [--check | --sync | --selftest | --help]
-#   (none)      Regenerate generated.rs.
-#   --check     Fail when generated.rs is stale or lucide/ does not match lucide.txt.
-#   --sync      Copy the lucide.txt selection from the pinned gpui-kit-assets crate
-#               (removing unlisted files), then regenerate.
-#   --selftest  Prove --check fails on a stale enum and on an orphan Lucide file.
+# Usage: ./scripts/gen-widget-icons.sh [--check | --check-pin | --sync | --selftest | --selftest-pin | --help]
+#   (none)          Regenerate generated.rs.
+#   --check         Fail when generated.rs is stale or lucide/ does not match lucide.txt.
+#                   Needs no cargo.
+#   --check-pin     Fail when a lucide/ SVG differs from the pinned gpui-kit-assets crate.
+#                   Needs cargo and a populated registry.
+#   --sync          Copy the lucide.txt selection from the pinned gpui-kit-assets crate
+#                   (removing unlisted files), then regenerate.
+#   --selftest      Prove --check fails on a stale enum and on an orphan Lucide file.
+#                   Needs no cargo.
+#   --selftest-pin  Prove --check-pin fails on a hand-edited Lucide SVG and names the
+#                   file. Needs cargo and a populated registry.
 #
 set -euo pipefail
 
@@ -24,7 +30,7 @@ NATIVE_DIR="$REPO_ROOT/src/crosshook-native"
 CRATE_DIR="$NATIVE_DIR/crates/crosshook-widgets"
 
 usage() {
-  sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # kebab-case -> PascalCase ("hard-drive-download" -> "HardDriveDownload").
@@ -120,12 +126,16 @@ check_lucide_dir() {
   fi
 }
 
+# Prints <crate>/assets/icons of the gpui-kit-assets package named in Cargo.lock.
 pinned_lucide_dir() {
-  local manifest
-  manifest="$(cargo metadata --format-version 1 --manifest-path "$NATIVE_DIR/Cargo.toml" --locked |
-    python3 -I -c 'import json,sys
+  local manifest metadata
+  if ! metadata="$(cargo metadata --format-version 1 --manifest-path "$NATIVE_DIR/Cargo.toml" --locked)"; then
+    echo "error: cargo metadata --locked failed, so the pinned gpui-kit-assets package cannot be located" >&2
+    return 1
+  fi
+  manifest="$(python3 -I -c 'import json,sys
 pkgs=[p for p in json.load(sys.stdin)["packages"] if p["name"]=="gpui-kit-assets"]
-print(pkgs[0]["manifest_path"] if len(pkgs)==1 else "")')"
+print(pkgs[0]["manifest_path"] if len(pkgs)==1 else "")' <<<"$metadata")" || return 1
   if [[ -z "$manifest" ]]; then
     echo "error: cannot locate exactly one pinned gpui-kit-assets package" >&2
     return 1
@@ -179,6 +189,33 @@ check() {
   fi
 }
 
+# check_pin <icons dir>: 0 when every lucide/<name>.svg is byte-identical to the pinned
+# gpui-kit-assets copy. Fails closed when there is nothing to compare, lists every drifted
+# file so one run names them all, and never touches the tree.
+check_pin() {
+  local icons_dir="$1" src f name compared=0
+  src="$(pinned_lucide_dir)" || return 1
+  local drifted=()
+  while IFS= read -r -d '' f; do
+    compared=$((compared + 1))
+    name="$(basename "$f")"
+    if [[ ! -f "$src/$name" ]]; then
+      drifted+=("lucide/$name (not shipped by the pinned crate)")
+    elif ! cmp -s "$f" "$src/$name"; then
+      drifted+=("lucide/$name")
+    fi
+  done < <(find "$icons_dir/lucide" -maxdepth 1 -name '*.svg' -print0 | LC_ALL=C sort -z)
+  if (( compared == 0 )); then
+    echo "error: no SVG files under $icons_dir/lucide to compare with the pinned gpui-kit-assets crate" >&2
+    return 1
+  fi
+  if (( ${#drifted[@]} > 0 )); then
+    echo "error: assets/icons/lucide/ SVGs differ from the pinned gpui-kit-assets crate (run ./scripts/gen-widget-icons.sh --sync):" >&2
+    printf '  %s\n' "${drifted[@]}" >&2
+    return 1
+  fi
+}
+
 selftest() {
   local tmp rc=0
   tmp="$(mktemp -d)"
@@ -220,13 +257,53 @@ selftest_cases() {
   echo "gen-widget-icons selftest: ok"
 }
 
+# Needs cargo and a populated registry: the copies are compared with the real pin.
+selftest_pin() {
+  local tmp rc=0
+  tmp="$(mktemp -d)"
+  selftest_pin_cases "$tmp" || rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+selftest_pin_cases() {
+  local tmp="$1" out line
+  cp -r "$CRATE_DIR/assets/icons" "$tmp/icons"
+  check_pin "$tmp/icons" || { echo "selftest: the committed Lucide SVGs failed the pin check" >&2; return 1; }
+  printf '<!-- hand edit -->\n' >>"$tmp/icons/lucide/x.svg"
+  printf ' ' >>"$tmp/icons/lucide/check.svg"
+  cp "$tmp/icons/lucide/x.svg" "$tmp/icons/lucide/zz-selftest.svg"
+  if out="$(check_pin "$tmp/icons" 2>&1)"; then
+    echo "selftest: hand-edited and unshipped Lucide SVGs passed the pin check" >&2
+    return 1
+  fi
+  for line in 'lucide/x.svg' 'lucide/check.svg' 'lucide/zz-selftest.svg (not shipped by the pinned crate)'; do
+    if ! grep -Fxq -- "  $line" <<<"$out"; then
+      echo "selftest: the pin check failure does not name '$line'; it printed:" >&2
+      printf '%s\n' "$out" >&2
+      return 1
+    fi
+  done
+  rm "$tmp"/icons/lucide/*.svg
+  if check_pin "$tmp/icons" 2>/dev/null; then
+    echo "selftest: an empty lucide/ directory passed the pin check" >&2
+    return 1
+  fi
+  echo "gen-widget-icons pin selftest: ok"
+}
+
 case "${1:-}" in
   -h | --help) usage ;;
   --check)
     check "$CRATE_DIR"
     echo "crosshook-widgets icons are up to date"
     ;;
+  --check-pin)
+    check_pin "$CRATE_DIR/assets/icons"
+    echo "crosshook-widgets Lucide SVGs match the pinned gpui-kit-assets"
+    ;;
   --selftest) selftest ;;
+  --selftest-pin) selftest_pin ;;
   --sync)
     sync_lucide
     write_generated
