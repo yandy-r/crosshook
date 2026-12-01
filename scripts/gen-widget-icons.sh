@@ -8,7 +8,8 @@
 #     custom/<name>.svg              CrossHook-drawn icons (filled variants, …)
 #     art/<name>.svg                 route banner illustrations and the brand mark  -> Art<Name>
 #     controller/<pad>/<button>.svg  Kenney Input Prompts (CC0)                     -> <Pad><Button>
-# and writes src/crosshook-native/crates/crosshook-widgets/src/icons/generated.rs.
+# and writes src/crosshook-native/crates/crosshook-widgets/src/icons/generated.rs:
+# the `Icon` enum with `ALL`, `path`, `bytes` and `is_art` (true for the Art* variants).
 #
 # Usage: ./scripts/gen-widget-icons.sh [--check | --check-pin | --sync | --selftest | --selftest-pin | --help]
 #   (none)          Regenerate generated.rs.
@@ -102,7 +103,35 @@ EOF
   while read -r variant rel; do
     printf '            Icon::%s => "crosshook/icons/%s",\n' "$variant" "$rel"
   done <<<"$entries"
-  printf '        }\n    }\n\n    /// The embedded SVG bytes.\n    pub const fn bytes(self) -> &'"'"'static [u8] {\n        match self {\n'
+  # Route art is told apart by variant, not by its path, so a renamed `art/` folder cannot
+  # silently change which icons count as art.
+  local art pattern="" variant
+  mapfile -t art < <(awk '$2 ~ /^art\// { print $1 }' <<<"$entries")
+  for variant in "${art[@]}"; do
+    pattern+="${pattern:+ | }Icon::$variant"
+  done
+  # shellcheck disable=SC2016 # backticks are Rust doc markup
+  printf '        }\n    }\n\n    /// Whether this is a route banner illustration or the brand mark (`assets/icons/art/`).\n    pub const fn is_art(self) -> bool {\n'
+  # `matches!` is what clippy asks for; laid out as rustfmt writes it (one line when it fits).
+  local one_line="        matches!(self, $pattern)"
+  if [[ -z "$pattern" ]]; then
+    printf '        let _ = self;\n        false\n'
+  elif (( ${#one_line} <= 100 )); then
+    printf '%s\n' "$one_line"
+  else
+    printf '        matches!(\n            self,\n'
+    local i=0
+    for variant in "${art[@]}"; do
+      if (( i == 0 )); then
+        printf '            Icon::%s' "$variant"
+      else
+        printf '\n                | Icon::%s' "$variant"
+      fi
+      i=$((i + 1))
+    done
+    printf '\n        )\n'
+  fi
+  printf '    }\n\n    /// The embedded SVG bytes.\n    pub const fn bytes(self) -> &'"'"'static [u8] {\n        match self {\n'
   while read -r variant rel; do
     printf '            Icon::%s => include_bytes!(concat!(\n                env!("CARGO_MANIFEST_DIR"),\n                "/assets/icons/%s"\n            )),\n' "$variant" "$rel"
   done <<<"$entries"
@@ -252,6 +281,24 @@ selftest_cases() {
   echo "zz-missing" >>"$tmp/assets/icons/lucide.txt"
   if check_lucide_dir "$tmp/assets/icons" 2>/dev/null || check "$tmp" 2>/dev/null; then
     echo "selftest: a lucide.txt name without its file passed the check" >&2
+    return 1
+  fi
+  # `is_art` is one line while the pattern fits in 100 columns, and a plain `false` with no
+  # art at all; both must be well formed (the committed set only exercises the long form).
+  local art_dir="$tmp/assets/icons/art"
+  find "$art_dir" -maxdepth 1 -name '*.svg' ! -name 'library.svg' -delete
+  if ! grep -qx '        matches!(self, Icon::ArtLibrary)' <<<"$(render "$tmp/assets/icons")"; then
+    echo "selftest: is_art with one art icon is not one well-formed line" >&2
+    return 1
+  fi
+  rm "$art_dir/library.svg"
+  local none
+  none="$(render "$tmp/assets/icons")"
+  # The body of `is_art` is then exactly `let _ = self;` followed by `false`.
+  local body
+  body="$(grep -A1 -x '        let _ = self;' <<<"$none" | tail -n 1)"
+  if grep -q 'matches!' <<<"$none" || [[ "$body" != "        false" ]]; then
+    echo "selftest: is_art with no art icon is not a plain false" >&2
     return 1
   fi
   echo "gen-widget-icons selftest: ok"

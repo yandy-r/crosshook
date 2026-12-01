@@ -15,7 +15,7 @@ use crosshook_app::bootstrap::{
 use crosshook_app::App;
 use crosshook_core::platform::trace;
 
-use super::renderer_policy::{read_ui_prefs_defaults, RendererEnvPolicy, StartupUi};
+use super::renderer_policy::{read_startup_prefs_defaults, StartupEnvPolicy, StartupUi};
 use super::runtime;
 use super::session::{shutdown_app, Session};
 use crate::platform::cli::CliArgs;
@@ -125,7 +125,7 @@ pub fn start<T>(
 ) -> Result<(Started, T), StartError> {
     let slot = Arc::new(OnceLock::new());
     let ui = Arc::new(OnceLock::new());
-    let policy = RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot), Arc::clone(&ui));
+    let policy = StartupEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot), Arc::clone(&ui));
     let pre = pre_runtime(PreRuntimeOptions::new().with_env_policy(policy)).map_err(start_error)?;
     let platform = before_threads();
     trace::mark(PLATFORM_DONE_MARK);
@@ -144,7 +144,7 @@ pub fn start<T>(
         theme: Default::default(),
         high_contrast: Default::default(),
         reduced_motion: Default::default(),
-        layout: read_ui_prefs_defaults(),
+        layout: read_startup_prefs_defaults(),
         panes: Default::default(),
     });
     let started = Started {

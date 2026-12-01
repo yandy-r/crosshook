@@ -211,7 +211,7 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 | `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows.               |
 | `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.                     |
 | `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                                        |
-| `gallery`   | `ThemeGallery` (feature `gallery`), opened by `crosshook-ui --gallery`.                                                                                                       |
+| `gallery`   | `ThemeGallery` (feature `gallery`, `src/gallery.rs`), opened by `crosshook-ui --gallery`. It lives beside `theme` because it uses the focus layer, which uses `theme`.        |
 
 ### Rules
 
@@ -219,18 +219,20 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 - **No blur, static shadows only.** Only cards, raised elements and modals get one plain box shadow; nothing animates a shadow. Classic's gradients become solid token colours.
 - **Density scales spacing only** (tokens named `padding`, `gap`, `margin`, `offset`), never touch targets. UI scale applies to every length and text size.
 - **Reduced motion** makes every duration zero and `Theme::animates` false; the shell also sets gpui's `App::set_reduce_motion`, which stops `with_animation` and GPUI Kit's animations. Check `animates` before starting an animation: a zero-length repeating one never settles.
-- **One window drives the breakpoints.** `Theme::sync_viewport` follows the first window that calls it and ignores the rest, so windows of different sizes cannot redraw each other in a loop. Between breakpoints it only compares a signature. Breakpoints use window pixels, before `ui_scale`.
+- **One window drives the breakpoints.** `Theme::sync_viewport` follows the first window that calls it and ignores the rest, so windows of different sizes cannot redraw each other in a loop. When that window closes, the next one to call it takes over. Between breakpoints it only compares a signature. Breakpoints use window pixels, before `ui_scale`. It needs a `Theme` global: rebuild the theme with `Theme::with_options` or `with_viewport` (they keep the owner and viewport), not `Theme::new`.
 - **Fonts are explicit.** Text uses `fonts::UI_FAMILY`/`MONO_FAMILY`, so it looks the same on the GNOME and freedesktop runtimes; CJK and emoji fall back to fontconfig. Faces are static because gpui's Linux text system loads variable fonts only at their default weight. `scripts/gen-theme-fonts.sh` rebuilds them from the pinned releases (it keeps every `name` record, so Medium and SemiBold stay in the `Inter` family).
-- **High-contrast primary buttons pick their text colour by WCAG contrast** (Classic's white on yellow fails AA).
+- **High-contrast primary buttons pick their text colour by WCAG contrast** (Classic's white on yellow fails AA). `styles::readable_on` and `styles::contrast_ratio` are public: the shell uses them to map GPUI Kit's foregrounds in `crosshook-ui/src/platform/kit_theme.rs`.
 
 ### Tests
 
-- `theme::tests`: values against `variables.css`, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
-- `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, and the licence texts.
-- `theme::gallery::tests` (`--features gallery`): draws the gallery headless in each variant, checks the breakpoint sync, and checks that a second window cannot take over the breakpoints, and toggles a switch from the keyboard.
+- `theme::tests`: values against `variables.css`, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants, plus the default theme at 800×700 inside Classic's short-window blocks; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
+- `theme::gpui_tests`: a root view that calls `Theme::sync_viewport` while its window is resized across the breakpoints, the first window owning the breakpoints until it closes, and `with_options` and `with_viewport` keeping that owner.
+- `theme::resolve::tests`: the `var()` arms for durations and shadows, which `variables.css` does not use yet, and the depth guard.
+- `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, the licence texts, and that `register` succeeds.
+- `gallery::tests` (`--features gallery`): draws the gallery headless in each variant and toggles a switch from the keyboard.
 
 ```sh
-cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery theme
+cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery -- theme gallery
 cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui --features gallery -- --gallery
 ```
 

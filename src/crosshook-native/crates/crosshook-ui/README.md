@@ -125,9 +125,10 @@ and review the diff).
 
 ## Startup order
 
-1. `crosshook_app::bootstrap::pre_runtime` (Phase A) with the renderer
-   `EnvPolicy`: instance lock, Flatpak gate, migrations, then the renderer
-   variables, before any CrossHook thread exists.
+1. `crosshook_app::bootstrap::pre_runtime` (Phase A) with the startup
+   `EnvPolicy` (`bridge/renderer_policy.rs`): instance lock, Flatpak gate,
+   migrations, then the renderer variables, before any CrossHook thread exists;
+   the same `settings.toml` read yields the display/accessibility options.
 2. gpui's platform (`app::platform`), still single-threaded: on Linux its
    constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET`.
 3. A two-worker tokio runtime, then `App::bootstrap` (Phase B) on it.
@@ -318,13 +319,24 @@ Outside Flatpak (`cargo run`), `xdg-desktop-portal` and a backend that implement
 and OpenURI (for example `xdg-desktop-portal-gtk`, `-gnome` or `-kde`) must be installed and
 running; without them dialogs fall back to the typed path and links fail with a toast.
 
+The Kit mapping goes through `gpui_component::Theme::update`, the write path that reconciles
+Kit's renderable `tokens` (and the Base layer's scrollbar copy) with its `colors` after the
+edit, so Kit widgets really fill from the CrossHook tokens; `Theme::global_mut` leaves them
+stale. Kit's primary and secondary buttons mirror the native ones (`theme/styles/controls.rs`),
+and every Kit foreground paired with a mapped background is chosen by contrast: `readable_on`
+picks, between the matching `On*` token and `Bg`, whichever reads best on that colour. Kit's
+status buttons are solid, with lighter hover and pressed shades, where the native ones are
+tinted: Kit has no text colour that would read on a tint. The mapping is applied at startup and
+again when an option changes, never on resize; `kit_theme_tests` proves no mapped token changes
+with the window size.
+
 ## Commands
 
 ```bash
 ./scripts/dev-native.sh --native                      # from the repo root: cargo run -p crosshook-ui
 ./scripts/dev-native.sh --native --renderer llvmpipe-gl
 cargo run -p crosshook-ui -- --renderer llvmpipe-gl
-cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (debug feature)
+cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (gallery feature)
 cargo test -p crosshook-ui
 cargo run -p crosshook-ui --example focus_kit                # GPUI Kit widgets in the focus layer
 cargo test -p crosshook-ui bridge          # the async bridge
@@ -336,3 +348,8 @@ cargo build --release -p crosshook-ui
 `./scripts/build-release-binary.sh --only-native` stages the host-built binary in `DIST_DIR`.
 
 See [Testing a ported native screen](../../../../docs/internal/native-parity/README.md) for the headless behavior harness and the lavapipe snapshot suite.
+
+Only builds with the `gallery` feature accept `--gallery`; the others treat it as an unknown
+argument. It takes the single-instance lock like a normal start (`bridge::start` claims the
+lock before the root view is chosen), so with CrossHook already running that instance is
+activated instead of the gallery: close the running app first.

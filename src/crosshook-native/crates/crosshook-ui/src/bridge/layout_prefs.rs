@@ -86,7 +86,7 @@ mod tests {
     use crosshook_core::settings::SettingsStore;
 
     use super::*;
-    use crate::bridge::renderer_policy::read_ui_prefs_from;
+    use crate::bridge::renderer_policy::read_startup_prefs_from;
 
     fn runtime() -> tokio::runtime::Runtime {
         tokio::runtime::Builder::new_multi_thread()
@@ -119,7 +119,7 @@ mod tests {
             SettingsService::new(store.clone(), dir.path().join("profiles")),
             rt.handle(),
         );
-        let fresh = read_ui_prefs_from(&store);
+        let fresh = read_startup_prefs_from(&store);
         assert_eq!(fresh.layout, layout_prefs(&AppSettingsData::default()));
 
         let changed = LayoutPrefs {
@@ -135,7 +135,7 @@ mod tests {
         wait_for(&store, changed);
 
         // A new process reads the same values in Phase A.
-        assert_eq!(read_ui_prefs_from(&store).layout, changed);
+        assert_eq!(read_startup_prefs_from(&store).layout, changed);
     }
 
     #[test]

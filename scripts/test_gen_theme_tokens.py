@@ -111,6 +111,38 @@ class GeneratorTest(unittest.TestCase):
         with self.assertRaises(gen.GenError):
             model("", "@media (max-width: 900px) { :root { --crosshook-x: 1px; } }\n")
 
+    def test_fmt_float_fails_rather_than_round_past_four_decimals(self):
+        self.assertEqual(gen.fmt_float(1.0), "1.0")
+        self.assertEqual(gen.fmt_float(0.35), "0.35")
+        self.assertEqual(gen.fmt_float(-0.5), "-0.5")
+        with self.assertRaises(gen.GenError):
+            gen.fmt_float(31 / 255)
+        self.assertEqual(gen.fmt_float(31 / 255, rounded=True), "0.1216")
+
+    def test_decimal_exact_mix_weights_survive_binary_rounding(self):
+        # 0.07 / 100 is 0.0007000000000000001 as a float; the weight is exact in decimal.
+        m = model("  --crosshook-m: color-mix(in srgb, #000 0.07%, #fff 99.93%);\n")
+        self.assertEqual(gen.write_rust(m, "variables.css").count("ColorExpr::Mix(&ColorExpr::Lit(rgba8(0x00, 0x00, 0x00, 1.0)), 0.0007,"), 1)
+
+    def test_values_needing_more_than_four_decimals_fail(self):
+        # Parsing keeps the exact value; writing the Rust literal is what refuses to round it.
+        for body in (
+            "  --crosshook-x: 0.12345px;\n",
+            "  --crosshook-m: color-mix(in srgb, #000 33.333%, #fff 66.667%);\n",
+            "  --crosshook-s: 0 0.12345px 2px #000;\n",
+        ):
+            with self.subTest(body=body), self.assertRaises(gen.GenError):
+                gen.write_rust(model(body), "variables.css")
+
+    def test_eight_bit_hex_alpha_is_written_rounded(self):
+        lit = gen.parse_color_literal("#11223344")
+        self.assertEqual(lit.rust(), "rgba8(0x11, 0x22, 0x33, 0.2667)")
+        self.assertEqual(gen.parse_color_literal("#112233").rust(), "rgba8(0x11, 0x22, 0x33, 1.0)")
+        self.assertEqual(
+            gen.parse_color_literal("rgba(17, 34, 51, 0.5)").rust(),
+            "rgba8(0x11, 0x22, 0x33, 0.5)",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

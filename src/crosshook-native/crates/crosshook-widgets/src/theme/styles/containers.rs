@@ -2,7 +2,7 @@
 
 use gpui::{px, BoxShadow, Hsla, Pixels, Styled};
 
-use super::{fade, BORDER};
+use super::{fade, BORDER, TONE_BACKGROUND, TONE_BORDER};
 use crate::theme::{ColorToken, LengthToken, ShadowToken, Theme};
 
 /// Container surfaces.
@@ -172,7 +172,7 @@ pub fn tone(theme: &Theme, tone: Tone) -> ToneStyle {
     };
     ToneStyle {
         foreground: base,
-        background: fade(base, 0.12),
-        border: fade(base, 0.28),
+        background: fade(base, TONE_BACKGROUND),
+        border: fade(base, TONE_BORDER),
     }
 }

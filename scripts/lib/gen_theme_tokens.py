@@ -62,7 +62,6 @@ class Condition:
     max_height: int | None = None
 
 
-
 @dataclass
 class Block:
     selector: str
@@ -198,12 +197,25 @@ class Rgba:
     g: int
     b: int
     a: float
+    #: `a` comes from an 8-bit hex alpha (`#rrggbbaa`), which four decimals cannot be exact
+    #: about: `n / 255` is written rounded, as every 8-bit alpha in CSS is.
+    alpha_from_u8: bool = False
 
     def rust(self) -> str:
-        return f"rgba8(0x{self.r:02x}, 0x{self.g:02x}, 0x{self.b:02x}, {fmt_float(self.a)})"
+        return (
+            f"rgba8(0x{self.r:02x}, 0x{self.g:02x}, 0x{self.b:02x}, "
+            f"{fmt_float(self.a, rounded=self.alpha_from_u8)})"
+        )
 
 
-def fmt_float(value: float) -> str:
+def fmt_float(value: float, *, rounded: bool = False) -> str:
+    """`value` with at most four decimals.
+
+    Fails when four decimals would not be exact, so a value the generator cannot represent is
+    never written silently rounded; `rounded` allows it (an 8-bit hex alpha).
+    """
+    if not rounded and round(value, 4) != value:
+        raise GenError(f"{value!r} needs more than four decimals")
     text = f"{value:.4f}".rstrip("0")
     return text + "0" if text.endswith(".") else text
 
@@ -217,8 +229,10 @@ def parse_color_literal(value: str) -> Rgba | None:
         h = m.group(1)
         if len(h) == 3:
             h = "".join(c * 2 for c in h)
-        alpha = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
-        return Rgba(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), alpha)
+        if len(h) == 8:
+            return Rgba(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(h[6:8], 16) / 255,
+                        alpha_from_u8=True)
+        return Rgba(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 1.0)
     m = re.fullmatch(rf"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*({NUM})\s*)?\)", v)
     if m:
         channels = [int(m.group(i)) for i in (1, 2, 3)]
@@ -245,7 +259,11 @@ def px(text: str) -> float | None:
 
 @dataclass(frozen=True)
 class Value:
-    """A parsed declaration: its kind, the tokens it reads, and a Rust expression builder."""
+    """A parsed declaration: its kind, the tokens it reads (`deps`), and `expr`.
+
+    `expr` is a tagged tuple (the first item names the kind of value); `rust_expr` turns it
+    into the Rust expression `tokens.rs` holds.
+    """
 
     kind: str | None  # None: a bare var() whose kind comes from its target
     deps: tuple[str, ...]
@@ -279,8 +297,12 @@ def parse_value(name: str, value: str) -> Value:
         if not first:
             raise GenError(f"--crosshook-{name}: color-mix needs a percentage on the first colour")
         second = re.fullmatch(rf"(.*?)(?:\s+({NUM})%)?", args[1].strip())
-        pct = float(first.group(2)) / 100
-        supplied = [pct] + ([float(second.group(2)) / 100] if second.group(2) is not None else [])
+        # Through `Decimal`, so a weight that is exact in decimal (`0.07%` = 0.0007) is not
+        # rejected by `fmt_float` for the binary error of a float division.
+        pct = float(Decimal(first.group(2)) / 100)
+        supplied = [pct] + (
+            [float(Decimal(second.group(2)) / 100)] if second.group(2) is not None else []
+        )
         if any(not 0.0 <= p <= 1.0 for p in supplied):
             raise GenError(f"--crosshook-{name}: color-mix percentages must be within 0%..100%")
         if second.group(2) is not None and abs(float(second.group(2)) / 100 - (1 - pct)) > 1e-9:

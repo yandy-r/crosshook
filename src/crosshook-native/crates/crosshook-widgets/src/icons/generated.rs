@@ -280,6 +280,23 @@ impl Icon {
         }
     }
 
+    /// Whether this is a route banner illustration or the brand mark (`assets/icons/art/`).
+    pub const fn is_art(self) -> bool {
+        matches!(
+            self,
+            Icon::ArtBrandCrosshair
+                | Icon::ArtCommunity
+                | Icon::ArtCompatibility
+                | Icon::ArtDiscover
+                | Icon::ArtHealthDashboard
+                | Icon::ArtHostTools
+                | Icon::ArtInstall
+                | Icon::ArtLibrary
+                | Icon::ArtProtonManager
+                | Icon::ArtSettings
+        )
+    }
+
     /// The embedded SVG bytes.
     pub const fn bytes(self) -> &'static [u8] {
         match self {
