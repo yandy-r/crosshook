@@ -6,6 +6,7 @@ mod client_path;
 pub mod diagnostics;
 pub mod discovery;
 pub mod libraries;
+pub mod library_scan;
 pub mod manifest;
 mod models;
 mod paths;
@@ -17,6 +18,10 @@ pub use auto_populate::attempt_auto_populate;
 pub use client_path::steam_client_install_path_from_compatdata;
 pub use diagnostics::DiagnosticCollector;
 pub use discovery::{default_steam_roots, discover_steam_root_candidates};
+pub use library_scan::{
+    scan_installed_games, scan_libraries, InstalledSteamGame, SkippedSteamApp, SteamAppSkipReason,
+    SteamLibraryScan,
+};
 pub use models::{
     ProtonInstall, SteamAutoPopulateFieldState, SteamAutoPopulateRequest, SteamAutoPopulateResult,
     SteamGameMatch, SteamLibrary,

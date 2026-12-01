@@ -58,7 +58,12 @@ impl ProfileWriter {
 
 /// Observe (`source`), `Import` revision and health invalidation of one
 /// imported profile.
-fn import_effects(effects: &mut Vec<Effect>, name: &str, profile: GameProfile, source: SyncSource) {
+pub(super) fn import_effects(
+    effects: &mut Vec<Effect>,
+    name: &str,
+    profile: GameProfile,
+    source: SyncSource,
+) {
     effects.push(Effect::ObserveWrite {
         name: name.to_string(),
         profile: profile.clone(),

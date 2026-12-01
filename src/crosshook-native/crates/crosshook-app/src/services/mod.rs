@@ -36,6 +36,7 @@ pub mod run_executable;
 pub mod settings;
 pub mod startup_scans;
 pub mod steam;
+pub mod steam_library;
 pub mod storage;
 pub mod umu;
 pub mod update;
@@ -76,6 +77,7 @@ pub use run_executable::{
 pub use settings::{merge_save_request, SettingsSaveRequest, SettingsService, SettingsSnapshot};
 pub use startup_scans::StartupScansService;
 pub use steam::SteamService;
+pub use steam_library::SteamLibraryService;
 pub use storage::{PrefixStorageHistoryResponse, StorageService};
 pub use umu::UmuService;
 pub use update::{UpdateCompletion, UpdateGameResponse, UpdateService, UPDATE_GAME_JOB_KIND};

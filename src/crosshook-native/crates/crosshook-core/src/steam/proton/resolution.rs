@@ -1,10 +1,16 @@
 use std::path::PathBuf;
 
-use super::super::models::SteamAutoPopulateFieldState;
+use super::super::models::{ProtonInstall, SteamAutoPopulateFieldState};
 use super::discovery::{collect_compat_tool_mappings, discover_compat_tools};
 use super::matching::resolve_compat_tool_by_name;
 use super::types::{CompatToolMappings, ProtonResolution};
 
+/// Resolves the Proton install for one Steam App ID, collecting the compat-tool
+/// mappings and installed tools from `steam_root_candidates` on every call.
+///
+/// Callers that resolve many App IDs should load the catalog once with
+/// [`collect_compat_tool_mappings`] and [`discover_compat_tools`] and call
+/// [`resolve_proton_path_from`] per App ID instead.
 pub fn resolve_proton_path(
     steam_app_id: &str,
     steam_root_candidates: &[PathBuf],
@@ -12,8 +18,28 @@ pub fn resolve_proton_path(
 ) -> ProtonResolution {
     let compat_tool_mappings = collect_compat_tool_mappings(steam_root_candidates, diagnostics);
     let installed_tools = discover_compat_tools(steam_root_candidates, diagnostics);
+    resolve_proton_path_from(
+        steam_app_id,
+        &compat_tool_mappings,
+        &installed_tools,
+        diagnostics,
+    )
+}
 
-    let exact_tool_names = mapping_names(&compat_tool_mappings, steam_app_id);
+/// Resolves the Proton install for one Steam App ID over an already-loaded
+/// catalog (`compat_tool_mappings` and `installed_tools`), without touching the
+/// filesystem.
+///
+/// Scanning the Steam roots is the expensive part of [`resolve_proton_path`];
+/// callers that resolve many App IDs (for example a library scan) should load
+/// the catalog once and reuse it across calls to this function.
+pub fn resolve_proton_path_from(
+    steam_app_id: &str,
+    compat_tool_mappings: &CompatToolMappings,
+    installed_tools: &[ProtonInstall],
+    diagnostics: &mut Vec<String>,
+) -> ProtonResolution {
+    let exact_tool_names = mapping_names(compat_tool_mappings, steam_app_id);
     if exact_tool_names.len() > 1 {
         diagnostics.push(format!(
             "Multiple app-specific Proton mappings were found for App ID {}: {}",
@@ -26,7 +52,7 @@ pub fn resolve_proton_path(
         };
     }
 
-    let default_tool_names = mapping_names(&compat_tool_mappings, "0");
+    let default_tool_names = mapping_names(compat_tool_mappings, "0");
     if exact_tool_names.is_empty() && default_tool_names.len() > 1 {
         diagnostics.push(format!(
             "Multiple default Proton mappings were found: {}",
@@ -53,7 +79,7 @@ pub fn resolve_proton_path(
         };
     };
 
-    let matching_tools = resolve_compat_tool_by_name(&requested_tool_name, &installed_tools);
+    let matching_tools = resolve_compat_tool_by_name(&requested_tool_name, installed_tools);
     match matching_tools.len() {
         1 => {
             diagnostics.push(format!(

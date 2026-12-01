@@ -24,5 +24,6 @@ export * from './protonup';
 export * from './run-executable';
 export * from './settings';
 export * from './startup';
+export * from './steam-library';
 export * from './update';
 export * from './version';

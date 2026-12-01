@@ -2,7 +2,7 @@ import type { LutrisImportEntry, LutrisImportPreview, LutrisImportResult } from 
 import { createDefaultProfile } from '../../../types/profile';
 import { getStore } from '../store';
 import { appendRevision } from './profile-history';
-import { emitProfilesChanged } from './profile-utils';
+import { emitProfilesChanged, uniqueProfileName } from './profile-utils';
 import type { Handler } from './types';
 
 const MOCK_LUTRIS_ROOT = '/mock/lutris';
@@ -36,14 +36,6 @@ const MOCK_ENTRIES: LutrisImportEntry[] = [
   makeMockEntry('Dev Test Game', 'dev-test-game', true, ['Runner build not installed on host']),
   makeMockEntry('Broken Fixture', 'broken-fixture', false, ['Missing game executable']),
 ];
-
-/** Mirrors core `derive_unique_profile_name`: `base`, then `base-2`, `base-3`, … */
-function uniqueProfileName(base: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(base)) return base;
-  let index = 2;
-  while (taken.has(`${base}-${index}`)) index++;
-  return `${base}-${index}`;
-}
 
 export function registerLutris(map: Map<string, Handler>): void {
   map.set('lutris_prepare_import', async (args): Promise<LutrisImportPreview> => {

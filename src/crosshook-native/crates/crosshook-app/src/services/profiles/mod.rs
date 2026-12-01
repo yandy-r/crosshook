@@ -16,6 +16,7 @@ mod presets;
 mod reads;
 mod revisions;
 mod sections;
+mod steam_import;
 mod suggestions;
 mod types;
 mod writer;

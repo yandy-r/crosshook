@@ -34,6 +34,7 @@ lib/mocks/
 │   ├── launcher.ts   — desktop launcher export, delete, rename, preview
 │   ├── library.ts       — cover art fetch, Steam metadata auto-populate
 │   ├── lutris.ts        — Lutris import preview + profile import
+│   ├── steam-library.ts — Steam library scan + bulk profile import
 │   ├── collections.ts   — collection_* CRUD, defaults, TOML import/export
 │   ├── mods.ts          — profile mod list, detection, coexistence analysis
 │   ├── umu_database.ts  — umu coverage check + lookup cache reset
@@ -179,6 +180,7 @@ are gone. `parseProfilesChanged()` treats them as a conservative resync.
 | `profile_config_rollback`                                                            | `rolled_back`      | `[profile]`         |
 | bundled and manual optimization presets                                              | `preset_applied`   | `[profile]`         |
 | `lutris_import_profiles`                                                             | `imported`         | imported names only |
+| `steam_library_import`                                                               | `imported`         | imported names only |
 | `community_import_profile`                                                           | `imported`         | `[profile_name]`    |
 | `apply_proton_migration`, `apply_batch_migration`                                    | `migrated`         | applied names only  |
 
@@ -186,7 +188,8 @@ These rules mirror the backend:
 
 - An event is emitted only after the mock state mutation succeeds.
 - Validation failures, not-found errors, a same-name rename, failed or skipped
-  migrations, and Lutris imports where nothing was imported emit nothing.
+  migrations, and Lutris and Steam library imports where nothing was imported emit
+  nothing.
 - A batch emits exactly one event.
 - `names: []` is reserved for the bridge's resync, so mocks never send it.
 - `profile_rename` returns a realistic `hadLauncher`. It is `true` for non-native

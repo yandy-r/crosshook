@@ -25,6 +25,25 @@ fn write_manifest(dir: &Path) -> PathBuf {
 }
 
 #[test]
+fn community_import_lowercases_non_ascii_uppercase_game_names() {
+    let temp_dir = tempdir().unwrap();
+    let metadata = CommunityProfileMetadata {
+        game_name: "Ünï Game".to_string(),
+        ..CommunityProfileMetadata::default()
+    };
+    let manifest = CommunityProfileManifest::new(metadata, GameProfile::default());
+    let mut value = serde_json::to_value(&manifest).unwrap();
+    value["schema_version"] = manifest.schema_version.into();
+    let path = temp_dir.path().join("tap").join("community.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+
+    let imported = import_community_profile(&path, &temp_dir.path().join("imported")).unwrap();
+
+    assert_eq!(imported.profile_name, "ünï-game");
+}
+
+#[test]
 fn community_import_never_overwrites_an_existing_profile() {
     let temp_dir = tempdir().unwrap();
     let manifest = write_manifest(temp_dir.path());

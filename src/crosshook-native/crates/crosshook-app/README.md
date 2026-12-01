@@ -195,6 +195,7 @@ time (they share one app-id and the same stores).
 | `SteamService`           | `SteamService::new(metadata, settings)`; `default_client_install_path()`, `list_proton_installs()`, `auto_populate()`, `fetch_game_metadata`, `fetch_cover_art`, `import_custom_art`                                                                                                                                                                                                                                                                                                                  | `default_steam_client_install_path`, `list_proton_installs`, `auto_populate_steam`, `fetch_game_metadata`, `fetch_game_cover_art`, `import_custom_art`                                                                                                                               |
 | `CommunityService`       | `CommunityService::new(settings, taps, profiles, metadata, writer, jobs)`; `add_tap`/`remove_tap` (normalized, deduped), `list_profiles`, `list_indexed_profiles`, `export_profile`, `prepare_import` (read-only preview), `import_profile` (contained in a subscribed tap workspace), `start_sync() -> JobHandle`, `sync()` (awaitable: start → wait `Finished` → take the result), `sync_result(&JobId)`                                                                                            | `community_add_tap`, `community_list_profiles`, `community_list_indexed_profiles`, `community_export_profile`, `community_prepare_import`, `community_import_profile`, `community_sync`                                                                                              |
 | `LutrisService`          | `LutrisService::new(profiles, writer)`; `prepare_import(directory)` (read-only), `import_profiles(entries)` (through the shared `ProfileWriter`)                                                                                                                                                                                                                                                                                                                                                      | `lutris_prepare_import`, `lutris_import_profiles`                                                                                                                                                                                                                                    |
+| `SteamLibraryService`    | `SteamLibraryService::new(profiles, writer)`; `scan(steam_client_install_path)` (read-only, marks games that already have a profile), `import(app_ids, steam_client_install_path)` (rescans, then writes through the shared `ProfileWriter`)                                                                                                                                                                                                                                                          | `steam_library_scan`, `steam_library_import`                                                                                                                                                                                                                                         |
 | `DiscoveryService`       | `DiscoveryService::new(settings, metadata, taps)`; `catalog(query)`, `search_external(query)`                                                                                                                                                                                                                                                                                                                                                                                                         | `discovery_catalog`, `discovery_search_external`                                                                                                                                                                                                                                     |
 | `ProtonDbService`        | `ProtonDbService::new(metadata, profiles)`; `lookup(app_id, force_refresh)`, `suggestions(app_id, profile_name, force_refresh)`, `dismiss_suggestion(..)`. Accepting a suggestion stays on `ProfileWriter`                                                                                                                                                                                                                                                                                            | `protondb_lookup`, `protondb_get_suggestions`, `protondb_dismiss_suggestion`                                                                                                                                                                                                         |
 | `ProtonUpService`        | `ProtonUpService::new(metadata, settings, steam, jobs)`; `list_providers`, `list_available_versions`, `resolve_install_roots`, `get_suggestion`, legacy `install_version`, `start_install(owner, request, version) -> ProtonInstallStart`, `cancel_install(owner, op_id)`, `plan_uninstall`, `uninstall`                                                                                                                                                                                              | `protonup_list_providers`, `protonup_list_available_versions`, `protonup_resolve_install_roots`, `protonup_get_suggestion`, `protonup_install_version`, `protonup_install_version_async`, `protonup_cancel_install`, `protonup_plan_uninstall_version`, `protonup_uninstall_version` |
@@ -229,7 +230,7 @@ trimmed names. The facade picks the `ProfileChangeReason`, so callers cannot
 mislabel provenance.
 
 - **Health invalidation scope.** Full save, rename, duplicate, rollback,
-  Proton migration and the Lutris and community imports delete the
+  Proton migration and the Lutris, community and Steam library imports delete the
   cached health row of each written profile; delete drops it before the soft
   delete. Section, optimization and command-argument saves, presets and
   ProtonDB accepts leave it in place (those fields do not affect health), and
@@ -241,7 +242,10 @@ mislabel provenance.
   TOML writes cannot interleave with other writes. Each publishes one
   `Imported` event with the written names (Lutris with nothing written
   publishes nothing). Community import also seeds the display-only version
-  snapshot from the manifest metadata. Imports never overwrite: community
+  snapshot from the manifest metadata. `import_steam_library` re-checks
+  which App IDs already have a profile under the write lock, so two
+  concurrent Steam imports cannot create the same game twice. Imports never
+  overwrite: community
   import takes the derived name or the first free `<name>-N` (up to `-1000`,
   else `Conflict`).
 - **Write lock.** Clones share one `Arc<Mutex<()>>`; every mutation takes it
@@ -425,6 +429,37 @@ strings.
   and stale fallback, dismissals their 30-day retention. Private-host and
   redirect policy, strict numeric ProtonDB app ids and revalidating external
   sources at fetch time remain tracked follow-ups.
+
+### Steam library import
+
+`SteamLibraryService` turns installed Steam games into profiles. It shares the
+one `ProfileWriter`, so imports take the same write lock as every other
+profile mutation.
+
+- **Scan.** `scan` runs `crosshook_core::steam::scan_installed_games` on the
+  blocking pool: Steam roots → libraries → `appmanifest_*.acf`. A game is
+  offered when its manifest reports it fully installed (`StateFlags & 4`),
+  it is not a Steam tool (Proton, Steam Linux Runtime, redistributables), its
+  install directory is one path component inside the library's
+  `steamapps/common`, and a Windows executable exists there. Everything else
+  is reported in `skipped` with a reason (`tool`, `native_linux`,
+  `not_fully_installed`, `invalid_manifest`, `duplicate`). The Proton catalog
+  is loaded once per scan. Nothing is written.
+- **Untrusted manifests.** Manifests must be regular files (no symlinks or
+  FIFOs) of at most 256 KiB; the VDF parser caps nesting at 64 levels.
+  Executable detection never follows symlinks and stops at depth 4 or 4000
+  entries; ties between candidates leave the executable empty instead of
+  guessing.
+- **Import.** `import` takes App IDs only (at most 2000, each 1–12 digits,
+  deduplicated) and never accepts profiles from the frontend. It rescans
+  outside the lock, then `ProfileWriter::import_steam_library` re-checks
+  ownership by App ID under the lock, builds a `steam_applaunch` profile,
+  applies the new-profile defaults from settings, and saves it under a unique
+  slug name. One `Imported` event carries the written names; nothing is
+  published when nothing was written. Unknown and already imported IDs are
+  reported as skipped, and a failed save as a fixed, path-free message.
+- **Storage.** Profiles are ordinary TOML profiles; scan results are
+  runtime-only. No schema or settings change.
 
 ### Protonup, Proton migration and umu
 

@@ -71,6 +71,14 @@ export function emitProfilesChanged(payload: ProfilesChangedPayload): void {
   emitMockEvent('profiles-changed', payload);
 }
 
+/** Mirrors core `derive_unique_profile_name`: `base`, then `base-2`, `base-3`, … */
+export function uniqueProfileName(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  let index = 2;
+  while (taken.has(`${base}-${index}`)) index++;
+  return `${base}-${index}`;
+}
+
 // ---------------------------------------------------------------------------
 // Collection defaults merge layer
 // ---------------------------------------------------------------------------

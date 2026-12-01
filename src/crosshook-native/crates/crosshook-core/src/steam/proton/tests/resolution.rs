@@ -1,7 +1,11 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
 use tempfile::tempdir;
 
-use super::super::super::models::SteamAutoPopulateFieldState;
-use super::super::resolution::resolve_proton_path;
+use super::super::super::models::{ProtonInstall, SteamAutoPopulateFieldState};
+use super::super::resolution::{resolve_proton_path, resolve_proton_path_from};
+use super::super::types::CompatToolMappings;
 use super::{create_tool, write_steam_config};
 
 #[test]
@@ -118,6 +122,32 @@ fn resolves_ambiguous_and_missing_proton_mappings() {
     assert!(ambiguous.proton_path.as_os_str().is_empty());
 
     let missing = resolve_proton_path("222", &[steam_root.path().to_path_buf()], &mut diagnostics);
+    assert_eq!(missing.state, SteamAutoPopulateFieldState::NotFound);
+    assert!(missing.proton_path.as_os_str().is_empty());
+}
+
+#[test]
+fn resolve_proton_path_from_uses_preloaded_catalog() {
+    let tool_path = PathBuf::from("/opt/compat/GE-Proton-9-4/proton");
+    let installed_tools = vec![ProtonInstall {
+        name: "GE-Proton-9-4".to_string(),
+        path: tool_path.clone(),
+        is_official: false,
+        aliases: vec!["GE-Proton-9-4".to_string()],
+        normalized_aliases: BTreeSet::from(["geproton94".to_string()]),
+    }];
+    let mut mappings = CompatToolMappings::new();
+    mappings.insert(
+        "111".to_string(),
+        BTreeSet::from(["GE-Proton-9-4".to_string()]),
+    );
+
+    let mut diagnostics = Vec::new();
+    let found = resolve_proton_path_from("111", &mappings, &installed_tools, &mut diagnostics);
+    assert_eq!(found.state, SteamAutoPopulateFieldState::Found);
+    assert_eq!(found.proton_path, tool_path);
+
+    let missing = resolve_proton_path_from("222", &mappings, &installed_tools, &mut diagnostics);
     assert_eq!(missing.state, SteamAutoPopulateFieldState::NotFound);
     assert!(missing.proton_path.as_os_str().is_empty());
 }

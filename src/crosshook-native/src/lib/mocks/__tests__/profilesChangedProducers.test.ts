@@ -93,6 +93,17 @@ describe('mock profiles-changed producers', () => {
     expectPayloads(payloads, [{ reason: { kind: 'imported' }, names: [importable.suggested_name] }]);
   });
 
+  it('Steam library import emits imported with imported names only; nothing imported is silent', async () => {
+    await mockCallCommand('steam_library_import', { appIds: ['999'], steamClientInstallPath: null });
+    expect(payloads).toEqual([]);
+
+    await mockCallCommand('steam_library_import', { appIds: ['9999010', '999'], steamClientInstallPath: null });
+    expectPayloads(payloads, [{ reason: { kind: 'imported' }, names: ['synthetic-odyssey'] }]);
+
+    await mockCallCommand('steam_library_import', { appIds: ['9999010'], steamClientInstallPath: null });
+    expect(payloads).toHaveLength(1);
+  });
+
   it('community import emits imported with the imported profile name', async () => {
     const result = await mockCallCommand<{ profile_name: string }>('community_import_profile', {
       path: '/mock/taps/community-profiles/synthetic-quest/community.json',
