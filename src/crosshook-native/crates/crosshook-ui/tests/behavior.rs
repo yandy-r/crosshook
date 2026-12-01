@@ -34,7 +34,7 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _| panic!("unexpected Classic handoff")),
+        open_classic: Rc::new(|_, _, _| panic!("unexpected Classic handoff")),
         detail: "fixture".into(),
         library: None,
         hero: None,

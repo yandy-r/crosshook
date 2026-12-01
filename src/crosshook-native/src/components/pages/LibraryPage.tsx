@@ -31,6 +31,8 @@ import { OnboardingWizard } from '../OnboardingWizard';
 interface LibraryPageProps {
   libraryFilterIntent?: LibraryFilterIntent | null;
   openGameDetailIntent?: OpenGameDetailIntent | null;
+  /** The intent with this token was opened; the shell drops it. */
+  onOpenGameDetailHandled?: (token: number) => void;
   onLibraryFilterChange?: (key: LibraryFilterKey) => void;
   onOpenCommandPalette?: (restoreFocusTo?: HTMLElement | null) => void;
   /**
@@ -46,6 +48,7 @@ const EMPTY_RUNNING_PROFILES: ReadonlySet<string> = new Set();
 export function LibraryPage({
   libraryFilterIntent,
   openGameDetailIntent,
+  onOpenGameDetailHandled,
   onLibraryFilterChange,
   onOpenCommandPalette,
   runningProfiles = EMPTY_RUNNING_PROFILES,
@@ -231,7 +234,8 @@ export function LibraryPage({
     }
     handledOpenGameDetailTokenRef.current = openGameDetailIntent.token;
     void handleOpenGameDetail(openGameDetailIntent.profileName, openGameDetailIntent.heroDetailTab);
-  }, [openGameDetailIntent, handleOpenGameDetail, summaries]);
+    onOpenGameDetailHandled?.(openGameDetailIntent.token);
+  }, [openGameDetailIntent, onOpenGameDetailHandled, handleOpenGameDetail, summaries]);
 
   const handleBackFromDetail = useCallback(() => {
     setPageMode('library');

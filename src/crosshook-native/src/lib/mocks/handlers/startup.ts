@@ -33,6 +33,8 @@ export function registerStartup(map: Map<string, Handler>): void {
 
     return {
       auto_load_profile: autoLoadProfile,
+      // Browser dev mode has no process arguments.
+      start_route: null,
       onboarding: {
         show: !settings.onboarding_completed || showOnboarding,
         // `?onboarding=show` previews the wizard, which only opens for an empty library.

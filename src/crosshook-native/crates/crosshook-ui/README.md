@@ -97,7 +97,9 @@ handoff, which `app.rs` fills from the bridge.
 - **Open in Classic UI.** `bridge::open_classic` runs `crosshook-native` from
   this binary's directory (never `PATH`) through
   `InstanceGuard::release_and_handoff`, without the loader variables this
-  process set, then quits; on failure the page shows why and the native UI
+  process set, then quits. From a Hero Detail placeholder it passes
+  `--route=hero:<profile>:<tab>` (`crosshook_app::start_route`), so Classic
+  opens the same game and tab; on failure the page shows why and the native UI
   keeps the lock.
 - **Route switch timing.** Each switch logs `route switched` with the time
   until the frame after it was presented.

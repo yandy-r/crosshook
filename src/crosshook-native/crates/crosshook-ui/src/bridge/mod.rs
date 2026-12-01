@@ -59,7 +59,7 @@ pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, dispatch_observed, EffectRunner};
 pub use events::{app_events, AppEvents, UiEvent};
-pub use handoff::open_classic;
+pub use handoff::{open_classic, ClassicTarget};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};

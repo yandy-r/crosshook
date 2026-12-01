@@ -28,6 +28,7 @@ use crosshook_app::bootstrap::{
     UmuRefresh,
 };
 use crosshook_app::instance_lock::InstanceLockAttempt;
+use crosshook_app::start_route::{StartRoute, StartTab};
 use crosshook_app::{App, AppEvent, StartupJobKind};
 use crosshook_core::metadata::MetadataStatus;
 use crosshook_core::profile::{GameProfile, ProfileStore};
@@ -246,6 +247,40 @@ async fn live_fields_recompute_after_settings_save() {
     assert!(!after.onboarding.show, "onboarding is live per snapshot");
     assert!(after.onboarding.has_profiles);
     assert_eq!(after.auto_load_profile.as_deref(), Some("elden-ring"));
+}
+
+/// A start route opens only while its profile exists and loads; then it replaces the auto-load,
+/// and a stale or unreadable one leaves the Library (and the auto-load) as usual.
+#[tokio::test]
+async fn start_route_is_live_and_dropped_when_stale() {
+    let dir = tempdir().unwrap();
+    save_profile(dir.path(), "elden-ring");
+    write_settings(
+        dir.path(),
+        &AppSettingsData {
+            auto_load_last_profile: true,
+            last_used_profile: "elden-ring".to_owned(),
+            ..Default::default()
+        },
+    );
+    let route = StartRoute::hero("hades", StartTab::Trainer);
+    assert!(route.is_some());
+    let options = test_options(dir.path()).with_start_route(route.clone());
+    let (app, unknown) = App::bootstrap(fake_flatpak_pre_runtime(), options).expect("bootstrap");
+    assert_eq!(unknown.start_route, None);
+    assert_eq!(unknown.auto_load_profile.as_deref(), Some("elden-ring"));
+
+    let profiles = &app.stores().profiles;
+    profiles.save("hades", &Default::default()).unwrap();
+    let known = app.startup().snapshot();
+    assert_eq!(known.start_route, route);
+    assert_eq!(known.auto_load_profile, None);
+
+    let path = profiles.base_path.join("hades.toml");
+    std::fs::write(&path, "not = [toml").unwrap();
+    assert_eq!(app.startup().snapshot().start_route, None);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(app.startup().snapshot().start_route, None);
 }
 
 /// Jobs resolve to terminal states via `wait_finished` (no sleeps), every job

@@ -3,7 +3,7 @@
 // before a test's `vi.mock('@/lib/ipc')` registration.
 import type { StartupReport } from '../types/startup';
 
-export type StartupAction = 'auto_load_profile' | 'onboarding_prompt' | 'flatpak_migration_notice';
+export type StartupAction = 'auto_load_profile' | 'onboarding_prompt' | 'start_route' | 'flatpak_migration_notice';
 
 export const startupReportState: {
   memoized: Promise<StartupReport> | null;

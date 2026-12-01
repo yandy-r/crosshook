@@ -188,8 +188,10 @@ fn shell_host(session: &Session) -> ShellHost {
         prefs: session.layout_prefs(),
         limits: bridge::layout_limits(),
         persist: Rc::new(move |prefs| writer.save(prefs)),
-        open_classic: Rc::new(move |cx, on_error| {
-            bridge::open_classic(&handoff, cx, move |message, cx| on_error(message, cx));
+        open_classic: Rc::new(move |target, cx, on_error| {
+            bridge::open_classic(&handoff, target, cx, move |message, cx| {
+                on_error(message, cx);
+            });
         }),
         detail: Default::default(),
         library: Some(bridge::library_host(session)),

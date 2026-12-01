@@ -22,6 +22,7 @@ use super::header::{BACK_ID, EDIT_ID, LAUNCH_ID};
 use super::placeholder::{owning_issue, OPEN_CLASSIC_ID};
 use super::profiles_tab::card_focus_id;
 use super::{tab_focus_id, HeroHost, HeroScreen};
+use crate::bridge::ClassicTarget;
 use crate::bridge::{
     hero_intents, library_intents, stream, EventSource, HeroEffects, HeroPort, LibraryEffects,
     LibraryPort, LocalFuture, UiEvent,
@@ -61,7 +62,7 @@ struct Backend {
     profile_loads: Vec<String>,
     health_loads: Vec<String>,
     metadata_loads: Vec<String>,
-    handoffs: usize,
+    handoffs: Vec<Option<ClassicTarget>>,
 }
 
 #[derive(Clone, Default)]
@@ -192,8 +193,8 @@ fn shell_host() -> (ShellHost, Harness) {
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(move |cx, on_error| {
-            handoffs.borrow_mut().handoffs += 1;
+        open_classic: Rc::new(move |target, cx, on_error| {
+            handoffs.borrow_mut().handoffs.push(target);
             on_error(
                 "The Classic UI is not installed next to the native preview.".into(),
                 cx,
@@ -395,11 +396,20 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
         cx.simulate_keystrokes("right");
         cx.run_until_parked();
         assert_eq!(tab(&view, cx), Some(t));
+        // Every placeholder hands off at its own tab (the fake fails, so the hero stays).
+        focus(&view, cx, OPEN_CLASSIC_ID);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let expected = ClassicTarget {
+            profile: "alpha".into(),
+            tab: t,
+        };
+        let handoffs = harness.backend.borrow().handoffs.clone();
+        assert_eq!(handoffs.last(), Some(&Some(expected)));
+        let strip = HeroTab::ALL.iter().position(|x| *x == t).expect("listed");
+        focus(&view, cx, tab_focus_id(strip));
     }
-    focus(&view, cx, OPEN_CLASSIC_ID);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(harness.backend.borrow().handoffs, 1);
+    assert_eq!(harness.backend.borrow().handoffs.len(), 4);
     // The failed handoff is reported on the card; the native UI keeps running.
     let error = view.read_with(cx, shell_handoff_error);
     assert!(error.is_some_and(|e| e.contains("Classic UI is not installed")));

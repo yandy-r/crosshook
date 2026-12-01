@@ -66,7 +66,7 @@ the shared Phase-A order checker. The full sequence (18 steps) is asserted in
 `StartupHandle::snapshot()` (also `BootstrappedApp::startup_report()`, served by the
 `get_startup_report` command) returns a live, idempotent `StartupReport`:
 
-- `auto_load_profile` and `onboarding` are **live** — recomputed from the
+- `auto_load_profile`, `start_route` and `onboarding` are **live** — recomputed from the
   settings/profile stores on every snapshot, so a webview reload after
   dismissing onboarding never re-shows it.
 - `flatpak` and `degraded` are **frozen** at bootstrap.
@@ -81,6 +81,24 @@ the shared Phase-A order checker. The full sequence (18 steps) is asserted in
 The JSON shape is the frontend contract (`src/types/startup.ts`): snake_case
 keys, `JobState` internally tagged `"state"`; pinned byte-for-byte by the
 serde tests in `bootstrap/report/tests.rs`.
+
+### Start route
+
+`start_route::StartRoute` is where Classic opens after "Switch to Classic": the
+argument `--route=hero:<profile>:<tab>` (or `--route <value>`), built by the native UI's handoff and
+passed by Classic to `BootstrapOptions::with_start_route`. Runtime-only.
+
+- The value is untrusted. It is parsed into a closed type: a tab from
+  `StartTab::ALL`, a name `ProfileStore` accepts, at most one route, bounded
+  length. Anything else is no route.
+- Each snapshot reports it only while the profile exists and loads. Otherwise
+  `start_route` is `null` and Classic opens its Library; it is never an error.
+- While it is set, `auto_load_profile` is `null`: the shell loads the routed
+  profile, and two loads must not race.
+- The React shell opens it once per webview session, so a reload stays on the
+  Library.
+- A second Classic start with a route only raises the running window. The route
+  is dropped: an activation must not move a window the user is working in.
 
 ### Test seams
 

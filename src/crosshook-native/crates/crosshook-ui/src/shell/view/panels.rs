@@ -52,7 +52,7 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     )
     // Stays enabled while pending so focus does not jump away; `open_classic` ignores repeats.
     .on_activate(move |_, cx| {
-        me.update(cx, Shell::open_classic).ok();
+        me.update(cx, |shell, cx| shell.open_classic(None, cx)).ok();
     })]
 }
 

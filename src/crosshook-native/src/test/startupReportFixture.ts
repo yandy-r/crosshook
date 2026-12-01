@@ -3,6 +3,7 @@ import type { StartupReport } from '@/types/startup';
 export function makeStartupReport(overrides: Partial<StartupReport> = {}): StartupReport {
   return {
     auto_load_profile: null,
+    start_route: null,
     onboarding: { show: false, has_profiles: true },
     flatpak: { mode: 'native', migration: null },
     degraded: {

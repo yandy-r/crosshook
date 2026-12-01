@@ -21,6 +21,7 @@ pub mod log_tail;
 pub mod presenter;
 mod runtime;
 pub mod services;
+pub mod start_route;
 
 pub use app::App;
 pub use bootstrap::BootstrappedApp;

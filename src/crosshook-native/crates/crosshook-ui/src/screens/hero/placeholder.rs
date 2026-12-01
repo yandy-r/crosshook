@@ -56,7 +56,7 @@ pub(super) fn build(
     let label = if ctx.handoff_pending {
         "Opening Classic UI…"
     } else {
-        "Switch to Classic"
+        "Switch to Classic at this tab"
     };
     let open = {
         let screen = screen.clone();
@@ -89,7 +89,7 @@ pub(super) fn build(
         .child(muted(
             theme,
             "Switching closes the native preview and restarts CrossHook in the Classic UI, \
-             which keeps your data. Classic opens on its Library; open this game there.",
+             which keeps your data. Classic opens this game at this tab.",
         ))
         .child(div().flex().child(open));
     if let Some(error) = &ctx.handoff_error {
