@@ -59,6 +59,8 @@ gpui = { workspace = true, features = ["test-support"] }
 # The `focus_kit` tests drive GPUI Kit widgets headless.
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
+# Reads the view-model parity fixtures for the pipeline layout snapshots.
+serde_json = "1"
 sha2 = "0.10"
 
 [[test]]

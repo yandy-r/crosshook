@@ -183,6 +183,12 @@ impl RunningProfiles {
         self.game_names.contains_key(profile_name)
     }
 
+    /// Whether the session `session_id` is live.
+    #[must_use]
+    pub fn is_live(&self, session_id: &SessionId) -> bool {
+        self.sessions.contains_key(session_id)
+    }
+
     /// Number of distinct profile names with a live game session. Trainer and
     /// anonymous sessions do not count. Not intersected with the loaded
     /// profiles (a running profile that was renamed still counts).

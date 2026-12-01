@@ -1,4 +1,4 @@
-//! Launch view-models: the prefix dependency gate, the launch pipeline and
+//! Launch view-models: the launch state machine, the prefix dependency gate, the launch pipeline and
 //! its detail panel, and the validation-issue to pipeline-node mapping.
 //!
 //! Parity oracle: React `useLaunchDepGate.ts`, `derivePipelineNodes.ts`,
@@ -15,6 +15,7 @@ pub mod dep_gate;
 pub mod pipeline;
 pub mod pipeline_detail;
 pub mod preview;
+pub mod state;
 pub mod validation_map;
 
 #[cfg(test)]
@@ -28,6 +29,10 @@ pub use pipeline::{
     derive_pipeline, PipelineNode, PipelineNodeId, PipelineNodeStatus, PipelineTone,
 };
 pub use preview::{LaunchPreview, PipelineProfile};
+pub use state::{
+    GameTracking, LaunchContext, LaunchEffect, LaunchFeedback, LaunchIntent, LaunchState,
+    LaunchStatus, SessionUpdate, TrainerState, ValidationOutcome,
+};
 
 /// Launch method after inference (`resolved_method` in core).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

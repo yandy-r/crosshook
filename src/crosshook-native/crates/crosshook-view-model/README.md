@@ -366,6 +366,7 @@ both must match.
 
 | Module                    | Classic source                                            |
 | ------------------------- | --------------------------------------------------------- |
+| `launch::state`           | `useLaunchState.ts`                                       |
 | `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`           |
 | `launch::pipeline`        | `derivePipelineNodes.ts`                                  |
 | `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts` |
@@ -430,6 +431,38 @@ both must match.
   new one.
 - The completion event carries no job id, so any completion for the same
   profile and prefix counts, as in Classic.
+
+### Launch state machine
+
+`LaunchState` (a `ViewModel`, `launch::state`) tracks one launch panel:
+`Idle | Ready → Validating → Blocked{issues} | Starting → Running{game,
+trainer} → Exited{code, signal, diagnostic}`. `phase()` projects it onto the
+`LaunchPhase` the pipeline overlays; `status_text`/`hint_text` are Classic's
+strings word for word.
+
+- **Inputs only**: results of its own effects (`CheckOfflineReadiness`,
+  `Validate`, `Start`, `RequestSessionSnapshot`), events of its own sessions'
+  streams (`SessionUpdate`: diagnostic, exited) and registry events
+  (`SessionEvent`, with the `RunningProfiles` seq/snapshot contract). There
+  is no timer and no `check_game_running` / `list_running_profiles` poll.
+- **Generations**: every launch and every reset bumps the generation; a
+  result for an older generation, or for a step no longer pending, is
+  ignored, so a late result never resurrects a reset launch.
+- **Game exit** comes from whichever arrives first, the registry exit or the
+  stream `Exited`; the other only fills in the exit code or diagnostic. An
+  own session that exits before its `Started` result is applied ends the
+  launch when the result arrives.
+- **Trainer sub-state** lives under `Running` and is linked to the game: the
+  game's exit ends both (the registry cancels linked children). A trainer
+  launched without a game tracks the profile's game session; if none was
+  seen, its exit returns to `Ready`.
+
+Deviations from Classic: `LaunchGame` is ignored while the profile's game
+already runs (Classic relied on the disabled button); trainer exits are
+tracked (Classic stayed in `SessionActive`), so the trainer can be launched
+again; diagnostics match by own session id instead of the helper log path;
+`ResetSession` resets locally at once and fires the registry teardown
+without waiting for it.
 
 ## Profile autosave
 

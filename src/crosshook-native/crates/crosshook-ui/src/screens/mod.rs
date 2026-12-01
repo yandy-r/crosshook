@@ -1,0 +1,5 @@
+//! Ported screens. Each screen owns its view state through a
+//! `crosshook-view-model` view-model and reaches services only through the
+//! bridge's UI-owned API.
+
+pub mod launch;
