@@ -27,6 +27,7 @@
 //!   flow will consume, and shows the Launch options tab.
 
 mod header;
+mod known_good;
 mod overview;
 mod placeholder;
 mod profiles_tab;
@@ -37,6 +38,7 @@ use crosshook_view_model::hero::{
     HeroDetailViewModel, HeroEffect, HeroIntent, HeroTab, TabRequest, TabStep,
 };
 use crosshook_view_model::library::ProfileCard;
+use crosshook_view_model::profile::exchange::{ExchangeNotice, ProfileExchange};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Tab, TabStrip};
@@ -49,7 +51,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
 
-use crate::bridge::{call, stall, EffectRunner};
+use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort};
 use crate::media::{CoverArt, CoverSource};
 
 actions!(
@@ -88,6 +90,8 @@ pub struct HeroHost {
     pub events: EventsFn,
     /// Loads the portrait cover.
     pub covers: Rc<dyn CoverSource>,
+    /// Mark Known-Good; `None` hides the action.
+    pub known_good: Option<Rc<dyn ProfileExchangePort>>,
 }
 
 /// What the screen asks the shell to do.
@@ -114,6 +118,8 @@ pub enum HeroEvent {
     ToggleFavorite(String),
     /// Ctrl+PgUp/PgDn (or LB/RB) changed the tab: focus on the strip follows the selection.
     TabCycled,
+    /// Mark Known-Good finished: the shell shows `notice` as a toast.
+    Notice(ExchangeNotice),
 }
 
 /// What the Library and the shell own, read each frame.
@@ -138,6 +144,8 @@ pub struct HeroScreen {
     vm: HeroDetailViewModel,
     runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
     covers: Entity<CoverArt>,
+    known_good: Option<Rc<dyn ProfileExchangePort>>,
+    exchange: ProfileExchange,
     scroll: ScrollHandle,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -151,10 +159,17 @@ impl HeroScreen {
         let covers = cx.new(|cx| CoverArt::new(host.covers.clone(), cx));
         let subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
         let events = (host.events)(cx);
+        let exchange = ProfileExchange::new(
+            host.known_good
+                .as_ref()
+                .is_some_and(|port| port.metadata_available()),
+        );
         Self {
             vm: HeroDetailViewModel::default(),
             runner: host.runner,
             covers,
+            known_good: host.known_good,
+            exchange,
             scroll: ScrollHandle::new(),
             _events: events,
             _subscriptions: subscriptions,

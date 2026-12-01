@@ -2,6 +2,7 @@
 //! owns its own file.
 
 mod events;
+mod exchange;
 mod helpers;
 mod history;
 mod imports;

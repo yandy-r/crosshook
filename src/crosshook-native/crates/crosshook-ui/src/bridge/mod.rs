@@ -40,6 +40,7 @@ mod portals;
 mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
+mod profile_exchange;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
@@ -59,7 +60,7 @@ pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, dispatch_observed, EffectRunner};
-pub use events::{app_events, AppEvents, UiEvent};
+pub use events::{app_events, ui_event, AppEvents, UiEvent};
 #[cfg(feature = "test-support")]
 pub use file_chooser::UnavailableChooser;
 pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
@@ -79,6 +80,7 @@ pub use profile_editor::{
     AppProfileEditor, ProfileBase, ProfileEditorEffects, ProfileEditorIntent, ProfileEditorModel,
     ProfileEditorPort,
 };
+pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,

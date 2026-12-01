@@ -180,6 +180,7 @@ fn shell_host() -> (ShellHost, Harness) {
             })
         }),
         covers: Rc::new(NoArt),
+        known_good: None,
     };
     let handoffs = backend.clone();
     let host = ShellHost {

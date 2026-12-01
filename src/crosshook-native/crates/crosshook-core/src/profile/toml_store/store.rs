@@ -221,6 +221,30 @@ impl ProfileStore {
         Ok(profile)
     }
 
+    /// Converts already-read legacy `.profile` `content` and saves it as
+    /// `name`. The caller reads the file (so it can refuse symlinks and
+    /// oversized files on one open handle); the conversion matches
+    /// [`Self::import_legacy`].
+    ///
+    /// # Errors
+    /// - `ProfileStoreError::InvalidName` if `name` is not a valid profile name.
+    /// - `ProfileStoreError::AlreadyExists` if a profile of that name exists; it is left
+    ///   untouched (import never overwrites).
+    /// - `ProfileStoreError::Io` or `ProfileStoreError::TomlSer` on write failure.
+    pub fn import_legacy_content(
+        &self,
+        name: &str,
+        content: &str,
+    ) -> Result<GameProfile, ProfileStoreError> {
+        let profile_name = validate_name(name)?;
+        if self.name_taken(&profile_name) {
+            return Err(ProfileStoreError::AlreadyExists(profile_name));
+        }
+        let profile = GameProfile::from(legacy::parse(content));
+        self.save(&profile_name, &profile)?;
+        Ok(profile)
+    }
+
     /// Duplicates an existing profile under a new, unique copy name.
     ///
     /// Loads the source profile, generates a collision-free name via

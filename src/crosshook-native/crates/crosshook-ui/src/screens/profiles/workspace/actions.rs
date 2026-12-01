@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::rules::{delete_body, delete_label, next_after_delete};
-use super::{Busy, ProfileWorkspaceView, WorkspaceEvent, ID_PREFIX};
+use super::{Busy, ProfileWorkspaceView, WorkspaceEvent, ID_PREFIX, UNSAVED};
 use crate::bridge::call;
 use crate::screens::profiles::editor::{SaveReviewRequest, Toolbar};
 use crate::screens::profiles::review::{self, ReviewSpec};
@@ -25,8 +25,6 @@ use crate::screens::profiles::review::{self, ReviewSpec};
 pub fn action_id(action: &str) -> String {
     format!("{ID_PREFIX}.{action}")
 }
-
-const UNSAVED: &str = "Pending edits could not be saved. Retry or resolve them first.";
 
 fn name_of(name: &str) -> String {
     one_line(name, 80)
@@ -37,8 +35,13 @@ impl ProfileWorkspaceView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> Toolbar {
         let weak = cx.weak_entity();
         Rc::new(move |actionable, focus, window, cx| {
-            let busy = weak.upgrade().and_then(|view| view.read(cx).busy);
-            actions_bar(&weak, actionable && busy.is_none(), busy, focus, window, cx)
+            let (busy, exchanging) = weak.upgrade().map_or((None, false), |view| {
+                let view = view.read(cx);
+                let exchanging = view.exchange().is_some_and(|m| m.busy().is_some());
+                (view.busy, exchanging)
+            });
+            let enabled = actionable && busy.is_none() && !exchanging;
+            actions_bar(&weak, enabled, busy, focus, window, cx)
         })
     }
 
@@ -322,6 +325,7 @@ fn actions_bar(
         focus,
         cx,
     );
+    let exchange = super::exchange_bar::exchange_buttons(view, enabled, focus, window, cx);
     div()
         .id(format!("{ID_PREFIX}.actions"))
         .role(gpui::Role::Toolbar)
@@ -332,6 +336,7 @@ fn actions_bar(
         .gap(theme.spacing(8.0))
         .child(duplicate)
         .child(rename)
+        .children(exchange)
         .child(div().flex_1())
         .child(delete)
         .into_any_element()

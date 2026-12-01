@@ -11,43 +11,43 @@ Status: ✅ ported and tested · ➖ intentionally different (reason given) · �
 
 The labels, placeholders, help texts and messages are copied verbatim from Classic (`fields.rs`). The fields shown for each launch method match `RuntimeSection.tsx` and `TrainerSection.tsx` (`EditorSection::fields`).
 
-| Section  | Classic field (label → profile key)                                  | Control                                     | Status                                             |
-| -------- | -------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------- |
-| Identity | Profile Name → file name                                             | text; read-only once saved                  | ✅                                                 |
-| Identity | Game Name → `game.name`                                              | text                                        | ✅                                                 |
-| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅                                                 |
-| Identity | Steam App ID (read-only, resolved art id)                            | row                                         | ✅                                                 |
-| Identity | Cover art source (read-only)                                         | row                                         | ✅                                                 |
-| Runtime  | Runner Method → `launch.method` (+ `steam.enabled`)                  | select                                      | ✅                                                 |
-| Runtime  | Steam App ID → `steam.app_id` (steam)                                | text                                        | ✅                                                 |
-| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅                                                 |
-| Runtime  | Launcher Name → `steam.launcher.display_name` (steam, proton_run)    | text                                        | ✅                                                 |
-| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅                                                 |
-| Runtime  | Auto-Populate Steam (cards, Apply, diagnostics, hints)               | panel                                       | ✅                                                 |
-| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅                                                 |
-| Runtime  | Steam App ID → `runtime.steam_app_id` (proton_run)                   | text with inline check                      | ✅                                                 |
-| Runtime  | umu store / umu codename → `runtime.umu_store` / `umu_codename`      | text                                        | ✅                                                 |
-| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅                                                 |
-| Runtime  | Runner → `runtime.umu_preference` (proton_run)                       | select with "Use global default (…)"        | ✅                                                 |
-| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                        |
-| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅                                                 |
-| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                         |
-| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅                                                 |
-| Trainer  | Trainer type (offline scoring) → `trainer.trainer_type`              | select over the catalog, Classic fallback   | ✅                                                 |
-| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                         |
-| Trainer  | Trainer Loading Mode → `trainer.loading_mode`                        | select                                      | ✅                                                 |
-| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)            |
-| Trainer  | Network isolation → `launch.network_isolation`                       | checkbox, forced off for network trainers   | ✅                                                 |
-| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891            |
-| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                         |
-| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819             |
-| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅                                                 |
-| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                         |
-| Other    | Load Profile selector and pin (Classic page only)                    | select + pin                                | ➖ the Library selects profiles; favorites YAN-861 |
-| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                        |
-| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                        |
-| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                |
-| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ✅ see [Workspace](#workspace-yan-887)             |
+| Section  | Classic field (label → profile key)                                  | Control                                     | Status                                                        |
+| -------- | -------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| Identity | Profile Name → file name                                             | text; read-only once saved                  | ✅                                                            |
+| Identity | Game Name → `game.name`                                              | text                                        | ✅                                                            |
+| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅                                                            |
+| Identity | Steam App ID (read-only, resolved art id)                            | row                                         | ✅                                                            |
+| Identity | Cover art source (read-only)                                         | row                                         | ✅                                                            |
+| Runtime  | Runner Method → `launch.method` (+ `steam.enabled`)                  | select                                      | ✅                                                            |
+| Runtime  | Steam App ID → `steam.app_id` (steam)                                | text                                        | ✅                                                            |
+| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅                                                            |
+| Runtime  | Launcher Name → `steam.launcher.display_name` (steam, proton_run)    | text                                        | ✅                                                            |
+| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅                                                            |
+| Runtime  | Auto-Populate Steam (cards, Apply, diagnostics, hints)               | panel                                       | ✅                                                            |
+| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅                                                            |
+| Runtime  | Steam App ID → `runtime.steam_app_id` (proton_run)                   | text with inline check                      | ✅                                                            |
+| Runtime  | umu store / umu codename → `runtime.umu_store` / `umu_codename`      | text                                        | ✅                                                            |
+| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅                                                            |
+| Runtime  | Runner → `runtime.umu_preference` (proton_run)                       | select with "Use global default (…)"        | ✅                                                            |
+| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                                    |
+| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅                                                            |
+| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                                     |
+| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅                                                            |
+| Trainer  | Trainer type (offline scoring) → `trainer.trainer_type`              | select over the catalog, Classic fallback   | ✅                                                            |
+| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                                     |
+| Trainer  | Trainer Loading Mode → `trainer.loading_mode`                        | select                                      | ✅                                                            |
+| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)                        |
+| Trainer  | Network isolation → `launch.network_isolation`                       | checkbox, forced off for network trainers   | ✅                                                            |
+| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891                        |
+| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                                     |
+| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819                         |
+| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅                                                            |
+| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                                     |
+| Other    | Load Profile selector and pin (Classic page only)                    | select + pin                                | ➖ the Library selects profiles; favorites YAN-861 (✅ below) |
+| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                                    |
+| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                                    |
+| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                            |
+| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ✅ see [Workspace](#workspace-yan-887)                        |
 
 ## Validation
 
@@ -111,3 +111,17 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | Delete overlay naming the profile and its launcher files        | Destructive confirm naming the profile; "Delete Profile and Launcher" when one exists                      | ✅; ➖ launcher paths are not printed (path-free dialogs). Pending edits are dropped and no write runs behind the delete      |
 | After delete: keep selection or load `names[0]`                 | Opens the next profile in sorted order, else the previous, else a new profile; `WorkspaceEvent::Deleted`   | ➖ hosts move card focus from the event                                                                                       |
 | `ProfileReviewModal` (install, community import)                | `review::open` with status chip, rows (`Not set`), description, Cancel / confirm                           | ✅ reusable; used before a new profile replaces a saved one of the same name                                                  |
+
+## Exchange, favorites and known-good (YAN-861)
+
+- **Native**: `crosshook-view-model/src/profile/exchange.rs` (flow and disabled reasons), `crosshook-ui/src/screens/profiles/workspace/{exchange,exchange_bar}.rs` (actions, dialogs, toasts), `screens/hero/known_good.rs` (hero quick action), `bridge/profile_exchange.rs` and the `OpenDirectory` seam in `bridge/portals.rs`; app side `crosshook-app/src/services/profiles/exchange.rs` and `ProfileWriter::mark_latest_known_good`.
+- **Tracking**: Linear YAN-861.
+- **Tests**: view-model flows (`profile/exchange/tests.rs`), `ProfileWriter` import/export/known-good tests (`services/profiles/tests/exchange.rs`), community export without machine-local data (`services/community/tests/imports.rs`), fixture-store workspace flows (`crosshook-ui/tests/profile_exchange.rs`).
+
+| Classic                                                            | Native                                                                                                                                                           | Status                                                                                                                                                                              |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Favorite toggle (Library card, context rail)                       | Library and hero header (YAN-854/872); workspace toggle emits `WorkspaceEvent::ToggleFavorite` for the host's Library toggle                                     | ✅ one path (`LibraryIntent::ToggleFavorite` → `ProfileWriter::set_favorite`); `favorite_toggled` refreshes favorites only (tested). Command palette entry is M4-10                 |
+| Preview (`profile_export_toml`, hooks stripped) in a modal         | Export TOML…: portal save dialog (`<slug>.toml`), then `ProfileWriter::export_toml_file`, the same text byte for byte, written atomically                        | ➖ writes a file instead of a preview modal; refuses targets inside CrossHook's config, data and state folders and non-regular files; "Open folder" toast (OpenURI `OpenDirectory`) |
+| Community Export (`community_export_profile`, save dialog)         | Community Export…: portal save dialog (`<slug>.json`, Classic name), then `CommunityService::export_profile_file`                                                | ✅; toast names the file, not the path                                                                                                                                              |
+| Mark known good (history panel, per revision)                      | Mark Known-Good in the workspace and hero: tags the newest revision; disabled without metadata with Classic's text                                               | ➖ per-revision marking stays with history (M4-13)                                                                                                                                  |
+| Legacy import (`profile_import_legacy`, removed in #593; CLI only) | Import Legacy…: portal open dialog (`.profile`), review modal, `ProfileWriter::import_legacy` (one `O_NOFOLLOW` read, regular file, ≤ 64 KiB), opens the profile | ➖ never replaces a profile: a taken name stops before the review                                                                                                                   |

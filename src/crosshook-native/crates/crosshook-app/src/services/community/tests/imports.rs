@@ -283,3 +283,120 @@ async fn invalid_stored_url_or_branch_fails_closed_for_listing_and_import() {
         assert_eq!(harness.next_event().await, None);
     }
 }
+
+/// YAN-861: a community export carries the shareable profile only — never the
+/// machine-local paths, the per-profile mods registry (`profile_mods`) or any
+/// other metadata.
+#[tokio::test]
+async fn export_never_includes_machine_local_data() {
+    use crosshook_core::mods::{ModCategory, ModProvenance, ProfileModInput};
+    use crosshook_core::profile::GameProfile;
+
+    let harness = Harness::new();
+    let writer = crate::services::profiles::ProfileWriter::new(
+        harness.profiles.clone(),
+        harness.metadata.clone(),
+        harness.settings.clone(),
+        crate::EventBus::default(),
+    );
+    let mut profile = GameProfile::default();
+    profile.game.name = "Local Game".into();
+    profile.game.executable_path = "/home/deck/Games/LocalGame/game.exe".into();
+    profile.trainer.path = "/home/deck/Trainers/secret-trainer.exe".into();
+    profile.steam.app_id = "424242".into();
+    profile.steam.compatdata_path =
+        "/home/deck/.local/share/Steam/steamapps/compatdata/424242".into();
+    profile.runtime.prefix_path = "/home/deck/Prefixes/local".into();
+    writer.save("local-game".into(), profile).await.unwrap();
+    let profile_id = harness
+        .metadata
+        .lookup_profile_id("local-game")
+        .unwrap()
+        .unwrap();
+    harness
+        .metadata
+        .add_profile_mod(
+            &profile_id,
+            &ProfileModInput {
+                name: "LocalOnlyModMarker".into(),
+                category: ModCategory::Other,
+                paths: vec!["/home/deck/Mods/LocalOnlyModMarker".into()],
+                enabled: true,
+                source_url: None,
+                provenance: ModProvenance::Manual,
+            },
+        )
+        .unwrap();
+    let destination = harness.root.path().join("export/local-game.json");
+
+    harness
+        .service
+        .export_profile("local-game".into(), destination.to_str().unwrap().into())
+        .await
+        .unwrap();
+
+    let text = fs::read_to_string(&destination).unwrap();
+    // The trainer display name (file stem) is shareable by design; its path is not.
+    for local in ["/home/deck", "LocalOnlyModMarker", &profile_id] {
+        assert!(!text.contains(local), "export leaks {local:?}:\n{text}");
+    }
+    assert!(text.contains("Local Game"));
+}
+
+/// YAN-861: the native export writes the same JSON atomically, and only to a
+/// `.json` target outside CrossHook's folders (never over settings or a
+/// profile, never into a FIFO).
+#[tokio::test]
+async fn export_file_matches_the_export_and_refuses_unsafe_targets() {
+    let harness = Harness::new();
+    let workspace = harness.subscribe_workspace(URL);
+    let source = workspace.join("profile.json");
+    write_manifest(&source, "File Game");
+    harness.service.import_profile(source).await.unwrap();
+    let out = harness.root.path().join("out");
+    fs::create_dir_all(&out).unwrap();
+    let classic = out.join("classic.json");
+    harness
+        .service
+        .export_profile("file-game".into(), classic.to_str().unwrap().into())
+        .await
+        .unwrap();
+
+    let native = out.join("native.json");
+    let written = harness
+        .service
+        .export_profile_file("file-game".into(), native.clone())
+        .await
+        .unwrap();
+    assert_eq!(written, native);
+    assert_eq!(fs::read(&native).unwrap(), fs::read(&classic).unwrap());
+
+    let settings = harness.settings.settings_path();
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(&settings, "x = 1\n").unwrap();
+    let fifo = out.join("pipe.json");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let in_settings_dir = settings.with_file_name("planted.json");
+    for target in [
+        in_settings_dir.clone(),
+        harness.profiles.base_path.join("file-game.json"),
+        fifo,
+        out.join("wrong.toml"),
+        std::path::PathBuf::from("relative.json"),
+    ] {
+        let error = harness
+            .service
+            .export_profile_file("file-game".into(), target.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), path_validation(), "{}", target.display());
+    }
+    assert!(!in_settings_dir.exists());
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "x = 1\n");
+    let missing = harness
+        .service
+        .export_profile_file("file-game".into(), out.join("no/such/dir.json"))
+        .await
+        .unwrap_err();
+    assert_eq!(missing.kind(), AppErrorKind::NotFound);
+}

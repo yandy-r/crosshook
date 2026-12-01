@@ -9,6 +9,12 @@ const PROFILE_EXTENSION: &str = "profile";
 pub fn load(profiles_dir: &Path, name: &str) -> io::Result<LegacyProfileData> {
     let path = profile_path(profiles_dir, name)?;
     let content = fs::read_to_string(&path)?;
+    Ok(parse(&content))
+}
+
+/// Parses the `Key=Value` lines of a legacy `.profile` file. Unknown keys and
+/// lines without `=` are ignored; Wine `Z:` paths become host paths.
+pub fn parse(content: &str) -> LegacyProfileData {
     let mut data = LegacyProfileData::default();
 
     for line in content.lines() {
@@ -49,7 +55,7 @@ pub fn load(profiles_dir: &Path, name: &str) -> io::Result<LegacyProfileData> {
         }
     }
 
-    Ok(data)
+    data
 }
 
 pub fn validate_name(name: &str) -> io::Result<()> {

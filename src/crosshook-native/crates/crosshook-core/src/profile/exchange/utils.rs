@@ -226,6 +226,23 @@ pub(super) fn write_manifest(
         })?;
     }
 
+    let json = manifest_json(output_path, manifest)?;
+
+    fs::write(output_path, json).map_err(|error| CommunityExchangeError::Io {
+        action: "write the community profile JSON".to_string(),
+        path: output_path.to_path_buf(),
+        message: error.to_string(),
+    })?;
+
+    Ok(())
+}
+
+/// The pretty JSON text of `manifest` with an explicit `schema_version`, as
+/// [`write_manifest`] writes it. `output_path` only labels errors.
+pub(super) fn manifest_json(
+    output_path: &Path,
+    manifest: &CommunityProfileManifest,
+) -> Result<String, CommunityExchangeError> {
     let mut value =
         serde_json::to_value(manifest).map_err(|error| CommunityExchangeError::Json {
             path: output_path.to_path_buf(),
@@ -242,17 +259,8 @@ pub(super) fn write_manifest(
         Value::from(manifest.schema_version),
     );
 
-    let json =
-        serde_json::to_string_pretty(&value).map_err(|error| CommunityExchangeError::Json {
-            path: output_path.to_path_buf(),
-            message: error.to_string(),
-        })?;
-
-    fs::write(output_path, json).map_err(|error| CommunityExchangeError::Io {
-        action: "write the community profile JSON".to_string(),
+    serde_json::to_string_pretty(&value).map_err(|error| CommunityExchangeError::Json {
         path: output_path.to_path_buf(),
         message: error.to_string(),
-    })?;
-
-    Ok(())
+    })
 }

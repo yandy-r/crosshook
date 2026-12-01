@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use ashpd::desktop::file_chooser::{FileFilter as PortalFilter, SelectedFiles};
-use ashpd::desktop::open_uri::OpenFileRequest;
+use ashpd::desktop::open_uri::{OpenDirectoryRequest, OpenFileRequest};
 use ashpd::desktop::ResponseError;
 use ashpd::zbus;
 use crosshook_app::external_links::Url;
@@ -59,6 +59,15 @@ pub(crate) trait UriOpener: Send + Sync + 'static {
     fn open_uri<'a>(&'a self, url: &'a Url) -> SendFuture<'a, Result<(), PortalError>>;
 }
 
+/// The OpenURI portal's `OpenDirectory` seam: shows the folder holding a
+/// file the user just exported, in their file manager.
+pub(crate) trait FolderOpener: Send + Sync + 'static {
+    /// Opens the folder holding `file`. The file is reopened by path (only
+    /// while it is a regular file, not a symlink or FIFO) and handed to the
+    /// portal as a descriptor.
+    fn open_folder<'a>(&'a self, file: &'a Path) -> SendFuture<'a, Result<(), PortalError>>;
+}
+
 /// The session-bus portals, through `ashpd`.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct AshpdPortals;
@@ -91,6 +100,42 @@ impl UriOpener for AshpdPortals {
             let result = OpenFileRequest::default()
                 .ask(false)
                 .send_uri(&uri)
+                .await
+                .and_then(|request| request.response());
+            match result {
+                Ok(()) | Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(()),
+                Err(error) => Err(classify("OpenURI", &error)),
+            }
+        })
+    }
+}
+
+impl FolderOpener for AshpdPortals {
+    fn open_folder<'a>(&'a self, file: &'a Path) -> SendFuture<'a, Result<(), PortalError>> {
+        Box::pin(async move {
+            // The file CrossHook just wrote (through a symlink the user picked,
+            // if any); read-only, close-on-exec, on a blocking thread.
+            let path = file.to_path_buf();
+            #[allow(clippy::disallowed_methods)] // runs on tokio's blocking pool
+            let opened = tokio::task::spawn_blocking(move || {
+                // A symlink or a FIFO (whose open would block) is refused.
+                let meta = std::fs::symlink_metadata(&path)?;
+                if !meta.file_type().is_file() {
+                    return Err(std::io::Error::other("not a regular file"));
+                }
+                std::fs::File::open(path)
+            })
+            .await;
+            let handle = match opened {
+                Ok(Ok(handle)) => handle,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "could not open the exported file for OpenDirectory");
+                    return Err(PortalError::Failed);
+                }
+                Err(_) => return Err(PortalError::Failed),
+            };
+            let result = OpenDirectoryRequest::default()
+                .send(&handle)
                 .await
                 .and_then(|request| request.response());
             match result {

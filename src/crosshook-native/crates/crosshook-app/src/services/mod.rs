@@ -16,6 +16,7 @@ pub mod collections;
 pub mod community;
 pub mod diagnostics;
 pub mod discovery;
+pub(crate) mod export_target;
 pub mod health;
 pub mod host_tools;
 pub mod install;

@@ -166,6 +166,7 @@ pub fn hero_host(session: &Session) -> HeroHost {
             })
         }),
         covers: Rc::new(AppCoverArt::new(session.clone())),
+        known_good: Some(Rc::new(super::AppProfileExchange::new(session))),
     }
 }
 

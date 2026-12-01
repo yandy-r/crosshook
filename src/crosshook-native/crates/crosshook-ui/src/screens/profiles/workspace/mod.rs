@@ -1,6 +1,8 @@
 //! The profile workspace (M2-05): the profile editor with autosave, the
-//! actions bar (Duplicate, Rename, Delete), F2 rename, and the rename,
-//! delete-confirm and new-profile review dialogs.
+//! actions bar (Duplicate, Rename, Delete; with [`ProfileWorkspaceView::attach_exchange`]
+//! also Export TOML, Community Export, Import Legacy and Mark Known-Good, and
+//! with [`ProfileWorkspaceView::set_favorite`] the favorite toggle), F2
+//! rename, and the rename, delete-confirm and new-profile review dialogs.
 //!
 //! Hosting: the Hero Profiles tab and the Profiles route mount one
 //! [`ProfileWorkspaceView`] when they are ported (YAN-854 / M2-03); until
@@ -19,6 +21,8 @@
 //! runs behind a delete.
 
 mod actions;
+mod exchange;
+mod exchange_bar;
 mod rename;
 pub mod rules;
 
@@ -38,6 +42,11 @@ use crate::bridge::{
     EffectRunner, EventSource, ProfileActionsPort, ProfileAutosavePort, ProfileEditorModel,
 };
 use crate::screens::profiles::editor::ProfileEditorView;
+
+pub use exchange::{FavoriteState, OPEN_FOLDER_ACTION};
+
+/// Shown when pending edits could not be written before an action.
+const UNSAVED: &str = "Pending edits could not be saved. Retry or resolve them first.";
 
 /// Focus id prefix of the workspace's own controls.
 pub const ID_PREFIX: &str = "profile-workspace";
@@ -66,6 +75,9 @@ pub enum WorkspaceEvent {
         /// The profile opened instead.
         next: Option<String>,
     },
+    /// The user flipped the open profile's favorite flag; the host runs the
+    /// Library's optimistic toggle (metadata only, no health re-validation).
+    ToggleFavorite(String),
 }
 
 /// A lifecycle action in flight.
@@ -89,6 +101,10 @@ pub struct ProfileWorkspaceView {
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
     rename_input: Entity<crosshook_widgets::form::TextInputState>,
+    /// Exchange actions, when attached.
+    exchange: Option<exchange::ExchangeHost>,
+    /// The favorite toggle's state, when the host supplies it.
+    favorite: Option<FavoriteState>,
 }
 
 impl EventEmitter<WorkspaceEvent> for ProfileWorkspaceView {}
@@ -130,6 +146,8 @@ impl ProfileWorkspaceView {
             busy: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
+            exchange: None,
+            favorite: None,
         };
         view.install_hooks(cx);
         view
@@ -203,7 +221,7 @@ impl ProfileWorkspaceView {
     /// Like [`Self::actionable`] but ignoring an open rename dialog, so the
     /// bar's buttons stay enabled under it and focus can return to them.
     pub(super) fn can_act(&self, cx: &gpui::App) -> Option<String> {
-        if self.busy.is_some() {
+        if self.busy.is_some() || self.exchange().is_some_and(|model| model.busy().is_some()) {
             return None;
         }
         let editor = self.editor.read(cx);

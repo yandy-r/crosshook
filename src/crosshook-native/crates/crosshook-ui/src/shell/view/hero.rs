@@ -195,6 +195,15 @@ impl Shell {
                     cx.notify();
                 }
             }
+            HeroEvent::Notice(notice) => {
+                let title = crosshook_widgets::text::one_line(&notice.title(), 120);
+                let spec = if notice.is_error() {
+                    ToastSpec::error(title)
+                } else {
+                    ToastSpec::success(title)
+                };
+                self.overlays.toast(spec, cx);
+            }
             HeroEvent::ToggleFavorite(game) => {
                 if let Some(library) = &self.library {
                     let game = game.clone();

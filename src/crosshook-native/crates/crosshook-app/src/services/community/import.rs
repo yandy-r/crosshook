@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
 use crosshook_core::profile::{
-    export_community_profile, preview_community_profile_import, CommunityExportResult,
-    CommunityImportPreview, CommunityImportResult,
+    community_profile_json, export_community_profile, preview_community_profile_import,
+    CommunityExportResult, CommunityImportPreview, CommunityImportResult,
 };
 
 use super::containment::{contain_in_taps, require_regular_json};
 use super::taps::current_workspaces;
 use super::CommunityService;
+use crate::services::export_target::{check_export_target, protected_roots, write_export};
 use crate::services::{profiles::ProfileCommit, run_blocking};
 use crate::{AppError, AppErrorKind};
 
@@ -25,6 +26,32 @@ impl CommunityService {
                 profile_name.trim(),
                 &PathBuf::from(output_path),
             )?)
+        })
+        .await
+    }
+
+    /// Writes the community manifest of `profile_name` (the same JSON as
+    /// [`Self::export_profile`]) to the user-chosen `output`, atomically,
+    /// after the `export_target` checks: absolute `.json` path, regular file
+    /// if it exists, outside every CrossHook folder. No folder is created.
+    /// Returns the path written.
+    ///
+    /// # Errors
+    /// `Validation` for a refused target; `NotFound` for a missing profile
+    /// or folder; `Io` on read or write failure. Messages carry no paths.
+    pub async fn export_profile_file(
+        &self,
+        profile_name: String,
+        output: PathBuf,
+    ) -> Result<PathBuf, AppError> {
+        let name = crosshook_core::profile::ProfileStore::validate_profile_name(&profile_name)?;
+        let profiles_dir = self.profiles.base_path.clone();
+        let roots = protected_roots(&[&self.profiles.base_path, &self.settings.base_path]);
+        run_blocking(move || {
+            check_export_target(&roots, &output, "json")?;
+            let json = community_profile_json(&profiles_dir, &name)?;
+            write_export(&output, json.as_bytes())?;
+            Ok(output)
         })
         .await
     }
