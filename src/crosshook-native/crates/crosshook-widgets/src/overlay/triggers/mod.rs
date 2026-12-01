@@ -4,5 +4,5 @@
 //! - [`context_menu`]: opens a menu on a right click, Shift+F10 or the Menu key.
 //! - [`tooltip`]: shows a tooltip on hover (keyboard focus is handled by the host).
 
-pub mod context_menu;
-pub mod tooltip;
+pub(super) mod context_menu;
+pub(super) mod tooltip;

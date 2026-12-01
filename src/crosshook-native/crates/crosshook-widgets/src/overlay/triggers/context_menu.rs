@@ -19,7 +19,7 @@ use crate::focus::Rect;
 use crate::overlay::host::Overlays;
 use crate::overlay::keys::{OpenContextMenu, CONTEXT_MENU_CONTEXT};
 use crate::overlay::placement::AnchorTarget;
-use crate::overlay::view::menu::MenuItem;
+use crate::overlay::MenuItem;
 
 /// Wraps `child` in a context-menu trigger.
 ///

@@ -281,3 +281,52 @@ fn opening_a_menu_hides_a_shown_tooltip(cx: &mut TestAppContext) {
     });
     assert_eq!(shown(window, cx), None);
 }
+
+#[gpui::test]
+fn a_visible_tooltip_follows_layout_changes_without_input(cx: &mut TestAppContext) {
+    let (window, view) = harness::open(
+        cx,
+        HarnessOpts {
+            theme: ThemeOptions {
+                reduced_motion: true,
+                ..ThemeOptions::default()
+            },
+            ..HarnessOpts::default()
+        },
+    );
+    keys(window, cx, "tab tab tab tab");
+    advance(cx, MS(301));
+    assert_eq!(shown(window, cx).as_deref(), Some("base.tip"));
+    let mut visual = visual(window, cx);
+    let before = visual.debug_bounds("overlay.tooltip").unwrap();
+
+    update(&view, window, cx, |shell, _, _| shell.tooltip_offset = 120.);
+    assert_eq!(shown(window, cx).as_deref(), Some("base.tip"));
+    let after = visual.debug_bounds("overlay.tooltip").unwrap();
+    assert_ne!(before.origin.y, after.origin.y);
+    let target = rect_of(&view, cx, "base.tip").unwrap();
+    assert!(
+        after.bottom() <= px(target.y),
+        "{after:?} should be above {target:?}"
+    );
+    let renders = view.read_with(cx, |shell, _| shell.renders.get());
+    advance(cx, Duration::from_secs(1));
+    assert_eq!(view.read_with(cx, |shell, _| shell.renders.get()), renders);
+}
+
+#[gpui::test]
+fn tooltip_text_is_the_focused_controls_accessible_description(cx: &mut TestAppContext) {
+    use crate::a11y::snapshot::{tree, Recorder};
+
+    cx.update(|cx| cx.set_global(Recorder::default()));
+    let (window, view) = harness::open(cx, HarnessOpts::default());
+    keys(window, cx, "tab tab tab tab");
+    assert_eq!(focused(&view, cx).as_deref(), Some("base.tip"));
+    cx.update(|cx| {
+        let (update, keys) = tree(cx);
+        let (_, id) = keys.iter().find(|(key, _)| key == "base.tip").unwrap();
+        let (_, node) = update.nodes.iter().find(|(key, _)| key == id).unwrap();
+        assert_eq!(node.role(), gpui::Role::Button);
+        assert_eq!(node.description(), Some("Tip text"));
+    });
+}

@@ -4,17 +4,20 @@
 //! Every operation queues [`Effect`]s for the root view to apply, in the order they happened, and
 //! notifies the host so the root observes it.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 use gpui::Context;
 
+use super::notifications::at_deadline;
 use super::{Ask, Effect, EntryContent, OverlayHost};
 use crate::overlay::announcer::Politeness;
+use crate::overlay::confirmation::DialogOutcome;
 use crate::overlay::model::{
     Closed, DialogRole, DismissPolicy, DismissReason, OverlayEntry, OverlayId, OverlayKind,
 };
 use crate::overlay::placement::{AnchorTarget, Placement};
-use crate::overlay::view::menu::{MenuItem, SelectFn};
+use crate::overlay::view::menu::SelectFn;
+use crate::overlay::view::menu_item::{MenuItem, MenuView};
 use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
 
 impl OverlayHost {
@@ -27,6 +30,7 @@ impl OverlayHost {
         initial: Option<&str>,
     ) -> Option<OverlayEntry> {
         let entry = self.stack.push(kind, dismiss)?;
+        self.rendered_layers.take();
         // A new layer covers whatever the tooltip pointed at.
         self.hide_tooltip_now();
         let ids = ModalCx {
@@ -93,21 +97,26 @@ impl OverlayHost {
     pub(super) fn open_menu(
         &mut self,
         anchor: AnchorTarget,
-        items: Rc<[MenuItem]>,
+        items: Vec<MenuItem>,
         on_select: SelectFn,
         cx: &mut Context<Self>,
     ) -> Option<OverlayId> {
         let closed = self.stack.close_kind_above(&[OverlayKind::Menu]);
         self.release_all(closed);
         self.hide_tooltip_now();
-        let opened = self.push(OverlayKind::Menu, DismissPolicy::LIGHT, None);
+        let opened = self.push(OverlayKind::Menu, DismissPolicy::MODAL, None);
         cx.notify();
         let entry = opened?;
+        let ids = ModalCx {
+            id: entry.id,
+            layer: entry.layer,
+        };
+        let view = Rc::new(MenuView::new(&ids, items));
         self.entries.insert(
             entry.id,
             EntryContent::Menu {
                 anchor,
-                items,
+                view,
                 on_select,
                 chosen: None,
             },
@@ -115,24 +124,39 @@ impl OverlayHost {
         Some(entry.id)
     }
 
+    pub(super) fn arm_confirm(&mut self, id: OverlayId, deadline: Instant, cx: &mut Context<Self>) {
+        let Some(EntryContent::Modal { ask: Some(ask), .. }) = self.entries.get_mut(&id) else {
+            return;
+        };
+        ask.arm_timer = Some(at_deadline(deadline, cx, |_, cx| cx.notify()));
+    }
+
     /// Records the item a menu's user chose; the menu runs `on_select` once it has closed.
-    pub(in crate::overlay) fn choose(&mut self, id: OverlayId, item: &str) {
+    pub(in crate::overlay) fn choose(&mut self, id: OverlayId, item: &str, cx: &mut Context<Self>) {
+        if self.stack.top().is_none_or(|entry| entry.id != id) {
+            return;
+        }
         if let Some(EntryContent::Menu { chosen, .. }) = self.entries.get_mut(&id) {
             *chosen = Some(item.to_owned());
+            self.dismiss_top(DismissReason::Action, cx);
         }
     }
 
-    /// Answers a confirm or alert and closes it with [`DismissReason::Action`]. A dialog that has
-    /// already closed ignores a second answer.
+    /// Answers the topmost confirm or alert and closes it.
     pub(super) fn answer(&mut self, id: OverlayId, answer: bool, cx: &mut Context<Self>) {
+        if self.stack.top().is_none_or(|entry| entry.id != id) {
+            return;
+        }
         let Some(EntryContent::Modal { ask: Some(ask), .. }) = self.entries.get_mut(&id) else {
             return;
         };
         ask.answer = answer;
-        if let Some(resolver) = ask.resolver.take() {
-            resolver.resolve(answer);
-        }
-        self.close_with(id, DismissReason::Action, cx);
+        let reason = if answer {
+            DismissReason::Action
+        } else {
+            DismissReason::Cancel
+        };
+        self.close_with(id, reason, cx);
     }
 
     /// Closes `id` and everything above it, top first.
@@ -144,23 +168,6 @@ impl OverlayHost {
     ) {
         let closed = self.stack.close(id, reason);
         self.finish_closed(closed, cx);
-    }
-
-    /// Closes `id` for a user dismissal only when its policy honours `reason`.
-    pub(in crate::overlay) fn request_close(
-        &mut self,
-        id: OverlayId,
-        reason: DismissReason,
-        cx: &mut Context<Self>,
-    ) {
-        let allowed = self
-            .stack
-            .iter()
-            .find(|entry| entry.id == id)
-            .is_some_and(|entry| entry.dismiss.allows(reason));
-        if allowed {
-            self.close_with(id, reason, cx);
-        }
     }
 
     /// Closes the topmost overlay for `reason`; whether it honoured it.
@@ -203,6 +210,7 @@ impl OverlayHost {
     /// Queues the focus close and the callbacks of one closed overlay, and drops its content.
     /// A pending [`Resolver`](crate::overlay::Resolver) drops with the entry and resolves `false`.
     fn release(&mut self, closed: Closed) {
+        self.rendered_layers.take();
         let reason = closed.reason;
         self.effects.push_back(Effect::Close {
             outside_click: reason == DismissReason::OutsideClick,
@@ -210,15 +218,22 @@ impl OverlayHost {
         let on_dismiss = match self.entries.remove(&closed.id) {
             Some(EntryContent::Modal { spec, ask, .. }) => {
                 if let Some(Ask {
-                    then: Some(then),
+                    resolver,
+                    then,
                     answer,
                     ..
                 }) = ask
                 {
-                    self.effects
-                        .push_back(Effect::Run(Box::new(move |window, cx| {
-                            then(answer, window, cx);
-                        })));
+                    let outcome = DialogOutcome { answer, reason };
+                    if let Some(resolver) = resolver {
+                        resolver.resolve_with_reason(outcome);
+                    }
+                    if let Some(then) = then {
+                        self.effects
+                            .push_back(Effect::Run(Box::new(move |window, cx| {
+                                then(outcome, window, cx);
+                            })));
+                    }
                 }
                 spec.on_dismiss
             }
@@ -232,14 +247,14 @@ impl OverlayHost {
                             on_select(&item, window, cx);
                         })));
                 }
-                None
+                self.on_menu_closed.clone()
             }
             None => None,
         };
         if let Some(on_dismiss) = on_dismiss {
             self.effects
                 .push_back(Effect::Run(Box::new(move |window, cx| {
-                    on_dismiss(reason, window, cx);
+                    on_dismiss(closed.id, reason, window, cx);
                 })));
         }
     }

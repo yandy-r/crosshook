@@ -1,44 +1,32 @@
 //! The [`Overlays`] handle: the consumer API for modals, confirms and alerts, menus and popovers.
-//! Toast and tooltip calls live in `timers.rs` next to their timers.
+//! Toast and tooltip calls live in `notifications.rs` next to their timers.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, AppContext as _, Entity, WeakEntity, Window};
 
-use super::{Ask, OverlayHost, ResultFn, ThenFn};
+use super::{Ask, OverlayHost, ThenFn};
 use crate::focus::FocusLayer;
 use crate::overlay::announcer::Announcer;
-use crate::overlay::confirmation::{pair as confirmation_pair, Confirmation, Resolver};
-use crate::overlay::model::{DismissReason, ModalId, OverlayId, ToastQueue};
+use crate::overlay::confirmation::{
+    pair as confirmation_pair, Confirmation, DialogOutcome, Resolver,
+};
+use crate::overlay::model::{DismissReason, ModalId, OverlayId};
 use crate::overlay::placement::{AnchorTarget, Placement};
-use crate::overlay::view::dialog::{alert_content, confirm_content, AlertSpec, ConfirmSpec};
-use crate::overlay::view::menu::{focusable_ids, MenuItem, SelectFn};
+use crate::overlay::view::dialog::{
+    alert_content, confirm_content, AlertSpec, ConfirmSpec, ResultFn, CONFIRM_ARM_DELAY,
+};
 use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
+use crate::overlay::{MenuItem, MAX_MENU_ITEMS};
 
 /// The handle to one window's overlays: modals, confirms and alerts, menus and popovers, toasts
 /// and tooltips. It is cheap to clone, so the root view holds one and passes it to child views.
 ///
-/// # Wiring
+/// See the [overlay module](crate::overlay) for root-view wiring.
 ///
-/// The root view owns a [`FocusLayer`] and an `Overlays`, and:
-///
-/// 1. calls [`Overlays::attach`] once when it is built, to keep the focus layer in lockstep;
-/// 2. in `render`, builds the base UI, then adds [`Overlays::render`] as a last child;
-/// 3. wraps its root with [`FocusLayer::install`] and then [`Overlays::install`]. The overlay
-///    context joins the focus context, so the order matters: `FocusLayer::install` sets the
-///    context, and `Overlays::install` replaces it with both.
-///
-/// Open every modal through `Overlays`, never directly on the [`FocusLayer`]: the layer's modal
-/// depth must equal the stack depth, and a debug build asserts it.
-///
-/// Text passed to toasts and alerts must be path-free. Every spec is flattened to one line again
-/// when it reaches `Overlays`, so a field set directly is sanitized too.
-///
-/// A closure stored in the host (`on_toast_action`, a menu's `on_select`, `confirm_then`'s
-/// `then`, `ModalSpec::on_dismiss`, and the `content` of `open_modal` and `open_popover`) must
-/// not capture an `Overlays`: that is a cycle that keeps the host alive and its pending confirms
-/// unresolved. Capture [`Overlays::downgrade`] instead. Likewise, a task that awaits a confirm
+/// Host callbacks and content builders that need to use overlays should capture
+/// [`Overlays::downgrade`] to avoid keeping their own host alive. Likewise, a task that awaits a confirm
 /// should hold only the [`Confirmation`]: call [`Overlays::confirm`] first, then move the
 /// `Confirmation` into the task, so closing the window still answers it `false`.
 #[derive(Clone)]
@@ -75,11 +63,11 @@ impl Overlays {
     }
 
     /// Shows at most `max` toasts at once (at least one). Call before the first toast: it starts
-    /// an empty queue.
+    /// with an empty queue.
     #[must_use]
     pub fn with_max_toasts(self, max: usize, cx: &mut App) -> Self {
         self.0
-            .update(cx, |host, _| host.toasts = ToastQueue::new(max));
+            .update(cx, |host, _| host.toasts.configure_limit(max));
         self
     }
 
@@ -144,6 +132,19 @@ impl Overlays {
         cx: &mut App,
         then: impl FnOnce(bool, &mut Window, &mut App) + 'static,
     ) -> Option<ModalId> {
+        self.confirm_then_with_reason(spec, cx, move |outcome, window, cx| {
+            then(outcome.answer, window, cx);
+        })
+    }
+
+    /// Like [Self::confirm_then], with the reason the dialog closed alongside its answer.
+    #[must_use = "`None` means the stack was full and nothing opened"]
+    pub fn confirm_then_with_reason(
+        &self,
+        spec: ConfirmSpec,
+        cx: &mut App,
+        then: impl FnOnce(DialogOutcome, &mut Window, &mut App) + 'static,
+    ) -> Option<ModalId> {
         self.open_ask(spec, None, Some(Box::new(then)), cx)
     }
 
@@ -157,6 +158,7 @@ impl Overlays {
             resolver: Some(resolver),
             then: None,
             answer: false,
+            arm_timer: None,
         };
         self.open_dialog(modal, ask, cx, |on_result| alert_content(spec, on_result));
         confirmation
@@ -181,7 +183,7 @@ impl Overlays {
     }
 
     /// Opens a menu at `anchor`, replacing any menu on top, or `None` (opening nothing) when the
-    /// stack is full or no item is enabled. `on_select` runs with the chosen item's id after the
+    /// stack is full, the menu exceeds [MAX_MENU_ITEMS], or no item is enabled. `on_select` runs with the chosen item's id after the
     /// menu has closed and focus is restored to the opener.
     #[must_use = "`None` means nothing opened: a full stack, or no enabled item"]
     pub fn open_menu(
@@ -191,15 +193,32 @@ impl Overlays {
         on_select: impl Fn(&str, &mut Window, &mut App) + 'static,
         cx: &mut App,
     ) -> Option<OverlayId> {
-        let on_select: SelectFn = Rc::new(on_select);
-        let items: Vec<MenuItem> = items.into_iter().map(MenuItem::sanitized).collect();
         // A menu with nothing to choose would hold no focus, so Tab could not close it.
-        if focusable_ids(&items).is_empty() {
+        if items.len() > MAX_MENU_ITEMS || !items.iter().any(MenuItem::is_enabled) {
             return None;
         }
         self.0.update(cx, |host, cx| {
-            host.open_menu(anchor, Rc::from(items), on_select, cx)
+            host.open_menu(anchor, items, Rc::new(on_select), cx)
         })
+    }
+
+    /// Reports each menu close with its overlay id and reason, after its focus scope closes.
+    /// Replaces the previous handler.
+    pub fn on_menu_closed(
+        &self,
+        handler: impl Fn(OverlayId, DismissReason, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0
+            .update(cx, |host, _| host.on_menu_closed = Some(Rc::new(handler)));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn menu_bounds(&self, id: OverlayId, cx: &App) -> gpui::Bounds<gpui::Pixels> {
+        match self.0.read(cx).entries.get(&id) {
+            Some(super::EntryContent::Menu { view, .. }) => view.scroll.bounds(),
+            _ => panic!("expected an open menu"),
+        }
     }
 
     fn open_ask(
@@ -216,10 +235,15 @@ impl Overlays {
             resolver,
             then,
             answer: false,
+            arm_timer: None,
         };
-        self.open_dialog(modal, ask, cx, |on_result| {
+        let id = self.open_dialog(modal, ask, cx, |on_result| {
             confirm_content(spec, opened_at, on_result)
-        })
+        })?;
+        self.0.update(cx, |host, cx| {
+            host.arm_confirm(id, opened_at + CONFIRM_ARM_DELAY, cx);
+        });
+        Some(id)
     }
 
     /// Opens `modal` with the content `build` makes from the dialog's result callback. The

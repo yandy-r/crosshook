@@ -74,7 +74,10 @@ fn nested_modals_restore_focus_one_opener_at_a_time(cx: &mut TestAppContext) {
     );
     assert_eq!(
         *probe.closed.borrow(),
-        ["b", "a"],
+        [
+            (probe.b(), crate::overlay::DismissReason::Escape),
+            (probe.a(), crate::overlay::DismissReason::Escape)
+        ],
         "the modals closed top first"
     );
 }
@@ -200,7 +203,10 @@ fn closing_a_lower_modal_closes_the_ones_above_it_and_resolves_a_confirm_false(
     );
     assert_eq!(
         *probe.closed.borrow(),
-        ["b", "a"],
+        [
+            (probe.b(), crate::overlay::DismissReason::Programmatic),
+            (probe.a(), crate::overlay::DismissReason::Programmatic)
+        ],
         "the upper modal closed before the lower one"
     );
     assert_focus(

@@ -235,7 +235,7 @@ fn a_refused_push_leaves_the_top_untouched() {
     let top = stack.top().copied().unwrap();
     assert_eq!(top.layer as usize, MAX_DEPTH);
     assert!(stack
-        .push(OverlayKind::Menu, DismissPolicy::LIGHT)
+        .push(OverlayKind::Menu, DismissPolicy::MODAL)
         .is_none());
     assert_eq!(stack.top().copied(), Some(top));
 }
@@ -301,7 +301,7 @@ fn the_policy_constants_carry_their_documented_dismissals() {
         }
     );
     assert_eq!(
-        DismissPolicy::LIGHT,
+        DismissPolicy::MODAL,
         DismissPolicy {
             escape: true,
             outside_click: true

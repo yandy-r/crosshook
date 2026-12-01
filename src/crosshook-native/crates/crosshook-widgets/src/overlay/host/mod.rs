@@ -25,37 +25,42 @@
 
 mod api;
 mod entries;
-mod timers;
+mod notifications;
 
 #[cfg(test)]
 mod tests;
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use gpui::{App, Context, SharedString, Subscription, Task, Window};
 
 use super::announcer::{Announcer, Politeness, SilentAnnouncer};
-use super::confirmation::Resolver;
+use super::confirmation::{DialogOutcome, Resolver};
 use super::model::toasts::{ToastEntry, ToastQueue};
-use super::model::{OverlayEntry, OverlayId, OverlayKind, OverlayStack, ToastId, TooltipModel};
+use super::model::{
+    OverlayEntry, OverlayId, OverlayKind, OverlayStack, ToastCloseReason, ToastId, TooltipModel,
+};
 use super::placement::{AnchorTarget, Placement};
-use super::view::menu::{MenuItem, SelectFn};
-use super::view::modal::{ContentFn, ModalSpec};
+use super::view::menu::SelectFn;
+use super::view::menu_item::MenuView;
+use super::view::modal::{ContentFn, DismissFn, ModalSpec};
 use crate::focus::geometry::Rect;
 use crate::focus::FocusId;
 
 pub use api::{Overlays, WeakOverlays};
 
-type ThenFn = Box<dyn FnOnce(bool, &mut Window, &mut App)>;
-type ResultFn = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type ThenFn = Box<dyn FnOnce(DialogOutcome, &mut Window, &mut App)>;
+
+type ToastClosedFn = Rc<dyn Fn(ToastId, ToastCloseReason, &mut Window, &mut App)>;
 type ToastActionFn = Rc<dyn Fn(ToastId, &str, &mut Window, &mut App)>;
 
 /// A tooltip target as its last prepaint registered it.
 #[derive(Clone)]
 pub(super) struct TooltipAnchor {
     pub(super) rect: Rect,
-    pub(super) text: String,
+    pub(super) text: SharedString,
     pub(super) placement: Placement,
     /// The render counter when it last registered, to drop targets that are no longer drawn.
     frame: u64,
@@ -84,6 +89,7 @@ struct Ask {
     then: Option<ThenFn>,
     /// What the dialog answered. `false` unless an armed Confirm or an OK was activated.
     answer: bool,
+    arm_timer: Option<Task<()>>,
 }
 
 /// What one open overlay holds besides its stack entry.
@@ -101,7 +107,7 @@ enum EntryContent {
     },
     Menu {
         anchor: AnchorTarget,
-        items: Rc<[MenuItem]>,
+        view: Rc<MenuView>,
         on_select: SelectFn,
         /// The item chosen; `on_select` runs with it once the menu has closed.
         chosen: Option<String>,
@@ -125,7 +131,7 @@ pub(super) enum LayerContent {
     },
     Menu {
         anchor: AnchorTarget,
-        items: Rc<[MenuItem]>,
+        view: Rc<MenuView>,
     },
 }
 
@@ -138,8 +144,8 @@ pub(super) struct Layer {
 /// Everything the root view draws in one frame, copied out of the host so no borrow of the host
 /// is held while the content builders run.
 pub(super) struct Snapshot {
-    pub(super) layers: Vec<Layer>,
-    pub(super) toasts: Vec<ToastEntry>,
+    pub(super) layers: Rc<[Layer]>,
+    pub(super) toasts: Rc<Vec<ToastEntry>>,
     pub(super) tooltip: Option<TooltipAnchor>,
 }
 
@@ -147,6 +153,7 @@ pub(super) struct Snapshot {
 pub(crate) struct OverlayHost {
     stack: OverlayStack,
     entries: HashMap<OverlayId, EntryContent>,
+    rendered_layers: OnceCell<Rc<[Layer]>>,
     toasts: ToastQueue,
     tooltip: TooltipModel,
     /// The tooltip targets drawn recently, registered during prepaint.
@@ -159,6 +166,8 @@ pub(crate) struct OverlayHost {
     toast_focus: Option<ToastId>,
     announcer: Rc<dyn Announcer>,
     on_toast_action: Option<ToastActionFn>,
+    on_toast_closed: Option<ToastClosedFn>,
+    on_menu_closed: Option<DismissFn>,
     effects: VecDeque<Effect>,
     /// The focus scopes the root view has applied: opens minus closes.
     applied_depth: usize,
@@ -173,6 +182,7 @@ impl OverlayHost {
         Self {
             stack: OverlayStack::new(),
             entries: HashMap::new(),
+            rendered_layers: OnceCell::new(),
             toasts: ToastQueue::default(),
             tooltip: TooltipModel::new(),
             anchors: HashMap::new(),
@@ -181,6 +191,8 @@ impl OverlayHost {
             toast_focus: None,
             announcer: Rc::new(SilentAnnouncer),
             on_toast_action: None,
+            on_toast_closed: None,
+            on_menu_closed: None,
             effects: VecDeque::new(),
             applied_depth: 0,
             toast_timer: None,
@@ -196,6 +208,13 @@ impl OverlayHost {
 
     /// Records how many focus scopes the root view has applied.
     pub(super) fn set_applied_depth(&mut self, depth: usize) {
+        if self.effects.is_empty() {
+            debug_assert_eq!(
+                depth,
+                self.stack.depth(),
+                "drained overlays and focus scopes must agree"
+            );
+        }
         self.applied_depth = depth;
     }
 
@@ -247,41 +266,42 @@ impl OverlayHost {
     }
 
     fn snapshot(&self) -> Snapshot {
-        let layers = self
-            .stack
-            .iter()
-            .filter_map(|entry| {
-                let content = match self.entries.get(&entry.id)? {
-                    EntryContent::Modal { spec, content, .. } => LayerContent::Modal {
-                        spec: spec.clone(),
-                        content: Rc::clone(content),
-                    },
-                    EntryContent::Popover {
-                        spec,
-                        anchor,
-                        placement,
+        let layers = self.rendered_layers.get_or_init(|| {
+            self.stack
+                .iter()
+                .filter_map(|entry| {
+                    let content = match self.entries.get(&entry.id)? {
+                        EntryContent::Modal { spec, content, .. } => LayerContent::Modal {
+                            spec: spec.clone(),
+                            content: Rc::clone(content),
+                        },
+                        EntryContent::Popover {
+                            spec,
+                            anchor,
+                            placement,
+                            content,
+                        } => LayerContent::Popover {
+                            label: spec.label.clone(),
+                            description: spec.description.clone(),
+                            anchor: *anchor,
+                            placement: *placement,
+                            content: Rc::clone(content),
+                        },
+                        EntryContent::Menu { anchor, view, .. } => LayerContent::Menu {
+                            anchor: *anchor,
+                            view: Rc::clone(view),
+                        },
+                    };
+                    Some(Layer {
+                        entry: *entry,
                         content,
-                    } => LayerContent::Popover {
-                        label: spec.label.clone(),
-                        description: spec.description.clone(),
-                        anchor: *anchor,
-                        placement: *placement,
-                        content: Rc::clone(content),
-                    },
-                    EntryContent::Menu { anchor, items, .. } => LayerContent::Menu {
-                        anchor: *anchor,
-                        items: Rc::clone(items),
-                    },
-                };
-                Some(Layer {
-                    entry: *entry,
-                    content,
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        });
         Snapshot {
-            layers,
-            toasts: self.toasts.visible().to_vec(),
+            layers: layers.clone(),
+            toasts: self.toasts.snapshot(),
             tooltip: self
                 .tooltip
                 .shown()

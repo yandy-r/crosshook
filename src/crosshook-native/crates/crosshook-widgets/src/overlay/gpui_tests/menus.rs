@@ -263,3 +263,149 @@ fn opening_a_second_menu_replaces_the_first(cx: &mut TestAppContext) {
     keys(window, cx, "escape");
     assert_menu_closed_on(window, &view, cx, "base.card");
 }
+
+#[gpui::test]
+fn nested_context_menus_only_open_the_inner_menu(cx: &mut TestAppContext) {
+    let (window, view) = open(
+        cx,
+        HarnessOpts {
+            nested_menus: true,
+            ..HarnessOpts::default()
+        },
+    );
+    keys(window, cx, "tab tab tab shift-f10 enter");
+    assert_eq!(selected(&view, cx), ["first"]);
+
+    let at = center(rect_of(&view, cx, "base.card").unwrap());
+    let mut visual = visual(window, cx);
+    visual.simulate_event(gpui::MouseDownEvent {
+        button: MouseButton::Right,
+        position: at,
+        modifiers: Modifiers::none(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.run_until_parked();
+    keys(window, cx, "enter");
+    assert_eq!(selected(&view, cx), ["first", "first"]);
+}
+
+#[gpui::test]
+fn a_tall_menu_stays_inside_a_small_window_and_scrolls_the_focused_row_into_view(
+    cx: &mut TestAppContext,
+) {
+    let (window, view) = open(
+        cx,
+        HarnessOpts {
+            focus_first: true,
+            window_size: Some((240., 190.)),
+            ..HarnessOpts::default()
+        },
+    );
+    let id = update(&view, window, cx, |shell, _, cx| {
+        shell
+            .overlays
+            .open_menu(
+                AnchorTarget::Point { x: 235., y: 185. },
+                (0..32)
+                    .map(|i| MenuItem::action(format!("item{i}"), format!("Item {i}")))
+                    .collect(),
+                |_, _, _| {},
+                cx,
+            )
+            .unwrap()
+    });
+    let prefix = menu_prefix(&view, cx);
+    let last = item_id(&prefix, "item31");
+    let bounds = |cx: &mut TestAppContext| {
+        window
+            .update(cx, |shell, _, cx| shell.overlays.menu_bounds(id, cx))
+            .unwrap()
+    };
+    let initial = bounds(cx);
+    assert!(
+        initial.left() >= px(MARGIN) && initial.right() <= px(240. - MARGIN),
+        "{initial:?}"
+    );
+    assert!(
+        initial.top() >= px(MARGIN) && initial.bottom() <= px(190. - MARGIN),
+        "{initial:?}"
+    );
+    assert!(px(rect_of(&view, cx, last.clone()).unwrap().bottom()) > initial.bottom());
+    keys(window, cx, "end");
+    let rect = rect_of(&view, cx, last.clone()).unwrap();
+    let scrolled = bounds(cx);
+    assert!(gpui_focused(window, cx, last));
+    assert!(
+        px(rect.y) >= scrolled.top() && px(rect.bottom()) <= scrolled.bottom(),
+        "{rect:?} in {scrolled:?}"
+    );
+
+    keys(window, cx, "home");
+    let first = item_id(&prefix, "item0");
+    let rect = rect_of(&view, cx, first.clone()).unwrap();
+    assert!(gpui_focused(window, cx, first));
+    assert!(
+        px(rect.y) >= scrolled.top() && px(rect.bottom()) <= scrolled.bottom(),
+        "{rect:?} in {scrolled:?}"
+    );
+}
+
+#[gpui::test]
+fn oversized_menu_requests_leave_the_open_menu_intact(cx: &mut TestAppContext) {
+    let (window, view) = open_on_card(cx);
+    keys(window, cx, "shift-f10");
+    let first = focused(&view, cx).unwrap();
+    update(&view, window, cx, |shell, _, cx| {
+        let result = shell.overlays.open_menu(
+            AnchorTarget::Point { x: 0., y: 0. },
+            vec![MenuItem::action("item", "Item"); crate::overlay::MAX_MENU_ITEMS + 1],
+            |_, _, _| {},
+            cx,
+        );
+        assert_eq!(result, None);
+        assert_eq!(shell.overlays.depth(cx), 1);
+    });
+    assert!(gpui_focused(window, cx, first));
+}
+
+#[gpui::test]
+fn a_menu_reports_its_close_reason_and_id_once(cx: &mut TestAppContext) {
+    use crate::overlay::DismissReason;
+    use std::{cell::RefCell, rc::Rc};
+
+    let (window, view) = open_on_card(cx);
+    let closed = Rc::new(RefCell::new(Vec::new()));
+    let opener = view.downgrade();
+    let record = closed.clone();
+    let id = update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.on_menu_closed(
+            move |id, reason, window, cx| {
+                opener
+                    .update(cx, |shell, cx| {
+                        assert!(shell
+                            .focus
+                            .handle(&"base.card".into(), cx)
+                            .is_focused(window));
+                    })
+                    .unwrap();
+                record.borrow_mut().push((id, reason));
+            },
+            cx,
+        );
+        shell
+            .overlays
+            .open_menu(
+                AnchorTarget::Point { x: 100., y: 100. },
+                vec![MenuItem::action("item", "Item")],
+                |_, _, _| {},
+                cx,
+            )
+            .unwrap()
+    });
+    keys(window, cx, "escape");
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.close(id, cx);
+    });
+    assert_eq!(*closed.borrow(), [(id, DismissReason::Escape)]);
+}

@@ -7,15 +7,15 @@
 //! Each model returns what changed, so the view applies it without diffing, and none of them
 //! reads a clock: time is an explicit `Instant` input.
 
-pub mod stack;
-pub mod toasts;
-pub mod tooltip;
+mod stack;
+pub(super) mod toasts;
+mod tooltip;
 
 pub use stack::{
     Closed, DialogRole, DismissPolicy, DismissReason, ModalId, OverlayEntry, OverlayId,
     OverlayKind, OverlayStack, MAX_DEPTH,
 };
-pub use toasts::{Severity, ToastAction, ToastId, ToastQueue, ToastSpec};
+pub use toasts::{Severity, ToastAction, ToastCloseReason, ToastId, ToastQueue, ToastSpec};
 pub use tooltip::{TooltipModel, TooltipTrigger};
 
 #[cfg(test)]

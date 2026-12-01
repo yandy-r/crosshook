@@ -9,6 +9,8 @@
 //! `activate <id>`, `step volume <n>`), so a walkthrough can be checked against a log as well as
 //! by eye.
 
+mod gallery_common;
+
 use crosshook_widgets::focus::{
     bind_keys, A11y, FocusId, FocusLayer, Focusable, ModalZone, Role, Zone,
 };
@@ -91,16 +93,6 @@ impl Gallery {
             .ok();
         })
     }
-
-    fn print_focus(&mut self) {
-        let focused = self.focus.zones().focused().cloned();
-        if focused != self.printed {
-            if let Some(id) = &focused {
-                println!("focus {id}");
-            }
-            self.printed = focused;
-        }
-    }
 }
 
 fn check(on: bool) -> &'static str {
@@ -114,7 +106,7 @@ fn check(on: bool) -> &'static str {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
-        self.print_focus();
+        gallery_common::print_focus(&self.focus, &mut self.printed);
         let nav = |g: &Self, id: &'static str| {
             g.control(
                 id,

@@ -191,6 +191,79 @@ fn a_double_click_on_confirm_is_ignored_even_after_it_arms(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_confirm_press_started_before_arming_is_rejected_on_release(cx: &mut TestAppContext) {
+    let (window, view) = shell(cx);
+    let answer = spawn_confirm(&view, window, cx, destructive());
+    let confirm = format!("{}confirm", dialog_prefix(&view, cx));
+    let rect = rect_of(&view, cx, confirm.clone()).unwrap();
+    let position = point(
+        px(rect.x + rect.width / 2.0),
+        px(rect.y + rect.height / 2.0),
+    );
+    visual(window, cx).simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: Modifiers::none(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    advance(cx, ARM);
+    visual(window, cx).simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: Modifiers::none(),
+        click_count: 1,
+    });
+    cx.run_until_parked();
+    assert_eq!(answer.get(), None);
+    click(window, &view, cx, &confirm, 1);
+    assert_closed_with(true, &answer, window, &view, cx);
+}
+
+#[gpui::test]
+fn a_double_click_on_the_focus_ring_is_rejected(cx: &mut TestAppContext) {
+    let (window, view) = shell(cx);
+    let answer = spawn_confirm(&view, window, cx, destructive());
+    let confirm = format!("{}confirm", dialog_prefix(&view, cx));
+    advance(cx, ARM);
+    let rect = rect_of(&view, cx, confirm.clone()).unwrap();
+    let position = point(px(rect.x - 1.0), px(rect.y + rect.height / 2.0));
+    let mut visual = visual(window, cx);
+    visual.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    visual.simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+    });
+    cx.run_until_parked();
+    assert_eq!(answer.get(), None);
+    click(window, &view, cx, &confirm, 1);
+    assert_closed_with(true, &answer, window, &view, cx);
+}
+
+#[gpui::test]
+fn escape_works_when_overlays_install_first(cx: &mut TestAppContext) {
+    let (window, view) = open(
+        cx,
+        HarnessOpts {
+            focus_first: true,
+            overlays_first: true,
+            ..HarnessOpts::default()
+        },
+    );
+    let answer = spawn_confirm(&view, window, cx, destructive());
+    keys(window, cx, "escape");
+    assert_closed_with(false, &answer, window, &view, cx);
+}
+
+#[gpui::test]
 fn a_single_click_on_an_armed_confirm_answers_true(cx: &mut TestAppContext) {
     let (window, view) = shell(cx);
     let answer = spawn_confirm(&view, window, cx, destructive());
@@ -329,3 +402,5 @@ fn an_alert_opens_on_ok_and_enter_answers_true(cx: &mut TestAppContext) {
     keys(window, cx, "enter");
     assert_closed_with(true, &answer, window, &view, cx);
 }
+
+mod lifecycle;

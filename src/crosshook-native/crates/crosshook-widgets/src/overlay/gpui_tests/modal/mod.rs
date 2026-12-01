@@ -27,7 +27,7 @@ struct Probe {
     b_ok: Rc<Cell<u32>>,
     a: Rc<Cell<Option<ModalId>>>,
     b: Rc<Cell<Option<ModalId>>>,
-    closed: Rc<RefCell<Vec<&'static str>>>,
+    closed: Rc<RefCell<Vec<(ModalId, crate::overlay::DismissReason)>>>,
 }
 
 impl Probe {
@@ -87,7 +87,7 @@ fn open_b(overlays: &Overlays, probe: &Probe, cx: &mut App) -> Option<ModalId> {
     let id = overlays.open_modal(
         ModalSpec::new("B")
             .initial_focus("b.ok")
-            .on_dismiss(move |_, _, _| closed.borrow_mut().push("b")),
+            .on_dismiss(move |id, reason, _, _| closed.borrow_mut().push((id, reason))),
         move |ids, focus, window, cx| {
             let ok = state.b_ok.clone();
             let ok = modal_button(
@@ -122,7 +122,7 @@ fn open_a(overlays: &Overlays, probe: &Probe, cx: &mut App) -> Option<ModalId> {
     let id = overlays.open_modal(
         ModalSpec::new("A")
             .initial_focus("a.next")
-            .on_dismiss(move |_, _, _| closed.borrow_mut().push("a")),
+            .on_dismiss(move |id, reason, _, _| closed.borrow_mut().push((id, reason))),
         move |ids, focus, window, cx| {
             let (next_host, next_state) = (host.clone(), state.clone());
             let next = modal_button(

@@ -17,9 +17,11 @@
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::text::{one_line, sanitize};
+use crate::overlay::MAX_TITLE_CHARS;
+use crate::text::{debug_assert_path_free, one_line, sanitize};
 
 /// The label of a toast action whose label has nothing printable.
 pub const DEFAULT_ACTION_LABEL: &str = "Open";
@@ -29,9 +31,6 @@ pub const DEFAULT_MAX_VISIBLE: usize = 3;
 
 /// How many toasts may wait behind the visible ones.
 pub const MAX_QUEUED: usize = 32;
-
-/// The longest title kept, in characters.
-pub const MAX_TITLE_CHARS: usize = 120;
 
 /// The longest body kept, in characters.
 pub const MAX_BODY_CHARS: usize = 400;
@@ -85,6 +84,19 @@ pub const DEFAULT_DURATIONS: [(Severity, Option<Duration>); 4] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ToastId(pub u64);
 
+/// Why a toast left its window's queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastCloseReason {
+    /// Its display time ran out.
+    Expired,
+    /// The user pressed its dismiss button or code removed it.
+    Dismissed,
+    /// The user invoked its action.
+    Action,
+    /// Queue capacity was reached while this toast was waiting.
+    Evicted,
+}
+
 /// The one button a toast may carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToastAction {
@@ -112,9 +124,11 @@ pub struct ToastSpec {
 impl ToastSpec {
     /// A toast of `severity` with the default duration for it.
     pub fn new(severity: Severity, title: impl Into<Cow<'static, str>>) -> Self {
+        let title = title.into();
+        debug_assert_path_free(&title);
         Self {
             severity,
-            title: one_line(&title.into(), MAX_TITLE_CHARS),
+            title: one_line(&title, MAX_TITLE_CHARS),
             body: None,
             duration: severity.default_duration(),
             action: None,
@@ -144,12 +158,17 @@ impl ToastSpec {
     /// The spec with every text field flattened again, so a field set directly (they are public)
     /// still reaches the screen sanitized. Flattening is idempotent.
     pub(crate) fn sanitized(mut self) -> Self {
+        debug_assert_path_free(&self.title);
         self.title = one_line(&self.title, MAX_TITLE_CHARS);
         self.body = self
             .body
-            .map(|body| one_line(&body, MAX_BODY_CHARS))
+            .map(|body| {
+                debug_assert_path_free(&body);
+                one_line(&body, MAX_BODY_CHARS)
+            })
             .filter(|body| !body.is_empty());
         if let Some(action) = self.action.as_mut() {
+            debug_assert_path_free(&action.label);
             action.label = sanitize(&action.label, MAX_ACTION_LABEL_CHARS, DEFAULT_ACTION_LABEL);
         }
         self
@@ -158,7 +177,9 @@ impl ToastSpec {
     /// Adds a detail line. Text that is empty once flattened is dropped.
     #[must_use]
     pub fn body(mut self, body: impl Into<Cow<'static, str>>) -> Self {
-        let flat = one_line(&body.into(), MAX_BODY_CHARS);
+        let body = body.into();
+        debug_assert_path_free(&body);
+        let flat = one_line(&body, MAX_BODY_CHARS);
         self.body = (!flat.is_empty()).then_some(flat);
         self
     }
@@ -184,9 +205,11 @@ impl ToastSpec {
         id: impl Into<Cow<'static, str>>,
         label: impl Into<Cow<'static, str>>,
     ) -> Self {
+        let label = label.into();
+        debug_assert_path_free(&label);
         self.action = Some(ToastAction {
             id: id.into(),
-            label: sanitize(&label.into(), MAX_ACTION_LABEL_CHARS, DEFAULT_ACTION_LABEL),
+            label: sanitize(&label, MAX_ACTION_LABEL_CHARS, DEFAULT_ACTION_LABEL),
         });
         self
     }
@@ -297,7 +320,7 @@ impl ToastEntry {
 pub struct ToastQueue {
     max_visible: usize,
     next: u64,
-    visible: Vec<ToastEntry>,
+    visible: Rc<Vec<ToastEntry>>,
     queued: VecDeque<ToastEntry>,
 }
 
@@ -313,8 +336,14 @@ impl ToastQueue {
         Self {
             max_visible: max_visible.max(1),
             next: 0,
-            visible: Vec::new(),
+            visible: Rc::new(Vec::new()),
             queued: VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn configure_limit(&mut self, max: usize) {
+        if self.next == 0 {
+            self.max_visible = max.max(1);
         }
     }
 
@@ -323,27 +352,37 @@ impl ToastQueue {
     /// When [`MAX_QUEUED`] toasts already wait, the oldest queued toast that is not sticky is
     /// dropped to make room; if every queued toast is sticky, the oldest of them is.
     pub fn push(&mut self, spec: ToastSpec, now: Instant) -> ToastId {
+        self.push_tracked(spec, now).0
+    }
+
+    pub(crate) fn push_tracked(
+        &mut self,
+        spec: ToastSpec,
+        now: Instant,
+    ) -> (ToastId, Option<ToastId>) {
         let id = ToastId(self.next);
         self.next += 1;
         // The victim is chosen among the toasts already waiting, never the new one.
-        if self.queued.len() >= MAX_QUEUED {
+        let evicted = if self.queued.len() >= MAX_QUEUED {
             let victim = self
                 .queued
                 .iter()
                 .position(|entry| entry.spec.effective_duration().is_some())
                 .unwrap_or(0);
-            self.queued.remove(victim);
-        }
+            self.queued.remove(victim).map(|entry| entry.id)
+        } else {
+            None
+        };
         self.queued.push_back(ToastEntry::queued(id, spec));
         self.promote(now);
-        id
+        (id, evicted)
     }
 
     /// Removes a toast, visible or queued. Returns whether it existed. A freed visible slot is
     /// filled from the queue, and the promoted toast gets its full duration from `now`.
     pub fn dismiss(&mut self, id: ToastId, now: Instant) -> bool {
         if let Some(index) = self.visible.iter().position(|entry| entry.id == id) {
-            self.visible.remove(index);
+            Rc::make_mut(&mut self.visible).remove(index);
             self.promote(now);
             return true;
         }
@@ -359,7 +398,10 @@ impl ToastQueue {
     /// Records whether the pointer is over a visible toast, pausing or resuming its timer.
     /// Unknown and queued ids are ignored.
     pub fn set_hover(&mut self, id: ToastId, hovered: bool, now: Instant) {
-        if let Some(entry) = self.visible.iter_mut().find(|entry| entry.id == id) {
+        if let Some(entry) = Rc::make_mut(&mut self.visible)
+            .iter_mut()
+            .find(|entry| entry.id == id)
+        {
             entry.paused.hover = hovered;
             entry.sync_pause(now);
         }
@@ -368,7 +410,7 @@ impl ToastQueue {
     /// Records which visible toast holds focus (`None` for none), pausing it and resuming the one
     /// that lost it. Focus is on at most one toast, and an unknown id counts as none.
     pub fn set_focus(&mut self, focused: Option<ToastId>, now: Instant) {
-        for entry in &mut self.visible {
+        for entry in Rc::make_mut(&mut self.visible) {
             entry.paused.focus = Some(entry.id) == focused;
             entry.sync_pause(now);
         }
@@ -378,7 +420,7 @@ impl ToastQueue {
     /// oldest first. Freed slots are filled from the queue with full durations from `now`.
     pub fn expire(&mut self, now: Instant) -> Vec<ToastId> {
         let mut expired = Vec::new();
-        self.visible.retain(|entry| match entry.timer {
+        Rc::make_mut(&mut self.visible).retain(|entry| match entry.timer {
             Timer::Running { deadline } if deadline <= now => {
                 expired.push(entry.id);
                 false
@@ -407,6 +449,10 @@ impl ToastQueue {
         &self.visible
     }
 
+    pub(crate) fn snapshot(&self) -> Rc<Vec<ToastEntry>> {
+        self.visible.clone()
+    }
+
     /// Whether the toast `id` is visible or queued.
     pub fn contains(&self, id: ToastId) -> bool {
         self.visible
@@ -427,7 +473,7 @@ impl ToastQueue {
                 break;
             };
             entry.start(now);
-            self.visible.push(entry);
+            Rc::make_mut(&mut self.visible).push(entry);
         }
     }
 }

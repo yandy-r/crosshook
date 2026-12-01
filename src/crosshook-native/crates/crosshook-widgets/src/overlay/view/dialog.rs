@@ -11,27 +11,25 @@
 //! [`AlertSpec::modal_spec`] give the matching [`ModalSpec`] (named by the title, escape-only
 //! dismissal, initial focus on the safe button). The host decides what each result does.
 
-use std::rc::Rc;
 use std::time::{Duration, Instant};
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    div, App, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Styled as _,
-    Window,
+    canvas, div, App, ClickEvent, IntoElement, ParentElement as _, Styled as _, TouchDragEvent,
+    TouchPhase, Window,
 };
 
 use crate::focus::{A11y, Role as FocusRole};
 use crate::overlay::model::{DialogRole, DismissPolicy, Severity};
 use crate::overlay::view::modal::{ContentFn, ModalSpec};
 use crate::overlay::view::toast::{severity_icon, severity_tone};
-use crate::text::{one_line, sanitize};
+use crate::overlay::MAX_TITLE_CHARS;
+use crate::text::{debug_assert_path_free, one_line, sanitize};
 use crate::theme::styles::{button, text, tone, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crate::theme::Theme;
 
 /// How long after a confirm opens before its Confirm button responds.
 pub const CONFIRM_ARM_DELAY: Duration = Duration::from_millis(400);
-
-/// The most characters of a dialog title.
-pub const MAX_TITLE_CHARS: usize = 120;
 
 /// The most characters of a dialog body.
 pub const MAX_BODY_CHARS: usize = 600;
@@ -62,6 +60,9 @@ const GAP: f32 = 12.0;
 
 /// Gap between the buttons, in logical pixels.
 const BUTTON_GAP: f32 = 8.0;
+
+/// The Confirm face is dimmed until the arming deadline.
+const UNARMED_OPACITY: f32 = 0.55;
 
 /// Whether a confirm opened at `opened_at` accepts Confirm at `now`.
 pub fn armed(opened_at: Instant, now: Instant) -> bool {
@@ -175,6 +176,9 @@ impl AlertSpec {
 
     /// The spec with every text field flattened again; see [`ConfirmSpec::sanitized`].
     pub(crate) fn sanitized(self) -> Self {
+        debug_assert_path_free(&self.title);
+        debug_assert_path_free(&self.body);
+        debug_assert_path_free(&self.ok_label);
         Self {
             title: one_line(&self.title, MAX_TITLE_CHARS),
             body: one_line(&self.body, MAX_BODY_CHARS),
@@ -226,7 +230,7 @@ pub fn buttons(spec: &ConfirmSpec) -> DialogButtons {
     }
 }
 
-type ResultFn = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub(crate) type ResultFn = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// The content of a confirm opened at `opened_at` (read from the executor clock); `on_result`
 /// receives `true` only when an armed Confirm is activated, and `false` when Cancel is.
@@ -235,6 +239,8 @@ pub(crate) fn confirm_content(
     opened_at: Instant,
     on_result: ResultFn,
 ) -> ContentFn {
+    let pressed_at = Rc::new(Cell::new(None));
+    let touched_at = Rc::new(Cell::new(None));
     Rc::new(move |mcx, focus, window, cx| {
         let theme = Theme::global(cx).clone();
         let styles = buttons(&spec);
@@ -250,23 +256,61 @@ pub(crate) fn confirm_content(
             .build(focus, window, cx);
 
         let on_confirm = on_result.clone();
-        let confirm_label = {
-            // A press that is part of a double click never reaches Confirm: the opener's second
-            // click lands here as `click_count > 1`.
-            button_label(&theme, styles.confirm, &spec.confirm_label).on_mouse_down(
-                MouseButton::Left,
-                |event, _, cx| {
-                    if event.click_count > 1 {
-                        cx.stop_propagation();
+        let pointer_confirm = on_result.clone();
+        let press = pressed_at.clone();
+        let release = pressed_at.clone();
+        let touch_start = touched_at.clone();
+        let touch_end = touched_at.clone();
+        // GPUI reports a tap's synthetic mouse-down at release. Observe its initial gesture
+        // offer without claiming the gesture, so scrolling and tap recognition still work.
+        let touch_probe = canvas(
+            |_, _, _| {},
+            move |_, (), window, _| {
+                window.on_mouse_event(move |event: &TouchDragEvent, phase, _, cx| {
+                    if phase.capture() && event.phase == TouchPhase::Started {
+                        touch_start.set(Some(cx.background_executor().now()));
                     }
-                },
-            )
-        };
+                });
+            },
+        )
+        .absolute();
+        let mut confirm_label =
+            button_label(&theme, styles.confirm, &spec.confirm_label).child(touch_probe);
+        if !armed(opened_at, cx.background_executor().now()) {
+            confirm_label = confirm_label.opacity(UNARMED_OPACITY);
+        }
         let confirm = mcx
             .focusable(
                 CONFIRM_SUFFIX,
                 A11y::new(FocusRole::Button, spec.confirm_label.clone()),
                 confirm_label,
+            )
+            .pointer_activation(
+                move |window, cx| {
+                    if !window.last_input_was_touch() {
+                        press.set(Some(cx.background_executor().now()));
+                    }
+                },
+                move |event, window, cx| {
+                    let started = if window.last_input_was_touch() {
+                        touch_end.take()
+                    } else {
+                        release.take()
+                    };
+                    let can_confirm = started.is_some_and(|at| armed(opened_at, at));
+                    let accepted = match event {
+                        ClickEvent::Mouse(event) => {
+                            event.down.click_count == 1 && event.up.click_count == 1 && can_confirm
+                        }
+                        ClickEvent::Touch(event) => {
+                            event.tap_count == 1 && !event.long_press && can_confirm
+                        }
+                        ClickEvent::Keyboard(_) => false,
+                    };
+                    if accepted {
+                        pointer_confirm(true, window, cx);
+                    }
+                },
             )
             .on_activate(move |window, cx| {
                 if armed(opened_at, cx.background_executor().now()) {
@@ -364,154 +408,4 @@ fn dialog_body(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::overlay::view::modal::DEFAULT_MODAL_LABEL;
-
-    #[test]
-    fn fields_set_directly_are_sanitized_again_at_the_boundary() {
-        let mut confirm = ConfirmSpec::new("Delete", "Sure?");
-        confirm.title = "evil\u{202E}gpj.exe\nline".to_owned();
-        confirm.confirm_label = "\u{200B}".to_owned();
-        let confirm = confirm.sanitized();
-        assert_eq!(confirm.title, "evil gpj.exe line");
-        assert_eq!(confirm.confirm_label, DEFAULT_CONFIRM_LABEL);
-
-        let mut alert = AlertSpec::new("Saved", "Done");
-        alert.body = "a\tb\r\nc".to_owned();
-        assert_eq!(alert.sanitized().body, "a b c");
-    }
-
-    #[test]
-    fn a_dialog_is_described_by_its_body() {
-        let spec = ConfirmSpec::destructive("Delete profile", "This cannot be undone.", "Delete");
-        assert_eq!(
-            spec.modal_spec().description.as_deref(),
-            Some("This cannot be undone.")
-        );
-        let alert = AlertSpec::new("Saved", "Done").modal_spec();
-        assert_eq!(alert.description.as_deref(), Some("Done"));
-    }
-
-    #[test]
-    fn a_modal_label_is_flattened_with_a_placeholder() {
-        assert_eq!(ModalSpec::new("Two\nlines").label.as_ref(), "Two lines");
-        assert_eq!(
-            ModalSpec::new("\u{202E}").label.as_ref(),
-            DEFAULT_MODAL_LABEL
-        );
-        let mut spec = ModalSpec::new("Ok");
-        spec.label = "\u{2066}".into();
-        assert_eq!(spec.sanitized().label.as_ref(), DEFAULT_MODAL_LABEL);
-    }
-
-    #[test]
-    fn a_destructive_confirm_is_a_danger_alert_dialog_focused_on_cancel() {
-        let spec = ConfirmSpec::destructive("Delete profile", "This cannot be undone.", "Delete");
-        let b = buttons(&spec);
-        assert_eq!(b.cancel, ButtonVariant::Secondary);
-        assert_eq!(b.confirm, ButtonVariant::Danger);
-        assert_eq!(b.initial, "cancel");
-        assert_eq!(b.role, DialogRole::AlertDialog);
-    }
-
-    #[test]
-    fn a_plain_confirm_is_a_primary_dialog_focused_on_cancel() {
-        let b = buttons(&ConfirmSpec::new("Apply", "Apply the change?"));
-        assert_eq!(b.cancel, ButtonVariant::Secondary);
-        assert_eq!(b.confirm, ButtonVariant::Primary);
-        assert_eq!(b.initial, "cancel");
-        assert_eq!(b.role, DialogRole::Dialog);
-    }
-
-    #[test]
-    fn confirm_arms_at_exactly_the_delay() {
-        let opened = Instant::now();
-        assert!(!armed(opened, opened), "not armed at once");
-        assert!(
-            !armed(opened, opened + Duration::from_millis(399)),
-            "not armed at 399 ms"
-        );
-        assert!(
-            armed(opened, opened + Duration::from_millis(400)),
-            "armed at 400 ms"
-        );
-        assert!(armed(opened, opened + Duration::from_secs(10)));
-    }
-
-    #[test]
-    fn a_clock_before_the_open_time_is_not_armed() {
-        let now = Instant::now();
-        let opened = now + Duration::from_secs(1);
-        assert!(!armed(opened, now), "saturates instead of panicking");
-    }
-
-    #[test]
-    fn specs_are_flattened_to_one_line_without_bidi_overrides() {
-        let confirm =
-            ConfirmSpec::destructive("De\u{202E}lete\nit", "line one\nline\ttwo", "Go\u{202E}");
-        assert_eq!(confirm.title, "De lete it");
-        assert_eq!(confirm.body, "line one line two");
-        assert_eq!(confirm.confirm_label, "Go");
-
-        let alert = AlertSpec::new("A\u{202E}B\nC", "x\r\ny");
-        assert_eq!(alert.title, "A B C");
-        assert_eq!(alert.body, "x y");
-    }
-
-    #[test]
-    fn long_text_is_bounded() {
-        let confirm = ConfirmSpec::new(&"t".repeat(500), &"b".repeat(5000))
-            .confirm_label(&"c".repeat(500))
-            .cancel_label(&"n".repeat(500));
-        assert_eq!(confirm.title.chars().count(), MAX_TITLE_CHARS + 1);
-        assert_eq!(confirm.body.chars().count(), MAX_BODY_CHARS + 1);
-        assert_eq!(confirm.confirm_label.chars().count(), MAX_LABEL_CHARS + 1);
-        assert_eq!(confirm.cancel_label.chars().count(), MAX_LABEL_CHARS + 1);
-    }
-
-    #[test]
-    fn labels_default_and_empty_labels_fall_back_to_the_default() {
-        let confirm = ConfirmSpec::new("t", "b");
-        assert_eq!(confirm.confirm_label, "Confirm");
-        assert_eq!(confirm.cancel_label, "Cancel");
-        assert!(!confirm.destructive);
-
-        let blank = confirm.confirm_label(" \n\u{202E} ").cancel_label("");
-        assert_eq!(blank.confirm_label, "Confirm");
-        assert_eq!(blank.cancel_label, "Cancel");
-
-        let custom = ConfirmSpec::new("t", "b")
-            .confirm_label("Apply")
-            .cancel_label("Keep");
-        assert_eq!(custom.confirm_label, "Apply");
-        assert_eq!(custom.cancel_label, "Keep");
-
-        let alert = AlertSpec::new("t", "b");
-        assert_eq!(alert.ok_label, "OK");
-        assert_eq!(alert.severity, Severity::Info);
-        assert_eq!(alert.severity(Severity::Error).severity, Severity::Error);
-    }
-
-    #[test]
-    fn a_confirm_modal_opens_on_cancel_and_ignores_outside_clicks() {
-        let spec = ConfirmSpec::destructive("Delete", "Sure?", "Delete").modal_spec();
-        assert_eq!(spec.label.as_ref(), "Delete");
-        assert_eq!(spec.role, DialogRole::AlertDialog);
-        assert_eq!(spec.dismiss, DismissPolicy::DIALOG);
-        assert_eq!(spec.initial_focus.as_deref(), Some("cancel"));
-
-        let plain = ConfirmSpec::new("Apply", "Sure?").modal_spec();
-        assert_eq!(plain.role, DialogRole::Dialog);
-        assert_eq!(plain.initial_focus.as_deref(), Some("cancel"));
-    }
-
-    #[test]
-    fn an_alert_modal_is_an_alert_dialog_focused_on_ok() {
-        let spec = AlertSpec::new("Failed", "It broke.").modal_spec();
-        assert_eq!(spec.label.as_ref(), "Failed");
-        assert_eq!(spec.role, DialogRole::AlertDialog);
-        assert_eq!(spec.dismiss, DismissPolicy::DIALOG);
-        assert_eq!(spec.initial_focus.as_deref(), Some("ok"));
-    }
-}
+mod tests;

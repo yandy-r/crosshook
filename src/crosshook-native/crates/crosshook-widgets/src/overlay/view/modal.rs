@@ -9,9 +9,9 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::FluentBuilder as _, relative, AnimationExt as _, AnyElement, App, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Rgba, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    div, prelude::FluentBuilder as _, relative, AnyElement, App, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Rgba, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window,
 };
 
 use crate::a11y::state::{with_flags, NodeFlags};
@@ -37,8 +37,11 @@ const ENTER_RISE: f32 = 8.0;
 /// The widest a modal gets, as a share of the window.
 const MAX_WIDTH_SHARE: f32 = 0.92;
 
-/// Runs when a modal closes, with the reason.
-pub type DismissFn = Rc<dyn Fn(DismissReason, &mut Window, &mut App)>;
+/// Runs when an overlay closes, with its id and the reason.
+pub type DismissFn = Rc<dyn Fn(OverlayId, DismissReason, &mut Window, &mut App)>;
+
+/// Requests dismissal from the rendered surface of a specific overlay.
+pub(crate) type RequestCloseFn = Rc<dyn Fn(DismissReason, &mut Window, &mut App)>;
 
 /// Builds the content of a modal. It runs inside the root view's `render` on every frame, so the
 /// controls it builds register with the [`FocusLayer`] of that frame.
@@ -67,14 +70,11 @@ pub struct ModalSpec {
 /// The accessible name of a modal or popover whose label has nothing printable.
 pub const DEFAULT_MODAL_LABEL: &str = "Dialog";
 
-/// The longest accessible name kept, in characters.
-const MAX_MODAL_LABEL_CHARS: usize = 120;
-
 /// The longest accessible description kept, in characters.
 const MAX_MODAL_DESCRIPTION_CHARS: usize = 600;
 
 fn modal_label(raw: &str) -> SharedString {
-    sanitize(raw, MAX_MODAL_LABEL_CHARS, DEFAULT_MODAL_LABEL).into()
+    sanitize(raw, crate::overlay::MAX_TITLE_CHARS, DEFAULT_MODAL_LABEL).into()
 }
 
 impl ModalSpec {
@@ -135,7 +135,7 @@ impl ModalSpec {
 
     pub fn on_dismiss(
         mut self,
-        f: impl Fn(DismissReason, &mut Window, &mut App) + 'static,
+        f: impl Fn(OverlayId, DismissReason, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_dismiss = Some(Rc::new(f));
         self
@@ -239,16 +239,12 @@ pub(crate) fn render_modal(
     #[cfg(test)]
     crate::a11y::snapshot::record(&ids.focus_id("dialog"), &dialog, modal, cx);
 
-    let dialog = match animation {
-        Some(animation) => dialog
-            .with_animation(
-                ("overlay-modal-enter", ids.id.get()),
-                animation,
-                move |element, delta| element.opacity(delta).mt(rise * (1.0 - delta)),
-            )
-            .into_any_element(),
-        None => dialog.into_any_element(),
-    };
+    let dialog = motion::enter_surface(
+        dialog,
+        ("overlay-modal-enter", ids.id.get()),
+        animation,
+        rise,
+    );
 
     div()
         .absolute()

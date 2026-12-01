@@ -66,6 +66,23 @@ pub fn sanitize(raw: &str, max: usize, placeholder: &str) -> String {
     }
 }
 
+/// Catches filesystem paths accidentally passed into user-facing overlay text in debug builds.
+pub(crate) fn debug_assert_path_free(text: &str) {
+    debug_assert!(
+        !text.split(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\'' | '`' | '(' | '[' | '<' | '='))
+            .any(|word| {
+                let bytes = word.as_bytes();
+                (word.starts_with('/') && word.len() > 1)
+                    || word.starts_with("~/")
+                    || word.starts_with("./")
+                    || word.starts_with("../")
+                    || word.starts_with("\\\\")
+                    || matches!(bytes, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+            }),
+        "use path-free wording in alerts and toasts"
+    );
+}
+
 /// The generic combining-mark blocks (diacritics that stack on any base).
 /// Script-specific marks (Devanagari vowel signs and the like) are left alone.
 fn is_combining_mark(c: char) -> bool {
@@ -118,6 +135,23 @@ fn is_unsafe(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlay_copy_catches_local_paths_in_debug_builds() {
+        for path in [
+            "/home/user/example",
+            "~/example",
+            "../example",
+            "C:\\example",
+            "\\\\host\\example",
+        ] {
+            let rejected = std::panic::catch_unwind(|| {
+                debug_assert_path_free(&format!("Could not open `{path}`"));
+            });
+            assert_eq!(rejected.is_err(), cfg!(debug_assertions), "{path}");
+        }
+        debug_assert_path_free("Could not open the profile. Check read/write permissions.");
+    }
 
     #[test]
     fn stacked_combining_marks_are_capped() {
