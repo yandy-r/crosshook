@@ -26,11 +26,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::cleaned_path::{is_trusted_portal_host_path, CleanedPath};
 #[cfg(doc)]
 use super::detect::normalize_flatpak_host_path;
-use super::detect::{
-    document_portal_tail, is_document_portal_path, nested_document_portal_host_path,
-    parse_document_portal_tail, read_document_portal_host_path_xattr_bytes, DocumentPortalPath,
+use super::detect::{nested_document_portal_host_path, read_document_portal_host_path_xattr_bytes};
+use super::document_portal_path::{
+    document_portal_tail, parse_document_portal_tail, DocumentPortalPath,
 };
 use super::portals::documents::{DocumentsPortal, ZbusDocumentsPortal};
 
@@ -206,62 +207,9 @@ enum ClassifiedPick {
     DocumentPortal(String),
 }
 
-/// An absolute POSIX path after lexical cleanup: empty and `.` components
-/// dropped, `..` kept.
-struct CleanedPick<'a> {
-    components: Vec<&'a str>,
-}
-
-impl<'a> CleanedPick<'a> {
-    fn new(path: &'a str) -> Self {
-        Self {
-            components: path
-                .split('/')
-                .filter(|component| !matches!(*component, "" | "."))
-                .collect(),
-        }
-    }
-
-    fn has_parent_component(&self) -> bool {
-        self.components.contains(&"..")
-    }
-
-    /// The components after every leading `/run/host` (or its `/var/run/host`
-    /// alias), so the result never starts with one.
-    fn host_components(&self) -> &[&'a str] {
-        let mut rest = self.components.as_slice();
-        loop {
-            match rest {
-                ["run", "host", tail @ ..] | ["var", "run", "host", tail @ ..] => rest = tail,
-                _ => return rest,
-            }
-        }
-    }
-
-    /// The cleaned path with every leading `/run/host` stripped.
-    fn host_path(&self) -> String {
-        join_absolute(self.host_components())
-    }
-
-    /// The canonical document-portal path this pick names after `/run/host`
-    /// stripping, with a leading `/var/run` read as `/run`, or `None` outside
-    /// both portal mounts.
-    fn document_portal_path(&self) -> Option<String> {
-        let path = match self.host_components() {
-            ["var", "run", rest @ ..] => format!("/run{}", join_absolute(rest)),
-            components => join_absolute(components),
-        };
-        is_document_portal_path(&path).then_some(path)
-    }
-}
-
-fn join_absolute(components: &[&str]) -> String {
-    format!("/{}", components.join("/"))
-}
-
 /// Applies every purely lexical rule to a trimmed pick: empty input, NUL
-/// rejection, lexical cleanup, `/run/host` stripping, document-portal detection (rejecting
-/// malformed portal paths), and `..` rejection.
+/// rejection, lexical cleanup, `/run/host` stripping, document-portal
+/// detection (rejecting malformed portal paths), and `..` rejection.
 fn classify_pick(trimmed: &str) -> Result<ClassifiedPick, HostPathError> {
     if trimmed.is_empty() {
         return Err(HostPathError::Empty);
@@ -275,7 +223,7 @@ fn classify_pick(trimmed: &str) -> Result<ClassifiedPick, HostPathError> {
         return Ok(ClassifiedPick::Resolved(PathBuf::from(trimmed)));
     }
 
-    let cleaned = CleanedPick::new(trimmed);
+    let cleaned = CleanedPath::new(trimmed);
     if let Some(portal_path) = cleaned.document_portal_path() {
         return match parse_portal_path(&portal_path) {
             Some(_) => Ok(ClassifiedPick::DocumentPortal(portal_path)),
@@ -330,9 +278,7 @@ fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
 /// component or names a document-portal location, so it cannot be trusted as
 /// a host path.
 fn is_unusable_portal_reply(host_path: &Path) -> bool {
-    let text = host_path.to_string_lossy();
-    let cleaned = CleanedPick::new(&text);
-    cleaned.has_parent_component() || cleaned.document_portal_path().is_some()
+    !is_trusted_portal_host_path(&host_path.to_string_lossy())
 }
 
 /// Resolves a freshly picked path to a path valid on the host.
@@ -342,8 +288,9 @@ fn is_unusable_portal_reply(host_path: &Path) -> bool {
 /// (duplicate slashes and `.` removed) → a NUL is
 /// [`HostPathError::ContainsNul`] → every leading `/run/host` (or
 /// `/var/run/host`) is stripped (`/run/host` alone is `/`) → a leading
-/// `/var/run` is read as `/run` for portal detection → malformed document-portal paths (including any `..`
-/// below the mount) are rejected → any other `..` is
+/// `/var/run` is read as `/run` for portal detection → malformed
+/// document-portal paths (including any `..` below the mount) are rejected →
+/// any other `..` is
 /// [`HostPathError::ParentDirectoryComponent`] → document-portal paths resolve
 /// through the `user.document-portal.host-path` xattr of the canonical path
 /// (appending the remainder inside an exported directory when the value does
@@ -466,9 +413,9 @@ pub fn resolve_picked_sandbox_path(path: &str) -> String {
     if !trimmed.starts_with('/') {
         return trimmed.to_string();
     }
-    let cleaned = CleanedPick::new(trimmed);
+    let cleaned = CleanedPath::new(trimmed);
     if cleaned.has_parent_component() {
-        return join_absolute(&cleaned.components);
+        return cleaned.path();
     }
     cleaned
         .document_portal_path()

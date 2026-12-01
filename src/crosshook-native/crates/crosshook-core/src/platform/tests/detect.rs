@@ -5,10 +5,11 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::super::detect::{
-    document_portal_tail, is_flatpak_with, nested_document_portal_host_path,
-    normalize_flatpak_host_path, parse_document_portal_tail, read_document_portal_host_path_xattr,
-    read_document_portal_host_path_xattr_bytes, DOCUMENT_PORTAL_HOST_PATH_XATTR,
+    is_flatpak_with, nested_document_portal_host_path, normalize_flatpak_host_path,
+    read_document_portal_host_path_xattr, read_document_portal_host_path_xattr_bytes,
+    DOCUMENT_PORTAL_HOST_PATH_XATTR,
 };
+use super::super::document_portal_path::{document_portal_tail, parse_document_portal_tail};
 use super::common::{ScopedEnv, TEST_ENV_KEY};
 
 #[test]
