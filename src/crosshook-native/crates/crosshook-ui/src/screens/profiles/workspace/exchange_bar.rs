@@ -137,7 +137,7 @@ pub(super) fn exchange_buttons(
         let reason = model.disabled_reason(action, enabled);
         // Import needs no open profile but still waits for an idle bar.
         let blocked = match action {
-            ExchangeAction::ImportLegacy => !idle,
+            ExchangeAction::ImportLegacy => !idle || lifecycle_busy,
             _ => !(enabled && idle),
         };
         push(

@@ -104,6 +104,26 @@ pub(crate) fn check_export_target(
     Ok(())
 }
 
+/// Opens an exported file read-only for the "Open folder" portal call:
+/// `O_NOFOLLOW | O_NONBLOCK`, then the handle itself must be a regular file,
+/// so a symlink or a FIFO swapped in after the export is refused and the open
+/// never blocks.
+///
+/// # Errors
+/// The open fails, or the handle is not a regular file.
+pub fn open_exported_file(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK | nix::libc::O_CLOEXEC)
+        .open(path)?;
+    if file.metadata()?.file_type().is_file() {
+        Ok(file)
+    } else {
+        Err(std::io::Error::other("not a regular file"))
+    }
+}
+
 /// Writes `bytes` to `output` atomically.
 pub(crate) fn write_export(output: &Path, bytes: &[u8]) -> Result<(), AppError> {
     write_atomic(output, bytes).map_err(|error| io_error(&error, "write"))
@@ -157,6 +177,8 @@ mod tests {
             AppErrorKind::NotFound
         );
         check_export_target(&roots, &out.join("ok.TOML"), "toml").unwrap();
+        assert!(open_exported_file(&out.join("pipe.toml")).is_err());
+        assert!(open_exported_file(&out.join("link.toml")).is_err());
         fs::write(out.join("existing.toml"), "old").unwrap();
         check_export_target(&roots, &out.join("existing.toml"), "toml").unwrap();
     }

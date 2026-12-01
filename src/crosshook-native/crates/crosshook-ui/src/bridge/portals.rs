@@ -113,17 +113,12 @@ impl UriOpener for AshpdPortals {
 impl FolderOpener for AshpdPortals {
     fn open_folder<'a>(&'a self, file: &'a Path) -> SendFuture<'a, Result<(), PortalError>> {
         Box::pin(async move {
-            // The file CrossHook just wrote (through a symlink the user picked,
-            // if any); read-only, close-on-exec, on a blocking thread.
+            // One `O_NOFOLLOW | O_NONBLOCK` open, checked on the handle (a
+            // symlink or FIFO is refused, the open never blocks), on a
+            // blocking thread.
             let path = file.to_path_buf();
-            #[allow(clippy::disallowed_methods)] // runs on tokio's blocking pool
             let opened = tokio::task::spawn_blocking(move || {
-                // A symlink or a FIFO (whose open would block) is refused.
-                let meta = std::fs::symlink_metadata(&path)?;
-                if !meta.file_type().is_file() {
-                    return Err(std::io::Error::other("not a regular file"));
-                }
-                std::fs::File::open(path)
+                crosshook_app::services::export_target::open_exported_file(&path)
             })
             .await;
             let handle = match opened {
