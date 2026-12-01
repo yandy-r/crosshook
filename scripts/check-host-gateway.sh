@@ -25,8 +25,9 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/check-host-gateway.sh [OPTIONS]
 
-Flags denylisted Command::new literals and open::that/opener::open calls
-outside explicit platform gateway files (ADR-0001).
+Flags denylisted Command::new literals, open::that/opener::open calls and
+gpui's .open_url()/.open_with_system() outside explicit platform gateway
+files (ADR-0001).
 
 Options:
   -h, --help              Print help.
@@ -78,12 +79,15 @@ if [[ ${#EXISTING_DIRS[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# gpui's `App::open_url` / `open_with_system` run `xdg-open`/`gio` before the
+# portal, so they are banned like `open::that`; links go through the OpenURI
+# portal in crosshook-ui's bridge (M1-22).
 # ponytail: single-line lexical guard, not Rust parsing. Literal plus turbofish,
 # optional & and trailing comma; aliases, multiline calls, raw strings, const
 # indirection and macros need review; use Rust-aware check if scope grows.
 ALT="$(IFS='|'; echo "${HOST_TOOL_DENYLIST[*]}")"
 SPACE='[[:blank:]]*'
-PATTERN="(^|[^[:alnum:]_])(Command|StdCommand)${SPACE}::${SPACE}new${SPACE}(::${SPACE}<[^>]*>${SPACE})?\\(${SPACE}&?${SPACE}\"(${ALT})\"${SPACE},?${SPACE}\\)|(^|[^[:alnum:]_])(open${SPACE}::${SPACE}(that|that_detached|with)|opener${SPACE}::${SPACE}(open|open_browser|open_detached))${SPACE}\\("
+PATTERN="(^|[^[:alnum:]_])(Command|StdCommand)${SPACE}::${SPACE}new${SPACE}(::${SPACE}<[^>]*>${SPACE})?\\(${SPACE}&?${SPACE}\"(${ALT})\"${SPACE},?${SPACE}\\)|(^|[^[:alnum:]_])(open${SPACE}::${SPACE}(that|that_detached|with)|opener${SPACE}::${SPACE}(open|open_browser|open_detached))${SPACE}\\(|\\.${SPACE}(open_url|open_with_system)${SPACE}\\("
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

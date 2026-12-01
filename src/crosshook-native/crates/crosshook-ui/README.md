@@ -248,6 +248,39 @@ because a binding at the same key-context depth wins only when it is bound later
 passing it); the example opens it on a real display and logs every focus change, activation,
 menu change and text change.
 
+## File dialogs, links and clipboard (M1-22)
+
+Views use three UI-owned seams in `platform/`, and the bridge supplies the portal side:
+
+- **File dialogs** (`platform/dialogs/`): build a `FileDialogRequest` (open file(s), open
+  directory or save; filters, start folder, the recent-files list to update) and call
+  `dialogs::choose(bridge::file_dialogs(&session), &overlays, request, on_done, cx)`.
+  `bridge/portals.rs` shows the xdg-desktop-portal **FileChooser** through `ashpd` (the same
+  crate and version gpui links; no gtk3/glib and no `rfd`, GitHub #26). Every picked path goes
+  through core's `resolve_picked_host_path_default`, so a Flatpak document-portal or
+  `/run/host` path reaches `on_done` as a host path; a pick that does not resolve shows an
+  error toast instead. Picks and typed paths are pushed to the request's recent-files list only once they are handed to `on_done`
+  (`recent.toml`, format unchanged).
+- **Missing portal:** when the portal is missing or fails, an error toast and a typed-path
+  dialog appear. The typed path must be absolute and canonical (no `.`, `..` or repeated slashes, which would dodge the document-portal rules), free of control characters, at most 4096
+  bytes and (for files) match a filter; it is then resolved like a pick and checked on the host
+  (the file or directory exists; for a save, its folder). Errors are fixed, path-free text.
+- **Links** (`platform/links.rs`): `links::open_link(bridge::external_links(&session),
+&overlays, url, cx)`. The bridge checks the URL with `crosshook_app::external_links`
+  (https on protondb.com / steamgriddb.com) before anything leaves the process and opens the
+  normalized URL through the **OpenURI** portal. gpui's `open_url` / `open_with_system` run
+  `xdg-open` first and are banned (`clippy.toml`, `scripts/check-host-gateway.sh`).
+- **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
+  (`SystemClipboard`), with `MemoryClipboard` for tests. On Wayland a write only lands after a
+  real key or pointer event in a focused CrossHook window, which is how copy buttons are used.
+
+Nothing is wired into a page yet; the M2–M4 ports call these. Portal handles, requests and the
+clipboard are runtime-only.
+
+Outside Flatpak (`cargo run`), `xdg-desktop-portal` and a backend that implements FileChooser
+and OpenURI (for example `xdg-desktop-portal-gtk`, `-gnome` or `-kde`) must be installed and
+running; without them dialogs fall back to the typed path and links fail with a toast.
+
 ## Commands
 
 ```bash

@@ -17,6 +17,7 @@
 
 mod call;
 mod crash;
+mod dialogs;
 mod effects;
 mod events;
 #[cfg(feature = "test-support")]
@@ -28,6 +29,7 @@ pub mod handoff;
 mod keyed;
 pub mod layout_prefs;
 mod library;
+mod portals;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
@@ -43,6 +45,7 @@ pub(crate) use crosshook_app::instance_lock::APP_ID;
 
 pub use call::{call, stream, EventSource, LocalFuture};
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
+pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, EffectRunner};
 pub use events::{app_events, AppEvents, UiEvent};
 pub use handoff::open_classic;

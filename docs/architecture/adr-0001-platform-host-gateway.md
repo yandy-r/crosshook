@@ -125,6 +125,7 @@ Rejected outside the gateway (optional whitespace around `::`, `new`, and parent
 
 - `Command::new("<tool>")` / `StdCommand::new("<tool>")` (also `std::process::` / `tokio::process::` prefixed; simple turbofish, optional `&` on the literal, and trailing comma tolerated) for: `proton`, `umu-run`, `gamescope`, `mangohud`, `winetricks`, `protontricks`, `gamemoderun`, `xdg-open`, `gio`, `kde-open`, `gnome-open`, `flatpak-spawn`.
 - `open::that(...)`, `open::that_detached(...)`, `open::with(...)`, `opener::open(...)`, `opener::open_browser(...)`, and `opener::open_detached(...)`.
+- gpui's `.open_url(...)` and `.open_with_system(...)` (they run `xdg-open`/`gio` on the host before trying the portal). `crosshook-ui`'s `clippy.toml` also disallows `gpui::App::open_url` and `gpui::App::open_with_system`. Native UI links go through `crosshook_app::external_links::validate` and then the OpenURI portal (`crosshook-ui` `bridge::external_links`, M1-22).
 
 Allowed: portal D-Bus calls via `zbus`, `ashpd`, or `rfd` with the `xdg-portal` backend, and the non-denylisted tools in _Escape hatches_. Native UI URL opening must go through the OpenURI portal only; routing a URL opener through the host-command gateway does not exempt it from this policy. (The Classic Tauri/React UI's existing `tauri-plugin-shell` opener is legacy pre-native behaviour whose migration to this policy is tracked separately; native crates under `crates/` are bound by the OpenURI-only rule today.)
 

@@ -16,4 +16,6 @@ fn allowed() {
     let _ = Command::new("xproton");  // prefix must not match
     let _ = reopen::that("x");        // identifier prefix must not match
     let _ = opener::opener_custom("x");
+    let _ = links.open_url_with_portal(url);  // different method name
+    let _ = open_url("x");                    // free function, not gpui's method
 }

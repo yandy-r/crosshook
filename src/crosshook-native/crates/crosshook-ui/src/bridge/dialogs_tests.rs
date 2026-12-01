@@ -1,0 +1,285 @@
+// Test fakes stat temp files and run tokio from test threads, never a UI thread.
+#![allow(clippy::disallowed_methods)]
+
+use std::sync::Mutex;
+
+use super::*;
+use crate::platform::dialogs::FileFilter;
+
+/// A FileChooser portal that answers with a fixed result.
+struct FakePortal(Result<PortalPick, PortalError>);
+
+impl FilePortal for FakePortal {
+    fn pick<'a>(
+        &'a self,
+        _: &'a FileDialogRequest,
+    ) -> SendFuture<'a, Result<PortalPick, PortalError>> {
+        let answer = self.0.clone();
+        Box::pin(async move { answer })
+    }
+}
+
+/// An OpenURI portal that records what it was asked to open.
+#[derive(Default)]
+struct FakeOpener {
+    opened: Mutex<Vec<String>>,
+    answer: Option<PortalError>,
+}
+
+impl UriOpener for FakeOpener {
+    fn open_uri<'a>(
+        &'a self,
+        url: &'a crosshook_app::external_links::Url,
+    ) -> SendFuture<'a, Result<(), PortalError>> {
+        self.opened.lock().unwrap().push(url.as_str().to_owned());
+        let answer = self.answer;
+        Box::pin(async move { answer.map_or(Ok(()), Err) })
+    }
+}
+
+#[derive(Default)]
+struct FakeRecents(Mutex<Vec<(RecentList, PathBuf)>>);
+
+impl RecentSink for FakeRecents {
+    fn remember<'a>(&'a self, list: RecentList, path: &'a Path) -> SendFuture<'a, ()> {
+        self.0.lock().unwrap().push((list, path.to_owned()));
+        Box::pin(async {})
+    }
+}
+
+fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+fn game_request() -> FileDialogRequest {
+    FileDialogRequest::open_file("Choose the game executable")
+        .filter(FileFilter::new("Windows executables", &["exe"]))
+        .remember_in(RecentList::Game)
+}
+
+#[test]
+fn a_missing_portal_asks_for_the_typed_path_fallback() {
+    let missing = FakePortal(Err(PortalError::Missing));
+    assert_eq!(
+        block_on(pick_with(&missing, game_request())),
+        PickOutcome::PortalUnavailable(PortalProblem::Missing)
+    );
+    let failed = FakePortal(Err(PortalError::Failed));
+    assert_eq!(
+        block_on(pick_with(&failed, game_request())),
+        PickOutcome::PortalUnavailable(PortalProblem::Failed)
+    );
+}
+
+#[test]
+fn a_pick_is_resolved_to_a_host_path() {
+    let portal = FakePortal(Ok(PortalPick::Paths(vec![
+        PathBuf::from("/run/host/home/deck/Games/game.exe"),
+        PathBuf::from("/home/deck/other.exe"),
+    ])));
+    // Single pick: the extra path is dropped; `/run/host` is stripped.
+    assert_eq!(
+        block_on(pick_with(&portal, game_request())),
+        PickOutcome::Picked(vec![PathBuf::from("/home/deck/Games/game.exe")])
+    );
+}
+
+#[test]
+fn a_cancelled_or_empty_pick_returns_nothing() {
+    let cancelled = FakePortal(Ok(PortalPick::Cancelled));
+    assert_eq!(
+        block_on(pick_with(&cancelled, game_request())),
+        PickOutcome::Cancelled
+    );
+    // Only non-local URIs were picked (dropped by the portal adapter).
+    let empty = FakePortal(Ok(PortalPick::Paths(Vec::new())));
+    assert_eq!(
+        block_on(pick_with(&empty, game_request())),
+        PickOutcome::Unresolved
+    );
+}
+
+#[test]
+fn non_canonical_or_unresolvable_picks_are_refused() {
+    for path in [
+        "/run/user/1000/doc/abc123/../escape.exe",
+        "/home/../run/flatpak/doc/ab/x.exe",
+        "//run/user/1000/doc/ab/x.exe",
+        "/run/./user/1000/doc/ab/x.exe",
+        "/run/host//run/user/1000/doc/ab/x.exe",
+        "relative/game.exe",
+    ] {
+        let portal = FakePortal(Ok(PortalPick::Paths(vec![PathBuf::from(path)])));
+        assert_eq!(
+            block_on(pick_with(&portal, game_request())),
+            PickOutcome::Unresolved,
+            "path: {path:?}"
+        );
+    }
+}
+
+#[test]
+fn accepted_paths_are_remembered_newest_first() {
+    let recents = FakeRecents::default();
+    let paths = [PathBuf::from("/g/a.exe"), PathBuf::from("/g/b.exe")];
+    block_on(remember_with(&recents, RecentList::Dll, &paths));
+    // Pushed last to first, so `a.exe` (pushed last) is newest.
+    assert_eq!(
+        *recents.0.lock().unwrap(),
+        [
+            (RecentList::Dll, PathBuf::from("/g/b.exe")),
+            (RecentList::Dll, PathBuf::from("/g/a.exe")),
+        ]
+    );
+}
+
+#[test]
+fn a_typed_path_is_checked_and_resolved() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = dir.path().join("Game.EXE");
+    std::fs::write(&game, b"MZ").unwrap();
+
+    let typed = format!("  {}  ", game.display());
+    assert_eq!(
+        block_on(resolve_typed_with(game_request(), typed)),
+        Ok(game)
+    );
+
+    let missing = dir.path().join("missing.exe").display().to_string();
+    assert_eq!(
+        block_on(resolve_typed_with(game_request(), missing)),
+        Err(TypedPathError::NotFound)
+    );
+    let wrong_type = dir.path().join("notes.txt").display().to_string();
+    assert_eq!(
+        block_on(resolve_typed_with(game_request(), wrong_type)),
+        Err(TypedPathError::WrongType)
+    );
+    let directory_as_file = format!("{}/sub.exe", dir.path().display());
+    std::fs::create_dir(&directory_as_file).unwrap();
+    assert_eq!(
+        block_on(resolve_typed_with(game_request(), directory_as_file)),
+        Err(TypedPathError::NotFound)
+    );
+}
+
+#[test]
+fn a_typed_directory_and_save_target_are_checked_on_the_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().display().to_string();
+    assert_eq!(
+        block_on(resolve_typed_with(
+            FileDialogRequest::open_directory("Prefix"),
+            folder.clone()
+        )),
+        Ok(dir.path().to_path_buf())
+    );
+    let save = FileDialogRequest::save_file("Export", Some("profile.toml"))
+        .filter(FileFilter::new("TOML", &["toml"]));
+    let target = format!("{folder}/profile.toml");
+    assert_eq!(
+        block_on(resolve_typed_with(save.clone(), target.clone())),
+        Ok(PathBuf::from(target))
+    );
+    assert_eq!(
+        block_on(resolve_typed_with(
+            save,
+            format!("{folder}/missing/profile.toml")
+        )),
+        Err(TypedPathError::FolderNotFound)
+    );
+}
+
+#[test]
+fn typed_document_portal_tricks_are_refused_before_resolution() {
+    for (input, error) in [
+        (
+            "/run/flatpak/doc/abc/../x.exe",
+            TypedPathError::NotCanonical,
+        ),
+        (
+            "/home/../run/flatpak/doc/ab/x.exe",
+            TypedPathError::NotCanonical,
+        ),
+        ("//run/user/1000/doc/ab/x.exe", TypedPathError::NotCanonical),
+        ("/run/user/1000/doc/", TypedPathError::NotCanonical),
+        ("/run/user/1000/doc/ab", TypedPathError::Unresolved),
+    ] {
+        assert_eq!(
+            block_on(resolve_typed_with(
+                FileDialogRequest::open_directory("Folder"),
+                input.into()
+            )),
+            Err(error),
+            "input: {input:?}"
+        );
+    }
+}
+
+#[test]
+fn allowed_links_reach_the_portal_normalized() {
+    let opener = FakeOpener::default();
+    block_on(open_link_with(
+        &opener,
+        "https://WWW.ProtonDB.com:443/app/1245620",
+    ))
+    .unwrap();
+    block_on(open_link_with(
+        &opener,
+        "https://www.steamgriddb.com/game/1",
+    ))
+    .unwrap();
+    assert_eq!(
+        *opener.opened.lock().unwrap(),
+        [
+            "https://www.protondb.com/app/1245620",
+            "https://www.steamgriddb.com/game/1"
+        ]
+    );
+}
+
+#[test]
+fn refused_links_never_reach_the_portal() {
+    let opener = FakeOpener::default();
+    for input in [
+        "",
+        "http://www.protondb.com/",
+        "https://protondb.com.evil.tld/",
+        "https://www.protondb.com@evil.tld/",
+        "https://pr\u{043e}tondb.com/",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://www.protondb.com/\n",
+    ] {
+        assert_eq!(
+            block_on(open_link_with(&opener, input)),
+            Err(LinkOpenError::NotAllowed),
+            "input: {input:?}"
+        );
+    }
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[test]
+fn portal_failures_are_reported_for_allowed_links() {
+    let missing = FakeOpener {
+        answer: Some(PortalError::Missing),
+        ..FakeOpener::default()
+    };
+    assert_eq!(
+        block_on(open_link_with(&missing, "https://www.protondb.com/")),
+        Err(LinkOpenError::PortalUnavailable)
+    );
+    let failed = FakeOpener {
+        answer: Some(PortalError::Failed),
+        ..FakeOpener::default()
+    };
+    assert_eq!(
+        block_on(open_link_with(&failed, "https://www.protondb.com/")),
+        Err(LinkOpenError::Failed)
+    );
+}

@@ -13,6 +13,7 @@ pub mod bootstrap;
 pub mod crash_log;
 mod error;
 mod events;
+pub mod external_links;
 pub mod instance_lock;
 pub mod ipc;
 pub mod jobs;
