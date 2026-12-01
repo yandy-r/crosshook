@@ -105,14 +105,15 @@ The Classic `ControllerPrompts` legend draws the text "A", "B" and "LB / RB". Th
 | Right trigger | `Icon::XboxRt`   | `Icon::PlaystationR2`     | `Icon::SteamDeckR2`   |
 | D-pad         | `Icon::XboxDpad` | `Icon::PlaystationDpad`   | `Icon::SteamDeckDpad` |
 
-Bumpers cycle focus zones and triggers cycle routes (M1-23).
+Bumpers cycle focus zones and triggers cycle routes (M1-23). This is an intentional behavior change from Classic: React's LB/RB activated the previous/next sidebar entry and normally changed route, while native LB/RB only move among available focus zones and never activate the focused entry. Native LT/RT provide the new previous/next route cycle.
 
 ## Licences
 
-| Asset set                                    | Licence                            | Text                                              |
-| -------------------------------------------- | ---------------------------------- | ------------------------------------------------- |
-| Lucide 1.43.0 (`lucide/`, `custom/*-filled`) | ISC; MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`               |
-| Kenney Input Prompts 1.5A (`controller/`)    | CC0-1.0                            | `packaging/licenses/Kenney-Input-Prompts-CC0.txt` |
-| Route art and brand mark (`art/`)            | MIT (CrossHook)                    | Repository `LICENSE`                              |
+| Asset set                                                  | Licence                            | Text                                               |
+| ---------------------------------------------------------- | ---------------------------------- | -------------------------------------------------- |
+| Lucide 1.43.0 (`lucide/`, `custom/*-filled`)               | ISC; MIT for Feather-derived icons | `packaging/licenses/Lucide-ISC.txt`                |
+| Kenney Input Prompts 1.5A (`controller/`)                  | CC0-1.0                            | `packaging/licenses/Kenney-Input-Prompts-CC0.txt`  |
+| Route art and brand mark (`art/`)                          | MIT (CrossHook)                    | Repository `LICENSE`                               |
+| SDL_GameControllerDB `cbdb3678…`, embedded by gilrs 0.11.2 | Zlib                               | `packaging/licenses/SDL_GameControllerDB-Zlib.txt` |
 
 The Flatpak installs `packaging/licenses/` to `/app/share/licenses/dev.crosshook.CrossHook/`.
