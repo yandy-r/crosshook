@@ -260,6 +260,7 @@ init_common() {
   PUBKEY_BIN="$WORK_DIR/crosshook.gpg"
   mapfile -t SIGNING_FPRS < <(prepare_public_key "$PUBLIC_KEY" "$PUBKEY_BIN")
   ((${#SIGNING_FPRS[@]} > 0)) || die "no valid (unrevoked, unexpired) key in $PUBLIC_KEY"
+  # shellcheck disable=SC2034 # read by render() in lib/flatpak-repo-site.sh
   GPG_KEY_B64="$(base64 -w0 "$PUBKEY_BIN")"
 }
 
