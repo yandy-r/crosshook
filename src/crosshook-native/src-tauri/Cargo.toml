@@ -33,6 +33,7 @@ tauri-build = { version = "2", features = [] }
 workspace = true
 
 [dev-dependencies]
+tauri = { version = "2.11.2", features = ["test"] }
 serde_json = "1"
 crosshook-app = { path = "../crates/crosshook-app", features = ["test-seams"] }
 nix = { version = "0.31.2", default-features = false, features = ["signal"] }
