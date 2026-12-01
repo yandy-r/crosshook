@@ -1,0 +1,176 @@
+//! The cover-art texture cache, independent of gpui so its rules are unit
+//! tested: textures in a byte-weighted LRU, at most one request per key in
+//! flight, requests for keys no longer wanted cancelled, and each failure
+//! logged once.
+//!
+//! [`super::CoverArt`] runs it with gpui tasks as the in-flight handles; any
+//! handle works, and dropping one must cancel its request.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+
+use super::cover::{Cover, CoverFailure, CoverKey, FailureLogKey};
+use super::lru::WeightedLru;
+
+/// Default texture budget: decoded bytes, not entries (96 MB, about 180
+/// covers at 300x450 device pixels). It counts the CPU-side pixels each
+/// cover keeps; gpui uploads a copy into its atlas (GPU memory, or system
+/// memory on a CPU renderer), which eviction releases too.
+pub const DEFAULT_TEXTURE_BUDGET: usize = 96 * 1024 * 1024;
+
+/// What a tile shows for its key.
+#[derive(Debug, Clone)]
+pub enum CoverState {
+    /// Requested or about to be: the placeholder.
+    Loading,
+    /// Decoded and cached.
+    Ready(Cover),
+    /// No usable art: the placeholder, without motion.
+    Missing,
+}
+
+/// What [`CoverStore::finish`] hands back to the caller.
+#[derive(Debug, Default)]
+pub struct Finished {
+    /// Covers that left the cache; their textures must leave the GPU atlas.
+    pub evicted: Vec<Cover>,
+    /// A failure to log, the first time its log key is seen.
+    pub log: Option<CoverFailure>,
+}
+
+/// Textures, in-flight requests (`T` is the handle that cancels on drop) and
+/// keys known to have no art.
+pub struct CoverStore<T> {
+    textures: WeightedLru<CoverKey, Cover>,
+    in_flight: HashMap<CoverKey, T>,
+    missing: HashSet<CoverKey>,
+    logged: HashSet<FailureLogKey>,
+}
+
+impl<T> CoverStore<T> {
+    /// An empty store holding at most `budget` decoded bytes.
+    pub fn new(budget: usize) -> Self {
+        Self {
+            textures: WeightedLru::new(budget),
+            in_flight: HashMap::new(),
+            missing: HashSet::new(),
+            logged: HashSet::new(),
+        }
+    }
+
+    /// Makes `wanted` the keys being loaded: in-flight requests for other keys
+    /// are dropped (cancelled), and `start` runs once for each wanted key that
+    /// is neither cached, in flight nor known missing. Call it whenever the
+    /// visible range changes; repeating it with the same keys starts nothing.
+    pub fn want(
+        &mut self,
+        wanted: impl IntoIterator<Item = CoverKey>,
+        mut start: impl FnMut(&CoverKey) -> T,
+    ) {
+        // Started in the caller's order (visible tiles first, then prefetch):
+        // the bridge queues loads first come, first served.
+        let wanted: Vec<CoverKey> = wanted.into_iter().collect();
+        let wanted_set: HashSet<&CoverKey> = wanted.iter().collect();
+        self.in_flight.retain(|key, _| wanted_set.contains(key));
+        for key in wanted {
+            if self.textures.contains(&key)
+                || self.missing.contains(&key)
+                || self.in_flight.contains_key(&key)
+            {
+                continue;
+            }
+            let handle = start(&key);
+            self.in_flight.insert(key, handle);
+        }
+    }
+
+    /// What `key` shows now. A cached cover becomes most recently used.
+    pub fn state(&mut self, key: &CoverKey) -> CoverState {
+        if let Some(cover) = self.textures.get(key) {
+            CoverState::Ready(cover.clone())
+        } else if self.missing.contains(key) {
+            CoverState::Missing
+        } else {
+            CoverState::Loading
+        }
+    }
+
+    /// Records the outcome of `key`'s request. A result for a request that
+    /// was cancelled in the meantime is discarded (its cover is returned as
+    /// evicted so nothing leaks). Any failure, transient ones included,
+    /// leaves the key missing until [`Self::forget_missing`]: retrying on
+    /// every render would spin on a persistent failure, so the view retries
+    /// on a resync or a new visit instead.
+    pub fn finish(&mut self, key: CoverKey, result: Result<Cover, CoverFailure>) -> Finished {
+        if self.in_flight.remove(&key).is_none() {
+            return Finished {
+                evicted: result.into_iter().collect(),
+                log: None,
+            };
+        }
+        match result {
+            Ok(cover) => {
+                let bytes = cover.bytes;
+                let evicted = self.textures.insert(key.clone(), cover, bytes);
+                // Heavier than the whole budget: it was not stored. Missing
+                // stops the view from reloading it on every pass.
+                if !self.textures.contains(&key) {
+                    self.missing.insert(key);
+                }
+                Finished { evicted, log: None }
+            }
+            // Cancelled while still wanted: the app is shutting down. Showing
+            // it as missing stops the view from asking again in a loop.
+            Err(CoverFailure::Cancelled) => {
+                self.missing.insert(key);
+                Finished::default()
+            }
+            Err(failure) => {
+                let log = failure
+                    .log_key(&key)
+                    .filter(|log_key| self.logged.insert(log_key.clone()))
+                    .map(|_| failure);
+                self.missing.insert(key);
+                Finished {
+                    evicted: Vec::new(),
+                    log,
+                }
+            }
+        }
+    }
+
+    /// Forgets which keys had no art, so the next [`Self::want`] asks again
+    /// (after a resync, or when the network is back).
+    pub fn forget_missing(&mut self) {
+        self.missing.clear();
+    }
+
+    /// Cancels every request and empties the cache; returns the covers.
+    pub fn clear(&mut self) -> Vec<Cover> {
+        self.in_flight.clear();
+        self.missing.clear();
+        self.textures.drain()
+    }
+
+    /// Decoded bytes cached.
+    pub fn texture_bytes(&self) -> usize {
+        self.textures.weight()
+    }
+
+    /// Requests in flight.
+    pub fn in_flight(&self) -> usize {
+        self.in_flight.len()
+    }
+}
+
+/// The item range to load for a grid showing `visible` items in rows of
+/// `columns`: the visible items plus one row on each side, so a scroll by a
+/// row finds its art ready. A list is a grid of one column.
+pub fn with_prefetch(visible: Range<usize>, columns: usize, len: usize) -> Range<usize> {
+    let row = columns.max(1);
+    let end = visible.end.saturating_add(row).min(len);
+    visible.start.saturating_sub(row).min(end)..end
+}
+
+#[cfg(test)]
+mod tests;

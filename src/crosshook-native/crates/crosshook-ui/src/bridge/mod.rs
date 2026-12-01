@@ -12,10 +12,12 @@
 //! [`job_subscription`] / [`session_subscription`] kept in a [`Keyed`] under
 //! their stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
 //! means refetch), [`Session::startup_snapshot`], and [`dispatch`] for
-//! view-model effects (the Library runs through [`LibraryEffects`]). Every
+//! view-model effects (the Library runs through [`LibraryEffects`]), and
+//! [`AppCoverArt`], the cover-art loader `media::CoverArt` runs on. Every
 //! subscription is event-driven: no tick or interval.
 
 mod call;
+mod cover_art;
 mod crash;
 mod dialogs;
 mod effects;
@@ -44,6 +46,7 @@ mod theme_prefs;
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
 pub use call::{call, stream, EventSource, LocalFuture};
+pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, EffectRunner};
