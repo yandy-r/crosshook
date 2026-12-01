@@ -39,6 +39,10 @@ crosshook-core = { path = "../crosshook-core" }
 crosshook-view-model = { path = "../crosshook-view-model", features = ["app"] }
 crosshook-widgets = { path = "../crosshook-widgets" }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# Controller input for the native shell (YAN-839). Exact pin: the bridge reader depends on
+# gilrs 0.11 semantics (`LeftTrigger` is LB, `LeftTrigger2` is LT). Default features only;
+# force feedback, serde and xinput are unused.
+gilrs = "=0.11.2"
 # Cover-art decoding (M1-21) and CPU pre-blur/downscale for art-backed
 # backdrops. Already in the graph through gpui; only accepted formats are named.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

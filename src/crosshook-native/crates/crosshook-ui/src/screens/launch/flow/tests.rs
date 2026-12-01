@@ -255,6 +255,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             persist_console: Rc::new(|_, _| {}),
             clipboard: clipboard.clone(),
         }),
+        controller_mode: false,
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));

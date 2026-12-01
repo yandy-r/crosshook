@@ -58,7 +58,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libssl-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers
+            libfontconfig1-dev libfreetype-dev libudev-dev mesa-vulkan-drivers
 
       - name: Lint test support
         if: matrix.run == 1

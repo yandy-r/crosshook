@@ -1,10 +1,14 @@
 //! [`Shell`]: the main window's root view. It owns the route, the navigation history, the
-//! focus layer, the persisted layout and the cached [`ShellLayout`].
+//! focus layer, the persisted layout, the cached [`ShellLayout`] and the controller input
+//! source, whose intents it dispatches as the equivalent keyboard input (`gamepad`).
 //!
 //! The shell never calls the app: persistence and the Classic handoff come in through
 //! [`ShellHost`], which `crate::app` fills from the bridge and tests fill with fakes.
 
 mod chrome;
+mod gamepad;
+#[cfg(test)]
+mod gamepad_tests;
 mod hero;
 mod launch;
 mod panels;
@@ -33,6 +37,8 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
+use gamepad::GamepadLink;
+
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
 /// Starts the Classic handoff at a page (or the Library); the callback gets a message to show if it fails.
@@ -58,12 +64,18 @@ pub struct ShellHost {
     /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
     /// keeps the Launch button's "not in the native preview" toast.
     pub launch: Option<ShellLaunchHost>,
+    /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
+    /// the theme and the input source share. `true` starts the controller reader with the
+    /// shell; tests leave it `false` and attach a synthetic source with
+    /// [`Shell::attach_gamepad`] instead.
+    pub controller_mode: bool,
 }
 
 pub use launch::ShellLaunchHost;
 
-/// Focus id of the main control of an unported page ("Open in Classic UI").
-pub const OPEN_CLASSIC_ID: &str = "page.open-classic";
+/// Focus id of the main control of an unported page ("Open in Classic UI"): the route table's
+/// constant, the declared default focus of every route the native UI does not have yet.
+pub use super::route::OPEN_CLASSIC_ID;
 
 /// Which edge is being dragged.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -122,11 +134,18 @@ pub struct Shell {
     console: Entity<Console>,
     /// The launch flows, when the launch host was given.
     launch: Option<Entity<LaunchFlow>>,
+    /// The controller source, when one was started or attached.
+    gamepad: Option<GamepadLink>,
 }
 
 impl Shell {
     /// The shell on the home route with `host`'s layout (clamped to its limits).
+    ///
+    /// Every route's gamepad contract is registered before the first draw, and in controller
+    /// mode (`ShellHost::controller_mode`) the controller reader is started and attached. The
+    /// shell is only ever built from `open_main_window`, after the app's no-display guard.
     pub fn new(host: ShellHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let controller_mode = host.controller_mode;
         let prefs = host.limits.clamp(host.prefs);
         // Toasts and alerts are spoken through the window's live regions (M1-51).
         let announcer = Announcer::new(cx);
@@ -151,8 +170,19 @@ impl Shell {
             screen
         });
         let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
-        Self {
-            focus: FocusLayer::new(Route::HOME.key(), cx),
+        let mut focus = FocusLayer::new(Route::HOME.key(), cx);
+        // Where focus lands on each route when its zone has no valid memory there: the route's
+        // declared default (memory → default → first item), registered before any route is drawn.
+        for route in Route::ALL {
+            let contract = route.info().gamepad;
+            focus.register_default(
+                route.key(),
+                contract.default_zone,
+                FocusId::from(contract.default_focus),
+            );
+        }
+        let mut shell = Self {
+            focus,
             overlays,
             announcer,
             history: NavHistory::new(Route::HOME),
@@ -174,7 +204,12 @@ impl Shell {
             pending_focus: None,
             console,
             launch,
+            gamepad: None,
+        };
+        if controller_mode {
+            shell.start_gamepad(window, cx);
         }
+        shell
     }
 
     /// The page drawn on the current route, when it is ported and its host was given.
@@ -290,31 +325,15 @@ impl Shell {
         cx.notify();
     }
 
-    /// Gamepad B at the shell: returns focus to the content zone, or goes back from it.
-    ///
-    /// Bound to the overlay layer's `DismissOverlayBack`: with an overlay open the overlay host
-    /// closes the top one and stops the action, so it reaches the shell only once every overlay
-    /// is closed. The modal check guards a scope opened outside the host.
-    pub fn gamepad_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.focus.zones().modal().is_some() {
-            return;
-        }
-        let in_content =
-            self.focus.zones().focused().is_none() || self.focus.zones().zone() == Zone::Content;
-        if in_content {
-            self.go_back(window, cx);
-        } else {
-            self.skip_to_content(window, cx);
-        }
-    }
-
-    /// Focuses the page's main control, or the first control of the content zone.
+    /// Focuses the route's declared default control (its gamepad contract), or the first
+    /// control of the zone it is declared in.
     pub fn skip_to_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let entry = FocusId::from(OPEN_CLASSIC_ID);
+        let contract = self.route().info().gamepad;
+        let entry = FocusId::from(contract.default_focus);
         if !self.focus.focus_and_reveal(&entry, window, cx) {
-            // Bounded: with no reachable control in the content, cycling never lands there.
+            // Bounded: with no reachable control in that zone, cycling never lands there.
             for _ in 0..Zone::CYCLE.len() {
-                if self.focus.zones().zone() == Zone::Content
+                if self.focus.zones().zone() == contract.default_zone
                     || self.focus.navigate(Nav::NextZone, window, cx).is_none()
                 {
                     break;

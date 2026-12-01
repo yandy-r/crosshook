@@ -177,7 +177,7 @@ native_build_deps_tauri_libraries() {
 native_build_deps_native_ui_libraries() {
   printf '%s\n' \
     xkbcommon xkbcommon-x11 xcb \
-    fontconfig freetype2
+    fontconfig freetype2 libudev
 }
 
 native_build_deps_check() {

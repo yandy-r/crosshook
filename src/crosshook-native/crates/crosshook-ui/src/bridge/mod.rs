@@ -30,6 +30,7 @@ mod file_chooser;
 // Test harness: builds fixture stores and drives the app from test threads, never a UI thread.
 #[allow(clippy::disallowed_methods)]
 pub(crate) mod fixture;
+pub mod gamepad;
 mod gpui_tokio;
 pub mod handoff;
 mod hero;

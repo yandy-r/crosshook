@@ -3,7 +3,8 @@
 //! The gamepad's B button is the overlay layer's
 //! [`crosshook_widgets::overlay::DismissOverlayBack`] (sent by the controller bridge, M1-23): the
 //! overlay host consumes it while an overlay is open, and the shell handles it otherwise
-//! (back to the content zone, then history back).
+//! (back to the content zone, then history back). The controller's LT and RT are
+//! [`PreviousRoute`] and [`NextRoute`]; neither has a keyboard binding.
 
 use gpui::{actions, App, KeyBinding};
 
@@ -19,6 +20,10 @@ actions!(
         SkipToContent,
         /// Collapses or expands the sidebar (persisted).
         ToggleSidebar,
+        /// LT: the previous route in `Route::ALL` order, wrapping. Controller only.
+        PreviousRoute,
+        /// RT: the next route in `Route::ALL` order, wrapping. Controller only.
+        NextRoute,
     ]
 );
 
