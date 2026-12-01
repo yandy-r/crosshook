@@ -33,7 +33,7 @@ pub(crate) fn show_and_exit(mut context: tauri::Context<tauri::Wry>, error: Boot
     std::thread::spawn(|| {
         std::thread::sleep(DIALOG_WATCHDOG); // allow: startup-path bounded fatal-dialog watchdog, no runtime
         eprintln!("CrossHook: startup error dialog timed out; exiting");
-        std::process::exit(1);
+        std::process::exit(FATAL_EXIT_CODE);
     });
     // Pinned Tao calls expect() when GTK cannot initialize (for example without
     // a display). Catch that build panic too, so the fallback still exits 1.
@@ -46,7 +46,7 @@ pub(crate) fn show_and_exit(mut context: tauri::Context<tauri::Wry>, error: Boot
                     .message(message)
                     .kind(MessageDialogKind::Error)
                     .title("CrossHook could not start")
-                    .show(move |_| handle.exit(1));
+                    .show(move |_| handle.exit(FATAL_EXIT_CODE));
                 Ok(())
             })
             .build(context)
@@ -58,7 +58,7 @@ pub(crate) fn show_and_exit(mut context: tauri::Context<tauri::Wry>, error: Boot
         }
         Err(_) => eprintln!("CrossHook: could not initialize the startup error dialog"),
     }
-    std::process::exit(1);
+    std::process::exit(FATAL_EXIT_CODE);
 }
 
 /// Runs the dialog app's event loop to completion and returns the exit code
