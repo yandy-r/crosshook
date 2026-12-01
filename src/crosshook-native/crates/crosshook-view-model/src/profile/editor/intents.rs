@@ -1,0 +1,213 @@
+//! What the editor accepts ([`EditorIntent`]) and the service calls it asks
+//! the bridge to run ([`EditorEffect`]), plus the one-shot UI signals
+//! ([`EditorSignal`]) the view drains after each update.
+//!
+//! `B` is the loaded profile as the backend holds it (`GameProfile` in the
+//! UI). The editor never looks inside it: it carries it from the load to the
+//! save so every value the editor does not show (launch optimizations,
+//! hooks, injection) is written back unchanged. Unknown TOML keys never
+//! cross into the editor (the load clears them, as Classic's `profile_load`
+//! does); `ProfileWriter::save` restores them from the file on disk.
+
+use super::autopopulate::{AutoPopulateResult, AutoPopulateTarget};
+use super::fields::{EditorSection, PickerSpec, ProfileField};
+use super::sections::{TrainerLoadingMode, UmuPreference};
+use super::state::{EditorContext, ProfileDraft, ProtonInstallOption};
+use crate::error::ServiceError;
+use crate::form::SubmitId;
+use crate::launch::LaunchMethod;
+
+/// Identifies one request so a late answer to an older one is ignored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RequestId(pub(super) u64);
+
+/// Which profile to open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenTarget {
+    /// A saved profile by name.
+    Existing(String),
+    /// A new, unsaved profile (Classic `createEmptyProfile`).
+    New,
+}
+
+/// A profile as loaded for editing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedProfile<B> {
+    /// Saved name; `None` for a new profile.
+    pub name: Option<String>,
+    /// The backend profile the draft was read from.
+    pub base: B,
+    /// The editable values.
+    pub draft: ProfileDraft,
+}
+
+/// User actions and service results.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditorIntent<B> {
+    /// The editor was mounted: load the catalogs and defaults once.
+    Mount,
+    /// Open a profile (replaces the current one, edits included).
+    Open(OpenTarget),
+    /// Answer to [`EditorEffect::LoadProfile`] / [`EditorEffect::CreateProfile`].
+    Loaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// The profile, or why it could not be read.
+        result: Result<Box<LoadedProfile<B>>, ServiceError>,
+    },
+    /// Answer to [`EditorEffect::LoadContext`].
+    ContextLoaded(Result<EditorContext, ServiceError>),
+    /// Answer to [`EditorEffect::ListProtonInstalls`].
+    ProtonInstallsLoaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Detected installs, unsorted.
+        result: Result<Vec<ProtonInstallOption>, ServiceError>,
+    },
+    /// Detect Proton installs again.
+    ReloadProtonInstalls,
+    /// A text field changed.
+    SetText {
+        /// A field with [`ProfileField::is_text`].
+        field: ProfileField,
+        /// New text.
+        value: String,
+    },
+    /// Runner Method changed.
+    SetLaunchMethod(LaunchMethod),
+    /// Runner (umu) override changed; `None` inherits the global default.
+    SetUmuPreference(Option<UmuPreference>),
+    /// Trainer type changed (catalog id).
+    SetTrainerType(String),
+    /// Trainer loading mode changed.
+    SetLoadingMode(TrainerLoadingMode),
+    /// Network isolation checkbox changed.
+    SetNetworkIsolation(bool),
+    /// Trainer gamescope switch changed.
+    SetTrainerGamescope(bool),
+    /// A detected Proton install was chosen for the active method's Proton
+    /// path (blank paths are ignored, like Classic).
+    ChooseProtonInstall(String),
+    /// The prefix dependency input changed.
+    DependencyInput(String),
+    /// Add the typed prefix dependency.
+    AddDependency,
+    /// Remove a declared prefix dependency.
+    RemoveDependency(String),
+    /// A field lost focus.
+    Blur(ProfileField),
+    /// A section tab was chosen.
+    SelectSection(EditorSection),
+    /// Browse was pressed on a path field.
+    Browse(ProfileField),
+    /// Answer to [`EditorEffect::PickPath`]: the chosen path (host-normalized
+    /// by the bridge), `None` when the chooser was dismissed.
+    PathPicked {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Field the path is for.
+        field: ProfileField,
+        /// Chosen path, or why the chooser could not open.
+        result: Result<Option<String>, ServiceError>,
+    },
+    /// Run Steam auto-populate.
+    RunAutoPopulate,
+    /// Answer to [`EditorEffect::AutoPopulate`].
+    AutoPopulated {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Scan result.
+        result: Result<AutoPopulateResult, ServiceError>,
+    },
+    /// Apply one auto-populate proposal.
+    ApplyAutoPopulate(AutoPopulateTarget),
+    /// Save was pressed.
+    Save,
+    /// Answer to [`EditorEffect::Save`].
+    SaveFinished {
+        /// Submit id from the effect.
+        id: SubmitId,
+        /// Service result.
+        result: Result<(), ServiceError>,
+    },
+}
+
+/// A full save of the editor's profile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveProfileRequest<B> {
+    /// Trimmed profile name.
+    pub name: String,
+    /// The loaded backend profile the draft applies to.
+    pub base: B,
+    /// The values to write onto `base`.
+    pub draft: ProfileDraft,
+    /// Whether the profile has never been saved.
+    pub is_new: bool,
+}
+
+/// Service calls the editor requests, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditorEffect<B> {
+    /// Load the editor context; answer with [`EditorIntent::ContextLoaded`].
+    LoadContext,
+    /// Load `name` for editing; answer with [`EditorIntent::Loaded`].
+    LoadProfile {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Profile name.
+        name: String,
+    },
+    /// Build an empty profile; answer with [`EditorIntent::Loaded`].
+    CreateProfile {
+        /// Echo in the answer.
+        request: RequestId,
+    },
+    /// Detect Proton installs; answer with [`EditorIntent::ProtonInstallsLoaded`].
+    ListProtonInstalls {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Steam client root to search; `None` uses the backend default.
+        steam_client_install_path: Option<String>,
+    },
+    /// Open the file chooser; answer with [`EditorIntent::PathPicked`].
+    PickPath {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Field the path is for.
+        field: ProfileField,
+        /// Chooser title and target.
+        spec: PickerSpec,
+    },
+    /// Scan for Steam values; answer with [`EditorIntent::AutoPopulated`].
+    AutoPopulate {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Game executable path.
+        game_path: String,
+        /// Steam client root derived from the prefix path (may be empty).
+        steam_client_install_path: String,
+    },
+    /// Save the profile through `ProfileWriter`; answer with
+    /// [`EditorIntent::SaveFinished`].
+    Save {
+        /// Echo in the answer.
+        id: SubmitId,
+        /// What to save.
+        request: Box<SaveProfileRequest<B>>,
+    },
+}
+
+/// One-shot UI work the view performs after an update: drained with
+/// `ProfileEditor::take_signals`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditorSignal {
+    /// Move keyboard focus to this field (its section is already selected).
+    Focus(ProfileField),
+    /// Speak `message` through the live region.
+    Announce {
+        /// Text to speak.
+        message: String,
+        /// Assertive (errors) or polite (confirmations).
+        assertive: bool,
+    },
+}

@@ -1,0 +1,239 @@
+//! Validation rules, field metadata and pure helpers.
+
+use super::*;
+use crate::profile::editor::sections::identity::{derived_working_directory, parent_directory};
+use crate::profile::editor::sections::runtime::steam_client_install_path;
+use crate::profile::editor::state::{proton_install_labels, sort_proton_installs};
+use crate::profile::editor::validation::{check_prefix_dependency, is_valid_steam_app_id};
+
+#[test]
+fn steam_app_id_rule_matches_classic() {
+    for ok in ["", "0", "570", "123456789012"] {
+        assert!(is_valid_steam_app_id(ok), "{ok:?}");
+    }
+    for bad in ["1234567890123", " 570", "57a", "-1", "١٢", "5.7"] {
+        assert!(!is_valid_steam_app_id(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn steam_app_id_inline_error_only_for_proton_run() {
+    let mut editor = opened();
+    editor.reduce(text(ProfileField::RuntimeSteamAppId, "x"));
+    assert!(editor
+        .field_error(ProfileField::RuntimeSteamAppId)
+        .is_some());
+    editor.reduce(Intent::SetLaunchMethod(LaunchMethod::SteamApplaunch));
+    assert_eq!(editor.field_error(ProfileField::RuntimeSteamAppId), None);
+    // Classic never validates the steam_applaunch App ID inline.
+    editor.reduce(text(ProfileField::SteamAppId, "x"));
+    assert_eq!(editor.field_error(ProfileField::SteamAppId), None);
+}
+
+#[test]
+fn prefix_dependency_rules_and_messages() {
+    let existing = vec!["dotnet48".to_owned()];
+    assert_eq!(
+        check_prefix_dependency(" vcrun2019 ", &existing),
+        Ok("vcrun2019".to_owned())
+    );
+    for bad in ["", "-flag", "Upper", "a b", "_x", &"a".repeat(65)] {
+        assert_eq!(
+            check_prefix_dependency(bad, &existing)
+                .unwrap_err()
+                .message(),
+            validation::PREFIX_DEPENDENCY_INVALID,
+            "{bad:?}"
+        );
+    }
+    assert!(check_prefix_dependency(&"a".repeat(64), &existing).is_ok());
+    assert_eq!(
+        check_prefix_dependency("dotnet48", &existing)
+            .unwrap_err()
+            .message(),
+        "dotnet48 is already declared."
+    );
+}
+
+#[test]
+fn prefix_dependencies_add_and_remove_through_the_form() {
+    let mut editor = Script::new(opened())
+        .step(Intent::DependencyInput("Bad".to_owned()), [])
+        .step(Intent::AddDependency, [])
+        .assert_state(|e| {
+            assert_eq!(
+                e.dependency_error(),
+                Some(validation::PREFIX_DEPENDENCY_INVALID)
+            );
+            assert!(!e.is_dirty());
+        })
+        .step(Intent::DependencyInput("dxvk".to_owned()), [])
+        .assert_state(|e| assert_eq!(e.dependency_error(), None))
+        .step(Intent::AddDependency, [])
+        .assert_state(|e| {
+            assert_eq!(e.draft().trainer.required_protontricks, ["dxvk"]);
+            assert_eq!(e.dependency_input(), "");
+            assert!(e.form().is_dirty(ProfileField::PrefixDependencies));
+        })
+        .step(Intent::RemoveDependency("dxvk".to_owned()), [])
+        .into_inner();
+    assert!(!editor.is_dirty());
+    assert_eq!(
+        editor.take_signals(),
+        [EditorSignal::Announce {
+            message: validation::PREFIX_DEPENDENCY_INVALID.to_owned(),
+            assertive: true,
+        }]
+    );
+}
+
+#[test]
+fn network_isolation_is_forced_off_for_network_trainers() {
+    let editor = Script::new(opened())
+        .assert_state(|e| {
+            let view = e.network_isolation();
+            assert!(view.checked && !view.disabled);
+            assert_eq!(view.help, NETWORK_ISOLATION_HELP);
+        })
+        .step(Intent::SetTrainerType("wemod".to_owned()), [])
+        .step(Intent::SetNetworkIsolation(false), [])
+        .into_inner();
+    let view = editor.network_isolation();
+    assert!(!view.checked && view.disabled);
+    assert_eq!(
+        view.help,
+        "Disabled \u{2014} WeMod requires network access."
+    );
+    assert!(
+        editor.draft().trainer.network_isolation,
+        "stored value untouched"
+    );
+}
+
+#[test]
+fn trainer_type_catalog_falls_back_with_classic_message() {
+    let mut editor = Editor::default();
+    assert_eq!(editor.trainer_types(), TrainerTypeOption::fallback());
+    editor.reduce(Intent::ContextLoaded(Err(ServiceError::new(
+        ServiceErrorKind::Unavailable,
+        "catalog unavailable.",
+    ))));
+    assert_eq!(editor.trainer_types(), TrainerTypeOption::fallback());
+    assert_eq!(
+        editor.trainer_types_error().as_deref(),
+        Some("catalog unavailable. Showing \"Unknown\" only until the catalog loads.")
+    );
+    assert_eq!(editor.global_umu_preference(), UmuPreference::Auto);
+}
+
+#[test]
+fn paths_derive_like_classic_helpers() {
+    assert_eq!(parent_directory(" C:\\Games\\a.exe "), "C:/Games");
+    assert_eq!(parent_directory("/a.exe"), "");
+    assert_eq!(parent_directory("a.exe"), "");
+    assert_eq!(
+        derived_working_directory("/a/x.exe", "/b/y.exe", " /a "),
+        "/b"
+    );
+    assert_eq!(derived_working_directory("/a/x.exe", "/b/y.exe", ""), "/b");
+    assert_eq!(
+        derived_working_directory("/a/x.exe", "/b/y.exe", "/c"),
+        "/c"
+    );
+    assert_eq!(
+        steam_client_install_path(" /home/u/.steam/root/steamapps/compatdata/570 "),
+        "/home/u/.steam/root"
+    );
+    assert_eq!(steam_client_install_path("/pfx"), "");
+}
+
+#[test]
+fn art_sources_follow_custom_path_then_app_id() {
+    let mut editor = opened();
+    assert_eq!(
+        editor.art_source(ProfileField::CoverArtPath),
+        ArtSource::NotSet
+    );
+    assert_eq!(editor.cover_art_source_label(), "None");
+    editor.reduce(text(ProfileField::RuntimeSteamAppId, " 570 "));
+    assert_eq!(
+        editor.art_source(ProfileField::PortraitArtPath),
+        ArtSource::Auto
+    );
+    assert_eq!(editor.cover_art_source_label(), "Steam");
+    editor.reduce(text(ProfileField::CoverArtPath, "/art/c.png"));
+    assert_eq!(
+        editor.art_source(ProfileField::CoverArtPath).label(),
+        "Custom"
+    );
+}
+
+#[test]
+fn proton_installs_sort_and_label_like_classic() {
+    let install = |name: &str, path: &str, official| ProtonInstallOption {
+        name: name.to_owned(),
+        path: path.to_owned(),
+        is_official: official,
+    };
+    let mut installs = vec![
+        install("GE-Proton9", "/c/ge", false),
+        install("Proton 9.0", "/s/p9", true),
+        install("", "/c/blank", false),
+        install("proton 9.0", "/c/p9", false),
+        install("Proton 9.0", "/c/dup", false),
+    ];
+    sort_proton_installs(&mut installs);
+    let paths: Vec<_> = installs.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["/s/p9", "/c/blank", "/c/ge", "/c/dup", "/c/p9"]);
+    assert_eq!(
+        proton_install_labels(&installs),
+        [
+            "Proton 9.0 (Steam)",
+            "Unnamed Proton install",
+            "GE-Proton9",
+            "Proton 9.0 (Custom)",
+            "proton 9.0",
+        ]
+    );
+}
+
+#[test]
+fn field_metadata_is_consistent() {
+    use std::collections::HashSet;
+    let ids: HashSet<_> = ALL_FIELDS.iter().map(|f| f.id()).collect();
+    assert_eq!(ids.len(), ALL_FIELDS.len());
+    for &method in &[
+        LaunchMethod::SteamApplaunch,
+        LaunchMethod::ProtonRun,
+        LaunchMethod::Native,
+    ] {
+        for &section in EditorSection::ALL {
+            for &field in section.fields(method) {
+                assert_eq!(field.section(), section, "{field:?}");
+                let has_picker = field.picker(method).is_some();
+                let browsable = matches!(field.kind(), FieldKind::Path | FieldKind::ProtonPath);
+                assert_eq!(has_picker, browsable, "{field:?}");
+            }
+        }
+    }
+    // Every field shows for at least one method.
+    for &field in ALL_FIELDS {
+        assert!(
+            [
+                LaunchMethod::SteamApplaunch,
+                LaunchMethod::ProtonRun,
+                LaunchMethod::Native
+            ]
+            .iter()
+            .any(|&m| field.visible(m)),
+            "{field:?}"
+        );
+    }
+    assert_eq!(
+        ProfileField::ExecutablePath
+            .picker(LaunchMethod::Native)
+            .unwrap()
+            .title,
+        "Select Linux Game Executable"
+    );
+}
