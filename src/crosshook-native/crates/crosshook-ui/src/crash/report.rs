@@ -151,6 +151,7 @@ mod tests {
             attempted: Some(Renderer::Vulkan),
             fallback_reason: Some("window failed".to_owned()),
             applied: vec!["VK_ICD_FILENAMES"],
+            originals: Vec::new(),
             kept_explicit: Vec::new(),
             warnings: vec!["driver missing".to_owned()],
         }

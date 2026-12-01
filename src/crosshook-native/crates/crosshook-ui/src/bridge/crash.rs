@@ -195,6 +195,7 @@ mod tests {
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
+            originals: Vec::new(),
             kept_explicit: Vec::new(),
             warnings: Vec::new(),
         };
