@@ -9,6 +9,10 @@ use tracing_subscriber::fmt::time::UtcTime;
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::EnvFilter;
 
+mod recent;
+
+pub use recent::{recent_lines, RECENT_LINE_CAPACITY};
+
 pub const DEFAULT_LOG_DIRECTORY_NAME: &str = "crosshook/logs";
 pub const DEFAULT_LOG_FILE_NAME: &str = "crosshook.log";
 pub const DEFAULT_LOG_ROTATED_FILES: usize = 3;
@@ -198,6 +202,7 @@ struct RotatingLogHandle {
 
 impl Write for RotatingLogHandle {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        recent::record(buffer);
         let mut state = self
             .state
             .lock()

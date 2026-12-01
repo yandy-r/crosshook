@@ -10,6 +10,7 @@
 mod app;
 pub mod bench;
 pub mod bootstrap;
+pub mod crash_log;
 mod error;
 mod events;
 pub mod instance_lock;

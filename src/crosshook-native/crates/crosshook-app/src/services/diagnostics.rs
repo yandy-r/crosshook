@@ -11,11 +11,13 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::{RecentFilesStore, SettingsStore};
 
 use super::run_blocking;
+use crate::crash_log::CrashLogDir;
 use crate::presenter::{sanitize_display_path_with_home, sanitize_message};
 use crate::AppError;
 
-/// Extra file a frontend contributes to the bundle (native UI logs, renderer
-/// info, crash logs). Archived under the bundle's `app/` subdirectory.
+/// Extra file a frontend contributes to the bundle (the native UI's recent
+/// log lines and renderer info). Archived under the bundle's `app/`
+/// subdirectory, next to the crash logs the service adds itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiagnosticAttachment {
     /// Single relative file name: non-empty, not `.`/`..`, and free of `/`,
@@ -55,6 +57,9 @@ pub struct DiagnosticsService {
     settings_store: SettingsStore,
     recent_files_store: RecentFilesStore,
     metadata_store: MetadataStore,
+    /// Crash logs added to every export as `app/crash-*.log`; `None` when
+    /// the log directory cannot be resolved.
+    crash_logs: Option<CrashLogDir>,
     /// Home directory redacted from [`DiagnosticsExport::display_path`];
     /// read from `HOME` at construction.
     display_home: Option<PathBuf>,
@@ -73,8 +78,16 @@ impl DiagnosticsService {
             settings_store,
             recent_files_store,
             metadata_store,
+            crash_logs: CrashLogDir::resolve(),
             display_home: std::env::var_os("HOME").map(PathBuf::from),
         }
+    }
+
+    /// Overrides the crash log directory (tests).
+    #[cfg(test)]
+    pub(crate) fn with_crash_log_dir(mut self, dir: CrashLogDir) -> Self {
+        self.crash_logs = Some(dir);
+        self
     }
 
     /// Overrides the home directory redacted from display paths (tests).
@@ -98,7 +111,9 @@ impl DiagnosticsService {
         run_blocking(move || Ok(metadata.status())).await
     }
 
-    /// Writes a diagnostic bundle. Invalid attachment names fail with a
+    /// Writes a diagnostic bundle: the core sections, the kept crash logs
+    /// (`app/crash-*.log`, none when there are no crashes, as in Classic) and
+    /// the request's attachments. Invalid attachment names fail with a
     /// validation error before anything is written.
     pub async fn export(&self, request: DiagnosticsRequest) -> Result<DiagnosticsExport, AppError> {
         if request
@@ -114,15 +129,25 @@ impl DiagnosticsService {
         let service = self.clone();
         run_blocking(move || {
             let redact = request.redact_paths;
-            let extra_files = request
-                .attachments
+            let crash_logs = service
+                .crash_logs
+                .as_ref()
+                .map(CrashLogDir::read_all)
+                .unwrap_or_default();
+            let extra_files = crash_logs
                 .into_iter()
-                .map(|attachment| DiagnosticBundleFile {
-                    name: attachment.name,
+                .chain(
+                    request
+                        .attachments
+                        .into_iter()
+                        .map(|attachment| (attachment.name, attachment.contents)),
+                )
+                .map(|(name, contents)| DiagnosticBundleFile {
+                    name,
                     contents: if redact {
-                        redact_contents(attachment.contents)
+                        redact_contents(contents)
                     } else {
-                        attachment.contents
+                        contents
                     },
                 })
                 .collect();

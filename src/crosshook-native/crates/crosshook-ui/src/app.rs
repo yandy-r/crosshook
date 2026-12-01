@@ -8,6 +8,8 @@ use gpui::{px, size, AppContext as _, Bounds, Size, TitlebarOptions, WindowBound
 use std::rc::Rc;
 
 use crate::bridge::{self, Session, Started};
+use crate::crash::{self, CrashNotice};
+use crate::crash_notice;
 use crate::platform::{kit_focus, kit_theme, logging};
 use crate::shell::{self, Shell, ShellHost};
 
@@ -42,8 +44,14 @@ pub enum RootView {
 /// Runs gpui until the last window closes, then shuts the app down.
 ///
 /// Consumes [`Started`], which only [`bridge::start`] creates, so the event
-/// loop cannot start before Phase A and Phase B have completed.
-pub fn run(platform: gpui::Application, started: Started, root: RootView) {
+/// loop cannot start before Phase A and Phase B have completed. `notice` is
+/// an earlier crash to report (`bridge::install_crash_reporting`).
+pub fn run(
+    platform: gpui::Application,
+    started: Started,
+    root: RootView,
+    notice: Option<CrashNotice>,
+) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
     platform.run(move |cx| {
@@ -68,7 +76,7 @@ pub fn run(platform: gpui::Application, started: Started, root: RootView) {
             bridge::exit_without_display(&session);
             return;
         }
-        if let Err(error) = open_main_window(&session, root, cx) {
+        if let Err(error) = open_main_window(&session, root, notice, cx) {
             bridge::after_window_failure(&session, &format!("{error:#}"));
         }
     });
@@ -95,7 +103,12 @@ pub(crate) fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
     Theme::set_global(theme, cx);
 }
 
-fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> anyhow::Result<()> {
+fn open_main_window(
+    session: &Session,
+    root: RootView,
+    notice: Option<CrashNotice>,
+    cx: &mut gpui::App,
+) -> anyhow::Result<()> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -113,13 +126,14 @@ fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> an
     let plan = session.plan().clone();
     let describe = move |window: &gpui::Window| {
         let adapter = logging::describe_adapter(window.gpu_specs());
+        crash::record_adapter(&adapter);
         tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
         (plan, adapter)
     };
     match root {
         RootView::App => {
             let host = shell_host(session);
-            gpui_kit::open_window(options, cx, move |window, cx| {
+            let (_, shell) = gpui_kit::open_window(options, cx, move |window, cx| {
                 let (plan, adapter) = describe(window);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
                 cx.new(|cx| {
@@ -133,6 +147,19 @@ fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> an
                     )
                 })
             })?;
+            if let Some(notice) = notice {
+                let overlays = shell.read(cx).overlays().clone();
+                let session = session.clone();
+                let opened = crash_notice::open(
+                    &overlays,
+                    notice,
+                    move |notice, _| bridge::acknowledge_crash(&session, notice.log_path.clone()),
+                    cx,
+                );
+                if !opened {
+                    tracing::warn!("the crash notice could not open; it shows on the next start");
+                }
+            }
         }
         RootView::Gallery => open_gallery(options, describe, cx)?,
     }

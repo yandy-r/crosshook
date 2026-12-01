@@ -10,6 +10,7 @@ use crosshook_core::settings::{RecentFilesStore, SettingsStore};
 use tempfile::tempdir;
 
 use super::{DiagnosticAttachment, DiagnosticsRequest, DiagnosticsService};
+use crate::crash_log::CrashLogDir;
 use crate::AppErrorKind;
 
 fn service(root: &Path) -> DiagnosticsService {
@@ -19,6 +20,8 @@ fn service(root: &Path) -> DiagnosticsService {
         RecentFilesStore::with_path(root.join("data").join("recent.toml")),
         MetadataStore::disabled(),
     )
+    // Never the machine's real crash logs.
+    .with_crash_log_dir(CrashLogDir::at(root.join("crashes")))
 }
 
 /// Returns `(path-within-bundle, contents)` for every archive entry.
@@ -209,4 +212,61 @@ async fn metadata_status_reports_newer_schema_shape() {
         "supported schema version must be populated"
     );
     assert_eq!(json.as_object().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn export_includes_crash_renderer_and_ui_log_sections_with_paths_sanitized() {
+    let temp = tempdir().unwrap();
+    let crashes = CrashLogDir::at(temp.path().join("crashes"));
+    let at = chrono::Utc::now();
+    crashes
+        .write("panicked at /home/someone/src/main.rs:1:1", at)
+        .unwrap();
+    let result = service(temp.path())
+        .export(DiagnosticsRequest {
+            redact_paths: true,
+            output_dir: Some(temp.path().join("out")),
+            attachments: vec![
+                DiagnosticAttachment {
+                    name: "renderer.txt".to_string(),
+                    contents: b"renderer: auto\nicd: /home/someone/.local/share/vulkan".to_vec(),
+                },
+                DiagnosticAttachment {
+                    name: "ui.log".to_string(),
+                    contents: b"INFO opened /home/someone/game.exe".to_vec(),
+                },
+            ],
+        })
+        .await
+        .unwrap();
+
+    let entries = archive_entries(&result.archive_path);
+    let content = |prefix: &str| {
+        entries
+            .iter()
+            .find(|(name, _)| name.starts_with(prefix))
+            .map(|(_, contents)| String::from_utf8(contents.clone()).unwrap())
+            .unwrap_or_else(|| panic!("missing {prefix}"))
+    };
+    assert_eq!(content("app/crash-"), "panicked at $HOME/src/main.rs:1:1");
+    assert_eq!(
+        content("app/renderer.txt"),
+        "renderer: auto\nicd: $HOME/.local/share/vulkan"
+    );
+    assert_eq!(content("app/ui.log"), "INFO opened $HOME/game.exe");
+}
+
+#[tokio::test]
+async fn export_without_crashes_has_no_crash_section() {
+    let temp = tempdir().unwrap();
+    let result = service(temp.path())
+        .export(DiagnosticsRequest {
+            redact_paths: true,
+            output_dir: Some(temp.path().join("out")),
+            attachments: Vec::new(),
+        })
+        .await
+        .unwrap();
+    let entries = archive_entries(&result.archive_path);
+    assert!(entries.iter().all(|(name, _)| !name.starts_with("app/")));
 }

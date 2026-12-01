@@ -793,7 +793,13 @@ file swapped in at the path is never read.
 - **Profile TOML:** `<profiles>/<name>.toml` through `ProfileStore`, format
   unchanged and byte-identical to the pre-service commands.
 - **User-requested export:** the diagnostics `.tar.gz`, written to the chosen
-  directory (system temp by default).
+  directory (system temp by default). It includes the kept crash logs as
+  `app/crash-*.log` (none when there are no crashes).
+- **Crash logs:** `crash_log::CrashLogDir` writes the native UI's panic
+  reports to `crashes/` next to `crosshook.log` (`0700`, files `0600`,
+  `O_EXCL`/`O_NOFOLLOW`, the 10 newest kept) plus an `unacknowledged` marker
+  that Dismiss deletes. Operational log files like launch logs: no TOML, no
+  SQLite, no migration; users can view and delete them in the folder.
 - **Runtime-only:** the empty `instance.lock` on `$XDG_RUNTIME_DIR` (tmpfs),
   the `dev.crosshook.CrossHook` bus name, the activation relay and the frozen
   `degraded.instance_unguarded` flag; the Background portal grant and its protection state;
