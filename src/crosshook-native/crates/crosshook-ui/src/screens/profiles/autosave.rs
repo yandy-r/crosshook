@@ -103,6 +103,18 @@ impl<B> Default for Step<B> {
     }
 }
 
+/// A running write, as the editor's `Persisted` needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InFlightWrite {
+    /// Profile written.
+    pub name: String,
+    /// The editor's name when it started, when that differs (a rename made
+    /// elsewhere that "Keep my changes" followed).
+    pub renamed_from: Option<String>,
+    /// The draft snapshot written.
+    pub draft: ProfileDraft,
+}
+
 #[derive(Debug, Clone)]
 struct Seen {
     name: Option<String>,
@@ -114,6 +126,8 @@ struct Seen {
 struct InFlight {
     id: SaveId,
     name: String,
+    /// The editor's name when the write started.
+    opened_as: Option<String>,
     draft: ProfileDraft,
     keep_mine: bool,
 }
@@ -353,11 +367,15 @@ impl<B: Clone> AutosaveDriver<B> {
     }
 
     /// The name and draft snapshot write `id` carries, while it is current.
-    pub fn in_flight(&self, id: SaveId) -> Option<(String, ProfileDraft)> {
+    pub fn in_flight(&self, id: SaveId) -> Option<InFlightWrite> {
         self.in_flight
             .iter()
             .find(|job| job.id == id)
-            .map(|job| (job.name.clone(), job.draft.clone()))
+            .map(|job| InFlightWrite {
+                name: job.name.clone(),
+                renamed_from: job.opened_as.clone().filter(|opened| *opened != job.name),
+                draft: job.draft.clone(),
+            })
     }
 
     /// Write `id` landed; returns the draft snapshot it wrote, for the
@@ -487,6 +505,7 @@ impl<B: Clone> AutosaveDriver<B> {
         self.in_flight.push(InFlight {
             id,
             name: name.clone(),
+            opened_as: editor.name.map(str::to_owned),
             draft: draft.clone(),
             keep_mine,
         });

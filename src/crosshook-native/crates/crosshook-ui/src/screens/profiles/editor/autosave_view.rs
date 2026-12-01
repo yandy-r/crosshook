@@ -388,11 +388,12 @@ impl ProfileEditorView {
                         .autosave
                         .as_ref()
                         .and_then(|host| host.driver.in_flight(id));
-                    if let Some((name, saved)) = written {
+                    if let Some(write) = written {
                         view.send(
                             EditorIntent::Persisted {
-                                name,
-                                saved: Box::new(saved),
+                                name: write.name,
+                                renamed_from: write.renamed_from,
+                                saved: Box::new(write.draft),
                                 loaded,
                             },
                             cx,

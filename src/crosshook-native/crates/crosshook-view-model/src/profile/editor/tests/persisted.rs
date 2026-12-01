@@ -7,6 +7,7 @@ use super::*;
 fn persisted(name: &str, saved: ProfileDraft, loaded_draft: ProfileDraft, base: u8) -> Intent {
     Intent::Persisted {
         name: name.to_owned(),
+        renamed_from: None,
         saved: Box::new(saved),
         loaded: Box::new(LoadedProfile {
             name: Some(name.to_owned()),
@@ -91,4 +92,23 @@ fn fields_not_edited_during_the_write_show_what_was_written() {
     assert_eq!(draft.runtime.working_directory, "/theirs");
     assert!(editor.form().is_dirty(ProfileField::TrainerPath));
     assert!(!editor.form().is_dirty(ProfileField::WorkingDirectory));
+}
+
+#[test]
+fn a_write_that_followed_a_rename_elsewhere_takes_the_new_name() {
+    let mut editor = opened();
+    editor.reduce(text(ProfileField::GameName, "Mine"));
+    let saved = editor.draft().clone();
+    editor.reduce(Intent::Persisted {
+        name: "Renamed".to_owned(),
+        renamed_from: Some("Alpha".to_owned()),
+        saved: Box::new(saved.clone()),
+        loaded: Box::new(LoadedProfile {
+            name: Some("Renamed".to_owned()),
+            base: 9,
+            draft: saved,
+        }),
+    });
+    assert_eq!(editor.saved_name(), Some("Renamed"));
+    assert_eq!(editor.base(), Some(&9));
 }

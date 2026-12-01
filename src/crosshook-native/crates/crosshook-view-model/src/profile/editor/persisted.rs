@@ -12,10 +12,19 @@ use super::validation;
 use crate::form::FormModel as _;
 
 impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
-    /// Applies an autosave's result. Ignored unless `name` is still the open
-    /// profile and no load or explicit save is replacing it.
-    pub(super) fn persisted(&mut self, name: &str, saved: &ProfileDraft, loaded: LoadedProfile<B>) {
-        if self.saved_name() != Some(name) || self.load != LoadState::Ready || self.is_saving() {
+    /// Applies an autosave's result. Ignored unless `name` (or, for a write
+    /// that followed a rename made elsewhere, `renamed_from`) is still the
+    /// open profile and no load or explicit save is replacing it.
+    pub(super) fn persisted(
+        &mut self,
+        name: &str,
+        renamed_from: Option<&str>,
+        saved: &ProfileDraft,
+        loaded: LoadedProfile<B>,
+    ) {
+        let current = self.saved_name() == Some(name)
+            || (renamed_from.is_some() && self.saved_name() == renamed_from);
+        if !current || self.load != LoadState::Ready || self.is_saving() {
             return;
         }
         self.opened = Some(Opened {

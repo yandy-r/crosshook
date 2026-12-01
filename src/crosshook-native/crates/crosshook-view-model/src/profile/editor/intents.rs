@@ -130,6 +130,10 @@ pub enum EditorIntent<B> {
     Persisted {
         /// Saved profile name.
         name: String,
+        /// The editor's name when the write started, when the write went to
+        /// a profile renamed elsewhere meanwhile ("Keep my changes" follows
+        /// the rename); the editor then takes `name`.
+        renamed_from: Option<String>,
         /// The draft snapshot the autosave wrote.
         saved: Box<ProfileDraft>,
         /// The profile as re-read after the write.
