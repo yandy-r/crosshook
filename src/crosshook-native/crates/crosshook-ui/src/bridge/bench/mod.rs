@@ -278,7 +278,7 @@ fn read_commands(updates: &UnboundedSender<Update>) {
 }
 
 pub(crate) fn clock_floor() {
-    eprintln!("BENCH_CLOCK_FLOOR 1");
+    eprintln!("BENCH_CLOCK_FLOOR {} 1", monotonic_ns());
 }
 
 pub(crate) fn console_bounds(width: f32, height: f32, bounds: gpui::Bounds<gpui::Pixels>) {

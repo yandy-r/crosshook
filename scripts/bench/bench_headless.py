@@ -166,6 +166,7 @@ def child(args):
     if args.inject_startup:
         env["CROSSHOOK_BENCH_INJECT_STARTUP"] = "1"
     with app(args.binary, root, args.shim, args.out / f"sample-{index}", env) as run:
+        run.wait(r"BENCH_CLOCK_FLOOR (\d+) 1")
         sample = run.ready()
         if run.proc.wait(timeout=12) != 0:
             raise RuntimeError("native benchmark did not exit cleanly")
