@@ -27,6 +27,16 @@ actions!(
     ]
 );
 
+impl NavigateBack {
+    /// Label for the header control and command palette.
+    pub const LABEL: &str = "Go back";
+}
+
+impl NavigateForward {
+    /// Label for the header control and command palette.
+    pub const LABEL: &str = "Go forward";
+}
+
 /// Key context of the shell's root element.
 pub const SHELL_CONTEXT: &str = "CrosshookShell";
 

@@ -1,0 +1,179 @@
+//! Applies navigation effects to the window and captures the state of its screens.
+
+use std::time::Instant;
+
+use crosshook_view_model::hero::{HeroIntent, TabRequest};
+use crosshook_view_model::profile::AutosaveEvent;
+use crosshook_view_model::ViewModel;
+use crosshook_widgets::focus::RouteKey;
+use gpui::{point, px, App, Context, Window};
+
+use super::{Route, Shell};
+use crate::screens::hero::selected_tab_focus_id;
+use crate::shell::history::{Navigation, NavigationEffect, RouteState, Viewport};
+
+pub(super) type AutosaveHandler = Box<dyn FnOnce(AutosaveEvent, &mut Window, &mut App)>;
+
+impl Shell {
+    /// The current history entry. The visible screen's latest state is captured on departure.
+    pub fn route_state(&self) -> &RouteState<Route> {
+        self.history.current()
+    }
+
+    /// Registers a dispatcher for the active editor's next departure. The dispatcher
+    /// hands off save effects to a bridge that outlives the editor view.
+    pub fn set_navigation_autosave(
+        &mut self,
+        handler: impl FnOnce(AutosaveEvent, &mut Window, &mut App) + 'static,
+    ) {
+        self.autosave = Some(Box::new(handler));
+    }
+
+    /// A user navigation to a top-level page (sidebar, palette, link).
+    pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        let destination = if route == Route::Library {
+            self.library_destination(cx)
+        } else {
+            RouteState::page(route)
+        };
+        self.navigate_to(destination, window, cx);
+    }
+
+    pub(super) fn library_destination(&self, cx: &App) -> RouteState<Route> {
+        let mut route = RouteState::page(Route::Library);
+        if let Some(library) = &self.library {
+            route.viewport = library.read(cx).navigation_viewport();
+        }
+        route
+    }
+
+    pub(super) fn navigate_to(
+        &mut self,
+        destination: RouteState<Route>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply_navigation(Navigation::Push(destination), window, cx);
+    }
+
+    pub(super) fn redirect_to(
+        &mut self,
+        destination: RouteState<Route>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply_navigation(Navigation::Redirect(destination), window, cx);
+    }
+
+    /// Go back, including when invoked by a palette command after it closes.
+    pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_navigation(Navigation::Back, window, cx);
+    }
+
+    /// Go forward, including when invoked by a palette command after it closes.
+    pub fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_navigation(Navigation::Forward, window, cx);
+    }
+
+    pub(super) fn history_input_allowed(&self, window: &Window, cx: &App) -> bool {
+        self.overlays.depth(cx) == 0
+            && self.focus.zones().modal().is_none()
+            && !self.focus.text_input_focused(window, cx)
+    }
+
+    fn apply_navigation(
+        &mut self,
+        intent: Navigation<Route>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from_hero = self.hero_page(cx).is_some();
+        self.capture_route(cx);
+        for effect in self.history.reduce(intent) {
+            match effect {
+                NavigationEffect::Autosave(event) => {
+                    if let Some(handler) = self.autosave.take() {
+                        handler(event, window, cx);
+                    }
+                }
+                NavigationEffect::RestoreRoute => self.restore_route(from_hero, window, cx),
+            }
+        }
+    }
+
+    fn capture_route(&mut self, cx: &App) {
+        let viewport = if let Some(hero) = self.hero_page(cx) {
+            let screen = hero.read(cx);
+            let offset = screen.scroll_handle().offset().y;
+            if let Some(tab) = screen.view_model().tab() {
+                self.history.reduce(Navigation::RememberHeroTab(tab));
+            }
+            Viewport {
+                scroll_y: f32::from(offset),
+                selection: None,
+            }
+        } else if let Some(library) = self.library_page() {
+            library.read(cx).navigation_viewport()
+        } else {
+            Viewport {
+                scroll_y: f32::from(self.page_scroll.offset().y),
+                selection: None,
+            }
+        };
+        self.history.reduce(Navigation::RememberViewport(viewport));
+    }
+
+    fn restore_route(&mut self, from_hero: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut destination = self.route_state().clone();
+        let card = destination
+            .hero
+            .as_ref()
+            .and_then(|location| self.hero_card(&location.profile, cx));
+        if destination.hero.is_some() && card.is_none() {
+            destination = self.library_destination(cx);
+            self.history
+                .reduce(Navigation::Redirect(destination.clone()));
+        }
+        self.pending_focus = None;
+        let viewport = destination.viewport;
+        self.page_scroll
+            .set_offset(point(px(0.0), px(viewport.scroll_y)));
+
+        let mut key = destination.route.key();
+        if let (Some(hero), Some(location), Some(card)) =
+            (self.hero.clone(), destination.hero, card)
+        {
+            let vm = hero.read(cx).view_model();
+            let same_game = vm.game() == Some(card.name.as_str());
+            let same_tab = vm.tab() == Some(location.tab);
+            hero.update(cx, |screen, cx| {
+                if !same_game {
+                    screen.open(&card, TabRequest::Tab(location.tab), cx);
+                } else if !same_tab {
+                    screen.send(HeroIntent::SelectTab(location.tab), cx);
+                }
+                screen
+                    .scroll_handle()
+                    .set_offset(point(px(0.0), px(viewport.scroll_y)));
+            });
+            key = RouteKey::new("library.hero");
+            self.request_focus(selected_tab_focus_id(hero.read(cx)));
+        } else if destination.route == Route::Library {
+            if let Some(hero) = &self.hero {
+                hero.update(cx, |screen, cx| screen.send(HeroIntent::Close, cx));
+            }
+            if let Some(library) = self.library.clone() {
+                library.update(cx, |screen, cx| {
+                    screen.restore_navigation_viewport(&viewport, cx);
+                });
+                if from_hero {
+                    self.request_focus(Some(library.read(cx).items_focus_id()));
+                }
+            }
+        }
+        self.switch_started = Some(Instant::now());
+        self.handoff_error = None;
+        self.focus.set_route(key, window, cx);
+        cx.notify();
+    }
+}

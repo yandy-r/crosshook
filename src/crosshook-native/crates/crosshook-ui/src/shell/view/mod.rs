@@ -11,6 +11,7 @@ mod gamepad;
 mod gamepad_tests;
 mod hero;
 mod launch;
+mod navigation;
 mod panels;
 mod render;
 mod reveal;
@@ -28,7 +29,7 @@ use gpui::{
     Window,
 };
 
-use super::history::NavHistory;
+use super::history::{NavHistory, RouteState};
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
 use crate::bridge::ClassicTarget;
@@ -38,6 +39,7 @@ use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 use gamepad::GamepadLink;
+use navigation::AutosaveHandler;
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
@@ -105,6 +107,7 @@ pub struct Shell {
     /// The window's live regions; screens announce through it.
     announcer: Announcer,
     history: NavHistory<Route>,
+    autosave: Option<AutosaveHandler>,
     host: ShellHost,
     prefs: LayoutPrefs,
     /// The structure for the last [`LayoutKey`]; rebuilt only when it, the route's inspector or
@@ -185,7 +188,8 @@ impl Shell {
             focus,
             overlays,
             announcer,
-            history: NavHistory::new(Route::HOME),
+            history: NavHistory::new(RouteState::page(Route::HOME)),
+            autosave: None,
             host,
             prefs,
             layout: None,
@@ -238,7 +242,7 @@ impl Shell {
     }
 
     pub fn route(&self) -> Route {
-        *self.history.current()
+        self.history.current().route
     }
 
     pub fn history(&self) -> &NavHistory<Route> {
@@ -289,40 +293,6 @@ impl Shell {
                 next
             }
         }
-    }
-
-    /// A user navigation to `route` (sidebar, palette, link).
-    pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
-        // The Library entry while Hero Detail is shown goes back to the Library itself.
-        if route == self.route() && self.close_hero(cx) {
-            return;
-        }
-        if self.history.navigate(route) {
-            self.enter_route(window, cx);
-        }
-    }
-
-    /// Steps back: closes Hero Detail first when it is shown.
-    pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.close_hero(cx) {
-            return;
-        }
-        if self.history.back().is_some() {
-            self.enter_route(window, cx);
-        }
-    }
-
-    pub fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.history.forward().is_some() {
-            self.enter_route(window, cx);
-        }
-    }
-
-    fn enter_route(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.switch_started = Some(Instant::now());
-        self.handoff_error = None;
-        self.focus.set_route(self.route().key(), window, cx);
-        cx.notify();
     }
 
     /// Focuses the route's declared default control (its gamepad contract), or the first

@@ -208,6 +208,26 @@ impl VirtualListState {
         }
     }
 
+    /// The vertical offset of a fixed-height grid or list in pixels.
+    pub fn fixed_scroll_offset(&self) -> Option<Pixels> {
+        let inner = self.0.borrow();
+        (!matches!(inner.layout, Layout::Measured))
+            .then(|| inner.scroll.0.borrow().base_handle.offset().y)
+    }
+
+    /// Restores a fixed-height viewport and cursor together. Updating the
+    /// cursor separately would reveal its row and override the saved offset.
+    pub fn restore_fixed_viewport(&self, offset: Pixels, cursor: Option<usize>) {
+        let mut inner = self.0.borrow_mut();
+        if !matches!(inner.layout, Layout::Measured) {
+            inner.cursor = cursor.filter(|index| *index < inner.count);
+            let mut scroll = inner.scroll.0.borrow_mut();
+            scroll.deferred_scroll_to_item = None;
+            let handle = &scroll.base_handle;
+            handle.set_offset(point(handle.offset().x, offset));
+        }
+    }
+
     /// Scrolls by `delta` pixels (positive moves down the list), for a held D-pad or a scripted
     /// scroll.
     pub fn scroll_by(&self, delta: Pixels) {

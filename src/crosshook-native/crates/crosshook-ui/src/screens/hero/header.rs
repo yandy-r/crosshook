@@ -105,7 +105,7 @@ pub(super) fn build(
             Some(Icon::ArrowLeft),
             ButtonVariant::Ghost,
             move |_, cx| {
-                screen.update(cx, super::HeroScreen::close);
+                screen.update(cx, super::HeroScreen::request_back);
             },
         )
     };

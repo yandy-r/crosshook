@@ -25,6 +25,7 @@ use crate::shell::{Shell, ShellHost};
 
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
+mod navigation;
 
 /// What the fake services saw and answer.
 #[derive(Default)]

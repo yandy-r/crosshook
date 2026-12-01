@@ -341,18 +341,25 @@ fn ctrl_page_keys_cycle_tabs_and_the_tab_survives_route_switches(cx: &mut TestAp
         shell.navigate(Route::Settings, window, cx);
     });
     cx.run_until_parked();
-    view.update_in(cx, |shell, window, cx| {
-        shell.navigate(Route::Library, window, cx);
-    });
+    cx.simulate_keystrokes("alt-left");
     settle(cx);
     assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
 
-    // Leave and re-enter: the game's tab is restored.
+    // Escape steps back to the Library. Forward reopens the saved game and tab.
     cx.simulate_keystrokes("escape");
     settle(cx);
-    cx.simulate_keystrokes("enter");
+    assert_eq!(tab(&view, cx), None);
+    assert_eq!(focused(&view, cx).as_deref(), Some("library.grid"));
+    cx.simulate_keystrokes("alt-right");
     settle(cx);
     assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
+    assert_eq!(
+        hero(&view, cx).read_with(cx, |screen, _| screen
+            .view_model()
+            .game()
+            .map(str::to_owned)),
+        Some("alpha".into())
+    );
 }
 
 #[gpui::test]
