@@ -224,7 +224,7 @@ fn open_profile_editor(
     use crosshook_view_model::profile::editor::OpenTarget;
     let runner = bridge::ProfileEditorEffects::runner(
         bridge::AppProfileEditor::new(session),
-        Rc::new(bridge::UnavailableChooser),
+        Rc::new(bridge::PortalFileChooser::new(session)),
     );
     let autosave = bridge::AppProfileAutosave::new(session);
     let changes = bridge::ProfileChanges::subscribe(session);
