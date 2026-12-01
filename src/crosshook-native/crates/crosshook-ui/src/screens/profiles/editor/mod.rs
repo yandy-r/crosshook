@@ -11,6 +11,9 @@
 //! owns its focus layer and live-region announcer until a host passes its
 //! own (a seam for the route ports); it is not wired into navigation yet.
 
+mod autosave_view;
+mod chip;
+mod conflict;
 mod controls;
 mod media;
 mod runtime;
@@ -19,6 +22,7 @@ mod sections;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crosshook_view_model::profile::autosave::ConflictDetails;
 use crosshook_view_model::profile::editor::{
     EditorSection, EditorSignal, LoadState, OpenTarget, ProfileField, ALL_FIELDS,
 };
@@ -33,7 +37,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use crate::bridge::{dispatch, EffectRunner, ProfileEditorIntent, ProfileEditorModel};
+use crate::bridge::{dispatch_observed, EffectRunner, ProfileEditorIntent, ProfileEditorModel};
 
 /// Focus id prefix of every editor control.
 pub const ID_PREFIX: &str = "profile-editor";
@@ -66,7 +70,71 @@ pub struct ProfileEditorView {
     body_scroll: ScrollHandle,
     /// A field to focus and the frames left to try.
     pending_focus: Option<(ProfileField, u8)>,
+    /// Autosave, once a host turns it on ([`Self::attach_autosave`]).
+    autosave: Option<autosave_view::AutosaveHost>,
+    /// The open autosave conflict, until the user resolves it.
+    conflict_details: Option<ConflictDetails>,
+    /// Shared with the conflict dialog, which draws while this view renders.
+    conflict_summary: Rc<std::cell::RefCell<conflict::Summary>>,
+    /// Asked before a new profile's first save (the overwrite review).
+    save_review: Option<SaveReview>,
+    /// The host's toolbar, drawn above the header in this view's focus layer
+    /// so Tab reaches it and dialogs return focus to it.
+    toolbar: Option<Toolbar>,
+    /// Overlays this view draws as the root (a standalone workspace).
+    root_overlays: Option<crosshook_widgets::overlay::Overlays>,
+    /// A control to focus once the open profile is ready and it is enabled
+    /// (a host returning focus after its action reloaded the editor).
+    focus_when_ready: Option<FocusId>,
+    /// A host action (rename, duplicate, delete) is running: edits are
+    /// refused.
+    locked: bool,
 }
+
+/// Builds the host's toolbar; `actionable` is whether a saved profile is
+/// open, ready and not being written.
+pub type Toolbar =
+    Rc<dyn Fn(bool, &mut FocusLayer, &mut Window, &mut gpui::App) -> gpui::AnyElement>;
+
+/// A new profile is about to be saved: the host may show a review first
+/// and calls `proceed` to save.
+pub struct SaveReviewRequest {
+    /// The trimmed name it will be saved as.
+    pub name: String,
+    /// The draft's executable path.
+    pub executable: String,
+    /// The draft's prefix path for the current Runner Method.
+    pub prefix: String,
+    /// The Runner Method label.
+    pub method: &'static str,
+    /// Saves the profile.
+    pub proceed: Box<dyn FnOnce(&mut gpui::App)>,
+}
+
+/// Whether `intent` changes the draft or saves it.
+fn is_edit(intent: &ProfileEditorIntent) -> bool {
+    use ProfileEditorIntent as I;
+    matches!(
+        intent,
+        I::SetText { .. }
+            | I::SetLaunchMethod(_)
+            | I::SetUmuPreference(_)
+            | I::SetTrainerType(_)
+            | I::SetLoadingMode(_)
+            | I::SetNetworkIsolation(_)
+            | I::SetTrainerGamescope(_)
+            | I::ChooseProtonInstall(_)
+            | I::AddDependency
+            | I::RemoveDependency(_)
+            | I::Browse(_)
+            | I::RunAutoPopulate
+            | I::ApplyAutoPopulate(_)
+            | I::Save
+    )
+}
+
+/// The host's review hook (see [`ProfileEditorView::set_save_review`]).
+pub type SaveReview = Rc<dyn Fn(SaveReviewRequest, &mut gpui::App)>;
 
 /// Frames a focus request may wait for its field to be drawn.
 const FOCUS_ATTEMPTS: u8 = 3;
@@ -104,6 +172,14 @@ impl ProfileEditorView {
             dependency_input: cx.new(|cx| TextInputState::new(window, cx)),
             body_scroll: ScrollHandle::new(),
             pending_focus: None,
+            autosave: None,
+            conflict_details: None,
+            conflict_summary: Rc::new(std::cell::RefCell::new(conflict::Summary::Loading)),
+            save_review: None,
+            toolbar: None,
+            root_overlays: None,
+            focus_when_ready: None,
+            locked: false,
         };
         view.send(ProfileEditorIntent::Mount, cx);
         view
@@ -111,6 +187,9 @@ impl ProfileEditorView {
 
     /// Opens a saved profile, or a new one.
     pub fn open(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
+        if let Some(host) = self.autosave.as_mut() {
+            host.suspended = false;
+        }
         self.send(ProfileEditorIntent::Open(target), cx);
     }
 
@@ -134,10 +213,125 @@ impl ProfileEditorView {
         self.focus.focused_rect()
     }
 
-    /// Reduces `intent` and runs its effects.
+    /// Reduces `intent` and runs its effects. With autosave on, Save on a
+    /// saved profile writes pending edits through the autosave instead, so
+    /// the two never write at once.
     pub fn send(&mut self, intent: ProfileEditorIntent, cx: &mut Context<Self>) {
+        if self.locked && is_edit(&intent) {
+            cx.notify();
+            return;
+        }
+        if matches!(intent, ProfileEditorIntent::Save) {
+            if self.autosave_owns_save() {
+                self.flush(cx);
+                return;
+            }
+            if self.editor.saved_name().is_none() && self.editor.can_save() {
+                if let Some(review) = self.save_review.clone() {
+                    let request = self.review_request(cx);
+                    review(request, cx);
+                    return;
+                }
+            }
+        }
+        self.reduce_and_run(intent, cx);
+    }
+
+    /// Refuses edits while `locked` (a host action runs on the profile).
+    pub fn set_locked(&mut self, locked: bool, cx: &mut Context<Self>) {
+        self.locked = locked;
+        cx.notify();
+    }
+
+    /// Draws `toolbar` above the header.
+    pub fn set_toolbar(&mut self, toolbar: Toolbar) {
+        self.toolbar = Some(toolbar);
+    }
+
+    /// Makes this view the overlay root: `overlays` follows this view's
+    /// focus layer and is drawn by it (a standalone workspace window).
+    pub fn host_overlays(
+        &mut self,
+        overlays: crosshook_widgets::overlay::Overlays,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        overlays.attach(window, cx, |view: &mut Self| &mut view.focus);
+        self.root_overlays = Some(overlays.clone());
+        self.set_overlays(overlays);
+    }
+
+    /// Whether lifecycle actions may run on the open profile: a saved
+    /// profile, loaded, with no write running.
+    pub fn is_actionable(&self) -> bool {
+        self.editor.load_state() == &LoadState::Ready
+            && self.editor.saved_name().is_some()
+            && !self.editor.is_saving()
+            && !self.is_autosaving()
+    }
+
+    /// Asks `review` before a new profile's first save; it must call the
+    /// request's `proceed` to save.
+    pub fn set_save_review(&mut self, review: SaveReview) {
+        self.save_review = Some(review);
+    }
+
+    fn review_request(&self, cx: &mut Context<Self>) -> SaveReviewRequest {
+        let draft = self.editor.draft();
+        let prefix = match self.editor.method() {
+            crosshook_view_model::launch::LaunchMethod::SteamApplaunch => {
+                draft.runtime.steam_compatdata_path.clone()
+            }
+            _ => draft.runtime.prefix_path.clone(),
+        };
+        let view = cx.weak_entity();
+        let reviewed = draft.identity.name.trim().to_owned();
+        SaveReviewRequest {
+            name: reviewed.clone(),
+            executable: draft.identity.executable_path.clone(),
+            prefix,
+            method: crosshook_view_model::profile::editor::LAUNCH_METHOD_OPTIONS
+                .iter()
+                .find(|(method, _)| *method == self.editor.method())
+                .map_or("", |(_, label)| label),
+            proceed: Box::new(move |cx| {
+                view.update(cx, |view, cx| {
+                    // The name may have changed while the review ran: save
+                    // only under the name that was reviewed, else review
+                    // again.
+                    if view.editor.draft().identity.name.trim() == reviewed {
+                        view.reduce_and_run(ProfileEditorIntent::Save, cx);
+                    } else {
+                        view.send(ProfileEditorIntent::Save, cx);
+                    }
+                })
+                .ok();
+            }),
+        }
+    }
+
+    /// Whether keyboard focus is in one of the editor's text inputs (F2 and
+    /// other shortcuts leave typing alone).
+    pub fn is_typing(&self) -> bool {
+        let Some(focused) = self.focus.zones().focused() else {
+            return false;
+        };
+        *focused == field_focus_id(ProfileField::PrefixDependencies)
+            || ALL_FIELDS
+                .iter()
+                .any(|&field| field.is_text() && *focused == field_focus_id(field))
+    }
+
+    fn reduce_and_run(&mut self, intent: ProfileEditorIntent, cx: &mut Context<Self>) {
         let runner = self.runner.clone();
-        dispatch(self, intent, |view| &mut view.editor, &runner, cx);
+        dispatch_observed(
+            self,
+            intent,
+            |view| &mut view.editor,
+            Self::after_update,
+            &runner,
+            cx,
+        );
     }
 
     /// A callback that sends the intent `make` builds from its argument.
@@ -156,7 +350,22 @@ impl ProfileEditorView {
     /// Moves focus to a field the editor asked for. The field may only exist
     /// once the newly selected section has drawn, so a miss retries on the
     /// next frame, a bounded number of times.
+    /// Focuses `id` once the open profile is ready and the control can take
+    /// focus.
+    pub fn focus_when_ready(&mut self, id: FocusId, cx: &mut Context<Self>) {
+        self.focus_when_ready = Some(id);
+        cx.notify();
+    }
+
     fn apply_pending_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_actionable() {
+            if let Some(id) = self.focus_when_ready.take() {
+                if !self.focus.focus_and_reveal(&id, window, cx) {
+                    self.focus_when_ready = Some(id);
+                    cx.notify();
+                }
+            }
+        }
         let Some((field, attempts)) = self.pending_focus.take() else {
             return;
         };
@@ -203,15 +412,19 @@ impl ProfileEditorView {
             .build(&mut self.focus, window, cx)
     }
 
-    fn header(&self, theme: &Theme) -> AnyElement {
+    fn header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let chip = self.chip(theme, window, cx);
         let title = match self.editor.saved_name() {
             Some(name) => name.to_owned(),
             None if self.editor.is_open() => "New profile".to_owned(),
             None => "No profile open".to_owned(),
         };
+        let autosaved = self.autosave.is_some() && self.editor.saved_name().is_some();
         let status = match self.editor.load_state() {
             LoadState::Loading => Some("Loading profile…".to_owned()),
             LoadState::Failed(message) => Some(message.clone()),
+            // The autosave chip reports a saved profile's state.
+            _ if autosaved => None,
             _ if self.editor.is_saving() => Some("Saving…".to_owned()),
             _ if self.editor.is_dirty() => Some("Unsaved changes".to_owned()),
             _ => None,
@@ -237,6 +450,7 @@ impl ProfileEditorView {
                     .debug_selector(|| format!("{ID_PREFIX}.status"))
                     .child(status)
             }))
+            .children(chip)
             .into_any_element()
     }
 
@@ -274,7 +488,12 @@ impl Render for ProfileEditorView {
         self.focus.track_scroll(&self.body_scroll, in_body);
         self.apply_signals(cx);
         let theme = Theme::global(cx).clone();
-        let header = self.header(&theme);
+        let actionable = self.is_actionable();
+        let toolbar = self
+            .toolbar
+            .clone()
+            .map(|toolbar| toolbar(actionable, &mut self.focus, window, cx));
+        let header = self.header(&theme, window, cx);
         let banner = self.banner(&theme);
         let body = if self.editor.is_open() {
             let tabs = self.tabs(window, cx);
@@ -284,7 +503,7 @@ impl Render for ProfileEditorView {
         } else {
             None
         };
-        let root = div()
+        let mut root = div()
             .size_full()
             .flex()
             .flex_col()
@@ -292,6 +511,7 @@ impl Render for ProfileEditorView {
             .p(theme.spacing(24.0))
             .bg(theme.color(ColorToken::Bg))
             .text_color(theme.color(ColorToken::Text))
+            .children(toolbar)
             .child(header)
             .children(banner)
             .when_some(body, |root, (tabs, section, footer)| {
@@ -307,6 +527,12 @@ impl Render for ProfileEditorView {
                     .child(footer)
             })
             .child(self.announcer.view());
+        if let Some(overlays) = self.root_overlays.clone() {
+            if let Some(layer) = overlays.render(&mut self.focus, window, cx) {
+                root = root.child(layer);
+            }
+            root = overlays.install(root, cx);
+        }
         self.focus
             .install(root, |view: &mut Self| &mut view.focus, cx)
     }

@@ -33,6 +33,7 @@ pub mod autopopulate;
 pub mod fields;
 mod helpers;
 pub mod intents;
+mod persisted;
 mod reduce;
 pub mod sections;
 mod select;
@@ -44,7 +45,7 @@ pub mod validation;
 mod tests;
 
 #[cfg(feature = "app")]
-pub use app::{apply_draft, empty_profile};
+pub use app::{apply_draft, apply_draft_onto, empty_profile};
 pub use autopopulate::{
     AutoPopulateCard, AutoPopulateResult, AutoPopulateState, AutoPopulateTarget, CardState,
     Discovery, DiscoveryState,

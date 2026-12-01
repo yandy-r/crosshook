@@ -41,7 +41,7 @@ use crosshook_app::bootstrap::BootstrappedApp;
 /// The loaded backend profile the editor carries from load to save. Opaque
 /// to views.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ProfileBase(GameProfile);
+pub struct ProfileBase(pub(super) GameProfile);
 
 /// The editor view-model as views hold it.
 pub type ProfileEditorModel = ProfileEditor<ProfileBase>;
@@ -114,7 +114,10 @@ impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
     }
 }
 
-fn loaded(name: Option<String>, profile: GameProfile) -> Box<LoadedProfile<ProfileBase>> {
+pub(super) fn loaded(
+    name: Option<String>,
+    profile: GameProfile,
+) -> Box<LoadedProfile<ProfileBase>> {
     let draft = ProfileDraft::from_profile(&profile, name.as_deref().unwrap_or_default());
     Box::new(LoadedProfile {
         name,
@@ -204,6 +207,20 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
     }
 }
 
+/// `name` as Classic's editor loads it: `profile_load` (no collection
+/// layer), unknown keys cleared, `normalizeProfileForEdit`. Runs on the app
+/// runtime.
+pub(super) async fn load_for_edit(
+    app: &BootstrappedApp,
+    name: String,
+) -> Result<GameProfile, crosshook_app::AppError> {
+    let services = app.services();
+    let profile = services.profiles.load(name).await?;
+    let mut profile = services.collections.apply_defaults(profile, None).await?;
+    profile.clear_extra();
+    Ok(normalize_profile_for_edit(profile))
+}
+
 /// The production editor port over `crosshook-app`.
 #[derive(Clone)]
 pub struct AppProfileEditor {
@@ -268,13 +285,7 @@ impl ProfileEditorPort for AppProfileEditor {
 
     fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>> {
         let app = self.app.clone();
-        let work = self.run(async move {
-            let services = app.services();
-            let profile = services.profiles.load(name).await?;
-            let mut profile = services.collections.apply_defaults(profile, None).await?;
-            profile.clear_extra();
-            Ok::<_, crosshook_app::AppError>(normalize_profile_for_edit(profile))
-        });
+        let work = self.run(async move { load_for_edit(&app, name).await });
         Box::pin(async move { Ok(work.await??) })
     }
 

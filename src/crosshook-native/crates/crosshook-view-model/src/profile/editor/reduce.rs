@@ -200,6 +200,15 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
             I::ApplyAutoPopulate(target) => self.apply_autopopulate(target),
             I::Save => self.save(),
             I::SaveFinished { id, result } => self.save_finished(id, result),
+            I::Persisted {
+                name,
+                renamed_from,
+                saved,
+                loaded,
+            } => {
+                self.persisted(&name, renamed_from.as_deref(), &saved, *loaded);
+                Vec::new()
+            }
         }
     }
 }

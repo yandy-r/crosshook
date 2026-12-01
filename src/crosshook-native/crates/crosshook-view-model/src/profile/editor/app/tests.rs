@@ -212,3 +212,22 @@ fn unchecking_a_game_derived_trainer_gamescope_shows_it_derived_again() {
     let reloaded = ProfileDraft::from_profile(&saved, "Alpha");
     assert!(reloaded.trainer.gamescope_enabled && reloaded.trainer.gamescope_from_game);
 }
+
+#[test]
+fn apply_draft_onto_replays_only_the_users_edits_on_another_profile() {
+    let base = alpha();
+    let mut draft = ProfileDraft::from_profile(&base, "Alpha");
+    draft.identity.game_name = "Mine".to_owned();
+    let mut theirs = base.clone();
+    theirs.runtime.prefix_path = "/their/pfx".to_owned();
+    theirs.game.name = "Theirs".to_owned();
+
+    let merged = apply_draft_onto(&theirs, &base, &draft);
+
+    assert_eq!(merged.game.name, "Mine");
+    assert_eq!(merged.runtime.prefix_path, "/their/pfx");
+    assert_eq!(
+        apply_draft(&base, &draft),
+        apply_draft_onto(&base, &base, &draft)
+    );
+}

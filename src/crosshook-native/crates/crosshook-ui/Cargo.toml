@@ -83,3 +83,7 @@ required-features = ["test-support"]
 [[test]]
 name = "profile_editor"
 required-features = ["test-support"]
+
+[[test]]
+name = "profile_workspace"
+required-features = ["test-support"]

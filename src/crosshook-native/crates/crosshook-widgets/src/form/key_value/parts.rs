@@ -18,6 +18,8 @@ pub(in crate::form) struct TextCell<'a> {
     /// The accessible name. Fixed text, never the value.
     pub label: String,
     pub zone: Zone,
+    /// The modal layer for [`Zone::Overlay`] (0 outside a modal).
+    pub layer: u32,
     pub invalid: bool,
     pub disabled: bool,
 }
@@ -58,6 +60,7 @@ impl TextCell<'_> {
             A11y::new(Role::TextInput, self.label),
             field,
         )
+        .layer(self.layer)
         .handle(handle)
         .disabled(self.disabled)
         .build(layer, window, cx)

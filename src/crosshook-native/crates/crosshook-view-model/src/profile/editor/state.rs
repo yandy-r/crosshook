@@ -50,6 +50,35 @@ impl ProfileDraft {
     }
 }
 
+impl ProfileDraft {
+    /// Copies `field`'s value from `source`.
+    pub fn copy_field(&mut self, source: &Self, field: ProfileField) {
+        if field.is_text() {
+            if let (Some(to), Some(from)) = (self.text_mut(field), source.text(field)) {
+                from.clone_into(to);
+            }
+            return;
+        }
+        let (r, t) = (&source.runtime, &source.trainer);
+        match field {
+            ProfileField::LaunchMethod => self.runtime.launch_method = r.launch_method,
+            ProfileField::UmuPreference => self.runtime.umu_preference = r.umu_preference,
+            ProfileField::TrainerType => self.trainer.trainer_type.clone_from(&t.trainer_type),
+            ProfileField::TrainerLoadingMode => self.trainer.loading_mode = t.loading_mode,
+            ProfileField::PrefixDependencies => self
+                .trainer
+                .required_protontricks
+                .clone_from(&t.required_protontricks),
+            ProfileField::NetworkIsolation => self.trainer.network_isolation = t.network_isolation,
+            ProfileField::TrainerGamescope => {
+                self.trainer.gamescope_enabled = t.gamescope_enabled;
+                self.trainer.gamescope_from_game = t.gamescope_from_game;
+            }
+            _ => unreachable!("text fields are copied above"),
+        }
+    }
+}
+
 impl FormModel for ProfileDraft {
     type Field = ProfileField;
 

@@ -103,6 +103,7 @@ pub struct TextInput {
     label: SharedString,
     placeholder: Option<SharedString>,
     zone: Zone,
+    layer: u32,
     disabled: bool,
     invalid: bool,
     on_change: Option<ChangeFn>,
@@ -124,6 +125,7 @@ impl TextInput {
             label: SharedString::default(),
             placeholder: None,
             zone: Zone::Content,
+            layer: 0,
             disabled: false,
             invalid: false,
             on_change: None,
@@ -151,6 +153,13 @@ impl TextInput {
     }
 
     /// Read-only and skipped by focus traversal.
+    /// The modal layer when the input sits in a dialog ([`Zone::Overlay`]); pass the dialog's
+    /// `ModalCx::layer`.
+    pub fn layer(mut self, layer: u32) -> Self {
+        self.layer = layer;
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -204,6 +213,7 @@ impl TextInput {
             input: &input,
             label: self.label.to_string(),
             zone: self.zone,
+            layer: self.layer,
             invalid: self.invalid,
             disabled: self.disabled,
         }

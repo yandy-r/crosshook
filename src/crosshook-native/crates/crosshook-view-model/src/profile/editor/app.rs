@@ -121,8 +121,21 @@ impl ProfileDraft {
 /// written onto it. The profile name is not part of the profile and is
 /// ignored.
 pub fn apply_draft(base: &GameProfile, draft: &ProfileDraft) -> GameProfile {
+    apply_draft_onto(base, base, draft)
+}
+
+/// `target` with the fields of `draft` that differ from `base`'s own draft
+/// written onto it: the user's edits replayed on another copy of the
+/// profile. An autosave that keeps local edits over a newer file on disk
+/// passes that file as `target`, so the other side's changes to fields the
+/// user did not edit survive. The profile name is ignored.
+pub fn apply_draft_onto(
+    target: &GameProfile,
+    base: &GameProfile,
+    draft: &ProfileDraft,
+) -> GameProfile {
     let original = ProfileDraft::from_profile(base, &draft.identity.name);
-    let mut profile = base.clone();
+    let mut profile = target.clone();
     for &field in ALL_FIELDS {
         if field != ProfileField::ProfileName && original.field_changed(draft, field) {
             write_field(&mut profile, draft, field);

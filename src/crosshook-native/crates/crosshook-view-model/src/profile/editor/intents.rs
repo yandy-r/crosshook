@@ -123,6 +123,22 @@ pub enum EditorIntent<B> {
     ApplyAutoPopulate(AutoPopulateTarget),
     /// Save was pressed.
     Save,
+    /// An autosave wrote `saved` (a snapshot of the draft) as `name` and
+    /// re-read the profile as `loaded`. The editor adopts `loaded` as its
+    /// base; it replaces the draft only when no edit happened since
+    /// `saved` was taken, otherwise later edits stay dirty against it.
+    Persisted {
+        /// Saved profile name.
+        name: String,
+        /// The editor's name when the write started, when the write went to
+        /// a profile renamed elsewhere meanwhile ("Keep my changes" follows
+        /// the rename); the editor then takes `name`.
+        renamed_from: Option<String>,
+        /// The draft snapshot the autosave wrote.
+        saved: Box<ProfileDraft>,
+        /// The profile as re-read after the write.
+        loaded: Box<LoadedProfile<B>>,
+    },
     /// Answer to [`EditorEffect::Save`].
     SaveFinished {
         /// Submit id from the effect.
