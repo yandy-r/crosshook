@@ -8,7 +8,7 @@
 //! resolution disagrees with the kernel whenever an earlier component is a
 //! symlink, so each caller decides what a path with `..` means.
 
-use super::detect::is_document_portal_path;
+use super::document_portal_path::is_document_portal_path;
 
 /// An absolute POSIX path after lexical cleanup: empty and `.` components
 /// dropped, `..` kept.
@@ -68,6 +68,18 @@ impl<'a> CleanedPath<'a> {
         };
         is_document_portal_path(&path).then_some(path)
     }
+}
+
+/// `true` when `host_path`, a value the document portal gave as a host path
+/// (xattr or `GetHostPaths`), can be trusted as one: absolute, NUL-free, with
+/// no `..` component, and not itself a document-portal location in any
+/// spelling.
+pub(crate) fn is_trusted_portal_host_path(host_path: &str) -> bool {
+    if !host_path.starts_with('/') || host_path.contains('\0') {
+        return false;
+    }
+    let cleaned = CleanedPath::new(host_path);
+    !cleaned.has_parent_component() && cleaned.document_portal_path().is_none()
 }
 
 fn join_absolute(components: &[&str]) -> String {

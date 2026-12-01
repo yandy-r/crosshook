@@ -10,6 +10,7 @@
 mod cleaned_path;
 mod detect;
 mod dirs;
+mod document_portal_path;
 mod env;
 mod gateway;
 mod gpu;

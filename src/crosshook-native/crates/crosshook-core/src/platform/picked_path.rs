@@ -26,12 +26,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::cleaned_path::CleanedPath;
+use super::cleaned_path::{is_trusted_portal_host_path, CleanedPath};
 #[cfg(doc)]
 use super::detect::normalize_flatpak_host_path;
-use super::detect::{
-    document_portal_tail, nested_document_portal_host_path, parse_document_portal_tail,
-    read_document_portal_host_path_xattr_bytes, DocumentPortalPath,
+use super::detect::{nested_document_portal_host_path, read_document_portal_host_path_xattr_bytes};
+use super::document_portal_path::{
+    document_portal_tail, parse_document_portal_tail, DocumentPortalPath,
 };
 use super::portals::documents::{DocumentsPortal, ZbusDocumentsPortal};
 
@@ -208,8 +208,8 @@ enum ClassifiedPick {
 }
 
 /// Applies every purely lexical rule to a trimmed pick: empty input, NUL
-/// rejection, lexical cleanup, `/run/host` stripping, document-portal detection (rejecting
-/// malformed portal paths), and `..` rejection.
+/// rejection, lexical cleanup, `/run/host` stripping, document-portal
+/// detection (rejecting malformed portal paths), and `..` rejection.
 fn classify_pick(trimmed: &str) -> Result<ClassifiedPick, HostPathError> {
     if trimmed.is_empty() {
         return Err(HostPathError::Empty);
@@ -278,9 +278,7 @@ fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
 /// component or names a document-portal location, so it cannot be trusted as
 /// a host path.
 fn is_unusable_portal_reply(host_path: &Path) -> bool {
-    let text = host_path.to_string_lossy();
-    let cleaned = CleanedPath::new(&text);
-    cleaned.has_parent_component() || cleaned.document_portal_path().is_some()
+    !is_trusted_portal_host_path(&host_path.to_string_lossy())
 }
 
 /// Resolves a freshly picked path to a path valid on the host.
@@ -290,8 +288,9 @@ fn is_unusable_portal_reply(host_path: &Path) -> bool {
 /// (duplicate slashes and `.` removed) → a NUL is
 /// [`HostPathError::ContainsNul`] → every leading `/run/host` (or
 /// `/var/run/host`) is stripped (`/run/host` alone is `/`) → a leading
-/// `/var/run` is read as `/run` for portal detection → malformed document-portal paths (including any `..`
-/// below the mount) are rejected → any other `..` is
+/// `/var/run` is read as `/run` for portal detection → malformed
+/// document-portal paths (including any `..` below the mount) are rejected →
+/// any other `..` is
 /// [`HostPathError::ParentDirectoryComponent`] → document-portal paths resolve
 /// through the `user.document-portal.host-path` xattr of the canonical path
 /// (appending the remainder inside an exported directory when the value does

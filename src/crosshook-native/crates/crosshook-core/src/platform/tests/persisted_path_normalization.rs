@@ -195,3 +195,52 @@ fn normalization_is_idempotent() {
         assert_eq!(normalize_flatpak_host_path(&once), once, "for `{path}`");
     }
 }
+
+#[test]
+fn untrusted_xattr_values_count_as_unreadable() {
+    for value in [
+        "",
+        "relative/game.exe",
+        "/home/user/Games/../../etc/game.exe",
+        "/run/flatpak/doc/other/game.exe",
+        "//run/user/1000/doc/other/game.exe",
+        "/run/host/run/flatpak/doc/other/game.exe",
+        "/home/user/game\0.exe",
+    ] {
+        let read = |_: &str| Some(value.to_string());
+        assert_eq!(
+            normalize_flatpak_host_path_with("/run/flatpak/doc/abc/game.exe", &read),
+            "/run/flatpak/doc/abc/game.exe",
+            "for xattr {value:?}"
+        );
+        assert_eq!(
+            normalize_flatpak_host_path_with("/run/host/run/flatpak/doc/abc/game.exe", &read),
+            "/run/flatpak/doc/abc/game.exe",
+            "for xattr {value:?} under /run/host"
+        );
+    }
+}
+
+#[test]
+fn trims_surrounding_whitespace_before_classifying() {
+    assert_eq!(
+        normalize_flatpak_host_path("\t//run/host/usr/bin/game\n"),
+        "/usr/bin/game"
+    );
+    assert_eq!(
+        normalize_flatpak_host_path(" /home/user/Games/ "),
+        "/home/user/Games/"
+    );
+}
+
+#[test]
+fn unreadable_portal_results_are_stable() {
+    for path in [
+        "/var/run/host/var/run/flatpak/doc/abc/game.exe",
+        "//run/host/run/user/1000/doc/abc/game.exe/",
+    ] {
+        let (once, _) = normalize_recording(path);
+        let (twice, _) = normalize_recording(&once);
+        assert_eq!(twice, once, "for `{path}`");
+    }
+}
