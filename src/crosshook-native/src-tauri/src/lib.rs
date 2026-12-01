@@ -1,5 +1,7 @@
 mod activation;
 mod commands;
+#[cfg(target_os = "linux")]
+mod desktop_identity;
 mod env_policy;
 mod error_map;
 mod event_bridge;
@@ -63,7 +65,7 @@ pub fn run() {
     let startup_events = core.subscribe();
     let app_owner = core.app().clone();
     let instance_owner = core.clone();
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // The one managed state: every command reaches the services through it.
         .manage(core.clone())
         .setup(move |app| {
@@ -243,31 +245,32 @@ pub fn run() {
             commands::umu_database::clear_umu_gameid_lookup_cache,
         ])
         .build(context)
-        .expect("error while building CrossHook Native")
-        .run(move |_app, event| {
-            // Give up the bus name on `Exit` (it cannot be prevented, unlike
-            // `ExitRequested`) and before the bounded shutdown below, so a
-            // relaunch meanwhile is told CrossHook is shutting down instead of
-            // activating a window that is gone. Bounded to 500 ms; the lock
-            // stays held until the process ends.
-            if let tauri::RunEvent::Exit = event {
-                tauri::async_runtime::block_on(instance_owner.instance().release_bus_name());
+        .expect("error while building CrossHook Native");
+    #[cfg(target_os = "linux")]
+    desktop_identity::apply();
+    app.run(move |_app, event| {
+        // Give up the bus name on `Exit` (it cannot be prevented, unlike
+        // `ExitRequested`) and before the bounded shutdown below, so a
+        // relaunch meanwhile is told CrossHook is shutting down instead of
+        // activating a window that is gone. Bounded to 500 ms; the lock
+        // stays held until the process ends.
+        if let tauri::RunEvent::Exit = event {
+            tauri::async_runtime::block_on(instance_owner.instance().release_bus_name());
+        }
+        // `Exit` fires once on every exit path (after `ExitRequested`,
+        // including a termination signal, see `signals`), right before
+        // tao ends the process with `process::exit`: `App`'s drop never
+        // runs, so shut down explicitly here.
+        if let tauri::RunEvent::Exit = event {
+            // Cancel every job so supervised process groups (installers,
+            // updaters, ad-hoc executables, winetricks) end with the app;
+            // bounded (`App::DEFAULT_SHUTDOWN_TIMEOUT`), so a job ignoring
+            // cancel delays quit by at most that long.
+            let finished =
+                tauri::async_runtime::block_on(app_owner.shutdown(App::DEFAULT_SHUTDOWN_TIMEOUT));
+            if !finished {
+                tracing::warn!("jobs still running after the shutdown timeout; exiting anyway");
             }
-            // `Exit` fires once on every exit path (after `ExitRequested`,
-            // including a termination signal, see `signals`), right before
-            // tao ends the process with `process::exit`: `App`'s drop never
-            // runs, so shut down explicitly here.
-            if let tauri::RunEvent::Exit = event {
-                // Cancel every job so supervised process groups (installers,
-                // updaters, ad-hoc executables, winetricks) end with the app;
-                // bounded (`App::DEFAULT_SHUTDOWN_TIMEOUT`), so a job ignoring
-                // cancel delays quit by at most that long.
-                let finished = tauri::async_runtime::block_on(
-                    app_owner.shutdown(App::DEFAULT_SHUTDOWN_TIMEOUT),
-                );
-                if !finished {
-                    tracing::warn!("jobs still running after the shutdown timeout; exiting anyway");
-                }
-            }
-        });
+        }
+    });
 }

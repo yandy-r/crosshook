@@ -35,6 +35,24 @@ For a one-command local update flow, use:
 flatpak run dev.crosshook.CrossHook
 ```
 
+## Desktop identity during the native preview
+
+The native UI uses `dev.crosshook.CrossHook` as its Wayland app ID and X11
+window class. On Wayland, during coexistence the native and Classic Flatpak
+windows are expected to group under the main `dev.crosshook.CrossHook.desktop`
+launcher and share its icon. The shared instance lock permits one CrossHook
+interface at a time.
+
+`dev.crosshook.CrossHook.NativePreview.desktop` is the launcher template for
+the native preview packaging milestone. `dev.crosshook.CrossHook.Classic.desktop`
+is the launcher template for Classic once the native UI becomes the default.
+On X11, their `StartupWMClass` values match the respective window classes
+`dev.crosshook.CrossHook` and `CrossHook`.
+
+Validate the launcher templates locally with
+`desktop-file-validate packaging/flatpak/*.desktop`. Pull request CI checks
+every tracked desktop entry, including the launcher export fixtures.
+
 ## CI Build Flow (Phase 2)
 
 Release automation is defined in `.github/workflows/release.yml`. Tags pushed to GitHub
