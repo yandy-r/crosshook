@@ -333,8 +333,28 @@ impl FocusLayer {
     /// Opens a modal scope at `layer` and parks gpui focus on the root, off the base controls.
     /// Focus lands on the modal's first control once it has drawn.
     pub fn open_modal(&mut self, zone: ModalZone, layer: u32, window: &mut Window, cx: &mut App) {
-        self.zones.open_modal(zone, layer);
+        self.open_modal_with(zone, layer, None, window, cx);
+    }
+
+    /// Opens a modal scope like [`FocusLayer::open_modal`], landing on `initial` instead of the
+    /// first control once the modal has drawn. An `initial` that is absent or disabled falls back
+    /// to the first control.
+    pub fn open_modal_with(
+        &mut self,
+        zone: ModalZone,
+        layer: u32,
+        initial: Option<FocusId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.zones.open_modal_with(zone, layer, initial);
         self.park(window, cx);
+    }
+
+    /// Whether the last focus change came from a layer move (a key or the D-pad) rather than a
+    /// click. The tooltip trigger shows on keyboard focus only.
+    pub(crate) fn nav_moved(&self) -> bool {
+        self.nav_moved
     }
 
     /// Parks gpui focus on the root until the next frame has drawn the new route or modal.
@@ -348,6 +368,20 @@ impl FocusLayer {
     pub fn close_modal(&mut self, window: &mut Window, cx: &mut App) -> bool {
         let closed = self.zones.close_modal();
         if closed {
+            self.sync(window, cx);
+        }
+        closed
+    }
+
+    /// Closes the topmost modal scope after a press outside it.
+    ///
+    /// The press has already moved gpui focus by the time the scope closes. When it focused a
+    /// control that is reachable once the scope is gone, focus stays on that control; otherwise
+    /// the saved focus is restored as in [`FocusLayer::close_modal`].
+    pub fn close_modal_after_press(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        let closed = self.zones.close_modal();
+        if closed {
+            self.follow_gpui_focus(window, cx);
             self.sync(window, cx);
         }
         closed

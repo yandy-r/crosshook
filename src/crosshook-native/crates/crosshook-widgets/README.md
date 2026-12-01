@@ -1,6 +1,6 @@
 # crosshook-widgets
 
-Reusable widgets, the icon set and the theme for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer is wired in by the navigation shell (M1-19).
+Reusable widgets, the focus layer, the overlays (modals, confirms, menus, toasts, tooltips), the icon set, the theme and a text sanitizer for the native gpui UI (`crosshook-ui`, [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md)). `crosshook-ui` uses the theme, fonts and icon asset source; the focus layer and the overlays are wired in by the navigation shell (M1-19).
 
 Widgets take plain data and report user intent through callbacks. They never call `crosshook-app` or `crosshook-core` and never do blocking I/O; only `crosshook-ui/src/bridge/` does. `scripts/check-app-deps.sh` enforces this on the dependency tree.
 
@@ -56,9 +56,73 @@ The root view owns one `FocusLayer`.
 For routes and modals:
 
 - On a route change, call `set_route(route, window, cx)`. Focus lands on the route's remembered control (or the zone's first) once the new route has drawn.
-- Use `open_modal(ModalZone::..., layer, window, cx)` and `close_modal(window, cx)`. Focus lands on the modal's first control once it has drawn, and `close_modal` restores the opener.
+- Use `open_modal(ModalZone::..., layer, window, cx)` (or `open_modal_with` to name the first control) and `close_modal(window, cx)`. Focus lands on the modal's first control once it has drawn, and `close_modal` restores the opener; `close_modal_after_press` keeps focus on a control the closing press already focused. Overlays drive these for you: open overlays through `Overlays`, never on the `FocusLayer` directly (see Overlays below).
 - When an update hides or disables the focused control, the layer asks for one more frame and moves focus to the zone's remembered or first control. Call `sync` only to repair at once, between frames.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
+
+## Overlays (`src/overlay/`, M1-16)
+
+Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reachable by keyboard, mouse and Steam Deck. The layer is native rather than GPUI Kit's, so one focus system (`FocusZones`) owns every focus change. State is runtime-only and never persisted. Overlays are not wired into the shell until M1-19.
+
+| Part                         | What it does                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Overlays` (`host/`)         | The window's handle to every overlay, cheap to clone. `open_modal`, `confirm`, `confirm_then`, `alert`, `open_popover`, `open_menu`, `toast` and `dismiss_top`, plus `attach`, `install` and `render` for the root view.                                                                                                                           |
+| `OverlayStack`               | The pure model of the open modals, dialogs, popovers and menus, bottom to top: ids that are never reused, at most `MAX_DEPTH` open, top-only dismissal and the close cascade. Tested without a window.                                                                                                                                             |
+| `ToastQueue` and toasts      | The pure toast model with explicit `Instant` inputs: severity timings, hover and focus pause, 3 visible and a FIFO queue behind them. `ToastSpec` builds a toast; the view is a bottom-centre column, 450 px at most.                                                                                                                              |
+| Context menu and popover     | `context_menu` wraps a child so a right click, Shift+F10 or the Menu key opens a menu of `MenuItem`s; `open_popover` shows any content next to an anchor. Opening a menu replaces any menu on top; a popover under it stays open. Both are wrappers in `overlay::triggers`.                                                                        |
+| Tooltip                      | `Tooltip::new(key, text).wrap(&overlays, child)`: an informational bubble that is never focusable and never takes the pointer. `TooltipModel` holds the delays.                                                                                                                                                                                    |
+| Confirm and alert            | `ConfirmSpec` (`destructive` opens focused on Cancel) and `AlertSpec` (one OK button). The caller awaits a `Confirmation`, or uses `confirm_then` for a callback.                                                                                                                                                                                  |
+| `placement` and `Positioned` | `place()` is the pure edge-collision placement: preferred side, flip, shift, margin, whole pixels. `place()` reports `Placed::clamped` when the child does not fit. `Positioned` is the gpui element that measures its child and applies the placement; menus and popovers cap themselves to the window (`room()`) and scroll, so they always fit. |
+| `Confirmation`               | A hand-written future that resolves to a `bool`, with its `Resolver` half held by the host. A dropped `Resolver` (a closed window, a dropped host) resolves `false`.                                                                                                                                                                               |
+| `Announcer`                  | The screen-reader seam for toasts and alerts, with `Politeness`. The default `SilentAnnouncer` says nothing until the accessibility work (M1-51).                                                                                                                                                                                                  |
+| `text::one_line`/`sanitize`  | Untrusted text made safe for one line: control and invisible Unicode become spaces, whitespace collapses, and the result is cut to a bound with `…`. `sanitize` falls back to a placeholder. Moved here from the app crates.                                                                                                                       |
+
+### Keys
+
+`overlay::bind_keys` binds these, next to `focus::bind_keys`:
+
+- Escape closes the top overlay. When the stack is empty, the handler propagates;
+- Back, the gamepad's B button, is the `DismissOverlayBack` action with the same handler. The controller bridge dispatches it (M1-23); no controller button opens the context menu yet;
+- Shift+F10 and the Menu key open the context menu of the focused wrapper (bound in `CrosshookContextMenu`);
+- Tab and Shift+Tab inside a menu close it and restore focus, as WAI-ARIA recommends (bound in `CrosshookMenu`);
+- Home, End and the arrows move between menu items through the focus layer: a disabled item is skipped.
+
+### Rules
+
+- **Top-only dismissal.** Escape, Back and an outside click close only the topmost overlay, and only when its policy honours that reason. A lower overlay never reacts while another is above it.
+- **Closing a lower overlay closes the ones above it.** `Overlays::close` closes the overlay and everything over it, top first, and each resolves `false`. Focus is restored in that order.
+- **A confirm fails closed.** It opens focused on Cancel. Confirm is inert for the first 400 ms (`CONFIRM_ARM_DELAY`), and a press that is part of a double click never reaches it. Every dismissal (Escape, Back, Cancel, a full stack, a dropped host) resolves `false`; only an armed Confirm resolves `true`. A plain modal closes on a backdrop click; a confirm does not.
+- **Toast timings come from one table.** Info and Success stay 5 s, Warning 8 s, and Error is sticky. A toast with an action stays at least 10 s. At most 3 are visible; up to 32 wait in a FIFO queue without a timer and get their full time when they appear. Hover and keyboard focus pause a toast independently, and it resumes with the time it had left once both clear.
+- **Tooltip delays are 500 ms on hover and 300 ms on focus.** Tooltips are suppressed in controller mode and while a menu is open.
+- **No idle timers.** The toasts and the tooltip delay each schedule one task on gpui's executor clock and cancel it by dropping the task; the confirm arming delay is a clock comparison when Confirm is activated, not a timer. Nothing ticks or polls while idle, and nothing reads `Instant::now()`.
+- **Motion is enter-only.** Modals, menus and popovers animate in with `motion::enter` and never out; toasts and tooltips appear at once. Under reduced motion (the theme's, or gpui's) they draw their final state at once.
+- **Roles are set on every surface.** Dialogs use the dialog role (the alert-dialog role when destructive), menus the menu role, Info and Success toasts the status role, Warning and Error toasts the alert role, and tooltips the tooltip role.
+- **Text is path-free and sanitized at the boundary.** Toast and alert text never holds a filesystem path or a raw error string: callers pass fixed, user-safe wording. The spec constructors flatten titles, bodies and labels through `text::one_line` and cut them to a bound.
+- **The `Announcer` is silent until M1-51.** gpui has no live-region setter yet, so the host uses `SilentAnnouncer`. `with_announcer` installs a real one.
+- **An outside click keeps focus on the clicked control.** When the press already focused a control that is reachable once the overlay closes, the close does not pull focus back to the opener.
+
+### Wiring
+
+The root view owns a `FocusLayer` and an `Overlays`.
+
+1. Call `focus::bind_keys(cx)` and `overlay::bind_keys(cx)` once at startup.
+2. Create the host with `Overlays::new(cx)`.
+3. Call `overlays.attach(window, cx, |view| &mut view.focus)` once, when the root view is built. It keeps the layer's modal depth equal to the stack depth, so always open modals through `Overlays`, never on the `FocusLayer` directly.
+4. In `render`, build the base UI and add `overlays.render(&mut self.focus, window, cx)` as the last child.
+5. Wrap the root, calling `Overlays::install` after `FocusLayer::install`: both set the key context, and the overlay one repeats the focus context.
+
+```rust,ignore
+fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    self.focus.begin_frame(window, cx);
+    let base = self.base_ui(window, cx);
+    let layers = self.overlays.render(&mut self.focus, window, cx);
+    let root = div().child(base).children(layers);
+    let root = self.focus.install(root, |view| &mut view.focus, cx);
+    self.overlays.install(root, cx)
+}
+```
+
+Draw order is fixed: modals use priority `1 + i`, the toast region 900 and the tooltip 1000.
 
 ## Gallery
 
@@ -66,6 +130,12 @@ For routes and modals:
 
 ```sh
 cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example focus_gallery
+```
+
+`examples/overlay_gallery.rs` opens every overlay: confirm and alert dialogs, a context menu, a popover, toasts of each severity (including the queue and pause behaviour) and tooltips:
+
+```sh
+cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example overlay_gallery
 ```
 
 ## Tests
@@ -76,6 +146,11 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
 
 - `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
 - `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, and the ring.
+- `overlay::` tests cover the models (stack, toasts, tooltip delays, placement, `Confirmation`) and `#[gpui::test]` tests on a headless window with a fake clock: the modal stack and focus restore, Escape and Back, the confirm arming delay, toast timing and pause, tooltips, menus and motion.
+
+```sh
+cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets overlay::
+```
 
 ## Icon set (`src/icons/`, M1-47)
 

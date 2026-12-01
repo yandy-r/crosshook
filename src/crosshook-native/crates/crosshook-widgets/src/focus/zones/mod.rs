@@ -26,6 +26,8 @@ use super::geometry::{lies_beyond, overlaps_across, score, wrap_origin, Dir, Rec
 use super::item::{FocusId, FocusItem, ModalZone, RouteKey, Zone};
 
 #[cfg(test)]
+mod modal_tests;
+#[cfg(test)]
 mod tests;
 
 /// A modal scope opened by [`FocusZones::open_modal`].
@@ -336,6 +338,13 @@ impl FocusZones {
     /// Opens a modal scope at `layer`. Focus is trapped in it until [`FocusZones::close_modal`];
     /// the next [`FocusZones::sync`] lands on its first item.
     pub fn open_modal(&mut self, zone: ModalZone, layer: u32) {
+        self.open_modal_with(zone, layer, None);
+    }
+
+    /// Opens a modal scope like [`FocusZones::open_modal`], asking for `initial` to be focused
+    /// first. The next [`FocusZones::sync`] keeps `initial` when it is reachable in the scope,
+    /// and otherwise (absent, disabled or in another scope) falls back to the scope's first item.
+    pub fn open_modal_with(&mut self, zone: ModalZone, layer: u32, initial: Option<FocusId>) {
         let zone = zone.zone();
         self.modals.push(ModalScope {
             zone,
@@ -343,7 +352,13 @@ impl FocusZones {
             restore: self.focused.take(),
             restore_zone: self.zone_hint,
         });
+        self.focused = initial;
         self.zone_hint = zone;
+    }
+
+    /// How many modal scopes are open.
+    pub fn modal_depth(&self) -> usize {
+        self.modals.len()
     }
 
     /// Closes the topmost modal scope and restores the focus it saved. Returns whether a scope

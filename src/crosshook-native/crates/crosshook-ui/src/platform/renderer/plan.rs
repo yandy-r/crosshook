@@ -19,7 +19,7 @@ use super::loader::{
 /// The Vulkan loader's driver-list variables, overridden as one group.
 const VULKAN_KEYS: [&str; 2] = [VK_DRIVER_FILES, VK_ICD_FILENAMES];
 use super::{Renderer, RequestSource};
-use crate::platform::text::one_line;
+use crosshook_widgets::text::one_line;
 
 /// Longest fallback reason kept from the environment.
 const FALLBACK_REASON_MAX: usize = 240;

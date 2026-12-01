@@ -14,6 +14,29 @@ use super::item::{A11y, FocusId, FocusItem, Role, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
 use crate::theme::{ColorToken, Theme};
 
+/// An invisible element filling its parent that reports the parent's window bounds, as a
+/// [`Rect`], once per frame during prepaint. The shared way a control learns where it was drawn.
+pub(crate) fn bounds_probe(
+    on_bounds: impl FnOnce(Rect, &mut Window, &mut App) + 'static,
+) -> gpui::Canvas<()> {
+    canvas(
+        move |bounds, window: &mut Window, cx: &mut App| {
+            let rect = Rect::new(
+                bounds.origin.x.as_f32(),
+                bounds.origin.y.as_f32(),
+                bounds.size.width.as_f32(),
+                bounds.size.height.as_f32(),
+            );
+            on_bounds(rect, window, cx);
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 /// The focus-visible ring: the theme's accent-strong colour (orange under high contrast), 2px
 /// wide (3px in controller mode), scaled with the UI.
 ///
@@ -145,22 +168,7 @@ impl Focusable {
             layer: self.layer,
             a11y: self.a11y.clone(),
         };
-        let probe = canvas(
-            move |bounds, _: &mut Window, _: &mut App| {
-                let rect = Rect::new(
-                    bounds.origin.x.as_f32(),
-                    bounds.origin.y.as_f32(),
-                    bounds.size.width.as_f32(),
-                    bounds.size.height.as_f32(),
-                );
-                registry.push(FocusItem { rect, ..item });
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));
 
         let ring = self.ring.unwrap_or_else(|| {
             cx.try_global::<Theme>()
@@ -228,5 +236,33 @@ fn accessible_role(role: Role) -> gpui::Role {
         Role::Link => gpui::Role::Link,
         Role::Tab => gpui::Role::Tab,
         Role::ListItem => gpui::Role::ListItem,
+        Role::Menu => gpui::Role::Menu,
+        Role::MenuItem => gpui::Role::MenuItem,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{accessible_role, Role};
+
+    #[test]
+    fn every_role_maps_to_its_accesskit_role() {
+        let expected = [
+            (Role::Button, gpui::Role::Button),
+            (Role::Checkbox, gpui::Role::CheckBox),
+            (Role::Switch, gpui::Role::Switch),
+            (Role::ComboBox, gpui::Role::ComboBox),
+            (Role::Slider, gpui::Role::Slider),
+            (Role::Radio, gpui::Role::RadioButton),
+            (Role::TextInput, gpui::Role::TextInput),
+            (Role::Link, gpui::Role::Link),
+            (Role::Tab, gpui::Role::Tab),
+            (Role::ListItem, gpui::Role::ListItem),
+            (Role::Menu, gpui::Role::Menu),
+            (Role::MenuItem, gpui::Role::MenuItem),
+        ];
+        for (role, accesskit) in expected {
+            assert_eq!(accessible_role(role), accesskit, "{role:?}");
+        }
     }
 }

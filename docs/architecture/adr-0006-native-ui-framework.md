@@ -177,14 +177,20 @@ stack in the evidence:
 
 **Widget kit and custom widgets.**
 
-- From GPUI Kit: virtual lists, dialogs with a focus trap, form widgets (`Form`, `Select`, `NumberInput`, `Switch`),
-  tabs, popovers, toasts, `History`.
+- From GPUI Kit: virtual lists, form widgets (`Form`, `Select`, `NumberInput`, `Switch`), tabs, `History`. (Dialogs,
+  popovers and toasts were planned from Kit; see the update below.)
 - Built by us in `crosshook-widgets`:
   - focus zones with memory and the spatial D-pad engine (the spike engine, ported);
   - the gilrs bridge;
   - an accessible-label pass-through for every form primitive;
   - the ring-buffer console view on `uniform_list` with a `Role::Log` node;
   - cover-art textures with an LRU (`drop_image` on evict).
+
+> **Update (2026-11-30, YAN-779):** dialogs, popovers, context menus, toasts and tooltips are built by us in
+> `crosshook-widgets` (`overlay/`) instead of taken from GPUI Kit. Kit's dialogs trap and restore focus on their own,
+> which would fight the single `FocusZones` model the D-pad, F6 and focus rings rely on; Kit's toast list ticks every
+> 50 ms while a toast is shown, which breaks the no-polling-while-idle rule; and `crosshook-widgets` may depend on
+> gpui only. Kit stays the source for the other widgets listed above.
 
 **Accessibility.** One `Announcer`, with `Role::Status`/`Live::Polite` and `Role::Alert`/`Live::Assertive` nodes and
 a synthetic child per message, replaces the 46 Classic live regions. Every interactive widget is built through the
