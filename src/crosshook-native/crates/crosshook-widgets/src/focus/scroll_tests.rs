@@ -23,7 +23,8 @@ struct Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
-        self.focus.track_scroll(&self.scroll);
+        self.focus
+            .track_scroll(&self.scroll, |id| id.as_str().starts_with("card."));
         let mut rows = div().flex().flex_col();
         for index in 0..ROWS {
             let id = format!("card.{index}");

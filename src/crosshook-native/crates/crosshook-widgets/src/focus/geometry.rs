@@ -165,28 +165,6 @@ pub(crate) fn reveal_delta(target: Rect, viewport: Rect) -> (f32, f32) {
     )
 }
 
-/// Whether `target` lies in the content addressed by a scroll handle. The handle's viewport and
-/// the target are window coordinates; `offset` is the current (zero or negative) scroll offset and
-/// `max_offset` is gpui's positive scrollable overflow.
-pub(crate) fn contains_in_content(
-    target: Rect,
-    viewport: Rect,
-    offset: (f32, f32),
-    max_offset: (f32, f32),
-) -> bool {
-    const TOLERANCE: f32 = 1.0;
-
-    if viewport.width <= 0.0 || viewport.height <= 0.0 {
-        return false;
-    }
-    let x = target.x - viewport.x - offset.0;
-    let y = target.y - viewport.y - offset.1;
-    x >= -TOLERANCE
-        && y >= -TOLERANCE
-        && x + target.width <= viewport.width + max_offset.0 + TOLERANCE
-        && y + target.height <= viewport.height + max_offset.1 + TOLERANCE
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,36 +284,6 @@ mod tests {
         let viewport = Rect::new(10.0, 20.0, 200.0, 200.0);
         let oversized = Rect::new(80.0, 300.0, 300.0, 400.0);
         assert_eq!(reveal_delta(oversized, viewport), (-70.0, -280.0));
-    }
-
-    #[test]
-    fn content_containment_uses_the_current_offset_and_overflow() {
-        let viewport = Rect::new(0.0, 0.0, 200.0, 200.0);
-        let first = Rect::new(0.0, -280.0, 100.0, 40.0);
-        assert!(contains_in_content(
-            first,
-            viewport,
-            (0.0, -280.0),
-            (0.0, 280.0)
-        ));
-        assert!(contains_in_content(
-            Rect::new(0.0, 440.0, 100.0, 40.0),
-            viewport,
-            (0.0, 0.0),
-            (0.0, 280.0)
-        ));
-        assert!(!contains_in_content(
-            Rect::new(0.0, 481.0, 100.0, 40.0),
-            viewport,
-            (0.0, 0.0),
-            (0.0, 280.0)
-        ));
-        assert!(!contains_in_content(
-            Rect::new(300.0, 0.0, 100.0, 40.0),
-            viewport,
-            (0.0, 0.0),
-            (0.0, 280.0)
-        ));
     }
 
     #[test]

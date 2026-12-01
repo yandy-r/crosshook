@@ -42,7 +42,7 @@ Per-role arrow semantics:
 - **Moves are O(n) in the drawn focusables.** A move among 500 of them takes well under 1 ms; a test asserts the median.
 - **A focus change never changes layout.** Ring borders are always laid out and transparent when unfocused, so nothing moves.
 - **The ring shows for keyboard and D-pad focus**, not after a click. It follows the focused handle, including a widget-owned one.
-- **Layer moves reveal their target.** A registered scroll container moves just enough to make the focused control fully visible; mouse and programmatic focus never start that scroll. The reveal animates with the theme's standard transition, and either reduced-motion switch makes it instant. A wheel/touchpad change or pointer focus cancels an in-flight reveal.
+- **Layer moves reveal their target.** A registered scroll container moves just enough to make the focused control fully visible; mouse and ordinary programmatic focus never start that scroll. An explicit keyboard/controller action that targets one control can use `focus_and_reveal`. The reveal animates with the theme's standard transition, and either reduced-motion switch makes it instant. A wheel/touchpad change or pointer focus cancels an in-flight reveal.
 - **The ring is a static border.** No blur, no shadow. It takes the theme's accent-strong colour (orange under high contrast), 2px wide like Classic; controller mode widens it to 3px (a native choice, since the native ring has no glow). `Focusable::ring` overrides it per control.
 - **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
 - **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
@@ -55,7 +55,7 @@ The root view owns one `FocusLayer`.
 1. Create it with `FocusLayer::new(route, cx)` and call `bind_keys(cx)` once at startup.
 2. Call `focus.begin_frame(window, cx)` at the start of `render`. A window with nothing focused gets the layer's root handle, so keys arrive before any control has focus.
 3. Build every control with `Focusable::new(...).build(&mut focus, window, cx)`.
-4. For each scrollable element whose controls the layer owns, keep a `ScrollHandle` in the view, pass it to gpui's `.track_scroll(&handle)`, and call `focus.track_scroll(&handle)` once per render after `begin_frame`. Use `track_scroll_on_layer(&handle, layer)` inside a modal focus scope. The smallest eligible viewport containing the control's content coordinates is the one that scrolls.
+4. For each scrollable element whose controls the layer owns, keep a `ScrollHandle` in the view, pass it to gpui's `.track_scroll(&handle)`, and call `focus.track_scroll(&handle, |id| ...)` once per render after `begin_frame`. The predicate explicitly identifies member controls; never infer membership from overlapping window bounds, because fixed siblings such as footer buttons can overlap the scroller's content. Use `track_scroll_on_layer(&handle, layer, ...)` inside a modal focus scope. The smallest eligible viewport whose predicate accepts the focused id is the one that scrolls.
 5. Wrap the root element with `focus.install(root, |view| &mut view.focus, cx)`.
 
 For routes and modals:

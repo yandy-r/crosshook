@@ -496,6 +496,22 @@ fn a_short_window_keeps_the_sidebar_footer_and_scrolls_focus_into_view(cx: &mut 
 }
 
 #[gpui::test]
+fn a_fixed_sidebar_footer_does_not_scroll_the_navigation_list(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 600.0));
+    layer_focus(&view, cx, nav_id(Route::Library));
+    let before = view.read_with(cx, |shell, _| shell.sidebar_scroll.offset());
+
+    view.update_in(cx, |shell, window, cx| {
+        shell.focus.navigate(Nav::Last, window, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(focused(&view, cx).as_deref(), Some(TOGGLE_SIDEBAR_ID));
+    let after = view.read_with(cx, |shell, _| shell.sidebar_scroll.offset());
+    assert_eq!(after, before, "a fixed sibling is not list content");
+}
+
+#[gpui::test]
 fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppContext) {
     let tall_drawer = LayoutPrefs {
         console_drawer_height: 800,
@@ -507,8 +523,11 @@ fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppC
         .expect("laid out")
         .regions((1440.0, 721.0), tall_drawer, 1.0)
         .body;
-    layer_focus(&view, cx, OPEN_CLASSIC_ID);
+    focus(&view, cx, nav_id(Route::Health));
+    view.update_in(cx, |_, _, cx| cx.set_reduce_motion(true));
+    cx.dispatch_action(SkipToContent);
     cx.run_until_parked();
+    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
     let button = focused_rect(&view, cx);
     assert!(
         button.y >= body.y && button.y + button.height <= body.y + body.h,

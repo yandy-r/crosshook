@@ -163,16 +163,26 @@ impl FocusLayer {
 
     /// Registers a base-layer scroll container for keyboard and D-pad focus reveals. Call this
     /// once per render after [`FocusLayer::begin_frame`], and pass the same persistent handle to
-    /// gpui's `.track_scroll(..)` on the scrollable element. Mouse and programmatic focus do not
-    /// scroll it.
-    pub fn track_scroll(&mut self, handle: &ScrollHandle) {
-        self.track_scroll_on_layer(handle, 0);
+    /// gpui's `.track_scroll(..)` on the scrollable element. `contains` explicitly identifies the
+    /// controls inside the container; bounds alone cannot distinguish them from fixed siblings.
+    pub fn track_scroll(
+        &mut self,
+        handle: &ScrollHandle,
+        contains: impl Fn(&FocusId) -> bool + 'static,
+    ) {
+        self.track_scroll_on_layer(handle, 0, contains);
     }
 
-    /// Registers a scroll container on a modal focus layer. Only containers whose layer matches
-    /// the focused control are eligible, so a move in a dialog never scrolls the base view.
-    pub fn track_scroll_on_layer(&mut self, handle: &ScrollHandle, layer: u32) {
-        self.scrolls.track(handle, layer);
+    /// Registers a scroll container on a modal focus layer. Only containers whose layer and
+    /// membership predicate match the focused control are eligible, so a move in a dialog never
+    /// scrolls the base view.
+    pub fn track_scroll_on_layer(
+        &mut self,
+        handle: &ScrollHandle,
+        layer: u32,
+        contains: impl Fn(&FocusId) -> bool + 'static,
+    ) {
+        self.scrolls.track(handle, layer, contains);
     }
 
     /// The stable gpui handle for `id` (created on first use).
@@ -317,25 +327,42 @@ impl FocusLayer {
         moved.as_ref()?;
         self.nav_moved = true;
         let focused = self.apply(moved, window, cx);
-        let target = focused.as_ref().and_then(|id| {
-            self.registry
-                .frame()
-                .get(id)
-                .map(|item| (item.rect, item.layer))
-        });
-        if let Some((rect, layer)) = target {
-            self.scrolls.reveal(rect, layer, window, cx);
+        if let Some(id) = focused.as_ref() {
+            self.reveal(id, window, cx);
         }
         focused
     }
 
-    /// Focuses `id` if it is reachable. Returns whether it did.
+    /// Focuses `id` if it is reachable. Returns whether it did. This ordinary programmatic focus
+    /// never scrolls; use [`FocusLayer::focus_and_reveal`] for a keyboard action that targets a
+    /// specific control.
     pub fn focus(&mut self, id: &FocusId, window: &mut Window, cx: &mut App) -> bool {
         let focused = self.zones.focus(&self.registry.frame().items, id);
         if focused {
             self.apply(Some(id.clone()), window, cx);
         }
         focused
+    }
+
+    /// Focuses a specific reachable `id` and reveals it in its registered scroll container. This
+    /// is for explicit keyboard/controller actions such as Skip to Content, not mouse focus.
+    pub fn focus_and_reveal(&mut self, id: &FocusId, window: &mut Window, cx: &mut App) -> bool {
+        let focused = self.focus(id, window, cx);
+        if focused {
+            self.reveal(id, window, cx);
+        }
+        focused
+    }
+
+    fn reveal(&mut self, id: &FocusId, window: &mut Window, cx: &mut App) {
+        let target = self
+            .registry
+            .frame()
+            .get(id)
+            .map(|item| (item.rect, item.layer));
+        if let Some((rect, layer)) = target {
+            self.scrolls.reveal(id, rect, layer, window, cx);
+        }
     }
 
     /// Repairs focus against the last frame at once (see [`FocusZones::sync`]) and gives the

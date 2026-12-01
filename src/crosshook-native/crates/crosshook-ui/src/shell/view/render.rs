@@ -13,7 +13,7 @@ use gpui::{
     Window,
 };
 
-use super::{chrome, panels, Drag, DragKind, Shell};
+use super::{chrome, panels, reveal, Drag, DragKind, Shell};
 use crate::shell::actions::{
     NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
 };
@@ -27,8 +27,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
         self.focus.begin_frame(window, cx);
-        self.focus.track_scroll(&self.sidebar_scroll);
-        self.focus.track_scroll(&self.page_scroll);
+        self.focus.track_scroll(&self.sidebar_scroll, |id| {
+            reveal::scroller_for(id) == Some(reveal::Scroller::Sidebar)
+        });
+        self.focus.track_scroll(&self.page_scroll, |id| {
+            reveal::scroller_for(id) == Some(reveal::Scroller::Page)
+        });
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let layout = self.ensure_layout(viewport);

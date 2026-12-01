@@ -8,12 +8,16 @@ use std::time::{Duration, Instant};
 
 use gpui::{ease_out_quint, point, px, App, Pixels, ScrollHandle, Window};
 
-use super::geometry::{contains_in_content, reveal_delta, Rect};
+use super::geometry::{reveal_delta, Rect};
+use super::item::FocusId;
 use crate::theme::{DurationToken, Theme};
 
 struct Region {
     handle: ScrollHandle,
     layer: u32,
+    /// Explicit control membership supplied by the view. Window rectangles alone cannot prove
+    /// ancestry: a fixed footer can overlap the off-screen content extent behind it.
+    contains: Rc<dyn Fn(&FocusId) -> bool>,
     /// The offset when this region registered for the frame whose prepaint produced the focus
     /// rects. A tween may advance the live handle after that frame; reveal math must stay with the
     /// rendered geometry even when another key arrives before the next repaint.
@@ -32,10 +36,16 @@ impl Scrolls {
         self.regions.clear();
     }
 
-    pub(crate) fn track(&mut self, handle: &ScrollHandle, layer: u32) {
+    pub(crate) fn track(
+        &mut self,
+        handle: &ScrollHandle,
+        layer: u32,
+        contains: impl Fn(&FocusId) -> bool + 'static,
+    ) {
         self.regions.push(Region {
             handle: handle.clone(),
             layer,
+            contains: Rc::new(contains),
             rendered_offset: handle.offset(),
         });
     }
@@ -47,26 +57,33 @@ impl Scrolls {
         }
     }
 
-    /// Reveals `target` in its nearest registered container on the same focus layer.
-    pub(crate) fn reveal(&mut self, target: Rect, layer: u32, window: &mut Window, cx: &mut App) {
+    /// Reveals `target` in its nearest registered container that explicitly contains `id` on the
+    /// same focus layer.
+    pub(crate) fn reveal(
+        &mut self,
+        id: &FocusId,
+        target: Rect,
+        layer: u32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         self.cancel();
 
-        // Content-coordinate containment rejects side-by-side containers. The smallest matching
-        // viewport is the innermost one in ordinary nested layouts; later registration wins a tie.
+        // Explicit membership rejects fixed siblings and unrelated containers. The smallest
+        // matching viewport is the innermost one in ordinary nested layouts; later registration
+        // wins a tie.
         let mut selected = None;
         let mut selected_area = f32::INFINITY;
-        for region in self.regions.iter().filter(|region| region.layer == layer) {
+        for region in self
+            .regions
+            .iter()
+            .filter(|region| region.layer == layer && (region.contains)(id))
+        {
             let viewport = viewport(&region.handle);
-            let offset = region.rendered_offset;
-            let max_offset = region.handle.max_offset();
-            if !contains_in_content(
-                target,
-                viewport,
-                (offset.x.as_f32(), offset.y.as_f32()),
-                (max_offset.x.as_f32(), max_offset.y.as_f32()),
-            ) {
+            if viewport.width <= 0.0 || viewport.height <= 0.0 {
                 continue;
             }
+            let offset = region.rendered_offset;
             let area = viewport.width * viewport.height;
             if area <= selected_area {
                 selected = Some((region.handle.clone(), offset));

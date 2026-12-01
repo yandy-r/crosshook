@@ -7,6 +7,7 @@
 mod chrome;
 mod panels;
 mod render;
+mod reveal;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -221,7 +222,7 @@ impl Shell {
     /// Focuses the page's main control, or the first control of the content zone.
     pub fn skip_to_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let entry = FocusId::from(OPEN_CLASSIC_ID);
-        if !self.focus.focus(&entry, window, cx) {
+        if !self.focus.focus_and_reveal(&entry, window, cx) {
             // Bounded: with no reachable control in the content, cycling never lands there.
             for _ in 0..Zone::CYCLE.len() {
                 if self.focus.zones().zone() == Zone::Content
