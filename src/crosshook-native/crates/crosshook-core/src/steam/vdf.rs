@@ -2,6 +2,10 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
+/// Maximum object nesting depth accepted by [`parse_vdf`]; deeper input is
+/// rejected so a hostile file cannot exhaust the stack through recursion.
+const MAX_VDF_DEPTH: usize = 64;
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct VdfNode {
     pub value: Option<String>,
@@ -94,6 +98,7 @@ fn normalize_key(key: &str) -> String {
 struct Parser {
     chars: Vec<char>,
     index: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -101,6 +106,7 @@ impl Parser {
         Self {
             chars: content.chars().collect(),
             index: 0,
+            depth: 0,
         }
     }
 
@@ -137,8 +143,17 @@ impl Parser {
             self.skip_whitespace_and_comments();
 
             if self.peek() == Some('{') {
+                if self.depth >= MAX_VDF_DEPTH {
+                    return Err(VdfParseError::new(
+                        self.index,
+                        "object nesting exceeds the maximum depth",
+                    ));
+                }
                 self.index += 1;
-                let child = self.parse_object(true)?;
+                self.depth += 1;
+                let child = self.parse_object(true);
+                self.depth -= 1;
+                let child = child?;
                 node.children.insert(normalize_key(&key), child);
                 continue;
             }
@@ -252,7 +267,30 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_vdf, VdfNode};
+    use super::{parse_vdf, VdfNode, MAX_VDF_DEPTH};
+
+    fn nested_objects(depth: usize) -> String {
+        let mut content = String::new();
+        for level in 0..depth {
+            content.push_str(&format!("\"k{level}\" {{ "));
+        }
+        content.push_str("\"leaf\" \"1\" ");
+        content.push_str(&"} ".repeat(depth));
+        content
+    }
+
+    #[test]
+    fn rejects_objects_nested_beyond_the_depth_limit() {
+        let error = parse_vdf(&nested_objects(100)).expect_err("too deep");
+        assert!(error.message.contains("maximum depth"));
+        assert!(parse_vdf(&nested_objects(MAX_VDF_DEPTH + 1)).is_err());
+    }
+
+    #[test]
+    fn accepts_shallow_and_limit_deep_objects() {
+        assert!(parse_vdf(&nested_objects(10)).is_ok());
+        assert!(parse_vdf(&nested_objects(MAX_VDF_DEPTH)).is_ok());
+    }
 
     #[test]
     fn parses_nested_objects_and_case_insensitive_lookup() {

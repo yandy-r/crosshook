@@ -160,6 +160,8 @@ pub fn run() {
             commands::steam::auto_populate_steam,
             commands::steam::default_steam_client_install_path,
             commands::steam::list_proton_installs,
+            commands::steam::steam_library_import,
+            commands::steam::steam_library_scan,
             commands::update::validate_update_request,
             commands::update::update_game,
             commands::update::cancel_update,

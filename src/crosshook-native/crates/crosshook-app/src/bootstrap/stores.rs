@@ -30,8 +30,8 @@ use crate::services::{
     DiagnosticsService, DiscoveryService, HealthService, HostToolsService, InstallService,
     LaunchService, LauncherExportService, LutrisService, ModsService, OfflineService,
     OnboardingService, PrefixDepsService, ProfileWriter, ProtonDbService, ProtonMigrationService,
-    ProtonUpService, RecentFilesService, RunExecutableService, SettingsService, SteamService,
-    StorageService, UmuService, UpdateService, VersionService,
+    ProtonUpService, RecentFilesService, RunExecutableService, SettingsService,
+    SteamLibraryService, SteamService, StorageService, UmuService, UpdateService, VersionService,
 };
 
 /// The persistent stores the application owns. Clones are cheap; clones of
@@ -91,6 +91,8 @@ pub struct Services {
     pub community: CommunityService,
     /// Lutris library preview and import.
     pub lutris: LutrisService,
+    /// Steam library scan and bulk profile import.
+    pub steam_library: SteamLibraryService,
     /// Trainer discovery catalog, external search and source management.
     pub discovery: DiscoveryService,
     /// ProtonDB lookup, suggestions and dismissals.
@@ -177,7 +179,8 @@ impl Services {
                 writer.clone(),
                 jobs.clone(),
             ),
-            lutris: LutrisService::new(stores.profiles.clone(), writer),
+            lutris: LutrisService::new(stores.profiles.clone(), writer.clone()),
+            steam_library: SteamLibraryService::new(stores.profiles.clone(), writer),
             discovery: DiscoveryService::new(
                 stores.settings.clone(),
                 stores.metadata.clone(),

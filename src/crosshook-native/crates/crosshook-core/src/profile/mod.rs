@@ -11,7 +11,9 @@ mod legacy;
 pub mod lutris_import;
 mod models;
 pub mod mutations;
+pub mod naming;
 pub mod normalize;
+pub mod steam_import;
 mod toml_store;
 
 pub use collection_exchange::{

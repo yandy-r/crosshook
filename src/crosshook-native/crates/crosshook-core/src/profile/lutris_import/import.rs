@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::profile::naming::{derive_unique_profile_name, slugify_profile_name};
 use crate::profile::ProfileStore;
 
 use super::error::LutrisImportError;
@@ -11,6 +12,8 @@ use super::types::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportOutcome, LutrisImportPreview,
     LutrisImportResult,
 };
+
+const LUTRIS_FALLBACK_PROFILE_NAME: &str = "lutris-game";
 
 pub fn preview_lutris_import(
     root: Option<PathBuf>,
@@ -48,7 +51,7 @@ pub fn preview_lutris_import(
         .and_then(|store| store.list().ok())
         .unwrap_or_default();
 
-    let mut entries = Vec::new();
+    let mut entries: Vec<LutrisImportEntry> = Vec::new();
     for config_path in list_game_configs(&lutris_root) {
         let config_stem = config_path
             .file_stem()
@@ -81,8 +84,14 @@ pub fn preview_lutris_import(
             source_path: config_path.clone(),
         });
 
-        let base_name = sanitize_profile_name(&mapped.game_name);
-        let suggested_name = derive_unique_profile_name(&base_name, &existing_names, &entries);
+        let base_name = slugify_profile_name(&mapped.game_name, LUTRIS_FALLBACK_PROFILE_NAME);
+        let suggested_name = derive_unique_profile_name(
+            &base_name,
+            existing_names
+                .iter()
+                .map(String::as_str)
+                .chain(entries.iter().map(|entry| entry.suggested_name.as_str())),
+        );
 
         entries.push(LutrisImportEntry {
             source_path: config_path,
@@ -143,7 +152,10 @@ pub fn apply_lutris_import(
             }
         }
 
-        let profile_name = derive_unique_profile_name(&entry.suggested_name, &reserved_names, &[]);
+        let profile_name = derive_unique_profile_name(
+            &entry.suggested_name,
+            reserved_names.iter().map(String::as_str),
+        );
 
         match store.save(&profile_name, &entry.mapped) {
             Ok(()) => {
@@ -188,66 +200,6 @@ fn yaml_indicates_wine_or_proton(config: &LutrisGameConfig) -> bool {
             .runner
             .as_deref()
             .is_some_and(is_wine_or_proton_runner)
-}
-
-const MAX_UNIQUE_NAME_ATTEMPTS: u32 = 1000;
-
-fn sanitize_profile_name(name: &str) -> String {
-    let mut slug = String::with_capacity(name.len());
-    let mut last_was_separator = false;
-
-    for ch in name.trim().chars() {
-        if ch.is_alphanumeric() {
-            for lower in ch.to_lowercase() {
-                slug.push(lower);
-            }
-            last_was_separator = false;
-        } else if !last_was_separator {
-            slug.push('-');
-            last_was_separator = true;
-        }
-    }
-
-    let slug = slug.trim_matches('-').to_string();
-    if slug.is_empty() {
-        "lutris-game".to_string()
-    } else {
-        slug
-    }
-}
-
-fn derive_unique_profile_name(
-    base: &str,
-    existing: &[String],
-    pending: &[LutrisImportEntry],
-) -> String {
-    let mut taken: Vec<String> = existing.to_vec();
-    taken.extend(pending.iter().map(|entry| entry.suggested_name.clone()));
-
-    if !taken.iter().any(|name| name == base) {
-        return base.to_string();
-    }
-
-    for index in 2..=MAX_UNIQUE_NAME_ATTEMPTS {
-        let candidate = format!("{base}-{index}");
-        if !taken.iter().any(|name| name == &candidate) {
-            return candidate;
-        }
-    }
-
-    let fallback = format!("{base}-copy");
-    if !taken.iter().any(|name| name == &fallback) {
-        return fallback;
-    }
-
-    for index in 2..=MAX_UNIQUE_NAME_ATTEMPTS {
-        let candidate = format!("{base}-copy-{index}");
-        if !taken.iter().any(|name| name == &candidate) {
-            return candidate;
-        }
-    }
-
-    format!("{base}-copy-{}", MAX_UNIQUE_NAME_ATTEMPTS + 1)
 }
 
 #[cfg(test)]

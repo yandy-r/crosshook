@@ -59,6 +59,8 @@ const EXPLICIT_READ_COMMANDS: ReadonlySet<string> = new Set<string>([
   'validate_launch',
   'build_steam_launch_options_command',
   'verify_trainer_hash',
+  // Read-only scan; the name matches neither read heuristic, so it is listed explicitly.
+  'steam_library_scan',
   // `collection_*` prefix doesn't match the `get_`-prefix regex, so list reads
   // explicitly. Collection reads (`collection_list`, `collection_list_profiles`,
   // `collections_for_profile`) match the `_list`/`_list_*` noun-suffix regex; only
