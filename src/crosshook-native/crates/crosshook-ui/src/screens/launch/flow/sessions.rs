@@ -126,6 +126,7 @@ impl LaunchFlow {
         // shows the output either way, since the process runs.
         let current = self.panel.read(cx).state().generation() == generation;
         if current {
+            self.diagnostic = None;
             self.warnings.reduce(WarningsIntent::Received {
                 generation,
                 warnings,
@@ -178,6 +179,9 @@ impl LaunchFlow {
             self.console
                 .update(cx, |console, cx| console.update(id, update, cx));
             return;
+        }
+        if let crate::bridge::SessionUpdate::Diagnostic { report, .. } = &update {
+            self.record_diagnostic(id, (**report).clone(), cx);
         }
         self.console
             .update(cx, |console, cx| console.update(id, update.clone(), cx));

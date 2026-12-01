@@ -24,16 +24,19 @@ use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, App, ClipboardItem, Context, IntoElement, ParentElement as _, Render, Styled as _, Task,
-    Window,
+    div, App, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Task, Window,
 };
 
 use crate::bridge::{stream, EventSource, SessionUpdate, UiEvent};
+use crate::platform::clipboard::{Clipboard, SystemClipboard};
 
 pub mod actions;
+pub mod diagnostic_modal;
 pub mod flow;
 pub mod gate_modal;
 pub mod pipeline;
+pub mod preview_modal;
 
 use pipeline::detail::{self, DetailModel};
 use pipeline::NodeProbe;
@@ -67,6 +70,11 @@ pub struct LaunchPanel {
     sessions: HashMap<SessionId, Task<()>>,
     overlays: Option<Overlays>,
     probe: Option<NodeProbe>,
+    /// Copies go through the clipboard seam.
+    clipboard: Rc<dyn Clipboard>,
+    /// The host draws the detail toggle and panel with focusable controls (the launch section);
+    /// the panel's own frame then leaves them out.
+    host_detail: bool,
     /// Frames rendered (tests check that an event redraws at once).
     #[cfg(test)]
     renders: usize,
@@ -91,6 +99,8 @@ impl LaunchPanel {
             sessions: HashMap::new(),
             overlays: None,
             probe: None,
+            clipboard: Rc::new(SystemClipboard),
+            host_detail: false,
             #[cfg(test)]
             renders: 0,
         };
@@ -102,6 +112,39 @@ impl LaunchPanel {
     pub fn with_overlays(mut self, overlays: Overlays) -> Self {
         self.overlays = Some(overlays);
         self
+    }
+
+    /// Copies through `clipboard` (the shell's seam; tests pass a memory clipboard).
+    pub fn with_clipboard(mut self, clipboard: Rc<dyn Clipboard>) -> Self {
+        self.clipboard = clipboard;
+        self
+    }
+
+    /// Leaves the detail toggle and panel to the host, which draws them with focusable
+    /// controls ([`actions::build`]).
+    pub fn with_host_detail(mut self) -> Self {
+        self.host_detail = true;
+        self
+    }
+
+    /// The detail model of the current preview.
+    pub fn detail(&self) -> Option<&DetailModel> {
+        self.detail.as_ref()
+    }
+
+    /// Whether the detail panel is open.
+    pub fn detail_open(&self) -> bool {
+        self.detail_open
+    }
+
+    /// The last copy result line of the detail panel.
+    pub fn copy_status(&self) -> Option<&str> {
+        self.copy_status.as_deref()
+    }
+
+    /// The pipeline inputs.
+    pub fn inputs(&self) -> &PipelineInputs {
+        &self.inputs
     }
 
     /// The launch state.
@@ -175,6 +218,11 @@ impl LaunchPanel {
         self.sessions.insert(session, Task::ready(()));
     }
 
+    /// Whether the panel follows session `id` (an own launch, not reset or switched away).
+    pub fn follows(&self, id: &SessionId) -> bool {
+        self.sessions.contains_key(id)
+    }
+
     /// Applies one event of a followed session; events of sessions the panel
     /// no longer follows (after a reset or a profile switch) are ignored.
     pub fn session_update(
@@ -224,18 +272,20 @@ impl LaunchPanel {
         self.probe = Some(probe);
     }
 
-    fn toggle_detail(&mut self, cx: &mut Context<Self>) {
+    /// Opens or closes the detail panel (only with a preview).
+    pub fn toggle_detail(&mut self, cx: &mut Context<Self>) {
         if self.detail.is_some() {
             self.detail_open = !self.detail_open;
             cx.notify();
         }
     }
 
-    fn copy_group(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// Copies environment group `index` (explicit user action only).
+    pub fn copy_group(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(group) = self.detail.as_ref().and_then(|d| d.groups.get(index)) else {
             return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(group.clipboard_text()));
+        self.clipboard.write_text(&group.clipboard_text(), cx);
         // No reset timer (Classic clears it after 2.5 s): the line stays
         // until the next copy or a new preview.
         self.copy_status = Some(detail::copied_status(group));
@@ -268,12 +318,6 @@ impl Render for LaunchPanel {
         let any_active = nodes.iter().any(|n| n.status == PipelineNodeStatus::Active);
         let pulse = pipeline::motion::pulse(&theme, any_active && self.state.is_busy(), cx);
         let entity = cx.entity();
-        let toggle = {
-            let entity = entity.clone();
-            Box::new(move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                entity.update(cx, Self::toggle_detail);
-            })
-        };
         let mut body = div()
             .flex()
             .flex_col()
@@ -293,30 +337,42 @@ impl Render for LaunchPanel {
         if let Some(feedback) = self.feedback(&theme) {
             body = body.child(feedback);
         }
-        body = body
-            .child(pipeline::pipeline(
-                &theme,
-                &nodes,
-                pulse,
-                self.overlays.as_ref(),
-                self.probe.as_ref(),
-            ))
-            .child(detail::toggle(
-                &theme,
-                self.detail.as_ref(),
-                self.detail_open,
-                toggle,
-            ));
+        body = body.child(pipeline::pipeline(
+            &theme,
+            &nodes,
+            pulse,
+            self.overlays.as_ref(),
+            self.probe.as_ref(),
+        ));
+        if self.host_detail {
+            return body;
+        }
+        let toggle_entity = entity.clone();
+        body = body.child(detail::toggle(
+            &theme,
+            self.detail.as_ref(),
+            self.detail_open,
+            move |face, enabled| {
+                let face = face.id(detail::TOGGLE_ID);
+                if !enabled {
+                    return face.into_any_element();
+                }
+                face.on_click(move |_, _, cx| toggle_entity.update(cx, Self::toggle_detail))
+                    .into_any_element()
+            },
+        ));
         if let (true, Some(model)) = (self.detail_open, self.detail.as_ref()) {
             body = body.child(detail::panel(
                 &theme,
                 model,
                 self.copy_status.as_deref(),
-                |index| {
+                |index, face| {
                     let entity = entity.clone();
-                    Box::new(move |_, _, cx| {
-                        entity.update(cx, |panel, cx| panel.copy_group(index, cx));
-                    })
+                    face.id((detail::COPY_PREFIX, index))
+                        .on_click(move |_, _, cx| {
+                            entity.update(cx, |panel, cx| panel.copy_group(index, cx));
+                        })
+                        .into_any_element()
                 },
             ));
         }

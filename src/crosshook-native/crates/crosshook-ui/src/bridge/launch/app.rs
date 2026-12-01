@@ -16,7 +16,7 @@ use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_view_model::launch::preview::ValidationIssue;
 use crosshook_view_model::launch::{
     DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchMethod,
-    LaunchWarning, PipelineProfile, RepairStatus, ValidationOutcome,
+    LaunchPreview, LaunchWarning, PipelineProfile, RepairStatus, ValidationOutcome,
 };
 use crosshook_view_model::library::{running_snapshot, RunningSession, SessionId};
 use crosshook_view_model::ServiceError;
@@ -48,11 +48,12 @@ impl AppLaunch {
     }
 }
 
-/// The launch request of profile `name` for `action`. Runs on the app runtime.
+/// The launch request of profile `name`: game-only or trainer-only for `Some(action)`, the full
+/// request (Classic's preview request) for `None`. Runs on the app runtime.
 async fn build_request(
     app: &BootstrappedApp,
     name: String,
-    action: LaunchAction,
+    action: Option<LaunchAction>,
 ) -> Result<LaunchRequest, AppError> {
     let services = app.services();
     let profile = services.profiles.load(name.clone()).await?;
@@ -66,7 +67,9 @@ async fn build_request(
         settings.data.umu_preference,
     )
     .map_err(|error| AppError::validation("profile", error.to_string()))?;
-    apply_phase(&mut request, action);
+    if let Some(action) = action {
+        apply_phase(&mut request, action);
+    }
     Ok(request)
 }
 
@@ -155,7 +158,7 @@ impl LaunchPort for AppLaunch {
     fn validate(&self, name: String, action: LaunchAction) -> LocalFuture<ValidationOutcome> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
-            let request = build_request(&app, name, action).await?;
+            let request = build_request(&app, name, Some(action)).await?;
             Ok::<_, AppError>(
                 app.services()
                     .launch
@@ -181,7 +184,7 @@ impl LaunchPort for AppLaunch {
     ) -> LocalFuture<Result<StartedLaunch, String>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
-            let request = build_request(&app, name, action)
+            let request = build_request(&app, name, Some(action))
                 .await
                 .map_err(|error| ServiceError::from(error).to_string())?;
             let launch = &app.services().launch;
@@ -200,6 +203,16 @@ impl LaunchPort for AppLaunch {
                 warnings,
             })
         })
+    }
+
+    fn preview(&self, name: String) -> LocalFuture<Result<LaunchPreview, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            let request = build_request(&app, name, None).await?;
+            let preview = app.services().launch.preview(request).await?;
+            Ok::<_, AppError>(LaunchPreview::from(&preview))
+        });
+        Box::pin(async move { Ok(work.await??) })
     }
 
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>> {

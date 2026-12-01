@@ -1,5 +1,6 @@
-//! The launch section Hero Detail draws on its Launch options tab: the launch buttons, the
-//! warnings of the latest launch (a list the user confirms), and the launch panel.
+//! The launch section Hero Detail draws on its Launch options tab: the launch buttons, Dry-run,
+//! the diagnostic report button, the warnings of the latest launch (a list the user confirms),
+//! the launch panel, and the pipeline detail with its focusable toggle and Copy buttons.
 
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::LaunchAction;
@@ -14,12 +15,16 @@ use gpui::{
 };
 
 use super::flow::LaunchFlow;
+use super::pipeline::detail;
+use super::LaunchPanel;
 
 /// Focus ids of the launch controls.
 pub const LAUNCH_GAME_ID: &str = "launch.game";
 pub const LAUNCH_TRAINER_ID: &str = "launch.trainer";
 pub const RESET_ID: &str = "launch.reset";
 pub const CONFIRM_WARNINGS_ID: &str = "launch.warnings.confirm";
+pub const PREVIEW_ID: &str = "launch.preview";
+pub const DIAGNOSTIC_ID: &str = "launch.diagnostic";
 
 /// Builds the launch section and registers its controls with `focus`, in Tab order.
 pub fn build(
@@ -38,6 +43,14 @@ pub fn build(
             state.context().is_two_step(),
             f.profile().is_some(),
             state.is_busy(),
+        )
+    };
+    let (can_preview, preview_loading, has_diagnostic) = {
+        let f = flow.read(cx);
+        (
+            f.can_preview(),
+            f.preview_loading(),
+            f.diagnostic().is_some(),
         )
     };
     let mut buttons = div()
@@ -91,8 +104,45 @@ pub fn build(
         window,
         cx,
     ));
+    buttons = buttons.child(button(
+        theme,
+        PREVIEW_ID,
+        if preview_loading {
+            "Building…"
+        } else {
+            "Dry-run"
+        },
+        None,
+        ButtonVariant::Secondary,
+        can_preview,
+        {
+            let flow = flow.clone();
+            move |_, cx| flow.update(cx, super::flow::LaunchFlow::request_preview)
+        },
+        focus,
+        window,
+        cx,
+    ));
+    if has_diagnostic {
+        buttons = buttons.child(button(
+            theme,
+            DIAGNOSTIC_ID,
+            "View diagnostic report",
+            None,
+            ButtonVariant::Secondary,
+            true,
+            {
+                let flow = flow.clone();
+                move |_, cx| flow.update(cx, super::flow::LaunchFlow::open_diagnostic)
+            },
+            focus,
+            window,
+            cx,
+        ));
+    }
     let warnings = warnings(flow, theme, focus, window, cx);
     let panel = flow.read(cx).panel().clone();
+    let detail = detail_section(&panel, theme, focus, window, cx);
     div()
         .flex()
         .flex_col()
@@ -101,7 +151,67 @@ pub fn build(
         .child(buttons)
         .children(warnings)
         .child(panel)
+        .child(detail)
         .into_any_element()
+}
+
+/// The pipeline detail toggle and, when open, the panel, with focusable controls.
+fn detail_section(
+    panel: &Entity<LaunchPanel>,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let (model, open, status) = {
+        let p = panel.read(cx);
+        (
+            p.detail().cloned(),
+            p.detail_open(),
+            p.copy_status().map(str::to_owned),
+        )
+    };
+    let toggle = detail::toggle(theme, model.as_ref(), open, |face, enabled| {
+        let panel = panel.clone();
+        Focusable::new(
+            FocusId::from(detail::TOGGLE_ID),
+            Zone::Content,
+            A11y::new(Role::Button, "Pipeline details"),
+            face,
+        )
+        .disabled(!enabled)
+        .on_activate(move |_, cx| panel.update(cx, LaunchPanel::toggle_detail))
+        .build(focus, window, cx)
+    });
+    let mut section = div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(8.0))
+        .px(theme.spacing(16.0))
+        .child(toggle);
+    if let (true, Some(model)) = (open, model.as_ref()) {
+        section = section.child(detail::panel(
+            theme,
+            model,
+            status.as_deref(),
+            |index, face| {
+                let panel = panel.clone();
+                let label = model
+                    .groups
+                    .get(index)
+                    .map_or_else(String::new, |g| format!("Copy {} variables", g.label));
+                Focusable::new(
+                    FocusId::new(format!("{}.{index}", detail::COPY_PREFIX)),
+                    Zone::Content,
+                    A11y::new(Role::Button, label),
+                    face,
+                )
+                .on_activate(move |_, cx| panel.update(cx, |p, cx| p.copy_group(index, cx)))
+                .build(focus, window, cx)
+            },
+        ));
+    }
+    section.into_any_element()
 }
 
 fn warnings(

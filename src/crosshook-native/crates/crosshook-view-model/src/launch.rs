@@ -11,8 +11,10 @@
 
 #[cfg(feature = "app")]
 mod app;
+pub mod command_preview;
 pub mod console;
 pub mod dep_gate;
+pub mod diagnostic;
 pub mod pipeline;
 pub mod pipeline_detail;
 pub mod preview;
@@ -23,6 +25,7 @@ pub mod warnings;
 #[cfg(test)]
 mod parity_tests;
 
+pub use command_preview::{command_text, command_tokens, CommandToken, TokenTone};
 pub use console::{
     ConsoleEffect, ConsoleIntent, ConsoleModel, ConsoleSession, ConsoleTab, StreamStatus,
 };
@@ -30,6 +33,7 @@ pub use dep_gate::{
     DepGate, DependencyState, DependencyStatus, GateEffect, GateIntent, GateScope, GateState,
     InstallCompletion, OpId, RepairStatus, RestoreState,
 };
+pub use diagnostic::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
 pub use pipeline::{
     derive_pipeline, PipelineNode, PipelineNodeId, PipelineNodeStatus, PipelineTone,
 };

@@ -8,10 +8,7 @@ use crosshook_view_model::launch::pipeline_detail::{
 use crosshook_view_model::launch::LaunchPreview;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
-use gpui::{
-    div, App, ClickEvent, Div, InteractiveElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
-};
+use gpui::{div, AnyElement, Div, ParentElement as _, Styled as _};
 
 /// What the detail panel shows for one preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,41 +56,39 @@ pub fn copied_status(group: &EnvGroup) -> String {
 
 /// Element id of the toggle.
 pub const TOGGLE_ID: &str = "launch.pipeline.detail.toggle";
+/// Element id prefix of the group copy buttons (`<prefix>.<index>`).
+pub const COPY_PREFIX: &str = "launch.pipeline.detail.copy";
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-
-/// The toggle row. Disabled (with the dry-run hint) without a preview.
+/// The toggle row. `control(face, enabled)` makes the face a control (a focusable button in the
+/// launch section); it is disabled, with the dry-run hint, without a preview.
 pub fn toggle(
     theme: &Theme,
     model: Option<&DetailModel>,
     open: bool,
-    on_toggle: ClickHandler,
+    control: impl FnOnce(Div, bool) -> AnyElement,
 ) -> Div {
     let chevron = if open { "\u{25BE}" } else { "\u{25B8}" };
-    let mut button = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
+    let mut face = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
         .apply(div())
-        .id(TOGGLE_ID)
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
         .child(chevron)
         .child("Pipeline details");
     if let Some(model) = model {
-        button = button
-            .child(
-                styles::text(theme, TextRole::Caption)
-                    .apply(div())
-                    .child(model.summary.clone()),
-            )
-            .on_click(on_toggle);
+        face = face.child(
+            styles::text(theme, TextRole::Caption)
+                .apply(div())
+                .child(model.summary.clone()),
+        );
     } else {
-        button = button.opacity(0.5);
+        face = face.opacity(0.5);
     }
     let mut row = div()
         .flex()
         .flex_col()
         .gap(theme.spacing(4.0))
-        .child(button);
+        .child(control(face, model.is_some()));
     if model.is_none() {
         row = row.child(
             styles::text(theme, TextRole::Muted)
@@ -105,12 +100,12 @@ pub fn toggle(
 }
 
 /// The open panel: directive error, wrapper chain and environment.
-/// `on_copy(index)` copies group `index`; `copy_status` is the last result.
+/// `copy(index, face)` makes the Copy button of group `index`; `copy_status` is the last result.
 pub fn panel(
     theme: &Theme,
     model: &DetailModel,
     copy_status: Option<&str>,
-    on_copy: impl Fn(usize) -> ClickHandler,
+    mut copy: impl FnMut(usize, Div) -> AnyElement,
 ) -> Div {
     let mut panel = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
@@ -140,7 +135,10 @@ pub fn panel(
         panel = panel.child(muted(theme, "No environment variables."));
     }
     for (index, group) in model.groups.iter().enumerate() {
-        panel = panel.child(env_group(theme, index, group, on_copy(index)));
+        let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
+            .apply(div())
+            .child("Copy");
+        panel = panel.child(env_group(theme, group, copy(index, face)));
     }
     if let Some(status) = copy_status {
         panel = panel.child(muted(theme, status));
@@ -196,7 +194,7 @@ fn chain_row(theme: &Theme, item: &WrapperChainItem) -> Div {
     row
 }
 
-fn env_group(theme: &Theme, index: usize, group: &EnvGroup, on_copy: ClickHandler) -> Div {
+fn env_group(theme: &Theme, group: &EnvGroup, copy: AnyElement) -> Div {
     let n = group.vars.len();
     let header = div()
         .flex()
@@ -212,13 +210,7 @@ fn env_group(theme: &Theme, index: usize, group: &EnvGroup, on_copy: ClickHandle
                 .apply(div())
                 .child(format!("{n} var{}", if n == 1 { "" } else { "s" })),
         )
-        .child(
-            styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                .apply(div())
-                .id(("launch.pipeline.detail.copy", index))
-                .child("Copy")
-                .on_click(on_copy),
-        );
+        .child(copy);
     group.vars.iter().fold(
         div()
             .flex()

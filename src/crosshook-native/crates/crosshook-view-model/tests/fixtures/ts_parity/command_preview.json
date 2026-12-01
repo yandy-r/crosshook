@@ -1,0 +1,694 @@
+[
+  {
+    "name": "default",
+    "preview": {
+      "resolved_method": "proton_run",
+      "validation": {
+        "issues": []
+      },
+      "environment": [
+        {
+          "key": "DISPLAY",
+          "value": ":0",
+          "source": "host"
+        },
+        {
+          "key": "WINEPREFIX",
+          "value": "/prefixes/synthetic-quest",
+          "source": "proton_runtime"
+        },
+        {
+          "key": "PROTON_NO_ESYNC",
+          "value": "1",
+          "source": "launch_optimization"
+        },
+        {
+          "key": "DXVK_HUD",
+          "value": "fps",
+          "source": "profile_custom"
+        }
+      ],
+      "cleared_variables": [
+        "WINEDLLOVERRIDES",
+        "WINEESYNC"
+      ],
+      "wrappers": [
+        "gamescope"
+      ],
+      "wrapper_details": [
+        {
+          "command": [
+            "gamemoderun"
+          ],
+          "source": "optimization",
+          "active": true,
+          "reason": "Enabled by launch optimization 'Use GameMode'",
+          "optimization_id": "use_gamemode",
+          "optimization_label": "Use GameMode",
+          "folded_into": null
+        }
+      ],
+      "effective_command": "gamescope -- /compat/proton run /games/synthetic-quest/game.exe",
+      "directives_error": null,
+      "steam_launch_options": null,
+      "proton_setup": {
+        "wine_prefix_path": "/prefixes/synthetic-quest",
+        "compat_data_path": "/steam/compatdata/9999001",
+        "steam_client_install_path": "/steam/root",
+        "proton_executable": "/compat/proton",
+        "umu_run_path": null
+      },
+      "working_directory": "/games/synthetic-quest",
+      "game_executable": "/games/synthetic-quest/game.exe",
+      "game_executable_name": "game.exe",
+      "trainer": null,
+      "generated_at": "2026-04-23T12:00:00.000Z",
+      "display_text": "",
+      "gamescope_decision": {
+        "enabled": true,
+        "allow_nested": false,
+        "inside_gamescope_session": false,
+        "active": true,
+        "reason": "active",
+        "mangohud_folded_into_gamescope": false
+      },
+      "umu_decision": null
+    },
+    "tokens": [
+      {
+        "text": "# proton_run launch preview",
+        "tone": "comment"
+      },
+      {
+        "text": " for game.exe",
+        "tone": "comment"
+      },
+      {
+        "text": "\n",
+        "tone": "comment"
+      },
+      {
+        "text": "DXVK_HUD",
+        "tone": "env-key"
+      },
+      {
+        "text": "=",
+        "tone": "comment"
+      },
+      {
+        "text": "\"fps\"",
+        "tone": "value"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "gamescope",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "/compat/proton",
+        "tone": "binary"
+      },
+      {
+        "text": " run ",
+        "tone": "flag"
+      },
+      {
+        "text": "/games/synthetic-quest/game.exe",
+        "tone": "binary"
+      }
+    ]
+  },
+  {
+    "name": "custom env, wrappers and flags",
+    "preview": {
+      "resolved_method": "proton_run",
+      "validation": {
+        "issues": []
+      },
+      "environment": [
+        {
+          "key": "DXVK_HUD",
+          "value": "fps",
+          "source": "profile_custom"
+        },
+        {
+          "key": "MALICIOUS",
+          "value": "<script>alert(\"x\")</script> $()\nnext\ttab \"q\" \\ é",
+          "source": "profile_custom"
+        },
+        {
+          "key": "HOME",
+          "value": "/home/devuser",
+          "source": "host"
+        }
+      ],
+      "cleared_variables": [
+        "WINEDLLOVERRIDES",
+        "WINEESYNC"
+      ],
+      "wrappers": [
+        "gamescope",
+        "mangohud"
+      ],
+      "wrapper_details": [
+        {
+          "command": [
+            "gamemoderun"
+          ],
+          "source": "optimization",
+          "active": true,
+          "reason": "Enabled by launch optimization 'Use GameMode'",
+          "optimization_id": "use_gamemode",
+          "optimization_label": "Use GameMode",
+          "folded_into": null
+        }
+      ],
+      "effective_command": "gamescope -- mangohud /usr/bin/proton run /games/synthetic quest/game.exe --flag -=bad",
+      "directives_error": null,
+      "steam_launch_options": null,
+      "proton_setup": {
+        "wine_prefix_path": "/prefixes/synthetic-quest",
+        "compat_data_path": "/steam/compatdata/9999001",
+        "steam_client_install_path": "/steam/root",
+        "proton_executable": "/compat/proton",
+        "umu_run_path": null
+      },
+      "working_directory": "/games/synthetic-quest",
+      "game_executable": "/games/synthetic-quest/game.exe",
+      "game_executable_name": "game.exe",
+      "trainer": null,
+      "generated_at": "2026-04-23T12:00:00.000Z",
+      "display_text": "",
+      "gamescope_decision": {
+        "enabled": true,
+        "allow_nested": false,
+        "inside_gamescope_session": false,
+        "active": true,
+        "reason": "active",
+        "mangohud_folded_into_gamescope": false
+      },
+      "umu_decision": null
+    },
+    "tokens": [
+      {
+        "text": "# proton_run launch preview",
+        "tone": "comment"
+      },
+      {
+        "text": " for game.exe",
+        "tone": "comment"
+      },
+      {
+        "text": "\n",
+        "tone": "comment"
+      },
+      {
+        "text": "DXVK_HUD",
+        "tone": "env-key"
+      },
+      {
+        "text": "=",
+        "tone": "comment"
+      },
+      {
+        "text": "\"fps\"",
+        "tone": "value"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "MALICIOUS",
+        "tone": "env-key"
+      },
+      {
+        "text": "=",
+        "tone": "comment"
+      },
+      {
+        "text": "\"<script>alert(\\\"x\\\")</script> $()\\nnext\\ttab \\\"q\\\" \\\\ é\"",
+        "tone": "value"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "gamescope",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "mangohud",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "/compat/proton",
+        "tone": "binary"
+      },
+      {
+        "text": " run ",
+        "tone": "flag"
+      },
+      {
+        "text": "/games/synthetic-quest/game.exe",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--flag",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      }
+    ]
+  },
+  {
+    "name": "flag cap",
+    "preview": {
+      "resolved_method": "proton_run",
+      "validation": {
+        "issues": []
+      },
+      "environment": [
+        {
+          "key": "DISPLAY",
+          "value": ":0",
+          "source": "host"
+        },
+        {
+          "key": "WINEPREFIX",
+          "value": "/prefixes/synthetic-quest",
+          "source": "proton_runtime"
+        },
+        {
+          "key": "PROTON_NO_ESYNC",
+          "value": "1",
+          "source": "launch_optimization"
+        },
+        {
+          "key": "DXVK_HUD",
+          "value": "fps",
+          "source": "profile_custom"
+        }
+      ],
+      "cleared_variables": [
+        "WINEDLLOVERRIDES",
+        "WINEESYNC"
+      ],
+      "wrappers": [],
+      "wrapper_details": [
+        {
+          "command": [
+            "gamemoderun"
+          ],
+          "source": "optimization",
+          "active": true,
+          "reason": "Enabled by launch optimization 'Use GameMode'",
+          "optimization_id": "use_gamemode",
+          "optimization_label": "Use GameMode",
+          "folded_into": null
+        }
+      ],
+      "effective_command": "/games/game.exe --opt0 --opt1 --opt2 --opt3 --opt4 --opt5 --opt6 --opt7 --opt8 --opt9",
+      "directives_error": null,
+      "steam_launch_options": null,
+      "proton_setup": {
+        "wine_prefix_path": "/prefixes/synthetic-quest",
+        "compat_data_path": "/steam/compatdata/9999001",
+        "steam_client_install_path": "/steam/root",
+        "proton_executable": "/compat/proton",
+        "umu_run_path": null
+      },
+      "working_directory": "/games/synthetic-quest",
+      "game_executable": "/games/synthetic-quest/game.exe",
+      "game_executable_name": "game.exe",
+      "trainer": null,
+      "generated_at": "2026-04-23T12:00:00.000Z",
+      "display_text": "",
+      "gamescope_decision": {
+        "enabled": true,
+        "allow_nested": false,
+        "inside_gamescope_session": false,
+        "active": true,
+        "reason": "active",
+        "mangohud_folded_into_gamescope": false
+      },
+      "umu_decision": null
+    },
+    "tokens": [
+      {
+        "text": "# proton_run launch preview",
+        "tone": "comment"
+      },
+      {
+        "text": " for game.exe",
+        "tone": "comment"
+      },
+      {
+        "text": "\n",
+        "tone": "comment"
+      },
+      {
+        "text": "DXVK_HUD",
+        "tone": "env-key"
+      },
+      {
+        "text": "=",
+        "tone": "comment"
+      },
+      {
+        "text": "\"fps\"",
+        "tone": "value"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "/compat/proton",
+        "tone": "binary"
+      },
+      {
+        "text": " run ",
+        "tone": "flag"
+      },
+      {
+        "text": "/games/synthetic-quest/game.exe",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt0",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt1",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt2",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt3",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt4",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt5",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt6",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--opt7",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "…",
+        "tone": "comment"
+      }
+    ]
+  },
+  {
+    "name": "native without proton",
+    "preview": {
+      "resolved_method": "native",
+      "validation": {
+        "issues": []
+      },
+      "environment": null,
+      "cleared_variables": [
+        "WINEDLLOVERRIDES",
+        "WINEESYNC"
+      ],
+      "wrappers": null,
+      "wrapper_details": [
+        {
+          "command": [
+            "gamemoderun"
+          ],
+          "source": "optimization",
+          "active": true,
+          "reason": "Enabled by launch optimization 'Use GameMode'",
+          "optimization_id": "use_gamemode",
+          "optimization_label": "Use GameMode",
+          "folded_into": null
+        }
+      ],
+      "effective_command": null,
+      "directives_error": null,
+      "steam_launch_options": null,
+      "proton_setup": null,
+      "working_directory": "/games/synthetic-quest",
+      "game_executable": "/games/native/run.sh",
+      "game_executable_name": "",
+      "trainer": null,
+      "generated_at": "2026-04-23T12:00:00.000Z",
+      "display_text": "",
+      "gamescope_decision": {
+        "enabled": true,
+        "allow_nested": false,
+        "inside_gamescope_session": false,
+        "active": true,
+        "reason": "active",
+        "mangohud_folded_into_gamescope": false
+      },
+      "umu_decision": null
+    },
+    "tokens": [
+      {
+        "text": "# native launch preview",
+        "tone": "comment"
+      },
+      {
+        "text": " for /games/native/run.sh",
+        "tone": "comment"
+      },
+      {
+        "text": "\n",
+        "tone": "comment"
+      },
+      {
+        "text": "/games/native/run.sh",
+        "tone": "binary"
+      }
+    ]
+  },
+  {
+    "name": "display fields are printable and capped",
+    "preview": {
+      "resolved_method": "proton_run",
+      "validation": {
+        "issues": []
+      },
+      "environment": [
+        {
+          "key": "DISPLAY",
+          "value": ":0",
+          "source": "host"
+        },
+        {
+          "key": "WINEPREFIX",
+          "value": "/prefixes/synthetic-quest",
+          "source": "proton_runtime"
+        },
+        {
+          "key": "PROTON_NO_ESYNC",
+          "value": "1",
+          "source": "launch_optimization"
+        },
+        {
+          "key": "DXVK_HUD",
+          "value": "fps",
+          "source": "profile_custom"
+        }
+      ],
+      "cleared_variables": [
+        "WINEDLLOVERRIDES",
+        "WINEESYNC"
+      ],
+      "wrappers": [
+        "  ",
+        " gamemoderun "
+      ],
+      "wrapper_details": [
+        {
+          "command": [
+            "gamemoderun"
+          ],
+          "source": "optimization",
+          "active": true,
+          "reason": "Enabled by launch optimization 'Use GameMode'",
+          "optimization_id": "use_gamemode",
+          "optimization_label": "Use GameMode",
+          "folded_into": null
+        }
+      ],
+      "effective_command": "  --a  -b=1 -- --x.y -",
+      "directives_error": null,
+      "steam_launch_options": null,
+      "proton_setup": {
+        "wine_prefix_path": "/prefixes/synthetic-quest",
+        "compat_data_path": "/steam/compatdata/9999001",
+        "steam_client_install_path": "/steam/root",
+        "proton_executable": "/compat/proton",
+        "umu_run_path": null
+      },
+      "working_directory": "/games/synthetic-quest",
+      "game_executable": "/games/synthetic-quest/game.exe",
+      "game_executable_name": "Ünïcode\u0007 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "trainer": null,
+      "generated_at": "2026-04-23T12:00:00.000Z",
+      "display_text": "",
+      "gamescope_decision": {
+        "enabled": true,
+        "allow_nested": false,
+        "inside_gamescope_session": false,
+        "active": true,
+        "reason": "active",
+        "mangohud_folded_into_gamescope": false
+      },
+      "umu_decision": null
+    },
+    "tokens": [
+      {
+        "text": "# proton_run launch preview",
+        "tone": "comment"
+      },
+      {
+        "text": " for ncode xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "tone": "comment"
+      },
+      {
+        "text": "\n",
+        "tone": "comment"
+      },
+      {
+        "text": "DXVK_HUD",
+        "tone": "env-key"
+      },
+      {
+        "text": "=",
+        "tone": "comment"
+      },
+      {
+        "text": "\"fps\"",
+        "tone": "value"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "gamemoderun",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "/compat/proton",
+        "tone": "binary"
+      },
+      {
+        "text": " run ",
+        "tone": "flag"
+      },
+      {
+        "text": "/games/synthetic-quest/game.exe",
+        "tone": "binary"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--a",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "-b=1",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      },
+      {
+        "text": "--x.y",
+        "tone": "flag"
+      },
+      {
+        "text": " ",
+        "tone": "comment"
+      }
+    ]
+  }
+]

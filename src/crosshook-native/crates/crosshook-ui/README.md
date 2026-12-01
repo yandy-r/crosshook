@@ -159,6 +159,22 @@ Hero Detail's Launch button and its Launch options tab drive
   log view; with no output nothing redraws. Lines are selectable and copied
   only on Ctrl+C or Copy, through the clipboard seam. A stream that ends
   without an exit adds an inline error row; the session keeps running.
+- **Dry-run.** The Dry-run button calls `LaunchPort::preview`
+  (`LaunchService::preview` on the profile's full request, as Classic's
+  Dry-run; nothing spawns). The result feeds the pipeline detail and opens the
+  preview modal (`screens::launch::preview_modal`): the highlighted command
+  (the view-model `command_tokens`, pinned to Classic by the `command_preview`
+  parity fixture), the wrapper chain and the environment, each as selectable
+  text, with Copy Command. A failed dry-run shows a fixed, path-free toast.
+- **Diagnostic report.** The `Diagnostic` event of an own, current launch is
+  kept by the flow (a new launch, a reset or a profile switch clears it); View
+  diagnostic report opens `screens::launch::diagnostic_modal` (summary, exit,
+  pattern matches fatal first, Show Details, Copy Report as pretty JSON).
+- **Copies.** The preview's command and env, the report and the pipeline
+  detail's env groups can hold secrets or user paths: they are copied only on
+  an explicit activation or a selection copy, through the clipboard seam
+  (`LaunchHost::clipboard`), and never logged. The pipeline detail's toggle and
+  Copy buttons are focus stops of the launch section.
 - **Drawer.** The height stays `[ui].console_drawer_height`; the collapsed
   state is the M1-43 pane entry `[ui.panes.console]` (its `size` mirrors the
   startup height). A collapsed drawer is drawn as the status bar with a Show

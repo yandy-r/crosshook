@@ -517,6 +517,18 @@ started launch until the user confirms them; a list of an older launch
 generation never replaces a newer one, and a profile switch or reset clears
 it.
 
+### Command preview and diagnostic report
+
+`launch::command_preview::command_tokens` ports Classic's `commandTokens`
+(`commandPreviewTokens.ts`, drawn by `HighlightedCommandBlock`): the method
+and executable comment, the profile's custom environment, the wrappers, the
+Proton runner, the executable and up to eight flags of the effective command,
+each with its tone. The `command_preview` parity fixture pins it to Classic.
+
+`launch::diagnostic::DiagnosticReport` is the post-exit report the modal
+shows: matches sorted fatal first, three until expanded (`shown_matches`), and
+`copy_text`, the report as pretty JSON for Copy Report. Both are runtime-only.
+
 ## Profile autosave
 
 `profile::autosave::ProfileAutosave` ports Classic's per-section debounce,

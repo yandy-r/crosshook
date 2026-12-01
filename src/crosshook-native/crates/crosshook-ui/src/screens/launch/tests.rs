@@ -235,6 +235,9 @@ fn a_crash_carries_its_diagnostic(cx: &mut TestAppContext) {
     .expect("live");
     game.send(SessionUpdate::Diagnostic {
         summary: "Crashed with SIGSEGV".into(),
+        report: Box::new(crate::screens::launch::diagnostic_modal::sample_report(
+            "Crashed with SIGSEGV",
+        )),
     })
     .expect("live");
     game.send(SessionUpdate::Exited {

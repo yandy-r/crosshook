@@ -256,3 +256,24 @@ fn validation_map_matches_typescript() {
         );
     }
 }
+
+#[derive(Deserialize)]
+struct CommandPreviewCase {
+    name: String,
+    preview: LaunchPreview,
+    tokens: Vec<super::command_preview::CommandToken>,
+}
+
+#[test]
+fn command_preview_tokens_match_typescript() {
+    let cases: Vec<CommandPreviewCase> = parse(fixture!("command_preview"));
+    assert!(cases.len() >= 5, "fixture covers the token cases");
+    for case in cases {
+        assert_eq!(
+            super::command_preview::command_tokens(&case.preview),
+            case.tokens,
+            "{}",
+            case.name
+        );
+    }
+}

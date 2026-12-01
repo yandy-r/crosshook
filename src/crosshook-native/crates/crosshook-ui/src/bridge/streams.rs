@@ -11,6 +11,10 @@
 use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
 use crosshook_app::services::launch::{InjectionLevel, LaunchEvent, LaunchEvents};
+use crosshook_core::launch::request::ValidationSeverity;
+use crosshook_core::launch::DiagnosticReport as CoreDiagnosticReport;
+use crosshook_view_model::launch::preview::Severity;
+use crosshook_view_model::launch::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
 use crosshook_view_model::ServiceError;
 use gpui::{Context, Task};
 
@@ -106,10 +110,12 @@ pub enum SessionUpdate {
         /// Sanitized message.
         message: String,
     },
-    /// The post-exit diagnostic summary.
+    /// The post-exit diagnostic report.
     Diagnostic {
         /// One-line summary.
         summary: String,
+        /// The full (sanitized) report the report modal shows.
+        report: Box<DiagnosticReport>,
     },
     /// The child exited.
     Exited {
@@ -132,9 +138,47 @@ fn session_update(event: LaunchEvent) -> SessionUpdate {
             message: event.message,
         },
         LaunchEvent::Diagnostic { report, .. } => SessionUpdate::Diagnostic {
-            summary: report.summary,
+            summary: report.summary.clone(),
+            report: Box::new(diagnostic_report(&report)),
         },
         LaunchEvent::Exited { code, signal, .. } => SessionUpdate::Exited { code, signal },
+    }
+}
+
+/// The report modal's view of a core diagnostic report. `copy_text` is the report as pretty
+/// JSON, as Classic's Copy Report writes it.
+pub(super) fn diagnostic_report(report: &CoreDiagnosticReport) -> DiagnosticReport {
+    let severity = |s: ValidationSeverity| Severity::from(s);
+    let failure_mode = serde_json::to_value(&report.exit_info.failure_mode)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    DiagnosticReport {
+        severity: severity(report.severity),
+        summary: report.summary.clone(),
+        exit_description: report.exit_info.description.clone(),
+        failure_mode,
+        exit_code: report.exit_info.code,
+        signal: report.exit_info.signal,
+        pattern_matches: report
+            .pattern_matches
+            .iter()
+            .map(|m| DiagnosticMatch {
+                severity: severity(m.severity),
+                summary: m.summary.clone(),
+                suggestion: m.suggestion.clone(),
+            })
+            .collect(),
+        suggestions: report
+            .suggestions
+            .iter()
+            .map(|s| DiagnosticSuggestion {
+                severity: severity(s.severity),
+                title: s.title.clone(),
+                description: s.description.clone(),
+            })
+            .collect(),
+        copy_text: serde_json::to_string_pretty(report).unwrap_or_default(),
     }
 }
 
