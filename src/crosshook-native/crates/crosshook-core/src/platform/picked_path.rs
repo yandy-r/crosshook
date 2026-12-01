@@ -22,30 +22,20 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use super::cleaned_path::{is_trusted_portal_host_path, CleanedPath};
+use super::detect::nested_document_portal_host_path;
 #[cfg(doc)]
 use super::detect::normalize_flatpak_host_path;
-use super::detect::{nested_document_portal_host_path, read_document_portal_host_path_xattr_bytes};
 use super::document_portal_path::{
     document_portal_tail, parse_document_portal_tail, DocumentPortalPath,
 };
+use super::portal_xattr::{
+    decode_portal_host_path, read_document_portal_host_path_xattr_bounded, XATTR_READ_TIMEOUT,
+};
 use super::portals::documents::{DocumentsPortal, ZbusDocumentsPortal};
-
-/// Upper bound for reading the document-portal xattr, which goes through the
-/// portal's FUSE daemon and can stall when that daemon hangs.
-const XATTR_READ_TIMEOUT: Duration = Duration::from_secs(1);
-
-/// Maximum number of xattr reads that may be outstanding at once. A read that
-/// times out keeps its blocking thread until `getxattr(2)` returns, so a hung
-/// portal could otherwise fill the shared blocking pool with repeated picks.
-const MAX_IN_FLIGHT_XATTR_READS: usize = 2;
-
-static XATTR_READ_PERMITS: tokio::sync::Semaphore =
-    tokio::sync::Semaphore::const_new(MAX_IN_FLIGHT_XATTR_READS);
 
 /// What a picked path will be used for. Sent by the frontend as `pathUse`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,27 +135,17 @@ pub(crate) struct PrefetchedXattr {
 }
 
 impl PrefetchedXattr {
-    /// Reads the xattr of `path` with `getxattr(2)` on a blocking thread,
-    /// giving up after [`XATTR_READ_TIMEOUT`]. A timed-out read leaves its
-    /// thread to finish in the background and yields `None`. At most
-    /// [`MAX_IN_FLIGHT_XATTR_READS`] reads run at once; past that cap the read
-    /// is skipped (yielding `None`, so resolution falls back to D-Bus).
+    /// Reads the xattr of `path` with the shared bounded read
+    /// ([`read_document_portal_host_path_xattr_bounded`]: 1 s timeout, skipped
+    /// while the shared read limits are reached), run on a blocking thread so
+    /// the async caller is not blocked. The wait for that thread, including
+    /// time queued in a busy blocking pool, is bounded by the same
+    /// [`XATTR_READ_TIMEOUT`]. Any failure yields `None`, so resolution falls
+    /// back to D-Bus.
     async fn read(path: &str) -> Self {
-        let Ok(permit) = XATTR_READ_PERMITS.try_acquire() else {
-            tracing::warn!(
-                max_in_flight = MAX_IN_FLIGHT_XATTR_READS,
-                "document-portal xattr reads still stalled; skipping xattr lookup"
-            );
-            return Self {
-                path: path.to_string(),
-                value: None,
-            };
-        };
         let owned = path.to_string();
         let read = tokio::task::spawn_blocking(move || {
-            // Held until the syscall returns, even after the caller times out.
-            let _permit = permit;
-            read_document_portal_host_path_xattr_bytes(&owned)
+            read_document_portal_host_path_xattr_bounded(&owned)
         });
         let value = match tokio::time::timeout(XATTR_READ_TIMEOUT, read).await {
             Ok(Ok(value)) => value,
@@ -176,7 +156,7 @@ impl PrefetchedXattr {
             Err(_) => {
                 tracing::warn!(
                     timeout_ms = XATTR_READ_TIMEOUT.as_millis(),
-                    "document-portal xattr read timed out"
+                    "document-portal xattr read did not finish in time"
                 );
                 None
             }
@@ -259,19 +239,6 @@ fn file_name(path: &str) -> String {
 /// path read from the xattr or the portal. `..` is kept as-is.
 fn clean_absolute(path: &str) -> PathBuf {
     Path::new(path).components().collect()
-}
-
-/// Validates a raw host path from the xattr or a `GetHostPaths` reply: one
-/// trailing NUL is stripped; the rest must be NUL-free, UTF-8 and absolute.
-/// Nothing is trimmed, since whitespace is a legal file-name byte.
-fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
-    let raw = raw.strip_suffix(b"\0").unwrap_or(raw);
-    if raw.contains(&0) {
-        return None;
-    }
-    std::str::from_utf8(raw)
-        .ok()
-        .filter(|path| path.starts_with('/'))
 }
 
 /// `true` when a host path from the xattr or the portal still has a `..`
