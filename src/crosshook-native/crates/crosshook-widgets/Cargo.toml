@@ -24,12 +24,14 @@ gpui-component.workspace = true
 crosshook-view-model = { path = "../crosshook-view-model" }
 
 [dev-dependencies]
-gpui = { workspace = true, features = ["test-support"] }
-# The `focus_gallery` example opens a real window.
-gpui_platform.workspace = true
 # Reads the recorded accessibility tree as a screen reader does (`a11y::tests`). Already in the
 # graph through gpui's `accesskit_unix`; pinned to the version gpui's `accesskit` 0.24 uses.
 accesskit_consumer = "=0.38.0"
+criterion = "0.8.2"
+gpui = { workspace = true, features = ["bench", "test-support"] }
+# The galleries open real windows; benches and the RSS probe use the headless real text system.
+gpui_platform = { workspace = true, features = ["bench-support"] }
+sha2 = "0.11.0"
 
 [[example]]
 name = "form_gallery"
@@ -38,3 +40,7 @@ required-features = ["gallery"]
 [[example]]
 name = "a11y_gallery"
 required-features = ["gallery"]
+
+[[bench]]
+name = "fonts_register"
+harness = false
