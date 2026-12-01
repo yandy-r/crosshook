@@ -122,7 +122,9 @@ pub fn start<T>(
     before_threads: impl FnOnce() -> T,
 ) -> Result<(Started, T), StartError> {
     let slot = Arc::new(OnceLock::new());
-    let policy = RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot));
+    let theme = Arc::new(OnceLock::new());
+    let policy =
+        RendererEnvPolicy::new(cli.renderer.clone(), Arc::clone(&slot), Arc::clone(&theme));
     let pre = pre_runtime(PreRuntimeOptions::new().with_env_policy(policy)).map_err(start_error)?;
     let platform = before_threads();
     trace::mark(PLATFORM_DONE_MARK);
@@ -137,8 +139,9 @@ pub fn start<T>(
     logging::install();
     let plan = slot.get().cloned().unwrap_or_else(missing_plan);
     log_plan(&plan);
+    let theme = theme.get().copied().unwrap_or_default();
     let started = Started {
-        session: Session::new(app, runtime.handle().clone(), Arc::new(plan)),
+        session: Session::new(app, runtime.handle().clone(), Arc::new(plan), theme),
         runtime,
     };
     Ok((started, platform))

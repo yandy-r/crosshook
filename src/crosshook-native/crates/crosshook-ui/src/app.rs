@@ -1,9 +1,12 @@
-//! gpui event loop: theme, the main window, and the renderer fallback hook.
+//! gpui event loop: fonts and theme, the main window, and the renderer
+//! fallback hook.
 
+use crosshook_widgets::icons::IconAssets;
+use crosshook_widgets::theme::{self, Theme};
 use gpui::{px, size, AppContext as _, Bounds, Size, TitlebarOptions, WindowBounds, WindowOptions};
 
 use crate::bridge::{self, Session, Started};
-use crate::platform::logging;
+use crate::platform::{kit_theme, logging};
 use crate::screens::Placeholder;
 
 /// gpui's compositor name when no display server is reachable.
@@ -19,17 +22,26 @@ pub const MIN_WINDOW: Size<f32> = Size {
     height: 600.0,
 };
 
+/// Builds gpui's platform. Call it before any other thread exists (it edits
+/// the environment); `bridge::start` runs it between Phase A and the runtime.
+pub fn platform() -> gpui::Application {
+    gpui_platform::application().with_assets(IconAssets::new(gpui_kit_assets::Assets))
+}
+
+/// Which root view the main window shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RootView {
+    #[default]
+    App,
+    /// The theme gallery (`--gallery`, `gallery` feature).
+    Gallery,
+}
+
 /// Runs gpui until the last window closes, then shuts the app down.
 ///
 /// Consumes [`Started`], which only [`bridge::start`] creates, so the event
 /// loop cannot start before Phase A and Phase B have completed.
-/// Builds gpui's platform. Call it before any other thread exists (it edits
-/// the environment); `bridge::start` runs it between Phase A and the runtime.
-pub fn platform() -> gpui::Application {
-    gpui_platform::application().with_assets(gpui_kit_assets::Assets)
-}
-
-pub fn run(platform: gpui::Application, started: Started) {
+pub fn run(platform: gpui::Application, started: Started, root: RootView) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
     platform.run(move |cx| {
@@ -37,7 +49,7 @@ pub fn run(platform: gpui::Application, started: Started) {
         session.attach(cx);
         bridge::quit_on_termination(cx);
         gpui_kit::init(cx);
-        gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
+        install_theme(&session, cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -50,7 +62,7 @@ pub fn run(platform: gpui::Application, started: Started) {
             bridge::exit_without_display(&session);
             return;
         }
-        if let Err(error) = open_main_window(&session, cx) {
+        if let Err(error) = open_main_window(&session, root, cx) {
             bridge::after_window_failure(&session, &format!("{error:#}"));
         }
     });
@@ -59,7 +71,21 @@ pub fn run(platform: gpui::Application, started: Started) {
     }
 }
 
-fn open_main_window(session: &Session, cx: &mut gpui::App) -> anyhow::Result<()> {
+/// Embedded fonts, the CrossHook theme from the startup settings, and GPUI
+/// Kit's theme pointed at it.
+fn install_theme(session: &Session, cx: &mut gpui::App) {
+    if let Err(error) = theme::fonts::register(cx) {
+        tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
+    }
+    let theme = Theme::new(session.theme_options());
+    // gpui's own animations (`with_animation`, GPUI Kit spinners) follow it too.
+    cx.set_reduce_motion(theme.options().reduced_motion);
+    gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
+    kit_theme::apply(&theme, cx);
+    Theme::set_global(theme, cx);
+}
+
+fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> anyhow::Result<()> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -75,10 +101,41 @@ fn open_main_window(session: &Session, cx: &mut gpui::App) -> anyhow::Result<()>
         ..WindowOptions::default()
     };
     let plan = session.plan().clone();
-    gpui_kit::open_window(options, cx, move |window, cx| {
+    let describe = move |window: &gpui::Window| {
         let adapter = logging::describe_adapter(window.gpu_specs());
         tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
-        cx.new(|_| Placeholder::new(&plan, adapter))
+        (plan, adapter)
+    };
+    match root {
+        RootView::App => {
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                let (plan, adapter) = describe(window);
+                cx.new(|_| Placeholder::new(&plan, adapter))
+            })?;
+        }
+        RootView::Gallery => open_gallery(options, describe, cx)?,
+    }
+    Ok(())
+}
+
+#[cfg(feature = "gallery")]
+fn open_gallery(
+    options: WindowOptions,
+    describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    cx: &mut gpui::App,
+) -> anyhow::Result<()> {
+    gpui_kit::open_window(options, cx, move |window, cx| {
+        describe(window);
+        cx.new(|cx| theme::gallery::ThemeGallery::new(cx))
     })?;
     Ok(())
+}
+
+#[cfg(not(feature = "gallery"))]
+fn open_gallery(
+    _options: WindowOptions,
+    _describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    _cx: &mut gpui::App,
+) -> anyhow::Result<()> {
+    anyhow::bail!("--gallery needs a build with the gallery feature")
 }

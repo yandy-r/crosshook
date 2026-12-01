@@ -10,6 +10,9 @@ pub struct CliArgs {
     pub renderer: Option<String>,
     /// `--help` / `-h`.
     pub help: bool,
+    /// `--gallery`: open the theme gallery instead of the app (builds with the
+    /// `gallery` feature only).
+    pub gallery: bool,
 }
 
 /// Usage text for `--help`.
@@ -21,6 +24,8 @@ Native CrossHook UI (preview).
 Options:
   --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
                       [ui].renderer in settings.toml.
+  --gallery           Open the theme gallery (debug builds with the
+                      `gallery` feature only).
   -h, --help          Show this help.";
 
 impl CliArgs {
@@ -44,6 +49,8 @@ impl CliArgs {
                         .into_string()
                         .map_err(|_| "--renderer value must be valid UTF-8".to_owned())?,
                 );
+            } else if cfg!(feature = "gallery") && arg == "--gallery" {
+                parsed.gallery = true;
             } else if arg == "--help" || arg == "-h" {
                 parsed.help = true;
             } else {
@@ -85,5 +92,13 @@ mod tests {
         assert!(parse(&["--renderer"]).is_err());
         assert!(parse(&["--renderer="]).is_err());
         assert!(parse(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn gallery_flag_needs_the_gallery_feature() {
+        assert_eq!(parse(&["--gallery"]).is_ok(), cfg!(feature = "gallery"));
+        if cfg!(feature = "gallery") {
+            assert!(parse(&["--gallery"]).unwrap().gallery);
+        }
     }
 }

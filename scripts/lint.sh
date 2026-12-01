@@ -11,7 +11,7 @@ usage() {
 Usage: ./scripts/lint.sh [--fix] [--staged] [--unstaged] [--modified]
                          [--rust] [--ts] [--shell] [--host-gateway]
                          [--legacy-palette] [--schema-version] [--startup-path]
-                         [--async-commands] [--agent-rules] [--widget-icons] [--all]
+                         [--async-commands] [--agent-rules] [--widget-icons] [--theme-tokens] [--all]
 
 Run linters across the full stack.
 
@@ -33,6 +33,7 @@ Run linters across the full stack.
   --agent-rules      Agent rule files drift check only (CLAUDE.md/AGENTS.md sync, crate map; always full-tree)
   --secrets-policy   1Password secrets policy check only (always full-tree scan)
   --widget-icons     crosshook-widgets Icon enum and Lucide selection up-to-date check only
+  --theme-tokens     crosshook-widgets theme tokens vs variables.css parity check only
   --all              All checks (default)
 EOF
 }
@@ -51,6 +52,7 @@ RUN_ASYNC_COMMANDS=0
 RUN_AGENT_RULES=0
 RUN_SECRETS_POLICY=0
 RUN_WIDGET_ICONS=0
+RUN_THEME_TOKENS=0
 EXIT_CODE=0
 
 while [[ $# -gt 0 ]]; do
@@ -70,7 +72,8 @@ while [[ $# -gt 0 ]]; do
     --agent-rules) RUN_AGENT_RULES=1; shift ;;
     --secrets-policy) RUN_SECRETS_POLICY=1; shift ;;
     --widget-icons) RUN_WIDGET_ICONS=1; shift ;;
-    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; shift ;;
+    --theme-tokens) RUN_THEME_TOKENS=1; shift ;;
+    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -88,7 +91,7 @@ fi
 SCOPED=$(( SCOPE_STAGED || SCOPE_UNSTAGED ))
 
 # Default to all if nothing specified
-if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS )); then
+if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
   RUN_RUST=1
   RUN_TS=1
   RUN_SHELL=1
@@ -100,7 +103,16 @@ if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_HOST_GATEWAY && !RUN_LEGACY_PAL
   RUN_AGENT_RULES=1
   RUN_SECRETS_POLICY=1
   RUN_WIDGET_ICONS=1
+  RUN_THEME_TOKENS=1
 fi
+
+# Clippy for the theme gallery debug feature (`crosshook-ui --gallery`), which the default
+# feature set does not compile.
+gallery_clippy() {
+  echo "=== Rust: clippy (theme gallery debug feature) ==="
+  cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" -p crosshook-widgets -p crosshook-ui \
+    --features crosshook-ui/gallery --all-targets -- -D warnings || EXIT_CODE=1
+}
 
 if (( RUN_RUST )); then
   if (( SCOPED )); then
@@ -124,6 +136,7 @@ if (( RUN_RUST )); then
       else
         cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" --all-targets -- -D warnings || EXIT_CODE=1
       fi
+      gallery_clippy
     fi
   else
     echo "=== Rust: rustfmt ==="
@@ -139,6 +152,7 @@ if (( RUN_RUST )); then
     else
       cargo clippy --manifest-path "$NATIVE_DIR/Cargo.toml" --all-targets -- -D warnings || EXIT_CODE=1
     fi
+    gallery_clippy
   fi
 
   echo "=== Rust: release feature graph (no bootstrap-trace) ==="
@@ -246,6 +260,11 @@ fi
 if (( RUN_WIDGET_ICONS )); then
   echo "=== Widget icons ==="
   "$ROOT_DIR/scripts/gen-widget-icons.sh" --check || EXIT_CODE=1
+fi
+
+if (( RUN_THEME_TOKENS )); then
+  echo "=== Theme tokens ==="
+  "$ROOT_DIR/scripts/gen-theme-tokens.sh" --check || EXIT_CODE=1
 fi
 
 if (( RUN_SCHEMA_VERSION )); then

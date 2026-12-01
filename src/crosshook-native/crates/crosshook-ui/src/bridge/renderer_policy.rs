@@ -1,6 +1,7 @@
 //! Phase A hook: applies the renderer override before CrossHook starts any
 //! thread (`EnvPolicy`, run inside `pre_runtime` after both migrations and
-//! the Flatpak gate, so settings resolve to the right directory).
+//! the Flatpak gate, so settings resolve to the right directory). The same
+//! `settings.toml` read also yields the theme options for the event loop.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -8,18 +9,26 @@ use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
 use crosshook_core::settings::{SettingsStore, UiRenderer};
+use crosshook_widgets::theme::ThemeOptions;
 
+use super::theme_prefs::theme_options;
 use crate::platform::renderer::{self, EnvAccess, FileProbe, RendererInputs, RendererPlan};
 
-/// Applies the renderer plan in Phase A and hands it out through `slot`.
+/// Applies the renderer plan in Phase A and hands it out through `slot`, with
+/// the theme options through `theme`.
 pub(super) struct RendererEnvPolicy {
     flag: Option<String>,
     slot: Arc<OnceLock<RendererPlan>>,
+    theme: Arc<OnceLock<ThemeOptions>>,
 }
 
 impl RendererEnvPolicy {
-    pub(super) fn new(flag: Option<String>, slot: Arc<OnceLock<RendererPlan>>) -> Self {
-        Self { flag, slot }
+    pub(super) fn new(
+        flag: Option<String>,
+        slot: Arc<OnceLock<RendererPlan>>,
+        theme: Arc<OnceLock<ThemeOptions>>,
+    ) -> Self {
+        Self { flag, slot, theme }
     }
 }
 
@@ -34,6 +43,7 @@ impl EnvPolicy for RendererEnvPolicy {
         let mut plan = renderer::apply(&inputs, &mut GuardedEnv(env), &SystemFiles);
         plan.warnings.extend(prefs.warning);
         let _ = self.slot.set(plan);
+        let _ = self.theme.set(prefs.theme);
     }
 }
 
@@ -43,6 +53,8 @@ struct UiPrefs {
     /// `None` when unset (`auto`) or unreadable.
     renderer: Option<String>,
     gpu_device: Option<String>,
+    /// Defaults when the file is missing or unreadable.
+    theme: ThemeOptions,
     warning: Option<String>,
 }
 
@@ -60,6 +72,7 @@ fn read_ui_prefs() -> UiPrefs {
         Ok(settings) => UiPrefs {
             renderer: (settings.ui.renderer != UiRenderer::Auto)
                 .then(|| settings.ui.renderer.as_str().to_owned()),
+            theme: theme_options(&settings),
             gpu_device: settings.ui.gpu_device,
             warning: None,
         },
@@ -69,7 +82,7 @@ fn read_ui_prefs() -> UiPrefs {
 
 fn unreadable(reason: &str) -> UiPrefs {
     UiPrefs {
-        warning: Some(format!("{reason}; [ui].renderer ignored")),
+        warning: Some(format!("{reason}; [ui] preferences ignored")),
         ..UiPrefs::default()
     }
 }

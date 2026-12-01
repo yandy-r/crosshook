@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    canvas, div, prelude::FluentBuilder as _, px, rgb, AnyElement, App, FocusHandle, Hsla,
+    canvas, div, prelude::FluentBuilder as _, AnyElement, App, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
@@ -12,9 +12,10 @@ use gpui::{
 use super::geometry::Rect;
 use super::item::{A11y, FocusId, FocusItem, Role, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
+use crate::theme::{ColorToken, Theme};
 
-/// The focus-visible ring. The defaults mirror Classic's `--crosshook-color-accent-strong`
-/// (`#6ba3d9`) and its high-contrast override (`#f97316`) until the M1-14 theme tokens land.
+/// The focus-visible ring: the theme's accent-strong colour (orange under high contrast), 2px
+/// wide (3px in controller mode), scaled with the UI.
 ///
 /// The ring is a border that is always laid out and transparent when unfocused, so focusing a
 /// control never changes layout. It shows for keyboard and D-pad focus, not after a mouse click.
@@ -26,22 +27,24 @@ pub struct FocusRing {
     pub radius: Pixels,
 }
 
+/// Corner radius of the ring, in logical pixels.
+const RING_RADIUS: f32 = 6.0;
+
 impl FocusRing {
-    pub fn high_contrast() -> Self {
+    /// The ring `theme` asks for.
+    pub fn from_theme(theme: &Theme) -> Self {
         Self {
-            color: rgb(0xf97316).into(),
-            ..Self::default()
+            color: theme.color(ColorToken::AccentStrong),
+            width: theme.focus_ring_width(),
+            radius: theme.scaled(RING_RADIUS),
         }
     }
 }
 
 impl Default for FocusRing {
+    /// The default theme's ring; [`Focusable`] uses the application's [`Theme`] when one is set.
     fn default() -> Self {
-        Self {
-            color: rgb(0x6ba3d9).into(),
-            width: px(2.),
-            radius: px(6.),
-        }
+        Self::from_theme(&Theme::default())
     }
 }
 
@@ -65,7 +68,7 @@ pub struct Focusable {
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
     on_step: Option<StepFn>,
-    ring: FocusRing,
+    ring: Option<FocusRing>,
     child: AnyElement,
 }
 
@@ -80,7 +83,7 @@ impl Focusable {
             external: None,
             on_activate: None,
             on_step: None,
-            ring: FocusRing::default(),
+            ring: None,
             child: child.into_any_element(),
         }
     }
@@ -119,8 +122,9 @@ impl Focusable {
         self
     }
 
+    /// Overrides the theme's ring for this control.
     pub fn ring(mut self, ring: FocusRing) -> Self {
-        self.ring = ring;
+        self.ring = Some(ring);
         self
     }
 
@@ -158,7 +162,11 @@ impl Focusable {
         .left_0()
         .size_full();
 
-        let ring = self.ring;
+        let ring = self.ring.unwrap_or_else(|| {
+            cx.try_global::<Theme>()
+                .map(FocusRing::from_theme)
+                .unwrap_or_default()
+        });
         let enabled = !self.disabled;
         let activates = enabled && owned;
         let activate = self.on_activate;
