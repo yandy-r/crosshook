@@ -336,7 +336,61 @@ fn f6_cycles_the_routes_focus_zones(cx: &mut TestAppContext) {
     assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
 }
 
+/// Delivers the window's pending next-frame callbacks and returns how many ran.
+fn next_frame(cx: &mut VisualTestContext) -> usize {
+    let ran = cx.update(gpui::Window::simulate_next_frame);
+    cx.run_until_parked();
+    ran
+}
+
+/// The clock-free guard for M1-19's route-switch budget (the 50 ms itself is timed in
+/// `a_route_switch_draws_within_50_ms` and the native benchmark harness, not on shared CI).
+///
+/// Every switch must be drawn by exactly one frame: the render that draws the new route
+/// schedules exactly one next-frame callback (the switch log), so `1` proves that frame
+/// happened and nothing else asked for one. The switch must then leave the window idle (no
+/// animation or redraw loop), and it rebuilds the shell's layout structure at most once: only
+/// when the new route's structure differs (e.g. it has no inspector).
 #[gpui::test]
+fn a_route_switch_is_drawn_in_one_frame_and_settles(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (2560.0, 1440.0));
+    // Warm every route once (first draws register focus handles), then drain the frames.
+    for route in Route::ALL {
+        navigate(&view, cx, route);
+    }
+    while next_frame(cx) > 0 {}
+    let state = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| (shell.layout(), shell.relayouts()))
+    };
+
+    for to in Route::ALL.into_iter().cycle().skip(1).take(36) {
+        let (before, relayouts) = state(cx);
+        navigate(&view, cx, to);
+        assert_eq!(route(&view, cx), to);
+        assert_eq!(next_frame(cx), 1, "switching to {to:?} drew one frame");
+        assert_eq!(next_frame(cx), 0, "switching to {to:?} left frames pending");
+        let (after, now) = state(cx);
+        assert_eq!(
+            now - relayouts,
+            u64::from(before != after),
+            "switching to {to:?} rebuilt the layout more than its structure change needs"
+        );
+    }
+}
+
+/// M1-19's acceptance budget: a route switch takes 50 ms or less on E1.
+///
+/// Wall-clock, so not part of the default test run: shared CI runners with the software renderer
+/// cannot hold a 50 ms bound reliably (it flaked `main`; YAN-2693, GitHub #762). The CI perf gate
+/// for this budget belongs to the native benchmark harness (YAN-785). Run it locally, on an
+/// otherwise idle machine, with:
+///
+/// ```text
+/// cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui --lib \
+///     shell::view::tests::a_route_switch_draws_within_50_ms -- --ignored --exact
+/// ```
+#[gpui::test]
+#[ignore = "wall-clock budget; run on reference hardware with --ignored (see doc comment)"]
 fn a_route_switch_draws_within_50_ms(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx, DEFAULTS, (2560.0, 1440.0));
     // Warm every route once (first draws register focus handles).
