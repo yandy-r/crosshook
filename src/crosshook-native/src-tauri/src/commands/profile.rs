@@ -33,7 +33,7 @@ pub async fn profile_load(
         .apply_defaults(profile, collection_id.as_deref())
         .await)?;
     profile.clear_extra();
-    Ok(profile)
+    Ok(services.launch.resolve_profile_method(profile))
 }
 
 #[tauri::command]
@@ -203,6 +203,7 @@ pub async fn profile_apply_bundled_optimization_preset(
             .apply_bundled_optimization_preset(name, preset_id)
             .await,
     )
+    .map(|profile| services.launch.resolve_profile_method(profile))
 }
 
 #[tauri::command]
@@ -219,6 +220,7 @@ pub async fn profile_save_manual_optimization_preset(
             .save_manual_optimization_preset(name, preset_name, enabled_option_ids)
             .await,
     )
+    .map(|profile| services.launch.resolve_profile_method(profile))
 }
 
 #[tauri::command]

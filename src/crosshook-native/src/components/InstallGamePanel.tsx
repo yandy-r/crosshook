@@ -5,7 +5,7 @@ import { useInstallGame } from '../hooks/useInstallGame';
 import { useProtonInstalls } from '../hooks/useProtonInstalls';
 import type { InstallProfileReviewPayload, ProfileReviewSource } from '../types/install';
 import type { GameProfile } from '../types/profile';
-import { resolveLaunchMethod } from '../utils/launch';
+import { configuredLaunchMethod } from '../utils/launch';
 import { bundledOptimizationTomlKey } from '../utils/launchOptimizationPresets';
 import { CustomEnvironmentVariablesSection } from './CustomEnvironmentVariablesSection';
 import { InstallReviewSummary } from './install/InstallReviewSummary';
@@ -112,7 +112,7 @@ export function InstallGamePanel({ onOpenProfileReview, onRequestInstallAction }
     }));
   }, [draftProfile.launch.method, updateDraftProfile]);
 
-  const launchMethod = resolveLaunchMethod(draftProfile);
+  const launchMethod = configuredLaunchMethod(draftProfile.launch.method) ?? 'native';
   const installFlowTabs = useMemo(() => {
     const all: InstallFlowTabId[] = ['identity', 'runtime', 'trainer', 'media', 'installer_review'];
     const visible = launchMethod === 'native' ? all.filter((id) => id !== 'trainer') : all;

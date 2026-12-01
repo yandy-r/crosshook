@@ -42,6 +42,7 @@ interface UseLaunchStateArgs {
   profileName: string;
   method: Exclude<LaunchMethod, ''>;
   request: LaunchRequest | null;
+  requestError?: string | null;
 }
 
 const initialState: LaunchState = {
@@ -159,7 +160,7 @@ function hasProfileGameSession(sessions: ReadonlyMap<string, RunningSession>, pr
   return false;
 }
 
-export function useLaunchState({ profileId, profileName, method, request }: UseLaunchStateArgs) {
+export function useLaunchState({ profileId, profileName, method, request, requestError }: UseLaunchStateArgs) {
   const [state, dispatch] = useReducer(reducer, initialState);
   /** Registry id of this hook's own game launch (`LaunchResult.session_id`); `null` when none is tracked. */
   const [gameSessionId, setGameSessionId] = useState<string | null>(null);
@@ -619,6 +620,6 @@ export function useLaunchState({ profileId, profileName, method, request }: UseL
     reset,
     resetLaunchSession,
     statusText,
-    feedback: state.feedback,
+    feedback: state.feedback ?? (requestError ? { kind: 'runtime' as const, message: requestError } : null),
   };
 }

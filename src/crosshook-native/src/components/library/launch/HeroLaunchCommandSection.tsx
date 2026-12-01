@@ -5,14 +5,12 @@ import { type SteamExternalLauncherExportRequest, useLauncherExport } from '@/ho
 import { LaunchPhase, type LaunchPreview, type LaunchRequest } from '@/types/launch';
 import type { GameProfile } from '@/types/profile';
 import { copyToClipboard } from '@/utils/clipboard';
-import { resolveLaunchMethod } from '@/utils/launch';
 import { buildLauncherExportRequest, deriveLauncherName, safeTrim } from '@/utils/launcherExport';
 import { umuGameIdResolutionSourceLabel } from '@/utils/launchPreviewPresentation';
 import { DashboardPanelSection } from '../../layout/DashboardPanelSection';
 import { HighlightedCommandBlock } from '../HighlightedCommandBlock';
 
-function profileCanExport(profile: GameProfile): boolean {
-  const method = resolveLaunchMethod(profile);
+function profileCanExport(profile: GameProfile, method: LaunchRequest['method']): boolean {
   if (!safeTrim(profile.trainer.path)) {
     return false;
   }
@@ -155,7 +153,7 @@ export function HeroLaunchCommandSection({
   notSelectableHint,
   canExportDesktop = true,
 }: HeroLaunchCommandSectionProps) {
-  const { profile, steamClientInstallPath, targetHomePath } = useProfileContext();
+  const { profile, steamClientInstallPath, targetHomePath, launchMethod: method } = useProfileContext();
   const {
     settings: { umu_preference: globalUmuPreference },
   } = usePreferencesContext();
@@ -180,10 +178,9 @@ export function HeroLaunchCommandSection({
     if (!canExportDesktop) {
       return null;
     }
-    if (!profileCanExport(profile)) {
+    if (!profileCanExport(profile, method)) {
       return null;
     }
-    const method = resolveLaunchMethod(profile);
     const launcherName = deriveLauncherName(profile);
     return buildLauncherExportRequest(
       profile,
@@ -195,7 +192,15 @@ export function HeroLaunchCommandSection({
       targetHomePath,
       globalUmuPreference
     );
-  }, [canExportDesktop, globalUmuPreference, profile, resolvedProfileName, steamClientInstallPath, targetHomePath]);
+  }, [
+    canExportDesktop,
+    globalUmuPreference,
+    method,
+    profile,
+    resolvedProfileName,
+    steamClientInstallPath,
+    targetHomePath,
+  ]);
 
   const canPreview = Boolean(launchRequest && onPreviewLaunch && !previewLoading);
   const canCopy = Boolean(preview?.effective_command);

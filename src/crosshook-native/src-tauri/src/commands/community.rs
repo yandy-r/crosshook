@@ -67,11 +67,10 @@ pub async fn community_prepare_import(
     path: String,
     app: AppState<'_>,
 ) -> IpcResult<CommunityImportPreview> {
-    ipc(app
-        .services()
-        .community
-        .prepare_import(PathBuf::from(path))
-        .await)
+    let services = app.services();
+    let mut preview = ipc(services.community.prepare_import(PathBuf::from(path)).await)?;
+    preview.profile = services.launch.resolve_profile_method(preview.profile);
+    Ok(preview)
 }
 
 #[tauri::command]

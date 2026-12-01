@@ -1,5 +1,5 @@
 import type { GameProfile } from '../../types';
-import type { ResolvedLaunchMethod } from '../../utils/launch';
+import type { ResolvedLaunchMethod } from '../../types/launch';
 import { evaluateWizardRequiredFields, type WizardValidationResult } from '../wizard/wizardValidation';
 
 interface EvaluateInstallRequiredFieldsArgs {

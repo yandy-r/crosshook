@@ -6,6 +6,7 @@
 
 import type { BundledOptimizationPreset, GameProfile } from '../../../types/profile';
 import { getStore } from '../store';
+import { resolveMockLaunchMethod } from './launchRequest';
 import { appendRevision } from './profile-history';
 import { emitProfilesChanged, withProfileFixtureGate } from './profile-utils';
 import type { Handler } from './types';
@@ -69,7 +70,7 @@ export function registerProfilePresets(map: Map<string, Handler>): void {
       store.profiles.set(trimmed, updated);
       appendRevision(trimmed, 'preset_apply');
       emitProfilesChanged({ reason: { kind: 'preset_applied' }, names: [trimmed] });
-      return structuredClone(updated);
+      return structuredClone({ ...updated, launch: { ...updated.launch, method: resolveMockLaunchMethod(updated) } });
     })
   );
 
@@ -104,7 +105,7 @@ export function registerProfilePresets(map: Map<string, Handler>): void {
       store.profiles.set(trimmed, updated);
       appendRevision(trimmed, 'preset_apply');
       emitProfilesChanged({ reason: { kind: 'preset_applied' }, names: [trimmed] });
-      return structuredClone(updated);
+      return structuredClone({ ...updated, launch: { ...updated.launch, method: resolveMockLaunchMethod(updated) } });
     })
   );
 }

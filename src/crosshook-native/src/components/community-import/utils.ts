@@ -1,6 +1,5 @@
-import { isLaunchValidationIssue, type LaunchRequest, type LaunchValidationIssue } from '../../types';
+import { isLaunchValidationIssue, type LaunchValidationIssue } from '../../types';
 import type { GameProfile } from '../../types/profile';
-import { buildProfileLaunchRequest, resolveLaunchMethod } from '../../utils/launch';
 import type { SteamFieldState } from './types';
 
 /**
@@ -56,15 +55,6 @@ export function normalizeProfile(profile: GameProfile): GameProfile {
       },
     },
   };
-}
-
-/**
- * Build the wizard's preview/validate request through the shared profile builder.
- * The wizard has no saved profile name yet and uses the backend default umu preference.
- * Returns `null` when the draft has no game executable path.
- */
-export function buildLaunchRequest(profile: GameProfile, steamClientInstallPath: string): LaunchRequest | null {
-  return buildProfileLaunchRequest(profile, resolveLaunchMethod(profile), steamClientInstallPath, '', 'auto');
 }
 
 export function toStatusClass(state: SteamFieldState): string {

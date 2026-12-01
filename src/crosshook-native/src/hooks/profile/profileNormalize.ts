@@ -2,7 +2,7 @@ import type { GameProfile, SerializedGameProfile } from '../../types';
 import type { LaunchCommandArguments } from '../../types/launch-command-arguments';
 import type { LaunchOptimizations } from '../../types/launch-optimizations';
 import { normalizeInjectionSection, normalizeSerializedGameProfile } from '../../types/profile';
-import { resolveLaunchMethod } from '../../utils/launch';
+import { configuredLaunchMethod } from '../../utils/launch';
 import type { OptimizationEntry } from '../../utils/optimization-catalog';
 import { normalizeLaunchOptimizationIds } from './launchOptimizationIds';
 import { deriveGameName, deriveLauncherDisplayName, stripAutomaticLauncherSuffix } from './profileDisplayNames';
@@ -93,7 +93,7 @@ export function normalizeProfileForEdit(
   catalogLoaded: boolean
 ): GameProfile {
   const normalizedProfile = normalizeSerializedGameProfile(profile);
-  const method = resolveLaunchMethod(normalizedProfile);
+  const method = configuredLaunchMethod(normalizedProfile.launch.method) ?? '';
   const runtime = normalizedProfile.runtime;
   const { presets, active_preset } = normalizeLaunchPresetsSection(normalizedProfile, optionsById, catalogLoaded);
   let enabledOptionIds = normalizeLaunchOptimizationIds(
@@ -115,7 +115,7 @@ export function normalizeProfileForEdit(
     injection: normalizeInjectionSection(normalizedProfile.injection),
     steam: {
       ...normalizedProfile.steam,
-      enabled: method === 'steam_applaunch',
+      enabled: method ? method === 'steam_applaunch' : normalizedProfile.steam.enabled,
       launcher: {
         ...normalizedProfile.steam.launcher,
         display_name: stripAutomaticLauncherSuffix(normalizedProfile.steam.launcher.display_name),

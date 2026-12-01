@@ -4,7 +4,6 @@ import type { BundledOptimizationPreset, GameProfile, LaunchAutoSaveStatus, Seri
 import { type CommandArgumentEntry, DEFAULT_LAUNCH_COMMAND_ARGUMENTS } from '../../types/launch-command-arguments';
 import { getConflictingLaunchOptimizationIds, type LaunchOptimizationId } from '../../types/launch-optimizations';
 import { buildArgumentsById, buildConflictMatrix } from '../../utils/command-argument-catalog';
-import { resolveLaunchMethod } from '../../utils/launch';
 import type { OptimizationEntry } from '../../utils/optimization-catalog';
 import { useCommandArgumentCatalog } from '../useCommandArgumentCatalog';
 import { formatInvokeError } from './formatInvokeError';
@@ -169,7 +168,7 @@ export function useProfileLaunchAutosave({
         return;
       }
       const current = profileRef.current;
-      const method = resolveLaunchMethod(current);
+      const method = current.launch.method;
       if (method !== 'proton_run' && method !== 'steam_applaunch') {
         return;
       }
@@ -205,7 +204,7 @@ export function useProfileLaunchAutosave({
         return;
       }
       const current = profileRef.current;
-      const method = resolveLaunchMethod(current);
+      const method = current.launch.method;
       if (method !== 'proton_run' && method !== 'steam_applaunch') {
         return;
       }
@@ -338,7 +337,7 @@ export function useProfileLaunchAutosave({
         });
         return;
       }
-      const method = resolveLaunchMethod(profileRef.current);
+      const method = profileRef.current.launch.method;
       if (method !== 'proton_run' && method !== 'steam_applaunch') {
         return;
       }
@@ -438,7 +437,7 @@ export function useProfileLaunchAutosave({
       if (!trimmedName || !hasExistingSavedProfile || !pid) {
         return;
       }
-      const method = resolveLaunchMethod(profileRef.current);
+      const method = profileRef.current.launch.method;
       if (method !== 'proton_run' && method !== 'steam_applaunch') {
         return;
       }
@@ -523,7 +522,7 @@ export function useProfileLaunchAutosave({
         });
         throw new Error('Preset name must not start with bundled/');
       }
-      const method = resolveLaunchMethod(profileRef.current);
+      const method = profileRef.current.launch.method;
       if (method !== 'proton_run' && method !== 'steam_applaunch') {
         return;
       }

@@ -12,12 +12,12 @@ use std::collections::BTreeMap;
 
 use crosshook_core::launch::{
     self, build_launch_preview, escape_steam_token, resolve_command_arguments_for_method,
-    session_profile_key_for_name, LaunchPreview, LaunchRequest, LaunchValidationIssue,
-    TeardownReason, ValidationSeverity, METHOD_STEAM_APPLAUNCH,
+    session_profile_key_for_name, LaunchPreview, LaunchRequest, LaunchRequestError,
+    LaunchValidationIssue, TeardownReason, ValidationSeverity, METHOD_STEAM_APPLAUNCH,
 };
 use crosshook_core::metadata::{LaunchHistoryEntry, MetadataStore, MAX_HISTORY_LIST_LIMIT};
-use crosshook_core::profile::GamescopeConfig;
-use crosshook_core::settings::{AppSettingsData, SettingsStore};
+use crosshook_core::profile::{resolve_launch_method, GameProfile, GamescopeConfig};
+use crosshook_core::settings::{AppSettingsData, SettingsStore, UmuPreference};
 use crosshook_core::umu_database;
 
 use super::warnings::collect_mod_coexistence_warnings;
@@ -88,6 +88,51 @@ where
 }
 
 impl LaunchService {
+    /// Give Classic's editor a concrete method after profile/defaults loading.
+    pub fn resolve_profile_method(&self, mut profile: GameProfile) -> GameProfile {
+        profile.launch.method = resolve_launch_method(&profile).to_owned();
+        profile
+    }
+
+    /// Build a phase-neutral request from a draft or a saved profile. A name
+    /// accompanying a draft associates its launch session with that profile.
+    ///
+    /// # Errors
+    /// Returns an error for an unsupported override or a missing/unreadable
+    /// saved profile. An incomplete profile with no executable returns `None`.
+    pub async fn build_launch_request(
+        &self,
+        profile_name: Option<String>,
+        draft: Option<GameProfile>,
+        method_override: Option<String>,
+        steam_client_install_path: Option<String>,
+        umu_default: Option<UmuPreference>,
+    ) -> Result<Option<LaunchRequest>, AppError> {
+        let name = profile_name.as_deref().unwrap_or_default();
+        let profile = match draft {
+            Some(profile) => profile,
+            None => {
+                let profiles = self.profiles.clone();
+                let name = name.trim().to_owned();
+                run_blocking(move || Ok(profiles.load(&name)?)).await?
+            }
+        };
+        let method = method_override
+            .as_deref()
+            .unwrap_or_else(|| resolve_launch_method(&profile));
+        match LaunchRequest::from_profile(
+            &profile,
+            method,
+            steam_client_install_path.as_deref().unwrap_or_default(),
+            name,
+            umu_default.unwrap_or_default(),
+        ) {
+            Ok(request) => Ok(Some(request)),
+            Err(LaunchRequestError::MissingGamePath) => Ok(None),
+            Err(error) => Err(AppError::validation("method_override", error.to_string())),
+        }
+    }
+
     /// Validates a launch request on Tokio's blocking pool (validation probes
     /// local paths and, under Flatpak, host paths), returning the first issue.
     ///
