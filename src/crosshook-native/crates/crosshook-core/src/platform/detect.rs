@@ -27,7 +27,7 @@ pub fn is_flatpak() -> bool {
 /// returned unchanged aside from trimming outer whitespace.
 ///
 /// Absolute paths are classified on their lexically cleaned form (repeated
-/// separators and `.` components dropped, see [`CleanedPath`]), so every
+/// separators and `.` components dropped), so every
 /// spelling of a `/run/host` or document-portal path is handled like its
 /// canonical form:
 ///
@@ -37,11 +37,12 @@ pub fn is_flatpak() -> bool {
 /// - A document-portal path (after `/run/host` stripping, with a leading
 ///   `/var/run` read as `/run`) resolves through the
 ///   `user.document-portal.host-path` xattr of its canonical form, with the
-///   nested-entry safeguard of [`nested_document_portal_host_path`].
+///   nested-entry safeguard for directory exports. A value that is not an
+///   absolute, `..`-free, non-portal path counts as unreadable.
 /// - Otherwise every leading `/run/host` (or `/var/run/host`) is stripped and
 ///   the cleaned remainder returned (`/run/host` alone is `/`; a trailing `/`
-///   is dropped). Stripping repeats, like the picked-path resolver, so the
-///   result never starts with `/run/host` and the repair is idempotent.
+///   is dropped). Stripping repeats, like the picked-path resolver, so this
+///   result never starts with `/run/host`.
 /// - Any other path is returned trimmed, so paths outside the Flatpak mounts
 ///   are never rewritten.
 ///
