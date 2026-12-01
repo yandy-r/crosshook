@@ -30,8 +30,9 @@ impl Rgb {
         0.299 * f32::from(self.r) + 0.587 * f32::from(self.g) + 0.114 * f32::from(self.b)
     }
 
-    /// The colour brightened until it reads as an accent on a dark surface
-    /// (Classic parity: luminance is lifted to at least 80). Bright colours
+    /// The colour brightened to read as an accent on a dark surface (Classic
+    /// parity: every channel is scaled by `80 / luminance`, clamped at 255,
+    /// so saturated dark colours may end below 80). Colours at 80 or above
     /// are unchanged.
     pub fn accent(self) -> Rgb {
         let luminance = self.luminance();

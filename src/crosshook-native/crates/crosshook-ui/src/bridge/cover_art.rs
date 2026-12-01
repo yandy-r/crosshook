@@ -8,10 +8,12 @@
 //! [`decode_cover`]. Everything runs on the app runtime; the foreground
 //! thread only awaits the result.
 //!
-//! At most [`MAX_CONCURRENT_LOADS`] loads run at once, so a fast scroll
-//! cannot fill the blocking pool or stack decode buffers. Dropping a load's
-//! future marks it cancelled: a queued load then never starts, and a running
-//! one skips the read and decode it has not reached. A download or decode
+//! At most [`MAX_CONCURRENT_RESOLVES`] lookups (which may download) and
+//! [`MAX_CONCURRENT_DECODES`] reads and decodes run at once, in separate
+//! pools so a slow download never holds up covers already on disk, and a
+//! fast scroll cannot fill the blocking pool or stack decode buffers.
+//! Dropping a load's future marks it cancelled: a queued load then never
+//! starts a step it has not reached. A download or decode
 //! already under way runs to completion (core's download cannot be
 //! interrupted) and its result is discarded.
 
@@ -34,14 +36,17 @@ use crate::media::{
     MAX_ENCODED_BYTES,
 };
 
-/// Loads that resolve, read or decode at the same time.
-pub const MAX_CONCURRENT_LOADS: usize = 2;
+/// Art lookups (cache hit or download) running at the same time.
+pub const MAX_CONCURRENT_RESOLVES: usize = 4;
+/// File reads plus decodes running at the same time.
+pub const MAX_CONCURRENT_DECODES: usize = 2;
 
 /// Loads cover art through `crosshook-app`.
 pub struct AppCoverArt {
     session: Session,
     colours: Arc<ColourCache>,
-    loads: Arc<Semaphore>,
+    resolves: Arc<Semaphore>,
+    decodes: Arc<Semaphore>,
 }
 
 impl AppCoverArt {
@@ -50,7 +55,8 @@ impl AppCoverArt {
         Self {
             session,
             colours: Arc::default(),
-            loads: Arc::new(Semaphore::new(MAX_CONCURRENT_LOADS)),
+            resolves: Arc::new(Semaphore::new(MAX_CONCURRENT_RESOLVES)),
+            decodes: Arc::new(Semaphore::new(MAX_CONCURRENT_DECODES)),
         }
     }
 }
@@ -61,20 +67,13 @@ impl CoverSource for AppCoverArt {
         let flag = cancel.flag();
         let app = self.session.app().clone();
         let colours = self.colours.clone();
-        let loads = self.loads.clone();
+        let (resolves, decodes) = (self.resolves.clone(), self.decodes.clone());
         let work = self.session.run(async move {
-            // Held until the decode finishes. The semaphore is never closed.
-            let _permit = loads
-                .acquire_owned()
-                .await
-                .map_err(|_| CoverFailure::Cancelled)?;
-            if flag.load(Ordering::Acquire) {
-                return Err(CoverFailure::Cancelled);
-            }
-            let path = resolve(&app, key.app_id).await?;
-            if flag.load(Ordering::Acquire) {
-                return Err(CoverFailure::Cancelled);
-            }
+            let path = {
+                let _permit = acquire(&resolves, &flag).await?;
+                resolve(&app, key.app_id).await?
+            };
+            let _permit = acquire(&decodes, &flag).await?;
             tokio::task::spawn_blocking(move || {
                 load_file(Path::new(&path), key.size, &flag, &colours)
             })
@@ -89,10 +88,27 @@ impl CoverSource for AppCoverArt {
                 Err(error) if error.kind == ServiceErrorKind::Cancelled => {
                     Err(CoverFailure::Cancelled)
                 }
-                Err(error) => Err(CoverFailure::Fetch(error.message)),
+                Err(_) => Err(CoverFailure::Fetch("cover art task failed".into())),
             }
         })
     }
+}
+
+/// A permit from `pool`, or `Cancelled` when the load was dropped while it
+/// queued. The pools are never closed.
+async fn acquire(
+    pool: &Arc<Semaphore>,
+    cancelled: &AtomicBool,
+) -> Result<tokio::sync::OwnedSemaphorePermit, CoverFailure> {
+    let permit = pool
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| CoverFailure::Cancelled)?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CoverFailure::Cancelled);
+    }
+    Ok(permit)
 }
 
 /// The cached art file for `app_id`, downloaded first when needed.
@@ -106,7 +122,8 @@ async fn resolve(app: &BootstrappedApp, app_id: String) -> Result<String, CoverF
         Ok(Some(path)) => Ok(path),
         Ok(None) => Err(CoverFailure::Unavailable),
         Err(error) if error.kind() == AppErrorKind::Unavailable => Err(CoverFailure::Unavailable),
-        Err(error) => Err(CoverFailure::Fetch(error.to_string())),
+        // Core's messages can name cache paths; log only the kind.
+        Err(error) => Err(CoverFailure::Fetch(format!("{:?}", error.kind()))),
     }
 }
 

@@ -152,6 +152,19 @@ fn a_cover_over_the_whole_budget_is_not_cached() {
     let finished = harness.store.finish(key("1"), Ok(cover(51)));
     assert_eq!(finished.evicted.len(), 1);
     assert_eq!(harness.store.texture_bytes(), 0);
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Missing
+    ));
+    harness.want(&["1"]);
+    assert_eq!(harness.started.len(), 1, "not reloaded on every pass");
+}
+
+#[test]
+fn loads_start_in_the_callers_order() {
+    let mut harness = Harness::new(1000);
+    harness.want(&["30", "10", "20", "40"]);
+    assert_eq!(harness.started, ["30", "10", "20", "40"]);
 }
 
 #[test]

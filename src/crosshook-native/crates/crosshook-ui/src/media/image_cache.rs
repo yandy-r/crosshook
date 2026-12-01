@@ -67,8 +67,11 @@ impl<T> CoverStore<T> {
         wanted: impl IntoIterator<Item = CoverKey>,
         mut start: impl FnMut(&CoverKey) -> T,
     ) {
-        let wanted: HashSet<CoverKey> = wanted.into_iter().collect();
-        self.in_flight.retain(|key, _| wanted.contains(key));
+        // Started in the caller's order (visible tiles first, then prefetch):
+        // the bridge queues loads first come, first served.
+        let wanted: Vec<CoverKey> = wanted.into_iter().collect();
+        let wanted_set: HashSet<&CoverKey> = wanted.iter().collect();
+        self.in_flight.retain(|key, _| wanted_set.contains(key));
         for key in wanted {
             if self.textures.contains(&key)
                 || self.missing.contains(&key)
@@ -108,10 +111,13 @@ impl<T> CoverStore<T> {
         match result {
             Ok(cover) => {
                 let bytes = cover.bytes;
-                Finished {
-                    evicted: self.textures.insert(key, cover, bytes),
-                    log: None,
+                let evicted = self.textures.insert(key.clone(), cover, bytes);
+                // Heavier than the whole budget: it was not stored. Missing
+                // stops the view from reloading it on every pass.
+                if !self.textures.contains(&key) {
+                    self.missing.insert(key);
                 }
+                Finished { evicted, log: None }
             }
             // Cancelled while still wanted: the app is shutting down. Showing
             // it as missing stops the view from asking again in a loop.
