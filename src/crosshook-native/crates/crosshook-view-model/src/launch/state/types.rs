@@ -72,6 +72,10 @@ pub enum TrainerState {
     /// The trainer exited (or was cancelled with its parent's linked
     /// children); it can be launched again.
     Exited {
+        /// Registry id of the trainer session, kept so its remaining stream
+        /// events (diagnostic, exit status) still apply after a registry
+        /// exit arrived first.
+        session: SessionId,
         /// Exit code, when known.
         code: Option<i32>,
         /// Terminating signal, when known.

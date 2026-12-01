@@ -398,6 +398,7 @@ fn the_trainer_attaches_and_detaches_under_the_running_game() {
                 s.status(),
                 LaunchStatus::Running {
                     trainer: TrainerState::Exited {
+                        session: _,
                         code: Some(0),
                         signal: None
                     },
@@ -638,5 +639,44 @@ fn a_trainer_without_a_game_that_exits_before_its_result_returns_to_ready() {
             [],
         )
         .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Ready))
+        .into_inner();
+}
+
+#[test]
+fn a_trainer_registry_exit_first_is_completed_by_its_stream() {
+    let script = game_running(mounted(ctx(PROFILE, LaunchMethod::ProtonRun)), "own")
+        .step(started("own", Some(PROFILE), 1), []);
+    trainer_running(script, "trainer")
+        .step(exited("trainer", 2), [])
+        .step(
+            LaunchIntent::Session {
+                session: sid("trainer"),
+                update: SessionUpdate::Diagnostic {
+                    summary: "Trainer crashed".into(),
+                },
+            },
+            [],
+        )
+        .step(stream_exit("trainer", None, Some(6)), [])
+        .assert_state(|s| {
+            assert_eq!(
+                s.status(),
+                &LaunchStatus::Running {
+                    game: GameTracking::Own {
+                        session: sid("own"),
+                        observed: true
+                    },
+                    trainer: TrainerState::Exited {
+                        session: sid("trainer"),
+                        code: None,
+                        signal: Some(6)
+                    },
+                }
+            );
+            assert_eq!(
+                s.feedback(),
+                Some(&LaunchFeedback::Diagnostic("Trainer crashed".into()))
+            );
+        })
         .into_inner();
 }

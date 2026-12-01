@@ -324,7 +324,11 @@ impl LaunchState {
             }
             (LaunchAction::Trainer, LaunchStatus::Running { trainer, .. }, exit) => {
                 *trainer = match exit {
-                    Some(EarlyEvents { code, signal, .. }) => TrainerState::Exited { code, signal },
+                    Some(EarlyEvents { code, signal, .. }) => TrainerState::Exited {
+                        session,
+                        code,
+                        signal,
+                    },
                     None => TrainerState::Running { session },
                 };
             }
@@ -335,7 +339,11 @@ impl LaunchState {
                     Some(_) if !observed => idle_status(&self.context),
                     Some(EarlyEvents { code, signal, .. }) => LaunchStatus::Running {
                         game: GameTracking::Profile { observed },
-                        trainer: TrainerState::Exited { code, signal },
+                        trainer: TrainerState::Exited {
+                            session,
+                            code,
+                            signal,
+                        },
                     },
                     None => LaunchStatus::Running {
                         game: GameTracking::Profile { observed },

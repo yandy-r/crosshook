@@ -41,11 +41,14 @@ impl LaunchState {
         }
     }
 
-    /// Whether `session` is the own trainer session.
+    /// Whether `session` is the own trainer session, running or exited.
     pub(super) fn owns_trainer(&self, session: &SessionId) -> bool {
         matches!(
             &self.status,
-            LaunchStatus::Running { trainer: TrainerState::Running { session: own }, .. } if own == session
+            LaunchStatus::Running {
+                trainer: TrainerState::Running { session: own } | TrainerState::Exited { session: own, .. },
+                ..
+            } if own == session
         )
     }
 
@@ -70,7 +73,22 @@ impl LaunchState {
                         // A trainer launched without a game: nothing is left running.
                         self.status = idle_status(&self.context);
                     } else {
-                        *trainer = TrainerState::Exited { code, signal };
+                        *trainer = TrainerState::Exited {
+                            session: session.clone(),
+                            code,
+                            signal,
+                        };
+                    }
+                } else if let TrainerState::Exited {
+                    session: own,
+                    code: own_code,
+                    signal: own_signal,
+                } = trainer
+                {
+                    if own == session {
+                        // The registry exit came first; the stream adds the status.
+                        *own_code = own_code.or(code);
+                        *own_signal = own_signal.or(signal);
                     }
                 }
             }
