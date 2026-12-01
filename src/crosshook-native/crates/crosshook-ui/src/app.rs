@@ -38,9 +38,11 @@ pub enum RootView {
     #[default]
     App,
     /// The theme gallery (`--gallery`, `gallery` feature).
+    #[cfg(feature = "gallery")]
     Gallery,
     /// The profile editor alone, on a new or the named profile
     /// (`--gallery=profile-editor[:<profile>]`, `gallery` feature).
+    #[cfg(feature = "gallery")]
     ProfileEditor(Option<String>),
 }
 
@@ -138,17 +140,11 @@ fn open_main_window(
         ..WindowOptions::default()
     };
     let plan = session.plan().clone();
-    let describe = move |window: &gpui::Window| {
-        let adapter = logging::describe_adapter(window.gpu_specs());
-        crash::record_adapter(&adapter);
-        tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
-        (plan, adapter)
-    };
     match root {
         RootView::App => {
             let host = shell_host(session);
-            let (_, shell) = gpui_kit::open_window(options, cx, move |window, cx| {
-                let (plan, adapter) = describe(window);
+            let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
+                let adapter = describe_window(window, &plan);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
                 cx.new(|cx| {
                     Shell::new(
@@ -175,12 +171,26 @@ fn open_main_window(
                 }
             }
         }
-        RootView::Gallery => open_gallery(options, describe, cx)?,
+        #[cfg(feature = "gallery")]
+        RootView::Gallery => open_gallery(options, plan, cx)?,
+        #[cfg(feature = "gallery")]
         RootView::ProfileEditor(profile) => {
-            open_profile_editor(session, profile, options, describe, cx)?;
+            open_profile_editor(session, profile, options, plan, cx)?;
         }
     }
     Ok(())
+}
+
+/// Logs the renderer Phase A selected and the adapter `window` opened with, records the
+/// adapter for a crash report, and returns that adapter description.
+fn describe_window(
+    window: &gpui::Window,
+    plan: &crate::platform::renderer::RendererPlan,
+) -> String {
+    let adapter = logging::describe_adapter(window.gpu_specs());
+    crash::record_adapter(&adapter);
+    tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
+    adapter
 }
 
 /// The shell's link to the bridge: the startup layout, its persistence and the Classic handoff.
@@ -202,25 +212,27 @@ fn shell_host(session: &Session) -> ShellHost {
     }
 }
 
+/// The theme gallery window.
 #[cfg(feature = "gallery")]
 fn open_gallery(
     options: WindowOptions,
-    describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    plan: crate::platform::renderer::RendererPlan,
     cx: &mut gpui::App,
 ) -> anyhow::Result<()> {
-    gpui_kit::open_window(options, cx, move |window, cx| {
-        describe(window);
-        cx.new(|cx| theme::gallery::ThemeGallery::new(cx))
+    gpui_kit::open_window(options, cx, |window, cx| {
+        describe_window(window, &plan);
+        cx.new(|cx| crosshook_widgets::gallery::ThemeGallery::new(cx))
     })?;
     Ok(())
 }
 
+/// The profile editor alone, on a new or the named profile.
 #[cfg(feature = "gallery")]
 fn open_profile_editor(
     session: &Session,
     profile: Option<String>,
     options: WindowOptions,
-    describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
+    plan: crate::platform::renderer::RendererPlan,
     cx: &mut gpui::App,
 ) -> anyhow::Result<()> {
     use crate::screens::profiles::workspace::ProfileWorkspaceView;
@@ -235,7 +247,7 @@ fn open_profile_editor(
     let exchange = bridge::AppProfileExchange::new(session);
     let dialogs = bridge::file_dialogs(session);
     gpui_kit::open_window(options, cx, move |window, cx| {
-        describe(window);
+        describe_window(window, &plan);
         cx.new(|cx| {
             let mut view =
                 ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx);
@@ -246,24 +258,4 @@ fn open_profile_editor(
         })
     })?;
     Ok(())
-}
-
-#[cfg(not(feature = "gallery"))]
-fn open_profile_editor(
-    _session: &Session,
-    _profile: Option<String>,
-    _options: WindowOptions,
-    _describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
-    _cx: &mut gpui::App,
-) -> anyhow::Result<()> {
-    anyhow::bail!("--gallery=profile-editor needs a build with the gallery feature")
-}
-
-#[cfg(not(feature = "gallery"))]
-fn open_gallery(
-    _options: WindowOptions,
-    _describe: impl FnOnce(&gpui::Window) -> (crate::platform::renderer::RendererPlan, String),
-    _cx: &mut gpui::App,
-) -> anyhow::Result<()> {
-    anyhow::bail!("--gallery needs a build with the gallery feature")
 }

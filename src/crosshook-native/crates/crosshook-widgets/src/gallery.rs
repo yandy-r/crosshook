@@ -3,16 +3,21 @@
 //! --gallery` opens it; `theme::tests::gallery_snapshot_matches` snapshots the values it shows.
 //! The switches change the CrossHook theme only; GPUI Kit's mapping (set by the shell at
 //! startup) is not re-applied, which is fine because the gallery shows no Kit widgets.
+//!
+//! It lives beside `theme`, not inside it: it uses the focus layer, and `focus` already depends
+//! on `theme`, so `theme::gallery` would make the two modules depend on each other.
 
 use gpui::{
     div, AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::styles::{self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone};
-use super::{ColorToken, Contrast, Density, Theme, ThemeOptions};
 use crate::focus::{bind_keys, A11y, FocusLayer, Focusable, Role, Zone};
 use crate::icons::Icon;
+use crate::theme::styles::{
+    self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone,
+};
+use crate::theme::{ColorToken, Contrast, Density, Theme, ThemeOptions};
 
 /// The gallery's root view. Needs a [`Theme`] global and the [`crate::icons::IconAssets`]
 /// source. Its switches are focusable: Tab and the arrows move between them, Enter and Space
@@ -197,7 +202,7 @@ impl Render for ThemeGallery {
             div().flex().flex_wrap().gap(theme.spacing(10.0)),
             |row, &icon| {
                 // Route art at row size; full banners live on the routes.
-                let size = if icon.path().contains("/art/") {
+                let size = if icon.is_art() {
                     IconSize::Lg
                 } else {
                     IconSize::Md
@@ -240,17 +245,11 @@ mod tests {
     use gpui::{px, size, AppContext as _, Bounds, TestAppContext, WindowBounds, WindowOptions};
 
     use super::*;
-    use crate::theme::LengthToken;
 
-    /// Opens the gallery headless at `width`×`height` under `options` and draws it.
+    /// Opens one gallery window at `width`×`height` under `options` and draws it. The theme's
+    /// breakpoint logic is tested without the gallery, in `theme::gpui_tests`.
     fn draw(cx: &mut TestAppContext, options: ThemeOptions, width: f32, height: f32) -> Theme {
         cx.update(|cx| Theme::set_global(Theme::new(options), cx));
-        open(cx, width, height);
-        cx.update(|cx| Theme::global(cx).clone())
-    }
-
-    /// Opens one more gallery window at `width`×`height` and draws it.
-    fn open(cx: &mut TestAppContext, width: f32, height: f32) -> gpui::AnyWindowHandle {
         let window = cx.update(|cx| {
             let bounds = Bounds {
                 origin: gpui::Point::default(),
@@ -268,7 +267,7 @@ mod tests {
         cx.run_until_parked();
         window.update(cx, |_, window, _| window.refresh()).unwrap();
         cx.run_until_parked();
-        window.into()
+        cx.update(|cx| Theme::global(cx).clone())
     }
 
     #[gpui::test]
@@ -292,31 +291,14 @@ mod tests {
         }
     }
 
-    /// Two windows on different sides of a breakpoint must not take turns re-resolving the
-    /// app-wide theme (each refresh would redraw the other, forever): the first window owns it.
-    #[gpui::test]
-    fn the_first_window_owns_the_breakpoints(cx: &mut TestAppContext) {
-        let first = draw(cx, ThemeOptions::default(), 800., 700.);
-        open(cx, 1600., 1000.);
-        let after = cx.update(|cx| Theme::global(cx).clone());
-        assert_eq!(after, first);
-        assert_eq!(after.length(LengthToken::PagePadding), px(14.));
-    }
-
     /// The switches work from the keyboard: Tab focuses the first one, Enter toggles it.
     #[gpui::test]
     fn switches_toggle_from_the_keyboard(cx: &mut TestAppContext) {
-        cx.update(|cx| Theme::set_global(Theme::default(), cx));
-        let window = open(cx, 1280., 800.);
+        draw(cx, ThemeOptions::default(), 1280., 800.);
+        let window = cx.update(|cx| cx.windows()).remove(0);
         cx.simulate_keystrokes(window, "tab enter");
         cx.run_until_parked();
         let theme = cx.update(|cx| Theme::global(cx).clone());
         assert_eq!(theme.options().contrast, Contrast::High);
-    }
-
-    #[gpui::test]
-    fn follows_the_window_breakpoints(cx: &mut TestAppContext) {
-        let theme = draw(cx, ThemeOptions::default(), 800., 700.);
-        assert_eq!(theme.length(LengthToken::PagePadding), px(14.));
     }
 }

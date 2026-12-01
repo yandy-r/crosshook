@@ -10,7 +10,7 @@ description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): foc
 workspace = true
 
 [features]
-# The theme gallery view (`theme::gallery`), opened by `crosshook-ui --gallery`, the form
+# The theme gallery view (`gallery::ThemeGallery`), opened by `crosshook-ui --gallery`, the form
 # gallery (`form::gallery`, the `form_gallery` example) and the accessibility gallery
 # (`a11y::gallery`, the `a11y_gallery` example).
 gallery = []

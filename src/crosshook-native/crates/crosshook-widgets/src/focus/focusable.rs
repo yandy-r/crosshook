@@ -51,16 +51,13 @@ pub struct FocusRing {
     pub radius: Pixels,
 }
 
-/// Corner radius of the ring, in logical pixels.
-const RING_RADIUS: f32 = 6.0;
-
 impl FocusRing {
     /// The ring `theme` asks for.
     pub fn from_theme(theme: &Theme) -> Self {
         Self {
             color: theme.color(ColorToken::AccentStrong),
             width: theme.focus_ring_width(),
-            radius: theme.scaled(RING_RADIUS),
+            radius: theme.focus_ring_radius(),
         }
     }
 }
@@ -70,6 +67,14 @@ impl Default for FocusRing {
     fn default() -> Self {
         Self::from_theme(&Theme::default())
     }
+}
+
+/// The ring a control draws: its own [`Focusable::ring`] override when it has one, else the
+/// ring of the application's [`Theme`] when one is installed, else [`FocusRing::default`].
+pub(crate) fn resolve_ring(override_: Option<FocusRing>, theme: Option<&Theme>) -> FocusRing {
+    override_
+        .or_else(|| theme.map(FocusRing::from_theme))
+        .unwrap_or_default()
 }
 
 type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -231,11 +236,7 @@ impl Focusable {
         };
         let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));
 
-        let ring = self.ring.unwrap_or_else(|| {
-            cx.try_global::<Theme>()
-                .map(FocusRing::from_theme)
-                .unwrap_or_default()
-        });
+        let ring = resolve_ring(self.ring, cx.try_global::<Theme>());
         let enabled = !self.disabled;
         let activates = enabled && owned;
         let activate = self.on_activate;
@@ -315,5 +316,85 @@ impl Focusable {
         #[cfg(test)]
         crate::a11y::snapshot::record(&self.id, &element, flags, cx);
         element.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod ring_tests {
+    use gpui::{px, Hsla, TestAppContext};
+
+    use super::{resolve_ring, FocusRing};
+    use crate::theme::{ColorToken, Contrast, Theme, ThemeOptions};
+
+    /// `color` as `#rrggbbaa`, like the theme snapshot.
+    fn hex(color: Hsla) -> String {
+        let c = color.to_rgb();
+        let b = |v: f32| (v * 255.0).round() as u8;
+        format!("#{:02x}{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b), b(c.a))
+    }
+
+    #[test]
+    fn high_contrast_turns_the_ring_orange() {
+        let high = Theme::new(ThemeOptions {
+            contrast: Contrast::High,
+            ..ThemeOptions::default()
+        });
+        let ring = resolve_ring(None, Some(&high));
+        assert_eq!(ring.color, high.color(ColorToken::AccentStrong));
+        assert_eq!(hex(ring.color), "#f97316ff", "Classic's orange");
+        assert_ne!(
+            ring.color,
+            resolve_ring(None, Some(&Theme::default())).color
+        );
+    }
+
+    #[test]
+    fn controller_mode_widens_the_ring_to_three_pixels() {
+        let controller = Theme::new(ThemeOptions {
+            controller_mode: true,
+            ..ThemeOptions::default()
+        });
+        assert_eq!(resolve_ring(None, Some(&controller)).width, px(3.));
+        assert_eq!(resolve_ring(None, Some(&Theme::default())).width, px(2.));
+    }
+
+    #[test]
+    fn an_explicit_ring_wins_over_the_theme() {
+        let ring = FocusRing {
+            color: gpui::rgb(0x123456).into(),
+            width: px(9.),
+            radius: px(1.),
+        };
+        assert_eq!(resolve_ring(Some(ring), Some(&Theme::default())), ring);
+        assert_eq!(resolve_ring(Some(ring), None), ring);
+    }
+
+    #[test]
+    fn without_a_theme_the_ring_is_the_default_theme_s() {
+        let ring = resolve_ring(None, None);
+        assert_eq!(ring, FocusRing::default());
+        assert_eq!(ring.color, Theme::default().color(ColorToken::AccentStrong));
+        assert_eq!(ring.width, px(2.));
+        assert_eq!(ring.radius, px(6.));
+        assert_eq!(
+            FocusRing::default().radius,
+            Theme::default().focus_ring_radius()
+        );
+    }
+
+    /// Through a real app: the ring comes from the installed [`Theme`] (orange under high
+    /// contrast) and falls back to the default theme's ring while none is installed.
+    #[gpui::test]
+    fn the_ring_follows_the_installed_theme_and_falls_back_without_one(cx: &mut TestAppContext) {
+        let fallback = cx.update(|cx| resolve_ring(None, cx.try_global::<Theme>()));
+        assert_eq!(fallback, FocusRing::default());
+        let high = Theme::new(ThemeOptions {
+            contrast: Contrast::High,
+            ..ThemeOptions::default()
+        });
+        cx.update(|cx| Theme::set_global(high.clone(), cx));
+        let ring = cx.update(|cx| resolve_ring(None, cx.try_global::<Theme>()));
+        assert_eq!(ring.color, high.color(ColorToken::AccentStrong));
+        assert_ne!(ring.color, fallback.color);
     }
 }

@@ -60,7 +60,9 @@ mod tests {
 
     use super::*;
 
-    /// Size budget for the embedded faces; they ship in a binary that is already over G10.
+    /// Size budget for the embedded faces; they ship in a binary that is already over G10 (the
+    /// size gate: binary ≤ 25 MB, bundle ≤ 12 MB; `docs/internal/bench/README.md` and
+    /// `docs/research/native-ui-migration/README.md` § 9.2).
     const BUDGET_BYTES: usize = 1024 * 1024;
 
     fn be16(bytes: &[u8], at: usize) -> usize {
@@ -180,6 +182,40 @@ mod tests {
             assert!(
                 text.contains("SIL Open Font License, Version 1.1"),
                 "{file}"
+            );
+        }
+    }
+
+    /// `register` on the `#[gpui::test]` context's text system. That system is gpui's
+    /// `NoopTextSystem`: it accepts every font and lists none, so this proves only that the
+    /// call succeeds; the family check below needs a real text system.
+    #[gpui::test]
+    fn register_succeeds_on_the_test_context(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| register(cx)).expect("register");
+    }
+
+    /// `register` on a real text system: Linux's, built headless, so it needs no display. The
+    /// real loader parses every embedded face, and both families are listed afterwards. (A host
+    /// with these families installed system-wide lists them before `register` too; a host with
+    /// no font configuration lists nothing at all, and then only the load is proven.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn register_adds_both_families_to_a_real_text_system() {
+        let cx = gpui::TestAppContext::build_with_text_system(
+            gpui::TestDispatcher::new(0),
+            None,
+            gpui_platform::current_platform(true).text_system(),
+        );
+        cx.update(|cx| register(cx)).expect("register");
+        let names = cx.text_system().all_font_names();
+        if names.is_empty() {
+            eprintln!("no system font configuration: skipping the family check");
+            return;
+        }
+        for family in [UI_FAMILY, MONO_FAMILY] {
+            assert!(
+                names.iter().any(|name| name == family),
+                "{family} is not registered: {names:?}"
             );
         }
     }

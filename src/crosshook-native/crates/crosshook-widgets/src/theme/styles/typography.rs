@@ -13,7 +13,8 @@ pub enum TextRole {
     Title,
     /// Section heading.
     Heading,
-    /// Small uppercase label above a heading (`.crosshook-heading-eyebrow`).
+    /// Small label above a heading (`.crosshook-heading-eyebrow`); callers pass uppercase text,
+    /// since gpui has no text transform.
     Eyebrow,
     Body,
     Muted,

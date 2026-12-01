@@ -176,6 +176,41 @@ fn with_viewport_re_resolves_breakpoints() {
     assert_eq!(theme.length(LengthToken::PagePadding), px(14.0));
 }
 
+/// One bit per viewport block: two viewports on the same side of every breakpoint share a
+/// signature, and no window (before the first draw) matches a window past every breakpoint.
+#[test]
+fn breakpoint_signature_changes_only_at_a_breakpoint() {
+    let sig = breakpoint_signature;
+    assert_eq!(sig(None), sig(Some((2560.0, 1440.0))));
+    assert_eq!(sig(Some((1360.0, 900.0))), sig(Some((901.0, 900.0))));
+    // Classic's `max-*` blocks are inclusive.
+    assert_ne!(sig(Some((1360.0, 900.0))), sig(Some((1361.0, 900.0))));
+    assert_ne!(sig(Some((900.0, 900.0))), sig(Some((901.0, 900.0))));
+    assert_ne!(sig(Some((900.0, 820.0))), sig(Some((900.0, 821.0))));
+    // The same width, one block apart, resolves differently.
+    let padding = |viewport| tokens(false, false, Some(viewport)).length(LengthToken::PagePadding);
+    assert_eq!(padding((900.0, 900.0)), 16.0);
+    assert_eq!(padding((900.0, 820.0)), 14.0);
+}
+
+/// Option changes keep the breakpoint window: the shell rebuilds the theme with `with_options`
+/// when a setting changes, between renders.
+#[test]
+fn with_options_keeps_the_viewport() {
+    let theme = Theme::default()
+        .with_viewport(size(px(800.0), px(700.0)))
+        .with_options(ThemeOptions {
+            contrast: Contrast::High,
+            ..ThemeOptions::default()
+        });
+    assert_eq!(theme.length(LengthToken::PagePadding), px(14.0));
+    assert_eq!(theme.options().contrast, Contrast::High);
+    assert_eq!(
+        theme.rgba(ColorToken::Bg),
+        tokens(true, false, Some((800.0, 700.0))).color(ColorToken::Bg)
+    );
+}
+
 #[test]
 fn only_containers_get_shadows() {
     let theme = Theme::default();
@@ -236,13 +271,17 @@ fn dump(name: &str, theme: &Theme, out: &mut String) {
         let s = theme.shadow(token);
         let _ = writeln!(
             out,
-            "{} {:?} {:?} {:?} {}",
+            "{} offset {:?} {:?} blur {:?} spread {:?} {}",
             token.css_name(),
+            s.offset.x,
             s.offset.y,
             s.blur_radius,
             s.spread_radius,
             hex(s.color.to_rgb())
         );
+    }
+    for size in TextSize::ALL {
+        let _ = writeln!(out, "text-size {size:?} {:?}", theme.text_size(size));
     }
     for variant in ButtonVariant::ALL {
         let b = styles::button(theme, variant, ButtonSize::Regular);
@@ -292,12 +331,19 @@ fn dump(name: &str, theme: &Theme, out: &mut String) {
     let _ = writeln!(out, "focus ring {:?}", theme.focus_ring_width());
 }
 
-/// The gallery's variants: default, high contrast and controller mode. The snapshot is the
-/// resolved theme behind every gallery swatch; pixel snapshots come with the gpui harness (M1-24).
+/// The gallery's variants (default, high contrast and controller mode) at a window past every
+/// breakpoint, plus the default theme inside Classic's short-window blocks (`max-width: 900px`,
+/// `max-height: 820px`). The snapshot is the resolved theme behind every gallery swatch; pixel
+/// snapshots come with the gpui harness (M1-24).
 #[test]
 fn gallery_snapshot_matches() {
     let mut out = String::new();
     dump("default", &Theme::default(), &mut out);
+    dump(
+        "default@800x700",
+        &Theme::default().with_viewport(size(px(800.0), px(700.0))),
+        &mut out,
+    );
     dump(
         "high-contrast",
         &Theme::new(ThemeOptions {

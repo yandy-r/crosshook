@@ -1,8 +1,9 @@
-//! Phase A hook: applies the renderer override before CrossHook starts any
-//! thread (`EnvPolicy`, run inside `pre_runtime` after both migrations and
-//! the Flatpak gate, so settings resolve to the right directory). The same
-//! `settings.toml` read also yields the theme options, the shell layout and
-//! the saved panes for the event loop.
+//! Phase A hook: reads the renderer and the display/accessibility preferences
+//! (the theme options, the shell layout and the saved panes) from
+//! `settings.toml` and applies the renderer override before CrossHook starts
+//! any thread (`EnvPolicy`, run inside `pre_runtime` after both migrations
+//! and the Flatpak gate, so settings resolve to the right directory). The
+//! event loop starts from the same read.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -33,15 +34,15 @@ pub(super) struct StartupUi {
     pub panes: BTreeMap<String, PaneState>,
 }
 
-/// Applies the renderer plan in Phase A and hands it out through `slot`, with
-/// the theme options and layout through `ui`.
-pub(super) struct RendererEnvPolicy {
+/// Phase A's [`EnvPolicy`]: applies the renderer plan and hands it out through `slot`, with
+/// the display and accessibility preferences (theme options, layout, panes) through `ui`.
+pub(super) struct StartupEnvPolicy {
     flag: Option<String>,
     slot: Arc<OnceLock<RendererPlan>>,
     ui: Arc<OnceLock<StartupUi>>,
 }
 
-impl RendererEnvPolicy {
+impl StartupEnvPolicy {
     pub(super) fn new(
         flag: Option<String>,
         slot: Arc<OnceLock<RendererPlan>>,
@@ -51,9 +52,9 @@ impl RendererEnvPolicy {
     }
 }
 
-impl EnvPolicy for RendererEnvPolicy {
+impl EnvPolicy for StartupEnvPolicy {
     fn apply(&self, env: &mut PreRuntimeEnv<'_>) {
-        let prefs = read_ui_prefs();
+        let prefs = read_startup_prefs();
         let inputs = RendererInputs {
             flag: self.flag.clone(),
             settings: prefs.renderer,
@@ -88,9 +89,12 @@ pub(super) fn inherited_env_restore(plan: &RendererPlan) -> InheritedEnvRestore 
     restore
 }
 
-/// `[ui]` preferences, read synchronously in Phase A.
+/// The startup preferences `settings.toml` holds, read synchronously in Phase A: the
+/// renderer and `[ui]` fields, the display/accessibility options (the theme options come from
+/// the top-level `high_contrast`, `reduced_motion`, density and scale settings), the shell
+/// layout and the saved panes.
 #[derive(Debug)]
-pub(super) struct UiPrefs {
+pub(super) struct StartupPrefs {
     /// `None` when unset (`auto`) or unreadable.
     renderer: Option<String>,
     gpu_device: Option<String>,
@@ -100,10 +104,11 @@ pub(super) struct UiPrefs {
     reduced_motion: ReducedMotionPreference,
     pub(super) layout: LayoutPrefs,
     pub(super) panes: BTreeMap<String, PaneState>,
+    /// Set when the file exists but could not be read.
     warning: Option<String>,
 }
 
-impl Default for UiPrefs {
+impl Default for StartupPrefs {
     fn default() -> Self {
         Self {
             renderer: None,
@@ -119,27 +124,27 @@ impl Default for UiPrefs {
 }
 
 /// The default layout, for a Phase A that did not run the policy.
-pub(super) fn read_ui_prefs_defaults() -> LayoutPrefs {
-    UiPrefs::default().layout
+pub(super) fn read_startup_prefs_defaults() -> LayoutPrefs {
+    StartupPrefs::default().layout
 }
 
-fn read_ui_prefs() -> UiPrefs {
+fn read_startup_prefs() -> StartupPrefs {
     match SettingsStore::try_new() {
-        Ok(store) => read_ui_prefs_from(&store),
+        Ok(store) => read_startup_prefs_from(&store),
         Err(_) => unreadable("settings directory could not be resolved"),
     }
 }
 
-/// The `[ui]` preferences in `store`; defaults when its file is missing.
-pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
+/// The preferences in `store`; defaults when its file is missing.
+pub(super) fn read_startup_prefs_from(store: &SettingsStore) -> StartupPrefs {
     // Never create the config directory from Phase A: a missing file means
     // no preference, and Phase B's stores create it as usual.
     #[allow(clippy::disallowed_methods)] // Phase A: single-threaded, before gpui exists
     if !store.settings_path().is_file() {
-        return UiPrefs::default();
+        return StartupPrefs::default();
     }
     match store.load() {
-        Ok(settings) => UiPrefs {
+        Ok(settings) => StartupPrefs {
             renderer: (settings.ui.renderer != UiRenderer::Auto)
                 .then(|| settings.ui.renderer.as_str().to_owned()),
             theme: theme_options(&settings),
@@ -154,10 +159,15 @@ pub(super) fn read_ui_prefs_from(store: &SettingsStore) -> UiPrefs {
     }
 }
 
-fn unreadable(reason: &str) -> UiPrefs {
-    UiPrefs {
-        warning: Some(format!("{reason}; [ui] preferences ignored")),
-        ..UiPrefs::default()
+/// Preferences for an unreadable `settings.toml`: every preference falls back to its default,
+/// and `warning` says why. The wording covers the display/accessibility options too
+/// (`high_contrast`, `reduced_motion`), which are top-level settings, not `[ui]`.
+fn unreadable(reason: &str) -> StartupPrefs {
+    StartupPrefs {
+        warning: Some(format!(
+            "{reason}; display and accessibility preferences ignored"
+        )),
+        ..StartupPrefs::default()
     }
 }
 
@@ -184,5 +194,66 @@ impl FileProbe for SystemFiles {
     #[allow(clippy::disallowed_methods)]
     fn is_file(&self, path: &Path) -> bool {
         path.is_file()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)] // test setup on a temporary directory, off the UI thread
+mod tests {
+    use crosshook_widgets::theme::Contrast;
+
+    use super::*;
+
+    /// A store whose `settings.toml` lives under a temporary directory.
+    fn temp_store() -> (tempfile::TempDir, SettingsStore) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = SettingsStore::with_base_path(dir.path().to_path_buf());
+        (dir, store)
+    }
+
+    #[test]
+    fn unreadable_settings_warn_and_fall_back_to_defaults() {
+        let (_dir, store) = temp_store();
+        std::fs::create_dir_all(store.settings_path().parent().unwrap()).expect("config dir");
+        std::fs::write(store.settings_path(), "not = [valid toml").expect("write settings");
+
+        let prefs = read_startup_prefs_from(&store);
+        assert_eq!(
+            prefs.warning.as_deref(),
+            Some("settings.toml could not be read; display and accessibility preferences ignored")
+        );
+        assert!(prefs.renderer.is_none() && prefs.gpu_device.is_none());
+        assert_eq!(prefs.theme, ThemeOptions::default());
+        assert_eq!(prefs.high_contrast, HighContrastPreference::default());
+        assert_eq!(prefs.layout, read_startup_prefs_defaults());
+    }
+
+    #[test]
+    fn missing_settings_are_defaults_without_a_warning_or_a_config_dir() {
+        let (_dir, store) = temp_store();
+        let prefs = read_startup_prefs_from(&store);
+        assert!(prefs.warning.is_none());
+        assert!(prefs.renderer.is_none() && prefs.gpu_device.is_none());
+        assert_eq!(prefs.theme, ThemeOptions::default());
+        assert_eq!(prefs.layout, read_startup_prefs_defaults());
+        // Phase A never creates the config directory (Phase B's stores do).
+        assert!(!store.settings_path().exists());
+    }
+
+    #[test]
+    fn settings_flow_into_the_renderer_and_the_display_options() {
+        let (_dir, store) = temp_store();
+        std::fs::create_dir_all(store.settings_path().parent().unwrap()).expect("config dir");
+        std::fs::write(
+            store.settings_path(),
+            "high_contrast = true\n\n[ui]\nrenderer = \"gl\"\n",
+        )
+        .expect("write settings");
+
+        let prefs = read_startup_prefs_from(&store);
+        assert!(prefs.warning.is_none());
+        assert_eq!(prefs.renderer.as_deref(), Some("gl"));
+        assert_eq!(prefs.theme.contrast, Contrast::High);
+        assert_eq!(prefs.high_contrast, HighContrastPreference::On);
     }
 }

@@ -23,7 +23,7 @@ pub mod theme;
 
 use std::process::ExitCode;
 
-use platform::cli::{CliArgs, USAGE};
+use platform::cli::{usage, CliArgs};
 
 /// Exit status for a usage error.
 const EXIT_USAGE: u8 = 2;
@@ -40,7 +40,7 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
         }
     };
     if cli.help {
-        println!("{USAGE}");
+        println!("{}", usage());
         return ExitCode::SUCCESS;
     }
     match bridge::start(&cli, bridge::StartOptions::production(), app::platform) {
@@ -49,6 +49,7 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
             if cli.crash_test {
                 crash::trigger_test_panic();
             }
+            #[cfg(feature = "gallery")]
             let root = if let Some(profile) = cli.profile_editor.clone() {
                 app::RootView::ProfileEditor(profile)
             } else if cli.gallery {
@@ -56,6 +57,10 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
             } else {
                 app::RootView::App
             };
+            // Without the `gallery` feature the parser never sets `cli.gallery` or
+            // `cli.profile_editor`.
+            #[cfg(not(feature = "gallery"))]
+            let root = app::RootView::App;
             app::run(platform, started, root, notice);
             ExitCode::SUCCESS
         }

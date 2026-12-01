@@ -33,17 +33,18 @@
 //! The shell sets one [`Theme`] as a gpui global at startup ([`Theme::set_global`]) and keeps the
 //! viewport current from the main window's root view ([`Theme::sync_viewport`]). Breakpoints are
 //! measured in window (logical) pixels, before `ui_scale`. Widgets read it with
-//! [`Theme::global`] and style themselves through [`styles`].
+//! [`Theme::global`] and style themselves through [`styles`]. The theme gallery that shows every
+//! value is `crate::gallery` (feature `gallery`).
 
 pub mod fonts;
-#[cfg(feature = "gallery")]
-pub mod gallery;
 mod resolve;
 pub mod styles;
 #[rustfmt::skip]
 mod tokens;
 mod value;
 
+#[cfg(test)]
+mod gpui_tests;
 #[cfg(test)]
 mod tests;
 
@@ -172,6 +173,8 @@ impl TextSize {
 /// choice: Classic keeps 2px plus a glow, and the native ring has no glow).
 const RING_WIDTH: f32 = 2.0;
 const RING_WIDTH_CONTROLLER: f32 = 3.0;
+/// Corner radius of the focus ring, in logical pixels.
+const RING_RADIUS: f32 = 6.0;
 
 /// The resolved theme. Cheap to read; rebuild it (or call [`Theme::sync_viewport`]) when an
 /// option or the window size changes.
@@ -227,13 +230,17 @@ impl Theme {
         }
     }
 
-    /// The same theme for a window whose content is `size`; the breakpoints (Classic's
-    /// `max-width`/`max-height` blocks) follow it.
+    /// The same theme for a window whose content is `size`: the breakpoints (Classic's
+    /// `max-width`/`max-height` blocks) follow it. The breakpoint owner is kept, as in
+    /// [`Theme::with_options`]; [`Theme::sync_viewport`] sets it.
     pub fn with_viewport(&self, size: Size<Pixels>) -> Self {
-        Self::build(
-            self.options,
-            Some((f32::from(size.width), f32::from(size.height))),
-        )
+        Self {
+            owner: self.owner,
+            ..Self::build(
+                self.options,
+                Some((f32::from(size.width), f32::from(size.height))),
+            )
+        }
     }
 
     /// Raw token values (before scale, density and reduced motion).
@@ -309,6 +316,11 @@ impl Theme {
         })
     }
 
+    /// The focus ring's corner radius in window pixels.
+    pub fn focus_ring_radius(&self) -> Pixels {
+        self.scaled(RING_RADIUS)
+    }
+
     /// The application's theme. Panics if [`Theme::set_global`] has not run.
     pub fn global(cx: &App) -> &Theme {
         cx.global::<Theme>()
@@ -324,16 +336,29 @@ impl Theme {
     /// `render`; between breakpoints it costs one signature check and touches nothing.
     ///
     /// The theme is app-wide, so only one window drives it: the first to call this. Calls from
-    /// other windows are ignored, so two windows of different sizes cannot redraw each other.
+    /// other windows are ignored while that window is open, so two windows of different sizes
+    /// cannot redraw each other. When the owner has closed, the next window to call this (any
+    /// size) takes over, so the breakpoints keep following a live window.
+    ///
+    /// # Panics
+    ///
+    /// Panics when no [`Theme`] was installed with [`Theme::set_global`]. Keep the global
+    /// installed across option changes: build the replacement with [`Theme::with_options`] (or
+    /// [`Theme::with_viewport`]), which keeps the owner and viewport, rather than with
+    /// [`Theme::new`], which forgets them.
     pub fn sync_viewport(window: &Window, cx: &mut App) {
         let id = window.window_handle().window_id();
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let current = cx.global::<Theme>();
-        match current.owner {
-            Some(owner) if owner != id => return,
-            Some(_) if breakpoint_signature(Some(viewport)) == current.breakpoints => return,
-            _ => {}
+        // Another open window owns the breakpoints, or this one owns them and nothing crossed a
+        // breakpoint: leave the theme alone.
+        let owned_by_other =
+            matches!(current.owner, Some(owner) if owner != id && owner_is_open(cx, owner));
+        let unchanged = current.owner == Some(id)
+            && breakpoint_signature(Some(viewport)) == current.breakpoints;
+        if owned_by_other || unchanged {
+            return;
         }
         let mut next = current.with_viewport(size);
         next.owner = Some(id);
@@ -343,4 +368,10 @@ impl Theme {
             cx.refresh_windows();
         }
     }
+}
+
+/// Whether a window with this id is still open. Only a window that does not own the
+/// breakpoints gets here, once per frame; gpui's only public lookup builds the handle list.
+fn owner_is_open(cx: &App, owner: WindowId) -> bool {
+    cx.windows().iter().any(|w| w.window_id() == owner)
 }

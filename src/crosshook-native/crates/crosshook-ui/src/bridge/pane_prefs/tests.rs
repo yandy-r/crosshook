@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use crosshook_core::settings::SettingsStore;
 
 use super::*;
-use crate::bridge::renderer_policy::read_ui_prefs_from;
+use crate::bridge::renderer_policy::read_startup_prefs_from;
 
 mod split_drag;
 
@@ -115,7 +115,7 @@ fn saved_panes_survive_a_restart() {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = SettingsStore::with_base_path(dir.path().to_path_buf());
     let rt = runtime();
-    assert!(read_ui_prefs_from(&store).panes.is_empty());
+    assert!(read_startup_prefs_from(&store).panes.is_empty());
     let writer = settings_writer(&store, &dir, rt.handle());
     assert_eq!(writer.get("library.detail"), None);
 
@@ -132,7 +132,7 @@ fn saved_panes_survive_a_restart() {
     assert_eq!(writer.get("library.detail"), Some(state(330, false)));
 
     // A new process reads the same values in Phase A.
-    assert_eq!(read_ui_prefs_from(&store).panes, want);
+    assert_eq!(read_startup_prefs_from(&store).panes, want);
 }
 
 #[test]

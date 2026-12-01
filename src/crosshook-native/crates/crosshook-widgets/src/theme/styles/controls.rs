@@ -2,7 +2,10 @@
 
 use gpui::{FontWeight, Hsla, Pixels, Styled};
 
-use super::{fade, readable_on, BORDER};
+use super::{
+    fade, readable_on, BORDER, BUTTON_COMPACT_PADDING_X, BUTTON_PADDING_X, INPUT_PADDING_X,
+    PRIMARY_BORDER, TINT_BACKGROUND, TINT_BORDER, TINT_HOVER,
+};
 use crate::theme::{ColorToken, LengthToken, TextSize, Theme};
 
 /// Button variants (Classic `.crosshook-button` and its modifiers).
@@ -71,6 +74,18 @@ impl ButtonStyle {
     }
 }
 
+/// A warning or danger button's colours from its base colour: the background, hover and border
+/// tints, then the full-strength text colour. Classic tints each variant the same way
+/// (`.crosshook-button--warning`, `.crosshook-button--danger`).
+fn tinted(base: Hsla) -> (Hsla, Hsla, Hsla, Hsla) {
+    (
+        fade(base, TINT_BACKGROUND),
+        fade(base, TINT_HOVER),
+        fade(base, TINT_BORDER),
+        base,
+    )
+}
+
 pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> ButtonStyle {
     let c = |t| theme.color(t);
     let primary_text = [c(ColorToken::OnAccentStrong), c(ColorToken::Bg)];
@@ -78,7 +93,7 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
         ButtonVariant::Primary => (
             c(ColorToken::Accent),
             c(ColorToken::AccentStrong),
-            fade(c(ColorToken::Accent), 0.45),
+            fade(c(ColorToken::Accent), PRIMARY_BORDER),
             // Classic keeps white text, which fails contrast on the high-contrast yellow.
             readable_on(c(ColorToken::Accent), primary_text),
         ),
@@ -94,18 +109,8 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
             c(ColorToken::BorderMuted),
             c(ColorToken::TextMuted),
         ),
-        ButtonVariant::Warning => (
-            fade(c(ColorToken::Warning), 0.16),
-            fade(c(ColorToken::Warning), 0.26),
-            fade(c(ColorToken::Warning), 0.28),
-            c(ColorToken::Warning),
-        ),
-        ButtonVariant::Danger => (
-            fade(c(ColorToken::Danger), 0.16),
-            fade(c(ColorToken::Danger), 0.26),
-            fade(c(ColorToken::Danger), 0.28),
-            c(ColorToken::Danger),
-        ),
+        ButtonVariant::Warning => tinted(c(ColorToken::Warning)),
+        ButtonVariant::Danger => tinted(c(ColorToken::Danger)),
     };
     // White on Classic's lighter hover accent is 2.7:1; pick the readable text for it too.
     let foreground_hover = if variant == ButtonVariant::Primary {
@@ -116,12 +121,12 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
     let (min_height, padding_x, text) = match size {
         ButtonSize::Regular => (
             theme.length(LengthToken::TouchTargetMin),
-            18.0,
+            BUTTON_PADDING_X,
             TextSize::Base,
         ),
         ButtonSize::Compact => (
             theme.length(LengthToken::TouchTargetCompact),
-            14.0,
+            BUTTON_COMPACT_PADDING_X,
             TextSize::Md,
         ),
     };
@@ -182,7 +187,7 @@ pub fn input(theme: &Theme) -> InputStyle {
         placeholder: theme.color(ColorToken::TextSubtle),
         radius: theme.length(LengthToken::RadiusMd),
         min_height: theme.length(LengthToken::TouchTargetMin),
-        padding_x: theme.spacing(14.0),
+        padding_x: theme.spacing(INPUT_PADDING_X),
         border_width: theme.scaled(BORDER),
     }
 }

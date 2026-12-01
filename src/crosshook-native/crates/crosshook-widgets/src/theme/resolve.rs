@@ -103,10 +103,10 @@ impl TokenValues {
             }
         }
         Self {
-            colors: ColorToken::ALL.map(|t| color(&colors, colors[t as usize], 0)),
-            lengths: LengthToken::ALL.map(|t| length(&lengths, lengths[t as usize], 0)),
-            durations: DurationToken::ALL.map(|t| duration(&durations, durations[t as usize], 0)),
-            shadows: ShadowToken::ALL.map(|t| shadow(&shadows, shadows[t as usize], 0)),
+            colors: ColorToken::ALL.map(|t| walk(&colors, colors[t as usize], 0)),
+            lengths: LengthToken::ALL.map(|t| walk(&lengths, lengths[t as usize], 0)),
+            durations: DurationToken::ALL.map(|t| walk(&durations, durations[t as usize], 0)),
+            shadows: ShadowToken::ALL.map(|t| walk(&shadows, shadows[t as usize], 0)),
         }
     }
 
@@ -134,67 +134,127 @@ fn missing(what: &str) {
     debug_assert!(false, "theme token resolution failed: {what}");
 }
 
-fn color(all: &[Option<ColorExpr>], expr: Option<ColorExpr>, depth: u8) -> Rgba {
+/// One kind of token expression: what it resolves to, and how it reads other tokens of its kind.
+trait Expr: Copy {
+    type Value: Copy;
+    /// What a token gets when it has no `:root` value or its `var()` chain is too deep.
+    const MISSING: Self::Value;
+    /// Its name in the failure message of a `debug_assert`ion.
+    const KIND: &'static str;
+    /// Follows `var()` references in `all` (every token's last matching declaration).
+    fn value(self, all: &[Option<Self>], depth: u8) -> Self::Value;
+}
+
+/// Resolves `expr`, a token's last matching declaration, against `all`. The depth guard is
+/// shared by every kind.
+fn walk<E: Expr>(all: &[Option<E>], expr: Option<E>, depth: u8) -> E::Value {
+    if depth > MAX_DEPTH {
+        missing(&format!("{} var() chain too deep", E::KIND));
+        return E::MISSING;
+    }
     match expr {
-        _ if depth > MAX_DEPTH => {
-            missing("colour var() chain too deep");
-            TRANSPARENT
-        }
-        Some(ColorExpr::Lit(rgba)) => rgba,
-        Some(ColorExpr::Var(token)) => color(all, all[token as usize], depth + 1),
-        Some(ColorExpr::Mix(a, weight, b)) => mix_srgb(
-            color(all, Some(*a), depth + 1),
-            weight,
-            color(all, Some(*b), depth + 1),
-        ),
+        Some(expr) => expr.value(all, depth),
         None => {
-            missing("colour token without a :root value");
-            TRANSPARENT
+            missing(&format!("{} token without a :root value", E::KIND));
+            E::MISSING
         }
     }
 }
 
-fn length(all: &[Option<LengthExpr>], expr: Option<LengthExpr>, depth: u8) -> f32 {
-    match expr {
-        _ if depth > MAX_DEPTH => {
-            missing("length var() chain too deep");
-            0.0
-        }
-        Some(LengthExpr::Px(px)) => px,
-        Some(LengthExpr::Var(token)) => length(all, all[token as usize], depth + 1),
-        None => {
-            missing("length token without a :root value");
-            0.0
+impl Expr for ColorExpr {
+    type Value = Rgba;
+    const MISSING: Rgba = TRANSPARENT;
+    const KIND: &'static str = "colour";
+
+    fn value(self, all: &[Option<Self>], depth: u8) -> Rgba {
+        match self {
+            ColorExpr::Lit(rgba) => rgba,
+            ColorExpr::Var(token) => walk(all, all[token as usize], depth + 1),
+            ColorExpr::Mix(a, weight, b) => mix_srgb(
+                walk(all, Some(*a), depth + 1),
+                weight,
+                walk(all, Some(*b), depth + 1),
+            ),
         }
     }
 }
 
-fn duration(all: &[Option<DurationExpr>], expr: Option<DurationExpr>, depth: u8) -> u32 {
-    match expr {
-        _ if depth > MAX_DEPTH => {
-            missing("duration var() chain too deep");
-            0
-        }
-        Some(DurationExpr::Ms(ms)) => ms,
-        Some(DurationExpr::Var(token)) => duration(all, all[token as usize], depth + 1),
-        None => {
-            missing("duration token without a :root value");
-            0
+impl Expr for LengthExpr {
+    type Value = f32;
+    const MISSING: f32 = 0.0;
+    const KIND: &'static str = "length";
+
+    fn value(self, all: &[Option<Self>], depth: u8) -> f32 {
+        match self {
+            LengthExpr::Px(px) => px,
+            LengthExpr::Var(token) => walk(all, all[token as usize], depth + 1),
         }
     }
 }
 
-fn shadow(all: &[Option<ShadowExpr>], expr: Option<ShadowExpr>, depth: u8) -> ShadowLit {
-    match expr {
-        _ if depth > MAX_DEPTH => {
-            missing("shadow var() chain too deep");
-            NO_SHADOW
+impl Expr for DurationExpr {
+    type Value = u32;
+    const MISSING: u32 = 0;
+    const KIND: &'static str = "duration";
+
+    fn value(self, all: &[Option<Self>], depth: u8) -> u32 {
+        match self {
+            DurationExpr::Ms(ms) => ms,
+            DurationExpr::Var(token) => walk(all, all[token as usize], depth + 1),
         }
-        Some(ShadowExpr::Lit(lit)) => lit,
-        Some(ShadowExpr::Var(token)) => shadow(all, all[token as usize], depth + 1),
-        None => {
-            missing("shadow token without a :root value");
-            NO_SHADOW
+    }
+}
+
+impl Expr for ShadowExpr {
+    type Value = ShadowLit;
+    const MISSING: ShadowLit = NO_SHADOW;
+    const KIND: &'static str = "shadow";
+
+    fn value(self, all: &[Option<Self>], depth: u8) -> ShadowLit {
+        match self {
+            ShadowExpr::Lit(lit) => lit,
+            ShadowExpr::Var(token) => walk(all, all[token as usize], depth + 1),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::value::rgba8;
+    use super::*;
+
+    /// `variables.css` has no `var()` duration or shadow today, so the generated `BLOCKS` never
+    /// exercise those arms; a hand-built table does.
+    #[test]
+    fn var_durations_and_shadows_follow_their_target() {
+        let lit = ShadowLit {
+            x: 0.0,
+            y: 2.0,
+            blur: 8.0,
+            spread: 0.0,
+            color: rgba8(0, 0, 0, 0.3),
+        };
+        let mut durations = [None; DurationToken::ALL.len()];
+        durations[DurationToken::TransitionStandard as usize] =
+            Some(DurationExpr::Var(DurationToken::TransitionFast));
+        durations[DurationToken::TransitionFast as usize] = Some(DurationExpr::Ms(120));
+        let mut shadows = [None; ShadowToken::ALL.len()];
+        shadows[ShadowToken::Soft as usize] = Some(ShadowExpr::Var(ShadowToken::Strong));
+        shadows[ShadowToken::Strong as usize] = Some(ShadowExpr::Lit(lit));
+
+        let duration = |token: DurationToken| walk(&durations, durations[token as usize], 0);
+        let shadow = |token: ShadowToken| walk(&shadows, shadows[token as usize], 0);
+        assert_eq!(duration(DurationToken::TransitionStandard), 120);
+        assert_eq!(shadow(ShadowToken::Soft), lit);
+    }
+
+    /// `missing` is a `debug_assert`, so this holds in debug builds only (every test run).
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "theme token resolution failed: duration var() chain too deep")]
+    fn a_var_cycle_fails_loudly_in_debug_builds() {
+        let token = DurationToken::TransitionStandard;
+        let looped = [Some(DurationExpr::Var(token)); DurationToken::ALL.len()];
+        let _ = walk(&looped, looped[token as usize], 0);
     }
 }

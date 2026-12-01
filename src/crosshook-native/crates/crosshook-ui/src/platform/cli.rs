@@ -11,7 +11,10 @@ pub struct CliArgs {
     /// `--help` / `-h`.
     pub help: bool,
     /// `--gallery`: open the theme gallery instead of the app (builds with the
-    /// `gallery` feature only).
+    /// `gallery` feature only). It takes the single-instance lock like a
+    /// normal start, so with CrossHook already running that instance is
+    /// activated instead: `bridge::start` claims the lock before the root
+    /// view is chosen.
     pub gallery: bool,
     /// `--gallery=profile-editor[:<profile>]`: open the native profile editor
     /// alone (a new profile, or `<profile>`), for a manual run against an
@@ -22,23 +25,45 @@ pub struct CliArgs {
     pub crash_test: bool,
 }
 
-/// Usage text for `--help`.
-pub const USAGE: &str = "\
-Usage: crosshook-ui [--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>]
+/// The `--gallery` entries in the options list; only builds that accept the flags (the
+/// `gallery` feature) list them.
+const GALLERY_OPTIONS: &str = "
+  --gallery           Open the theme gallery (builds with the `gallery` feature
+                      only). Takes the single-instance lock: with CrossHook
+                      already running, that instance is activated instead.
+  --gallery=profile-editor[:<profile>]
+                      Open the profile editor alone (`gallery` feature only).";
+/// The `--crash-test` entry; only debug builds accept the flag.
+const CRASH_TEST_OPTION: &str = "
+  --crash-test        Crash on purpose to test the crash log (debug builds
+                      only).";
+
+/// Usage text for `--help`. An option is listed only in builds that accept it, so the
+/// usage line and the options list agree with the parser.
+pub fn usage() -> String {
+    let gallery = cfg!(feature = "gallery");
+    format!(
+        "Usage: crosshook-ui [--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>]{gallery_flag}
 
 Native CrossHook UI (preview).
 
 Options:
   --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
-                      [ui].renderer in settings.toml.
-  --gallery           Open the theme gallery (debug builds with the
-                      `gallery` feature only).
-  --gallery=profile-editor[:<profile>]
-                      Open the profile editor alone (`gallery` feature
-                      only).
-  --crash-test        Crash on purpose to test the crash log (debug builds
-                      only).
-  -h, --help          Show this help.";
+                      [ui].renderer in settings.toml.{gallery_options}{crash_test_option}
+  -h, --help          Show this help.",
+        gallery_flag = if gallery {
+            " [--gallery[=profile-editor[:<profile>]]]"
+        } else {
+            ""
+        },
+        gallery_options = if gallery { GALLERY_OPTIONS } else { "" },
+        crash_test_option = if cfg!(debug_assertions) {
+            CRASH_TEST_OPTION
+        } else {
+            ""
+        },
+    )
+}
 
 impl CliArgs {
     /// Parses `args` (including the program name, as `std::env::args_os`).
@@ -140,6 +165,19 @@ mod tests {
             );
             assert!(parse(&["--gallery=profile-editor:"]).is_err());
         }
+    }
+
+    #[test]
+    fn usage_lists_each_option_exactly_in_the_builds_that_accept_it() {
+        let text = usage();
+        let gallery = cfg!(feature = "gallery");
+        assert_eq!(text.contains("--gallery"), gallery);
+        assert_eq!(text.contains("[--gallery"), gallery);
+        assert_eq!(text.contains("--crash-test"), cfg!(debug_assertions));
+        // Every option starts on its own line, whichever build prints the text.
+        assert!(text.starts_with("Usage: crosshook-ui [--renderer <"));
+        assert!(text.contains("\n  --renderer <value>  "));
+        assert!(text.ends_with("\n  -h, --help          Show this help."));
     }
 
     #[test]
