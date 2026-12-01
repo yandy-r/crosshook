@@ -8,7 +8,7 @@
 
 use std::sync::Mutex;
 
-use super::text::one_line;
+use crosshook_widgets::text::one_line;
 
 /// gpui's adapter-selection line, e.g. `Selected GPU adapter: "…" (Vulkan)`.
 const ADAPTER_PREFIX: &str = "Selected GPU adapter:";

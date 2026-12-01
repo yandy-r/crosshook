@@ -6,4 +6,3 @@ pub mod cli;
 pub mod kit_theme;
 pub mod logging;
 pub mod renderer;
-pub mod text;

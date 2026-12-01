@@ -19,7 +19,7 @@ use crate::platform::renderer::{
     loader, relaunch_clears, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV,
     FALLBACK_REASON_ENV,
 };
-use crate::platform::text::one_line;
+use crosshook_widgets::text::one_line;
 
 /// Exit status when no renderer could open a window.
 pub const EXIT_NO_RENDERER: i32 = 3;
