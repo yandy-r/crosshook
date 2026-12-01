@@ -117,10 +117,11 @@ run_publish() {
   local version="$1" branch="$2" builddir="$3" bundle_out="$4"
   shift 4
   rm -rf "$W/site.next" "$bundle_out"
-  CROSSHOOK_FLATPAK_GPG_PRIVATE_KEY="$SECRET_KEY" CROSSHOOK_FLATPAK_GPG_PASSPHRASE="$PASSPHRASE" \
+  # Relative --site-out and --bundle-out, as the workflow passes them.
+  (cd "$W" && CROSSHOOK_FLATPAK_GPG_PRIVATE_KEY="$SECRET_KEY" CROSSHOOK_FLATPAK_GPG_PASSPHRASE="$PASSPHRASE" \
     bash /src/scripts/flatpak-repo.sh publish --builddir "$builddir" --branch "$branch" \
-    --version "$version" --site-out "$W/site.next" --bundle-out "$bundle_out" \
-    --site-url "$BASE/site" --public-key "$PUB" "$@"
+    --version "$version" --site-out site.next --bundle-out "${bundle_out#"$W"/}" \
+    --site-url "$BASE/site" --public-key "$PUB" "$@")
 }
 
 publish() { # VERSION BRANCH BUILDDIR [EXTRA...]: publishes and replaces the site.

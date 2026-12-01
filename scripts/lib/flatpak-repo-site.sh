@@ -61,16 +61,17 @@ EOF
 # report_and_check_size SITE: prints the size and commits per ref, and fails
 # above the Pages budget.
 report_and_check_size() {
-  local site="$1" bytes mib budget ref commits report
+  local site="$1" bytes mib budget ref refs commits report
+  refs="$(ostree --repo="$site/repo" refs | sort)" || die "cannot list refs of $site/repo"
   bytes="$(du -sb "$site" | cut -f1)"
   mib=$(((bytes + 1048575) / 1048576))
   budget="$CONF_SIZE_BUDGET_MB"
   report="$(
     printf '| Ref | Commits kept |\n| --- | --- |\n'
-    while IFS= read -r ref; do
+    for ref in $refs; do
       commits="$(ostree --repo="$site/repo" log "$ref" | grep -c '^commit ')"
       printf '| %s | %s |\n' "$ref" "$commits"
-    done < <(ostree --repo="$site/repo" refs | sort)
+    done
   )"
   printf '%s\n\nSite size: %s MiB of a %s MiB budget (%s bytes).\n' "$report" "$mib" "$budget" "$bytes" >&2
   if [[ -n "${GITHUB_STEP_SUMMARY-}" ]]; then

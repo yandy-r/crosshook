@@ -30,7 +30,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLATPAK_DIR="$ROOT_DIR/packaging/flatpak"
 CONF_FILE="$FLATPAK_DIR/ostree-repo.conf"
 PUBLIC_KEY="$FLATPAK_DIR/crosshook.gpg"
-CONF_KEYS=(APP_ID REMOTE_NAME SITE_URL REPO_TITLE REPO_COMMENT HOMEPAGE BRANCHES
+CONF_KEYS=(APP_ID ARCH REMOTE_NAME SITE_URL REPO_TITLE REPO_COMMENT HOMEPAGE BRANCHES
   DEFAULT_BRANCH PRUNE_DEPTH SIZE_BUDGET_MB RUNTIME_REPO)
 
 WORK_DIR=""
@@ -109,6 +109,7 @@ load_conf() {
   done
   [[ "$CONF_APP_ID" =~ ^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+$ ]] \
     || die "APP_ID is not a valid application ID: $CONF_APP_ID"
+  [[ "$CONF_ARCH" =~ ^[a-z0-9_]+$ ]] || die "invalid ARCH: $CONF_ARCH"
   [[ "$CONF_PRUNE_DEPTH" =~ ^[1-9][0-9]*$ ]] || die "PRUNE_DEPTH must be a positive integer"
   [[ "$CONF_SIZE_BUDGET_MB" =~ ^[1-9][0-9]*$ ]] || die "SIZE_BUDGET_MB must be a positive integer"
   for key in $CONF_BRANCHES; do
@@ -190,8 +191,10 @@ commits_of() {
 # sign_history REPO: every kept commit carries a signature from every signing
 # key, so a rotated-in key verifies the whole history.
 sign_history() {
-  local repo="$1" commit missing i
+  local repo="$1" commits commit missing i
+  commits="$(commits_of "$repo")"
   while IFS= read -r commit; do
+    [[ -n "$commit" ]] || continue
     missing="$(missing_signers "$repo" "$commit")"
     [[ -z "$missing" ]] && continue
     for i in "${!SIGNER_KEYIDS[@]}"; do
@@ -201,7 +204,7 @@ sign_history() {
     done
     missing="$(missing_signers "$repo" "$commit")"
     [[ -z "$missing" ]] || die "commit $commit still lacks signatures by: $missing"
-  done < <(commits_of "$repo")
+  done <<<"$commits"
 }
 
 # published_version REPO REF: the version in REF's head subject, or nothing
@@ -234,7 +237,8 @@ version_gt() {
 # self_check SITE PUBKEY REF: the published site verifies with the public key
 # alone, and REF's head carries a signature from every signing key.
 self_check() {
-  local site="$1" pubkey="$2" ref="$3" check="$WORK_DIR/self-check" missing
+  local site ref="$3" pubkey="$2" check="$WORK_DIR/self-check" missing
+  site="$(realpath "$1")"
   ostree --repo="$check" init --mode=archive-z2
   ostree --repo="$check" remote add --set=gpg-verify=true --set=gpg-verify-summary=true \
     --gpg-import="$pubkey" self "file://$site/repo"
@@ -272,6 +276,9 @@ cmd_publish() {
   local repo sign_args=() fpr metadata ref current branch published=()
   [[ -n "$BUILDDIR" && -n "$BRANCH" && -n "$VERSION" && -n "$SITE_OUT" && -n "$BUNDLE_OUT" ]] \
     || die "publish needs --builddir, --branch, --version, --site-out and --bundle-out"
+  # Absolute paths: file:// URLs and later directory changes need them.
+  BUILDDIR="$(realpath -m "$BUILDDIR")" SITE_OUT="$(realpath -m "$SITE_OUT")"
+  BUNDLE_OUT="$(realpath -m "$BUNDLE_OUT")" PUBLIC_KEY="$(realpath -m "$PUBLIC_KEY")"
   init_common
   is_branch "$BRANCH" || die "branch '$BRANCH' is not one of: $CONF_BRANCHES"
   [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?(\+[0-9A-Za-z.]+)?$ ]] \
@@ -292,7 +299,7 @@ cmd_publish() {
 
   repo="$WORK_DIR/repo"
   mirror_live_repo "$repo" "$REPO_URL" "$PUBKEY_BIN" "$HISTORY"
-  ref="app/$CONF_APP_ID/$(flatpak --default-arch)/$BRANCH"
+  ref="app/$CONF_APP_ID/$CONF_ARCH/$BRANCH"
   current="$(published_version "$repo" "$ref")"
   if [[ -n "$current" ]] && ! version_gt "$VERSION" "$current"; then
     ((ALLOW_DOWNGRADE)) || die "$VERSION is not newer than $current on $BRANCH; pass --allow-downgrade to publish it anyway"
@@ -301,7 +308,7 @@ cmd_publish() {
   sign_history "$repo"
 
   log "exporting $CONF_APP_ID $VERSION to branch $BRANCH"
-  flatpak build-export "${sign_args[@]}" --no-update-summary \
+  flatpak build-export "${sign_args[@]}" --arch="$CONF_ARCH" --no-update-summary \
     --subject="$CONF_APP_ID $VERSION" "$repo" "$BUILDDIR" "$BRANCH"
   log "updating the repository (static deltas, prune depth $CONF_PRUNE_DEPTH)"
   flatpak build-update-repo "${sign_args[@]}" \
@@ -311,13 +318,13 @@ cmd_publish() {
 
   log "building the repo-linked bundle"
   mkdir -p "$(dirname "$BUNDLE_OUT")"
-  flatpak build-bundle --repo-url="$REPO_URL/" --gpg-keys="$PUBKEY_BIN" \
+  flatpak build-bundle --arch="$CONF_ARCH" --repo-url="$REPO_URL/" --gpg-keys="$PUBKEY_BIN" \
     --runtime-repo="$CONF_RUNTIME_REPO" "$repo" "$BUNDLE_OUT" "$CONF_APP_ID" "$BRANCH"
 
   mkdir -p "$SITE_OUT"
   mv "$repo" "$SITE_OUT/repo"
   for branch in $CONF_BRANCHES; do
-    ostree --repo="$SITE_OUT/repo" rev-parse "app/$CONF_APP_ID/$(flatpak --default-arch)/$branch" \
+    ostree --repo="$SITE_OUT/repo" rev-parse "app/$CONF_APP_ID/$CONF_ARCH/$branch" \
       >/dev/null 2>&1 && published+=("$branch")
   done
   write_descriptors "$SITE_OUT" "${published[@]}"
@@ -347,7 +354,7 @@ cmd_verify_live() {
   SITE_URL="${SITE_URL_OVERRIDE:-$CONF_SITE_URL}"
   SITE_URL="${SITE_URL%/}"
   check_url "$SITE_URL" any
-  ref="app/$CONF_APP_ID/x86_64/$BRANCH"
+  ref="app/$CONF_APP_ID/$CONF_ARCH/$BRANCH"
   deadline=$((SECONDS + TIMEOUT))
   while :; do
     live_head="$(curl -fsS --max-time 30 "$SITE_URL/repo/refs/heads/$ref" 2>/dev/null | tr -d '[:space:]')" || live_head=""

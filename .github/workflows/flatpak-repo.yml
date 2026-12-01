@@ -163,7 +163,8 @@ jobs:
         with:
           name: flatpak-repo-builddir
           path: builddir.tar
-          retention-days: 1
+          # Outlives a slow approval of the protected release environment.
+          retention-days: 7
           overwrite: true
           if-no-files-found: error
 
@@ -195,16 +196,20 @@ jobs:
       - name: Unpack the build directory (no secrets in this step)
         run: |
           set -euo pipefail
-          if tar -tf builddir.tar | grep -Ev '^(\./)?(files|metadata|export)(/|$)' | grep -q .; then
-            echo "::error::unexpected paths in builddir.tar"
+          # Listings go to files first: `grep -q` on a pipe can hide a match
+          # behind SIGPIPE under pipefail.
+          list="$RUNNER_TEMP/builddir.list"
+          tar -tf builddir.tar >"$list"
+          tar -tvf builddir.tar >"$list.long"
+          if grep -Ev '^(\./)?(files|metadata|export)(/|$)' "$list" >/dev/null \
+            || grep -E '(^/|(^|/)\.\.(/|$))' "$list" >/dev/null \
+            || grep -E ' (->|link to) (/|(.*/)?\.\.(/|$))' "$list.long" >/dev/null; then
+            echo "::error::unexpected or unsafe paths in builddir.tar"
             exit 1
           fi
-          if tar -tf builddir.tar | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
-            echo "::error::unsafe paths in builddir.tar"
-            exit 1
-          fi
-          mkdir builddir
-          tar -C builddir --no-same-owner -xf builddir.tar
+          # Outside the checkout, so nothing in the archive can reach the scripts.
+          mkdir "$RUNNER_TEMP/builddir"
+          tar -C "$RUNNER_TEMP/builddir" --no-same-owner -xf builddir.tar
 
       - name: Sign, update and prune the repository
         id: publish
@@ -224,7 +229,7 @@ jobs:
             bootstrap | reset) extra+=("--$HISTORY") ;;
             *) echo "::error::unknown history mode: $HISTORY"; exit 1 ;;
           esac
-          ./scripts/flatpak-repo.sh publish --builddir builddir --branch "$BRANCH" \
+          ./scripts/flatpak-repo.sh publish --builddir "$RUNNER_TEMP/builddir" --branch "$BRANCH" \
             --version "$VERSION" --site-out site \
             --bundle-out "bundle/CrossHook_${VERSION}_amd64.flatpak" "${extra[@]}"
 

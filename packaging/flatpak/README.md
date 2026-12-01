@@ -268,7 +268,7 @@ from `main` with a tag). It is skipped unless the repository variable
    when keys change, refuses a version that is not newer than the branch's current one (unless
    `allow_downgrade`), runs `flatpak build-export --gpg-sign`, then
    `flatpak build-update-repo --generate-static-deltas --prune --prune-depth=5 --gpg-sign`, builds
-   the repo-linked bundle, renders the descriptors, re-verifies the whole site with the public key
+   the repo-linked bundle, renders the descriptors, re-verifies the new site's commit and summary signatures with the public key
    alone and enforces the size budget.
 4. **deploy** publishes the site to Pages (`github-pages` environment).
 5. **verify-live** waits (up to 20 minutes) until the Pages CDN serves the new branch head and
@@ -278,7 +278,11 @@ from `main` with a tag). It is skipped unless the repository variable
 Publishes are serialized (`concurrency: flatpak-repo`); each one rebuilds the site from the live
 one, so the live repository is the only state. Because a run holds the lock until `verify-live`
 sees its own publish, the next publish never mirrors a stale CDN copy. Runs that will not publish
-use their own concurrency group, so they cannot evict a queued publish. A `.flatpakref` is
+use their own concurrency group, so they cannot evict a queued publish. GitHub keeps only one
+_pending_ run per group, though: if a third release is tagged while one publish runs and another
+waits, the waiting one is cancelled. Re-run it by hand (`workflow_dispatch` with its tag) after
+the newer one finishes; the downgrade guard then needs `allow_downgrade` only if the cancelled
+version is older on the same branch. A `.flatpakref` is
 published for each branch that has a commit. The first publish needs `history: bootstrap`; it
 is refused once a repository is live, and an ordinary publish is refused when none is.
 
@@ -329,8 +333,7 @@ re-exporting `crosshook.gpg` also works):
    key's signature to every kept commit; the new `.flatpakrepo` carries both keys.
 3. Announce the new fingerprint in the release notes. Existing users import it once:
    `curl -fsSLo crosshook.gpg https://yandy-r.github.io/crosshook/crosshook.gpg && flatpak remote-modify --gpg-import=crosshook.gpg crosshook`
-   (check the fingerprint with `gpg --show-keys crosshook.gpg`). Re-adding the remote from
-   `crosshook.flatpakrepo` also works.
+   (check the fingerprint with `gpg --show-keys crosshook.gpg`).
 4. After at least one release cycle, commit `crosshook.gpg` and the secret with the new key only.
    Users who never imported the new key stop getting updates until they do.
 
