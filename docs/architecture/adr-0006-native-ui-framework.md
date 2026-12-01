@@ -242,6 +242,48 @@ through Settings (M3-06) or `settings.toml`.
 - iced ships upstream AccessKit, or an iced 1.0 release. Re-run the slice comparison and compare it with gpui's
   delivered state.
 
+## Addendum: virtualized widgets (M1-18)
+
+**Question.** The plan asked whether to vendor iced's unmerged list widget (`feature/list-widget-reloaded`, iced
+`#439`) or to build a custom culled widget. With gpui chosen, the iced branch no longer applies; the real choice was
+between GPUI Kit's `List`/`Table`, a fully custom element, and gpui's own culled `uniform_list` and `list`.
+
+**Decision.** `crosshook-widgets/src/virtual/` wraps gpui's own elements:
+
+- `uniform_list` for fixed-height rows and for the library card grid (one uniform row of cards per item);
+- `list` (`ListState`) for rows that measure their own height.
+
+Both already build only the items in view and scroll natively. CrossHook adds what they lack:
+
+- a keyboard cursor that moves over items that were never built and joins the M1-15 focus layer (one focus stop,
+  with edge hand-off);
+- grid columns derived from the width;
+- a visible-range report for the M1-21 image pipeline;
+- the `LogView` ring buffer and follow-tail;
+- the `VirtualTable` sort model and sticky header.
+
+The models (`cursor`, `ring`, `sort`) are toolkit-free and unit-tested; the gpui layer is covered by `#[gpui::test]`.
+
+**Why not the alternatives.**
+
+- GPUI Kit's `List` and `Table` own their data through delegate traits, draw their own selection, and do not register
+  with the CrossHook focus zones. Wrapping them would mean fighting their keys and state.
+- A fully custom element would re-implement scrolling, momentum and hit-testing that `uniform_list` already does well,
+  for no measured gain.
+
+**Costs accepted.**
+
+- `uniform_list` builds item 0 once per frame to measure the row height: one extra item, whatever the count.
+- Measured rows reveal a far item by placing it at the top, because only built rows have heights.
+- Log lines are one fixed-height row each. A line longer than 16 KiB is cut in the view (the log file keeps it whole).
+
+**Bounds.** The ring keeps at most 10,000 lines and 8 MiB of text. Pending appends are flushed early once they exceed
+the ring's line cap, so a producer cannot grow memory between frames. Everything is runtime-only.
+
+**Measurements.** `cargo run --release -p crosshook-widgets --example virtual_bench -- log|grid` replays 50,000 lines
+at 5,000 lines/s and scrolls a 500-card grid; M1-28 folds both scenarios into the bench harness. Results on E1 are in
+the M1-18 pull request.
+
 ## References
 
 - Research and plan: [`docs/research/native-ui-migration/README.md`](../research/native-ui-migration/README.md)

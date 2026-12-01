@@ -9,3 +9,5 @@ pub mod icons;
 pub mod overlay;
 pub mod text;
 pub mod theme;
+/// `virtual` is a reserved word, so the module is `r#virtual`.
+pub mod r#virtual;

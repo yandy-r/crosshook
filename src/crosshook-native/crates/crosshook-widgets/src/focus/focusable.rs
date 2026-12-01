@@ -92,6 +92,7 @@ pub struct Focusable {
     on_activate: Option<ActivateFn>,
     on_step: Option<StepFn>,
     ring: Option<FocusRing>,
+    fill: bool,
     child: AnyElement,
 }
 
@@ -107,6 +108,7 @@ impl Focusable {
             on_activate: None,
             on_step: None,
             ring: None,
+            fill: false,
             child: child.into_any_element(),
         }
     }
@@ -142,6 +144,13 @@ impl Focusable {
     /// [`Focusable::handle`].
     pub fn on_step(mut self, f: impl Fn(i32, &mut Window, &mut App) + 'static) -> Self {
         self.on_step = Some(Rc::new(f));
+        self
+    }
+
+    /// Makes the wrapper fill its parent, for a control that sizes itself to the space it gets (a
+    /// virtual list).
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -191,6 +200,7 @@ impl Focusable {
             .role(accessible_role(self.a11y.role))
             .aria_label(self.a11y.label.clone())
             .relative()
+            .when(self.fill, gpui::Styled::size_full)
             .rounded(ring.radius)
             .border(ring.width)
             .border_color(if ring_on {
