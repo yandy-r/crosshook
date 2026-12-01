@@ -171,6 +171,7 @@ simulator tests (fake launch and dependency services). The throughput scenario
 (5,000 lines/s for 10 s, replayed frame by frame) is
 `screens::console::tests::a_log_flood_stays_within_the_ring_bound`; run it with
 `--nocapture` to print the frame times.
+
 ## Controller input (YAN-839)
 
 Controller navigation reuses the shell's focus zones, spatial navigation, overlays
