@@ -201,7 +201,7 @@ fn a_press_outside_closes_the_menu_and_focuses_the_clicked_control(cx: &mut Test
 fn a_menu_opened_in_the_bottom_right_corner_stays_inside_the_margin(cx: &mut TestAppContext) {
     let (window, view) = open_on_card(cx);
     update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.open_menu(
+        let _ = shell.overlays.open_menu(
             AnchorTarget::Point {
                 x: 1270.0,
                 y: 790.0,
@@ -239,7 +239,7 @@ fn opening_a_second_menu_replaces_the_first(cx: &mut TestAppContext) {
     let first_prefix = menu_prefix(&view, cx);
 
     update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.open_menu(
+        let _ = shell.overlays.open_menu(
             AnchorTarget::Point { x: 600.0, y: 300.0 },
             vec![MenuItem::action("only", "Only")],
             |_, _, _| {},

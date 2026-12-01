@@ -36,8 +36,11 @@ use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
 /// when it reaches `Overlays`, so a field set directly is sanitized too.
 ///
 /// A closure stored in the host (`on_toast_action`, a menu's `on_select`, `confirm_then`'s
-/// `then`, `ModalSpec::on_dismiss`) must not capture an `Overlays`: that is a cycle that keeps
-/// the host alive and its pending confirms unresolved. Capture [`Overlays::downgrade`] instead.
+/// `then`, `ModalSpec::on_dismiss`, and the `content` of `open_modal` and `open_popover`) must
+/// not capture an `Overlays`: that is a cycle that keeps the host alive and its pending confirms
+/// unresolved. Capture [`Overlays::downgrade`] instead. Likewise, a task that awaits a confirm
+/// should hold only the [`Confirmation`]: call [`Overlays::confirm`] first, then move the
+/// `Confirmation` into the task, so closing the window still answers it `false`.
 #[derive(Clone)]
 pub struct Overlays(pub(in crate::overlay) Entity<OverlayHost>);
 
@@ -84,6 +87,7 @@ impl Overlays {
     ///
     /// `content` runs inside the root view's `render` on every frame, with the modal's
     /// [`ModalCx`] and the frame's [`FocusLayer`]; build controls with [`ModalCx::focusable`].
+    #[must_use = "`None` means the stack was full and nothing opened"]
     pub fn open_modal(
         &self,
         spec: ModalSpec,
@@ -133,6 +137,7 @@ impl Overlays {
     /// restored. Returns the dialog's id, or `None` when the stack is full (`then` never runs).
     /// `then` is also dropped without running when the host is dropped while the dialog is open,
     /// so do not rely on it for cleanup; await [`Overlays::confirm`] for an answer on every path.
+    #[must_use = "`None` means the stack was full and nothing opened"]
     pub fn confirm_then(
         &self,
         spec: ConfirmSpec,
@@ -159,6 +164,7 @@ impl Overlays {
 
     /// Opens a popover on the `placement` side of `anchor`, or `None` when the stack is full. A
     /// press outside closes it when `spec.dismiss` allows.
+    #[must_use = "`None` means the stack was full and nothing opened"]
     pub fn open_popover(
         &self,
         anchor: AnchorTarget,
@@ -177,6 +183,7 @@ impl Overlays {
     /// Opens a menu at `anchor`, replacing any menu or popover above the base surface, or `None`
     /// when the stack is full. `on_select` runs with the chosen item's id after the menu has
     /// closed and focus is restored to the opener.
+    #[must_use = "`None` means the stack was full and nothing opened"]
     pub fn open_menu(
         &self,
         anchor: AnchorTarget,

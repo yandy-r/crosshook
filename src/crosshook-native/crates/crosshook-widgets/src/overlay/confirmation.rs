@@ -19,7 +19,7 @@ struct Slot {
 
 /// Resolves to `true` only when the user armed and pressed the affirmative button.
 #[derive(Debug)]
-#[must_use = "a Confirmation does nothing unless awaited"]
+#[must_use = "the dialog opens either way; await this to learn the answer"]
 pub struct Confirmation {
     slot: Rc<RefCell<Slot>>,
 }
@@ -49,12 +49,16 @@ impl Resolver {
     }
 
     fn answer(&self, answer: bool) {
-        let mut slot = self.slot.borrow_mut();
-        if slot.value.is_some() {
-            return;
-        }
-        slot.value = Some(answer);
-        if let Some(waker) = slot.waker.take() {
+        let waker = {
+            let mut slot = self.slot.borrow_mut();
+            if slot.value.is_some() {
+                return;
+            }
+            slot.value = Some(answer);
+            slot.waker.take()
+        };
+        // Woken after the borrow ends, so a waker that polls inline can read the answer.
+        if let Some(waker) = waker {
             waker.wake();
         }
     }

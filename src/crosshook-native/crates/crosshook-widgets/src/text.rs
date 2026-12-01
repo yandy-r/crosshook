@@ -2,23 +2,40 @@
 //! show on one line, in a log record or an overlay.
 //!
 //! Control characters and invisible Unicode (bidi overrides, zero-width and
-//! format characters, variation selectors, tag characters, the Hangul fillers)
-//! become spaces, runs
-//! of whitespace collapse to one space, and the result is bounded in length.
-//! Std only; the input is walked once and stops being read once the bound is
-//! passed, so a very large input costs no more than its first `max` characters.
+//! format characters, variation selectors, tag characters, the Hangul fillers,
+//! blank-looking and private-use code points) become spaces, runs of whitespace
+//! collapse to one space, and the result is bounded in length. Runs of stacked
+//! combining marks are cut to [`MAX_COMBINING_RUN`], so one character cannot
+//! paint far outside its line. Std only and walked once: reading stops once
+//! `max` characters are kept, though a long run of dropped characters is still
+//! scanned (without allocating).
+
+/// The most combining marks kept on one base character; the rest are dropped.
+pub const MAX_COMBINING_RUN: usize = 2;
 
 /// Flattens `raw` to one line: control characters and invisible Unicode become
 /// spaces, whitespace runs collapse to a single space, surrounding whitespace
-/// is trimmed, and the result is cut to `max` characters (with `…` when cut).
+/// is trimmed, stacked combining marks are capped, and the result is cut to
+/// `max` characters (with `…` when cut).
 pub fn one_line(raw: &str, max: usize) -> String {
     let mut out = String::new();
     let mut kept = 0usize;
     let mut pending_space = false;
+    let mut marks = 0usize;
     for c in raw.chars() {
         if is_unsafe(c) || c.is_whitespace() {
             pending_space = kept > 0;
+            marks = 0;
             continue;
+        }
+        if is_combining_mark(c) {
+            // A mark with no base, or past the cap, is dropped.
+            if kept == 0 || pending_space || marks >= MAX_COMBINING_RUN {
+                continue;
+            }
+            marks += 1;
+        } else {
+            marks = 0;
         }
         if pending_space {
             if kept >= max {
@@ -49,33 +66,90 @@ pub fn sanitize(raw: &str, max: usize, placeholder: &str) -> String {
     }
 }
 
+/// The generic combining-mark blocks (diacritics that stack on any base).
+/// Script-specific marks (Devanagari vowel signs and the like) are left alone.
+fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0300}'..='\u{036F}'
+            | '\u{1AB0}'..='\u{1AFF}'
+            | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{20D0}'..='\u{20FF}'
+            | '\u{FE20}'..='\u{FE2F}'
+    )
+}
+
 fn is_unsafe(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
+            // Default-ignorable and format code points.
             '\u{00AD}'
                 | '\u{034F}'
+                | '\u{0600}'..='\u{0605}'
                 | '\u{061C}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{08E2}'
                 | '\u{115F}'..='\u{1160}'
-                | '\u{180B}'..='\u{180E}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
                 | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{2029}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{206F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
                 | '\u{3164}'
                 | '\u{FE00}'..='\u{FE0F}'
                 | '\u{FEFF}'
                 | '\u{FFA0}'
-                | '\u{FFF9}'..='\u{FFFB}'
-                | '\u{E0000}'..='\u{E007F}'
-                | '\u{E0100}'..='\u{E01EF}'
+                | '\u{FFF0}'..='\u{FFFB}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E0FFF}'
+                // Blank-looking: Braille blank, object replacement.
+                | '\u{2800}'
+                | '\u{FFFC}'
+                // Private use: spoofable glyphs, meaningless outside one font.
+                | '\u{E000}'..='\u{F8FF}'
+                | '\u{F0000}'..='\u{FFFFD}'
+                | '\u{100000}'..='\u{10FFFD}'
         )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stacked_combining_marks_are_capped() {
+        let zalgo = format!("a{}b", "\u{0301}".repeat(500));
+        let flat = one_line(&zalgo, 100);
+        assert_eq!(flat, format!("a{}b", "\u{0301}".repeat(MAX_COMBINING_RUN)));
+        assert_eq!(
+            one_line("\u{0301}\u{0301}x", 10),
+            "x",
+            "a mark with no base is dropped"
+        );
+        assert_eq!(
+            one_line("e\u{0301}", 10),
+            "e\u{0301}",
+            "a single accent is kept"
+        );
+    }
+
+    #[test]
+    fn blank_looking_and_private_use_characters_become_spaces() {
+        for c in [
+            '\u{2800}',
+            '\u{FFFC}',
+            '\u{E000}',
+            '\u{F0000}',
+            '\u{0600}',
+            '\u{17B4}',
+            '\u{2065}',
+        ] {
+            assert_eq!(one_line(&format!("a{c}b"), 10), "a b", "U+{:04X}", c as u32);
+        }
+    }
 
     #[test]
     fn default_ignorable_characters_become_spaces() {

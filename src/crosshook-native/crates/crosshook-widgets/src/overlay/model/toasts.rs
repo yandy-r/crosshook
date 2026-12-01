@@ -19,7 +19,10 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::text::one_line;
+use crate::text::{one_line, sanitize};
+
+/// The label of a toast action whose label has nothing printable.
+pub const DEFAULT_ACTION_LABEL: &str = "Open";
 
 /// How many toasts are visible at once unless [`ToastQueue::new`] is given another bound.
 pub const DEFAULT_MAX_VISIBLE: usize = 3;
@@ -147,7 +150,7 @@ impl ToastSpec {
             .map(|body| one_line(&body, MAX_BODY_CHARS))
             .filter(|body| !body.is_empty());
         if let Some(action) = self.action.as_mut() {
-            action.label = one_line(&action.label, MAX_ACTION_LABEL_CHARS);
+            action.label = sanitize(&action.label, MAX_ACTION_LABEL_CHARS, DEFAULT_ACTION_LABEL);
         }
         self
     }
@@ -183,7 +186,7 @@ impl ToastSpec {
     ) -> Self {
         self.action = Some(ToastAction {
             id: id.into(),
-            label: one_line(&label.into(), MAX_ACTION_LABEL_CHARS),
+            label: sanitize(&label.into(), MAX_ACTION_LABEL_CHARS, DEFAULT_ACTION_LABEL),
         });
         self
     }
@@ -266,8 +269,10 @@ impl ToastEntry {
             Some(duration) if self.paused.any() => Timer::Paused {
                 remaining: duration,
             },
-            Some(duration) => Timer::Running {
-                deadline: now + duration,
+            // A duration too large for the clock never expires.
+            Some(duration) => match now.checked_add(duration) {
+                Some(deadline) => Timer::Running { deadline },
+                None => Timer::Sticky,
             },
         };
     }
@@ -278,8 +283,9 @@ impl ToastEntry {
             (Timer::Running { deadline }, true) => Timer::Paused {
                 remaining: deadline.saturating_duration_since(now),
             },
-            (Timer::Paused { remaining }, false) => Timer::Running {
-                deadline: now + remaining,
+            (Timer::Paused { remaining }, false) => match now.checked_add(remaining) {
+                Some(deadline) => Timer::Running { deadline },
+                None => Timer::Sticky,
             },
             (timer, _) => timer,
         };

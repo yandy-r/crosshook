@@ -25,9 +25,12 @@ use crate::overlay::motion;
 use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::positioned::{room, Positioned};
 use crate::overlay::view::modal::{ContentFn, DismissFn, ModalCx};
-use crate::text::one_line;
+use crate::text::{one_line, sanitize};
 use crate::theme::styles::{icon, surface, text, IconSize, SurfaceKind, TextRole};
 use crate::theme::{ColorToken, Theme};
+
+/// The label of an item whose label has nothing printable.
+pub const UNTITLED_ITEM: &str = "Untitled";
 
 /// The most characters a label keeps.
 const MAX_LABEL: usize = 80;
@@ -40,9 +43,6 @@ pub(crate) const MENU_LABEL: &str = "Menu";
 
 /// The narrowest a menu gets, in logical pixels.
 const MENU_MIN_WIDTH: f32 = 200.0;
-
-/// How far, in logical pixels, a menu or popover rises while it enters.
-const ENTER_RISE: f32 = 4.0;
 
 /// Runs when a menu item is chosen, with the item's id.
 pub type SelectFn = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -83,7 +83,7 @@ impl MenuItem {
                 destructive,
             } => Self::Action {
                 id,
-                label: Cow::Owned(one_line(&label, MAX_LABEL)),
+                label: Cow::Owned(sanitize(&label, MAX_LABEL, UNTITLED_ITEM)),
                 icon,
                 shortcut: shortcut.map(|hint| Cow::Owned(one_line(&hint, MAX_SHORTCUT))),
                 disabled,
@@ -97,7 +97,7 @@ impl MenuItem {
     pub fn action(id: impl Into<Cow<'static, str>>, label: impl AsRef<str>) -> Self {
         MenuItem::Action {
             id: id.into(),
-            label: Cow::Owned(one_line(label.as_ref(), MAX_LABEL)),
+            label: Cow::Owned(sanitize(label.as_ref(), MAX_LABEL, UNTITLED_ITEM)),
             icon: None,
             shortcut: None,
             disabled: false,
@@ -144,7 +144,8 @@ impl MenuItem {
 }
 
 /// The ids of the items focus can reach, in order: enabled actions only.
-pub fn focusable_ids(items: &[MenuItem]) -> Vec<&str> {
+#[cfg(test)]
+fn focusable_ids(items: &[MenuItem]) -> Vec<&str> {
     items
         .iter()
         .filter_map(|item| match item {
@@ -240,7 +241,6 @@ fn raised(
     animation: Option<gpui::Animation>,
     configure: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>,
 ) -> AnyElement {
-    let rise = theme.scaled(ENTER_RISE);
     let base = surface(theme, SurfaceKind::Elevated)
         .apply(div())
         .id((name, mcx.id.get()))
@@ -254,8 +254,8 @@ fn raised(
     let element = configure(base);
     match animation {
         Some(animation) => element
-            .with_animation((name, mcx.id.get()), animation, move |el, delta| {
-                el.opacity(delta).mt(rise * (1.0 - delta))
+            .with_animation((name, mcx.id.get()), animation, |el, delta| {
+                el.opacity(delta)
             })
             .into_any_element(),
         None => element.into_any_element(),
@@ -268,7 +268,6 @@ fn raised(
 /// `on_select` runs with the chosen item's id and then `on_close` runs with
 /// [`DismissReason::Action`]. Tab and Shift+Tab close the menu with [`DismissReason::Programmatic`]
 /// so focus returns to the opener. Only when `is_top` does a press outside close it.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_menu(
     mcx: &ModalCx,
     anchor: AnchorTarget,
@@ -346,7 +345,6 @@ pub(crate) fn render_menu(
 /// Draws one popover: an elevated surface holding `content`, placed on the `placement` side of
 /// `anchor`. Only when `is_top` does a press outside close it with
 /// [`DismissReason::OutsideClick`].
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_popover(
     mcx: &ModalCx,
     label: SharedString,

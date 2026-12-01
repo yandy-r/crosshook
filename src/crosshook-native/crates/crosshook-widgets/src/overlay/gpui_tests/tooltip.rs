@@ -272,7 +272,7 @@ fn opening_a_menu_hides_a_shown_tooltip(cx: &mut TestAppContext) {
     assert_eq!(shown(window, cx).as_deref(), Some("base.tip"));
 
     update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.open_menu(
+        let _ = shell.overlays.open_menu(
             AnchorTarget::Point { x: 600., y: 300. },
             vec![MenuItem::action("one", "One")],
             |_, _, _| {},

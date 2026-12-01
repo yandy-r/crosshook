@@ -45,7 +45,8 @@ pub fn context_menu(
         move |anchor: AnchorTarget, window: &mut Window, cx: &mut App| {
             let menu = items(window, cx);
             let on_select = Rc::clone(&on_select);
-            overlays.open_menu(
+            // A full stack opens nothing, and the press does nothing.
+            let _ = overlays.open_menu(
                 anchor,
                 menu,
                 move |item, window, cx| on_select(item, window, cx),

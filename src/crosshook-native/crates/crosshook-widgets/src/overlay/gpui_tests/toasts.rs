@@ -246,3 +246,46 @@ fn the_action_button_reports_the_toast_and_action_ids_and_dismisses(cx: &mut Tes
         "the action dismissed the toast"
     );
 }
+
+#[gpui::test]
+fn dismissing_a_focused_toast_moves_focus_to_a_live_control_and_releases_the_pause(
+    cx: &mut TestAppContext,
+) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    let id = show(&view, window, cx, ToastSpec::info("Saved"));
+    let target = dismiss_of(id);
+    tab_to(&view, window, cx, &target);
+
+    keys(window, cx, "enter");
+    assert_eq!(
+        visible(&view, window, cx),
+        0,
+        "Enter on dismiss removed the toast"
+    );
+    let now = focused(&view, cx).expect("focus stays on a control");
+    assert!(
+        rect_of(&view, cx, FocusId::new(now.clone())).is_some(),
+        "{now} is drawn this frame, not the vanished toast button"
+    );
+
+    // A second toast is not held by a stale focus pause: it expires on time.
+    show(&view, window, cx, ToastSpec::info("Again"));
+    advance(cx, secs(5.1));
+    assert_eq!(visible(&view, window, cx), 0, "no pause left behind");
+}
+
+#[gpui::test]
+fn with_max_toasts_bounds_the_visible_toasts(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays = shell.overlays.clone().with_max_toasts(1, cx);
+    });
+    for title in ["One", "Two", "Three"] {
+        show(&view, window, cx, ToastSpec::info(title));
+    }
+    assert_eq!(
+        visible(&view, window, cx),
+        1,
+        "one visible, the rest queued"
+    );
+}

@@ -67,7 +67,7 @@ fn an_outside_click_closes_a_menu_but_not_the_modal_under_it(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn a_click_on_a_toast_does_not_reach_the_backdrop_under_it(cx: &mut TestAppContext) {
+fn while_a_modal_is_open_toasts_sit_under_its_backdrop(cx: &mut TestAppContext) {
     let (window, view) = open(cx, HarnessOpts::default());
     open_plain_modal(window, &view, cx);
     let toast = update(&view, window, cx, |shell, _, cx| {
@@ -75,17 +75,61 @@ fn a_click_on_a_toast_does_not_reach_the_backdrop_under_it(cx: &mut TestAppConte
     });
     let dismiss = rect_of(&view, cx, dismiss_id(toast)).expect("the toast drew its dismiss button");
 
-    // A point on the card's text, left of the dismiss button.
+    // The press lands on the backdrop above the toast: the modal closes, the toast stays.
     click(
         window,
         cx,
-        dismiss.x - 120.0,
+        dismiss.x + dismiss.width / 2.0,
         dismiss.y + dismiss.height / 2.0,
     );
+    assert_eq!(depth(window, &view, cx), 0, "the backdrop took the press");
+    assert!(
+        rect_of(&view, cx, dismiss_id(toast)).is_some(),
+        "the toast's dismiss button never saw the press"
+    );
+}
+
+#[gpui::test]
+fn a_menu_opened_inside_a_popover_keeps_the_popover_open(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.open_popover(
+            AnchorTarget::Point { x: 200.0, y: 200.0 },
+            crate::overlay::Placement::BELOW_START,
+            ModalSpec::new("Filters"),
+            |_, _, _, _| gpui::IntoElement::into_any_element(div().w(px(100.)).h(px(40.))),
+            cx,
+        )
+    })
+    .expect("the stack has room");
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.open_menu(
+            AnchorTarget::Point { x: 220.0, y: 220.0 },
+            vec![MenuItem::action("one", "One")],
+            |_, _, _| {},
+            cx,
+        )
+    })
+    .expect("the stack has room");
     assert_eq!(
         depth(window, &view, cx),
-        1,
-        "the toast took the press; the modal backdrop never saw it"
+        2,
+        "the menu stacked on the popover"
+    );
+
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.open_menu(
+            AnchorTarget::Point { x: 240.0, y: 240.0 },
+            vec![MenuItem::action("two", "Two")],
+            |_, _, _| {},
+            cx,
+        )
+    })
+    .expect("the stack has room");
+    assert_eq!(
+        depth(window, &view, cx),
+        2,
+        "a second menu replaced the first, not the popover"
     );
 }
 

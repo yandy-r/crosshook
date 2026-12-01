@@ -260,13 +260,17 @@ fn a_menu_choice_runs_after_the_menu_closes_so_it_can_open_a_dialog(cx: &mut Tes
     window
         .update(cx, |shell, _, cx| {
             let overlays = shell.overlays.clone();
-            shell.overlays.open_menu(
+            let _ = shell.overlays.open_menu(
                 AnchorTarget::Point { x: 10.0, y: 10.0 },
                 vec![MenuItem::action("delete", "Delete")],
                 move |id, _, cx| {
                     assert_eq!(id, "delete");
                     seen.set(true);
-                    overlays.confirm_then(ConfirmSpec::new("Delete", "Sure?"), cx, |_, _, _| {});
+                    let _ = overlays.confirm_then(
+                        ConfirmSpec::new("Delete", "Sure?"),
+                        cx,
+                        |_, _, _| {},
+                    );
                 },
                 cx,
             );

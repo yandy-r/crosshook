@@ -9,9 +9,9 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::{
-    div, relative, AnimationExt as _, AnyElement, App, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Rgba, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window,
+    div, prelude::FluentBuilder as _, relative, AnimationExt as _, AnyElement, App, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Rgba, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Zone};
@@ -58,6 +58,8 @@ pub struct ModalSpec {
     pub initial_focus: Option<Cow<'static, str>>,
     /// Runs once when the modal closes, whatever the reason.
     pub on_dismiss: Option<DismissFn>,
+    /// The accessible description, read after the name (a dialog's body).
+    pub description: Option<SharedString>,
 }
 
 /// The accessible name of a modal or popover whose label has nothing printable.
@@ -66,6 +68,9 @@ pub const DEFAULT_MODAL_LABEL: &str = "Dialog";
 /// The longest accessible name kept, in characters.
 const MAX_MODAL_LABEL_CHARS: usize = 120;
 
+/// The longest accessible description kept, in characters.
+const MAX_MODAL_DESCRIPTION_CHARS: usize = 600;
+
 fn modal_label(raw: &str) -> SharedString {
     sanitize(raw, MAX_MODAL_LABEL_CHARS, DEFAULT_MODAL_LABEL).into()
 }
@@ -73,8 +78,19 @@ fn modal_label(raw: &str) -> SharedString {
 impl ModalSpec {
     /// The spec with its label flattened again; the field is public, so it may have been set
     /// directly.
+    /// Sets the accessible description, flattened to one line; dropped when nothing printable is
+    /// left.
+    pub fn description(mut self, text: &str) -> Self {
+        let flat = crate::text::one_line(text, MAX_MODAL_DESCRIPTION_CHARS);
+        self.description = (!flat.is_empty()).then(|| flat.into());
+        self
+    }
+
     pub(crate) fn sanitized(mut self) -> Self {
         self.label = modal_label(&self.label);
+        if let Some(text) = self.description.take() {
+            self = self.description(&text);
+        }
         self
     }
 
@@ -89,6 +105,7 @@ impl ModalSpec {
             width: None,
             initial_focus: None,
             on_dismiss: None,
+            description: None,
         }
     }
 
@@ -199,6 +216,9 @@ pub(crate) fn render_modal(
         .id(("overlay-modal", ids.id.get()))
         .role(dialog_role(spec.role))
         .aria_label(spec.label.clone())
+        .when_some(spec.description.clone(), |dialog, text| {
+            dialog.aria_description(text)
+        })
         .w(width)
         .max_w(relative(MAX_WIDTH_SHARE))
         .occlude()

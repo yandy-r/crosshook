@@ -88,12 +88,13 @@ impl ConfirmSpec {
     /// A non-destructive confirm with the default labels.
     pub fn new(title: &str, body: &str) -> Self {
         Self {
-            title: one_line(title, MAX_TITLE_CHARS),
-            body: one_line(body, MAX_BODY_CHARS),
+            title: title.to_owned(),
+            body: body.to_owned(),
             confirm_label: DEFAULT_CONFIRM_LABEL.to_owned(),
             cancel_label: DEFAULT_CANCEL_LABEL.to_owned(),
             destructive: false,
         }
+        .sanitized()
     }
 
     /// A destructive confirm whose Confirm button is labelled `confirm_label`.
@@ -107,14 +108,14 @@ impl ConfirmSpec {
 
     /// Sets the Confirm label; the default when nothing printable is left.
     pub fn confirm_label(mut self, label: &str) -> Self {
-        self.confirm_label = sanitize(label, MAX_LABEL_CHARS, DEFAULT_CONFIRM_LABEL);
-        self
+        self.confirm_label = label.to_owned();
+        self.sanitized()
     }
 
     /// Sets the Cancel label; the default when nothing printable is left.
     pub fn cancel_label(mut self, label: &str) -> Self {
-        self.cancel_label = sanitize(label, MAX_LABEL_CHARS, DEFAULT_CANCEL_LABEL);
-        self
+        self.cancel_label = label.to_owned();
+        self.sanitized()
     }
 
     /// The spec with every text field flattened again, so a field set directly (they are public)
@@ -134,6 +135,7 @@ impl ConfirmSpec {
     pub fn modal_spec(&self) -> ModalSpec {
         let buttons = buttons(self);
         ModalSpec::new(self.title.clone())
+            .description(&self.body)
             .role(buttons.role)
             .dismiss(DismissPolicy::DIALOG)
             .initial_focus(buttons.initial)
@@ -157,11 +159,12 @@ impl AlertSpec {
     /// An informational alert with the default OK label.
     pub fn new(title: &str, body: &str) -> Self {
         Self {
-            title: one_line(title, MAX_TITLE_CHARS),
-            body: one_line(body, MAX_BODY_CHARS),
+            title: title.to_owned(),
+            body: body.to_owned(),
             ok_label: DEFAULT_OK_LABEL.to_owned(),
             severity: Severity::Info,
         }
+        .sanitized()
     }
 
     /// Sets how serious the alert is.
@@ -184,6 +187,7 @@ impl AlertSpec {
     /// and focused on OK.
     pub fn modal_spec(&self) -> ModalSpec {
         ModalSpec::new(self.title.clone())
+            .description(&self.body)
             .role(DialogRole::AlertDialog)
             .dismiss(DismissPolicy::DIALOG)
             .initial_focus(OK_SUFFIX)
@@ -323,7 +327,14 @@ fn dialog_body(
     if let Some(severity) = severity {
         title_style.color = tone(theme, severity_tone(severity)).foreground;
     }
-    let heading = title_style.apply(div().flex().items_center().gap(theme.spacing(BUTTON_GAP)));
+    // Untrusted text is clipped to its own box, so stray glyphs cannot paint over the buttons.
+    let heading = title_style.apply(
+        div()
+            .flex()
+            .items_center()
+            .gap(theme.spacing(BUTTON_GAP))
+            .overflow_hidden(),
+    );
     let heading = match severity {
         Some(severity) => heading.child(
             severity_icon(severity)
@@ -340,7 +351,7 @@ fn dialog_body(
         .flex_col()
         .gap(theme.spacing(GAP))
         .child(heading)
-        .child(text(theme, TextRole::Muted).apply(div().child(body.to_owned())))
+        .child(text(theme, TextRole::Muted).apply(div().overflow_hidden().child(body.to_owned())))
         .child(
             div()
                 .flex()
@@ -369,6 +380,17 @@ mod tests {
         let mut alert = AlertSpec::new("Saved", "Done");
         alert.body = "a\tb\r\nc".to_owned();
         assert_eq!(alert.sanitized().body, "a b c");
+    }
+
+    #[test]
+    fn a_dialog_is_described_by_its_body() {
+        let spec = ConfirmSpec::destructive("Delete profile", "This cannot be undone.", "Delete");
+        assert_eq!(
+            spec.modal_spec().description.as_deref(),
+            Some("This cannot be undone.")
+        );
+        let alert = AlertSpec::new("Saved", "Done").modal_spec();
+        assert_eq!(alert.description.as_deref(), Some("Done"));
     }
 
     #[test]

@@ -177,8 +177,8 @@ stack in the evidence:
 
 **Widget kit and custom widgets.**
 
-- From GPUI Kit: virtual lists, dialogs with a focus trap, form widgets (`Form`, `Select`, `NumberInput`, `Switch`),
-  tabs, popovers, toasts, `History`.
+- From GPUI Kit: virtual lists, form widgets (`Form`, `Select`, `NumberInput`, `Switch`), tabs, `History`. (Dialogs,
+  popovers and toasts were planned from Kit; see the update below.)
 - Built by us in `crosshook-widgets`:
   - focus zones with memory and the spatial D-pad engine (the spike engine, ported);
   - the gilrs bridge;

@@ -87,8 +87,9 @@ impl OverlayHost {
         Some(entry.id)
     }
 
-    /// Opens a menu. Menus and popovers already open above the base surface close first, so a
-    /// second right click replaces the first menu instead of stacking on it.
+    /// Opens a menu. Menus already open on top close first, so a second right click replaces the
+    /// first menu instead of stacking on it. A popover stays open, so a context menu inside a
+    /// popover keeps its anchor and returns focus to it.
     pub(super) fn open_menu(
         &mut self,
         anchor: AnchorTarget,
@@ -96,9 +97,7 @@ impl OverlayHost {
         on_select: SelectFn,
         cx: &mut Context<Self>,
     ) -> Option<OverlayId> {
-        let closed = self
-            .stack
-            .close_kind_above(&[OverlayKind::Menu, OverlayKind::Popover]);
+        let closed = self.stack.close_kind_above(&[OverlayKind::Menu]);
         self.release_all(closed);
         self.hide_tooltip_now();
         let opened = self.push(OverlayKind::Menu, DismissPolicy::LIGHT, None);

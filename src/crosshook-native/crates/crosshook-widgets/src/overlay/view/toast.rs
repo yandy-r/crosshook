@@ -149,11 +149,12 @@ fn render_card(
 
     let mut title_style = text(theme, TextRole::Body);
     title_style.weight = gpui::FontWeight::SEMIBOLD;
-    let title = title_style.apply(div().child(spec.title.clone()));
+    // Untrusted text is clipped to its own box, so stray glyphs cannot reach the buttons.
+    let title = title_style.apply(div().overflow_hidden().child(spec.title.clone()));
     let body = spec
         .body
         .clone()
-        .map(|body| text(theme, TextRole::Muted).apply(div().child(body)));
+        .map(|body| text(theme, TextRole::Muted).apply(div().overflow_hidden().child(body)));
 
     let action = spec.action.as_ref().map(|action| {
         let action_key = action.id.clone();
