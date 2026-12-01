@@ -57,6 +57,6 @@ pub use deferred::take_deferred_replay;
 pub use env::bench_enabled;
 pub use mark::{bench_begin, bench_clock, bench_mark};
 pub use plan::ReplayPlan;
-pub use ready::{signal_ready, ReadyAction};
+pub use ready::{signal_presented_ready, signal_ready, ReadyAction};
 pub use replay::{replay_after_go, replay_log};
 pub use scenario::{active_scenario, BenchScenario};

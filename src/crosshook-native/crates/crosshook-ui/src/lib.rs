@@ -10,6 +10,7 @@
 //! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
 
 pub mod app;
+mod bench;
 pub mod bridge;
 pub mod crash;
 mod crash_notice;

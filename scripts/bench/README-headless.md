@@ -1,0 +1,50 @@
+# Native headless performance gate
+
+The [benchmark contract](../../docs/internal/bench/README.md) defines the fixtures and hardware metrics.
+This runner exercises the native release binary under headless Cage with the pixman compositor and Mesa lavapipe.
+It uses the canonical seed-42 fixtures, a private session bus and temporary XDG stores.
+
+```sh
+export CARGO_BUILD_JOBS=5
+cargo build --locked --release --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui
+cargo build --locked --release --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core --example bench_fixtures
+scripts/bench/run-headless.sh --out results/native-headless
+```
+
+Install Cage, Mesa Vulkan drivers, Hyperfine, sysstat, the matching kernel's perf tools, and the
+[presentation shim prerequisites](../../docs/internal/bench/README.md#presentation-collector).
+Ubuntu 26.04 is the GitHub runner class. CI uses `--perf-sudo` to scope privilege to the
+read-only tracepoint count. A local run with `--skip-wakeups` records partial evidence.
+
+- G1/G2 use ten fresh processes per series. G1 materializes each fixture before measurement and uses
+  a separate app cache per run. G2 runs first, with an untimed launch to initialize the shared
+  compositor and session services before reusing its fixture root. Shared OS page caches are left
+  in place. The JSON uses compositor READY for the startup gate and retains Hyperfine's wall times
+  for diagnosis.
+- G3/G7 observe the production shell after settling. `smaps_rollup` covers the app process tree.
+  `pidstat` records CPU usage and `perf stat` samples wakeups for each app process's main thread over 60 seconds.
+  Sustained idle wakeups and periodic idle presentations fail the gate even within the CPU budget.
+- G5 drives fixture search, favorite and optimization switches, cursor movement, and route switches
+  over a pipe. The runner matches each command to its tagged Wayland presentation. Hardware input
+  and the Linux device stack are part of the real-display measurements.
+- G8 replays the canonical 50,000 lines into the native virtual log view and scrolls during replay.
+  The runner waits for the compositor frame tagged after the console consumes the last lines
+  before closing the frame window and sampling process-tree PSS.
+  The software-rendered CI limit is 50 ms at p95. The calibration run measured 43.0 and 44.5 ms
+  at p95, so the cap leaves about 12% headroom above the higher observation. The hardware G8
+  goal remains one display interval at p95.
+- The runner checks absolute budgets and compares medians against the runner-class JSON when provided.
+  A zero reference uses the absolute budget because a relative percentage is undefined.
+  A failed attempt is retried once. `--verify-regressions` exercises a 50 ms startup delay and a
+  100 ms idle redraw. JSON results, the compositor log, markers and raw frame timestamps remain in
+  the output directory.
+
+The committed runner-class baseline takes the larger measured median per metric across the two
+complete [Ubuntu 26.04 calibration attempts](https://github.com/yandy-r/crosshook/actions/runs/46685902489).
+Startup medians also include the attempts from the
+[second](https://github.com/yandy-r/crosshook/actions/runs/46692664857) and
+[third](https://github.com/yandy-r/crosshook/actions/runs/46697466334) hosted runs
+to account for observed runner variance.
+CI requires that baseline and checks for median regressions over 10%. Results from a different
+runner class are smoke evidence. Use the hardware recipes for the Classic comparison and release
+checkpoints.

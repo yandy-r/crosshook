@@ -142,8 +142,19 @@ fn open_main_window(
     let plan = session.plan().clone();
     match root {
         RootView::App => {
+            let idle_probe = if bridge::bench::enabled() {
+                if std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1") {
+                    return crate::bench::open(options, session, cx);
+                }
+                Some(bridge::bench::start_idle(session)?)
+            } else {
+                None
+            };
             let host = shell_host(session);
             let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
+                if let Some(presentation) = idle_probe {
+                    crate::bench::attach_idle(presentation, window, cx);
+                }
                 let adapter = describe_window(window, &plan);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
                 cx.new(|cx| {

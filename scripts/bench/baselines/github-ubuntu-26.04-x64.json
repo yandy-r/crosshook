@@ -1,0 +1,30 @@
+{
+  "runner_class": "github-ubuntu-26.04-x64",
+  "source_run": "https://github.com/yandy-r/crosshook/actions/runs/46685902489",
+  "source_commit": "54cdfc06cda8b9e7c3be426eec339a9e14eec790",
+  "selection": "Larger measured median per metric across both initial attempts. Startup also includes both attempts from each later hosted run.",
+  "startup_sources": [
+    {
+      "run": "https://github.com/yandy-r/crosshook/actions/runs/46692664857",
+      "commit": "7d2d49bbde2c5cf06f9e9066dfdce295b04f0d7a"
+    },
+    {
+      "run": "https://github.com/yandy-r/crosshook/actions/runs/46697466334",
+      "commit": "1439d0ab5ac7926263960aa583885c7d38c470e0"
+    }
+  ],
+  "medians": {
+    "cold_ready_ms": 905.3171605,
+    "warm_ready_ms": 370.786315,
+    "idle_pss_mb": 215.826171875,
+    "idle_cpu_percent": 0.0,
+    "idle_wakeups_per_s": 0.0,
+    "replay_frame_ms": 43.169269,
+    "replay_growth_mb": 6.31640625,
+    "search_ms": 25.173186,
+    "toggle_favorite_ms": 32.221434,
+    "toggle_optimization_ms": 32.80293,
+    "dpad_ms": 32.6222535,
+    "route_switch_ms": 30.948702
+  }
+}

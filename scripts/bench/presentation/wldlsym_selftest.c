@@ -29,7 +29,8 @@ static int defined_in(void *addr, const char *part) {
 
 static const char *const HOOKED[] = {"wl_proxy_add_dispatcher", "wl_proxy_add_listener",
                                      "wl_proxy_destroy", "wl_proxy_marshal_flags",
-                                     "wl_proxy_marshal_array_flags"};
+                                     "wl_proxy_marshal_array_flags", "wl_proxy_marshal_array",
+                                     "wl_proxy_marshal_array_constructor_versioned"};
 
 int main(void) {
     /* The test means nothing unless the shim's dlsym is the one this process calls. */
