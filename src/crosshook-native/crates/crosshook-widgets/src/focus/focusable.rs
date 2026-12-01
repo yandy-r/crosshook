@@ -225,16 +225,17 @@ impl Focusable {
             (false, false) => None,
         }
         .filter(|_| activates);
-        let control = div().id(gpui::ElementId::Name(self.id.as_str().to_owned().into()));
-        #[cfg(feature = "test-support")]
-        let control = gpui_base::TestSupportExt::test_support(control);
-        let element = control
+        let element = div()
+            .id(gpui::ElementId::Name(self.id.as_str().to_owned().into()))
             .role(accessible_role(self.a11y.role))
             .aria_label(self.a11y.label.clone());
         let element = match self.aria {
             Some(aria) => aria(element),
             None => element,
         };
+        // Observed before `track_focus`, so test-support can see the focus binding.
+        #[cfg(feature = "test-support")]
+        let element = gpui_base::TestSupportExt::test_support(element);
         element
             .relative()
             .when(self.fill, gpui::Styled::size_full)
