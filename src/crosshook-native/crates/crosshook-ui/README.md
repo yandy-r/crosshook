@@ -157,8 +157,15 @@ close-on-exec and the new image takes it through
 `CROSSHOOK_INSTANCE_HANDOFF`. If nothing is left it prints why and exits with
 status 3; it never keeps running without a window.
 
-The variables stay on the UI process, so natively spawned children inherit
-them. The scaffold launches nothing; YAN-2521 scrubs them before M2-07.
+The variables stay on the UI process. The plan records the user's value (or
+none) of every loader variable it set or removed, and Phase A installs that
+record as core's `platform::inherited_env` restore (YAN-2521). Every shared
+spawn path (launch, trainer and helper scripts, the install/update/
+run-executable/prefix-deps jobs, the prefix-deps check and restore runs, launch
+hooks) gives children the user's values back, or removes the variable, unless
+the command sets it explicitly, so profile `custom_env_vars` still win. The
+fallback relaunch and the Classic handoff apply the same restore. Under Flatpak
+host children use `flatpak-spawn --clear-env` and never saw these variables.
 
 ## Exit statuses
 

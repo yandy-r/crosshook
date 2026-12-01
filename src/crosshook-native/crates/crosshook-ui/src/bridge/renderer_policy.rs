@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
+use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
 use crosshook_core::settings::{AppSettingsData, SettingsStore, UiRenderer};
 use crosshook_widgets::theme::ThemeOptions;
 
@@ -52,12 +53,28 @@ impl EnvPolicy for RendererEnvPolicy {
         };
         let mut plan = renderer::apply(&inputs, &mut GuardedEnv(env), &SystemFiles);
         plan.warnings.extend(prefs.warning);
+        // Before anything spawns: children get the user's loader variables
+        // back, not this process's renderer selection (YAN-2521).
+        if inherited_env::install(inherited_env_restore(&plan)).is_err() {
+            plan.warnings
+                .push("inherited environment restore was already installed".to_owned());
+        }
         let _ = self.slot.set(plan);
         let _ = self.ui.set(StartupUi {
             theme: prefs.theme,
             layout: prefs.layout,
         });
     }
+}
+
+/// What children must get back: the user's value (or none) of every loader
+/// variable the plan changed on this process.
+pub(super) fn inherited_env_restore(plan: &RendererPlan) -> InheritedEnvRestore {
+    let mut restore = InheritedEnvRestore::new();
+    for (key, original) in &plan.originals {
+        restore.record(key, original.clone());
+    }
+    restore
 }
 
 /// `[ui]` preferences, read synchronously in Phase A.

@@ -195,14 +195,55 @@ fn forced_fallback_drops_an_exported_gpu_preference() {
     assert_eq!(env.value(ZED_DEVICE_ID), None);
 }
 
+fn originals(plan: &RendererPlan) -> Vec<(&'static str, Option<&str>)> {
+    plan.originals
+        .iter()
+        .map(|(key, value)| (*key, value.as_deref().and_then(|v| v.to_str())))
+        .collect()
+}
+
 #[test]
-fn relaunch_clears_only_what_this_process_set() {
+fn originals_record_only_what_this_process_changed() {
     let mut env = Env::with(&[(LIBGL_ALWAYS_SOFTWARE, "0")]);
     let plan = apply(&inputs(Some("llvmpipe-gl"), None), &mut env, &mesa());
     assert_eq!(
-        relaunch_clears(&plan).collect::<Vec<_>>(),
-        [VK_DRIVER_FILES, VK_ICD_FILENAMES, EGL_VENDOR_FILES]
+        originals(&plan),
+        [
+            (VK_DRIVER_FILES, None),
+            (VK_ICD_FILENAMES, None),
+            (EGL_VENDOR_FILES, None)
+        ]
     );
+}
+
+#[test]
+fn originals_keep_the_user_values_a_forced_fallback_replaced_or_removed() {
+    let mut env = Env::with(&[
+        (FALLBACK_ATTEMPT_ENV, "llvmpipe-gl"),
+        (VK_ICD_FILENAMES, "/user.json"),
+        (ZED_DEVICE_ID, "0x2d18"),
+    ]);
+    let plan = apply(&RendererInputs::default(), &mut env, &mesa());
+    assert_eq!(env.value(VK_ICD_FILENAMES), Some("/dev/null"));
+    assert_eq!(
+        originals(&plan),
+        [
+            (VK_DRIVER_FILES, None),
+            (VK_ICD_FILENAMES, Some("/user.json")),
+            (EGL_VENDOR_FILES, None),
+            (LIBGL_ALWAYS_SOFTWARE, None),
+            (ZED_DEVICE_ID, Some("0x2d18")),
+        ]
+    );
+    assert!(!plan.applied.contains(&ZED_DEVICE_ID));
+}
+
+#[test]
+fn originals_include_a_gpu_preference_this_process_set() {
+    let mut with_device = inputs(None, None);
+    with_device.gpu_device = Some("0x2d18".into());
+    let plan = apply(&with_device, &mut Env::default(), &mesa());
+    assert_eq!(originals(&plan), [(ZED_DEVICE_ID, None)]);
 }
 
 #[test]

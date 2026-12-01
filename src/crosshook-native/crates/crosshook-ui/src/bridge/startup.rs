@@ -169,6 +169,7 @@ fn missing_plan() -> RendererPlan {
         attempted: None,
         fallback_reason: None,
         applied: Vec::new(),
+        originals: Vec::new(),
         kept_explicit: Vec::new(),
         warnings: vec!["renderer policy did not run in Phase A".to_owned()],
     }

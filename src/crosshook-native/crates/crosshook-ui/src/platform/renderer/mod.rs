@@ -11,6 +11,6 @@ mod plan;
 pub use choice::{Renderer, RequestSource};
 pub use loader::FileProbe;
 pub use plan::{
-    apply, relaunch_clears, EnvAccess, RendererInputs, RendererPlan, FALLBACK_ATTEMPT_ENV,
-    FALLBACK_REASON_ENV, RENDERER_ENV,
+    apply, EnvAccess, RendererInputs, RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV,
+    RENDERER_ENV,
 };

@@ -17,6 +17,8 @@ use nix::unistd::Pid;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
+use crate::platform::inherited_env::restore_inherited_env;
+
 /// How long the pipes may stay open after the child exited.
 pub(super) const DRAIN_GRACE: Duration = Duration::from_secs(2);
 
@@ -64,6 +66,8 @@ pub(super) async fn run_bounded(
         .stdin(Stdio::null())
         .process_group(0)
         .kill_on_drop(true);
+    // Undo what the UI shell changed on its own environment (YAN-2521).
+    restore_inherited_env(&mut command);
     let mut child = command.spawn().map_err(BoundedError::Spawn)?;
     drop(command);
     let mut guard = GroupKillGuard {

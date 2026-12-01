@@ -3,8 +3,8 @@
 //! Classic (`crosshook-native`) is started from the directory this binary runs from (`/app/bin`
 //! in the Flatpak, the cargo target directory in development), never looked up on `PATH`. It is
 //! an in-sandbox subprocess, so the ADR-0001 host gateway does not apply. The loader variables
-//! this process set for its own renderer are removed, so Classic's WebKitGTK picks its GPU the
-//! usual way.
+//! this process changed for its own renderer get the user's values back (or are removed), so
+//! Classic's WebKitGTK picks its GPU the usual way.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,9 +12,10 @@ use std::process::Command;
 use crosshook_app::instance_lock::HandoffError;
 
 use super::gpui_tokio::Tokio;
+use super::renderer_policy::inherited_env_restore;
 use super::runtime;
 use super::session::Session;
-use crate::platform::renderer::{relaunch_clears, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV};
+use crate::platform::renderer::{FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV};
 
 /// File name of the Classic binary.
 pub const CLASSIC_BINARY: &str = "crosshook-native";
@@ -51,9 +52,7 @@ pub fn open_classic(
         command
             .env_remove(FALLBACK_ATTEMPT_ENV)
             .env_remove(FALLBACK_REASON_ENV);
-        for key in relaunch_clears(&plan) {
-            command.env_remove(key);
-        }
+        inherited_env_restore(&plan).apply_std(&mut command);
         match app.instance().release_and_handoff(command).await {
             Ok(child) => {
                 tracing::info!(pid = child.id(), "handed the instance to Classic; exiting");

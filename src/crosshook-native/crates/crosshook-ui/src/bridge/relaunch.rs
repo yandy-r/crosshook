@@ -13,11 +13,10 @@ use std::process::Command;
 
 use crosshook_app::instance_lock::HANDOFF_ENV;
 
-use super::renderer_policy::SystemFiles;
+use super::renderer_policy::{inherited_env_restore, SystemFiles};
 use super::session::{shutdown_app, Session};
 use crate::platform::renderer::{
-    loader, relaunch_clears, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV,
-    FALLBACK_REASON_ENV,
+    loader, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV,
 };
 use crosshook_widgets::text::one_line;
 
@@ -136,8 +135,8 @@ pub fn exit_without_display(session: &Session) {
 }
 
 /// The command that re-runs this binary on `renderer`: same arguments, the
-/// fallback marker and reason, the instance handoff, and none of the loader
-/// variables this process set itself.
+/// fallback marker and reason, the instance handoff, and the user's own
+/// value (or none) of every loader variable this process changed.
 pub(crate) fn relaunch_command(
     exe: std::path::PathBuf,
     args: impl IntoIterator<Item = std::ffi::OsString>,
@@ -151,9 +150,7 @@ pub(crate) fn relaunch_command(
         .env(FALLBACK_ATTEMPT_ENV, renderer.as_str())
         .env(FALLBACK_REASON_ENV, reason)
         .env(HANDOFF_ENV, "1");
-    for key in relaunch_clears(plan) {
-        command.env_remove(key);
-    }
+    inherited_env_restore(plan).apply_std(&mut command);
     command
 }
 
@@ -200,6 +197,7 @@ mod tests {
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
+            originals: Vec::new(),
             kept_explicit: Vec::new(),
             warnings: Vec::new(),
         }
@@ -224,10 +222,14 @@ mod tests {
     }
 
     #[test]
-    fn relaunch_command_carries_markers_and_clears_applied_keys() {
+    fn relaunch_command_carries_markers_and_restores_the_user_loader_env() {
         use std::ffi::{OsStr, OsString};
         let mut applied = plan(Renderer::Gl, RequestSource::Flag);
         applied.applied = vec![loader::VK_DRIVER_FILES, loader::VK_ICD_FILENAMES];
+        applied.originals = vec![
+            (loader::VK_DRIVER_FILES, None),
+            (loader::VK_ICD_FILENAMES, Some(OsString::from("/user.json"))),
+        ];
         let command = relaunch_command(
             PathBuf::from("/app/bin/crosshook-ui"),
             [OsString::from("--renderer"), OsString::from("gl")],
@@ -250,7 +252,10 @@ mod tests {
             Some(Some(OsStr::new("gl: no surface")))
         );
         assert_eq!(value(HANDOFF_ENV), Some(Some(OsStr::new("1"))));
-        assert_eq!(value(loader::VK_ICD_FILENAMES), Some(None));
+        assert_eq!(
+            value(loader::VK_ICD_FILENAMES),
+            Some(Some(OsStr::new("/user.json")))
+        );
         assert_eq!(value(loader::VK_DRIVER_FILES), Some(None));
         assert_eq!(value(loader::LIBGL_ALWAYS_SOFTWARE), None);
         assert_eq!(
