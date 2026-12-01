@@ -173,12 +173,13 @@ class BuildDependenciesTest(ScriptStubTestCase):
         self.assertEqual(self.log.read_text().strip(), "update")
 
     def test_missing_libraries_reported_together(self):
-        self.stub("pkg-config", 'case "$*" in *cairo*|*glib-2.0*|*xkbcommon*) exit 1;; esac')
+        self.stub("pkg-config", 'case "$*" in *cairo*|*glib-2.0*|*xkbcommon*|*libudev*) exit 1;; esac')
         result = self.run_bash("native_build_deps_check 1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("library: cairo", result.stderr)
         self.assertIn("library: glib-2.0", result.stderr)
         self.assertIn("library: xkbcommon", result.stderr)
+        self.assertIn("library: libudev", result.stderr)
         self.assertIn("PKG_CONFIG_PATH", result.stderr)
 
     def test_check_reports_only_the_requested_scope(self):
