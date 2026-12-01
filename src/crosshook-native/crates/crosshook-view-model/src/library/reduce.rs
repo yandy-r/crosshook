@@ -174,14 +174,17 @@ impl ViewModel for LibraryViewModel {
             LibraryIntent::FavoritesLoaded(Err(_)) => {}
             LibraryIntent::LoadViewMode => return vec![LibraryEffect::LoadViewMode],
             LibraryIntent::ViewModeLoaded(Ok(mode)) => {
+                self.view_mode_loaded = true;
                 if !self.view_mode_chosen {
                     self.view_mode = mode;
                 }
             }
-            LibraryIntent::ViewModeLoaded(Err(_)) => {}
+            LibraryIntent::ViewModeLoaded(Err(_)) => self.view_mode_loaded = true,
             LibraryIntent::SetViewMode(mode) => {
                 self.view_mode_chosen = true;
-                if mode != self.view_mode {
+                // Before the stored value is known, the shown mode may differ
+                // from it: save the pick even when it matches the default.
+                if mode != self.view_mode || !self.view_mode_loaded {
                     self.view_mode = mode;
                     return vec![LibraryEffect::SaveViewMode(mode)];
                 }

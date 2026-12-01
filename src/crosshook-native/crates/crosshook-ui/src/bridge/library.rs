@@ -60,6 +60,10 @@ pub struct LibraryEffects<P> {
     /// Generation of the latest profile load. Loads run in parallel on the
     /// app runtime and may finish out of order; only the newest is applied.
     load_generation: Rc<Cell<u64>>,
+    /// Generation of the latest favorites read. A profile load also bumps it,
+    /// since a full load carries the favorites too: an older favorites reply
+    /// must never overwrite either.
+    favorites_generation: Rc<Cell<u64>>,
     /// Snapshot failures since the last success.
     snapshot_failures: Rc<Cell<u32>>,
 }
@@ -70,6 +74,7 @@ impl<P: LibraryPort> LibraryEffects<P> {
         Rc::new(Self {
             port,
             load_generation: Rc::default(),
+            favorites_generation: Rc::default(),
             snapshot_failures: Rc::default(),
         })
     }
@@ -81,6 +86,7 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
             LibraryEffect::LoadProfiles => {
                 let generation = self.load_generation.get() + 1;
                 self.load_generation.set(generation);
+                bump(&self.favorites_generation);
                 let latest = self.load_generation.clone();
                 let load = self.port.load_profiles();
                 Box::pin(async move {
@@ -101,13 +107,16 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
                 })
             }
             LibraryEffect::LoadFavorites => {
+                let generation = bump(&self.favorites_generation);
+                let latest = self.favorites_generation.clone();
                 let load = self.port.favorites();
                 Box::pin(async move {
                     let result = load.await;
                     if let Err(error) = &result {
                         tracing::warn!(%error, "favorites could not be re-read");
                     }
-                    Some(LibraryIntent::FavoritesLoaded(result))
+                    // A newer favorites read or profile load is in flight.
+                    (latest.get() == generation).then_some(LibraryIntent::FavoritesLoaded(result))
                 })
             }
             LibraryEffect::LoadViewMode => {
@@ -167,6 +176,13 @@ impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
             }
         }
     }
+}
+
+/// Advances a generation counter and returns the new value.
+fn bump(counter: &Cell<u64>) -> u64 {
+    let next = counter.get() + 1;
+    counter.set(next);
+    next
 }
 
 /// The Library intents an app event calls for.

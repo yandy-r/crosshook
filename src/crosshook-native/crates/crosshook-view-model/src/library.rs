@@ -175,7 +175,8 @@ pub enum LibraryIntent {
     /// Result of [`LibraryEffect::LoadViewMode`]. Ignored once the user has
     /// picked a mode, and on error (the default stays).
     ViewModeLoaded(Result<LibraryViewMode, ServiceError>),
-    /// The user picked a view mode: applies at once and is saved.
+    /// The user picked a view mode: applies at once and is saved when it
+    /// changed, or always while the stored mode is not read yet.
     SetViewMode(LibraryViewMode),
     /// Result of [`LibraryEffect::SaveViewMode`]. `Err` keeps the mode for the
     /// session and adds a [`LibraryNotice::ViewModeNotSaved`].
@@ -259,6 +260,9 @@ pub struct LibraryViewModel {
     view_mode: LibraryViewMode,
     /// The user picked a mode this session; a late stored value is ignored.
     view_mode_chosen: bool,
+    /// The stored mode was read (or the read failed); until then the shown
+    /// mode is provisional and any pick is saved.
+    view_mode_loaded: bool,
     selected: Option<String>,
     favorites_available: bool,
     /// The last [`NOTICE_HISTORY`] notices with their sequence numbers.
@@ -281,6 +285,7 @@ impl Default for LibraryViewModel {
             loaded: false,
             view_mode: LibraryViewMode::default(),
             view_mode_chosen: false,
+            view_mode_loaded: false,
             selected: None,
             favorites_available: true,
             notices: VecDeque::new(),

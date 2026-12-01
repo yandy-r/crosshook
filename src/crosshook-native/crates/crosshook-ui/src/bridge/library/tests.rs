@@ -30,7 +30,10 @@ struct FakePort {
     favorite_reads: Rc<Cell<usize>>,
     stored_mode: Option<LibraryViewMode>,
     mode_saves: Rc<RefCell<Vec<LibraryViewMode>>>,
+    deferred_favorites: Option<Rc<RefCell<Vec<FavoritesReply>>>>,
 }
+
+type FavoritesReply = tokio::sync::oneshot::Sender<Result<Vec<String>, ServiceError>>;
 
 impl LibraryPort for FakePort {
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
@@ -62,6 +65,11 @@ impl LibraryPort for FakePort {
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
         self.favorite_reads.set(self.favorite_reads.get() + 1);
+        if let Some(pending) = &self.deferred_favorites {
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            pending.borrow_mut().push(reply);
+            return Box::pin(async move { answer.await.expect("answered") });
+        }
         Box::pin(ready(Ok(vec!["alpha".to_owned()])))
     }
 
@@ -304,4 +312,33 @@ fn the_stored_view_mode_loads_and_a_failed_save_keeps_the_pick(cx: &mut TestAppC
     assert_eq!(mode, LibraryViewMode::Grid, "kept for the session");
     assert_eq!(notices, 1, "the failure is reported");
     assert_eq!(*saves.borrow(), [LibraryViewMode::Grid]);
+}
+
+/// Two favorite refreshes in flight (favorite, then unfavorite): the older
+/// answer arriving last must not overwrite the newer one.
+#[gpui::test]
+fn an_older_favorites_read_never_overwrites_a_newer_one(cx: &mut TestAppContext) {
+    let pending = Rc::new(RefCell::new(Vec::new()));
+    let screen = screen(
+        FakePort {
+            deferred_favorites: Some(pending.clone()),
+            ..FakePort::default()
+        },
+        cx,
+    );
+    send(&screen, LibraryIntent::RefreshFavorites, cx);
+    send(&screen, LibraryIntent::RefreshFavorites, cx);
+    let (older, newer) = {
+        let mut pending = pending.borrow_mut();
+        let newer = pending.pop().expect("newer");
+        (pending.pop().expect("older"), newer)
+    };
+    let _ = newer.send(Ok(Vec::new()));
+    cx.run_until_parked();
+    let _ = older.send(Ok(vec!["alpha".to_owned()]));
+    cx.run_until_parked();
+    assert!(
+        !alpha_is_favorite(&screen, cx),
+        "the stale read was dropped"
+    );
 }

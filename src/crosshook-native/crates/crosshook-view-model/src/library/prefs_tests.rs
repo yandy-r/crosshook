@@ -44,6 +44,7 @@ fn a_failed_read_keeps_grid() {
 #[test]
 fn picking_a_mode_applies_at_once_and_saves_only_changes() {
     Script::new(LibraryViewModel::default())
+        .step(Intent::ViewModeLoaded(Ok(LibraryViewMode::Grid)), [])
         .step(
             Intent::SetViewMode(LibraryViewMode::List),
             [Effect::SaveViewMode(LibraryViewMode::List)],
@@ -54,6 +55,18 @@ fn picking_a_mode_applies_at_once_and_saves_only_changes() {
             Intent::SetViewMode(LibraryViewMode::Grid),
             [Effect::SaveViewMode(LibraryViewMode::Grid)],
         )
+        .into_inner();
+}
+
+#[test]
+fn a_pick_matching_the_default_is_saved_before_the_stored_value_loads() {
+    Script::new(LibraryViewModel::default())
+        .step(
+            Intent::SetViewMode(LibraryViewMode::Grid),
+            [Effect::SaveViewMode(LibraryViewMode::Grid)],
+        )
+        .step(Intent::ViewModeLoaded(Ok(LibraryViewMode::List)), [])
+        .assert_state(|vm| assert_eq!(vm.view_mode(), LibraryViewMode::Grid))
         .into_inner();
 }
 
