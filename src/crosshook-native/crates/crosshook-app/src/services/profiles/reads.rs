@@ -6,7 +6,7 @@
 //! untouched.
 
 use crosshook_core::profile::{
-    resolve_art_app_id, CollectionDefaultsSection, GameProfile, ProfileStore,
+    resolve_display_art_app_id, CollectionDefaultsSection, GameProfile, ProfileStore,
 };
 
 use super::run_blocking;
@@ -126,7 +126,7 @@ fn summarize(name: String, effective: &GameProfile) -> ProfileSummary {
     ProfileSummary {
         name,
         game_name: effective.game.name.clone(),
-        steam_app_id: resolve_art_app_id(effective).to_string(),
+        steam_app_id: resolve_display_art_app_id(effective).to_string(),
         custom_cover_art_path: non_empty(&effective.game.custom_cover_art_path),
         custom_portrait_art_path: non_empty(&effective.game.custom_portrait_art_path),
         network_isolation: effective.launch.network_isolation,
@@ -160,5 +160,26 @@ impl ProfileMutation for SetFavorite {
             effects: Vec::new(),
             names: Some(vec![self.name]),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_summary_uses_the_same_method_aware_art_id_as_editor_fetch() {
+        let mut profile = GameProfile::default();
+        profile.steam.app_id = "570".into();
+        profile.runtime.steam_app_id = "440".into();
+
+        for method in ["proton_run", "native"] {
+            profile.launch.method = method.into();
+            let summary = summarize("game".into(), &profile);
+            assert_eq!(summary.steam_app_id, "440");
+        }
+        profile.launch.method = "steam_applaunch".into();
+        let summary = summarize("game".into(), &profile);
+        assert_eq!(summary.steam_app_id, "570");
     }
 }

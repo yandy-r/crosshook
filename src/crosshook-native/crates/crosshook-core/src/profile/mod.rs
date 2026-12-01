@@ -47,14 +47,14 @@ pub use lutris_import::{
     LutrisImportPreview, LutrisImportResult,
 };
 pub use models::{
-    resolve_art_app_id, resolve_launch_method, resolve_trainer_launch_method,
-    validate_steam_app_id, CollectionDefaultsSection, GameProfile, GameSection, GamescopeConfig,
-    GamescopeFilter, HookStage, InjectionFallback, InjectionMethod, InjectionSection,
-    InjectionStage, LaunchCommandArgumentsSection, LaunchHook, LaunchOptimizationsSection,
-    LaunchSection, LauncherSection, LegacyProfileData, LoadedDllHook, LocalOverrideGameSection,
-    LocalOverrideRuntimeSection, LocalOverrideSection, LocalOverrideSteamSection,
-    LocalOverrideTrainerSection, MangoHudConfig, MangoHudPosition, RuntimeSection, SteamSection,
-    TrainerLoadingMode, TrainerSection,
+    resolve_art_app_id, resolve_display_art_app_id, resolve_launch_method,
+    resolve_trainer_launch_method, validate_steam_app_id, CollectionDefaultsSection, GameProfile,
+    GameSection, GamescopeConfig, GamescopeFilter, HookStage, InjectionFallback, InjectionMethod,
+    InjectionSection, InjectionStage, LaunchCommandArgumentsSection, LaunchHook,
+    LaunchOptimizationsSection, LaunchSection, LauncherSection, LegacyProfileData, LoadedDllHook,
+    LocalOverrideGameSection, LocalOverrideRuntimeSection, LocalOverrideSection,
+    LocalOverrideSteamSection, LocalOverrideTrainerSection, MangoHudConfig, MangoHudPosition,
+    RuntimeSection, SteamSection, TrainerLoadingMode, TrainerSection,
 };
 pub use normalize::{
     derive_game_name, derive_launcher_display_name, normalize_command_arguments_for_save,

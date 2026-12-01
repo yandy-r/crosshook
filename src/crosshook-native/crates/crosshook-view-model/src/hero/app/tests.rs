@@ -46,6 +46,20 @@ fn a_steam_profile_shows_its_compatdata_and_proton_paths() {
 }
 
 #[test]
+fn hero_art_uses_the_same_method_aware_id_as_editor_fetch() {
+    let mut profile = GameProfile::default();
+    profile.steam.app_id = "570".into();
+    profile.runtime.steam_app_id = "440".into();
+
+    for method in ["proton_run", "native"] {
+        profile.launch.method = method.into();
+        assert_eq!(HeroProfile::from_profile(&profile).art_app_id, "440");
+    }
+    profile.launch.method = "steam_applaunch".into();
+    assert_eq!(HeroProfile::from_profile(&profile).art_app_id, "570");
+}
+
+#[test]
 fn runtime_paths_win_over_steam_paths() {
     let mut profile = GameProfile::default();
     profile.launch.method = "proton_run".into();
