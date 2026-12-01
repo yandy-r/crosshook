@@ -47,7 +47,7 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                        |
 | Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                        |
 | Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                |
-| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ⏭ YAN-887                                         |
+| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ✅ see [Workspace](#workspace-yan-887)             |
 
 ## Validation
 
@@ -91,3 +91,23 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 - [x] E1 (Omarchy, Hyprland, AMD): opened a seeded profile on the real display with an isolated `XDG_*` setup, edited the game name with the keyboard, saved, switched sections; the TOML on disk changed as expected.
 - [ ] Portal pickers in Flatpak on GNOME and KDE: YAN-2689 (needs Yandy).
 - [ ] Steam Deck Desktop Mode: YAN-2493.
+
+## Workspace (YAN-887)
+
+- **Native**: `crosshook-ui/src/screens/profiles/workspace/` (actions bar, rename, delete, duplicate, new-profile review), `screens/profiles/autosave.rs` (driver over the M2-12 machine), `screens/profiles/editor/{autosave_view,chip,conflict}.rs`, `screens/profiles/review.rs` (reusable review dialog), `bridge/profile_autosave.rs` and `bridge/profile_actions.rs` (services). `--gallery=profile-editor[:<profile>]` opens the workspace.
+- **Tracking**: Linear YAN-887, GitHub #761.
+- **Tests**: driver sequences (`screens/profiles/autosave/tests.rs`), workspace rules, bridge revision tests, fixture-store behavior tests (`crosshook-ui/tests/profile_workspace.rs`).
+
+| Classic                                                         | Native                                                                                                     | Status                                                                                                                        |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Hero autosave, 350 ms debounce (`useHeroProfilesAutosave`)      | M2-12 machine, 350 ms debounce, 2 s max wait, retries 1/2/4/8 s; one one-shot timer only while needed      | ✅; ➖ max wait and retries are the machine's defaults. YAN-1987 (edits after the first save dropped) does not occur (tested) |
+| `validateProfileForSave` before an autosave                     | Same check; the chip shows the message and the next edit tries again                                       | ✅                                                                                                                            |
+| Chip: "Saving profile…", "Profile saved", "Profile save failed" | Machine labels; error chip with Retry; conflict chip with Resolve; polite live region                      | ✅; ➖ Retry and Resolve are new                                                                                              |
+| No external-change handling (a stale autosave overwrites)       | Writes are refused when the file changed since it was read; conflict dialog with a field summary           | ➖ new: "Keep my changes" replays only the user's edited fields onto the newer file; "Reload from disk" drops the edits       |
+| `selectCard` flushes before switching                           | `open_after_save`, `leave_then`, window-close guard: flush, and stay when the write fails                  | ✅                                                                                                                            |
+| Rename overlay, F2, validation (empty, unchanged, taken)        | Dialog with inline errors (also invalid file-name characters and backend refusals), F2 outside text fields | ✅; ➖ the dialog stays open on a backend error and shows it under the field (Classic closes and shows a page error)          |
+| Rename toast "Renamed to ‘…’" with Undo                         | Toast with Undo; body when an exported launcher was removed                                                | ✅; ➖ the launcher re-export prompt is a toast body, not a pending-export flag                                               |
+| Duplicate: backend names the copy `"<name> (Copy)"`, opens it   | Same `ProfileWriter::duplicate`; writes pending edits first                                                | ✅ (no name prompt: Classic has none and the store picks the name in one write)                                               |
+| Delete overlay naming the profile and its launcher files        | Destructive confirm naming the profile; "Delete Profile and Launcher" when one exists                      | ✅; ➖ launcher paths are not printed (path-free dialogs). Pending edits are dropped and no write runs behind the delete      |
+| After delete: keep selection or load `names[0]`                 | Opens the next profile in sorted order, else the previous, else a new profile; `WorkspaceEvent::Deleted`   | ➖ hosts move card focus from the event                                                                                       |
+| `ProfileReviewModal` (install, community import)                | `review::open` with status chip, rows (`Not set`), description, Cancel / confirm                           | ✅ reusable; used before a new profile replaces a saved one of the same name                                                  |

@@ -38,13 +38,32 @@ pub fn dispatch<V, M>(
     M: ViewModel + 'static,
     M::Intent: 'static,
 {
+    dispatch_observed(view, intent, model, |_, _| {}, runner, cx);
+}
+
+/// [`dispatch`] that also runs `observe` after every reduce, the first and
+/// each one answering an effect, so a view can react to state changes that
+/// arrive from services (the profile editor's autosave does).
+pub fn dispatch_observed<V, M>(
+    view: &mut V,
+    intent: M::Intent,
+    model: fn(&mut V) -> &mut M,
+    observe: fn(&mut V, &mut Context<V>),
+    runner: &Rc<dyn EffectRunner<M>>,
+    cx: &mut Context<V>,
+) where
+    V: 'static,
+    M: ViewModel + 'static,
+    M::Intent: 'static,
+{
     let effects = stall::time_update(std::any::type_name::<M>(), || model(view).reduce(intent));
     cx.notify();
+    observe(view, cx);
     for effect in effects {
         let next = runner.clone();
         call(cx, runner.run(effect), move |view, answer, cx| {
             if let Some(intent) = answer {
-                dispatch(view, intent, model, &next, cx);
+                dispatch_observed(view, intent, model, observe, &next, cx);
             }
         })
         .detach();

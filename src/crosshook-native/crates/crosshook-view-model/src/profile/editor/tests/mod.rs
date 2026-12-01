@@ -2,6 +2,7 @@
 //! editor only carries it from load to save.
 
 mod async_helpers;
+mod persisted;
 mod rules;
 mod save;
 

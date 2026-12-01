@@ -1,0 +1,441 @@
+//! The editor's autosave (M2-05): runs [`AutosaveDriver`] steps on gpui.
+//!
+//! - One one-shot timer, armed only while the machine has a wake-up
+//!   ([`Step::timer`]); dropping the task cancels it. Nothing runs while idle.
+//! - Writes go through [`ProfileAutosavePort`] on the app runtime; their
+//!   outcome feeds the driver and, when current, the editor's `Persisted`.
+//! - Profile changes from the bus feed the driver as external changes.
+//! - The chip's status is announced through the editor's polite live region.
+//! - [`ProfileEditorView::settle_then`] runs work once everything is on disk
+//!   (route change, profile switch, rename, window close): it flushes, waits,
+//!   and reports `false` when a write failed or a conflict is open, so the
+//!   caller never drops edits silently.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crosshook_view_model::profile::autosave::{
+    AutosaveInstant, AutosaveStatus, AutosaveTone, ConflictResolution, ExternalChange,
+};
+use crosshook_view_model::profile::editor::{EditorIntent, LoadState, OpenTarget, ProfileField};
+use crosshook_view_model::ServiceError;
+use crosshook_widgets::overlay::{ModalId, Overlays};
+use gpui::{AnyWindowHandle, Context, Task, Window};
+
+use super::conflict;
+use super::ProfileEditorView;
+use crate::bridge::{
+    call, draft_revision, loaded_revision, stream, EventSource, ProfileAutosavePort, ProfileBase,
+    ProfileEditorModel, SaveJob, SaveOutcome,
+};
+use crate::screens::profiles::autosave::{
+    AutosaveDriver, EditorSnapshot, Revisions, SaveCommand, Step,
+};
+
+/// Classic `validateProfileForSave`'s message.
+pub const EXECUTABLE_REQUIRED: &str = "Game executable path is required before saving a profile.";
+
+/// Work waiting for the autosave to settle; `true` when everything is on
+/// disk.
+type Waiter = Box<dyn FnOnce(&mut ProfileEditorView, bool, &mut Context<ProfileEditorView>)>;
+
+pub(super) struct AutosaveHost {
+    pub(super) driver: AutosaveDriver<ProfileBase>,
+    pub(super) port: Rc<dyn ProfileAutosavePort>,
+    epoch: Instant,
+    timer: Option<(AutosaveInstant, Task<()>)>,
+    _changes: Task<()>,
+    pub(super) overlays: Option<Overlays>,
+    pub(super) conflict_modal: Option<ModalId>,
+    waiters: Vec<Waiter>,
+    /// Work waiting only for the running write to finish (delete).
+    idle_waiters: Vec<Waiter>,
+}
+
+fn snapshot(editor: &ProfileEditorModel) -> EditorSnapshot<'_, ProfileBase> {
+    EditorSnapshot {
+        ready: *editor.load_state() == LoadState::Ready,
+        name: editor.saved_name(),
+        base: editor.base(),
+        draft: editor.draft(),
+        method: editor.method(),
+    }
+}
+
+impl ProfileEditorView {
+    /// Turns autosave on: edits to a saved profile are written 350 ms after
+    /// the last change, `changes` (the app's profile events) are watched for
+    /// outside writes. The Save button then writes at once.
+    pub fn attach_autosave(
+        &mut self,
+        port: impl ProfileAutosavePort,
+        changes: impl EventSource<Item = ExternalChange>,
+        cx: &mut Context<Self>,
+    ) {
+        let changes = stream(cx, changes, |view: &mut Self, change, cx| {
+            view.autosave_step(cx, |driver, snap, now| driver.external(change, snap, now));
+        });
+        self.autosave = Some(AutosaveHost {
+            driver: AutosaveDriver::new(Revisions {
+                draft: draft_revision,
+                loaded: loaded_revision,
+            }),
+            port: Rc::new(port),
+            epoch: cx.background_executor().now(),
+            timer: None,
+            _changes: changes,
+            overlays: None,
+            conflict_modal: None,
+            waiters: Vec::new(),
+            idle_waiters: Vec::new(),
+        });
+        self.after_update(cx);
+    }
+
+    /// The overlay host the conflict dialog opens in (the root view's).
+    pub fn set_overlays(&mut self, overlays: Overlays) {
+        if let Some(host) = self.autosave.as_mut() {
+            host.overlays = Some(overlays);
+        }
+    }
+
+    /// The autosave chip's status; idle without autosave.
+    pub fn autosave_status(&self) -> AutosaveStatus {
+        self.autosave
+            .as_ref()
+            .map(|host| host.driver.status().clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether edits are not on disk yet.
+    pub fn has_unsaved_changes(&self) -> bool {
+        match &self.autosave {
+            Some(host) => host.driver.has_unsaved(),
+            None => self.editor.is_dirty() && self.editor.saved_name().is_some(),
+        }
+    }
+
+    /// Whether the autosave timer is armed (tests: no timer while idle).
+    pub fn autosave_timer_armed(&self) -> bool {
+        self.autosave
+            .as_ref()
+            .is_some_and(|host| host.timer.is_some())
+    }
+
+    /// Writes pending edits now.
+    pub fn flush(&mut self, cx: &mut Context<Self>) {
+        self.autosave_step(cx, super::super::autosave::AutosaveDriver::flush);
+    }
+
+    /// The chip's Retry.
+    pub fn retry_autosave(&mut self, cx: &mut Context<Self>) {
+        self.autosave_step(cx, super::super::autosave::AutosaveDriver::retry);
+    }
+
+    /// Resolves the open conflict.
+    pub fn resolve_conflict(&mut self, resolution: ConflictResolution, cx: &mut Context<Self>) {
+        self.autosave_step(cx, |driver, snap, now| {
+            driver.resolve(resolution, snap, now)
+        });
+    }
+
+    /// Runs `then` once every edit is on disk: at once when nothing is
+    /// pending, otherwise after a flush lands. `then` gets `false` (and the
+    /// edits stay in the editor) when the write fails or a conflict opens.
+    pub fn settle_then(
+        &mut self,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, bool, &mut Context<Self>) + 'static,
+    ) {
+        if !self.has_unsaved_changes() {
+            then(self, true, cx);
+            return;
+        }
+        match self.autosave.as_mut() {
+            Some(host) => host.waiters.push(Box::new(then)),
+            None => {
+                then(self, false, cx);
+                return;
+            }
+        }
+        self.flush(cx);
+    }
+
+    /// Drops pending edits and the open conflict, then runs `then` once no
+    /// write is running, so nothing writes the profile again behind a
+    /// delete. Autosave restarts with the next profile the editor opens.
+    pub fn discard_autosave_then(
+        &mut self,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let Some(host) = self.autosave.as_mut() else {
+            then(self, cx);
+            return;
+        };
+        host.waiters.clear();
+        host.timer = None;
+        if let (Some(overlays), Some(id)) = (host.overlays.clone(), host.conflict_modal.take()) {
+            overlays.close(id, cx);
+        }
+        self.conflict_details = None;
+        let running = host.driver.is_saving();
+        let waiter: Waiter = Box::new(move |view, _, cx| {
+            if let Some(host) = view.autosave.as_mut() {
+                host.driver = AutosaveDriver::new(Revisions {
+                    draft: draft_revision,
+                    loaded: loaded_revision,
+                });
+                host.timer = None;
+            }
+            cx.notify();
+            then(view, cx);
+        });
+        if running {
+            host.idle_waiters.push(waiter);
+        } else {
+            waiter(self, true, cx);
+        }
+    }
+
+    /// Whether an autosave write is running.
+    pub fn is_autosaving(&self) -> bool {
+        self.autosave
+            .as_ref()
+            .is_some_and(|host| host.driver.is_saving())
+    }
+
+    /// Opens `target` after writing pending edits; stays on the current
+    /// profile when they cannot be written (Classic `selectCard`).
+    pub fn open_after_save(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
+        self.settle_then(cx, move |view, saved, cx| {
+            if saved {
+                view.open(target, cx);
+            }
+        });
+    }
+
+    /// Keeps `window` open until pending edits are written, then closes it.
+    /// A failed write or a conflict keeps it open with the edits shown.
+    pub fn guard_window_close(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.weak_entity();
+        let handle: AnyWindowHandle = window.window_handle();
+        window.on_window_should_close(cx, move |_, cx| {
+            let Some(view) = view.upgrade() else {
+                return true;
+            };
+            if !view.read(cx).has_unsaved_changes() {
+                return true;
+            }
+            tracing::info!("profile editor: window close waits for pending edits");
+            view.update(cx, |view, cx| {
+                view.settle_then(cx, move |_, saved, cx| {
+                    if saved {
+                        handle
+                            .update(cx, |_, window, _| window.remove_window())
+                            .ok();
+                    }
+                });
+            });
+            false
+        });
+    }
+
+    /// Feeds the editor's state to the driver after every editor update.
+    pub(super) fn after_update(&mut self, cx: &mut Context<Self>) {
+        self.autosave_step(cx, super::super::autosave::AutosaveDriver::observe);
+    }
+
+    fn now(&self, cx: &Context<Self>) -> AutosaveInstant {
+        let epoch = self
+            .autosave
+            .as_ref()
+            .map_or_else(Instant::now, |h| h.epoch);
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(epoch);
+        AutosaveInstant::from_millis(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+    }
+
+    /// Runs one driver call against the current editor and applies its step.
+    fn autosave_step(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(
+            &mut AutosaveDriver<ProfileBase>,
+            EditorSnapshot<'_, ProfileBase>,
+            AutosaveInstant,
+        ) -> Step<ProfileBase>,
+    ) {
+        let now = self.now(cx);
+        let Some(host) = self.autosave.as_mut() else {
+            return;
+        };
+        let step = f(&mut host.driver, snapshot(&self.editor), now);
+        self.apply_step(step, cx);
+    }
+
+    fn apply_step(&mut self, step: Step<ProfileBase>, cx: &mut Context<Self>) {
+        let Step {
+            saves,
+            reload,
+            conflict,
+            status,
+            timer,
+        } = step;
+        self.sync_timer(timer, cx);
+        if let Some(status) = status {
+            self.announce_status(&status, cx);
+            cx.notify();
+        }
+        for save in saves {
+            self.start_write(save, cx);
+        }
+        if let Some(details) = conflict {
+            conflict::open(self, details, cx);
+        }
+        if let Some(name) = reload {
+            self.open(OpenTarget::Existing(name), cx);
+        }
+        self.wake_waiters(cx);
+    }
+
+    fn sync_timer(&mut self, at: Option<AutosaveInstant>, cx: &mut Context<Self>) {
+        let now = self.now(cx);
+        let Some(host) = self.autosave.as_mut() else {
+            return;
+        };
+        match at {
+            None => host.timer = None,
+            Some(at) if host.timer.as_ref().is_some_and(|(armed, _)| *armed == at) => {}
+            Some(at) => {
+                let delay = Duration::from_millis(at.as_millis().saturating_sub(now.as_millis()));
+                let task = cx.spawn(async move |view, cx| {
+                    cx.background_executor().timer(delay).await;
+                    view.update(cx, |view, cx| {
+                        if let Some(host) = view.autosave.as_mut() {
+                            host.timer = None;
+                        }
+                        view.autosave_step(cx, super::super::autosave::AutosaveDriver::tick);
+                    })
+                    .ok();
+                });
+                host.timer = Some((at, task));
+            }
+        }
+    }
+
+    fn start_write(&mut self, save: SaveCommand<ProfileBase>, cx: &mut Context<Self>) {
+        // Classic `persistProfileDraft` refuses a draft that fails its save
+        // checks; the chip shows why and the next edit tries again.
+        if let Some((field, message)) = self.editor.draft_errors().first().copied() {
+            let id = save.id;
+            let message = if field == ProfileField::ExecutablePath {
+                EXECUTABLE_REQUIRED.to_owned()
+            } else {
+                format!("{}: {message}", field.label())
+            };
+            let error = ServiceError::validation(field.id(), message);
+            self.autosave_step(cx, |driver, snap, now| driver.failed(id, error, snap, now));
+            return;
+        }
+        let Some(host) = self.autosave.as_ref() else {
+            return;
+        };
+        let SaveCommand {
+            id,
+            name,
+            base,
+            draft,
+            expected,
+            keep_mine,
+        } = save;
+        let write = host.port.save(SaveJob {
+            name,
+            base,
+            draft,
+            expected,
+            keep_mine,
+        });
+        call(
+            cx,
+            write,
+            move |view: &mut Self, outcome, cx| match outcome {
+                SaveOutcome::Committed { loaded, revision } => {
+                    let now = view.now(cx);
+                    let Some(host) = view.autosave.as_mut() else {
+                        return;
+                    };
+                    let (written, step) =
+                        host.driver
+                            .committed(id, revision, snapshot(&view.editor), now);
+                    if let Some((name, saved)) = written {
+                        view.send(
+                            EditorIntent::Persisted {
+                                name,
+                                saved: Box::new(saved),
+                                loaded,
+                            },
+                            cx,
+                        );
+                    }
+                    view.apply_step(step, cx);
+                }
+                SaveOutcome::ChangedOnDisk { revision } => {
+                    view.autosave_step(cx, |driver, snap, now| {
+                        driver.changed_on_disk(id, revision, snap, now)
+                    });
+                }
+                SaveOutcome::Failed(error) => {
+                    view.autosave_step(cx, |driver, snap, now| driver.failed(id, error, snap, now));
+                }
+            },
+        )
+        .detach();
+    }
+
+    fn announce_status(&mut self, status: &AutosaveStatus, cx: &mut Context<Self>) {
+        if status.tone == AutosaveTone::Idle {
+            return;
+        }
+        let message = match &status.detail {
+            Some(detail) if status.tone == AutosaveTone::Error => {
+                format!("{}: {detail}", status.label)
+            }
+            _ => status.label.to_owned(),
+        };
+        self.announcer.polite(&message, cx);
+    }
+
+    /// Answers waiters once nothing is pending, or with `false` when a
+    /// write failed or a conflict needs the user.
+    fn wake_waiters(&mut self, cx: &mut Context<Self>) {
+        let Some(host) = self.autosave.as_mut() else {
+            return;
+        };
+        if host.driver.is_saving() {
+            return;
+        }
+        for waiter in std::mem::take(&mut host.idle_waiters) {
+            waiter(self, true, cx);
+        }
+        let Some(host) = self.autosave.as_mut() else {
+            return;
+        };
+        if host.waiters.is_empty() {
+            return;
+        }
+        let saved = !host.driver.has_unsaved();
+        let blocked = matches!(
+            host.driver.status().tone,
+            AutosaveTone::Error | AutosaveTone::Warning
+        ) || host.driver.conflict().is_some();
+        if !saved && !blocked {
+            return;
+        }
+        for waiter in std::mem::take(&mut host.waiters) {
+            waiter(self, saved, cx);
+        }
+    }
+}

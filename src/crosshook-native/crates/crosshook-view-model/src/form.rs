@@ -276,6 +276,17 @@ impl<T: FormModel> Form<T> {
         self.submit = SubmitState::Idle;
     }
 
+    /// Replaces only the baseline with `baseline` (the profile as written by
+    /// an autosave), keeping the value, touched state and errors. Fields the
+    /// user changed after the saved snapshot stay dirty. Ignored while a
+    /// submit is in flight: that attempt's result owns the baseline.
+    pub fn rebase(&mut self, baseline: T) {
+        if matches!(self.submit, SubmitState::Submitting(_)) {
+            return;
+        }
+        self.baseline = baseline;
+    }
+
     /// Whether `field` differs from the baseline.
     pub fn is_dirty(&self, field: T::Field) -> bool {
         self.baseline.field_changed(&self.value, field)

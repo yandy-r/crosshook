@@ -222,6 +222,7 @@ impl SecretInput {
             input: &input,
             label: self.label.to_string(),
             zone: self.zone,
+            layer: 0,
             invalid: self.invalid,
             disabled: self.disabled,
         }

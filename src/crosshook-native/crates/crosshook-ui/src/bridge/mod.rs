@@ -13,7 +13,8 @@
 //! their stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
 //! means refetch), [`Session::startup_snapshot`], and [`dispatch`] for
 //! view-model effects (the Library runs through [`LibraryEffects`], the
-//! profile editor through [`ProfileEditorEffects`]), and
+//! profile editor through [`ProfileEditorEffects`]), the profile autosave
+//! and lifecycle ports ([`ProfileAutosavePort`], [`ProfileActionsPort`]), and
 //! [`AppCoverArt`], the cover-art loader `media::CoverArt` runs on. Every
 //! subscription is event-driven: no tick or interval.
 
@@ -35,6 +36,8 @@ mod keyed;
 pub mod layout_prefs;
 mod library;
 mod portals;
+mod profile_actions;
+mod profile_autosave;
 mod profile_editor;
 mod relaunch;
 mod renderer_policy;
@@ -54,13 +57,20 @@ pub use call::{call, stream, EventSource, LocalFuture};
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};
-pub use effects::{dispatch, EffectRunner};
+pub use effects::{dispatch, dispatch_observed, EffectRunner};
 pub use events::{app_events, AppEvents, UiEvent};
 pub use handoff::open_classic;
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use profile_actions::{
+    validate_profile_name, AppProfileActions, ProfileActionsPort, INVALID_NAME,
+};
+pub use profile_autosave::{
+    changed_fields, draft_revision, loaded_revision, AppProfileAutosave, ProfileAutosavePort,
+    ProfileChanges, SaveJob, SaveOutcome,
+};
 pub use profile_editor::{
     AppProfileEditor, FileChooser, ProfileBase, ProfileEditorEffects, ProfileEditorIntent,
     ProfileEditorModel, ProfileEditorPort, UnavailableChooser, CHOOSER_UNAVAILABLE,

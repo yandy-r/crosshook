@@ -164,6 +164,7 @@ impl KeyValueTable {
             input: &key,
             label: format!("{} {n}", self.key_placeholder),
             zone: self.zone,
+            layer: 0,
             invalid: error.is_some(),
             disabled: self.disabled,
         }
@@ -173,6 +174,7 @@ impl KeyValueTable {
             input: &value,
             label: format!("{} {n}", self.value_placeholder),
             zone: self.zone,
+            layer: 0,
             invalid: false,
             disabled: self.disabled,
         }
