@@ -15,39 +15,39 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | -------- | -------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------- |
 | Identity | Profile Name → file name                                             | text; read-only once saved                  | ✅                                                 |
 | Identity | Game Name → `game.name`                                              | text                                        | ✅                                                 |
-| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅ (Browse ⏭ YAN-2689)                             |
+| Identity | Game Path → `game.executable_path` (derives the working directory)   | path + Browse (`.exe` filter unless native) | ✅ (Browse ⏭ YAN-2689)                            |
 | Identity | Steam App ID (read-only, resolved art id)                            | row                                         | ✅                                                 |
 | Identity | Cover art source (read-only)                                         | row                                         | ✅                                                 |
 | Runtime  | Runner Method → `launch.method` (+ `steam.enabled`)                  | select                                      | ✅                                                 |
 | Runtime  | Steam App ID → `steam.app_id` (steam)                                | text                                        | ✅                                                 |
-| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                             |
+| Runtime  | Prefix Path → `steam.compatdata_path` (steam)                        | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
 | Runtime  | Launcher Name → `steam.launcher.display_name` (steam, proton_run)    | text                                        | ✅                                                 |
-| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                             |
+| Runtime  | Proton Path → `steam.proton_path` (steam)                            | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                            |
 | Runtime  | Auto-Populate Steam (cards, Apply, diagnostics, hints)               | panel                                       | ✅                                                 |
-| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                             |
+| Runtime  | Prefix Path → `runtime.prefix_path` (proton_run)                     | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
 | Runtime  | Steam App ID → `runtime.steam_app_id` (proton_run)                   | text with inline check                      | ✅                                                 |
 | Runtime  | umu store / umu codename → `runtime.umu_store` / `umu_codename`      | text                                        | ✅                                                 |
-| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                             |
+| Runtime  | Working Directory → `runtime.working_directory` (proton_run, native) | path + Browse (directory)                   | ✅ (Browse ⏭ YAN-2689)                            |
 | Runtime  | Runner → `runtime.umu_preference` (proton_run)                       | select with "Use global default (…)"        | ✅                                                 |
-| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                         |
-| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                             |
-| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                          |
-| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅ (Browse ⏭ YAN-2689)                             |
+| Runtime  | umu coverage hint                                                    | tooltip + hint                              | ⏭ YAN-2690                                        |
+| Runtime  | Proton Path → `runtime.proton_path` (proton_run)                     | detected installs + path + Browse           | ✅ (Browse ⏭ YAN-2689)                            |
+| Runtime  | ProtonDB lookup card and apply (Classic page only)                   | panel                                       | ⏭ YAN-776                                         |
+| Trainer  | Trainer Path → `trainer.path`                                        | path + Browse (`.exe`)                      | ✅ (Browse ⏭ YAN-2689)                            |
 | Trainer  | Trainer type (offline scoring) → `trainer.trainer_type`              | select over the catalog, Classic fallback   | ✅                                                 |
-| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                          |
+| Trainer  | Offline help button and modal                                        | modal                                       | ⏭ YAN-783                                         |
 | Trainer  | Trainer Loading Mode → `trainer.loading_mode`                        | select                                      | ✅                                                 |
-| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)             |
+| Trainer  | Prefix dependencies → `trainer.required_protontricks`                | input + Add + removable chips               | ✅ (known-verb suggestions ⏭ YAN-2690)            |
 | Trainer  | Network isolation → `launch.network_isolation`                       | checkbox, forced off for network trainers   | ✅                                                 |
-| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891             |
-| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                          |
-| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819              |
-| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅ (Browse ⏭ YAN-2689)                             |
-| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                          |
+| Trainer  | Trainer gamescope → `launch.trainer_gamescope` (Hero)                | checkbox + derived-config notice            | ✅ switch; full config panel ⏭ YAN-891            |
+| Trainer  | Trainer Version (read-only) and Set Trainer Version                  | field + action                              | ⏭ YAN-777                                         |
+| Media    | Cover / Portrait / Background → `game.custom_*_art_path` (Hero)      | text, source badge, Clear                   | ✅; previews, import, fetch ⏭ YAN-819             |
+| Media    | Icon Path → `steam.launcher.icon_path` (non-native)                  | path + Browse (images)                      | ✅ (Browse ⏭ YAN-2689)                            |
+| Other    | Custom environment variables (Classic page only)                     | key/value table                             | ⏭ YAN-885                                         |
 | Other    | Load Profile selector and pin (Classic page only)                    | select + pin                                | ➖ the Library selects profiles; favorites YAN-861 |
-| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                         |
-| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                         |
-| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                 |
-| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ⏭ YAN-887                                          |
+| Other    | Profile name suggestions (`datalist`)                                | suggestions                                 | ⏭ YAN-2690                                        |
+| Other    | Game metadata bar, runtime suggestion banner (Hero)                  | panels                                      | ⏭ YAN-2690                                        |
+| Other    | Prefix dependencies panel, health block (Hero)                       | panels                                      | ⏭ YAN-806, YAN-783                                |
+| Other    | Review mode, autosave, rename, duplicate, delete                     | modes and modals                            | ⏭ YAN-887                                         |
 
 ## Validation
 
