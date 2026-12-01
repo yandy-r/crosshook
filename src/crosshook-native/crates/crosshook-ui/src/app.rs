@@ -229,11 +229,14 @@ fn open_profile_editor(
     let autosave = bridge::AppProfileAutosave::new(session);
     let changes = bridge::ProfileChanges::subscribe(session);
     let actions = bridge::AppProfileActions::new(session);
+    let exchange = bridge::AppProfileExchange::new(session);
+    let dialogs = bridge::file_dialogs(session);
     gpui_kit::open_window(options, cx, move |window, cx| {
         describe(window);
         cx.new(|cx| {
             let mut view =
                 ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx);
+            view.attach_exchange(exchange, dialogs, cx);
             view.guard_window_close(window, cx);
             view.open(profile.map_or(OpenTarget::New, OpenTarget::Existing), cx);
             view

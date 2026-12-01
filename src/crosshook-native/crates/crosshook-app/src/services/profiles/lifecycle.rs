@@ -1,4 +1,4 @@
-//! Full save, delete, duplicate, rename, legacy import and TOML export facades.
+//! Full save, delete, duplicate, rename and TOML export facades.
 //!
 //! Each mutation validates, loads and persists the profile TOML exactly once
 //! under the writer lock, then hands its metadata effects (observe → revision
@@ -103,17 +103,22 @@ impl ProfileWriter {
         include_hooks: bool,
     ) -> Result<String, AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
-        profile_to_shareable_toml_with_options(
-            &name,
-            &profile,
-            ShareableTomlOptions { include_hooks },
-        )
-        .map_err(|error| AppError::new(AppErrorKind::Internal, error.to_string()))
+        shareable_toml(&name, &profile, include_hooks)
     }
 }
 
+/// The shareable TOML text `export_toml` returns for a validated `name`.
+pub(super) fn shareable_toml(
+    name: &str,
+    profile: &GameProfile,
+    include_hooks: bool,
+) -> Result<String, AppError> {
+    profile_to_shareable_toml_with_options(name, profile, ShareableTomlOptions { include_hooks })
+        .map_err(|error| AppError::new(AppErrorKind::Internal, error.to_string()))
+}
+
 /// Observe, revision and health invalidation for a profile written as `name`.
-fn write_effects(
+pub(super) fn write_effects(
     name: &str,
     profile: GameProfile,
     sync_source: SyncSource,

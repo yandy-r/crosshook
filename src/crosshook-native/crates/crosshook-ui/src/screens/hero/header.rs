@@ -1,11 +1,12 @@
 //! The Hero Detail header (`HeroDetailHeader.tsx`): Back and the quick actions (Launch,
-//! Favorite, Edit profile), the portrait cover, the title, and the status chips (health,
+//! Favorite, Mark Known-Good, Edit profile), the portrait cover, the title, and the status chips (health,
 //! Currently Playing, Steam app, network, launch method).
 //!
 //! No wide hero backdrop or blur: the backdrop substitutes and the dominant-colour tint are
 //! M1-46 / YAN-857.
 
 use crosshook_view_model::hero::{HealthLevel, HeroIntent, HeroTab, Load};
+use crosshook_view_model::profile::exchange::ExchangeAction;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
@@ -23,6 +24,8 @@ use crate::media::{CoverKey, CoverState, TextureSize};
 pub const BACK_ID: &str = "hero.back";
 pub const LAUNCH_ID: &str = "hero.launch";
 pub const FAVORITE_ID: &str = "hero.favorite";
+/// Focus id of the Mark Known-Good quick action.
+pub const KNOWN_GOOD_ID: &str = "hero.known-good";
 pub const EDIT_ID: &str = "hero.edit";
 
 /// Portrait cover size, in logical pixels (2:3, Classic `.crosshook-hero-detail__portrait`).
@@ -146,6 +149,28 @@ pub(super) fn build(
             })
         })
     };
+    let known_good = screen.read(cx).has_known_good().then(|| {
+        let s = screen.read(cx);
+        let reason = s.known_good_reason();
+        let busy = s.exchange().busy().is_some();
+        let label = s.exchange().label(ExchangeAction::MarkKnownGood);
+        let screen = screen.clone();
+        let mut control = button(
+            theme,
+            KNOWN_GOOD_ID,
+            label,
+            Some(Icon::Check),
+            ButtonVariant::Secondary,
+            move |_, cx| {
+                screen.update(cx, super::HeroScreen::mark_known_good);
+            },
+        )
+        .disabled(reason.is_some() || busy);
+        if let Some(reason) = reason {
+            control = control.description(reason.into());
+        }
+        control
+    });
     let edit = {
         let screen = screen.clone();
         button(
@@ -162,7 +187,11 @@ pub(super) fn build(
         )
     };
     let back = back.build(focus, window, cx);
-    let actions = [launch, favorite_button, edit].map(|b| b.build(focus, window, cx));
+    let actions: Vec<_> = [Some(launch), Some(favorite_button), known_good, Some(edit)]
+        .into_iter()
+        .flatten()
+        .map(|b| b.build(focus, window, cx))
+        .collect();
 
     let top = div()
         .flex()

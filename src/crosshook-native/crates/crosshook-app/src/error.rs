@@ -164,7 +164,11 @@ impl From<crosshook_core::profile::CommunityExchangeError> for AppError {
             E::AlreadyExists { .. } | E::NoFreeName { .. } => {
                 Self::new(AppErrorKind::Conflict, error.to_string())
             }
-            E::ProfileStore { message } => Self::new(AppErrorKind::Io, message),
+            // Fixed text: the store message can echo TOML source lines.
+            E::ProfileStore { message } => {
+                tracing::warn!(%message, "community exchange profile store error");
+                Self::new(AppErrorKind::Io, "failed to read the profile")
+            }
         }
     }
 }

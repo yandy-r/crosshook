@@ -9,6 +9,12 @@ const PROFILE_EXTENSION: &str = "profile";
 pub fn load(profiles_dir: &Path, name: &str) -> io::Result<LegacyProfileData> {
     let path = profile_path(profiles_dir, name)?;
     let content = fs::read_to_string(&path)?;
+    Ok(parse(&content))
+}
+
+/// Parses the `Key=Value` lines of a legacy `.profile` file. Unknown keys and
+/// lines without `=` are ignored; Wine `Z:` paths become host paths.
+pub fn parse(content: &str) -> LegacyProfileData {
     let mut data = LegacyProfileData::default();
 
     for line in content.lines() {
@@ -49,7 +55,7 @@ pub fn load(profiles_dir: &Path, name: &str) -> io::Result<LegacyProfileData> {
         }
     }
 
-    Ok(data)
+    data
 }
 
 pub fn validate_name(name: &str) -> io::Result<()> {
@@ -121,7 +127,11 @@ fn parse_bool(value: &str) -> Option<bool> {
 
 fn normalize_legacy_windows_path(value: &str) -> String {
     let trimmed = value.trim();
-    if trimmed.len() >= 2 && trimmed[..2].eq_ignore_ascii_case("z:") {
+    // `get`: the first two bytes may split a non-ASCII character.
+    if trimmed
+        .get(..2)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("z:"))
+    {
         let remainder = trimmed[2..].trim_start_matches(['\\', '/']);
         if remainder.is_empty() {
             "/".to_string()
@@ -136,6 +146,13 @@ fn normalize_legacy_windows_path(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_ascii_paths_are_kept_without_panicking() {
+        let data = parse("GamePath=中.exe\nTrainerPath=Z:\\中\\t.exe\n");
+        assert_eq!(data.game_path, "中.exe");
+        assert_eq!(data.trainer_path, "/中/t.exe");
+    }
     use tempfile::tempdir;
 
     #[test]

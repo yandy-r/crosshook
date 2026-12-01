@@ -6,6 +6,7 @@
 //! Writes are serialized by a writer-wide lock; reads do not take it.
 
 mod defaults_art;
+mod exchange;
 mod history;
 mod history_types;
 mod imports;
@@ -30,6 +31,7 @@ use crosshook_core::settings::SettingsStore;
 use super::run_blocking;
 use crate::EventBus;
 
+pub use exchange::{LegacyImport, LegacyImportPreview, MAX_LEGACY_PROFILE_BYTES};
 pub use history_types::{
     ConfigDiffMode, ConfigDiffResult, ConfigRevisionSummary, ConfigRollbackResult,
     ConfigSemanticChange,

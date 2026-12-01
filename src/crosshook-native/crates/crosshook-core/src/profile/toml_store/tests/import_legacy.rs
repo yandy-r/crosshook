@@ -76,3 +76,35 @@ fn import_legacy_converts_windows_paths_and_saves_toml() {
     assert_eq!(imported.launch.method, "steam_applaunch");
     assert!(store.base_path.join("elden-ring.toml").exists());
 }
+
+#[test]
+fn import_legacy_content_matches_the_path_import_and_never_overwrites() {
+    let content = "GamePath=Z:\\games\\elden-ring\\eldenring.exe\nTrainerPath=Z:/trainers/t.exe\nLaunchMethod=proton_run\nSteamAppId=1245620\n";
+    let temp_dir = tempdir().unwrap();
+    let legacy_path = temp_dir.path().join("elden-ring.profile");
+    std::fs::write(&legacy_path, content).unwrap();
+    let by_path = ProfileStore::with_base_path(temp_dir.path().join("a"));
+    let by_content = ProfileStore::with_base_path(temp_dir.path().join("b"));
+
+    let from_path = by_path.import_legacy(&legacy_path).unwrap();
+    let from_content = by_content
+        .import_legacy_content("elden-ring", content)
+        .unwrap();
+
+    assert_eq!(from_path, from_content);
+    assert_eq!(
+        std::fs::read(by_path.base_path.join("elden-ring.toml")).unwrap(),
+        std::fs::read(by_content.base_path.join("elden-ring.toml")).unwrap()
+    );
+    let error = by_content
+        .import_legacy_content("elden-ring", "GamePath=/other.exe\n")
+        .unwrap_err();
+    assert!(
+        matches!(error, ProfileStoreError::AlreadyExists(_)),
+        "{error:?}"
+    );
+    assert!(matches!(
+        by_content.import_legacy_content("../escape", content),
+        Err(ProfileStoreError::InvalidName(_))
+    ));
+}

@@ -178,6 +178,46 @@ impl ProfileWriter {
     }
 }
 
+impl ProfileWriter {
+    /// Marks the newest config revision of `name` as known-good and returns
+    /// its id: the action the editor and hero offer ("this configuration
+    /// works"), the same metadata write as [`Self::mark_known_good`].
+    ///
+    /// # Errors
+    /// `Unavailable` (Classic's text) when the metadata store is disabled;
+    /// `Validation` for an invalid name; `NotFound` when the profile is gone
+    /// or has no revision yet; metadata failures.
+    pub async fn mark_latest_known_good(&self, name: String) -> Result<i64, AppError> {
+        require_metadata(&self.metadata, "marking known-good")?;
+        let name = ProfileStore::validate_profile_name(&name)?;
+        let metadata = self.metadata.clone();
+        let profiles = self.profiles.clone();
+        run_blocking(move || {
+            // A deleted profile's leftover history is never tagged.
+            if !profiles.profile_exists(&name) {
+                return Err(AppError::new(
+                    AppErrorKind::NotFound,
+                    format!("profile '{name}' not found"),
+                ));
+            }
+            let profile_id = require_profile_id(&metadata, &name)?;
+            let latest = metadata
+                .list_config_revisions(&profile_id, Some(1))?
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    AppError::new(
+                        AppErrorKind::NotFound,
+                        format!("profile '{name}' has no revision history"),
+                    )
+                })?;
+            metadata.set_known_good_revision(&profile_id, latest.id)?;
+            Ok(latest.id)
+        })
+        .await
+    }
+}
+
 /// Rollback of one profile to a stored, verified revision snapshot.
 struct RollbackRestore {
     name: String,
