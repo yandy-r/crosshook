@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crosshook_widgets::focus::{A11y, FocusId, Role, Zone};
+use crosshook_widgets::focus::{A11y, FocusId, Nav, Role, Zone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, point, px, size, Entity, Modifiers, MouseButton, NavigationDirection, ParentElement as _,
@@ -119,11 +119,34 @@ fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId
     let id = id.into();
     let done = view.update_in(cx, |shell, window, cx| {
         let done = shell.focus.focus(&id, window, cx);
-        // A focus move repaints the rings (and scrolls the control into view).
+        // A focus move repaints the rings.
         cx.notify();
         done
     });
     assert!(done, "could not focus {id}");
+    cx.run_until_parked();
+}
+
+/// Moves through the layer, rather than setting focus programmatically, so scroll registration is
+/// exercised. Reduced motion makes the assertion independent of a platform frame loop.
+fn layer_focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
+    let id = id.into();
+    let done = view.update_in(cx, |shell, window, cx| {
+        cx.set_reduce_motion(true);
+        let mut done = false;
+        for _ in 0..128 {
+            if shell.focus.zones().focused() == Some(&id) {
+                done = true;
+                break;
+            }
+            if shell.focus.navigate(Nav::Next, window, cx).is_none() {
+                break;
+            }
+        }
+        cx.notify();
+        done
+    });
+    assert!(done, "could not layer-focus {id}");
     cx.run_until_parked();
 }
 
@@ -462,7 +485,7 @@ fn a_short_window_keeps_the_sidebar_footer_and_scrolls_focus_into_view(cx: &mut 
         "footer clipped: {toggle:?}"
     );
 
-    focus(&view, cx, nav_id(Route::Compatibility));
+    layer_focus(&view, cx, nav_id(Route::Compatibility));
     cx.run_until_parked();
     let item = focused_rect(&view, cx);
     // Revealed inside the scroll area, above the fixed footer (Settings, then the toggle).
@@ -484,7 +507,7 @@ fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppC
         .expect("laid out")
         .regions((1440.0, 721.0), tall_drawer, 1.0)
         .body;
-    focus(&view, cx, OPEN_CLASSIC_ID);
+    layer_focus(&view, cx, OPEN_CLASSIC_ID);
     cx.run_until_parked();
     let button = focused_rect(&view, cx);
     assert!(

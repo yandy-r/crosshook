@@ -145,6 +145,48 @@ pub fn wrap_origin(from: Rect, bounds: Rect, dir: Dir) -> Rect {
     origin
 }
 
+/// The change to a scroll offset that makes `target` fully visible in `viewport`, moving as little
+/// as possible. A target larger than the viewport aligns its top or left edge, matching gpui's
+/// `ScrollStrategy::FirstVisible` behavior.
+pub(crate) fn reveal_delta(target: Rect, viewport: Rect) -> (f32, f32) {
+    fn axis(target_start: f32, target_size: f32, view_start: f32, view_size: f32) -> f32 {
+        if target_size > view_size || target_start < view_start {
+            view_start - target_start
+        } else if target_start + target_size > view_start + view_size {
+            view_start + view_size - target_start - target_size
+        } else {
+            0.0
+        }
+    }
+
+    (
+        axis(target.x, target.width, viewport.x, viewport.width),
+        axis(target.y, target.height, viewport.y, viewport.height),
+    )
+}
+
+/// Whether `target` lies in the content addressed by a scroll handle. The handle's viewport and
+/// the target are window coordinates; `offset` is the current (zero or negative) scroll offset and
+/// `max_offset` is gpui's positive scrollable overflow.
+pub(crate) fn contains_in_content(
+    target: Rect,
+    viewport: Rect,
+    offset: (f32, f32),
+    max_offset: (f32, f32),
+) -> bool {
+    const TOLERANCE: f32 = 1.0;
+
+    if viewport.width <= 0.0 || viewport.height <= 0.0 {
+        return false;
+    }
+    let x = target.x - viewport.x - offset.0;
+    let y = target.y - viewport.y - offset.1;
+    x >= -TOLERANCE
+        && y >= -TOLERANCE
+        && x + target.width <= viewport.width + max_offset.0 + TOLERANCE
+        && y + target.height <= viewport.height + max_offset.1 + TOLERANCE
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +279,63 @@ mod tests {
             "same column"
         );
         assert!(!overlaps_across(from, r(100.0, 300.0), Dir::Up));
+    }
+
+    #[test]
+    fn reveal_leaves_a_visible_rect_alone() {
+        let viewport = Rect::new(10.0, 20.0, 200.0, 200.0);
+        let visible = Rect::new(30.0, 60.0, 100.0, 40.0);
+        assert_eq!(reveal_delta(visible, viewport), (0.0, 0.0));
+    }
+
+    #[test]
+    fn reveal_uses_the_smallest_delta_on_both_axes() {
+        let viewport = Rect::new(0.0, 0.0, 200.0, 200.0);
+        assert_eq!(
+            reveal_delta(Rect::new(-20.0, 220.0, 100.0, 40.0), viewport),
+            (20.0, -60.0)
+        );
+        assert_eq!(
+            reveal_delta(Rect::new(180.0, -30.0, 100.0, 40.0), viewport),
+            (-80.0, 30.0)
+        );
+    }
+
+    #[test]
+    fn reveal_top_left_aligns_an_oversized_rect() {
+        let viewport = Rect::new(10.0, 20.0, 200.0, 200.0);
+        let oversized = Rect::new(80.0, 300.0, 300.0, 400.0);
+        assert_eq!(reveal_delta(oversized, viewport), (-70.0, -280.0));
+    }
+
+    #[test]
+    fn content_containment_uses_the_current_offset_and_overflow() {
+        let viewport = Rect::new(0.0, 0.0, 200.0, 200.0);
+        let first = Rect::new(0.0, -280.0, 100.0, 40.0);
+        assert!(contains_in_content(
+            first,
+            viewport,
+            (0.0, -280.0),
+            (0.0, 280.0)
+        ));
+        assert!(contains_in_content(
+            Rect::new(0.0, 440.0, 100.0, 40.0),
+            viewport,
+            (0.0, 0.0),
+            (0.0, 280.0)
+        ));
+        assert!(!contains_in_content(
+            Rect::new(0.0, 481.0, 100.0, 40.0),
+            viewport,
+            (0.0, 0.0),
+            (0.0, 280.0)
+        ));
+        assert!(!contains_in_content(
+            Rect::new(300.0, 0.0, 100.0, 40.0),
+            viewport,
+            (0.0, 0.0),
+            (0.0, 280.0)
+        ));
     }
 
     #[test]

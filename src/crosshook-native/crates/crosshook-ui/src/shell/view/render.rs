@@ -26,9 +26,9 @@ const HANDLE: f32 = 6.0;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
-        // Before `begin_frame`, which clears the last frame's control bounds.
-        self.reveal_focus(window);
         self.focus.begin_frame(window, cx);
+        self.focus.track_scroll(&self.sidebar_scroll);
+        self.focus.track_scroll(&self.page_scroll);
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let layout = self.ensure_layout(viewport);

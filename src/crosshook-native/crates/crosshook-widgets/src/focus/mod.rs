@@ -46,6 +46,7 @@ pub mod geometry;
 pub mod item;
 pub mod layer;
 mod registry;
+mod scroll;
 pub mod zones;
 
 pub use focusable::{FocusRing, Focusable};
@@ -58,3 +59,5 @@ pub use zones::FocusZones;
 
 #[cfg(test)]
 mod gpui_tests;
+#[cfg(test)]
+mod scroll_tests;

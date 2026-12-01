@@ -16,10 +16,8 @@ use gpui::{div, px, AnyElement, IntoElement as _, Styled as _, TestAppContext, W
 use super::harness::{self, advance, HarnessOpts, Shell};
 use crate::focus::{A11y, Role};
 use crate::overlay::{motion, AnchorTarget, MenuItem, ModalId, ModalSpec, ToastSpec};
+use crate::test_support::{pump, pump_for, FRAME};
 use crate::theme::{Theme, ThemeOptions};
-
-/// A frame, as the enter animation ticks.
-const FRAME: Duration = Duration::from_millis(16);
 
 /// Far beyond any overlay animation or tooltip delay.
 const LONG: Duration = Duration::from_secs(1);
@@ -32,28 +30,6 @@ fn reduced_theme() -> HarnessOpts {
         },
         ..HarnessOpts::default()
     }
-}
-
-/// Advances the clock by `by`, delivers the next frame the way a platform would, and parks.
-/// Returns how many frame callbacks were pending: nonzero only while something asked for a frame.
-fn pump(window: WindowHandle<Shell>, cx: &mut TestAppContext, by: Duration) -> usize {
-    cx.executor().advance_clock(by);
-    let requested = window
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
-        .unwrap();
-    cx.run_until_parked();
-    requested
-}
-
-/// Pumps frames for `total` and returns the frame requests seen.
-fn pump_for(window: WindowHandle<Shell>, cx: &mut TestAppContext, total: Duration) -> usize {
-    let mut requested = 0;
-    let mut elapsed = Duration::ZERO;
-    while elapsed < total {
-        requested += pump(window, cx, FRAME);
-        elapsed += FRAME;
-    }
-    requested
 }
 
 /// Asserts that, from now on, a second of frames requests nothing and draws nothing.

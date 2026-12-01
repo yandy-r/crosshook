@@ -11,7 +11,10 @@
 //!    so keys reach the layer, and clears the registry for this frame.
 //! 3. [`super::Focusable::build`] for every control. Each one registers its bounds during
 //!    prepaint.
-//! 4. [`FocusLayer::install`] on the root element. This adds the [`KEY_CONTEXT`], the layer's
+//! 4. [`FocusLayer::track_scroll`] for each base scroll container whose controls the layer owns,
+//!    or [`FocusLayer::track_scroll_on_layer`] for a modal one. A layer move then reveals its
+//!    target; mouse focus does not.
+//! 5. [`FocusLayer::install`] on the root element. This adds the [`KEY_CONTEXT`], the layer's
 //!    root focus handle and the action handlers.
 //!
 //! Moves run between frames, against the items the last prepaint registered. A move changes
@@ -22,11 +25,15 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{actions, App, Context, Div, FocusHandle, InteractiveElement as _, KeyBinding, Window};
+use gpui::{
+    actions, App, Context, Div, FocusHandle, InteractiveElement as _, KeyBinding, ScrollHandle,
+    Window,
+};
 
 use super::geometry::{Dir, Rect};
 use super::item::{FocusId, ModalZone, RouteKey};
 use super::registry::Registry;
+use super::scroll::Scrolls;
 use super::zones::{in_scope, FocusZones};
 
 actions!(
@@ -109,6 +116,7 @@ pub enum Nav {
 pub struct FocusLayer {
     zones: FocusZones,
     registry: Registry,
+    scrolls: Scrolls,
     handles: HashMap<FocusId, FocusHandle>,
     root: FocusHandle,
     /// Whether the last focus change came from a layer move (a key or the D-pad) rather than gpui
@@ -132,6 +140,7 @@ impl FocusLayer {
         Self {
             zones: FocusZones::new(route),
             registry: Registry::default(),
+            scrolls: Scrolls::default(),
             handles: HashMap::new(),
             root: cx.focus_handle(),
             nav_moved: false,
@@ -150,6 +159,20 @@ impl FocusLayer {
     pub fn focused_rect(&self) -> Option<Rect> {
         let id = self.zones.focused()?;
         self.registry.frame().get(id).map(|item| item.rect)
+    }
+
+    /// Registers a base-layer scroll container for keyboard and D-pad focus reveals. Call this
+    /// once per render after [`FocusLayer::begin_frame`], and pass the same persistent handle to
+    /// gpui's `.track_scroll(..)` on the scrollable element. Mouse and programmatic focus do not
+    /// scroll it.
+    pub fn track_scroll(&mut self, handle: &ScrollHandle) {
+        self.track_scroll_on_layer(handle, 0);
+    }
+
+    /// Registers a scroll container on a modal focus layer. Only containers whose layer matches
+    /// the focused control are eligible, so a move in a dialog never scrolls the base view.
+    pub fn track_scroll_on_layer(&mut self, handle: &ScrollHandle, layer: u32) {
+        self.scrolls.track(handle, layer);
     }
 
     /// The stable gpui handle for `id` (created on first use).
@@ -203,6 +226,7 @@ impl FocusLayer {
             .retain(|id, _| frame.contains(id) || focused == Some(id));
         drop(frame);
         self.registry.clear();
+        self.scrolls.clear();
     }
 
     /// Repairs focus against the last frame: lands a just-opened modal on its first control, gives
@@ -266,6 +290,7 @@ impl FocusLayer {
         let taken = self.zones.focus(&self.registry.frame().items, &id);
         if taken {
             self.nav_moved = false;
+            self.scrolls.cancel();
         } else if self.zones.modal().is_some() {
             let current = self.zones.focused().cloned();
             self.apply(current, window, cx);
@@ -291,7 +316,17 @@ impl FocusLayer {
         };
         moved.as_ref()?;
         self.nav_moved = true;
-        self.apply(moved, window, cx)
+        let focused = self.apply(moved, window, cx);
+        let target = focused.as_ref().and_then(|id| {
+            self.registry
+                .frame()
+                .get(id)
+                .map(|item| (item.rect, item.layer))
+        });
+        if let Some((rect, layer)) = target {
+            self.scrolls.reveal(rect, layer, window, cx);
+        }
+        focused
     }
 
     /// Focuses `id` if it is reachable. Returns whether it did.

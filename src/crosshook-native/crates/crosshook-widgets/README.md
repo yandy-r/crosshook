@@ -42,6 +42,7 @@ Per-role arrow semantics:
 - **Moves are O(n) in the drawn focusables.** A move among 500 of them takes well under 1 ms; a test asserts the median.
 - **A focus change never changes layout.** Ring borders are always laid out and transparent when unfocused, so nothing moves.
 - **The ring shows for keyboard and D-pad focus**, not after a click. It follows the focused handle, including a widget-owned one.
+- **Layer moves reveal their target.** A registered scroll container moves just enough to make the focused control fully visible; mouse and programmatic focus never start that scroll. The reveal animates with the theme's standard transition, and either reduced-motion switch makes it instant. A wheel/touchpad change or pointer focus cancels an in-flight reveal.
 - **The ring is a static border.** No blur, no shadow. It takes the theme's accent-strong colour (orange under high contrast), 2px wide like Classic; controller mode widens it to 3px (a native choice, since the native ring has no glow). `Focusable::ring` overrides it per control.
 - **Focus memory is runtime-only.** It is never persisted. The sidebar shares one memory across routes; the content and inspector zones remember per route.
 - **Modals trap focus.** While one is open, F6 is inert, and focus moved behind it (a click) is pulled back on the next frame.
@@ -54,7 +55,8 @@ The root view owns one `FocusLayer`.
 1. Create it with `FocusLayer::new(route, cx)` and call `bind_keys(cx)` once at startup.
 2. Call `focus.begin_frame(window, cx)` at the start of `render`. A window with nothing focused gets the layer's root handle, so keys arrive before any control has focus.
 3. Build every control with `Focusable::new(...).build(&mut focus, window, cx)`.
-4. Wrap the root element with `focus.install(root, |view| &mut view.focus, cx)`.
+4. For each scrollable element whose controls the layer owns, keep a `ScrollHandle` in the view, pass it to gpui's `.track_scroll(&handle)`, and call `focus.track_scroll(&handle)` once per render after `begin_frame`. Use `track_scroll_on_layer(&handle, layer)` inside a modal focus scope. The smallest eligible viewport containing the control's content coordinates is the one that scrolls.
+5. Wrap the root element with `focus.install(root, |view| &mut view.focus, cx)`.
 
 For routes and modals:
 
@@ -178,7 +180,7 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets
 ```
 
 - `focus::zones::tests` are simulator tests. They cover traversal, spatial moves in a grid and in a form, zone hand-off and wrap, Home/End, F6, route memory, modal scoping, disabled-skip, repair, and the 500-focusable timing.
-- `focus::gpui_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, and the ring.
+- `focus::gpui_tests` and `focus::scroll_tests` are `#[gpui::test]` tests on a headless window. They drive real keystrokes through the real keymap and cover a fresh window, activation, slider steps, sync repair, the modal trap and restore, route memory, the ring, Tab/arrow focus reveals, mouse no-scroll, animation settling and both reduced-motion switches.
 - `a11y::` tests cover the announcer model, the node state, the log rows, and `#[gpui::test]` tests that read the accessibility gallery's tree through `accesskit_consumer`: names and roles of every control, checked state, actions of enabled and disabled controls, the live regions and log, a modal dialog node, a toast spoken through the announcer, and focus kept while announcing. gpui's test platform never activates AccessKit, so these tests record the node gpui builds for each widget (`a11y::snapshot`); the AT-SPI adapter and Orca are covered by the checklist.
 - `overlay::` tests cover the models (stack, toasts, tooltip delays, placement, `Confirmation`) and `#[gpui::test]` tests on a headless window with a fake clock: the modal stack and focus restore, Escape and Back, the confirm arming delay, toast timing and pause, tooltips, menus and motion.
 
