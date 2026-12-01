@@ -6,11 +6,11 @@
 //! polls while idle. Nothing here reads the system clock: time comes from
 //! `background_executor().now()`, which follows the fake clock in tests.
 
-use std::{rc::Rc, time::Instant};
+use std::{borrow::Cow, rc::Rc, time::Instant};
 
 use gpui::{App, Context, SharedString, Task, Window};
 
-use super::{Effect, OverlayHost, Overlays, TooltipAnchor};
+use super::{Effect, OverlayHost, Overlays, ToastActionFn, TooltipAnchor};
 use crate::focus::geometry::Rect;
 use crate::focus::FocusId;
 use crate::overlay::model::{ToastCloseReason, ToastId, ToastSpec, TooltipTrigger};
@@ -32,7 +32,12 @@ pub(super) fn at_deadline(
 }
 
 impl OverlayHost {
-    fn push_toast(&mut self, spec: ToastSpec, cx: &mut Context<Self>) -> ToastId {
+    fn push_toast(
+        &mut self,
+        spec: ToastSpec,
+        handler: Option<ToastActionFn>,
+        cx: &mut Context<Self>,
+    ) -> ToastId {
         let now = cx.background_executor().now();
         let (title, politeness) = (spec.title.clone(), politeness(spec.severity));
         let (id, evicted) = self.toasts.push_tracked(spec, now);
@@ -41,6 +46,9 @@ impl OverlayHost {
         }
         // A full queue can drop the new toast at once; never announce one that is not kept.
         if self.toasts.contains(id) {
+            if let Some(handler) = handler {
+                self.toast_actions.insert(id, handler);
+            }
             self.announce(&title, politeness);
         }
         self.rearm_toasts(cx);
@@ -49,6 +57,7 @@ impl OverlayHost {
     }
 
     fn toast_closed(&mut self, id: ToastId, reason: ToastCloseReason) {
+        self.toast_actions.remove(&id);
         if let Some(handler) = self.on_toast_closed.clone() {
             self.effects
                 .push_back(Effect::Run(Box::new(move |window, cx| {
@@ -229,7 +238,25 @@ impl Overlays {
     /// at once when there is room and waits in the queue otherwise.
     pub fn toast(&self, spec: ToastSpec, cx: &mut App) -> ToastId {
         let spec = spec.sanitized();
-        self.0.update(cx, |host, cx| host.push_toast(spec, cx))
+        self.0
+            .update(cx, |host, cx| host.push_toast(spec, None, cx))
+    }
+
+    /// Shows a toast with an action button and a one-shot callback for its activation.
+    /// The callback runs after the toast is dismissed by its action button. Any other
+    /// removal drops the callback. Capture a weak entity reference for a view-owned action.
+    pub fn toast_with_action(
+        &self,
+        spec: ToastSpec,
+        action_id: impl Into<Cow<'static, str>>,
+        label: impl Into<Cow<'static, str>>,
+        handler: impl FnOnce(ToastId, &str, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) -> ToastId {
+        let spec = spec.action(action_id, label).sanitized();
+        self.0.update(cx, |host, cx| {
+            host.push_toast(spec, Some(Box::new(handler)), cx)
+        })
     }
 
     /// Removes a toast, visible or queued. An unknown id does nothing.
@@ -250,20 +277,7 @@ impl Overlays {
             .update(cx, |host, _| host.on_toast_closed = Some(Rc::new(handler)));
     }
 
-    /// Sets the handler of toast action buttons, replacing any earlier one. It receives the
-    /// toast's id and the action id given to [`ToastSpec::action`], and the toast is dismissed
-    /// after it returns.
-    pub fn on_toast_action(
-        &self,
-        handler: impl Fn(ToastId, &str, &mut Window, &mut App) + 'static,
-        cx: &mut App,
-    ) {
-        self.0.update(cx, |host, _| {
-            host.on_toast_action = Some(std::rc::Rc::new(handler));
-        });
-    }
-
-    /// Runs the toast action handler, then dismisses the toast.
+    /// Consumes the live toast before calling back into the owner.
     pub(crate) fn run_toast_action(
         &self,
         id: ToastId,
@@ -272,8 +286,7 @@ impl Overlays {
         cx: &mut App,
     ) {
         // A click delivered from the last painted frame may arrive after the toast left.
-        let (live, handler) = {
-            let host = self.0.read(cx);
+        let handler = self.0.update(cx, |host, cx| {
             let live = host.toasts.visible().iter().any(|toast| {
                 toast.id == id
                     && toast
@@ -282,17 +295,16 @@ impl Overlays {
                         .as_ref()
                         .is_some_and(|known| known.id == action)
             });
-            (live, host.on_toast_action.clone())
-        };
-        if !live {
-            return;
-        }
+            if !live {
+                return None;
+            }
+            let handler = host.toast_actions.remove(&id);
+            host.remove_toast(id, ToastCloseReason::Action, cx);
+            handler
+        });
         if let Some(handler) = handler {
             handler(id, action, window, cx);
         }
-        self.0.update(cx, |host, cx| {
-            host.remove_toast(id, ToastCloseReason::Action, cx);
-        });
     }
 
     /// Pauses (`true`) or resumes (`false`) a toast's timer for the pointer.

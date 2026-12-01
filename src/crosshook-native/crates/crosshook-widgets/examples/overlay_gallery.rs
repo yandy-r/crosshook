@@ -239,7 +239,14 @@ const TOASTS: [Entry; 5] = [
     ("toast.warning", "Warning", |g, cx| g.toast(ToastSpec::warning("Warning"), cx)),
     ("toast.error", "Error (sticky)", |g, cx| g.toast(ToastSpec::error("Error"), cx)),
     ("toast.action", "With action", |g, cx| {
-        g.toast(ToastSpec::info("Profile deleted").action("undo", "Undo"), cx);
+        let id = g.overlays.toast_with_action(
+            ToastSpec::info("Profile deleted"),
+            "undo",
+            "Undo",
+            |id, action, _, _| println!("toast {} action {action}", id.0),
+            cx,
+        );
+        println!("toast {} shown", id.0);
     }),
 ];
 
@@ -367,10 +374,6 @@ fn open(cx: &mut App) -> Entity<Gallery> {
                 cx.new(|cx| {
                     let overlays = Overlays::new(cx);
                     overlays.attach(window, cx, |gallery: &mut Gallery| &mut gallery.focus);
-                    overlays.on_toast_action(
-                        |id, action, _, _| println!("toast {} action {action}", id.0),
-                        cx,
-                    );
                     overlays.on_toast_closed(
                         |id, reason, _, _| println!("toast {} closed {reason:?}", id.0),
                         cx,

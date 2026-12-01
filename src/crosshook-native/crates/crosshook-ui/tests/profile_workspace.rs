@@ -25,7 +25,12 @@ use crosshook_ui::screens::profiles::workspace::{Busy, ProfileWorkspaceView};
 use crosshook_ui::testing::{fixture_app, open, FixtureApp, Simulator};
 use crosshook_view_model::profile::autosave::AutosaveTone;
 use crosshook_view_model::profile::editor::{LoadState, OpenTarget, ProfileField};
-use gpui::{AppContext as _, Entity, TestAppContext};
+use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::overlay::{Overlays, ToastSpec};
+use gpui::{
+    div, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, Window,
+};
 
 const PROFILE: &str = "bench-game-0000";
 /// The fixture profiles have no executable, which blocks every save
@@ -39,6 +44,28 @@ struct Harness {
 }
 
 fn harness(cx: &mut TestAppContext) -> Harness {
+    workspace(cx, false)
+}
+
+struct WorkspaceHost {
+    overlays: Overlays,
+    focus: FocusLayer,
+    workspace: Entity<ProfileWorkspaceView>,
+}
+
+impl Render for WorkspaceHost {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let mut root = div().size_full().child(self.workspace.clone());
+        if let Some(layers) = self.overlays.render(&mut self.focus, window, cx) {
+            root = root.child(layers);
+        }
+        let root = self.focus.install(root, |host| &mut host.focus, cx);
+        self.overlays.install(root, cx)
+    }
+}
+
+fn workspace(cx: &mut TestAppContext, embedded: bool) -> Harness {
     cx.executor().allow_parking();
     let fixture = fixture_app().unwrap();
     let runner = ProfileEditorEffects::runner(
@@ -48,10 +75,27 @@ fn harness(cx: &mut TestAppContext) -> Harness {
     let autosave = AppProfileAutosave::for_fixture(&fixture);
     let changes = ProfileChanges::for_fixture(&fixture);
     let actions = AppProfileActions::for_fixture(&fixture);
-    let (sim, view) = open(cx, move |window, cx| {
-        cx.new(|cx| ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx))
-    })
-    .unwrap();
+    let build = |overlays, window: &mut Window, cx: &mut Context<ProfileWorkspaceView>| {
+        ProfileWorkspaceView::new(runner, autosave, changes, actions, overlays, window, cx)
+    };
+    let (sim, view) = if embedded {
+        let (sim, host) = open(cx, |window, cx| {
+            cx.new(|cx| {
+                let overlays = Overlays::new(cx);
+                overlays.attach(window, cx, |host: &mut WorkspaceHost| &mut host.focus);
+                let workspace = cx.new(|cx| build(Some(overlays.clone()), window, cx));
+                WorkspaceHost {
+                    overlays,
+                    focus: FocusLayer::new("workspace-host", cx),
+                    workspace,
+                }
+            })
+        })
+        .unwrap();
+        (sim, host.read_with(cx, |host, _| host.workspace.clone()))
+    } else {
+        open(cx, |window, cx| cx.new(|cx| build(None, window, cx))).unwrap()
+    };
     Harness { fixture, sim, view }
 }
 
@@ -396,8 +440,8 @@ fn favorites(app: &BootstrappedApp) -> Vec<String> {
 }
 
 #[gpui::test]
-fn rename_from_f2_matches_classic_on_disk_and_in_metadata(cx: &mut TestAppContext) {
-    let h = harness(cx);
+fn embedded_rename_matches_classic_and_undo_restores_the_original(cx: &mut TestAppContext) {
+    let h = workspace(cx, true);
     let twin = fixture_app().unwrap();
     classic_ready(twin.app(), PROFILE);
     favorite(h.app(), PROFILE);
@@ -412,7 +456,7 @@ fn rename_from_f2_matches_classic_on_disk_and_in_metadata(cx: &mut TestAppContex
     .unwrap();
 
     h.ready(cx, PROFILE);
-    h.sim.tap_key(cx, "tab");
+    h.sim.click(cx, "profile-editor.section.0");
     h.sim.tap_key(cx, "f2");
     h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
     h.sim.tap_key(cx, "secondary-a");
@@ -438,6 +482,43 @@ fn rename_from_f2_matches_classic_on_disk_and_in_metadata(cx: &mut TestAppContex
         view.focused(cx).map(|id| id.as_str().to_owned()).as_deref()
             == Some("profile-workspace.rename")
     });
+
+    let other_ran = Rc::new(std::cell::Cell::new(false));
+    let recorded = other_ran.clone();
+    let other = h.view.update(cx, |view, cx| {
+        view.overlays().toast_with_action(
+            ToastSpec::info("Another page"),
+            "profile-rename-undo",
+            "Undo other action",
+            move |_, _, _, _| recorded.set(true),
+            cx,
+        )
+    });
+    h.sim.render(cx);
+    h.sim.click(cx, format!("toast.{}.action", other.0));
+    assert!(other_ran.get());
+    assert!(h.dir().join("Renamed Game.toml").exists());
+
+    let [window] = cx
+        .windows()
+        .try_into()
+        .expect("the workspace test has one window");
+    let undo = cx
+        .update_window(window, |_, window, _| {
+            gpui_base::test_support::snapshots(window)
+                .into_iter()
+                .find(|widget| widget.label() == Some("Undo"))
+                .and_then(|widget| widget.path().last().cloned())
+                .expect("the rename toast has an Undo button")
+        })
+        .unwrap();
+    h.sim.click(cx, undo);
+    h.settle(cx, |view, cx| {
+        view.busy().is_none() && view.editor().read(cx).editor().saved_name() == Some(PROFILE)
+    });
+    assert!(h.dir().join(format!("{PROFILE}.toml")).exists());
+    assert!(!h.dir().join("Renamed Game.toml").exists());
+    assert_eq!(favorites(h.app()), vec![PROFILE.to_owned()]);
 }
 
 #[gpui::test]

@@ -1,10 +1,10 @@
 //! Toast suite: expiry, pause on hover and focus, the visible limit and announcements.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{point, px, Entity, Modifiers, TestAppContext, WindowHandle};
+use gpui::{point, px, AppContext as _, Entity, Modifiers, TestAppContext, WindowHandle};
 
 use super::harness::{advance, focused, keys, open, rect_of, update, visual, HarnessOpts, Shell};
 use crate::focus::FocusId;
@@ -219,32 +219,64 @@ fn nothing_redraws_once_every_toast_is_gone(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_action_button_reports_the_toast_and_action_ids_and_dismisses(cx: &mut TestAppContext) {
+fn toast_actions_reach_only_their_owners_on_a_shared_host(cx: &mut TestAppContext) {
     let (window, view) = open(cx, HarnessOpts::default());
-    let calls: Rc<RefCell<Vec<(ToastId, String)>>> = Rc::default();
-    let sink = calls.clone();
-    update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.on_toast_action(
-            move |id, action, _, _| sink.borrow_mut().push((id, action.to_owned())),
-            cx,
-        );
+    let owners: [Entity<Vec<(ToastId, String)>>; 2] =
+        cx.update(|cx| std::array::from_fn(|_| cx.new(|_| Vec::new())));
+    let ids = owners.each_ref().map(|owner| {
+        let owner = owner.downgrade();
+        update(&view, window, cx, |shell, _, cx| {
+            shell.overlays.toast_with_action(
+                ToastSpec::info("Saved"),
+                "undo",
+                "Undo",
+                move |id, action, _, cx| {
+                    owner
+                        .update(cx, |calls, _| calls.push((id, action.to_owned())))
+                        .unwrap();
+                },
+                cx,
+            )
+        })
     });
-    let id = show(
-        &view,
-        window,
-        cx,
-        ToastSpec::info("Saved").action("undo", "Undo"),
-    );
+
+    assert_eq!(visible(&view, window, cx), 2);
+    tab_to(&view, window, cx, &action_of(ids[1]));
+    keys(window, cx, "enter");
+    assert!(owners[0].read_with(cx, |calls, _| calls.is_empty()));
+    tab_to(&view, window, cx, &action_of(ids[0]));
+    keys(window, cx, "enter");
+
+    for (owner, id) in owners.iter().zip(ids) {
+        owner.read_with(cx, |calls, _| assert_eq!(calls, &[(id, "undo".to_owned())]));
+    }
+    assert_eq!(visible(&view, window, cx), 0);
+}
+
+#[gpui::test]
+fn a_toast_action_does_not_keep_its_owner_alive(cx: &mut TestAppContext) {
+    let (window, view) = open(cx, HarnessOpts::default());
+    let ran = Rc::new(Cell::new(false));
+    let owner = cx.update(|cx| cx.new(|_| ran.clone()));
+    let weak = owner.downgrade();
+    let id = update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.toast_with_action(
+            ToastSpec::info("Saved"),
+            "undo",
+            "Undo",
+            move |_, _, _, cx| {
+                weak.update(cx, |ran, _| ran.set(true)).ok();
+            },
+            cx,
+        )
+    });
+    drop(owner);
+    cx.run_until_parked();
 
     tab_to(&view, window, cx, &action_of(id));
     keys(window, cx, "enter");
-
-    assert_eq!(*calls.borrow(), [(id, "undo".to_owned())]);
-    assert_eq!(
-        visible(&view, window, cx),
-        0,
-        "the action dismissed the toast"
-    );
+    assert!(!ran.get());
+    assert_eq!(visible(&view, window, cx), 0);
 }
 
 #[gpui::test]
@@ -291,30 +323,41 @@ fn with_max_toasts_bounds_the_visible_toasts(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn an_action_from_a_toast_that_already_left_is_ignored(cx: &mut TestAppContext) {
+fn an_action_from_a_replaced_toast_is_ignored(cx: &mut TestAppContext) {
     let (window, view) = open(cx, HarnessOpts::default());
-    let runs = std::rc::Rc::new(std::cell::Cell::new(0));
-    let seen = runs.clone();
-    update(&view, window, cx, |shell, _, cx| {
-        shell
-            .overlays
-            .on_toast_action(move |_, _, _, _| seen.set(seen.get() + 1), cx);
+    let original = Rc::new(());
+    let original_lifetime = Rc::downgrade(&original);
+    let replacement_runs = Rc::new(Cell::new(0));
+    let seen = replacement_runs.clone();
+    let id = update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.toast_with_action(
+            ToastSpec::info("Saved"),
+            "undo",
+            "Undo",
+            move |_, _, _, _| panic!("the dismissed toast ran {original:?}"),
+            cx,
+        )
     });
-    let id = show(
-        &view,
-        window,
-        cx,
-        ToastSpec::info("Saved").action("undo", "Undo"),
-    );
-    dismiss(&view, window, cx, id);
-    update(&view, window, cx, |shell, window, cx| {
+    assert_eq!(visible(&view, window, cx), 1);
+    let replacement = update(&view, window, cx, |shell, window, cx| {
+        shell.overlays.dismiss_toast(id, cx);
+        let replacement = shell.overlays.toast_with_action(
+            ToastSpec::info("Updated"),
+            "undo",
+            "Undo",
+            move |_, _, _, _| seen.set(seen.get() + 1),
+            cx,
+        );
         shell.overlays.run_toast_action(id, "undo", window, cx);
+        replacement
     });
-    assert_eq!(
-        runs.get(),
-        0,
-        "a click delivered from a stale frame runs nothing"
-    );
+    assert!(original_lifetime.upgrade().is_none());
+    assert_eq!(replacement_runs.get(), 0);
+    assert_eq!(visible(&view, window, cx), 1);
+
+    tab_to(&view, window, cx, &action_of(replacement));
+    keys(window, cx, "enter");
+    assert_eq!(replacement_runs.get(), 1);
 }
 
 #[gpui::test]
