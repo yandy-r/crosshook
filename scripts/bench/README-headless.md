@@ -17,7 +17,8 @@ Ubuntu 26.04 is the GitHub runner class. CI uses `--perf-sudo` to scope privileg
 read-only tracepoint count. A local run with `--skip-wakeups` records partial evidence.
 
 - G1/G2 use ten fresh processes per series. G1 materializes each fixture before measurement and uses
-  a separate app cache per run. G2 primes and reuses one fixture root. Shared OS page caches are left
+  a separate app cache per run. G2 runs first, with an untimed launch to initialize the shared
+  compositor and session services before reusing its fixture root. Shared OS page caches are left
   in place. The JSON uses compositor READY for the startup gate and retains Hyperfine's wall times
   for diagnosis.
 - G3/G7 observe the production shell after settling. `smaps_rollup` covers the app process tree.
@@ -40,9 +41,10 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
 
 The committed runner-class baseline takes the larger measured median per metric across the two
 complete [Ubuntu 26.04 calibration attempts](https://github.com/yandy-r/crosshook/actions/runs/46685902489).
-Startup medians also include the two attempts on the
-[second hosted machine](https://github.com/yandy-r/crosshook/actions/runs/46692664857)
-to account for the observed difference between runners.
+Startup medians also include the attempts from the
+[second](https://github.com/yandy-r/crosshook/actions/runs/46692664857) and
+[third](https://github.com/yandy-r/crosshook/actions/runs/46697466334) hosted runs
+to account for observed runner variance.
 CI requires that baseline and checks for median regressions over 10%. Results from a different
 runner class are smoke evidence. Use the hardware recipes for the Classic comparison and release
 checkpoints.

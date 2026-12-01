@@ -359,9 +359,12 @@ def attempt(args, work, out, shim, fixture, baseline):
     out.mkdir()
     for key in ("warm", "idle", "interactions", "replay", *(f"cold-{i}" for i in range(args.runs))):
         materialize(args.generator, fixture, work / key)
+    # The G2 warm-up also initializes the shared compositor and session services.
+    # G1 still launches against a fresh app cache on every sample.
+    warm = startup(args, work, shim, out / "warm", True)
     values = {
         "cold_ready_ms": startup(args, work, shim, out / "cold", False),
-        "warm_ready_ms": startup(args, work, shim, out / "warm", True),
+        "warm_ready_ms": warm,
         **idle(args, work / "idle", shim, out / "idle"),
         **interactions(args, work / "interactions", shim, out / "interactions"),
         **replay(args, work / "replay", shim, out / "replay"),
