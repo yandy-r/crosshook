@@ -62,6 +62,22 @@ fn a_window_without_a_raw_handle_means_no_parent(cx: &mut TestAppContext) {
     assert_eq!(resolve(cx, parent), None);
 }
 
+#[test]
+fn each_window_is_exported_once() {
+    let parent = ParentWindow::parse("wayland:a1b2").unwrap();
+    let mut exports = WindowExports::<u32>::default();
+    assert_eq!(exports.lookup(1), Lookup::Start);
+    // A second request while the first export runs does not start another.
+    assert_eq!(exports.lookup(1), Lookup::InFlight);
+    // Another window is exported on its own.
+    assert_eq!(exports.lookup(2), Lookup::Start);
+    exports.finish(1, Some(parent.clone()));
+    exports.finish(2, None);
+    assert_eq!(exports.lookup(1), Lookup::Known(Some(parent)));
+    // A window that could not be exported is not tried again.
+    assert_eq!(exports.lookup(2), Lookup::Known(None));
+}
+
 #[gpui::test]
 fn a_window_is_exported_once_and_its_handle_reused(cx: &mut TestAppContext) {
     let window: AnyWindowHandle = cx.add_window(|_, _| gpui::EmptyView).into();
@@ -70,10 +86,8 @@ fn a_window_is_exported_once_and_its_handle_reused(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
     cx.update(|cx| {
-        cx.default_global::<ExportedWindows>().0.insert(
-            window.window_id(),
-            ParentWindow::parse("wayland:a1b2").unwrap(),
-        );
+        cx.default_global::<WindowExports<WindowId>>()
+            .finish(window.window_id(), ParentWindow::parse("wayland:a1b2"));
     });
     // The test window has no raw handle, so only the remembered export can
     // answer.

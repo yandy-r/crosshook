@@ -12,14 +12,17 @@
 //! connection to gpui's display and drops that connection once it has the
 //! handle, so dropping the identifier can no longer withdraw the export: it
 //! lasts as long as the window's surface. Each window is therefore exported
-//! once, the first time it parents a dialog, and its handle is reused
-//! ([`ExportedWindows`]); a closed window's surface, and with it the export,
-//! goes away with the window. Only the portal backend learns the handle.
+//! the first time it parents a dialog and its handle reused
+//! ([`WindowExports`]); the identifier is forgotten, not dropped, so a later
+//! `ashpd` that can withdraw exports would not silently void the reused
+//! handle. A closed window's surface, and with it the export, goes away with
+//! the window. Only the portal backend learns the handle.
 //!
 //! No window (none focused, a headless test, a platform with no raw handle,
-//! a compositor without `xdg-foreign`, or no answer within
-//! [`EXPORT_TIMEOUT`]) means no parent: the dialog still opens, just not
-//! modal. A failed export is not remembered, so the next dialog tries again.
+//! a compositor without `xdg-foreign`, an export still in flight, or no
+//! answer within [`EXPORT_TIMEOUT`]) means no parent: the dialog still
+//! opens, just not modal. A window that could not be exported is not tried
+//! again.
 
 use std::collections::HashMap;
 use std::str::FromStr as _;
@@ -66,11 +69,45 @@ impl ParentWindow {
     }
 }
 
-/// The handle each window was exported under, by window.
-#[derive(Default)]
-struct ExportedWindows(HashMap<WindowId, ParentWindow>);
+/// Each window's export, by window: in flight, or finished with the handle
+/// (`None` when the window could not be exported).
+struct WindowExports<K>(HashMap<K, Option<Option<ParentWindow>>>);
 
-impl Global for ExportedWindows {}
+impl<K> Default for WindowExports<K> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl Global for WindowExports<WindowId> {}
+
+/// What a request for a window's parent does next.
+#[derive(Debug, PartialEq, Eq)]
+enum Lookup {
+    /// The window was exported before: its handle, or `None` if it failed.
+    Known(Option<ParentWindow>),
+    /// An export is already running: no parent for this request.
+    InFlight,
+    /// First request: run the export (now marked in flight).
+    Start,
+}
+
+impl<K: std::hash::Hash + Eq> WindowExports<K> {
+    fn lookup(&mut self, window: K) -> Lookup {
+        match self.0.get(&window) {
+            Some(Some(parent)) => Lookup::Known(parent.clone()),
+            Some(None) => Lookup::InFlight,
+            None => {
+                self.0.insert(window, None);
+                Lookup::Start
+            }
+        }
+    }
+
+    fn finish(&mut self, window: K, parent: Option<ParentWindow>) {
+        self.0.insert(window, Some(parent));
+    }
+}
 
 /// The parent for a dialog the user just asked for: the focused CrossHook
 /// window, the one they clicked in. Resolves to `None` when no window is
@@ -85,20 +122,25 @@ pub(crate) fn parent_for_active_window(cx: &mut App) -> LocalFuture<Option<Paren
         tracing::debug!("no focused window: the portal request gets no parent");
         return Box::pin(async { None });
     };
-    if let Some(parent) = remembered(cx, window.window_id()) {
-        return Box::pin(async move { Some(parent) });
+    let id = window.window_id();
+    match cx.default_global::<WindowExports<WindowId>>().lookup(id) {
+        Lookup::Known(parent) => return Box::pin(async move { parent }),
+        Lookup::InFlight => {
+            tracing::debug!(
+                "the window export is still running: the portal request gets no parent"
+            );
+            return Box::pin(async { None });
+        }
+        Lookup::Start => {}
     }
     let (sender, receiver) = oneshot::channel();
     cx.spawn(async move |cx| {
         let parent = export(cx.clone(), window).await;
-        if let Some(parent) = &parent {
-            let parent = parent.clone();
-            cx.update(|cx| {
-                cx.default_global::<ExportedWindows>()
-                    .0
-                    .insert(window.window_id(), parent);
-            });
-        }
+        let finished = parent.clone();
+        cx.update(|cx| {
+            cx.default_global::<WindowExports<WindowId>>()
+                .finish(id, finished);
+        });
         let _ = sender.send(parent);
     })
     .detach();
@@ -114,26 +156,27 @@ pub(crate) fn parent_for_active_window(cx: &mut App) -> LocalFuture<Option<Paren
     })
 }
 
-fn remembered(cx: &App, window: WindowId) -> Option<ParentWindow> {
-    cx.try_global::<ExportedWindows>()?.0.get(&window).cloned()
-}
-
-/// Reads `window`'s raw handles and starts the export in the same
-/// foreground turn, so the window cannot close in between: `ashpd` takes
-/// its own reference to the surface before its first await, and runs the
-/// Wayland roundtrip on a thread of its own.
+/// Reads `window`'s raw handles and hands them to `ashpd` in the same
+/// foreground turn, while the window is open; `ashpd` then runs the Wayland
+/// roundtrip on a thread of its own. A window closed during that roundtrip
+/// (a few milliseconds) gets no handle and so no parent.
 async fn export(mut cx: AsyncApp, window: AnyWindowHandle) -> Option<ParentWindow> {
     let (window_handle, display_handle) = cx
         .update_window(window, |_, window, _| raw_handles(window))
         .ok()
         .flatten()?;
-    // Dropping the identifier cannot withdraw a Wayland export (see the
-    // module docs), so only its handle is kept.
     let parent = WindowIdentifier::from_raw_handle(&window_handle, display_handle.as_ref())
         .await
-        .and_then(|identifier| ParentWindow::parse(&identifier.to_string()));
+        .and_then(|identifier| {
+            let parent = ParentWindow::parse(&identifier.to_string());
+            // The handle is reused for the window's lifetime (module docs):
+            // never let a drop withdraw the export. Today this only leaks a
+            // few client-side proxy structs once per window.
+            std::mem::forget(identifier);
+            parent
+        });
     if parent.is_none() {
-        tracing::debug!("the window could not be exported: the portal request gets no parent");
+        tracing::info!("the window could not be exported: portal dialogs open without a parent");
     }
     parent
 }

@@ -290,7 +290,7 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   X11 (`x11:<xid>`). `ashpd` cannot withdraw a Wayland export it made on gpui's display, so
   each window is exported once and its handle reused; the export ends with the window. With
   no focused window, a compositor without `xdg-foreign` or no export within 2 s, the request
-  goes out without a parent. The parent never
+  goes out without a parent; a window that could not be exported is not tried again. The parent never
   changes which links are allowed. OpenURI gets no activation token yet: gpui keeps the input
   serial and its `xdg_activation_v1` global private.
 - **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
