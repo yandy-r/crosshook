@@ -4,19 +4,22 @@
 use crosshook_view_model::library::{LibraryIntent, LibraryViewMode, LoadState};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
-use crosshook_widgets::overlay::{Overlays, Tooltip};
+use crosshook_widgets::overlay::{
+    AnchorTarget, OpenContextMenu, Overlays, Tooltip, CONTEXT_MENU_CONTEXT,
+};
 use crosshook_widgets::r#virtual::{ActivateItem, ItemContext, VirtualList, VirtualListState};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, MouseButton,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::actions::{ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 use super::card::{self, Tile};
-use super::{grid, list, DetailTab, LibraryScreen, CARD_ASPECT, LIST_ROW_HEIGHT};
+use super::{grid, list, menu, DetailTab, LibraryScreen, CARD_ASPECT, LIST_ROW_HEIGHT};
 use crate::media::{cover_placeholder, with_prefetch, PlaceholderMotion, TextureSize};
+use std::{cell::Cell, rc::Rc};
 
 /// Focus id of the Retry button (first-load error and reload banner).
 pub const RETRY_ID: &str = "library.retry";
@@ -118,21 +121,73 @@ fn items(
     };
     want_covers(screen, &state, size, cx);
 
+    let anchor = Rc::new(Cell::new(None));
+    let list_bounds = Rc::new(Cell::new(None));
+    let handle = focus.handle(&id.into(), cx);
     let render = {
         let screen = screen.clone();
         let theme = theme.clone();
+        let state = state.clone();
+        let anchor = anchor.clone();
         move |ctx: ItemContext, _: &mut Window, cx: &mut App| -> AnyElement {
             let Some(tile) = Tile::read(&screen, ctx.index, size, cx) else {
                 return div().into_any_element();
             };
-            match mode {
-                LibraryViewMode::Grid => grid::card(&theme, &screen, &tile, cx),
-                LibraryViewMode::List => list::row(&theme, &screen, &tile, cx),
+            let rendered_name = tile.card.name.clone();
+            let tiles = &screen.read(cx).tiles;
+            let content = tiles.clone().draw(&screen, &theme, mode, tile, cx);
+            let initial = state.cursor().is_none();
+            let (screen, state, handle) = (screen.clone(), state.clone(), handle.clone());
+            let mut item = div()
+                .relative()
+                .size_full()
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    // A queued pointer event belongs to the card the user saw.
+                    let view = screen.read(cx);
+                    if view
+                        .vm
+                        .visible_at(ctx.index)
+                        .is_none_or(|card| card.name != rendered_name)
+                        || view.overlays.depth(cx) > 0
+                    {
+                        return;
+                    }
+                    handle.focus(window, cx);
+                    menu::open(
+                        &screen,
+                        &state,
+                        ctx.index,
+                        AnchorTarget::Point {
+                            x: event.position.x.as_f32(),
+                            y: event.position.y.as_f32(),
+                        },
+                        cx,
+                    );
+                    cx.stop_propagation();
+                })
+                .child(content);
+            #[cfg(debug_assertions)]
+            if ctx.index == 0 {
+                item = item.debug_selector(|| "library.first-card".into());
             }
+            if ctx.cursor || (ctx.index == 0 && initial) {
+                let anchor = anchor.clone();
+                item = item.child(
+                    canvas(
+                        move |bounds, _, _| anchor.set(Some((ctx.index, rect(bounds)))),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                );
+            }
+            item.into_any_element()
         }
     };
     let select = screen.clone();
+    let visible = screen.downgrade();
     let element = VirtualList::new(id, label, &state, render)
+        .cursor_notifies_view()
         .on_cursor(move |index, _, _, cx| {
             select.update(cx, |s, cx| {
                 let name = s.vm.visible_at(index).map(|card| card.name.clone());
@@ -142,14 +197,44 @@ fn items(
             });
         })
         // A new window of items: draw again so its covers are requested.
-        .on_visible_range(|_, window, _| window.refresh())
+        .on_visible_range(move |_, _, cx| {
+            visible.update(cx, |_, cx| cx.notify()).ok();
+        })
         .build(focus, window, cx);
 
-    let (activate, favorite) = (screen.clone(), screen.clone());
+    let (activate, favorite, context_menu) = (screen.clone(), screen.clone(), screen.clone());
+    let menu_state = state.clone();
+    let keyboard_bounds = list_bounds.clone();
     let (activate_state, favorite_state) = (state.clone(), state);
     div()
         .size_full()
-        .key_context(LIBRARY_CONTEXT)
+        .relative()
+        .key_context(format!("{LIBRARY_CONTEXT} {CONTEXT_MENU_CONTEXT}").as_str())
+        .on_action(move |_: &OpenContextMenu, _, cx| {
+            let index = menu_state.cursor().unwrap_or(0);
+            let bounds = anchor
+                .get()
+                .filter(|(i, _)| *i == index)
+                .map(|(_, rect)| rect)
+                .or_else(|| keyboard_bounds.get());
+            if let Some(bounds) = bounds {
+                menu::open(
+                    &context_menu,
+                    &menu_state,
+                    index,
+                    AnchorTarget::Rect(bounds),
+                    cx,
+                );
+            }
+        })
+        .child(
+            canvas(
+                move |bounds, _, _| list_bounds.set(Some(rect(bounds))),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
         .on_action(move |_: &ActivateItem, window, cx| {
             if let Some(name) = cursor_card(&activate, &activate_state, cx) {
                 super::open_detail(&activate, &name, DetailTab::Overview, window, cx);
@@ -194,6 +279,7 @@ fn want_covers(
         let s = screen.read(cx);
         let len = s.vm.visible_len();
         let range = with_prefetch(state.visible_range(), state.columns(), len);
+        s.tiles.retain(s.vm.view_mode(), range.clone());
         let keys: Vec<_> = range
             .filter_map(|index| s.vm.visible_at(index))
             .filter_map(|card| card::cover_key(card, size))
@@ -375,4 +461,13 @@ fn banner(
         )
         .child(retry(screen, theme, focus, window, cx))
         .into_any_element()
+}
+
+fn rect(bounds: gpui::Bounds<gpui::Pixels>) -> crosshook_widgets::focus::Rect {
+    crosshook_widgets::focus::Rect::new(
+        bounds.origin.x.as_f32(),
+        bounds.origin.y.as_f32(),
+        bounds.size.width.as_f32(),
+        bounds.size.height.as_f32(),
+    )
 }

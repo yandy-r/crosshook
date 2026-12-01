@@ -13,6 +13,7 @@
 pub(super) mod dialog;
 pub(super) mod menu;
 pub(crate) mod menu_item;
+mod menu_search;
 pub(super) mod modal;
 pub(super) mod toast;
 pub(super) mod tooltip;

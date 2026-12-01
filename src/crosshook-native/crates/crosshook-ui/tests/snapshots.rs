@@ -5,6 +5,8 @@
 // never a UI thread.
 #![allow(clippy::disallowed_methods)]
 
+#[path = "support/library_rails.rs"]
+mod library_rails;
 mod support;
 
 use std::{
@@ -136,20 +138,28 @@ fn compare_cases() -> Result<()> {
     })?;
 
     let mut changed = Vec::new();
-    for (name, route) in [
-        ("library", Route::Library),
-        ("settings", Route::Settings),
-        ("launch-log", Route::Logs),
+    for (name, route, viewport) in [
+        ("library", Some(Route::Library), (960, 600)),
+        ("settings", Some(Route::Settings), (960, 600)),
+        ("launch-log", Some(Route::Logs), (960, 600)),
+        ("library-1280x800", None, (1280, 800)),
+        ("library-1920x1080", None, (1920, 1080)),
+        ("library-3440x1440", None, (3440, 1440)),
     ] {
-        let data = ExampleData::load(&fixture)?;
-        let (window, _) = cx.update(|cx| open_root(cx, support::build(data, route)))?;
+        let window = if let Some(route) = route {
+            let data = ExampleData::load(&fixture)?;
+            cx.update(|cx| open_root(cx, support::build(data, route)))?
+                .0
+        } else {
+            cx.update(|cx| library_rails::open(cx, viewport))?
+        };
         // GPUI's test display defaults to 2×. Set a fixed device pixel scale.
         cx.simulate_window_scale_factor_change(window, 1.0);
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
         let actual = cx.capture_screenshot(window)?;
         ensure!(
-            actual.dimensions() == (960, 600),
+            actual.dimensions() == viewport,
             "{name}: unexpected viewport {:?}",
             actual.dimensions()
         );

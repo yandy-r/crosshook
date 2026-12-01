@@ -40,6 +40,7 @@ pub struct VirtualList {
     on_visible_range: Option<RangeFn>,
     on_activate: Option<IndexFn>,
     on_cursor: Option<CursorFn>,
+    cursor_refresh: bool,
 }
 
 impl VirtualList {
@@ -59,6 +60,7 @@ impl VirtualList {
             on_visible_range: None,
             on_activate: None,
             on_cursor: None,
+            cursor_refresh: true,
         }
     }
 
@@ -89,6 +91,13 @@ impl VirtualList {
         self
     }
 
+    /// The cursor callback invalidates its owning view. Skip the full-window refresh
+    /// so unchanged cached items can survive a selection change.
+    pub fn cursor_notifies_view(mut self) -> Self {
+        self.cursor_refresh = false;
+        self
+    }
+
     /// Builds the element and registers the list with `focus` for this frame.
     pub fn build(self, focus: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
         let handle = focus.handle(&self.id, cx);
@@ -114,6 +123,7 @@ impl VirtualList {
             )
         };
 
+        let cursor_refresh = self.cursor_refresh;
         let item = {
             let render = self.render.clone();
             let state = state.clone();
@@ -148,7 +158,9 @@ impl VirtualList {
                         if let Some(f) = &on_cursor {
                             f(index, event.modifiers.shift, window, cx);
                         }
-                        window.refresh();
+                        if cursor_refresh {
+                            window.refresh();
+                        }
                     })
                     .when_some(on_activate, |el, f| {
                         el.on_click(move |event, window, cx| {
@@ -280,7 +292,9 @@ impl VirtualList {
                     if let Some(f) = &on_cursor {
                         f(index, false, window, cx);
                     }
-                    window.refresh();
+                    if cursor_refresh {
+                        window.refresh();
+                    }
                 }
                 None => cx.propagate(),
             }

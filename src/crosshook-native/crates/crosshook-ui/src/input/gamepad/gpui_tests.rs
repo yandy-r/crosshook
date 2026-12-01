@@ -217,6 +217,7 @@ fn non_direction_button_input_emits_once_per_press_and_never_repeats(cx: &mut Te
     for (control, intent) in [
         (PadControl::South, GamepadIntent::Confirm),
         (PadControl::East, GamepadIntent::Back),
+        (PadControl::North, GamepadIntent::ContextMenu),
         (PadControl::LeftTrigger, GamepadIntent::ZonePrevious),
         (PadControl::RightTrigger, GamepadIntent::ZoneNext),
         (PadControl::LeftTrigger2, GamepadIntent::RoutePrevious),
@@ -238,7 +239,7 @@ fn non_direction_button_input_emits_once_per_press_and_never_repeats(cx: &mut Te
             "{control:?} release emits nothing"
         );
     }
-    assert_eq!(h.sent().len(), 6);
+    assert_eq!(h.sent().len(), 7);
 }
 
 #[gpui::test]

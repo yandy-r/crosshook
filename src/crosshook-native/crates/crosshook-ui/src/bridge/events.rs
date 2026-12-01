@@ -32,6 +32,11 @@ pub enum UiEvent {
     StartupJobFinished(StartupJob),
     /// A launch session started or exited.
     Session(SessionEvent),
+    /// Game exit with the profile name recorded by the launch service.
+    GameExited {
+        event: SessionEvent,
+        profile: String,
+    },
 }
 
 impl UiEvent {
@@ -52,6 +57,14 @@ pub fn ui_event(event: &AppEvent) -> Option<UiEvent> {
         }),
         AppEvent::GameArtChanged => Some(UiEvent::GameArtChanged),
         AppEvent::StartupJobFinished { job } => Some(UiEvent::StartupJobFinished((*job).into())),
+        AppEvent::SessionExited {
+            profile_name: Some(profile),
+            kind: crosshook_core::launch::SessionKind::Game,
+            ..
+        } => session_event(event).map(|event| UiEvent::GameExited {
+            event,
+            profile: profile.clone(),
+        }),
         AppEvent::SessionStarted { .. } | AppEvent::SessionExited { .. } => {
             session_event(event).map(UiEvent::Session)
         }

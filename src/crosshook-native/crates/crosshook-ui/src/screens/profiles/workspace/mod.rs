@@ -21,6 +21,8 @@
 //! runs behind a delete.
 
 mod actions;
+mod library_actions;
+pub use library_actions::ProfileAction;
 mod exchange;
 mod exchange_bar;
 mod rename;
@@ -96,6 +98,7 @@ pub struct ProfileWorkspaceView {
     editor: Entity<ProfileEditorView>,
     actions: Rc<dyn ProfileActionsPort>,
     busy: Option<Busy>,
+    library_action: Option<(String, ProfileAction)>,
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
     rename_input: Entity<crosshook_widgets::form::TextInputState>,
@@ -135,13 +138,14 @@ impl ProfileWorkspaceView {
             }
             editor
         });
-        cx.observe(&editor, |_, _, cx| cx.notify()).detach();
+        cx.observe(&editor, Self::on_editor_changed).detach();
         let mut view = Self {
             overlays,
             announcer,
             editor,
             actions: Rc::new(actions),
             busy: None,
+            library_action: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
             exchange: None,

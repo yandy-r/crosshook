@@ -33,6 +33,9 @@ use gpui::{
 };
 
 const PROFILE: &str = "bench-game-0000";
+#[path = "profile_workspace/library_actions.rs"]
+mod library_actions;
+
 /// The fixture profiles have no executable, which blocks every save
 /// (Classic `validateProfileForSave`); tests set this one first.
 const EXE: &str = "/games/bench/game.exe";

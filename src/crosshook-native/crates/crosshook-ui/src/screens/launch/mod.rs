@@ -191,7 +191,7 @@ impl LaunchPanel {
     /// Feeds an app-bus event: session started/exited, or a resync.
     pub fn on_ui_event(&mut self, event: &UiEvent, cx: &mut Context<Self>) {
         let event = match event {
-            UiEvent::Session(event) => event.clone(),
+            UiEvent::Session(event) | UiEvent::GameExited { event, .. } => event.clone(),
             UiEvent::Resync => SessionEvent::Resync,
             _ => return,
         };

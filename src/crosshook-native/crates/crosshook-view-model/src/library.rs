@@ -32,10 +32,12 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::ServiceError;
 
+pub mod activity;
 #[cfg(feature = "app")]
 mod app;
 mod reduce;
 pub mod select;
+pub mod selection;
 mod sessions;
 
 #[cfg(feature = "app")]
@@ -380,17 +382,32 @@ impl LibraryViewModel {
         self.view_mode
     }
 
+    /// Returns the card for a saved profile, including filtered-out cards.
+    pub fn profile(&self, name: &str) -> Option<&ProfileCard> {
+        self.cards.iter().find(|card| card.name == name)
+    }
+
+    /// Favorite cards in library order, including filtered-out cards.
+    pub fn favorites(&self) -> impl Iterator<Item = &ProfileCard> {
+        self.cards.iter().filter(|card| card.is_favorite)
+    }
+
+    /// Selection identity, even while the card list is reloading after a profile change.
+    pub fn selected_name(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
     /// The selected card, if it is still in the library.
     #[must_use]
     pub fn selected(&self) -> Option<&ProfileCard> {
-        let name = self.selected.as_deref()?;
-        self.cards.iter().find(|card| card.name == name)
+        let name = self.selected_name()?;
+        self.profile(name)
     }
 
     /// Display position of the selected card among the visible ones.
     #[must_use]
     pub fn selected_index(&self) -> Option<usize> {
-        let name = self.selected.as_deref()?;
+        let name = self.selected_name()?;
         self.visible().position(|card| card.name == name)
     }
 

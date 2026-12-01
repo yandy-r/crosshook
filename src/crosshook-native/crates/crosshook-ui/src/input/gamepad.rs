@@ -50,6 +50,8 @@ pub enum GamepadIntent {
     Confirm,
     /// B.
     Back,
+    /// Y.
+    ContextMenu,
     /// LB.
     ZonePrevious,
     /// RB.
@@ -70,6 +72,7 @@ impl PadControl {
             Self::DPadRight => Some(Dir::Right),
             Self::South
             | Self::East
+            | Self::North
             | Self::LeftTrigger
             | Self::RightTrigger
             | Self::LeftTrigger2
@@ -82,6 +85,7 @@ impl PadControl {
         match self {
             Self::South => Some(GamepadIntent::Confirm),
             Self::East => Some(GamepadIntent::Back),
+            Self::North => Some(GamepadIntent::ContextMenu),
             Self::LeftTrigger => Some(GamepadIntent::ZonePrevious),
             Self::RightTrigger => Some(GamepadIntent::ZoneNext),
             Self::LeftTrigger2 => Some(GamepadIntent::RoutePrevious),

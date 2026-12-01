@@ -26,6 +26,9 @@ const SHORT_MAX_HEIGHT: f32 = 820.0;
 const COMPACT_MAX_HEIGHT: f32 = 720.0;
 /// The context rail shows on the Library at this window width and wider.
 const CONTEXT_RAIL_MIN_WIDTH: f32 = 3300.0;
+/// The stored default for desk windows and Classic’s narrower default below 1440 px.
+const DEFAULT_INSPECTOR_WIDTH: u32 = 320;
+const NARROW_INSPECTOR_WIDTH: u32 = 280;
 
 /// Fixed sizes in logical pixels (scaled by `ui_scale`).
 pub const HEADER_HEIGHT: f32 = 52.0;
@@ -211,7 +214,14 @@ impl ShellLayout {
         };
         let inspector_w = if self.inspector {
             let room = width - sidebar_w - rail_w - MIN_CONTENT_WIDTH * scale;
-            (prefs.inspector_width as f32 * scale).min(room).max(0.0)
+            let width = if self.key.bucket == Bucket::Narrow
+                && prefs.inspector_width == DEFAULT_INSPECTOR_WIDTH
+            {
+                NARROW_INSPECTOR_WIDTH
+            } else {
+                prefs.inspector_width
+            };
+            (width as f32 * scale).min(room).max(0.0)
         } else {
             0.0
         };

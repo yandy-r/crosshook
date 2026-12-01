@@ -1,0 +1,156 @@
+//! Deterministic profile and history fixture for the real Library shell's pixel snapshots.
+
+use chrono::Datelike;
+use std::{future::ready, rc::Rc};
+
+use crosshook_ui::{
+    bridge::{EffectRunner, LocalFuture},
+    media::{Cover, CoverFailure, CoverKey, CoverSource},
+    screens::library::LibraryHost,
+    shell::{
+        layout::{LayoutLimits, LayoutPrefs},
+        Shell, ShellHost,
+    },
+};
+use crosshook_view_model::{
+    hero::{HealthLevel, HeroHealth, HeroProfile},
+    library::{
+        selection::{Details, Effect, History, Intent, LaunchRow, Readiness, Selection},
+        LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard,
+    },
+};
+use gpui::{
+    point, px, size, AnyWindowHandle, App, AppContext as _, Bounds, Task, WindowBounds,
+    WindowOptions,
+};
+
+pub(super) fn open(cx: &mut App, (width, height): (u32, u32)) -> anyhow::Result<AnyWindowHandle> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(width as f32), px(height as f32)),
+        })),
+        ..Default::default()
+    };
+    let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
+        let shell = cx.new(|cx| Shell::new(host(), window, cx));
+        let library = shell.read(cx).library().unwrap().clone();
+        library.update(cx, |screen, cx| {
+            screen.send(LibraryIntent::Select(Some("alpha".into())), cx);
+        });
+        shell
+    })?;
+    Ok(window)
+}
+
+fn host() -> ShellHost {
+    ShellHost {
+        prefs: LayoutPrefs {
+            sidebar_collapsed: false,
+            inspector_width: 320,
+            console_drawer_height: 280,
+        },
+        limits: LayoutLimits {
+            inspector_width: (240, 640),
+            console_drawer_height: (120, 800),
+        },
+        persist: Rc::new(|_| {}),
+        open_classic: Rc::new(|_, _, _| {}),
+        detail: "Test renderer".into(),
+        library: Some(LibraryHost {
+            runner: Rc::new(Fixture),
+            events: Rc::new(|_| Task::ready(())),
+            covers: Rc::new(Fixture),
+            favorites_available: true,
+            open_detail: None,
+            launch: Some(Rc::new(|_, _| {})),
+            crud: None,
+            selection: Some(Rc::new(Fixture)),
+        }),
+        hero: None,
+        launch: None,
+        controller_mode: false,
+    }
+}
+
+struct Fixture;
+
+impl CoverSource for Fixture {
+    fn load(&self, _: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
+        Box::pin(ready(Err(CoverFailure::Unavailable)))
+    }
+}
+
+impl EffectRunner<LibraryViewModel> for Fixture {
+    fn run(&self, effect: LibraryEffect) -> LocalFuture<Option<LibraryIntent>> {
+        let answer = match effect {
+            LibraryEffect::LoadProfiles => Some(LibraryIntent::ProfilesLoaded(Ok([
+                ("alpha", "Alpha Quest", true),
+                ("beta", "Beta Racer", false),
+                ("gamma", "Gamma Rally", true),
+            ]
+            .into_iter()
+            .map(|(name, game, is_favorite)| ProfileCard {
+                name: name.into(),
+                game_name: game.into(),
+                steam_app_id: String::new(),
+                custom_cover_art_path: None,
+                is_favorite,
+            })
+            .collect()))),
+            LibraryEffect::RequestRunningSessions { token } => {
+                Some(LibraryIntent::RunningSnapshot {
+                    token,
+                    seq: 0,
+                    sessions: vec![],
+                })
+            }
+            _ => None,
+        };
+        Box::pin(ready(answer))
+    }
+}
+
+impl EffectRunner<Selection> for Fixture {
+    fn run(&self, effect: Effect) -> LocalFuture<Option<Intent>> {
+        let answer = match effect {
+            Effect::LoadReadiness => Intent::ReadinessLoaded(Ok(Readiness {
+                total: 8,
+                critical_failures: 0,
+                warnings: 1,
+            })),
+            Effect::LoadDetails { token, .. } => Intent::DetailsLoaded(
+                token,
+                Box::new(Details {
+                    profile: Ok(HeroProfile {
+                        prefix_path: "~/.local/share/Steam/steamapps/compatdata/123/pfx".into(),
+                        proton_path: "GE-Proton".into(),
+                        ..Default::default()
+                    }),
+                    health: Ok(HeroHealth {
+                        level: HealthLevel::Healthy,
+                        launch_method: "Steam".into(),
+                        checked_at: String::new(),
+                        issues: Vec::new(),
+                        offline: None,
+                    }),
+                }),
+            ),
+            Effect::LoadHistory { token, .. } => {
+                let date = chrono::NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+                let rows = [9, 9, 9, 8, 6, 5, 5]
+                    .into_iter()
+                    .map(|day| LaunchRow {
+                        started: format!("03/{day:02}/26 08:30"),
+                        finished: Some(format!("03/{day:02}/26 09:10")),
+                        local_date: date.with_day(day),
+                        status: "succeeded".into(),
+                        method: "Steam".into(),
+                    })
+                    .collect();
+                Intent::HistoryLoaded(token, Ok(History::new(date, rows)))
+            }
+        };
+        Box::pin(ready(Some(answer)))
+    }
+}

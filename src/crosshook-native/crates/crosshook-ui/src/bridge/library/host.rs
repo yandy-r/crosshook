@@ -4,11 +4,11 @@ use std::rc::Rc;
 
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
-use super::{AppLibrary, LibraryEffects};
+use super::{crud, selection, AppLibrary, LibraryEffects};
 use crate::bridge::{app_events, AppCoverArt, Session};
 
 /// The production host: effects through [`AppLibrary`], app events through one bus
-/// subscription mapped by [`library_intents`], covers through [`AppCoverArt`]. `open_detail`
+/// subscription, covers through [`AppCoverArt`]. `open_detail`
 /// is `None` here: the shell fills it with Hero Detail when it is given a hero host.
 pub fn library_host(session: &Session) -> LibraryHost {
     let port = AppLibrary::new(session.clone());
@@ -24,5 +24,8 @@ pub fn library_host(session: &Session) -> LibraryHost {
         covers: Rc::new(AppCoverArt::new(session.clone())),
         favorites_available,
         open_detail: None,
+        launch: None,
+        crud: Some(crud::factory(session.clone())),
+        selection: Some(Rc::new(selection::SelectionEffects(session.clone()))),
     }
 }

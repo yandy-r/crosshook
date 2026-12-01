@@ -66,6 +66,7 @@ impl From<usize> for GamepadDeviceId {
 pub enum PadControl {
     South,
     East,
+    North,
     LeftTrigger,
     RightTrigger,
     LeftTrigger2,
@@ -78,9 +79,10 @@ pub enum PadControl {
 
 impl PadControl {
     /// The supported gilrs buttons, one per variant, in declaration order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::South,
         Self::East,
+        Self::North,
         Self::LeftTrigger,
         Self::RightTrigger,
         Self::LeftTrigger2,
@@ -95,6 +97,7 @@ impl PadControl {
         match button {
             Button::South => Some(Self::South),
             Button::East => Some(Self::East),
+            Button::North => Some(Self::North),
             Button::LeftTrigger => Some(Self::LeftTrigger),
             Button::RightTrigger => Some(Self::RightTrigger),
             Button::LeftTrigger2 => Some(Self::LeftTrigger2),

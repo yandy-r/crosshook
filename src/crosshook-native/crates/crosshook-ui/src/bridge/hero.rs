@@ -97,9 +97,10 @@ pub fn hero_intents(event: UiEvent) -> Vec<HeroIntent> {
             ..
         } => Vec::new(),
         UiEvent::ProfilesChanged { names, .. } => vec![HeroIntent::ProfilesChanged(names)],
-        UiEvent::Session(_) | UiEvent::GameArtChanged | UiEvent::StartupJobFinished(_) => {
-            Vec::new()
-        }
+        UiEvent::Session(_)
+        | UiEvent::GameExited { .. }
+        | UiEvent::GameArtChanged
+        | UiEvent::StartupJobFinished(_) => Vec::new(),
     }
 }
 

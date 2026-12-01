@@ -102,6 +102,7 @@ impl Shell {
             GamepadIntent::Move(Dir::Left) => "left",
             GamepadIntent::Move(Dir::Right) => "right",
             GamepadIntent::Confirm => "enter",
+            GamepadIntent::ContextMenu => "menu",
             GamepadIntent::ZonePrevious => "shift-f6",
             GamepadIntent::ZoneNext => "f6",
             GamepadIntent::Back => return dispatch(DismissOverlayBack, window, cx),

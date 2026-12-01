@@ -1,6 +1,10 @@
 //! Menu item specs and their render-ready row data.
 
-use std::{borrow::Cow, cell::Cell};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::ScrollHandle;
 
@@ -132,6 +136,7 @@ pub(crate) struct MenuView {
     pub(crate) rows: Vec<MenuRow>,
     pub(crate) scroll: ScrollHandle,
     scrolled_to: Cell<Option<usize>>,
+    pub(super) search: Rc<RefCell<super::menu_search::Search>>,
 }
 
 impl MenuView {
@@ -165,6 +170,7 @@ impl MenuView {
             rows,
             scroll: ScrollHandle::new(),
             scrolled_to: Cell::default(),
+            search: Rc::default(),
         }
     }
 

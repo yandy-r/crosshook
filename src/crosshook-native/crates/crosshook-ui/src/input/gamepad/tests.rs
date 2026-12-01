@@ -85,7 +85,7 @@ fn every_control_is_exactly_one_of_a_direction_or_an_intent() {
         .collect();
     let intents: HashSet<_> = PadControl::ALL.iter().filter_map(|c| c.intent()).collect();
     assert_eq!(directions.len(), 4);
-    assert_eq!(intents.len(), 6);
+    assert_eq!(intents.len(), 7);
 }
 
 #[test]
