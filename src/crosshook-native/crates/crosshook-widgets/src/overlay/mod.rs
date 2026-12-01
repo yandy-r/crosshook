@@ -31,8 +31,7 @@
 //!
 //! 1. calls [`Overlays::attach`] once when it is built;
 //! 2. in `render`, builds the base UI and adds [`Overlays::render`] as its last child;
-//! 3. wraps its root element with `FocusLayer::install` and then [`Overlays::install`] (the order
-//!    matters: both set the key context, and the overlay one repeats the focus context).
+//! 3. calls [`crate::focus::FocusLayer::install`] and [`Overlays::install`] on the same root.
 //!
 //! # Rules
 //!
@@ -43,9 +42,8 @@
 //!   closed window. An outside click does nothing on a confirm. Every confirm opens focused on
 //!   Cancel, so Return answers `false` unless the user moved to an armed Confirm.
 //! - **No idle timers.** The toasts and the tooltip delay each schedule one timer on gpui's
-//!   executor clock and cancel it by dropping the task. The confirm arming delay is no timer: the
-//!   executor clock is compared when Confirm is activated. Nothing ticks or polls while idle, and
-//!   nothing reads `Instant::now()`.
+//!   executor clock and cancel it by dropping the task. Each confirm schedules one redraw when
+//!   its arming delay elapses. Nothing ticks or polls while idle.
 //! - **Enter-only motion.** Modals, menus and popovers animate in through [`motion::enter`] and
 //!   never out; toasts and tooltips appear at once. Under reduced motion everything draws its
 //!   final state at once.
@@ -55,22 +53,24 @@
 //!
 //! Overlay state is runtime-only and never persisted.
 
-pub mod announcer;
-pub mod confirmation;
+mod announcer;
+mod confirmation;
 #[cfg(test)]
 mod gpui_tests;
 mod host;
 mod install;
-pub mod keys;
-pub mod model;
-pub mod motion;
-pub mod placement;
-pub mod positioned;
-pub mod triggers;
-pub mod view;
+mod keys;
+mod model;
+mod motion;
+mod placement;
+mod positioned;
+mod triggers;
+mod view;
+
+const MAX_TITLE_CHARS: usize = 120;
 
 pub use announcer::{Announcer, Politeness, SilentAnnouncer};
-pub use confirmation::{pair as confirmation_pair, Confirmation, Resolver};
+pub use confirmation::{pair as confirmation_pair, Confirmation, DialogOutcome, Resolver};
 pub use host::{Overlays, WeakOverlays};
 pub use keys::{
     bind_keys, CloseMenu, DismissOverlay, DismissOverlayBack, OpenContextMenu,
@@ -78,12 +78,15 @@ pub use keys::{
 };
 pub use model::{
     Closed, DialogRole, DismissPolicy, DismissReason, ModalId, OverlayEntry, OverlayId,
-    OverlayKind, OverlayStack, MAX_DEPTH,
+    OverlayKind, OverlayStack, TooltipModel, MAX_DEPTH,
 };
-pub use model::{Severity, ToastAction, ToastId, ToastSpec, TooltipTrigger};
-pub use placement::{AnchorTarget, Placement};
+pub use model::{
+    Severity, ToastAction, ToastCloseReason, ToastId, ToastQueue, ToastSpec, TooltipTrigger,
+};
+pub use placement::{Align, AnchorTarget, Placement, Side};
 pub use triggers::context_menu::context_menu;
 pub use triggers::tooltip::Tooltip;
-pub use view::dialog::{AlertSpec, ConfirmSpec};
-pub use view::menu::{MenuItem, SelectFn};
+pub use view::dialog::{AlertSpec, ConfirmSpec, CONFIRM_ARM_DELAY};
+pub use view::menu::SelectFn;
+pub use view::menu_item::{MenuItem, MAX_MENU_ITEMS};
 pub use view::modal::{ContentFn, DismissFn, ModalCx, ModalSpec, BACKDROP, DEFAULT_MODAL_LABEL};

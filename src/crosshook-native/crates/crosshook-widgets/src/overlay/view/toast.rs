@@ -92,6 +92,16 @@ pub fn dismiss_id(id: ToastId) -> FocusId {
     FocusId::new(format!("toast.{}.dismiss", id.0))
 }
 
+/// Resolves the toast belonging to one of its focusable controls without formatting an id.
+pub(crate) fn toast_id_from_control(control: &FocusId) -> Option<ToastId> {
+    let (id, button) = control.as_str().strip_prefix("toast.")?.split_once('.')?;
+    if matches!(button, "action" | "dismiss") {
+        Some(ToastId(id.parse().ok()?))
+    } else {
+        None
+    }
+}
+
 /// The focus id of a toast's action button.
 pub fn action_id(id: ToastId) -> FocusId {
     FocusId::new(format!("toast.{}.action", id.0))

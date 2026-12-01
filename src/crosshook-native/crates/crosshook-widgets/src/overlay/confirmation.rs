@@ -11,9 +11,18 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context as TaskContext, Poll, Waker};
 
+use super::DismissReason;
+
+/// The answer and close reason of a confirm or alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DialogOutcome {
+    pub answer: bool,
+    pub reason: DismissReason,
+}
+
 #[derive(Debug, Default)]
 struct Slot {
-    value: Option<bool>,
+    value: Option<DialogOutcome>,
     waker: Option<Waker>,
 }
 
@@ -45,16 +54,23 @@ impl Resolver {
     /// Answers the confirmation and wakes its awaiter. The first answer wins; this consumes the
     /// resolver, so a second answer from the same handle cannot happen.
     pub fn resolve(self, answer: bool) {
-        self.answer(answer);
+        self.answer(DialogOutcome {
+            answer,
+            reason: DismissReason::Action,
+        });
     }
 
-    fn answer(&self, answer: bool) {
+    pub(super) fn resolve_with_reason(self, outcome: DialogOutcome) {
+        self.answer(outcome);
+    }
+
+    fn answer(&self, outcome: DialogOutcome) {
         let waker = {
             let mut slot = self.slot.borrow_mut();
             if slot.value.is_some() {
                 return;
             }
-            slot.value = Some(answer);
+            slot.value = Some(outcome);
             slot.waker.take()
         };
         // Woken after the borrow ends, so a waker that polls inline can read the answer.
@@ -67,14 +83,21 @@ impl Resolver {
 impl Drop for Resolver {
     fn drop(&mut self) {
         // A no-op when `resolve` already answered; otherwise fail closed.
-        self.answer(false);
+        self.answer(DialogOutcome {
+            answer: false,
+            reason: DismissReason::Programmatic,
+        });
     }
 }
 
-impl Future for Confirmation {
-    type Output = bool;
+impl Confirmation {
+    /// Waits for the answer and close reason. Failure to open and host disposal both report
+    /// a programmatic close and a negative answer.
+    pub async fn with_reason(self) -> DialogOutcome {
+        std::future::poll_fn(|cx| self.poll_outcome(cx)).await
+    }
 
-    fn poll(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<bool> {
+    fn poll_outcome(&self, cx: &mut TaskContext<'_>) -> Poll<DialogOutcome> {
         let mut slot = self.slot.borrow_mut();
         match slot.value {
             Some(answer) => Poll::Ready(answer),
@@ -86,13 +109,21 @@ impl Future for Confirmation {
     }
 }
 
+impl Future for Confirmation {
+    type Output = bool;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<bool> {
+        self.poll_outcome(cx).map(|outcome| outcome.answer)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::future::Future;
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
-    use super::pair;
+    use super::{pair, DialogOutcome, DismissReason};
 
     fn poll<F: Future>(future: &mut std::pin::Pin<&mut F>) -> Poll<F::Output> {
         future
@@ -130,8 +161,14 @@ mod tests {
     fn the_first_resolution_wins() {
         let (confirmation, resolver) = pair();
         let mut confirmation = pin!(confirmation);
-        resolver.answer(true);
-        resolver.answer(false);
+        resolver.answer(DialogOutcome {
+            answer: true,
+            reason: DismissReason::Action,
+        });
+        resolver.answer(DialogOutcome {
+            answer: false,
+            reason: DismissReason::Cancel,
+        });
         assert_eq!(poll(&mut confirmation), Poll::Ready(true));
         // The drop after a `true` answer must not flip it either.
         drop(resolver);

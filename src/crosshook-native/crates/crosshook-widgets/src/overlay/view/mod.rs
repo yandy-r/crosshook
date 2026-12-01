@@ -10,8 +10,9 @@
 //! Views take plain data and report intent through callbacks; they never reach into the host. The
 //! wrappers that do (context menu, tooltip) live in [`crate::overlay::triggers`].
 
-pub mod dialog;
-pub mod menu;
-pub mod modal;
-pub mod toast;
-pub mod tooltip;
+pub(super) mod dialog;
+pub(super) mod menu;
+pub(crate) mod menu_item;
+pub(super) mod modal;
+pub(super) mod toast;
+pub(super) mod tooltip;

@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    canvas, div, prelude::FluentBuilder as _, AnyElement, App, Div, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Stateful,
+    canvas, div, prelude::FluentBuilder as _, AnyElement, App, ClickEvent, Div, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -73,6 +73,8 @@ impl Default for FocusRing {
 }
 
 type ActivateFn = Rc<dyn Fn(&mut Window, &mut App)>;
+type PressFn = Box<dyn Fn(&Window, &App)>;
+type ClickFn = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type StepFn = Rc<dyn Fn(i32, &mut Window, &mut App)>;
 type AriaFn = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div>>;
 
@@ -93,8 +95,9 @@ pub struct Focusable {
     tab_stop: bool,
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
-    on_click: Option<ActivateFn>,
     on_step: Option<StepFn>,
+    on_press: Option<PressFn>,
+    on_click: Option<ClickFn>,
     ring: Option<FocusRing>,
     fill: bool,
     aria: Option<AriaFn>,
@@ -112,8 +115,9 @@ impl Focusable {
             tab_stop: true,
             external: None,
             on_activate: None,
-            on_click: None,
             on_step: None,
+            on_press: None,
+            on_click: None,
             ring: None,
             fill: false,
             aria: None,
@@ -157,7 +161,19 @@ impl Focusable {
     /// Runs on a pointer click instead of [`Focusable::on_activate`] (which then only handles
     /// Enter and Space). Ignored with [`Focusable::handle`] or without `on_activate`.
     pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+        self.on_click = Some(Box::new(move |_, window, cx| f(window, cx)));
+        self
+    }
+
+    /// Custom pointer handling for the whole focusable, including its ring.
+    /// Keyboard activation still goes through [Self::on_activate].
+    pub(crate) fn pointer_activation(
+        mut self,
+        press: impl Fn(&Window, &App) + 'static,
+        click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_press = Some(Box::new(press));
+        self.on_click = Some(Box::new(click));
         self
     }
 
@@ -180,6 +196,12 @@ impl Focusable {
     /// top of the role and label from [`A11y`].
     pub fn aria(mut self, f: impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'static) -> Self {
         self.aria = Some(Box::new(f));
+        self
+    }
+
+    /// Adds an accessible description to the control itself.
+    pub fn description(mut self, description: gpui::SharedString) -> Self {
+        self.a11y.state.description = Some(description);
         self
     }
 
@@ -217,12 +239,12 @@ impl Focusable {
         let enabled = !self.disabled;
         let activates = enabled && owned;
         let activate = self.on_activate;
-        let click = self.on_click;
+        let pointer_click = self.on_click;
         let step = self.on_step.filter(|_| activates);
         let context = match (self.a11y.role.activates_on_space(), step.is_some()) {
-            (true, true) => Some(format!("{ACTIVATE_CONTEXT} {STEP_CONTEXT}")),
-            (true, false) => Some(ACTIVATE_CONTEXT.to_owned()),
-            (false, true) => Some(STEP_CONTEXT.to_owned()),
+            (true, true) => Some("CrosshookFocusable CrosshookFocusStepper"),
+            (true, false) => Some(ACTIVATE_CONTEXT),
+            (false, true) => Some(STEP_CONTEXT),
             (false, false) => None,
         }
         .filter(|_| activates);
@@ -231,7 +253,7 @@ impl Focusable {
             modal: false,
         };
         let element = describe(
-            div().id(gpui::ElementId::Name(self.id.as_str().to_owned().into())),
+            div().id(gpui::ElementId::Name(self.id.shared())),
             &self.a11y,
         );
         let element = match self.aria {
@@ -252,7 +274,7 @@ impl Focusable {
                 gpui::transparent_black()
             })
             .when(owned && enabled, |el| el.track_focus(&handle))
-            .when_some(context, |el, context| el.key_context(context.as_str()))
+            .when_some(context, gpui::InteractiveElement::key_context)
             .when_some(step, |el, step| {
                 let up = step.clone();
                 let a11y_down = step.clone();
@@ -267,14 +289,22 @@ impl Focusable {
                         a11y_up(1, window, cx);
                     })
             })
+            .when_some(self.on_press.filter(|_| activates), |el, press| {
+                el.on_mouse_down(MouseButton::Left, move |_, window, cx| press(window, cx))
+            })
             .when_some(activate.filter(|_| activates), |el, activate| {
-                let on_pointer = click.unwrap_or_else(|| activate.clone());
+                let on_pointer = activate.clone();
                 el.on_action(move |_: &Activate, window, cx| activate(window, cx))
                     // Keyboard activation comes only from the `Activate` action. gpui also
                     // synthesizes a click on the key-up of Enter or Space, which would activate
                     // a text field.
                     .on_click(move |event, window, cx| {
-                        if !event.is_keyboard() {
+                        if event.is_keyboard() {
+                            return;
+                        }
+                        if let Some(click) = &pointer_click {
+                            click(event, window, cx);
+                        } else {
                             on_pointer(window, cx);
                         }
                     })

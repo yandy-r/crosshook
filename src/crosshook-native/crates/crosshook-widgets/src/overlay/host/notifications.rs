@@ -6,20 +6,39 @@
 //! polls while idle. Nothing here reads the system clock: time comes from
 //! `background_executor().now()`, which follows the fake clock in tests.
 
-use gpui::{App, Context, Window};
+use std::{rc::Rc, time::Instant};
 
-use super::{OverlayHost, Overlays, TooltipAnchor};
+use gpui::{App, Context, SharedString, Task, Window};
+
+use super::{Effect, OverlayHost, Overlays, TooltipAnchor};
 use crate::focus::geometry::Rect;
 use crate::focus::FocusId;
-use crate::overlay::model::{ToastId, ToastSpec, TooltipTrigger};
+use crate::overlay::model::{ToastCloseReason, ToastId, ToastSpec, TooltipTrigger};
 use crate::overlay::placement::Placement;
-use crate::overlay::view::toast::{action_id, dismiss_id, politeness};
+use crate::overlay::view::toast::{politeness, toast_id_from_control};
+
+/// Schedules one host update on the executor clock. Dropping the task cancels it.
+pub(super) fn at_deadline(
+    deadline: Instant,
+    cx: &mut Context<OverlayHost>,
+    run: fn(&mut OverlayHost, &mut Context<OverlayHost>),
+) -> Task<()> {
+    let executor = cx.background_executor();
+    let timer = executor.timer(deadline.saturating_duration_since(executor.now()));
+    cx.spawn(async move |host, cx| {
+        timer.await;
+        host.update(cx, run).ok();
+    })
+}
 
 impl OverlayHost {
     fn push_toast(&mut self, spec: ToastSpec, cx: &mut Context<Self>) -> ToastId {
         let now = cx.background_executor().now();
         let (title, politeness) = (spec.title.clone(), politeness(spec.severity));
-        let id = self.toasts.push(spec, now);
+        let (id, evicted) = self.toasts.push_tracked(spec, now);
+        if let Some(evicted) = evicted {
+            self.toast_closed(evicted, ToastCloseReason::Evicted);
+        }
         // A full queue can drop the new toast at once; never announce one that is not kept.
         if self.toasts.contains(id) {
             self.announce(&title, politeness);
@@ -29,9 +48,19 @@ impl OverlayHost {
         id
     }
 
-    fn remove_toast(&mut self, id: ToastId, cx: &mut Context<Self>) {
+    fn toast_closed(&mut self, id: ToastId, reason: ToastCloseReason) {
+        if let Some(handler) = self.on_toast_closed.clone() {
+            self.effects
+                .push_back(Effect::Run(Box::new(move |window, cx| {
+                    handler(id, reason, window, cx);
+                })));
+        }
+    }
+
+    fn remove_toast(&mut self, id: ToastId, reason: ToastCloseReason, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         if self.toasts.dismiss(id, now) {
+            self.toast_closed(id, reason);
             self.rearm_toasts(cx);
             cx.notify();
         }
@@ -46,13 +75,9 @@ impl OverlayHost {
     /// Pauses the toast that holds focus (one of its buttons), and resumes the one that lost it.
     /// It acts only when the owner changes, so rendering never mutates the queue on every frame.
     pub(super) fn sync_toast_focus(&mut self, focused: Option<&FocusId>, cx: &mut Context<Self>) {
-        let owner = focused.and_then(|focused| {
-            self.toasts
-                .visible()
-                .iter()
-                .find(|toast| dismiss_id(toast.id) == *focused || action_id(toast.id) == *focused)
-                .map(|toast| toast.id)
-        });
+        let owner = focused
+            .and_then(toast_id_from_control)
+            .filter(|id| self.toasts.visible().iter().any(|toast| toast.id == *id));
         if owner == self.toast_focus {
             return;
         }
@@ -65,27 +90,32 @@ impl OverlayHost {
     /// Replaces the toast timer with one for the next deadline, or drops it when there is none.
     /// When it fires it expires the due toasts, re-arms for the next deadline and notifies.
     fn rearm_toasts(&mut self, cx: &mut Context<Self>) {
-        self.toast_timer = None;
-        let Some(deadline) = self.toasts.next_deadline() else {
-            return;
-        };
-        let executor = cx.background_executor().clone();
-        let delay = deadline.saturating_duration_since(executor.now());
-        self.toast_timer = Some(cx.spawn(async move |this, cx| {
-            executor.timer(delay).await;
-            this.update(cx, |host, cx| {
+        self.toast_timer = self.toasts.next_deadline().map(|deadline| {
+            at_deadline(deadline, cx, |host, cx| {
                 let now = cx.background_executor().now();
-                host.toasts.expire(now);
+                for id in host.toasts.expire(now) {
+                    host.toast_closed(id, ToastCloseReason::Expired);
+                }
                 host.rearm_toasts(cx);
                 cx.notify();
             })
-            .ok();
-        }));
+        });
     }
 
     /// Records where a tooltip target was drawn. Called every frame from the target's prepaint.
-    fn register_anchor(&mut self, key: FocusId, rect: Rect, text: &str, placement: Placement) {
+    fn register_anchor(
+        &mut self,
+        key: FocusId,
+        rect: Rect,
+        text: SharedString,
+        placement: Placement,
+    ) -> bool {
         let frame = self.frame;
+        // The bubble was built before prepaint measured this frame's target.
+        let moved = self.tooltip.shown() == Some(&key)
+            && self.anchors.get(&key).is_some_and(|previous| {
+                previous.rect != rect || previous.text != text || previous.placement != placement
+            });
         match self.anchors.get_mut(&key) {
             Some(anchor) if anchor.text == text => {
                 anchor.rect = rect;
@@ -97,13 +127,14 @@ impl OverlayHost {
                     key,
                     TooltipAnchor {
                         rect,
-                        text: text.to_owned(),
+                        text,
                         placement,
                         frame,
                     },
                 );
             }
         }
+        moved
     }
 
     fn request_tooltip(
@@ -180,15 +211,8 @@ impl OverlayHost {
     /// Replaces the tooltip timer with one for the pending request's due time, or drops it when
     /// nothing is pending.
     fn arm_tooltip(&mut self, cx: &mut Context<Self>) {
-        self.tooltip_timer = None;
-        let Some(due) = self.tooltip.due() else {
-            return;
-        };
-        let executor = cx.background_executor().clone();
-        let delay = due.saturating_duration_since(executor.now());
-        self.tooltip_timer = Some(cx.spawn(async move |this, cx| {
-            executor.timer(delay).await;
-            this.update(cx, |host, cx| {
+        self.tooltip_timer = self.tooltip.due().map(|deadline| {
+            at_deadline(deadline, cx, |host, cx| {
                 let now = cx.background_executor().now();
                 if host.tooltip.fire(now).is_some() {
                     cx.notify();
@@ -196,8 +220,7 @@ impl OverlayHost {
                 // Still pending when the timer woke early; nothing pending drops the timer.
                 host.arm_tooltip(cx);
             })
-            .ok();
-        }));
+        });
     }
 }
 
@@ -211,7 +234,20 @@ impl Overlays {
 
     /// Removes a toast, visible or queued. An unknown id does nothing.
     pub fn dismiss_toast(&self, id: ToastId, cx: &mut App) {
-        self.0.update(cx, |host, cx| host.remove_toast(id, cx));
+        self.0.update(cx, |host, cx| {
+            host.remove_toast(id, ToastCloseReason::Dismissed, cx);
+        });
+    }
+
+    /// Reports each toast removal with its id and reason, after the queue is updated.
+    /// Replaces the previous handler.
+    pub fn on_toast_closed(
+        &self,
+        handler: impl Fn(ToastId, ToastCloseReason, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0
+            .update(cx, |host, _| host.on_toast_closed = Some(Rc::new(handler)));
     }
 
     /// Sets the handler of toast action buttons, replacing any earlier one. It receives the
@@ -254,7 +290,9 @@ impl Overlays {
         if let Some(handler) = handler {
             handler(id, action, window, cx);
         }
-        self.dismiss_toast(id, cx);
+        self.0.update(cx, |host, cx| {
+            host.remove_toast(id, ToastCloseReason::Action, cx);
+        });
     }
 
     /// Pauses (`true`) or resumes (`false`) a toast's timer for the pointer.
@@ -270,13 +308,17 @@ impl Overlays {
         &self,
         key: FocusId,
         anchor: Rect,
-        text: &str,
+        text: SharedString,
         placement: Placement,
+        window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.update(cx, |host, _| {
-            host.register_anchor(key, anchor, text, placement);
+        let moved = self.0.update(cx, |host, _| {
+            host.register_anchor(key, anchor, text, placement)
         });
+        if moved {
+            window.defer(cx, |window, _| window.refresh());
+        }
     }
 
     /// Asks for the tooltip of `key`, due after the trigger's delay. Does nothing when

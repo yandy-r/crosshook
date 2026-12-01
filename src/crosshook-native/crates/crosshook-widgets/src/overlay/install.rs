@@ -18,7 +18,7 @@ use super::host::{Effect, Layer, LayerContent, Overlays, Snapshot};
 use super::keys::{DismissOverlay, DismissOverlayBack};
 use super::model::{DismissReason, OverlayId};
 use super::view::menu::{render_menu, render_popover, SelectFn};
-use super::view::modal::{render_modal, DismissFn, ModalCx};
+use super::view::modal::{render_modal, ModalCx, RequestCloseFn};
 use super::view::toast::{render_toasts, ToastCallbacks};
 use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
@@ -30,11 +30,6 @@ const TOAST_PRIORITY: usize = 900;
 
 /// The paint priority of the tooltip: above everything.
 const TOOLTIP_PRIORITY: usize = 1000;
-
-/// The key context of the root: the focus layer's context and the overlay context together, so the
-/// navigation keys and Escape both reach their handlers. [`gpui::InteractiveElement::key_context`]
-/// replaces the context, so the focus context is repeated here.
-const ROOT_CONTEXT: &str = "CrosshookFocus CrosshookOverlay";
 
 impl Overlays {
     /// Keeps the focus layer of the root view `V` in lockstep with the overlay stack.
@@ -112,28 +107,26 @@ impl Overlays {
     /// so they work in the frame right after an open, while focus is parked on the root. Any key
     /// or press also hides the tooltip.
     ///
-    /// Call it **after** [`FocusLayer::install`]: both set the key context, and this one sets the
-    /// focus context together with the overlay one.
+    /// Install [`FocusLayer::install`] on the same element to supply the shared key context.
     pub fn install(&self, root: Div, _cx: &App) -> Div {
         let escape = self.clone();
         let back = self.clone();
         let typing = self.clone();
         let pressing = self.clone();
-        root.key_context(ROOT_CONTEXT)
-            .on_action(move |_: &DismissOverlay, _: &mut Window, cx: &mut App| {
-                escape.dismiss_from_key(DismissReason::Escape, cx);
-            })
-            .on_action(
-                move |_: &DismissOverlayBack, _: &mut Window, cx: &mut App| {
-                    back.dismiss_from_key(DismissReason::Back, cx);
-                },
-            )
-            .on_key_down(move |_: &KeyDownEvent, _: &mut Window, cx: &mut App| {
-                typing.hide_tooltip(cx);
-            })
-            .capture_any_mouse_down(move |_, _: &mut Window, cx: &mut App| {
-                pressing.hide_tooltip(cx);
-            })
+        root.on_action(move |_: &DismissOverlay, _: &mut Window, cx: &mut App| {
+            escape.dismiss_from_key(DismissReason::Escape, cx);
+        })
+        .on_action(
+            move |_: &DismissOverlayBack, _: &mut Window, cx: &mut App| {
+                back.dismiss_from_key(DismissReason::Back, cx);
+            },
+        )
+        .on_key_down(move |_: &KeyDownEvent, _: &mut Window, cx: &mut App| {
+            typing.hide_tooltip(cx);
+        })
+        .capture_any_mouse_down(move |_, _: &mut Window, cx: &mut App| {
+            pressing.hide_tooltip(cx);
+        })
     }
 
     /// Escape or Back: closes the topmost overlay, or propagates when none is open. An open
@@ -265,10 +258,10 @@ impl Overlays {
                 window,
                 cx,
             ),
-            LayerContent::Menu { anchor, items } => render_menu(
+            LayerContent::Menu { anchor, view } => render_menu(
                 &ids,
                 *anchor,
-                items,
+                view,
                 self.select_fn(id),
                 self.close_fn(id),
                 is_top,
@@ -281,12 +274,12 @@ impl Overlays {
 
     /// The callback a menu or popover reports its closing through: a user dismissal closes it only
     /// when its policy honours the reason.
-    fn close_fn(&self, id: OverlayId) -> DismissFn {
+    fn close_fn(&self, id: OverlayId) -> RequestCloseFn {
         let overlays = self.clone();
         Rc::new(move |reason: DismissReason, _: &mut Window, cx: &mut App| {
-            overlays
-                .0
-                .update(cx, |host, cx| host.request_close(id, reason, cx));
+            overlays.0.update(cx, |host, cx| {
+                host.dismiss_if_top(id, reason, cx);
+            });
         })
     }
 
@@ -295,7 +288,7 @@ impl Overlays {
     fn select_fn(&self, id: OverlayId) -> SelectFn {
         let overlays = self.clone();
         Rc::new(move |item: &str, _: &mut Window, cx: &mut App| {
-            overlays.0.update(cx, |host, _| host.choose(id, item));
+            overlays.0.update(cx, |host, cx| host.choose(id, item, cx));
         })
     }
 
@@ -321,12 +314,11 @@ impl Overlays {
 
 #[cfg(test)]
 mod tests {
-    use super::ROOT_CONTEXT;
     use crate::focus::KEY_CONTEXT;
     use crate::overlay::keys::OVERLAY_CONTEXT;
 
     #[test]
-    fn the_root_context_holds_the_focus_and_overlay_contexts() {
-        assert_eq!(ROOT_CONTEXT, format!("{KEY_CONTEXT} {OVERLAY_CONTEXT}"));
+    fn navigation_and_dismissal_share_the_root_key_context() {
+        assert_eq!(KEY_CONTEXT, OVERLAY_CONTEXT);
     }
 }

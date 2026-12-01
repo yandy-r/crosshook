@@ -3,24 +3,30 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use gpui::SharedString;
+
 use super::geometry::Rect;
 
 /// A stable, app-chosen identity for one focusable, for example `"nav.library"` or
 /// `"library.card.42"`. It must stay the same across frames for focus memory to work.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FocusId(Cow<'static, str>);
+pub struct FocusId(SharedString);
 
 impl FocusId {
     pub const fn new_static(id: &'static str) -> Self {
-        Self(Cow::Borrowed(id))
+        Self(SharedString::new_static(id))
     }
 
-    pub fn new(id: impl Into<Cow<'static, str>>) -> Self {
+    pub fn new(id: impl Into<SharedString>) -> Self {
         Self(id.into())
     }
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub(crate) fn shared(&self) -> SharedString {
+        self.0.clone()
     }
 }
 
@@ -32,7 +38,7 @@ impl From<&'static str> for FocusId {
 
 impl From<String> for FocusId {
     fn from(id: String) -> Self {
-        Self(Cow::Owned(id))
+        Self(id.into())
     }
 }
 
@@ -135,12 +141,12 @@ impl Role {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct A11y {
     pub role: Role,
-    pub label: Cow<'static, str>,
+    pub label: SharedString,
     pub state: crate::a11y::A11yState,
 }
 
 impl A11y {
-    pub fn new(role: Role, label: impl Into<Cow<'static, str>>) -> Self {
+    pub fn new(role: Role, label: impl Into<SharedString>) -> Self {
         Self {
             role,
             label: label.into(),

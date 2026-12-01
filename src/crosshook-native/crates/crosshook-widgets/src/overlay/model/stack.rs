@@ -67,6 +67,8 @@ pub enum DismissReason {
     Back,
     /// A click outside the overlay.
     OutsideClick,
+    /// The Cancel button of a confirmation dialog.
+    Cancel,
     /// Code closed it, or a lower overlay closed and took this one with it. Always honoured.
     Programmatic,
     /// A button or item inside the overlay was activated. Always honoured.
@@ -84,7 +86,7 @@ pub struct DismissPolicy {
 }
 
 impl DismissPolicy {
-    /// A modal surface: closes on Escape and on an outside click.
+    /// Closes on Escape, Back or an outside click.
     pub const MODAL: Self = Self {
         escape: true,
         outside_click: true,
@@ -97,18 +99,12 @@ impl DismissPolicy {
         outside_click: false,
     };
 
-    /// A light-dismiss overlay (a popover or a menu): closes on Escape and on an outside click.
-    pub const LIGHT: Self = Self {
-        escape: true,
-        outside_click: true,
-    };
-
     /// Whether this policy honours `reason`.
     pub fn allows(self, reason: DismissReason) -> bool {
         match reason {
             DismissReason::Escape | DismissReason::Back => self.escape,
             DismissReason::OutsideClick => self.outside_click,
-            DismissReason::Programmatic | DismissReason::Action => true,
+            DismissReason::Programmatic | DismissReason::Action | DismissReason::Cancel => true,
         }
     }
 }

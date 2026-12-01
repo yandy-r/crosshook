@@ -7,32 +7,26 @@
 //!
 //! Events are printed to stdout, so a walkthrough can be checked against a log as well as by eye:
 //!
-//! - `open <name>` when something opens (`modal`, `nested`, `confirm`, `confirm.destructive`,
-//!   `alert`, `popover`, `menu <card>`), and `close <name> <reason>` when a modal or the popover
-//!   closes (`Escape`, `OutsideClick`, `Programmatic`, ...).
-//! - `confirm <bool>` and `alert <bool>` with the answer of a confirm or an alert.
-//! - `select <id>` with the chosen item of a context menu, `toast <n> shown` and
-//!   `toast <n> action <id>` for toasts, `focus <id>` for every focus change, and
-//!   `reduced motion <bool>` and `controller mode <bool>` for the two toggles.
-//!
-//! The public API does not report everything, so these are not printed: the closing of a menu
-//! (only a selection is reported), the expiry or dismissal of a toast (a toast reports only its
-//! action), and the closing of a confirm or an alert beyond its answer (`confirm <bool>` and
-//! `alert <bool>` are printed once it has closed).
+//! - `open <name>` and `close <name> <id> <reason>` for overlay transitions.
+//! - `confirm <bool> <reason>` and `alert <bool> <reason>` for dialog answers.
+//! - `select <id>`, `toast <n> shown`, `toast <n> action <id>`, `toast <n> closed <reason>`,
+//!   and `focus <id>` for the selected item, toast lifecycle and focus changes.
 //!
 //! Use it to check: a destructive confirm opens on Cancel and ignores Enter for a moment; Escape
 //! closes only the top modal and focus returns to its opener; Shift+F10 or Menu opens a card's
 //! menu inside the window from every corner; hovering a toast pauses it; the tooltip shows after
 //! about 300 ms on keyboard focus, about 500 ms under the pointer, and never in controller mode.
 
+#[path = "overlay_gallery/actions.rs"]
+mod actions;
+mod gallery_common;
+
 use crosshook_widgets::focus::{
     bind_keys as bind_focus_keys, A11y, FocusId, FocusLayer, Focusable, Role, Zone,
 };
 use crosshook_widgets::icons::IconAssets;
 use crosshook_widgets::overlay::{
-    bind_keys as bind_overlay_keys, context_menu, AlertSpec, AnchorTarget, ConfirmSpec,
-    DismissPolicy, DismissReason, MenuItem, ModalCx, ModalSpec, Overlays, Placement, Severity,
-    ToastSpec, Tooltip,
+    bind_keys as bind_overlay_keys, context_menu, MenuItem, ModalCx, Overlays, ToastSpec, Tooltip,
 };
 use crosshook_widgets::theme::styles::{
     button, surface, text, ButtonSize, ButtonVariant, SurfaceKind, TextRole,
@@ -53,15 +47,13 @@ const CORNER_INSET: f32 = 16.0;
 /// Size of a context-menu card, in logical pixels.
 const CARD_SIZE: (f32, f32) = (220.0, 80.0);
 
-/// Where the popover opens when no control has focus, in logical pixels.
-const POPOVER_FALLBACK: (f32, f32) = (400.0, 300.0);
-
 /// The root view: the focus layer, the overlay handle and the last focus printed.
 struct Gallery {
     focus: FocusLayer,
     overlays: Overlays,
     me: WeakEntity<Gallery>,
     printed: Option<FocusId>,
+    tooltip: Tooltip,
 }
 
 /// A weak handle to the root view. Overlay content lives in the host, so it must not hold the
@@ -201,11 +193,6 @@ fn section(theme: &Theme, title: &str, controls: Vec<AnyElement>) -> Div {
         )
 }
 
-/// What a modal or popover prints when it closes.
-fn report_close(name: &'static str) -> impl Fn(DismissReason, &mut Window, &mut App) {
-    move |reason, _, _| println!("close {name} {reason:?}")
-}
-
 /// The items of every card's menu.
 fn menu_items() -> Vec<MenuItem> {
     vec![
@@ -228,123 +215,6 @@ fn update_options(cx: &mut App, change: impl FnOnce(&mut ThemeOptions)) -> Theme
     Theme::set_global(next, cx);
     cx.refresh_windows();
     options
-}
-
-impl Gallery {
-    fn gate(&self) -> Gate {
-        Gate(self.me.clone())
-    }
-
-    /// Opens a modal. The first has a button that opens a second (`nested`), which has none.
-    fn open_modal(&self, nested: bool, cx: &mut App) {
-        let (name, title) = if nested {
-            ("nested", "Nested modal")
-        } else {
-            ("modal", "Modal")
-        };
-        let gate = self.gate();
-        let spec = ModalSpec::new(title).on_dismiss(report_close(name));
-        let content =
-            move |mcx: &ModalCx, focus: &mut FocusLayer, window: &mut Window, cx: &mut App| {
-                let mut ui = Ui::new(focus, window, cx);
-                let mut buttons = Vec::new();
-                if !nested {
-                    let gate = gate.clone();
-                    buttons.push(ui.modal_button(
-                        mcx,
-                        "nested",
-                        "Open nested modal",
-                        ButtonVariant::Secondary,
-                        move |_, cx| gate.with(cx, |g, cx| g.open_modal(true, cx)),
-                    ));
-                }
-                let (gate, id) = (gate.clone(), mcx.id);
-                buttons.push(ui.modal_button(
-                    mcx,
-                    "close",
-                    "Close",
-                    ButtonVariant::Primary,
-                    move |_, cx| gate.with(cx, |g, cx| g.overlays.close(id, cx)),
-                ));
-                ui.panel(title, "Escape closes only the top modal.", buttons)
-            };
-        report_open(name, self.overlays.open_modal(spec, content, cx).is_some());
-    }
-
-    /// Opens a confirm; its answer is printed once it has closed and focus is restored.
-    fn open_confirm(&self, destructive: bool, cx: &mut App) {
-        let (name, spec) = if destructive {
-            let spec =
-                ConfirmSpec::destructive("Delete profile", "This cannot be undone.", "Delete");
-            ("confirm.destructive", spec)
-        } else {
-            let spec = ConfirmSpec::new("Apply changes", "Apply the pending changes?");
-            ("confirm", spec)
-        };
-        let opened = self
-            .overlays
-            .confirm_then(spec, cx, |answer, _, _| println!("confirm {answer}"));
-        report_open(name, opened.is_some());
-    }
-
-    /// Opens an alert; the awaited answer is printed once it has closed.
-    fn open_alert(&self, cx: &mut App) {
-        let spec =
-            AlertSpec::new("Profile saved", "The profile was saved.").severity(Severity::Warning);
-        let answer = self.overlays.alert(spec, cx);
-        println!("open alert");
-        cx.spawn(async move |_| println!("alert {}", answer.await))
-            .detach();
-    }
-
-    /// Opens a popover below the focused control, holding a focusable of its own.
-    fn open_popover(&self, cx: &mut App) {
-        let anchor = self.focus.focused_rect().map_or(
-            AnchorTarget::Point {
-                x: POPOVER_FALLBACK.0,
-                y: POPOVER_FALLBACK.1,
-            },
-            AnchorTarget::Rect,
-        );
-        let gate = self.gate();
-        let spec = ModalSpec::new("Popover")
-            .dismiss(DismissPolicy::LIGHT)
-            .on_dismiss(report_close("popover"));
-        let content =
-            move |mcx: &ModalCx, focus: &mut FocusLayer, window: &mut Window, cx: &mut App| {
-                let mut ui = Ui::new(focus, window, cx);
-                let (gate, id) = (gate.clone(), mcx.id);
-                let close = ui.modal_button(
-                    mcx,
-                    "close",
-                    "Got it",
-                    ButtonVariant::Primary,
-                    move |_, cx| gate.with(cx, |g, cx| g.overlays.close(id, cx)),
-                );
-                ui.panel(
-                    "Popover",
-                    "Focus stays inside until it closes.",
-                    vec![close],
-                )
-            };
-        let opened = self
-            .overlays
-            .open_popover(anchor, Placement::BELOW_START, spec, content, cx);
-        report_open("popover", opened.is_some());
-    }
-
-    fn toast(&self, spec: ToastSpec, cx: &mut App) {
-        let id = self.overlays.toast(spec, cx);
-        println!("toast {} shown", id.0);
-    }
-}
-
-fn report_open(name: &str, opened: bool) {
-    if opened {
-        println!("open {name}");
-    } else {
-        println!("open {name} refused: the stack is full");
-    }
 }
 
 /// What a control does on the root view.
@@ -435,31 +305,26 @@ const CORNERS: [(&str, fn(Div, Pixels) -> Div); 4] = [
     }),
 ];
 
-impl Gallery {
-    fn print_focus(&mut self) {
-        let focused = self.focus.zones().focused().cloned();
-        if focused != self.printed {
-            if let Some(id) = &focused {
-                println!("focus {id}");
-            }
-            self.printed = focused;
-        }
-    }
-}
-
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
         Theme::sync_viewport(window, cx);
-        self.print_focus();
+        gallery_common::print_focus(&self.focus, &mut self.printed);
         let (gate, overlays) = (self.gate(), self.overlays.clone());
         let mut ui = Ui::new(&mut self.focus, window, cx);
 
         let dialogs = controls(&mut ui, &gate, &DIALOGS);
         let toasts = controls(&mut ui, &gate, &TOASTS);
-        let probe = ui.button("tooltip", "Tooltip", ButtonVariant::Ghost, |_, _| {});
-        let tooltip = Tooltip::new("tooltip", "Shows after a delay, never in controller mode")
-            .wrap(&overlays, probe);
+        let probe = Focusable::new(
+            "tooltip",
+            Zone::Content,
+            A11y::new(Role::Button, "Tooltip"),
+            button(&ui.theme, ButtonVariant::Ghost, ButtonSize::Regular)
+                .apply(div().child("Tooltip")),
+        );
+        let tooltip = self
+            .tooltip
+            .wrap_focusable(&overlays, probe, ui.focus, ui.window, ui.cx);
         let mut theme_row = vec![tooltip];
         theme_row.extend(toggles(&mut ui));
         let cards: Vec<AnyElement> = CORNERS
@@ -507,7 +372,19 @@ fn open(cx: &mut App) -> Entity<Gallery> {
                         |id, action, _, _| println!("toast {} action {action}", id.0),
                         cx,
                     );
+                    overlays.on_toast_closed(
+                        |id, reason, _, _| println!("toast {} closed {reason:?}", id.0),
+                        cx,
+                    );
+                    overlays.on_menu_closed(
+                        |id, reason, _, _| println!("close menu {} {reason:?}", id.get()),
+                        cx,
+                    );
                     Gallery {
+                        tooltip: Tooltip::new(
+                            "tooltip",
+                            "Shows after a delay, never in controller mode",
+                        ),
                         focus: FocusLayer::new("overlay-gallery", cx),
                         overlays,
                         me: cx.entity().downgrade(),

@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::focus::focusable::bounds_probe;
-use crate::focus::FocusId;
+use crate::focus::{FocusId, FocusLayer, Focusable};
 use crate::overlay::host::Overlays;
 use crate::overlay::model::TooltipTrigger;
 use crate::overlay::placement::Placement;
@@ -28,7 +28,8 @@ const ANCHOR_ID: &str = "overlay-tooltip-anchor";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tooltip {
     key: FocusId,
-    text: Cow<'static, str>,
+    id: ElementId,
+    text: SharedString,
     placement: Placement,
 }
 
@@ -37,9 +38,12 @@ impl Tooltip {
     /// [`MAX_TOOLTIP_CHARS`] characters; the placement is [`Placement::ABOVE_CENTER`].
     pub fn new(key: impl Into<FocusId>, text: impl Into<Cow<'static, str>>) -> Self {
         let text = text.into();
+        let key = key.into();
+        let id = ElementId::from((ElementId::from(ANCHOR_ID), key.shared()));
         Self {
-            key: key.into(),
-            text: Cow::Owned(one_line(&text, MAX_TOOLTIP_CHARS)),
+            key,
+            id,
+            text: one_line(&text, MAX_TOOLTIP_CHARS).into(),
             placement: Placement::ABOVE_CENTER,
         }
     }
@@ -57,31 +61,52 @@ impl Tooltip {
     /// leaves. It carries the text as its accessible description. The keyboard trigger and the
     /// hide on key press or click are handled by the root view's install. The tooltip is never
     /// shown in controller mode or while a menu is open.
-    pub fn wrap(self, overlays: &Overlays, child: impl IntoElement) -> AnyElement {
+    pub fn wrap(&self, overlays: &Overlays, child: impl IntoElement) -> AnyElement {
+        self.wrap_child(overlays, child, Some(self.text.clone()))
+    }
+
+    /// Wraps a focusable and gives its accessible node the tooltip text.
+    pub fn wrap_focusable(
+        &self,
+        overlays: &Overlays,
+        child: Focusable,
+        focus: &mut FocusLayer,
+        window: &gpui::Window,
+        cx: &mut gpui::App,
+    ) -> AnyElement {
+        let child = child
+            .description(self.text.clone())
+            .build(focus, window, cx);
+        self.wrap_child(overlays, child, None)
+    }
+
+    fn wrap_child(
+        &self,
+        overlays: &Overlays,
+        child: impl IntoElement,
+        description: Option<SharedString>,
+    ) -> AnyElement {
         let Self {
             key,
+            id,
             text,
             placement,
-        } = self;
-        let id = ElementId::from((
-            ElementId::from(ANCHOR_ID),
-            SharedString::from(key.as_str().to_owned()),
-        ));
+        } = self.clone();
 
         let probe = {
             let overlays = overlays.clone();
             let key = key.clone();
-            let text = text.clone();
-            bounds_probe(move |rect, _, cx| {
-                overlays.register_tooltip(key, rect, &text, placement, cx);
+            bounds_probe(move |rect, window, cx| {
+                overlays.register_tooltip(key, rect, text, placement, window, cx);
             })
         };
 
         let overlays = overlays.clone();
-        div()
-            .id(id)
-            .relative()
-            .aria_description(SharedString::from(text.into_owned()))
+        let mut wrapper = div().id(id).relative();
+        if let Some(description) = description {
+            wrapper = wrapper.aria_description(description);
+        }
+        wrapper
             .on_hover(move |hovered, _, cx| {
                 if *hovered {
                     let suppressed = overlays.tooltips_suppressed(cx);

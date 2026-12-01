@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use gpui::{accesskit, StatefulInteractiveElement};
+use gpui::{accesskit, SharedString, StatefulInteractiveElement};
 
 use crate::focus::{A11y, Role};
 
@@ -18,7 +18,7 @@ pub struct A11yState {
     /// Whether a tab, list item or card is the selected one.
     pub selected: Option<bool>,
     /// Read after the name, for example a setting's subtitle.
-    pub description: Option<Cow<'static, str>>,
+    pub description: Option<SharedString>,
     /// The current value, for example a select's chosen option or a slider's reading.
     pub value: Option<Cow<'static, str>>,
     /// The 1-based position in its list or grid and the list's size, for cards and rows.
@@ -65,7 +65,7 @@ impl A11y {
 
     /// Supplementary text read after the name, role and value.
     #[must_use]
-    pub fn description(mut self, description: impl Into<Cow<'static, str>>) -> Self {
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.state.description = Some(description.into());
         self
     }

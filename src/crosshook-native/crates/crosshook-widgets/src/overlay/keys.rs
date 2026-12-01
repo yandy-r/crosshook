@@ -17,8 +17,8 @@ actions!(
     ]
 );
 
-/// Key context of the root element the overlay host installs. Escape is bound here.
-pub const OVERLAY_CONTEXT: &str = "CrosshookOverlay";
+/// Shared root key context for focus navigation and Escape.
+pub const OVERLAY_CONTEXT: &str = crate::focus::KEY_CONTEXT;
 
 /// Key context of a wrapper that owns a context menu. Shift+F10 and the Menu key are bound here.
 pub const CONTEXT_MENU_CONTEXT: &str = "CrosshookContextMenu";

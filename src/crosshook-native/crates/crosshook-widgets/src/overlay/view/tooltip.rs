@@ -6,8 +6,8 @@
 //! [`crate::overlay::triggers::tooltip::Tooltip`].
 
 use gpui::{
-    div, AnimationExt as _, AnyElement, App, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    div, AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _,
 };
 
 use crate::focus::geometry::Rect;
@@ -33,7 +33,7 @@ const ENTER_ID: &str = "overlay.tooltip.enter";
 /// with `deferred(..)` from the root view.
 pub(crate) fn render_tooltip(
     anchor: Rect,
-    text_value: &str,
+    text_value: &SharedString,
     placement: Placement,
     cx: &mut App,
 ) -> AnyElement {
@@ -51,16 +51,13 @@ pub(crate) fn render_tooltip(
         .apply(bubble.apply(div()))
         .id(BUBBLE_ID)
         .role(gpui::Role::Tooltip)
-        .aria_label(text_value.to_owned())
+        .aria_label(text_value.clone())
         .max_w(max_width)
-        .child(text_value.to_owned());
+        .child(text_value.clone());
 
-    let bubble = match animation {
-        Some(animation) => bubble
-            .with_animation(ENTER_ID, animation, gpui::Styled::opacity)
-            .into_any_element(),
-        None => bubble.into_any_element(),
-    };
+    #[cfg(test)]
+    let bubble = bubble.debug_selector(|| BUBBLE_ID.to_owned());
+    let bubble = motion::enter_surface(bubble, ENTER_ID, animation, gpui::px(0.));
 
     Positioned::new(AnchorTarget::Rect(anchor), placement, bubble).into_any_element()
 }

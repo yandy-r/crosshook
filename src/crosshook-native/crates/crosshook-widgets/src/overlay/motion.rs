@@ -1,19 +1,38 @@
 //! The one overlay animation: a short enter. Overlays never animate their exit.
 
-use gpui::{ease_out_quint, Animation, App};
+use gpui::{
+    ease_out_quint, Animation, AnimationExt as _, AnyElement, App, ElementId, IntoElement, Pixels,
+    Styled,
+};
 
 use crate::theme::{DurationToken, Theme};
 
 /// The enter animation (`TransitionFast`, ease-out), or `None` when nothing should animate: under
 /// the theme's reduced motion or gpui's own `reduce_motion`. Callers draw the final state when it
 /// is `None`.
-pub fn enter(theme: &Theme, cx: &App) -> Option<Animation> {
+pub(super) fn enter(theme: &Theme, cx: &App) -> Option<Animation> {
     if !theme.animates() || cx.reduce_motion() {
         return None;
     }
     Some(
         Animation::new(theme.duration(DurationToken::TransitionFast)).with_easing(ease_out_quint()),
     )
+}
+
+pub(super) fn enter_surface<E: IntoElement + Styled + 'static>(
+    element: E,
+    id: impl Into<ElementId>,
+    animation: Option<Animation>,
+    rise: Pixels,
+) -> AnyElement {
+    match animation {
+        Some(animation) => element
+            .with_animation(id, animation, move |el, delta| {
+                el.opacity(delta).mt(rise * (1.0 - delta))
+            })
+            .into_any_element(),
+        None => element.into_any_element(),
+    }
 }
 
 #[cfg(test)]

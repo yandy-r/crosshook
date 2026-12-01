@@ -2,8 +2,9 @@ use std::time::{Duration, Instant};
 
 use crate::overlay::model::toasts::{
     PauseReasons, Severity, Timer, ToastQueue, ToastSpec, ACTION_MIN_DURATION, DEFAULT_DURATIONS,
-    DEFAULT_MAX_VISIBLE, MAX_ACTION_LABEL_CHARS, MAX_BODY_CHARS, MAX_QUEUED, MAX_TITLE_CHARS,
+    DEFAULT_MAX_VISIBLE, MAX_ACTION_LABEL_CHARS, MAX_BODY_CHARS, MAX_QUEUED,
 };
+use crate::overlay::MAX_TITLE_CHARS;
 
 #[test]
 fn default_durations_follow_the_table() {

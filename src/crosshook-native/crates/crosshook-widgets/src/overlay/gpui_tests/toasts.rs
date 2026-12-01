@@ -316,3 +316,50 @@ fn an_action_from_a_toast_that_already_left_is_ignored(cx: &mut TestAppContext) 
         "a click delivered from a stale frame runs nothing"
     );
 }
+
+#[gpui::test]
+fn toast_removals_report_exactly_one_id_and_reason(cx: &mut TestAppContext) {
+    use crate::overlay::ToastCloseReason;
+
+    let (window, view) = open(cx, HarnessOpts::default());
+    let closed = Rc::new(RefCell::new(Vec::new()));
+    let record = closed.clone();
+    let opener = view.downgrade();
+    update(&view, window, cx, |shell, _, cx| {
+        shell.overlays.on_toast_closed(
+            move |id, reason, _, cx| {
+                opener
+                    .update(cx, |shell, cx| {
+                        assert!(shell.overlays.visible_toasts(cx) < 3);
+                    })
+                    .unwrap();
+                record.borrow_mut().push((id, reason));
+            },
+            cx,
+        );
+    });
+
+    let expired = show(&view, window, cx, ToastSpec::info("Saved"));
+    let dismissed = show(&view, window, cx, ToastSpec::error("Failed"));
+    let acted_on = show(
+        &view,
+        window,
+        cx,
+        ToastSpec::info("Updated").action("undo", "Undo"),
+    );
+    dismiss(&view, window, cx, dismissed);
+    dismiss(&view, window, cx, dismissed);
+    advance(cx, secs(5.0));
+    let at = centre_of(&view, cx, &action_of(acted_on));
+    visual(window, cx).simulate_click(at, Modifiers::none());
+    cx.run_until_parked();
+
+    assert_eq!(
+        *closed.borrow(),
+        [
+            (dismissed, ToastCloseReason::Dismissed),
+            (expired, ToastCloseReason::Expired),
+            (acted_on, ToastCloseReason::Action),
+        ]
+    );
+}

@@ -93,18 +93,18 @@ The root view owns one `a11y::Announcer`, places `announcer.view()` once in its 
 
 Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reachable by keyboard, mouse and Steam Deck. The layer is native rather than GPUI Kit's, so one focus system (`FocusZones`) owns every focus change. State is runtime-only and never persisted. Overlays are not wired into the shell until M1-19.
 
-| Part                         | What it does                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Overlays` (`host/`)         | The window's handle to every overlay, cheap to clone. `open_modal`, `confirm`, `confirm_then`, `alert`, `open_popover`, `open_menu`, `toast` and `dismiss_top`, plus `attach`, `install` and `render` for the root view.                                                                                                                           |
-| `OverlayStack`               | The pure model of the open modals, dialogs, popovers and menus, bottom to top: ids that are never reused, at most `MAX_DEPTH` open, top-only dismissal and the close cascade. Tested without a window.                                                                                                                                             |
-| `ToastQueue` and toasts      | The pure toast model with explicit `Instant` inputs: severity timings, hover and focus pause, 3 visible and a FIFO queue behind them. `ToastSpec` builds a toast; the view is a bottom-centre column, 450 px at most.                                                                                                                              |
-| Context menu and popover     | `context_menu` wraps a child so a right click, Shift+F10 or the Menu key opens a menu of `MenuItem`s; `open_popover` shows any content next to an anchor. Opening a menu replaces any menu on top; a popover under it stays open. Both are wrappers in `overlay::triggers`.                                                                        |
-| Tooltip                      | `Tooltip::new(key, text).wrap(&overlays, child)`: an informational bubble that is never focusable and never takes the pointer. `TooltipModel` holds the delays.                                                                                                                                                                                    |
-| Confirm and alert            | `ConfirmSpec` (`destructive` opens focused on Cancel) and `AlertSpec` (one OK button). The caller awaits a `Confirmation`, or uses `confirm_then` for a callback.                                                                                                                                                                                  |
-| `placement` and `Positioned` | `place()` is the pure edge-collision placement: preferred side, flip, shift, margin, whole pixels. `place()` reports `Placed::clamped` when the child does not fit. `Positioned` is the gpui element that measures its child and applies the placement; menus and popovers cap themselves to the window (`room()`) and scroll, so they always fit. |
-| `Confirmation`               | A hand-written future that resolves to a `bool`, with its `Resolver` half held by the host. A dropped `Resolver` (a closed window, a dropped host) resolves `false`.                                                                                                                                                                               |
-| `Announcer`                  | The screen-reader seam for toasts and alerts, with `Politeness`. The default `SilentAnnouncer` says nothing; pass `a11y::Announcer` to `with_announcer`.                                                                                                                                                                                           |
-| `text::one_line`/`sanitize`  | Untrusted text made safe for one line: control and invisible Unicode become spaces, whitespace collapses, and the result is cut to a bound with `…`. `sanitize` falls back to a placeholder. Moved here from the app crates.                                                                                                                       |
+| Part                        | What it does                                                                                                                                                                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Overlays` (`host/`)        | The window's handle to every overlay, cheap to clone. `open_modal`, `confirm`, `confirm_then`, `alert`, `open_popover`, `open_menu`, `toast` and `dismiss_top`, plus `attach`, `install` and `render` for the root view.                                                                                        |
+| `OverlayStack`              | The pure model of the open modals, dialogs, popovers and menus, bottom to top: ids that are never reused, at most `MAX_DEPTH` open, top-only dismissal and the close cascade. Tested without a window.                                                                                                          |
+| `ToastQueue` and toasts     | The pure toast model with explicit `Instant` inputs: severity timings, hover and focus pause, 3 visible and a FIFO queue behind them. `ToastSpec` builds a toast; the view is a bottom-centre column, 450 px at most.                                                                                           |
+| Context menu and popover    | `context_menu` wraps a child so a right click, Shift+F10 or the Menu key opens a menu of `MenuItem`s; `open_popover` shows any content next to an anchor. Opening a menu replaces any menu on top; a popover under it stays open. Menus accept up to `MAX_MENU_ITEMS` rows and scroll to reveal keyboard focus. |
+| Tooltip                     | Keep a `Tooltip` with the view and call `wrap_focusable` to put its text on the control as an accessible description. The bubble repositions when its target moves.                                                                                                                                             |
+| Confirm and alert           | `ConfirmSpec` (`destructive` opens focused on Cancel) and `AlertSpec` (one OK button). The caller awaits a `Confirmation`, or uses `confirm_then` for a callback. Use `Confirmation::with_reason` or `confirm_then_with_reason` to receive the close reason.                                                    |
+| Anchored placement          | Menus, popovers and tooltips flip and shift around the anchor to fit the window.                                                                                                                                                                                                                                |
+| `Confirmation`              | A hand-written future that resolves to a `bool`, with its `Resolver` half held by the host. A dropped `Resolver` (a closed window, a dropped host) resolves `false`.                                                                                                                                            |
+| `Announcer`                 | The screen-reader seam for toasts and alerts, with `Politeness`. Pass `a11y::Announcer` to `with_announcer` to enable live announcements.                                                                                                                                                                       |
+| `text::one_line`/`sanitize` | Untrusted text made safe for one line: control and invisible Unicode become spaces, whitespace collapses, and the result is cut to a bound with `…`. `sanitize` falls back to a placeholder. Moved here from the app crates.                                                                                    |
 
 ### Keys
 
@@ -120,38 +120,22 @@ Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reach
 
 - **Top-only dismissal.** Escape, Back and an outside click close only the topmost overlay, and only when its policy honours that reason. A lower overlay never reacts while another is above it.
 - **Closing a lower overlay closes the ones above it.** `Overlays::close` closes the overlay and everything over it, top first, and each resolves `false`. Focus is restored in that order.
-- **A confirm fails closed.** It opens focused on Cancel. Confirm is inert for the first 400 ms (`CONFIRM_ARM_DELAY`), and a press that is part of a double click never reaches it. Every dismissal (Escape, Back, Cancel, a full stack, a dropped host) resolves `false`; only an armed Confirm resolves `true`. A plain modal closes on a backdrop click; a confirm does not.
+- **A confirm fails closed.** It opens focused on Cancel. Confirm is dimmed for the first 400 ms (`CONFIRM_ARM_DELAY`). A mouse press must start after that delay, and successive clicks in a double click are ignored. Every dismissal (Escape, Back, Cancel, a full stack, a dropped host) resolves `false`; only an armed Confirm resolves `true`. A plain modal closes on a backdrop click; a confirm does not.
 - **Toast timings come from one table.** Info and Success stay 5 s, Warning 8 s, and Error is sticky. A toast with an action stays at least 10 s. At most 3 are visible; up to 32 wait in a FIFO queue without a timer and get their full time when they appear. Hover and keyboard focus pause a toast independently, and it resumes with the time it had left once both clear.
 - **Tooltip delays are 500 ms on hover and 300 ms on focus.** Tooltips are suppressed in controller mode and while a menu is open.
-- **No idle timers.** The toasts and the tooltip delay each schedule one task on gpui's executor clock and cancel it by dropping the task; the confirm arming delay is a clock comparison when Confirm is activated, not a timer. Nothing ticks or polls while idle, and nothing reads `Instant::now()`.
-- **Motion is enter-only.** Modals, menus and popovers animate in with `motion::enter` and never out; toasts and tooltips appear at once. Under reduced motion (the theme's, or gpui's) they draw their final state at once.
+- **No idle timers.** The toasts and the tooltip delay each schedule one task on gpui's executor clock and cancel it by dropping the task; a confirm schedules one redraw when it arms. Nothing ticks or polls while idle.
+- **Motion is enter-only.** Modals, menus and popovers animate in and never out; toasts and tooltips appear at once. Under reduced motion (the theme's, or gpui's) they draw their final state at once.
 - **Roles are set on every surface.** Dialogs use the dialog role (the alert-dialog role when destructive), menus the menu role, Info and Success toasts the status role, Warning and Error toasts the alert role, and tooltips the tooltip role.
-- **Text is path-free and sanitized at the boundary.** Toast and alert text never holds a filesystem path or a raw error string: callers pass fixed, user-safe wording. The spec constructors flatten titles, bodies and labels through `text::one_line` and cut them to a bound.
+- **Text is path-free and sanitized at the boundary.** Toast and alert text never holds a filesystem path or a raw error string: callers pass fixed, user-safe wording. Debug builds assert on path-shaped wording. The spec constructors flatten and bound titles, bodies and labels.
 - **Toasts and alerts speak through the window's `a11y::Announcer`.** `Overlays::new(cx).with_announcer(announcer.clone(), cx)`; without it the host uses `SilentAnnouncer`.
 - **An outside click keeps focus on the clicked control.** When the press already focused a control that is reachable once the overlay closes, the close does not pull focus back to the opener.
 
-### Wiring
+Close observers run after the overlay host has updated. Register `on_toast_closed` and
+`on_menu_closed` on the window's `Overlays`. `ModalSpec::on_dismiss` receives the closed overlay's
+id and reason.
 
-The root view owns a `FocusLayer` and an `Overlays`.
-
-1. Call `focus::bind_keys(cx)` and `overlay::bind_keys(cx)` once at startup. `crosshook-ui` calls `platform::kit_focus::bind_keys` instead of `focus::bind_keys`, after `gpui_kit::init`.
-2. Create the host with `Overlays::new(cx)`.
-3. Call `overlays.attach(window, cx, |view| &mut view.focus)` once, when the root view is built. It keeps the layer's modal depth equal to the stack depth, so always open modals through `Overlays`, never on the `FocusLayer` directly.
-4. In `render`, build the base UI and add `overlays.render(&mut self.focus, window, cx)` as the last child.
-5. Wrap the root, calling `Overlays::install` after `FocusLayer::install`: both set the key context, and the overlay one repeats the focus context.
-
-```rust,ignore
-fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-    self.focus.begin_frame(window, cx);
-    let base = self.base_ui(window, cx);
-    let layers = self.overlays.render(&mut self.focus, window, cx);
-    let root = div().child(base).children(layers);
-    let root = self.focus.install(root, |view| &mut view.focus, cx);
-    self.overlays.install(root, cx)
-}
-```
-
-Draw order is fixed: modals use priority `1 + i`, the toast region 900 and the tooltip 1000.
+See the [overlay module](src/overlay/mod.rs) for root-view wiring and draw order. The native
+shell uses `platform::kit_focus::bind_keys` for focus and `overlay::bind_keys` for overlays.
 
 ## Gallery
 

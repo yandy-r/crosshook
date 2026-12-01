@@ -48,6 +48,9 @@ pub(crate) struct HarnessOpts {
     pub(crate) theme: ThemeOptions,
     /// Tab once after opening, so `base.open` holds focus the way a keyboard user lands on it.
     pub(crate) focus_first: bool,
+    pub(crate) overlays_first: bool,
+    pub(crate) nested_menus: bool,
+    pub(crate) window_size: Option<(f32, f32)>,
 }
 
 /// The items of the `base.card` menu until a test replaces them: two enabled actions around a
@@ -65,6 +68,10 @@ pub(crate) fn default_menu() -> Vec<MenuItem> {
 /// the shell recorded.
 pub(crate) struct Shell {
     pub(crate) focus: FocusLayer,
+    overlays_first: bool,
+    nested_menus: bool,
+    tooltip: Tooltip,
+    pub(crate) tooltip_offset: f32,
     pub(crate) overlays: Overlays,
     /// Frames drawn so far; a stable count over a long [`advance`] proves nothing redraws idle.
     pub(crate) renders: Rc<Cell<u32>>,
@@ -95,7 +102,6 @@ impl Render for Shell {
         let open = button("base.open", "Open").build(focus, window, cx);
         let other = button("base.other", "Other").build(focus, window, cx);
         let card = button("base.card", "Card").build(focus, window, cx);
-        let tip = button("base.tip", "Tip").build(focus, window, cx);
 
         let items = self.menu_items.clone();
         let selected = self.selected.clone();
@@ -106,7 +112,25 @@ impl Render for Shell {
             move |_, _| items.borrow().clone(),
             move |id, _, _| selected.borrow_mut().push(id.to_owned()),
         );
-        let tip = Tooltip::new("base.tip", "Tip text").wrap(&self.overlays, tip);
+        let card = if self.nested_menus {
+            let selected = self.selected.clone();
+            context_menu(
+                &self.overlays,
+                "base.card.outer-menu",
+                card,
+                |_, _| vec![MenuItem::action("outer", "Outer")],
+                move |id, _, _| selected.borrow_mut().push(id.to_owned()),
+            )
+        } else {
+            card
+        };
+        let tip = self.tooltip.wrap_focusable(
+            &self.overlays,
+            button("base.tip", "Tip"),
+            focus,
+            window,
+            cx,
+        );
 
         let mut root = div().size_full().child(
             div()
@@ -116,15 +140,20 @@ impl Render for Shell {
                 .child(open)
                 .child(other)
                 .child(card)
-                .child(tip),
+                .child(div().mt(px(self.tooltip_offset)).child(tip)),
         );
         if let Some(layers) = self.overlays.render(&mut self.focus, window, cx) {
             root = root.child(layers);
         }
-        let root = self
-            .focus
-            .install(root, |shell: &mut Shell| &mut shell.focus, cx);
-        let root = self.overlays.install(root, cx);
+        let install_focus = |root, cx: &mut Context<Self>| {
+            self.focus
+                .install(root, |shell: &mut Shell| &mut shell.focus, cx)
+        };
+        let root = if self.overlays_first {
+            install_focus(self.overlays.install(root, cx), cx)
+        } else {
+            self.overlays.install(install_focus(root, cx), cx)
+        };
         let escaped = self.escaped.clone();
         div()
             .size_full()
@@ -143,9 +172,10 @@ pub(crate) fn open(
         bind_focus_keys(cx);
         bind_overlay_keys(cx);
         Theme::set_global(Theme::new(opts.theme), cx);
+        let (width, height) = opts.window_size.unwrap_or((1280., 800.));
         let bounds = gpui::Bounds {
             origin: gpui::Point::default(),
-            size: size(px(1280.), px(800.)),
+            size: size(px(width), px(height)),
         };
         cx.open_window(
             WindowOptions {
@@ -160,6 +190,10 @@ pub(crate) fn open(
                     overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
                     Shell {
                         focus: FocusLayer::new("library", cx),
+                        overlays_first: opts.overlays_first,
+                        nested_menus: opts.nested_menus,
+                        tooltip: Tooltip::new("base.tip", "Tip text"),
+                        tooltip_offset: 0.0,
                         overlays,
                         renders: Rc::default(),
                         escaped: Rc::default(),
