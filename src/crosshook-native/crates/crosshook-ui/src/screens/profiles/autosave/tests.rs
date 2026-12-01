@@ -447,3 +447,44 @@ fn a_failed_keep_mine_write_retries_as_keep_mine() {
     let retry = driver.retry(editor.snap(), at(300)).saves.remove(0);
     assert!(retry.keep_mine);
 }
+
+#[test]
+fn keep_mine_after_an_outside_rename_adopts_the_new_name_without_a_new_conflict() {
+    let mut editor = Editor::alpha();
+    let mut driver = loaded(&editor);
+    edit(&mut driver, &mut editor, "Mine", 0);
+    let renamed = ExternalChange {
+        profile_name: Some("Beta".to_owned()),
+        reason: ProfileChangeKind::Renamed {
+            from: "Alpha".to_owned(),
+        },
+        revision: Some(rev(&Editor::alpha().draft)),
+        origin_save_id: None,
+    };
+    assert!(driver
+        .external(renamed, editor.snap(), at(100))
+        .conflict
+        .is_some());
+    let save = driver
+        .resolve(ConflictResolution::KeepMine, editor.snap(), at(200))
+        .saves
+        .remove(0);
+    assert_eq!(save.name, "Beta");
+
+    // The editor adopts the write and takes the new name (`Persisted`).
+    let write = driver.in_flight(save.id).expect("current");
+    assert_eq!(write.renamed_from.as_deref(), Some("Alpha"));
+    driver.follow_rename("Beta");
+    editor.name = Some("Beta".to_owned());
+    editor.base = save.draft.clone();
+    editor.base.identity.name = "Beta".to_owned();
+    editor.draft = editor.base.clone();
+    let step = driver.observe(editor.snap(), at(210));
+    assert_eq!(step.conflict, None);
+    assert!(driver.is_saving(), "the write is still tracked");
+
+    let (_, step) = driver.committed(save.id, rev(&editor.draft), editor.snap(), at(220));
+    assert_eq!(step.conflict, None);
+    assert_eq!(driver.conflict(), None);
+    assert!(!driver.has_unsaved());
+}

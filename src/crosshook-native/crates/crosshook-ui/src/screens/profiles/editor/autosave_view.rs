@@ -397,6 +397,11 @@ impl ProfileEditorView {
                         .as_ref()
                         .and_then(|host| host.driver.in_flight(id));
                     if let Some(write) = written {
+                        if write.renamed_from.is_some() {
+                            if let Some(host) = view.autosave.as_mut() {
+                                host.driver.follow_rename(&write.name);
+                            }
+                        }
                         view.send(
                             EditorIntent::Persisted {
                                 name: write.name,

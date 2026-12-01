@@ -361,6 +361,15 @@ impl<B: Clone> AutosaveDriver<B> {
         effects
     }
 
+    /// The editor is about to take `name` from a write that followed an
+    /// outside rename: the machine already targets it, so this is not a
+    /// load of another profile and the running write stays tracked.
+    pub fn follow_rename(&mut self, name: &str) {
+        if let Some(seen) = self.seen.as_mut() {
+            seen.name = Some(name.to_owned());
+        }
+    }
+
     /// The ids of the writes running now.
     pub fn in_flight_ids(&self) -> Vec<SaveId> {
         self.in_flight.iter().map(|job| job.id).collect()
