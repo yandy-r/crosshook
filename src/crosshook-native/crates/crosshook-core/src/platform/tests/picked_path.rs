@@ -8,26 +8,26 @@ use super::super::{
     resolve_picked_host_path_default, resolve_picked_sandbox_path, HostPathError, PickedPathUse,
 };
 
-const DOC_FILE: &str = "/run/user/1000/doc/abc123/game.exe";
-const DOC_NESTED: &str = "/run/user/1000/doc/abc123/Games/sub/game.exe";
-const FLATPAK_DOC_FILE: &str = "/run/flatpak/doc/abc123/game.exe";
-const FLATPAK_DOC_NESTED: &str = "/run/flatpak/doc/abc123/Games/sub/game.exe";
+pub(super) const DOC_FILE: &str = "/run/user/1000/doc/abc123/game.exe";
+pub(super) const DOC_NESTED: &str = "/run/user/1000/doc/abc123/Games/sub/game.exe";
+pub(super) const FLATPAK_DOC_FILE: &str = "/run/flatpak/doc/abc123/game.exe";
+pub(super) const FLATPAK_DOC_NESTED: &str = "/run/flatpak/doc/abc123/Games/sub/game.exe";
 
 /// Xattr fake returning a fixed value and recording every path it is asked for.
-struct FakeXattr {
+pub(super) struct FakeXattr {
     value: Option<Vec<u8>>,
     calls: Mutex<Vec<String>>,
 }
 
 impl FakeXattr {
-    fn returning(value: Option<&[u8]>) -> Self {
+    pub(super) fn returning(value: Option<&[u8]>) -> Self {
         Self {
             value: value.map(<[u8]>::to_vec),
             calls: Mutex::new(Vec::new()),
         }
     }
 
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 }
@@ -40,13 +40,13 @@ impl XattrReader for FakeXattr {
 }
 
 /// Portal fake returning a fixed reply and recording every id list it gets.
-struct FakePortal {
+pub(super) struct FakePortal {
     reply: Result<HashMap<String, Vec<u8>>, String>,
     calls: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakePortal {
-    fn replying(entries: &[(&str, &[u8])]) -> Self {
+    pub(super) fn replying(entries: &[(&str, &[u8])]) -> Self {
         let map = entries
             .iter()
             .map(|(id, path)| ((*id).to_string(), path.to_vec()))
@@ -64,7 +64,7 @@ impl FakePortal {
         }
     }
 
-    fn calls(&self) -> Vec<Vec<String>> {
+    pub(super) fn calls(&self) -> Vec<Vec<String>> {
         self.calls.lock().unwrap().clone()
     }
 }
@@ -78,7 +78,7 @@ impl DocumentsPortal for FakePortal {
 }
 
 /// Resolves `path` with fakes that must never be consulted (non-portal input).
-async fn resolve_without_portal(path: &str) -> Result<PathBuf, HostPathError> {
+pub(super) async fn resolve_without_portal(path: &str) -> Result<PathBuf, HostPathError> {
     let xattr = FakeXattr::returning(Some(b"/must/not/be/used"));
     let portal = FakePortal::replying(&[("abc123", b"/must/not/be/used")]);
     let result = resolve_picked_host_path(path, &xattr, &portal).await;
@@ -92,7 +92,7 @@ async fn resolve_via_portal(path: &str, portal: &FakePortal) -> Result<PathBuf, 
     resolve_picked_host_path(path, &FakeXattr::returning(None), portal).await
 }
 
-fn unresolved(file_name: &str) -> HostPathError {
+pub(super) fn unresolved(file_name: &str) -> HostPathError {
     HostPathError::UnresolvedDocumentPortalPath {
         file_name: file_name.to_string(),
     }
@@ -104,7 +104,7 @@ fn unavailable(file_name: &str) -> HostPathError {
     }
 }
 
-fn invalid_reply(file_name: &str) -> HostPathError {
+pub(super) fn invalid_reply(file_name: &str) -> HostPathError {
     HostPathError::InvalidPortalReply {
         file_name: file_name.to_string(),
     }
@@ -140,14 +140,10 @@ async fn run_host_paths_are_stripped_and_cleaned() {
 }
 
 #[tokio::test]
-async fn plain_absolute_path_is_lexically_cleaned_but_keeps_parent_components() {
+async fn plain_absolute_path_is_lexically_cleaned() {
     assert_eq!(
         resolve_without_portal("/home//user/./Games/game.exe").await,
         Ok(PathBuf::from("/home/user/Games/game.exe"))
-    );
-    assert_eq!(
-        resolve_without_portal("/home/user/../other/game.exe").await,
-        Ok(PathBuf::from("/home/user/../other/game.exe"))
     );
 }
 
