@@ -48,7 +48,7 @@ struct ScriptedDialogs {
 struct Dialogs(Rc<ScriptedDialogs>);
 
 impl FileDialogs for Dialogs {
-    fn pick(&self, request: FileDialogRequest) -> LocalFuture<PickOutcome> {
+    fn pick(&self, request: FileDialogRequest, _: &mut gpui::App) -> LocalFuture<PickOutcome> {
         self.0.requests.borrow_mut().push(request);
         let answer = self
             .0
