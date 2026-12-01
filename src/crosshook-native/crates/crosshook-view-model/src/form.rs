@@ -57,6 +57,14 @@ pub trait FormModel: Clone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SubmitId(u64);
 
+#[cfg(test)]
+impl SubmitId {
+    /// The `n`th id a fresh form hands out (tests of screens built on [`Form`]).
+    pub(crate) fn nth(n: u64) -> Self {
+        Self(n)
+    }
+}
+
 /// Where a [`Form`] is in its submit cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SubmitState {

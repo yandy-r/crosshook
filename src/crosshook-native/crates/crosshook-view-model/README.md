@@ -12,7 +12,7 @@ submit state machine), the `ServiceError` mirror of `crosshook_app::AppError`,
 two worked screens (`library`, `settings`), the launch view-models
 (`launch`: dependency gate, pipeline and its detail panel), the Hero
 Detail model (`hero`), the profile autosave state machine (`profile::autosave`),
-and the `testing` harness.
+the profile editor (`profile::editor`), and the `testing` harness.
 
 ## Rules
 
@@ -667,3 +667,36 @@ Workspace clippy and tests build default features only; CI adds the
   in `scripts/prepare-release.sh` or the `release.yml` version check: both look
   for a literal `version = "X"` line, which an inherited version does not have.
   The workspace version bump already covers it.
+
+## Profile editor
+
+`profile::editor::ProfileEditor<B>` holds the native profile editor's state:
+a `Form<ProfileDraft>` (draft, baseline, per-field dirty/touched/error), the
+selected section, and the async helper state (Proton installs, Steam
+auto-populate, the file chooser). `B` is the loaded backend profile
+(`GameProfile` in the UI); the editor only carries it from the load to the
+save effect.
+
+- **Fields.** `ProfileField` lists every editor field with its backend id
+  (`"profile"` for the name, `"runtime.steam_app_id"`, otherwise the TOML
+  path), section, label, placeholder, help and picker, copied from the Classic
+  sections. `EditorSection::fields(method)` gives the fields shown per launch
+  method; the Trainer section is hidden for `native`.
+- **Validation.** A blank name or game path blocks the save
+  (`Profile name is required.`,
+  `Game executable path is required before saving a profile.`). The
+  `proton_run` Steam App ID shows `App ID must contain digits only` while
+  typing but does not block; the backend's `Validation { field }` error lands
+  on the field. A failed save selects the first invalid field's section and
+  raises `EditorSignal::Focus` plus an assertive `EditorSignal::Announce`.
+- **No call per keystroke.** Edits never return effects. Proton discovery
+  reruns on load, on Reload, and when the derived Steam root changes on blur.
+- **Saving.** `EditorEffect::Save` carries the trimmed name, the base and the
+  draft. With the `app` feature, `apply_draft(base, draft)` writes only the
+  fields that differ from the base's own draft, so values the editor does not
+  show (or shows differently, like a blank trainer type) are written back
+  unchanged; `ProfileWriter::save` normalizes. After a save the editor reloads
+  the profile unless it was edited meanwhile.
+- **Parity.** `empty_profile()` normalizes to the same profile as Classic's
+  `createEmptyProfile()`, and the Steam App ID rule is property-tested against
+  core's `validate_steam_app_id`.
