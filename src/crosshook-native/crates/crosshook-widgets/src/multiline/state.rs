@@ -128,7 +128,9 @@ impl MultilineState {
             if composing && value.chars().count() > max {
                 return;
             }
-            if let Some((clipped, caret)) = clip_edit(&self.known, &value, max) {
+            if let Some((clipped, caret)) =
+                clip_edit(&self.known, &value, max, Some(textarea.read(cx).cursor()))
+            {
                 textarea.update(cx, |state, cx| {
                     // `set_value` emits no change, so this handler does not run again. It also
                     // clears the undo history: undoing into an over-long text would only be cut
