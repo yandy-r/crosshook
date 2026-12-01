@@ -3,12 +3,23 @@
 
 use super::{exited, idle_status, LaunchEffect, LaunchFeedback, LaunchState, LaunchStatus};
 use super::{GameTracking, SessionUpdate, TrainerState};
+use crate::launch::LaunchAction;
 use crate::library::{SessionEvent, SessionId};
 
 impl LaunchState {
     pub(super) fn session_update(&mut self, session: &SessionId, update: SessionUpdate) {
         match update {
             SessionUpdate::Diagnostic { summary } => {
+                if self.exited_game.as_ref() == Some(session) {
+                    // The game exited under a pending trainer step: its
+                    // diagnostic still belongs to the panel.
+                    self.game_diagnostic = Some(summary.clone());
+                    // A launch error or block of the trainer step stays visible.
+                    if matches!(self.feedback, None | Some(LaunchFeedback::Diagnostic(_))) {
+                        self.feedback = Some(LaunchFeedback::Diagnostic(summary));
+                    }
+                    return;
+                }
                 if self.is_pending() && !self.owns_game(session) && !self.owns_trainer(session) {
                     self.early.diagnostic(session, summary);
                     return;
@@ -58,6 +69,10 @@ impl LaunchState {
         code: Option<i32>,
         signal: Option<i32>,
     ) {
+        if self.exited_game.as_ref() == Some(session) {
+            // Its exit was already handled when the trainer step took over.
+            return;
+        }
         if self.is_pending() && !self.owns_game(session) && !self.owns_trainer(session) {
             self.early.exited(session, code, signal);
             return;
@@ -65,8 +80,7 @@ impl LaunchState {
         match &mut self.status {
             LaunchStatus::Running { game, trainer } => {
                 if matches!(game, GameTracking::Own { session: own, .. } if own == session) {
-                    let diagnostic = self.game_diagnostic.clone();
-                    self.status = exited(Some(session.clone()), code, signal, diagnostic);
+                    self.game_exited(Some(session.clone()), code, signal);
                 } else if matches!(trainer, TrainerState::Running { session: own } if own == session)
                 {
                     if matches!(
@@ -127,13 +141,24 @@ impl LaunchState {
             .unwrap_or_default()
     }
 
+    /// Whether a game session of the selected profile runs, other than the
+    /// own game that exited under a pending trainer step (the registry can
+    /// still list it after its stream exit).
+    pub(super) fn profile_game_tracked(&self) -> bool {
+        self.profile_game_running()
+            && !self
+                .exited_game
+                .as_ref()
+                .is_some_and(|session| self.running.is_live(session))
+    }
+
     /// Re-derives whether the tracked game still runs after a registry
     /// change: a game seen live and now gone has exited.
     pub(super) fn track_game(&mut self) {
         if !self.running.is_synced() {
             return;
         }
-        let profile_running = self.profile_game_running();
+        let profile_running = self.profile_game_tracked();
         let LaunchStatus::Running { game, trainer } = &mut self.status else {
             return;
         };
@@ -163,8 +188,44 @@ impl LaunchState {
                 GameTracking::Own { session, .. } => Some(session.clone()),
                 GameTracking::Profile { .. } => None,
             };
-            let diagnostic = self.game_diagnostic.clone();
-            self.status = exited(session, None, None, diagnostic);
+            self.game_exited(session, None, None);
+        }
+    }
+
+    /// The tracked game ended. A trainer step still in flight keeps going
+    /// as a top-level trainer launch, so its result is adopted as an
+    /// unlinked, profile-tracked trainer (the registry links a trainer only
+    /// at registration, and this one registers after the game is gone); a
+    /// reset or a profile switch still discards it through the generation.
+    /// Otherwise the panel shows the game's exit. The handed-over step keeps
+    /// the game's diagnostic as feedback but not its exit code or signal.
+    fn game_exited(&mut self, session: Option<SessionId>, code: Option<i32>, signal: Option<i32>) {
+        let pending = match &self.status {
+            LaunchStatus::Running {
+                trainer: TrainerState::Validating,
+                ..
+            } => Some(LaunchStatus::Validating {
+                action: LaunchAction::Trainer,
+            }),
+            LaunchStatus::Running {
+                trainer: TrainerState::Starting,
+                ..
+            } => Some(LaunchStatus::Starting {
+                action: LaunchAction::Trainer,
+            }),
+            _ => None,
+        };
+        let diagnostic = self.game_diagnostic.clone();
+        match pending {
+            Some(status) => {
+                self.status = status;
+                self.exited_game = session;
+                // `Exited` would have shown the game's diagnostic; keep it visible.
+                if self.feedback.is_none() {
+                    self.feedback = diagnostic.map(LaunchFeedback::Diagnostic);
+                }
+            }
+            None => self.status = exited(session, code, signal, diagnostic),
         }
     }
 }

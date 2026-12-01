@@ -10,6 +10,7 @@ use crate::library::SessionKind;
 use crate::testing::fixtures::{exited as registry_exit, started as registry_start};
 use crate::testing::Script;
 
+mod pending_trainer;
 mod transitions;
 
 pub(super) const PROFILE: &str = "Synthetic Quest";

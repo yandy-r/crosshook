@@ -12,6 +12,9 @@
 //! its own launch sessions (`LaunchEvent`s, mapped to [`SessionUpdate`]) and
 //! by session-registry events ([`SessionEvent`]). Nothing polls: game exit
 //! comes from the registry or the session stream, whichever arrives first.
+//! A game that exits while its trainer step is in flight hands that step
+//! over as a top-level trainer launch (`Validating`/`Starting { Trainer }`),
+//! whose result becomes an unlinked, profile-tracked trainer.
 //!
 //! Every launch and every reset bumps the generation; a result carrying an
 //! older generation is ignored, so a late launch result never resurrects
@@ -46,6 +49,10 @@ pub struct LaunchState {
     /// Events of sessions seen while a launch was pending: an own session can
     /// report and exit before its `Started` result is applied.
     early: EarlySessions,
+    /// The own game that exited while its trainer step was in flight: its
+    /// late stream events still apply, and it never counts as the trainer's
+    /// parent when the registry has not dropped it yet.
+    exited_game: Option<SessionId>,
 }
 
 impl LaunchState {
@@ -60,6 +67,7 @@ impl LaunchState {
             running: RunningProfiles::default(),
             game_diagnostic: None,
             early: EarlySessions::default(),
+            exited_game: None,
         }
     }
 
@@ -171,6 +179,7 @@ impl LaunchState {
         self.feedback = None;
         self.game_diagnostic = None;
         self.early.clear();
+        self.exited_game = None;
     }
 
     fn begin(&mut self, action: LaunchAction) -> Vec<LaunchEffect> {
@@ -180,6 +189,7 @@ impl LaunchState {
             self.game_diagnostic = None;
         }
         self.early.clear();
+        self.exited_game = None;
         let generation = self.generation;
         match (&mut self.status, action) {
             (LaunchStatus::Running { trainer, .. }, LaunchAction::Trainer) => {
@@ -333,7 +343,7 @@ impl LaunchState {
                 };
             }
             (LaunchAction::Trainer, _, exit) => {
-                let observed = self.profile_game_running();
+                let observed = self.profile_game_tracked();
                 self.status = match exit {
                     // A trainer without a game that already exited: nothing runs.
                     Some(_) if !observed => idle_status(&self.context),
