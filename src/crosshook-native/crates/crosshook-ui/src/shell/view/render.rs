@@ -15,9 +15,10 @@ use gpui::{
 
 use super::{chrome, panels, Drag, DragKind, Shell};
 use crate::shell::actions::{
-    GamepadBack, NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
+    NavigateBack, NavigateForward, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
 };
 use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
+use crosshook_widgets::overlay::DismissOverlayBack;
 
 /// Thickness of the drag strips on the inspector's and the drawer's edge, in logical pixels.
 const HANDLE: f32 = 6.0;
@@ -87,10 +88,17 @@ impl Render for Shell {
                     .child(panels::context_rail(&theme)),
             );
         }
+        // Overlays last: their controls register after the base UI and paint above it.
+        let overlays = self.overlays.clone();
+        if let Some(layers) = overlays.render(&mut self.focus, window, cx) {
+            root = root.child(layers);
+        }
         let root = root.bg(theme.color(ColorToken::Bg));
         let root = self
             .focus
             .install(root, |shell: &mut Shell| &mut shell.focus, cx);
+        // After the focus layer: both set the key context (see `Overlays::install`).
+        let root = overlays.install(root, cx);
         self.wire(div().size_full().child(root), layout, cx)
     }
 }
@@ -180,9 +188,9 @@ impl Shell {
             .on_action(
                 cx.listener(|shell, _: &NavigateForward, window, cx| shell.go_forward(window, cx)),
             )
-            .on_action(
-                cx.listener(|shell, _: &GamepadBack, window, cx| shell.gamepad_back(window, cx)),
-            )
+            .on_action(cx.listener(|shell, _: &DismissOverlayBack, window, cx| {
+                shell.gamepad_back(window, cx);
+            }))
             .on_action(cx.listener(|shell, _: &SkipToContent, window, cx| {
                 shell.skip_to_content(window, cx);
             }))

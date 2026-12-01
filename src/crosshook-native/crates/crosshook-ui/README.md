@@ -58,12 +58,15 @@ handoff, which `app.rs` fills from the bridge.
   of the column.
 - **History.** `NavHistory` keeps up to 50 entries back and 50 forward,
   runtime-only. Alt+Left/Alt+Right, mouse buttons 4/5 and the header buttons
-  move through it. `GamepadBack` (dispatched by the gamepad layer, M1-23) does
-  nothing while an overlay is open (the overlay handles it), returns focus to
-  the content from the sidebar or inspector, and goes back from the content.
+  move through it. The gamepad's B is the overlay layer's `DismissOverlayBack` (sent by the
+  controller bridge, M1-23): the overlay host closes the top overlay and stops
+  it; with none open it reaches the shell, which returns focus to the content
+  from the sidebar or inspector and goes back from the content.
 - **Focus.** Sidebar entries, the header buttons and the page are focus zones
   (`crosshook_widgets::focus`); F6 cycles them and `SkipToContent` focuses the
   page's main control.
+- **Overlays.** The shell owns the window's `crosshook_widgets::overlay::Overlays`
+  (`Shell::overlays`), attaches it to the focus layer and draws it last.
 - **Open in Classic UI.** `bridge::open_classic` runs `crosshook-native` from
   this binary's directory (never `PATH`) through
   `InstanceGuard::release_and_handoff`, without the loader variables this

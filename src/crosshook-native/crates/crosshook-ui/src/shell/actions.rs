@@ -1,4 +1,9 @@
 //! The shell's actions and key bindings.
+//!
+//! The gamepad's B button is the overlay layer's
+//! [`crosshook_widgets::overlay::DismissOverlayBack`] (sent by the controller bridge, M1-23): the
+//! overlay host consumes it while an overlay is open, and the shell handles it otherwise
+//! (back to the content zone, then history back).
 
 use gpui::{actions, App, KeyBinding};
 
@@ -9,10 +14,6 @@ actions!(
         NavigateBack,
         /// Alt+Right, mouse button 5, the header forward button: the next route.
         NavigateForward,
-        /// The gamepad B button, dispatched by the gamepad layer (M1-23). With an overlay open it
-        /// closes the overlay; outside the content zone it returns focus to the content; at the
-        /// content root it goes back.
-        GamepadBack,
         /// Moves focus to the page's main control (replaces Classic's skip link; M1-41 adds the
         /// visible first Tab stop).
         SkipToContent,

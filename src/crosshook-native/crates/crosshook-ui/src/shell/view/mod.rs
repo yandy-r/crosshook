@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
+use crosshook_widgets::overlay::Overlays;
 use gpui::{App, Bounds, Context, Pixels, SharedString, WeakEntity, Window};
 
 use super::history::NavHistory;
@@ -62,6 +63,9 @@ pub(crate) type RegionProbe = Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>
 /// The navigation shell.
 pub struct Shell {
     focus: FocusLayer,
+    /// The window's modals, menus, popovers, toasts and tooltip; its stack drives the focus
+    /// layer's modal scopes.
+    overlays: Overlays,
     history: NavHistory<Route>,
     host: ShellHost,
     prefs: LayoutPrefs,
@@ -84,10 +88,13 @@ pub struct Shell {
 
 impl Shell {
     /// The shell on the home route with `host`'s layout (clamped to its limits).
-    pub fn new(host: ShellHost, cx: &mut Context<Self>) -> Self {
+    pub fn new(host: ShellHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prefs = host.limits.clamp(host.prefs);
+        let overlays = Overlays::new(cx);
+        overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
         Self {
             focus: FocusLayer::new(Route::HOME.key(), cx),
+            overlays,
             history: NavHistory::new(Route::HOME),
             host,
             prefs,
@@ -117,6 +124,11 @@ impl Shell {
 
     pub fn focus(&self) -> &FocusLayer {
         &self.focus
+    }
+
+    /// The window's overlay host: pages open modals, menus and toasts through it.
+    pub fn overlays(&self) -> &Overlays {
+        &self.overlays
     }
 
     /// How many times the layout structure was rebuilt (a resize inside a bucket adds none).
@@ -180,9 +192,9 @@ impl Shell {
 
     /// Gamepad B at the shell: returns focus to the content zone, or goes back from it.
     ///
-    /// While an overlay is open it does nothing: B belongs to the overlay, which handles
-    /// [`super::actions::GamepadBack`] in its own element (deeper, so it runs first) and closes
-    /// itself. History moves only once every overlay is closed.
+    /// Bound to the overlay layer's `DismissOverlayBack`: with an overlay open the overlay host
+    /// closes the top one and stops the action, so it reaches the shell only once every overlay
+    /// is closed. The modal check guards a scope opened outside the host.
     pub fn gamepad_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.focus.zones().modal().is_some() {
             return;

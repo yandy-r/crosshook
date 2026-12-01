@@ -6,20 +6,21 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crosshook_widgets::focus::{FocusId, ModalZone, Zone};
+use crosshook_widgets::focus::{A11y, FocusId, Role, Zone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    point, px, size, Entity, Modifiers, MouseButton, NavigationDirection, TestAppContext,
-    VisualTestContext,
+    div, point, px, size, Entity, Modifiers, MouseButton, NavigationDirection, ParentElement as _,
+    TestAppContext, VisualTestContext,
 };
 
 use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
 use super::panels::{INSPECTOR_HANDLE_ID, RESIZE_STEP};
 use super::{RegionProbe, Shell, ShellHost, OPEN_CLASSIC_ID};
-use crate::shell::actions::{self, GamepadBack, SkipToContent};
+use crate::shell::actions::{self, SkipToContent};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs, Rect};
 use crate::shell::route::Route;
 use crate::shell::HISTORY_CAP;
+use crosshook_widgets::overlay::{DismissOverlayBack as GamepadBack, ModalSpec};
 
 const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -81,10 +82,11 @@ fn open(
     cx.update(|cx| {
         Theme::set_global(Theme::default(), cx);
         crosshook_widgets::focus::bind_keys(cx);
+        crosshook_widgets::overlay::bind_keys(cx);
         actions::bind_keys(cx);
     });
     let shell_host = host(&log, prefs);
-    let (view, cx) = cx.add_window_view(|_, cx| Shell::new(shell_host, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| Shell::new(shell_host, window, cx));
     resize(cx, w, h);
     (view, cx, log)
 }
@@ -239,16 +241,27 @@ fn gamepad_b_goes_back_only_from_the_content_root(cx: &mut TestAppContext) {
     navigate(&view, cx, Route::Install);
     focus(&view, cx, OPEN_CLASSIC_ID);
 
-    // An open overlay keeps B: history does not move.
-    view.update_in(cx, |shell, window, cx| {
-        shell.focus.open_modal(ModalZone::Overlay, 0, window, cx);
+    // B closes an open overlay first; history does not move.
+    let modal = view.update(cx, |shell, cx| {
+        shell.overlays.open_modal(
+            ModalSpec::new("Test dialog"),
+            |modal, focus, window, cx| {
+                modal
+                    .focusable("ok", A11y::new(Role::Button, "OK"), div().child("OK"))
+                    .build(focus, window, cx)
+            },
+            cx,
+        )
     });
+    assert!(modal.is_some());
     cx.run_until_parked();
+    let depth =
+        |cx: &mut VisualTestContext| view.read_with(cx, |shell, cx| shell.overlays.depth(cx));
+    assert_eq!(depth(cx), 1);
     cx.dispatch_action(GamepadBack);
     cx.run_until_parked();
+    assert_eq!(depth(cx), 0);
     assert_eq!(route(&view, cx), Route::Install);
-    view.update_in(cx, |shell, window, cx| shell.focus.close_modal(window, cx));
-    cx.run_until_parked();
 
     // In the sidebar, B returns to the content first.
     focus(&view, cx, nav_id(Route::Health));

@@ -53,6 +53,7 @@ pub fn run(platform: gpui::Application, started: Started, root: RootView) {
         gpui_kit::init(cx);
         install_theme(&session, cx);
         crosshook_widgets::focus::bind_keys(cx);
+        crosshook_widgets::overlay::bind_keys(cx);
         shell::actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -122,6 +123,7 @@ fn open_main_window(session: &Session, root: RootView, cx: &mut gpui::App) -> an
                             detail: detail.into(),
                             ..host
                         },
+                        window,
                         cx,
                     )
                 })
