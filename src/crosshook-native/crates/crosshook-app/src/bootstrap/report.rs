@@ -12,7 +12,7 @@
 //!
 //! - **Live** (recomputed on every snapshot, so a webview reload after
 //!   dismissing onboarding does not re-show it): [`StartupReport::auto_load_profile`],
-//!   [`StartupReport::onboarding`].
+//!   [`StartupReport::start_route`], [`StartupReport::onboarding`].
 //! - **Frozen** (produced once by [`pre_runtime`](super::pre_runtime) or
 //!   `App::bootstrap`, then carried verbatim): [`StartupReport::flatpak`],
 //!   [`StartupReport::degraded`].
@@ -34,6 +34,7 @@ use std::sync::Arc;
 use super::pre_runtime::FlatpakMode;
 use crate::services::background::BackgroundProtectionState;
 use crate::services::health::EnrichedHealthSummary;
+use crate::start_route::StartRoute;
 
 /// Onboarding prompt state for the startup shell.
 ///
@@ -206,8 +207,15 @@ pub struct StartupJobs {
 pub struct StartupReport {
     /// Profile to auto-load on mount, when settings and the store agree.
     ///
+    /// The shell skips it on the page load that opens [`Self::start_route`].
+    ///
     /// Live field.
     pub auto_load_profile: Option<String>,
+    /// Hero Detail page to open on mount instead of the Library, when the process was started
+    /// with a valid route whose profile exists and loads.
+    ///
+    /// Live field.
+    pub start_route: Option<StartRoute>,
     /// Onboarding prompt state.
     ///
     /// Live field.

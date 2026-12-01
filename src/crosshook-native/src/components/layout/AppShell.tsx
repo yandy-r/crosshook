@@ -30,6 +30,7 @@ import { useCollections } from '@/hooks/useCollections';
 import { useCommandPalette } from '@/hooks/useCommandPalette';
 import { useFlatpakMigrationToast } from '@/hooks/useFlatpakMigrationToast';
 import { useRunningProfiles } from '@/hooks/useRunningProfiles';
+import { useStartRoute } from '@/hooks/useStartRoute';
 import {
   type CommandPaletteCommand,
   createProfileCommands,
@@ -40,6 +41,7 @@ import { claimStartupAction, fetchStartupReport } from '@/lib/startupReport';
 import { isAppRoute } from '@/lib/validAppRoutes';
 import type { LibraryFilterKey } from '@/types/library';
 import type { AppNavigateOptions, LibraryFilterIntent, OpenGameDetailIntent } from '@/types/navigation';
+import type { StartRoute } from '@/types/startup';
 import { ContextRail } from './ContextRail';
 import { contextRailLayoutForShell } from './contextRailVariants';
 import { inspectorWidthForBreakpoint } from './inspectorVariants';
@@ -141,6 +143,17 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
       setLibraryShellModeRef.current((m) => (m === 'library' ? m : 'library'));
     }
   }, [route]);
+
+  // A consumed intent must not replay when a layout change remounts the Library page.
+  const handleOpenGameDetailHandled = useCallback((token: number) => {
+    setOpenGameDetailIntent((intent) => (intent?.token === token ? null : intent));
+  }, []);
+
+  const handleStartRoute = useCallback(
+    ({ profile, tab }: StartRoute) => handleNavigate('library', { openGameDetail: profile, heroDetailTab: tab }),
+    [handleNavigate]
+  );
+  useStartRoute(handleStartRoute);
 
   const contextRailLayout = useMemo(
     () =>
@@ -468,6 +481,7 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
                           onLibraryFilterChange={handleLibraryFilterChange}
                           onOpenCommandPalette={openPalette}
                           openGameDetailIntent={openGameDetailIntent}
+                          onOpenGameDetailHandled={handleOpenGameDetailHandled}
                           runningProfiles={runningProfiles}
                         />
                       </Panel>
@@ -494,6 +508,7 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
                           onLibraryFilterChange={handleLibraryFilterChange}
                           onOpenCommandPalette={openPalette}
                           openGameDetailIntent={openGameDetailIntent}
+                          onOpenGameDetailHandled={handleOpenGameDetailHandled}
                           runningProfiles={runningProfiles}
                         />
                       </div>

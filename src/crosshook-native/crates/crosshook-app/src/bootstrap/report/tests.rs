@@ -7,11 +7,13 @@ use super::{
 };
 use crate::bootstrap::FlatpakMode;
 use crate::services::background::BackgroundProtectionState;
+use crate::start_route::{StartRoute, StartTab};
 use crosshook_core::metadata::MetadataStatus;
 
 fn all_pending_report() -> StartupReport {
     StartupReport {
         auto_load_profile: None,
+        start_route: None,
         onboarding: OnboardingStartup {
             show: false,
             has_profiles: false,
@@ -47,6 +49,7 @@ fn all_pending_report_serializes_the_exact_contract_shape() {
         to_value(&report).unwrap(),
         json!({
             "auto_load_profile": null,
+            "start_route": null,
             "onboarding": { "show": false, "has_profiles": false },
             "flatpak": { "mode": "native", "migration": null },
             "degraded": {
@@ -74,6 +77,7 @@ fn all_pending_report_serializes_to_the_canonical_string() {
     assert_eq!(
         to_string(&all_pending_report()).unwrap(),
         "{\"auto_load_profile\":null,\
+         \"start_route\":null,\
          \"onboarding\":{\"show\":false,\"has_profiles\":false},\
          \"flatpak\":{\"mode\":\"native\",\"migration\":null},\
          \"degraded\":{\"metadata\":{\"state\":\"ok\"},\"metadata_error\":null,\
@@ -273,6 +277,7 @@ fn summary_payloads_serialize_the_legacy_event_shapes() {
 fn completed_jobs_accumulate_into_the_snapshot_json() {
     let mut report = all_pending_report();
     report.auto_load_profile = Some("cyberpunk".into());
+    report.start_route = StartRoute::hero("elden-ring", StartTab::LaunchOptions);
     report.onboarding = OnboardingStartup {
         show: true,
         has_profiles: false,
@@ -291,6 +296,10 @@ fn completed_jobs_accumulate_into_the_snapshot_json() {
     };
     let value = to_value(&report).unwrap();
     assert_eq!(value["auto_load_profile"], json!("cyberpunk"));
+    assert_eq!(
+        value["start_route"],
+        json!({ "profile": "elden-ring", "tab": "launch-options" })
+    );
     assert_eq!(
         value["onboarding"],
         json!({ "show": true, "has_profiles": false })

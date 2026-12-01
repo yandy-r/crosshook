@@ -39,12 +39,14 @@ vi.mock('../../../hooks/useBenchReady', () => ({ useBenchReady: useBenchReadyMoc
 interface LibraryPageHarnessProps {
   libraryFilterIntent?: LibraryFilterIntent | null;
   openGameDetailIntent?: OpenGameDetailIntent | null;
+  onOpenGameDetailHandled?: (token: number) => void;
   onOpenCommandPalette?: ComponentProps<typeof LibraryPage>['onOpenCommandPalette'];
 }
 
 function LibraryPageWithInspector({
   libraryFilterIntent,
   openGameDetailIntent,
+  onOpenGameDetailHandled,
   onOpenCommandPalette,
 }: LibraryPageHarnessProps = {}) {
   const { inspectorSelection, libraryInspectorHandlers, libraryShellMode } = useInspectorSelection();
@@ -57,6 +59,7 @@ function LibraryPageWithInspector({
         <LibraryPage
           libraryFilterIntent={libraryFilterIntent}
           openGameDetailIntent={openGameDetailIntent}
+          onOpenGameDetailHandled={onOpenGameDetailHandled}
           onOpenCommandPalette={onOpenCommandPalette}
           runningProfiles={runningProfiles}
         />
@@ -80,7 +83,8 @@ function renderLibraryHarness(
   options: Parameters<typeof renderWithMocks>[1] = {},
   onOpenCommandPalette?: ComponentProps<typeof LibraryPage>['onOpenCommandPalette'],
   libraryFilterIntent?: LibraryFilterIntent | null,
-  openGameDetailIntent?: OpenGameDetailIntent | null
+  openGameDetailIntent?: OpenGameDetailIntent | null,
+  onOpenGameDetailHandled?: (token: number) => void
 ) {
   return renderWithMocks(
     <ProfileProvider>
@@ -94,6 +98,7 @@ function renderLibraryHarness(
                     <LibraryPageWithInspector
                       libraryFilterIntent={libraryFilterIntent}
                       openGameDetailIntent={openGameDetailIntent}
+                      onOpenGameDetailHandled={onOpenGameDetailHandled}
                       onOpenCommandPalette={onOpenCommandPalette}
                     />
                   </InspectorSelectionProvider>
@@ -349,15 +354,19 @@ describe('LibraryPage', () => {
   });
 
   it('opens game detail via openGameDetailIntent when the profile exists', async () => {
-    renderLibraryHarness({}, undefined, undefined, { profileName: 'Test Game Alpha', token: 1 });
+    const handled = vi.fn();
+    renderLibraryHarness({}, undefined, undefined, { profileName: 'Test Game Alpha', token: 1 }, handled);
 
     await waitFor(() => {
       expect(screen.getByTestId('game-detail')).toBeInTheDocument();
     });
+    // The shell drops the intent, so a remount of this page cannot replay it.
+    expect(handled).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('silently drops openGameDetailIntent for an unknown profile', async () => {
-    renderLibraryHarness({}, undefined, undefined, { profileName: 'does-not-exist', token: 1 });
+    const handled = vi.fn();
+    renderLibraryHarness({}, undefined, undefined, { profileName: 'does-not-exist', token: 1 }, handled);
 
     // Wait for summaries to settle (a known card must be visible)
     await waitFor(() => {
@@ -365,6 +374,7 @@ describe('LibraryPage', () => {
     });
 
     expect(screen.queryByTestId('game-detail')).not.toBeInTheDocument();
+    expect(handled).not.toHaveBeenCalled();
   });
 
   describe('bench ready signal', () => {

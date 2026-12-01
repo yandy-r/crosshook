@@ -4,12 +4,16 @@
 //! in the Flatpak, the cargo target directory in development), never looked up on `PATH`. It is
 //! an in-sandbox subprocess, so the ADR-0001 host gateway does not apply. The loader variables
 //! this process changed for its own renderer get the user's values back (or are removed), so
-//! Classic's WebKitGTK picks its GPU the usual way.
+//! Classic's WebKitGTK picks its GPU the usual way. A [`ClassicTarget`] becomes the one
+//! `--route` argument; a target Classic could not open is dropped, so Classic starts on its
+//! Library.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crosshook_app::instance_lock::HandoffError;
+use crosshook_app::start_route::{StartRoute, StartTab};
+use crosshook_view_model::hero::HeroTab;
 
 use super::gpui_tokio::Tokio;
 use super::renderer_policy::inherited_env_restore;
@@ -20,6 +24,37 @@ use crate::platform::renderer::{RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_REA
 /// File name of the Classic binary.
 pub const CLASSIC_BINARY: &str = "crosshook-native";
 
+/// The Hero Detail page Classic opens at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassicTarget {
+    /// Library card of the game.
+    pub profile: String,
+    /// Tab shown.
+    pub tab: HeroTab,
+}
+
+impl ClassicTarget {
+    /// The start route, unless the profile name is one Classic would reject.
+    fn route(&self) -> Option<StartRoute> {
+        let route = StartRoute::hero(&self.profile, start_tab(self.tab));
+        if route.is_none() {
+            tracing::warn!("Classic opens on its Library: the game's name is not a valid route");
+        }
+        route
+    }
+}
+
+fn start_tab(tab: HeroTab) -> StartTab {
+    match tab {
+        HeroTab::Overview => StartTab::Overview,
+        HeroTab::Profiles => StartTab::Profiles,
+        HeroTab::LaunchOptions => StartTab::LaunchOptions,
+        HeroTab::Trainer => StartTab::Trainer,
+        HeroTab::History => StartTab::History,
+        HeroTab::Compatibility => StartTab::Compatibility,
+    }
+}
+
 /// The Classic binary next to `exe`, if it exists. Blocking stat: called only from the tokio
 /// task in [`open_classic`].
 #[allow(clippy::disallowed_methods)]
@@ -28,11 +63,13 @@ fn classic_binary(exe: &Path) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Starts the handoff. On success gpui quits (the usual bounded shutdown follows and the lock
-/// passes to Classic when this process exits); on failure `on_error` gets a message to show and
-/// the native UI keeps running with the lock.
+/// Starts the handoff; Classic opens at `target`, or on its Library without one. On success gpui
+/// quits (the usual bounded shutdown follows and the lock passes to Classic when this process
+/// exits); on failure `on_error` gets a message to show and the native UI keeps running with the
+/// lock.
 pub fn open_classic(
     session: &Session,
+    target: Option<ClassicTarget>,
     cx: &mut gpui::App,
     on_error: impl FnOnce(String, &mut gpui::App) + 'static,
 ) {
@@ -48,7 +85,7 @@ pub fn open_classic(
             tracing::warn!(dir = ?exe.parent(), "Classic binary not found next to crosshook-ui");
             "The Classic UI is not installed next to the native preview.".to_owned()
         })?;
-        let command = classic_command(classic, &plan);
+        let command = classic_command(classic, &plan, target.as_ref());
         match app.instance().release_and_handoff(command).await {
             Ok(child) => {
                 tracing::info!(pid = child.id(), "handed the instance to Classic; exiting");
@@ -80,12 +117,20 @@ pub fn open_classic(
 }
 
 /// The command that starts Classic: no renderer fallback markers, and the
-/// user's own value (or none) of every loader variable this process changed.
-fn classic_command(classic: PathBuf, plan: &RendererPlan) -> Command {
+/// user's own value (or none) of every loader variable this process changed, and the start route
+/// of `target` (one argv element, no shell).
+fn classic_command(
+    classic: PathBuf,
+    plan: &RendererPlan,
+    target: Option<&ClassicTarget>,
+) -> Command {
     let mut command = Command::new(classic);
     command
         .env_remove(FALLBACK_ATTEMPT_ENV)
         .env_remove(FALLBACK_REASON_ENV);
+    if let Some(route) = target.and_then(ClassicTarget::route) {
+        command.arg(route.to_arg());
+    }
     inherited_env_restore(plan).apply_std(&mut command);
     command
 }
@@ -136,7 +181,7 @@ mod tests {
         );
         let plan = apply(&inputs, &mut env, &AllFiles);
         assert_eq!(env.0[loader::VK_ICD_FILENAMES], "/dev/null");
-        let command = classic_command(PathBuf::from("/app/bin/crosshook-native"), &plan);
+        let command = classic_command(PathBuf::from("/app/bin/crosshook-native"), &plan, None);
         let envs: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
         let value = |key: &str| {
             envs.iter()
@@ -156,6 +201,33 @@ mod tests {
         ] {
             assert_eq!(value(removed), Some(None), "{removed}");
         }
+    }
+
+    fn route_args(target: Option<(&str, HeroTab)>) -> Vec<std::ffi::OsString> {
+        let target = target.map(|(profile, tab)| ClassicTarget {
+            profile: profile.to_owned(),
+            tab,
+        });
+        let mut env = Env(Default::default());
+        let plan = apply(&RendererInputs::default(), &mut env, &AllFiles);
+        classic_command("/app/bin/crosshook-native".into(), &plan, target.as_ref())
+            .get_args()
+            .map(OsStr::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn classic_gets_the_game_and_tab_as_one_argument() {
+        for tab in HeroTab::ALL {
+            let args = route_args(Some(("Ori & Will; $(id)", tab)));
+            let expected = format!("--route=hero:Ori & Will; $(id):{}", tab.id());
+            assert_eq!(args, [expected.as_str()]);
+            let parsed = StartRoute::from_args(args).expect("Classic accepts it");
+            assert_eq!(parsed.profile(), "Ori & Will; $(id)");
+            assert_eq!(parsed.tab().id(), tab.id());
+        }
+        assert!(route_args(None).is_empty());
+        assert!(route_args(Some(("../etc", HeroTab::Trainer))).is_empty());
     }
 
     #[test]

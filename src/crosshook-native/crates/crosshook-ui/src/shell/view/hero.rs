@@ -14,6 +14,7 @@ use crosshook_widgets::overlay::ToastSpec;
 use gpui::{App, Context, Entity, WeakEntity, Window};
 
 use super::Shell;
+use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{DetailTab, OpenDetailFn};
 
@@ -171,7 +172,13 @@ impl Shell {
                 ));
                 self.overlays.toast(spec, cx);
             }
-            HeroEvent::OpenInClassic { .. } => self.open_classic(cx),
+            HeroEvent::OpenInClassic { tab, profile } => {
+                let target = ClassicTarget {
+                    profile: profile.clone(),
+                    tab: *tab,
+                };
+                self.open_classic(Some(target), cx);
+            }
             HeroEvent::TabCycled => {
                 let on_strip = self
                     .focus

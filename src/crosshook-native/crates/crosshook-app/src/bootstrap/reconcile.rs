@@ -14,6 +14,8 @@ use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::AppSettingsData;
 
+use crate::start_route::StartRoute;
+
 use super::report::OnboardingStartup;
 use super::BootstrapError;
 
@@ -72,6 +74,22 @@ pub(crate) fn resolve_auto_load_profile(
     }
 
     None
+}
+
+/// The requested start route while its profile exists (exact name) and loads; otherwise `None`,
+/// so a stale route opens the Library.
+pub(crate) fn resolve_start_route(
+    requested: Option<&StartRoute>,
+    available_profiles: &[String],
+    profile_store: &ProfileStore,
+) -> Option<StartRoute> {
+    let route = requested?;
+    let usable = available_profiles.iter().any(|p| p == route.profile())
+        && profile_store.load(route.profile()).is_ok();
+    if !usable {
+        tracing::debug!("start route ignored: its profile is missing or does not load");
+    }
+    usable.then(|| route.clone())
 }
 
 /// Derives the onboarding prompt state from already-loaded settings and names.

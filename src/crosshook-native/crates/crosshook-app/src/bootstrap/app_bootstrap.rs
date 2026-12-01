@@ -152,6 +152,7 @@ impl App {
                 umu_refresh: initial_job(opts.fixture),
                 background_portal: initial_job(opts.fixture),
             },
+            opts.start_route,
         );
         steps.push(
             BootstrapStep::StartupJobs,

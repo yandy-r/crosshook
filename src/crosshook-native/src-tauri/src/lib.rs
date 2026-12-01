@@ -14,6 +14,7 @@ use crosshook_app::bootstrap::{
     pre_runtime, BootstrapError, BootstrapOptions, PreRuntimeOptions, PrefixJournalRecovery,
     UmuRefresh,
 };
+use crosshook_app::start_route::StartRoute;
 use crosshook_app::App;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,6 +32,7 @@ pub fn run() {
     let bench = commands::bench::bench_enabled();
     let options = BootstrapOptions::new()
         .with_runtime_handle(tauri::async_runtime::handle().inner().clone())
+        .with_start_route(StartRoute::from_args(std::env::args_os().skip(1)))
         .with_umu_refresh(if bench {
             UmuRefresh::Skip {
                 reason: "CROSSHOOK_BENCH=1",

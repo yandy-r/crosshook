@@ -1,3 +1,4 @@
+import type { HeroDetailTabId } from '@/components/library/hero-detail-model';
 import type { EnrichedHealthSummary } from './health';
 import type { MetadataStoreStatus } from './metadata';
 import type { OfflineReadinessScanCompletePayload } from './offline';
@@ -60,8 +61,16 @@ export interface StartupJobs {
   background_portal: JobState<BackgroundProtectionState>;
 }
 
+/** Hero Detail page Classic was asked to open at (`--route`), already validated by the backend. */
+export interface StartRoute {
+  profile: string;
+  tab: HeroDetailTabId;
+}
+
 export interface StartupReport {
   auto_load_profile: string | null;
+  /** Opened once per webview session (`startRouteToOpen`). */
+  start_route: StartRoute | null;
   onboarding: OnboardingStartup;
   flatpak: FlatpakStartup;
   degraded: DegradedStores;

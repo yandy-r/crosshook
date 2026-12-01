@@ -26,13 +26,15 @@ use gpui::{
 use super::history::NavHistory;
 use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
+use crate::bridge::ClassicTarget;
 use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
-/// Starts the Classic handoff; the callback gets a message to show if it fails.
-pub type OpenClassic = Rc<dyn Fn(&mut App, Box<dyn FnOnce(String, &mut App)>)>;
+/// Starts the Classic handoff at a page (or the Library); the callback gets a message to show if it fails.
+pub type OpenClassic =
+    Rc<dyn Fn(Option<ClassicTarget>, &mut App, Box<dyn FnOnce(String, &mut App)>)>;
 
 /// What the shell needs from outside the view.
 #[derive(Clone)]
@@ -354,8 +356,8 @@ impl Shell {
         (self.host.persist)(self.prefs);
     }
 
-    /// Hands the instance to Classic; shows the reason if that fails.
-    fn open_classic(&mut self, cx: &mut Context<Self>) {
+    /// Hands the instance to Classic, which opens at `target`; shows the reason if that fails.
+    fn open_classic(&mut self, target: Option<ClassicTarget>, cx: &mut Context<Self>) {
         if self.handoff_pending {
             return;
         }
@@ -363,6 +365,7 @@ impl Shell {
         self.handoff_error = None;
         let me = self.me.clone();
         (self.host.open_classic)(
+            target,
             cx,
             // Deferred, so a host that fails synchronously cannot re-enter this update.
             Box::new(move |message, cx| {

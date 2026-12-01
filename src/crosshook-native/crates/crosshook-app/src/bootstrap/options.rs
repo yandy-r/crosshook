@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use tokio::runtime::Handle;
 
+use crate::start_route::StartRoute;
+
 /// Runtime used for application jobs.
 pub enum RuntimeChoice {
     /// Build and own an application runtime.
@@ -90,6 +92,8 @@ pub struct BootstrapOptions {
     pub prefix_journal_recovery: PrefixJournalRecovery,
     /// Single-instance bus-name policy.
     pub instance_bus: InstanceBus,
+    /// Page the shell opens instead of its Library (Classic only).
+    pub start_route: Option<StartRoute>,
     pub(super) fixture: bool,
 }
 
@@ -105,6 +109,7 @@ impl BootstrapOptions {
             umu_refresh: UmuRefresh::Enabled,
             prefix_journal_recovery: PrefixJournalRecovery::Enabled,
             instance_bus: InstanceBus::Enabled,
+            start_route: None,
             fixture: false,
         }
     }
@@ -157,6 +162,12 @@ impl BootstrapOptions {
     /// Selects the single-instance bus-name policy.
     pub fn with_instance_bus(mut self, bus: InstanceBus) -> Self {
         self.instance_bus = bus;
+        self
+    }
+
+    /// Selects the page to open instead of the Library.
+    pub fn with_start_route(mut self, route: Option<StartRoute>) -> Self {
+        self.start_route = route;
         self
     }
 }

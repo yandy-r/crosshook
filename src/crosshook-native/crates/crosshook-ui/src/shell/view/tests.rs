@@ -59,10 +59,11 @@ fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
         prefs,
         limits: LIMITS,
         persist: Rc::new(move |prefs| saved.borrow_mut().saved.push(prefs)),
-        open_classic: Rc::new(move |cx, on_error| {
+        open_classic: Rc::new(move |target, cx, on_error| {
             let fail = {
                 let mut log = handoff.borrow_mut();
                 log.handoffs += 1;
+                assert_eq!(target, None, "unported pages open the Library");
                 log.fail_with.clone()
             };
             if let Some(message) = fail {

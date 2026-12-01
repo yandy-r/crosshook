@@ -2,7 +2,8 @@
 //!
 //! The first instance raises its main window when a second launch calls
 //! `org.freedesktop.Application.Activate`; a second instance asks the first
-//! to do so and exits.
+//! to do so and exits. A `--route` of the second launch is dropped: raising must
+//! not move the window away from what the user is doing.
 
 use crosshook_app::instance_lock::{
     activate_second_launch, ActivationHandler, ActivationRequest, ActivationStatus,

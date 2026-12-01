@@ -21,6 +21,8 @@ interface ContentAreaProps {
   onLibraryFilterChange?: (key: LibraryFilterKey) => void;
   onOpenCommandPalette?: (restoreFocusTo?: HTMLElement | null) => void;
   openGameDetailIntent?: OpenGameDetailIntent | null;
+  /** The intent with this token was opened; the shell drops it. */
+  onOpenGameDetailHandled?: (token: number) => void;
   /**
    * Profiles with a running game session. The shell owns the single
    * `useRunningProfiles` subscription and passes the snapshot down, so pages
@@ -36,6 +38,7 @@ export function ContentArea({
   onLibraryFilterChange,
   onOpenCommandPalette,
   openGameDetailIntent,
+  onOpenGameDetailHandled,
   runningProfiles,
 }: ContentAreaProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -78,6 +81,7 @@ export function ContentArea({
             onLibraryFilterChange={onLibraryFilterChange}
             onOpenCommandPalette={onOpenCommandPalette}
             openGameDetailIntent={openGameDetailIntent}
+            onOpenGameDetailHandled={onOpenGameDetailHandled}
             runningProfiles={runningProfiles}
           />
         );

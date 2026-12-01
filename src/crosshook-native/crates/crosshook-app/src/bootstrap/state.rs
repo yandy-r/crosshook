@@ -6,8 +6,8 @@
 //! publish), so a snapshot taken after the event always contains the result.
 //!
 //! Frozen vs live fields: `flatpak`, `degraded` and `jobs` are fixed at
-//! bootstrap (jobs then accumulate terminal states); `auto_load_profile` and
-//! `onboarding` are **live** — every [`StartupHandle::snapshot`] recomputes
+//! bootstrap (jobs then accumulate terminal states); `auto_load_profile`,
+//! `start_route` and `onboarding` are **live** — every [`StartupHandle::snapshot`] recomputes
 //! them from the settings store and profile store so a webview reload after
 //! dismissing onboarding or switching profiles never replays a stale answer.
 
@@ -18,8 +18,9 @@ use tokio::sync::watch;
 use crate::events::StartupJobKind;
 use crate::services::health::EnrichedHealthSummary;
 use crate::services::BackgroundProtectionState;
+use crate::start_route::StartRoute;
 
-use super::reconcile::{derive_onboarding, resolve_auto_load_profile};
+use super::reconcile::{derive_onboarding, resolve_auto_load_profile, resolve_start_route};
 use super::report::{
     DegradedStores, FlatpakStartup, JobSnapshotKind, JobState, OfflineReadinessScanSummary,
     OnboardingStartup, StartupJobs, StartupReport, UmuRefreshSummary, VersionScanSummary,
@@ -37,10 +38,12 @@ impl StartupState {
     fn snapshot_with(
         &self,
         auto_load_profile: Option<String>,
+        start_route: Option<StartRoute>,
         onboarding: OnboardingStartup,
     ) -> StartupReport {
         StartupReport {
             auto_load_profile,
+            start_route,
             onboarding,
             flatpak: self.flatpak.clone(),
             degraded: self.degraded.clone(),
@@ -52,6 +55,8 @@ impl StartupState {
 /// Interior-mutable shared startup state.
 struct Inner {
     stores: Stores,
+    /// The requested start route, checked against the profile store per snapshot.
+    start_route: Option<StartRoute>,
     state: Mutex<StartupState>,
     /// Retained terminal kinds; `send_replace` keeps updates even with zero
     /// receivers so [`StartupHandle::wait_finished`] never hangs.
@@ -74,6 +79,7 @@ impl StartupHandle {
         flatpak: FlatpakStartup,
         degraded: DegradedStores,
         jobs: StartupJobs,
+        start_route: Option<StartRoute>,
     ) -> Self {
         let state = StartupState {
             flatpak,
@@ -84,6 +90,7 @@ impl StartupHandle {
         Self {
             inner: Arc::new(Inner {
                 stores,
+                start_route,
                 state: Mutex::new(state),
                 job_watch,
             }),
@@ -91,7 +98,7 @@ impl StartupHandle {
     }
 
     /// Live, idempotent snapshot. Settings-derived fields
-    /// (`auto_load_profile`, `onboarding`) are recomputed on every call;
+    /// (`auto_load_profile`, `start_route`, `onboarding`) are recomputed on every call;
     /// job results and bootstrap-fixed fields come from the accumulated state.
     /// An unreadable settings file degrades to defaults (logged), matching the
     /// Phase-B degraded-not-fatal contract.
@@ -107,13 +114,18 @@ impl StartupHandle {
             tracing::warn!(%error, "startup snapshot: failed to list profiles; assuming none");
             Vec::new()
         });
+        let start_route = resolve_start_route(
+            self.inner.start_route.as_ref(),
+            &profiles,
+            &self.inner.stores.profiles,
+        );
         let auto_load_profile = resolve_auto_load_profile(&settings, &profiles);
         let onboarding = derive_onboarding(&settings, &profiles);
         self.inner
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .snapshot_with(auto_load_profile, onboarding)
+            .snapshot_with(auto_load_profile, start_route, onboarding)
     }
 
     /// Clones only retained job results; performs no settings or profile I/O.

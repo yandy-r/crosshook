@@ -51,6 +51,7 @@ fn fixture(profile_names: &[&str], metadata: MetadataStore) -> Fixture {
             umu_refresh: JobState::Pending,
             background_portal: JobState::Pending,
         },
+        None,
     );
     Fixture {
         _dir: dir,
