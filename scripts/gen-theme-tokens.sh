@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+#
+# gen-theme-tokens.sh — generate the native theme tokens for crosshook-widgets (M1-14).
+#
+# Reads Classic's design tokens from
+#   src/crosshook-native/src/styles/variables.css
+# and writes
+#   src/crosshook-native/crates/crosshook-widgets/src/theme/tokens.rs
+# (one typed enum per token kind plus the CSS blocks in cascade order). The CSS stays the
+# source of truth while Classic ships; this check replaces check-legacy-palette.sh at M7.
+#
+# Usage: ./scripts/gen-theme-tokens.sh [--check | --selftest | --help]
+#   (none)      Regenerate tokens.rs.
+#   --check     Fail when tokens.rs does not match variables.css (the CSS/Rust parity check).
+#   --selftest  Prove --check fails on a changed token value and on an unsupported value.
+#
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NATIVE_DIR="$REPO_ROOT/src/crosshook-native"
+CSS_REL="src/crosshook-native/src/styles/variables.css"
+OUT_REL="src/crosshook-native/crates/crosshook-widgets/src/theme/tokens.rs"
+GENERATOR="$REPO_ROOT/scripts/lib/gen_theme_tokens.py"
+
+usage() {
+  sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+# generate <variables.css> <output.rs>
+generate() {
+  python3 -I "$GENERATOR" "$1" "$2" "$CSS_REL"
+}
+
+# check <variables.css> <tokens.rs>: exit 0 when tokens.rs is what <variables.css> generates.
+check() {
+  local tmp status=0
+  tmp="$(mktemp)"
+  if ! generate "$1" "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! diff -u "$2" "$tmp" >/dev/null; then
+    echo "gen-theme-tokens: ${OUT_REL} is out of date with ${CSS_REL}." >&2
+    echo "  Run ./scripts/gen-theme-tokens.sh and commit the result." >&2
+    diff -u "$2" "$tmp" | head -40 >&2 || true
+    status=1
+  fi
+  rm -f "$tmp"
+  return "$status"
+}
+
+selftest() {
+  local work status=0
+  work="$(mktemp -d)"
+  run_selftest "$work" || status=$?
+  rm -rf "$work"
+  return "$status"
+}
+
+# run_selftest <scratch dir>
+run_selftest() {
+  local work="$1"
+  cp "$REPO_ROOT/$CSS_REL" "$work/variables.css"
+  generate "$work/variables.css" "$work/tokens.rs"
+  if ! check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
+    echo "selftest: --check failed on freshly generated tokens" >&2
+    return 1
+  fi
+  # A deliberate value change must fail the parity check.
+  sed -i 's/--crosshook-color-bg: #181a24;/--crosshook-color-bg: #181a25;/' "$work/variables.css"
+  if grep -q '#181a25' "$work/variables.css" && check "$work/variables.css" "$work/tokens.rs" 2>/dev/null; then
+    echo "selftest: --check passed after a token value changed" >&2
+    return 1
+  fi
+  if ! grep -q '#181a25' "$work/variables.css"; then
+    echo "selftest: could not plant the value change (is --crosshook-color-bg still #181a24?)" >&2
+    return 1
+  fi
+  # A value the generator does not understand must fail generation, not be dropped.
+  cp "$REPO_ROOT/$CSS_REL" "$work/variables.css"
+  sed -i 's/--crosshook-radius-lg: 20px;/--crosshook-radius-lg: 1.25rem;/' "$work/variables.css"
+  if generate "$work/variables.css" "$work/unsupported.rs" 2>/dev/null; then
+    echo "selftest: an unsupported value (rem) was accepted" >&2
+    return 1
+  fi
+  echo "gen-theme-tokens selftest: ok"
+}
+
+main() {
+  case "${1:-}" in
+    "")
+      generate "$REPO_ROOT/$CSS_REL" "$REPO_ROOT/$OUT_REL"
+      echo "wrote ${OUT_REL}"
+      ;;
+    --check)
+      check "$REPO_ROOT/$CSS_REL" "$REPO_ROOT/$OUT_REL"
+      echo "theme tokens: up to date"
+      ;;
+    --selftest) selftest ;;
+    -h | --help) usage ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+[[ -d "$NATIVE_DIR" ]] || { echo "gen-theme-tokens: $NATIVE_DIR not found" >&2; exit 1; }
+main "$@"

@@ -1752,6 +1752,7 @@ dependencies = [
  "anyhow",
  "crosshook-app",
  "crosshook-core",
+ "crosshook-widgets",
  "gpui-base",
  "gpui-component",
  "gpui-component-macros",

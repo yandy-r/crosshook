@@ -30,7 +30,7 @@ ignore = [
 
 [licenses]
 confidence-threshold = 0.93
-# OFL-1.1 is pre-approved for bundled UI fonts that are not in the tree yet.
+# OFL-1.1 covers the bundled UI fonts (Inter, JetBrains Mono; crosshook-widgets/assets/fonts/).
 unused-allowed-license = "allow"
 allow = [
     "MIT",

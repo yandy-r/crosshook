@@ -35,7 +35,12 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     }
     match bridge::start(&cli, bridge::StartOptions::production(), app::platform) {
         Ok((started, platform)) => {
-            app::run(platform, started);
+            let root = if cli.gallery {
+                app::RootView::Gallery
+            } else {
+                app::RootView::App
+            };
+            app::run(platform, started, root);
             ExitCode::SUCCESS
         }
         Err(bridge::StartError::AlreadyRunning) => match bridge::activate_running_instance() {

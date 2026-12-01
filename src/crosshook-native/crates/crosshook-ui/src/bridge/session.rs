@@ -6,15 +6,18 @@ use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::App;
 
 use super::runtime;
+use crosshook_widgets::theme::ThemeOptions;
+
 use crate::platform::renderer::RendererPlan;
 
-/// What gpui callbacks may reach: the bootstrapped app and the renderer
-/// plan. Every app call goes through tokio, never the foreground thread.
+/// What gpui callbacks may reach: the bootstrapped app, the renderer plan and
+/// the startup theme options. Every app call goes through tokio, never the foreground thread.
 #[derive(Clone)]
 pub struct Session {
     app: BootstrappedApp,
     handle: tokio::runtime::Handle,
     plan: Arc<RendererPlan>,
+    theme: ThemeOptions,
 }
 
 impl Session {
@@ -22,8 +25,19 @@ impl Session {
         app: BootstrappedApp,
         handle: tokio::runtime::Handle,
         plan: Arc<RendererPlan>,
+        theme: ThemeOptions,
     ) -> Self {
-        Self { app, handle, plan }
+        Self {
+            app,
+            handle,
+            plan,
+            theme,
+        }
+    }
+
+    /// The theme options `settings.toml` asked for at startup.
+    pub fn theme_options(&self) -> ThemeOptions {
+        self.theme
     }
 
     /// The renderer Phase A selected.

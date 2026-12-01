@@ -1,0 +1,287 @@
+//! The theme gallery (debug feature `gallery`): every colour token, text role, button, surface,
+//! tone and icon on one scrollable page, with switches for each modifier. `crosshook-ui
+//! --gallery` opens it; `theme::tests::gallery_snapshot_matches` snapshots the values it shows.
+
+use gpui::{
+    div, prelude::FluentBuilder as _, px, App, Context, Div, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+};
+
+use super::styles::{self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone};
+use super::{ColorToken, Contrast, Density, Theme, ThemeOptions};
+use crate::icons::Icon;
+
+/// The gallery's root view. Needs a [`Theme`] global and the [`crate::icons::IconAssets`]
+/// source.
+#[derive(Default)]
+pub struct ThemeGallery;
+
+impl ThemeGallery {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+fn update_options(cx: &mut App, change: impl FnOnce(&mut ThemeOptions)) {
+    let theme = Theme::global(cx);
+    let mut options = *theme.options();
+    change(&mut options);
+    let next = theme.with_options(options);
+    Theme::set_global(next, cx);
+    cx.refresh_windows();
+}
+
+fn switch(
+    theme: &Theme,
+    id: &'static str,
+    label: String,
+    on_click: fn(&mut App),
+) -> impl IntoElement {
+    styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
+        .apply(div().id(id).flex().items_center().cursor_pointer())
+        .child(label)
+        .on_click(move |_, _, cx| on_click(cx))
+}
+
+fn section(theme: &Theme, title: &str) -> Div {
+    div().flex().flex_col().gap(theme.spacing(12.0)).child(
+        styles::text(theme, TextRole::Heading)
+            .apply(div())
+            .child(title.to_owned()),
+    )
+}
+
+fn swatch(theme: &Theme, token: ColorToken) -> impl IntoElement {
+    let name: SharedString = token
+        .css_name()
+        .trim_start_matches("--crosshook-")
+        .to_owned()
+        .into();
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.spacing(8.0))
+        .w(theme.scaled(300.0))
+        .child(
+            div()
+                .size(theme.scaled(24.0))
+                .rounded(theme.scaled(6.0))
+                .border(theme.scaled(1.0))
+                .border_color(theme.color(ColorToken::BorderStrong))
+                .bg(theme.color(token)),
+        )
+        .child(
+            styles::text(theme, TextRole::Caption)
+                .apply(div())
+                .child(name),
+        )
+}
+
+impl Render for ThemeGallery {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Theme::sync_viewport(window, cx);
+        let theme = Theme::global(cx).clone();
+        let o = *theme.options();
+        let toolbar = div()
+            .flex()
+            .flex_wrap()
+            .gap(theme.spacing(8.0))
+            .child(switch(
+                &theme,
+                "contrast",
+                format!("Contrast: {:?}", o.contrast),
+                |cx| {
+                    update_options(cx, |o| {
+                        o.contrast = match o.contrast {
+                            Contrast::Standard => Contrast::High,
+                            Contrast::High => Contrast::Standard,
+                        }
+                    });
+                },
+            ))
+            .child(switch(
+                &theme,
+                "controller",
+                format!("Controller mode: {}", o.controller_mode),
+                |cx| {
+                    update_options(cx, |o| o.controller_mode = !o.controller_mode);
+                },
+            ))
+            .child(switch(
+                &theme,
+                "motion",
+                format!("Reduced motion: {}", o.reduced_motion),
+                |cx| {
+                    update_options(cx, |o| o.reduced_motion = !o.reduced_motion);
+                },
+            ))
+            .child(switch(
+                &theme,
+                "density",
+                format!("Density: {:?}", o.density),
+                |cx| {
+                    update_options(cx, |o| {
+                        o.density = match o.density {
+                            Density::Compact => Density::Comfortable,
+                            Density::Comfortable => Density::Spacious,
+                            Density::Spacious => Density::Compact,
+                        }
+                    });
+                },
+            ))
+            .child(switch(
+                &theme,
+                "scale",
+                format!("UI scale: {:.2}", o.ui_scale),
+                |cx| {
+                    update_options(cx, |o| {
+                        o.ui_scale = if o.ui_scale >= 1.5 {
+                            1.0
+                        } else {
+                            o.ui_scale + 0.25
+                        }
+                    });
+                },
+            ));
+
+        let text = TextRole::ALL
+            .iter()
+            .fold(section(&theme, "Text"), |s, &role| {
+                s.child(
+                    styles::text(&theme, role)
+                        .apply(div())
+                        .child(format!("{role:?} — The quick brown fox 0123456789")),
+                )
+            });
+        let buttons = section(&theme, "Buttons").child(ButtonVariant::ALL.iter().fold(
+            div().flex().flex_wrap().gap(theme.spacing(8.0)),
+            |row, &variant| {
+                row.child(
+                    styles::button(&theme, variant, ButtonSize::Regular)
+                        .apply(div().flex().items_center())
+                        .child(format!("{variant:?}")),
+                )
+            },
+        ));
+        let tones = section(&theme, "Tones").child(Tone::ALL.iter().fold(
+            div().flex().flex_wrap().gap(theme.spacing(8.0)),
+            |row, &t| {
+                row.child(
+                    styles::tone(&theme, t)
+                        .apply(div())
+                        .border(theme.scaled(1.0))
+                        .rounded_full()
+                        .px(theme.spacing(12.0))
+                        .py(theme.spacing(4.0))
+                        .child(format!("{t:?}")),
+                )
+            },
+        ));
+        let surfaces = section(&theme, "Surfaces").child(SurfaceKind::ALL.iter().fold(
+            div().flex().flex_wrap().gap(theme.spacing(16.0)),
+            |row, &kind| {
+                row.child(
+                    styles::surface(&theme, kind)
+                        .apply(div().w(theme.scaled(220.0)))
+                        .child(
+                            styles::text(&theme, TextRole::Body)
+                                .apply(div())
+                                .child(format!("{kind:?}")),
+                        ),
+                )
+            },
+        ));
+        let icons = section(&theme, "Icons").child(Icon::ALL.iter().fold(
+            div().flex().flex_wrap().gap(theme.spacing(10.0)),
+            |row, &icon| {
+                let size = if format!("{icon:?}").starts_with("Art") {
+                    IconSize::Lg
+                } else {
+                    IconSize::Md
+                };
+                row.child(styles::icon(&theme, icon, size, ColorToken::TextMuted))
+            },
+        ));
+        let colors = section(&theme, "Colour tokens").child(ColorToken::ALL.iter().fold(
+            div().flex().flex_wrap().gap(theme.spacing(8.0)),
+            |row, &token| row.child(swatch(&theme, token)),
+        ));
+
+        styles::surface(&theme, SurfaceKind::Page)
+            .apply(div().id("theme-gallery").size_full().overflow_y_scroll())
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(28.0))
+            .when(o.ui_scale > 0.0, |d| d.min_w(px(0.)))
+            .child(
+                styles::text(&theme, TextRole::Title)
+                    .apply(div())
+                    .child("Theme gallery"),
+            )
+            .child(toolbar)
+            .child(text)
+            .child(buttons)
+            .child(tones)
+            .child(surfaces)
+            .child(icons)
+            .child(colors)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{px, size, AppContext as _, Bounds, TestAppContext, WindowBounds, WindowOptions};
+
+    use super::*;
+    use crate::theme::LengthToken;
+
+    /// Opens the gallery headless at `width`×`height` under `options` and draws it.
+    fn draw(cx: &mut TestAppContext, options: ThemeOptions, width: f32, height: f32) -> Theme {
+        let window = cx.update(|cx| {
+            Theme::set_global(Theme::new(options), cx);
+            let bounds = Bounds {
+                origin: gpui::Point::default(),
+                size: size(px(width), px(height)),
+            };
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|_| ThemeGallery::new()),
+            )
+            .expect("open window")
+        });
+        cx.run_until_parked();
+        window.update(cx, |_, window, _| window.refresh()).unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| Theme::global(cx).clone())
+    }
+
+    #[gpui::test]
+    fn draws_every_variant(cx: &mut TestAppContext) {
+        for options in [
+            ThemeOptions::default(),
+            ThemeOptions {
+                contrast: Contrast::High,
+                ..ThemeOptions::default()
+            },
+            ThemeOptions {
+                controller_mode: true,
+                reduced_motion: true,
+                density: Density::Spacious,
+                ui_scale: 1.5,
+                ..ThemeOptions::default()
+            },
+        ] {
+            let theme = draw(cx, options, 1280., 800.);
+            assert_eq!(*theme.options(), options);
+        }
+    }
+
+    #[gpui::test]
+    fn follows_the_window_breakpoints(cx: &mut TestAppContext) {
+        let theme = draw(cx, ThemeOptions::default(), 800., 700.);
+        assert_eq!(theme.length(LengthToken::PagePadding), px(14.));
+    }
+}

@@ -6,6 +6,10 @@ rust-version.workspace = true
 publish = false
 description = "CrossHook native UI binary on gpui (ADR-0006). Not shipped or wired into the Flatpak yet."
 
+[features]
+# Debug build feature: `crosshook-ui --gallery` opens the theme gallery.
+gallery = ["crosshook-widgets/gallery"]
+
 [[bin]]
 name = "crosshook-ui"
 path = "src/main.rs"
@@ -17,6 +21,7 @@ workspace = true
 anyhow = "1"
 crosshook-app = { path = "../crosshook-app" }
 crosshook-core = { path = "../crosshook-core" }
+crosshook-widgets = { path = "../crosshook-widgets" }
 log = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"

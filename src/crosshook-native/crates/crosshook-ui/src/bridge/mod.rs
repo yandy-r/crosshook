@@ -13,6 +13,7 @@ pub mod runtime;
 mod session;
 mod signals;
 pub mod startup;
+mod theme_prefs;
 
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use session::Session;

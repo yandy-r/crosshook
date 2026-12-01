@@ -1,0 +1,444 @@
+## default
+--crosshook-color-bg #181a24ff
+--crosshook-color-bg-elevated #1f2233ff
+--crosshook-color-surface #141620ff
+--crosshook-color-surface-strong #0c1120ff
+--crosshook-color-surface-1 #1a1d28ff
+--crosshook-color-border #e0e0e01f
+--crosshook-color-border-strong #e0e0e038
+--crosshook-library-card-control-border #ffffff38
+--crosshook-library-card-control-surface #0a0e1c8c
+--crosshook-library-card-control-surface-hover #0a0e1cb8
+--crosshook-library-card-btn-border #6ba3d98c
+--crosshook-library-card-btn-bg #6ba3d933
+--crosshook-library-card-btn-bg-hover #6ba3d952
+--crosshook-color-border-muted #ffffff1a
+--crosshook-color-text #e0e0e0ff
+--crosshook-color-text-muted #e0e0e0c2
+--crosshook-color-text-subtle #e0e0e08f
+--crosshook-color-accent #4a7db5ff
+--crosshook-color-accent-strong #6ba3d9ff
+--crosshook-color-accent-soft #4a7db529
+--crosshook-color-accent-glow #6ba3d938
+--crosshook-focus-ring-inner #ffffff0f
+--crosshook-color-success #28c76fff
+--crosshook-color-warning #f5c542ff
+--crosshook-color-danger #ff758fff
+--crosshook-color-capability-available #4ade80ff
+--crosshook-color-capability-available-bg #4ade801f
+--crosshook-color-capability-available-border #4ade8047
+--crosshook-color-capability-degraded #fbbf24ff
+--crosshook-color-capability-degraded-bg #fbbf241f
+--crosshook-color-capability-degraded-border #fbbf2447
+--crosshook-color-capability-unavailable #f87171ff
+--crosshook-color-capability-unavailable-bg #f871711f
+--crosshook-color-capability-unavailable-border #f8717147
+--crosshook-color-on-success #ffffffff
+--crosshook-color-on-error #ffffffff
+--crosshook-color-on-accent-strong #ffffffff
+--crosshook-color-not-configured-bg #e0e0e038
+--crosshook-color-not-configured-text #e0e0e08f
+--crosshook-color-not-configured-label #e0e0e0c2
+--crosshook-color-pipeline-connector-success #5dce907e
+--crosshook-color-pipeline-connector-active #88b2db88
+--crosshook-color-pipeline-connector-error #f694a67e
+--crosshook-color-pipeline-connector-waiting #f0cc6988
+--crosshook-color-danger-bg #f8717114
+--crosshook-divider-color #94a3b833
+--crosshook-dashboard-pill-bg #3b82f614
+--crosshook-dashboard-pill-border #94a3b833
+--crosshook-dashboard-kv-row-border #94a3b824
+--crosshook-gradient-proton-panel-top-08 #3b82f614
+--crosshook-gradient-proton-panel-top-06 #3b82f60f
+--crosshook-gradient-proton-panel-bottom-014 #0f172a24
+--crosshook-gradient-proton-panel-bottom-012 #0f172a1f
+--crosshook-gradient-proton-panel-bottom-010 #0f172a1a
+--crosshook-proton-manager-panel-border #94a3b829
+--crosshook-offline-ready #4caf50ff
+--crosshook-offline-partial #ff9800ff
+--crosshook-offline-not-ready #f44336ff
+--crosshook-offline-unknown #9e9e9eff
+--crosshook-community-cache-border #78787859
+--crosshook-community-cache-bg #78787814
+--crosshook-color-diff-add #4ade80ff
+--crosshook-color-diff-add-bg #4ade8012
+--crosshook-color-diff-remove #f87171ff
+--crosshook-color-diff-remove-bg #f8717112
+--crosshook-color-diff-meta #7dd3fcff
+--crosshook-color-info #7dd3fcff
+--crosshook-protondb-accent-border #4a7db580
+--crosshook-protondb-accent-bg-08 #4a7db514
+--crosshook-protondb-accent-bg-14 #4a7db524
+--crosshook-autosave-saving-bg #f5c54224
+--crosshook-autosave-saving-border #f5c5424d
+--crosshook-autosave-success-bg #28c76f29
+--crosshook-autosave-success-border #28c76f4d
+--crosshook-autosave-warning-bg #f5c54224
+--crosshook-autosave-warning-border #f5c5424d
+--crosshook-autosave-error-bg #ff758f24
+--crosshook-autosave-error-border #ff758f4d
+--crosshook-skeleton-color-to #1f2233ff
+--crosshook-palette-border-on-dark #ffffff14
+--crosshook-palette-bg-dark-98 #0d1322fa
+--crosshook-palette-bg-dark-90 #0d1322e6
+--crosshook-protonup-catalog-provider-toggle-gap 8px
+--crosshook-protonup-catalog-provider-toggle-margin-top 6px
+--crosshook-radius-lg 20px
+--crosshook-radius-md 14px
+--crosshook-radius-sm 10px
+--crosshook-touch-target-min 48px
+--crosshook-touch-target-compact 44px
+--crosshook-button-height-compact 44px
+--crosshook-subtab-min-height 44px
+--crosshook-subtab-padding-inline 16px
+--crosshook-panel-padding 20px
+--crosshook-card-padding 28px
+--crosshook-settings-grid-gap 20px
+--crosshook-community-profile-grid-min 280px
+--crosshook-console-drawer-handle-height 44px
+--crosshook-content-console-gap 12px
+--crosshook-grid-gap 20px
+--crosshook-library-card-width 190px
+--crosshook-library-card-footer-height 56px
+--crosshook-library-grid-gap 20px
+--crosshook-custom-env-rows-gap 12px
+--crosshook-custom-env-row-gap 8px
+--crosshook-custom-env-fields-gap 10px
+--crosshook-custom-env-add-margin-top 12px
+--crosshook-page-padding 32px
+--crosshook-modal-width 440px
+--crosshook-modal-max-height 560px
+--crosshook-modal-offset 32px
+--crosshook-modal-body-gap 12px
+--crosshook-modal-body-padding-inline 20px
+--crosshook-protondb-panel-gap 16px
+--crosshook-protondb-panel-margin-top 18px
+--crosshook-media-slot-preview-radius 6px
+--crosshook-transition-fast 140ms
+--crosshook-transition-standard 220ms
+--crosshook-skeleton-duration 1.8s
+--crosshook-proton-manager-header-shadow 18px 36px 0px #02061729
+--crosshook-shadow-soft 18px 40px 0px #00000052
+--crosshook-shadow-strong 28px 70px 0px #0000006b
+button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff h 48px
+button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff h 48px
+button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 h 48px
+button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff h 48px
+button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff h 48px
+surface Page bg #181a24ff border none r 0px p 32px shadow false
+surface Panel bg #1a1d28ff border #e0e0e01f r 20px p 20px shadow false
+surface Card bg #1a1d28ff border #e0e0e01f r 20px p 28px shadow true
+surface Elevated bg #1f2233ff border #e0e0e038 r 14px p 8px shadow true
+surface Modal bg #1f2233ff border #e0e0e038 r 20px p 20px shadow true
+surface Inset bg #0c1120ff border #e0e0e038 r 14px p 14px shadow false
+tone Neutral fg #e0e0e0c2 bg #e0e0e000
+tone Accent fg #6ba3d9ff bg #6ba3d91f
+tone Success fg #28c76fff bg #28c76f1f
+tone Warning fg #f5c542ff bg #f5c5421f
+tone Danger fg #ff758fff bg #ff758f1f
+tone Info fg #7dd3fcff bg #7dd3fc1f
+text Title Inter 26px FontWeight(700.0) #e0e0e0ff
+text Heading Inter 20px FontWeight(600.0) #e0e0e0ff
+text Eyebrow Inter 12px FontWeight(700.0) #6ba3d9ff
+text Body Inter 14.5px FontWeight(400.0) #e0e0e0ff
+text Muted Inter 14.5px FontWeight(400.0) #e0e0e0c2
+text Subtle Inter 13.6px FontWeight(400.0) #e0e0e08f
+text Caption Inter 12px FontWeight(500.0) #e0e0e0c2
+text Mono JetBrains Mono 13.6px FontWeight(400.0) #e0e0e0ff
+focus ring 2px
+## high-contrast
+--crosshook-color-bg #0b0c12ff
+--crosshook-color-bg-elevated #101322ff
+--crosshook-color-surface #0f172aff
+--crosshook-color-surface-strong #0a0f1cff
+--crosshook-color-surface-1 #1a1d28ff
+--crosshook-color-border #e2e8f0ff
+--crosshook-color-border-strong #f8fafcff
+--crosshook-library-card-control-border #ffffff38
+--crosshook-library-card-control-surface #0a0e1c8c
+--crosshook-library-card-control-surface-hover #0a0e1cb8
+--crosshook-library-card-btn-border #6ba3d98c
+--crosshook-library-card-btn-bg #6ba3d933
+--crosshook-library-card-btn-bg-hover #6ba3d952
+--crosshook-color-border-muted #f8fafc66
+--crosshook-color-text #f8fafcff
+--crosshook-color-text-muted #f8fafce6
+--crosshook-color-text-subtle #e2e8f0cc
+--crosshook-color-accent #facc15ff
+--crosshook-color-accent-strong #f97316ff
+--crosshook-color-accent-soft #facc1559
+--crosshook-color-accent-glow #6ba3d938
+--crosshook-focus-ring-inner #facc1566
+--crosshook-color-success #22d3eeff
+--crosshook-color-warning #facc15ff
+--crosshook-color-danger #fb7185ff
+--crosshook-color-capability-available #4ade80ff
+--crosshook-color-capability-available-bg #4ade801f
+--crosshook-color-capability-available-border #4ade8047
+--crosshook-color-capability-degraded #fbbf24ff
+--crosshook-color-capability-degraded-bg #fbbf241f
+--crosshook-color-capability-degraded-border #fbbf2447
+--crosshook-color-capability-unavailable #f87171ff
+--crosshook-color-capability-unavailable-bg #f871711f
+--crosshook-color-capability-unavailable-border #f8717147
+--crosshook-color-on-success #ffffffff
+--crosshook-color-on-error #ffffffff
+--crosshook-color-on-accent-strong #ffffffff
+--crosshook-color-not-configured-bg #ffffff1f
+--crosshook-color-not-configured-text #f8fafce6
+--crosshook-color-not-configured-label #f8fafcdb
+--crosshook-color-pipeline-connector-success #adecf7ff
+--crosshook-color-pipeline-connector-active #f8c4a0ff
+--crosshook-color-pipeline-connector-error #f9cad2ff
+--crosshook-color-pipeline-connector-waiting #f9e8a0ff
+--crosshook-color-danger-bg #f8717114
+--crosshook-divider-color #f8fafc5c
+--crosshook-dashboard-pill-bg #facc1524
+--crosshook-dashboard-pill-border #f8fafc5c
+--crosshook-dashboard-kv-row-border #f8fafc38
+--crosshook-gradient-proton-panel-top-08 #facc151a
+--crosshook-gradient-proton-panel-top-06 #facc1514
+--crosshook-gradient-proton-panel-bottom-014 #00000059
+--crosshook-gradient-proton-panel-bottom-012 #00000047
+--crosshook-gradient-proton-panel-bottom-010 #00000038
+--crosshook-proton-manager-panel-border #f8fafc73
+--crosshook-offline-ready #4caf50ff
+--crosshook-offline-partial #ff9800ff
+--crosshook-offline-not-ready #f44336ff
+--crosshook-offline-unknown #9e9e9eff
+--crosshook-community-cache-border #78787859
+--crosshook-community-cache-bg #78787814
+--crosshook-color-diff-add #4ade80ff
+--crosshook-color-diff-add-bg #4ade8012
+--crosshook-color-diff-remove #f87171ff
+--crosshook-color-diff-remove-bg #f8717112
+--crosshook-color-diff-meta #7dd3fcff
+--crosshook-color-info #7dd3fcff
+--crosshook-protondb-accent-border #4a7db580
+--crosshook-protondb-accent-bg-08 #4a7db514
+--crosshook-protondb-accent-bg-14 #4a7db524
+--crosshook-autosave-saving-bg #f5c54224
+--crosshook-autosave-saving-border #f5c5424d
+--crosshook-autosave-success-bg #28c76f29
+--crosshook-autosave-success-border #28c76f4d
+--crosshook-autosave-warning-bg #f5c54224
+--crosshook-autosave-warning-border #f5c5424d
+--crosshook-autosave-error-bg #ff758f24
+--crosshook-autosave-error-border #ff758f4d
+--crosshook-skeleton-color-to #101322ff
+--crosshook-palette-border-on-dark #ffffff14
+--crosshook-palette-bg-dark-98 #0d1322fa
+--crosshook-palette-bg-dark-90 #0d1322e6
+--crosshook-protonup-catalog-provider-toggle-gap 8px
+--crosshook-protonup-catalog-provider-toggle-margin-top 6px
+--crosshook-radius-lg 20px
+--crosshook-radius-md 14px
+--crosshook-radius-sm 10px
+--crosshook-touch-target-min 48px
+--crosshook-touch-target-compact 44px
+--crosshook-button-height-compact 44px
+--crosshook-subtab-min-height 44px
+--crosshook-subtab-padding-inline 16px
+--crosshook-panel-padding 20px
+--crosshook-card-padding 28px
+--crosshook-settings-grid-gap 20px
+--crosshook-community-profile-grid-min 280px
+--crosshook-console-drawer-handle-height 44px
+--crosshook-content-console-gap 12px
+--crosshook-grid-gap 20px
+--crosshook-library-card-width 190px
+--crosshook-library-card-footer-height 56px
+--crosshook-library-grid-gap 20px
+--crosshook-custom-env-rows-gap 12px
+--crosshook-custom-env-row-gap 8px
+--crosshook-custom-env-fields-gap 10px
+--crosshook-custom-env-add-margin-top 12px
+--crosshook-page-padding 32px
+--crosshook-modal-width 440px
+--crosshook-modal-max-height 560px
+--crosshook-modal-offset 32px
+--crosshook-modal-body-gap 12px
+--crosshook-modal-body-padding-inline 20px
+--crosshook-protondb-panel-gap 16px
+--crosshook-protondb-panel-margin-top 18px
+--crosshook-media-slot-preview-radius 6px
+--crosshook-transition-fast 140ms
+--crosshook-transition-standard 220ms
+--crosshook-skeleton-duration 1.8s
+--crosshook-proton-manager-header-shadow 18px 36px 0px #0000008c
+--crosshook-shadow-soft 18px 40px 0px #00000085
+--crosshook-shadow-strong 28px 70px 0px #00000099
+button Primary bg #facc15ff hover #f97316ff border #facc1573 fg #0b0c12ff h 48px
+button Secondary bg #1a1d28ff hover #101322ff border #f8fafcff fg #f8fafcff h 48px
+button Ghost bg #f8fafc00 hover #facc1559 border #f8fafc66 fg #f8fafce6 h 48px
+button Warning bg #facc1529 hover #facc1542 border #facc1547 fg #facc15ff h 48px
+button Danger bg #fb718529 hover #fb718542 border #fb718547 fg #fb7185ff h 48px
+surface Page bg #0b0c12ff border none r 0px p 32px shadow false
+surface Panel bg #1a1d28ff border #e2e8f0ff r 20px p 20px shadow false
+surface Card bg #1a1d28ff border #e2e8f0ff r 20px p 28px shadow true
+surface Elevated bg #101322ff border #f8fafcff r 14px p 8px shadow true
+surface Modal bg #101322ff border #f8fafcff r 20px p 20px shadow true
+surface Inset bg #0a0f1cff border #f8fafcff r 14px p 14px shadow false
+tone Neutral fg #f8fafce6 bg #f8fafc00
+tone Accent fg #f97316ff bg #f973161f
+tone Success fg #22d3eeff bg #22d3ee1f
+tone Warning fg #facc15ff bg #facc151f
+tone Danger fg #fb7185ff bg #fb71851f
+tone Info fg #7dd3fcff bg #7dd3fc1f
+text Title Inter 26px FontWeight(700.0) #f8fafcff
+text Heading Inter 20px FontWeight(600.0) #f8fafcff
+text Eyebrow Inter 12px FontWeight(700.0) #f97316ff
+text Body Inter 14.5px FontWeight(400.0) #f8fafcff
+text Muted Inter 14.5px FontWeight(400.0) #f8fafce6
+text Subtle Inter 13.6px FontWeight(400.0) #e2e8f0cc
+text Caption Inter 12px FontWeight(500.0) #f8fafce6
+text Mono JetBrains Mono 13.6px FontWeight(400.0) #f8fafcff
+focus ring 2px
+## controller-mode
+--crosshook-color-bg #181a24ff
+--crosshook-color-bg-elevated #1f2233ff
+--crosshook-color-surface #141620ff
+--crosshook-color-surface-strong #0c1120ff
+--crosshook-color-surface-1 #1a1d28ff
+--crosshook-color-border #e0e0e01f
+--crosshook-color-border-strong #e0e0e038
+--crosshook-library-card-control-border #ffffff38
+--crosshook-library-card-control-surface #0a0e1c8c
+--crosshook-library-card-control-surface-hover #0a0e1cb8
+--crosshook-library-card-btn-border #6ba3d98c
+--crosshook-library-card-btn-bg #6ba3d933
+--crosshook-library-card-btn-bg-hover #6ba3d952
+--crosshook-color-border-muted #ffffff1a
+--crosshook-color-text #e0e0e0ff
+--crosshook-color-text-muted #e0e0e0c2
+--crosshook-color-text-subtle #e0e0e08f
+--crosshook-color-accent #4a7db5ff
+--crosshook-color-accent-strong #6ba3d9ff
+--crosshook-color-accent-soft #4a7db529
+--crosshook-color-accent-glow #6ba3d938
+--crosshook-focus-ring-inner #ffffff0f
+--crosshook-color-success #28c76fff
+--crosshook-color-warning #f5c542ff
+--crosshook-color-danger #ff758fff
+--crosshook-color-capability-available #4ade80ff
+--crosshook-color-capability-available-bg #4ade801f
+--crosshook-color-capability-available-border #4ade8047
+--crosshook-color-capability-degraded #fbbf24ff
+--crosshook-color-capability-degraded-bg #fbbf241f
+--crosshook-color-capability-degraded-border #fbbf2447
+--crosshook-color-capability-unavailable #f87171ff
+--crosshook-color-capability-unavailable-bg #f871711f
+--crosshook-color-capability-unavailable-border #f8717147
+--crosshook-color-on-success #ffffffff
+--crosshook-color-on-error #ffffffff
+--crosshook-color-on-accent-strong #ffffffff
+--crosshook-color-not-configured-bg #e0e0e038
+--crosshook-color-not-configured-text #e0e0e08f
+--crosshook-color-not-configured-label #e0e0e0c2
+--crosshook-color-pipeline-connector-success #5dce907e
+--crosshook-color-pipeline-connector-active #88b2db88
+--crosshook-color-pipeline-connector-error #f694a67e
+--crosshook-color-pipeline-connector-waiting #f0cc6988
+--crosshook-color-danger-bg #f8717114
+--crosshook-divider-color #94a3b833
+--crosshook-dashboard-pill-bg #3b82f614
+--crosshook-dashboard-pill-border #94a3b833
+--crosshook-dashboard-kv-row-border #94a3b824
+--crosshook-gradient-proton-panel-top-08 #3b82f614
+--crosshook-gradient-proton-panel-top-06 #3b82f60f
+--crosshook-gradient-proton-panel-bottom-014 #0f172a24
+--crosshook-gradient-proton-panel-bottom-012 #0f172a1f
+--crosshook-gradient-proton-panel-bottom-010 #0f172a1a
+--crosshook-proton-manager-panel-border #94a3b829
+--crosshook-offline-ready #4caf50ff
+--crosshook-offline-partial #ff9800ff
+--crosshook-offline-not-ready #f44336ff
+--crosshook-offline-unknown #9e9e9eff
+--crosshook-community-cache-border #78787859
+--crosshook-community-cache-bg #78787814
+--crosshook-color-diff-add #4ade80ff
+--crosshook-color-diff-add-bg #4ade8012
+--crosshook-color-diff-remove #f87171ff
+--crosshook-color-diff-remove-bg #f8717112
+--crosshook-color-diff-meta #7dd3fcff
+--crosshook-color-info #7dd3fcff
+--crosshook-protondb-accent-border #4a7db580
+--crosshook-protondb-accent-bg-08 #4a7db514
+--crosshook-protondb-accent-bg-14 #4a7db524
+--crosshook-autosave-saving-bg #f5c54224
+--crosshook-autosave-saving-border #f5c5424d
+--crosshook-autosave-success-bg #28c76f29
+--crosshook-autosave-success-border #28c76f4d
+--crosshook-autosave-warning-bg #f5c54224
+--crosshook-autosave-warning-border #f5c5424d
+--crosshook-autosave-error-bg #ff758f24
+--crosshook-autosave-error-border #ff758f4d
+--crosshook-skeleton-color-to #1f2233ff
+--crosshook-palette-border-on-dark #ffffff14
+--crosshook-palette-bg-dark-98 #0d1322fa
+--crosshook-palette-bg-dark-90 #0d1322e6
+--crosshook-protonup-catalog-provider-toggle-gap 8px
+--crosshook-protonup-catalog-provider-toggle-margin-top 6px
+--crosshook-radius-lg 20px
+--crosshook-radius-md 14px
+--crosshook-radius-sm 10px
+--crosshook-touch-target-min 56px
+--crosshook-touch-target-compact 44px
+--crosshook-button-height-compact 44px
+--crosshook-subtab-min-height 48px
+--crosshook-subtab-padding-inline 20px
+--crosshook-panel-padding 24px
+--crosshook-card-padding 32px
+--crosshook-settings-grid-gap 24px
+--crosshook-community-profile-grid-min 340px
+--crosshook-console-drawer-handle-height 44px
+--crosshook-content-console-gap 12px
+--crosshook-grid-gap 20px
+--crosshook-library-card-width 190px
+--crosshook-library-card-footer-height 56px
+--crosshook-library-grid-gap 20px
+--crosshook-custom-env-rows-gap 12px
+--crosshook-custom-env-row-gap 8px
+--crosshook-custom-env-fields-gap 10px
+--crosshook-custom-env-add-margin-top 12px
+--crosshook-page-padding 32px
+--crosshook-modal-width 440px
+--crosshook-modal-max-height 560px
+--crosshook-modal-offset 32px
+--crosshook-modal-body-gap 12px
+--crosshook-modal-body-padding-inline 20px
+--crosshook-protondb-panel-gap 16px
+--crosshook-protondb-panel-margin-top 18px
+--crosshook-media-slot-preview-radius 6px
+--crosshook-transition-fast 140ms
+--crosshook-transition-standard 220ms
+--crosshook-skeleton-duration 1.8s
+--crosshook-proton-manager-header-shadow 18px 36px 0px #02061729
+--crosshook-shadow-soft 18px 40px 0px #00000052
+--crosshook-shadow-strong 28px 70px 0px #0000006b
+button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff h 56px
+button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff h 56px
+button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 h 56px
+button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff h 56px
+button Danger bg #ff758f29 hover #ff758f42 border #ff758f47 fg #ff758fff h 56px
+surface Page bg #181a24ff border none r 0px p 32px shadow false
+surface Panel bg #1a1d28ff border #e0e0e01f r 20px p 24px shadow false
+surface Card bg #1a1d28ff border #e0e0e01f r 20px p 32px shadow true
+surface Elevated bg #1f2233ff border #e0e0e038 r 14px p 8px shadow true
+surface Modal bg #1f2233ff border #e0e0e038 r 20px p 20px shadow true
+surface Inset bg #0c1120ff border #e0e0e038 r 14px p 14px shadow false
+tone Neutral fg #e0e0e0c2 bg #e0e0e000
+tone Accent fg #6ba3d9ff bg #6ba3d91f
+tone Success fg #28c76fff bg #28c76f1f
+tone Warning fg #f5c542ff bg #f5c5421f
+tone Danger fg #ff758fff bg #ff758f1f
+tone Info fg #7dd3fcff bg #7dd3fc1f
+text Title Inter 26px FontWeight(700.0) #e0e0e0ff
+text Heading Inter 20px FontWeight(600.0) #e0e0e0ff
+text Eyebrow Inter 12px FontWeight(700.0) #6ba3d9ff
+text Body Inter 14.5px FontWeight(400.0) #e0e0e0ff
+text Muted Inter 14.5px FontWeight(400.0) #e0e0e0c2
+text Subtle Inter 13.6px FontWeight(400.0) #e0e0e08f
+text Caption Inter 12px FontWeight(500.0) #e0e0e0c2
+text Mono JetBrains Mono 13.6px FontWeight(400.0) #e0e0e0ff
+focus ring 3px

@@ -1,0 +1,317 @@
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use gpui::{px, size, Rgba};
+
+use super::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole, Tone};
+use super::value::{mix_srgb, rgba8};
+use super::*;
+
+const SNAPSHOT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/snapshots/theme_gallery.txt"
+);
+
+fn hex(c: Rgba) -> String {
+    let b = |v: f32| (v * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b), b(c.a))
+}
+
+fn tokens(high_contrast: bool, controller_mode: bool, viewport: Option<(f32, f32)>) -> TokenValues {
+    TokenValues::resolve(&Conditions {
+        high_contrast,
+        controller_mode,
+        viewport,
+    })
+}
+
+#[test]
+fn default_and_high_contrast_values_match_variables_css() {
+    let base = tokens(false, false, None);
+    assert_eq!(hex(base.color(ColorToken::Bg)), "#181a24ff");
+    assert_eq!(hex(base.color(ColorToken::AccentStrong)), "#6ba3d9ff");
+    assert_eq!(hex(base.color(ColorToken::Border)), "#e0e0e01f");
+    let hc = tokens(true, false, None);
+    assert_eq!(hex(hc.color(ColorToken::Bg)), "#0b0c12ff");
+    assert_eq!(hex(hc.color(ColorToken::AccentStrong)), "#f97316ff");
+    // Tokens high contrast does not override keep their default.
+    assert_eq!(
+        hc.color(ColorToken::DiffAdd),
+        base.color(ColorToken::DiffAdd)
+    );
+}
+
+#[test]
+fn var_references_follow_the_overridden_token() {
+    let base = tokens(false, false, None);
+    assert_eq!(
+        base.color(ColorToken::Info),
+        base.color(ColorToken::DiffMeta)
+    );
+    assert_eq!(
+        base.color(ColorToken::NotConfiguredText),
+        base.color(ColorToken::TextSubtle)
+    );
+    // color-mix reads the high-contrast border, as the browser does.
+    let hc = tokens(true, false, None);
+    let expected = mix_srgb(
+        hc.color(ColorToken::Success),
+        0.35,
+        hc.color(ColorToken::BorderStrong),
+    );
+    assert_eq!(hc.color(ColorToken::PipelineConnectorSuccess), expected);
+    assert_eq!(
+        base.length(LengthToken::LibraryGridGap),
+        base.length(LengthToken::GridGap)
+    );
+}
+
+#[test]
+fn color_mix_premultiplies_alpha() {
+    let opaque = rgba8(255, 0, 0, 1.0);
+    let clear = rgba8(0, 0, 255, 0.0);
+    let mixed = mix_srgb(opaque, 0.5, clear);
+    assert_eq!(hex(mixed), "#ff000080");
+}
+
+#[test]
+fn cascade_uses_specificity_before_source_order() {
+    let touch = |hc, cm, viewport| tokens(hc, cm, viewport).length(LengthToken::TouchTargetMin);
+    let short = Some((1600.0, 700.0));
+    assert_eq!(touch(false, false, None), 48.0);
+    assert_eq!(touch(false, false, short), 44.0);
+    // `:root[data-…controller-mode]` (0,2,0) beats `@media (max-height) :root` (0,1,0).
+    assert_eq!(touch(false, true, None), 56.0);
+    // …and the controller-mode max-height block (0,2,0, later) beats both.
+    assert_eq!(touch(false, true, short), 50.0);
+}
+
+#[test]
+fn breakpoints_follow_the_viewport() {
+    let padding = |viewport| tokens(false, false, viewport).length(LengthToken::PagePadding);
+    assert_eq!(padding(None), 32.0);
+    assert_eq!(padding(Some((1360.0, 900.0))), 20.0);
+    assert_eq!(padding(Some((900.0, 900.0))), 16.0);
+    assert_eq!(padding(Some((800.0, 700.0))), 14.0);
+}
+
+#[test]
+fn every_token_resolves_under_every_condition() {
+    for hc in [false, true] {
+        for cm in [false, true] {
+            for viewport in [
+                None,
+                Some((800.0, 600.0)),
+                Some((1200.0, 800.0)),
+                Some((2560.0, 1440.0)),
+            ] {
+                let t = tokens(hc, cm, viewport);
+                for token in ColorToken::ALL {
+                    let c = t.color(token);
+                    assert!(
+                        [c.r, c.g, c.b, c.a].iter().all(|v| (0.0..=1.0).contains(v)),
+                        "{token:?}"
+                    );
+                }
+                for token in LengthToken::ALL {
+                    assert!(t.length(token).is_finite(), "{token:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn modifiers_scale_spacing_and_motion() {
+    let base = Theme::default();
+    let compact = Theme::new(ThemeOptions {
+        density: Density::Compact,
+        ..ThemeOptions::default()
+    });
+    assert_eq!(compact.length(LengthToken::PanelPadding), px(20.0 * 0.85));
+    // Density never shrinks touch targets.
+    assert_eq!(
+        compact.length(LengthToken::TouchTargetMin),
+        base.length(LengthToken::TouchTargetMin)
+    );
+    let scaled = Theme::new(ThemeOptions {
+        ui_scale: 1.5,
+        ..ThemeOptions::default()
+    });
+    assert_eq!(scaled.length(LengthToken::RadiusLg), px(30.0));
+    assert_eq!(scaled.text_size(TextSize::Lg), px(24.0));
+    let reduced = Theme::new(ThemeOptions {
+        reduced_motion: true,
+        ..ThemeOptions::default()
+    });
+    assert_eq!(
+        reduced.duration(DurationToken::TransitionStandard),
+        Duration::ZERO
+    );
+    assert_eq!(
+        base.duration(DurationToken::TransitionStandard),
+        Duration::from_millis(220)
+    );
+    for bad in [f32::NAN, 0.0, -1.0, f32::INFINITY] {
+        let theme = Theme::new(ThemeOptions {
+            ui_scale: bad,
+            ..ThemeOptions::default()
+        });
+        assert_eq!(theme.scaled(10.0), px(10.0), "ui_scale {bad}");
+    }
+}
+
+#[test]
+fn controller_mode_widens_the_focus_ring() {
+    let controller = Theme::new(ThemeOptions {
+        controller_mode: true,
+        ..ThemeOptions::default()
+    });
+    assert!(controller.focus_ring_width() > Theme::default().focus_ring_width());
+}
+
+#[test]
+fn with_viewport_re_resolves_breakpoints() {
+    let theme = Theme::default().with_viewport(size(px(800.0), px(700.0)));
+    assert_eq!(theme.length(LengthToken::PagePadding), px(14.0));
+}
+
+#[test]
+fn only_containers_get_shadows() {
+    let theme = Theme::default();
+    for kind in SurfaceKind::ALL {
+        let has = styles::surface(&theme, kind).shadow.is_some();
+        let expected = matches!(
+            kind,
+            SurfaceKind::Card | SurfaceKind::Elevated | SurfaceKind::Modal
+        );
+        assert_eq!(has, expected, "{kind:?}");
+    }
+}
+
+/// High contrast must pass WCAG AA (Classic's white-on-yellow did not). The standard palette
+/// keeps Classic's white on accent (4.3:1) for parity; the accessibility pass (M6-02) owns it.
+#[test]
+fn primary_button_text_is_readable() {
+    let hc = Theme::new(ThemeOptions {
+        contrast: Contrast::High,
+        ..ThemeOptions::default()
+    });
+    let b = styles::button(&hc, ButtonVariant::Primary, ButtonSize::Regular);
+    let ratio = styles::contrast_ratio(b.foreground, b.background);
+    assert!(ratio >= 4.5, "high contrast: {ratio}");
+    let base = styles::button(
+        &Theme::default(),
+        ButtonVariant::Primary,
+        ButtonSize::Regular,
+    );
+    assert_eq!(
+        base.foreground,
+        Theme::default().color(ColorToken::OnAccentStrong)
+    );
+}
+
+/// Every token and style output for one variant, one value per line.
+fn dump(name: &str, theme: &Theme, out: &mut String) {
+    let _ = writeln!(out, "## {name}");
+    for token in ColorToken::ALL {
+        let _ = writeln!(out, "{} {}", token.css_name(), hex(theme.rgba(token)));
+    }
+    for token in LengthToken::ALL {
+        let _ = writeln!(out, "{} {:?}", token.css_name(), theme.length(token));
+    }
+    for token in DurationToken::ALL {
+        let _ = writeln!(out, "{} {:?}", token.css_name(), theme.duration(token));
+    }
+    for token in ShadowToken::ALL {
+        let s = theme.shadow(token);
+        let _ = writeln!(
+            out,
+            "{} {:?} {:?} {:?} {}",
+            token.css_name(),
+            s.offset.y,
+            s.blur_radius,
+            s.spread_radius,
+            hex(s.color.to_rgb())
+        );
+    }
+    for variant in ButtonVariant::ALL {
+        let b = styles::button(theme, variant, ButtonSize::Regular);
+        let _ = writeln!(
+            out,
+            "button {variant:?} bg {} hover {} border {} fg {} h {:?}",
+            hex(b.background.to_rgb()),
+            hex(b.background_hover.to_rgb()),
+            hex(b.border.to_rgb()),
+            hex(b.foreground.to_rgb()),
+            b.min_height
+        );
+    }
+    for kind in SurfaceKind::ALL {
+        let s = styles::surface(theme, kind);
+        let _ = writeln!(
+            out,
+            "surface {kind:?} bg {} border {} r {:?} p {:?} shadow {}",
+            hex(s.background.to_rgb()),
+            s.border.map_or("none".into(), |c| hex(c.to_rgb())),
+            s.radius,
+            s.padding,
+            s.shadow.is_some()
+        );
+    }
+    for t in Tone::ALL {
+        let s = styles::tone(theme, t);
+        let _ = writeln!(
+            out,
+            "tone {t:?} fg {} bg {}",
+            hex(s.foreground.to_rgb()),
+            hex(s.background.to_rgb())
+        );
+    }
+    for role in TextRole::ALL {
+        let s = styles::text(theme, role);
+        let _ = writeln!(
+            out,
+            "text {role:?} {} {:?} {:?} {}",
+            s.family,
+            s.size,
+            s.weight,
+            hex(s.color.to_rgb())
+        );
+    }
+    let _ = writeln!(out, "focus ring {:?}", theme.focus_ring_width());
+}
+
+/// The gallery's variants: default, high contrast and controller mode. The snapshot is the
+/// resolved theme behind every gallery swatch; pixel snapshots come with the gpui harness (M1-24).
+#[test]
+fn gallery_snapshot_matches() {
+    let mut out = String::new();
+    dump("default", &Theme::default(), &mut out);
+    dump(
+        "high-contrast",
+        &Theme::new(ThemeOptions {
+            contrast: Contrast::High,
+            ..ThemeOptions::default()
+        }),
+        &mut out,
+    );
+    dump(
+        "controller-mode",
+        &Theme::new(ThemeOptions {
+            controller_mode: true,
+            ..ThemeOptions::default()
+        }),
+        &mut out,
+    );
+    if std::env::var_os("UPDATE_THEME_SNAPSHOTS").is_some() {
+        std::fs::write(SNAPSHOT, &out).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(SNAPSHOT)
+        .expect("missing snapshot; run with UPDATE_THEME_SNAPSHOTS=1 and review it");
+    assert!(
+        expected == out,
+        "theme snapshot changed; review the diff and rerun with UPDATE_THEME_SNAPSHOTS=1"
+    );
+}
