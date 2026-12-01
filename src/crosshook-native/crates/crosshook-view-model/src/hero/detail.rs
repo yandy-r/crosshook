@@ -14,8 +14,16 @@
 //!   click, the details button) reopens that tab; an explicit
 //!   [`TabRequest::Tab`] (the card's Launch and Edit buttons) wins.
 //! - **Stale replies.** Every load carries the generation it was issued under;
-//!   opening another game, switching the active profile or reloading starts a
-//!   new generation, so an older reply is ignored.
+//!   opening another game, switching the active profile, reloading or closing
+//!   starts a new generation, so an older reply is ignored. Store metadata
+//!   belongs to the game (the card's Steam App ID, looked up at open in
+//!   parallel with the profile, as Classic does), so it has its own generation
+//!   and a profile switch keeps it.
+//! - **Reloads keep what is shown.** A reload of the same profile (an app
+//!   event, a save from the Profiles tab, a resync) keeps the loaded values on
+//!   screen until the new ones arrive; only another profile shows loading
+//!   states. Favorite-only changes never reach the hero (the bridge filters
+//!   them; the header reads favorites from the Library).
 //! - **Read-only summary.** A reload replaces only this read-only summary. The
 //!   profile editor mounted in the Profiles tab (M2-05) owns its own draft, and
 //!   nothing here ever writes into it (see Classic bug YAN-1987, where a reload
@@ -30,11 +38,16 @@
 //! use crosshook_view_model::ViewModel;
 //!
 //! let mut vm = HeroDetailViewModel::default();
-//! let effects = vm.reduce(HeroIntent::Open { profile: "elden".into(), tab: TabRequest::Remembered });
-//! assert_eq!(effects.len(), 2); // profile and health loads
+//! let open = || HeroIntent::Open {
+//!     profile: "elden".into(),
+//!     app_id: "1245620".into(),
+//!     tab: TabRequest::Remembered,
+//! };
+//! let effects = vm.reduce(open());
+//! assert_eq!(effects.len(), 3); // profile, health and store metadata
 //! vm.reduce(HeroIntent::SelectTab(HeroTab::History));
 //! vm.reduce(HeroIntent::Close);
-//! vm.reduce(HeroIntent::Open { profile: "elden".into(), tab: TabRequest::Remembered });
+//! vm.reduce(open());
 //! assert_eq!(vm.tab(), Some(HeroTab::History));
 //! ```
 
@@ -218,10 +231,13 @@ impl<T> Load<T> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeroIntent {
     /// Opens the game of library card `profile` (its active profile is
-    /// `profile`). Reopening the open game only applies `tab`.
+    /// `profile`; trimmed, blank is ignored). Reopening the open game only
+    /// applies `tab`.
     Open {
         /// Library card (profile) name.
         profile: String,
+        /// The card's Steam App ID; store metadata is looked up when numeric.
+        app_id: String,
         /// Tab to show.
         tab: TabRequest,
     },
@@ -284,7 +300,7 @@ pub enum HeroEffect {
     },
     /// Look up Steam store metadata; answer with [`HeroIntent::MetadataLoaded`].
     LoadMetadata {
-        /// Generation to echo back.
+        /// Metadata generation to echo back (separate from the profile one).
         generation: u64,
         /// Numeric Steam App ID.
         app_id: String,
@@ -310,6 +326,8 @@ pub enum HeroEffect {
 struct OpenHero {
     /// Library card the hero was opened from: the game's identity.
     game: String,
+    /// The card's trimmed Steam App ID (store metadata).
+    app_id: String,
     /// Active profile (a card of this game).
     active: String,
     tab: HeroTab,
@@ -324,7 +342,10 @@ pub struct HeroDetailViewModel {
     open: Option<OpenHero>,
     /// Last tab of each game, by library card name.
     remembered: BTreeMap<String, HeroTab>,
+    /// Generation of the profile and health loads.
     generation: u64,
+    /// Generation of the store-metadata load.
+    metadata_generation: u64,
 }
 
 impl HeroDetailViewModel {

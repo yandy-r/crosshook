@@ -424,7 +424,10 @@ both must match.
 - **Hero Detail screen** (`hero::detail`, `HeroDetailViewModel`): which game
   is open, its active profile, the tab, and the profile / health / store
   metadata loads (each `HeroEffect::Load*` carries a generation; opening,
-  switching profile, reloading or closing makes older replies stale). The tab
+  switching profile, reloading or closing makes older replies stale). Store
+  metadata belongs to the game (the card's App ID, looked up at open in
+  parallel), so a profile switch keeps it; a reload of the same profile keeps
+  the shown values until the new ones arrive. The tab
   is remembered per game for the session: `TabRequest::Remembered` (Enter,
   click) reopens it, an explicit `TabRequest::Tab` (the card's Launch and Edit
   buttons) wins. `HeroEffect::Launch` (consumed by M2-07) and

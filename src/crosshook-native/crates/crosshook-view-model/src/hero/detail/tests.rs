@@ -2,9 +2,15 @@ use super::*;
 use crate::testing::Script;
 use crate::{ServiceErrorKind, ViewModel};
 
+/// Opens `profile` without a Steam App ID (no metadata lookup).
 fn open(profile: &str, tab: TabRequest) -> HeroIntent {
+    open_with(profile, "", tab)
+}
+
+fn open_with(profile: &str, app_id: &str, tab: TabRequest) -> HeroIntent {
     HeroIntent::Open {
         profile: profile.into(),
+        app_id: app_id.into(),
         tab,
     }
 }
@@ -22,10 +28,18 @@ fn loads(generation: u64, name: &str) -> [HeroEffect; 2] {
     ]
 }
 
-fn profile(app_id: &str) -> HeroProfile {
+fn loads_and_metadata(generation: u64, name: &str, meta: u64, app_id: &str) -> Vec<HeroEffect> {
+    let mut effects = loads(generation, name).to_vec();
+    effects.push(HeroEffect::LoadMetadata {
+        generation: meta,
+        app_id: app_id.into(),
+    });
+    effects
+}
+
+fn profile() -> HeroProfile {
     HeroProfile {
         game_name: "Elden Ring".into(),
-        art_app_id: app_id.into(),
         method: Some(LaunchMethod::ProtonRun),
         ..HeroProfile::default()
     }
@@ -41,64 +55,68 @@ fn health() -> HeroHealth {
     }
 }
 
+fn store() -> StoreMetadata {
+    StoreMetadata {
+        available: true,
+        name: Some("ELDEN RING".into()),
+        ..StoreMetadata::default()
+    }
+}
+
 fn error() -> ServiceError {
     ServiceError::new(ServiceErrorKind::NotFound, "profile not found")
 }
 
+fn profile_loaded(generation: u64) -> HeroIntent {
+    HeroIntent::ProfileLoaded {
+        generation,
+        result: Ok(profile()),
+    }
+}
+
+fn health_loaded(generation: u64) -> HeroIntent {
+    HeroIntent::HealthLoaded {
+        generation,
+        result: Ok(health()),
+    }
+}
+
+fn metadata_loaded(generation: u64, result: Result<StoreMetadata, ServiceError>) -> HeroIntent {
+    HeroIntent::MetadataLoaded { generation, result }
+}
+
 #[test]
-fn opening_loads_the_profile_and_health_then_metadata() {
+fn opening_loads_the_profile_health_and_store_metadata_in_parallel() {
     Script::new(HeroDetailViewModel::default())
-        .step(open("elden", TabRequest::Remembered), loads(1, "elden"))
+        .step(
+            open_with("elden", " 1245620 ", TabRequest::Remembered),
+            loads_and_metadata(1, "elden", 1, "1245620"),
+        )
         .assert_state(|vm| {
             assert_eq!(vm.game(), Some("elden"));
             assert_eq!(vm.active_profile(), Some("elden"));
             assert_eq!(vm.tab(), Some(HeroTab::Overview));
             assert!(vm.profile().is_some_and(Load::is_loading));
-            assert_eq!(vm.metadata(), Some(&Load::Idle));
+            assert!(vm.metadata().is_some_and(Load::is_loading));
         })
-        .step(
-            HeroIntent::ProfileLoaded {
-                generation: 1,
-                result: Ok(profile(" 1245620 ")),
-            },
-            [HeroEffect::LoadMetadata {
-                generation: 1,
-                app_id: "1245620".into(),
-            }],
-        )
-        .step(
-            HeroIntent::HealthLoaded {
-                generation: 1,
-                result: Ok(health()),
-            },
-            [],
-        )
-        .step(
-            HeroIntent::MetadataLoaded {
-                generation: 1,
-                result: Ok(StoreMetadata::default()),
-            },
-            [],
-        )
+        .step(profile_loaded(1), [])
+        .step(health_loaded(1), [])
+        .step(metadata_loaded(1, Ok(store())), [])
         .assert_state(|vm| {
             assert!(vm.profile().and_then(Load::ready).is_some());
             assert!(vm.health().and_then(Load::ready).is_some());
-            assert_eq!(vm.metadata(), Some(&Load::Ready(StoreMetadata::default())));
+            assert_eq!(vm.metadata(), Some(&Load::Ready(store())));
         })
         .into_inner();
 }
 
 #[test]
 fn no_metadata_lookup_without_a_numeric_app_id() {
-    for app_id in ["", "abc", "12a", " "] {
+    for app_id in ["", "abc", "12a", " ", "0x1"] {
         Script::new(HeroDetailViewModel::default())
-            .step(open("game", TabRequest::Remembered), loads(1, "game"))
             .step(
-                HeroIntent::ProfileLoaded {
-                    generation: 1,
-                    result: Ok(profile(app_id)),
-                },
-                [],
+                open_with("game", app_id, TabRequest::Remembered),
+                loads(1, "game"),
             )
             .assert_state(|vm| assert_eq!(vm.metadata(), Some(&Load::Idle)))
             .into_inner();
@@ -106,9 +124,12 @@ fn no_metadata_lookup_without_a_numeric_app_id() {
 }
 
 #[test]
-fn a_failed_profile_load_is_shown_and_skips_metadata() {
+fn a_failed_profile_load_still_shows_store_metadata() {
     Script::new(HeroDetailViewModel::default())
-        .step(open("gone", TabRequest::Remembered), loads(1, "gone"))
+        .step(
+            open_with("gone", "10", TabRequest::Remembered),
+            loads_and_metadata(1, "gone", 1, "10"),
+        )
         .step(
             HeroIntent::ProfileLoaded {
                 generation: 1,
@@ -116,7 +137,21 @@ fn a_failed_profile_load_is_shown_and_skips_metadata() {
             },
             [],
         )
-        .assert_state(|vm| assert_eq!(vm.profile(), Some(&Load::Failed(error()))))
+        .step(metadata_loaded(1, Err(error())), [])
+        .assert_state(|vm| {
+            assert_eq!(vm.profile(), Some(&Load::Failed(error())));
+            assert_eq!(vm.metadata(), Some(&Load::Failed(error())));
+        })
+        .into_inner();
+}
+
+#[test]
+fn a_blank_open_is_ignored_and_names_are_trimmed() {
+    Script::new(HeroDetailViewModel::default())
+        .step(open("  ", TabRequest::Remembered), [])
+        .assert_state(|vm| assert!(!vm.is_open()))
+        .step(open(" a ", TabRequest::Remembered), loads(1, "a"))
+        .assert_state(|vm| assert_eq!(vm.game(), Some("a")))
         .into_inner();
 }
 
@@ -142,6 +177,30 @@ fn the_tab_is_remembered_per_game_and_explicit_requests_win() {
         .assert_state(|vm| {
             assert_eq!(vm.tab(), Some(HeroTab::Profiles));
             assert_eq!(vm.remembered_tab("a"), Some(HeroTab::Profiles));
+        })
+        .into_inner();
+}
+
+#[test]
+fn opening_another_game_while_one_is_open_replaces_it() {
+    Script::new(HeroDetailViewModel::default())
+        .step(
+            open_with("a", "1", TabRequest::Tab(HeroTab::Trainer)),
+            loads_and_metadata(1, "a", 1, "1"),
+        )
+        .step(
+            open_with("b", "2", TabRequest::Remembered),
+            loads_and_metadata(2, "b", 2, "2"),
+        )
+        // Late replies for `a` are ignored.
+        .step(profile_loaded(1), [])
+        .step(metadata_loaded(1, Ok(store())), [])
+        .assert_state(|vm| {
+            assert_eq!(vm.game(), Some("b"));
+            assert_eq!(vm.tab(), Some(HeroTab::Overview));
+            assert_eq!(vm.remembered_tab("a"), Some(HeroTab::Trainer));
+            assert!(vm.profile().is_some_and(Load::is_loading));
+            assert!(vm.metadata().is_some_and(Load::is_loading));
         })
         .into_inner();
 }
@@ -190,40 +249,49 @@ fn tab_intents_do_nothing_while_closed() {
 }
 
 #[test]
-fn replies_from_an_older_generation_are_ignored() {
+fn switching_profile_reloads_the_profile_but_keeps_store_metadata() {
     Script::new(HeroDetailViewModel::default())
-        .step(open("a", TabRequest::Remembered), loads(1, "a"))
+        .step(
+            open_with("a", "7", TabRequest::Remembered),
+            loads_and_metadata(1, "a", 1, "7"),
+        )
         .step(HeroIntent::SelectProfile("a-alt".into()), loads(2, "a-alt"))
-        .step(
-            HeroIntent::ProfileLoaded {
-                generation: 1,
-                result: Ok(profile("1")),
-            },
-            [],
-        )
-        .step(
-            HeroIntent::HealthLoaded {
-                generation: 1,
-                result: Ok(health()),
-            },
-            [],
-        )
+        // The old profile's replies are stale; the game's metadata is not.
+        .step(profile_loaded(1), [])
+        .step(health_loaded(1), [])
+        .step(metadata_loaded(1, Ok(store())), [])
         .assert_state(|vm| {
             assert_eq!(vm.active_profile(), Some("a-alt"));
             assert_eq!(vm.game(), Some("a"));
             assert!(vm.profile().is_some_and(Load::is_loading));
             assert!(vm.health().is_some_and(Load::is_loading));
+            assert_eq!(vm.metadata(), Some(&Load::Ready(store())));
         })
         // A reply that lands after Close never applies.
         .step(HeroIntent::Close, [])
-        .step(
-            HeroIntent::ProfileLoaded {
-                generation: 2,
-                result: Ok(profile("1")),
-            },
-            [],
-        )
+        .step(profile_loaded(2), [])
         .assert_state(|vm| assert!(!vm.is_open()))
+        .into_inner();
+}
+
+#[test]
+fn a_refresh_keeps_the_shown_values_and_ignores_older_metadata() {
+    Script::new(HeroDetailViewModel::default())
+        .step(
+            open_with("a", "7", TabRequest::Remembered),
+            loads_and_metadata(1, "a", 1, "7"),
+        )
+        .step(profile_loaded(1), [])
+        .step(health_loaded(1), [])
+        .step(metadata_loaded(1, Ok(store())), [])
+        .step(HeroIntent::Refresh, loads_and_metadata(2, "a", 2, "7"))
+        .assert_state(|vm| {
+            assert_eq!(vm.profile(), Some(&Load::Ready(profile())));
+            assert_eq!(vm.health(), Some(&Load::Ready(health())));
+            assert_eq!(vm.metadata(), Some(&Load::Ready(store())));
+        })
+        .step(metadata_loaded(1, Err(error())), [])
+        .assert_state(|vm| assert_eq!(vm.metadata(), Some(&Load::Ready(store()))))
         .into_inner();
 }
 
@@ -240,13 +308,15 @@ fn selecting_the_active_or_a_blank_profile_does_not_reload() {
 fn profile_changes_reload_only_when_the_active_profile_may_be_affected() {
     Script::new(HeroDetailViewModel::default())
         .step(open("a", TabRequest::Remembered), loads(1, "a"))
+        .step(profile_loaded(1), [])
         .step(HeroIntent::ProfilesChanged(vec!["b".into()]), [])
         .step(
             HeroIntent::ProfilesChanged(vec!["b".into(), "a".into()]),
             loads(2, "a"),
         )
+        // A save of the shown profile keeps the summary on screen.
+        .assert_state(|vm| assert_eq!(vm.profile(), Some(&Load::Ready(profile()))))
         .step(HeroIntent::ProfilesChanged(Vec::new()), loads(3, "a"))
-        .step(HeroIntent::Refresh, loads(4, "a"))
         .step(HeroIntent::Close, [])
         .step(HeroIntent::ProfilesChanged(Vec::new()), [])
         .into_inner();
@@ -257,6 +327,7 @@ fn launch_targets_the_active_profile_and_shows_the_launch_tab() {
     Script::new(HeroDetailViewModel::default())
         .step(open("a", TabRequest::Remembered), loads(1, "a"))
         .step(HeroIntent::SelectProfile("a-alt".into()), loads(2, "a-alt"))
+        // The profile is still loading: the launch flow validates on its own.
         .step(
             HeroIntent::Launch,
             [HeroEffect::Launch {

@@ -11,18 +11,31 @@ fn is_numeric_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// How a reload treats what is already shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reload {
+    /// Another profile: show loading states.
+    Fresh,
+    /// The same profile again: keep showing the loaded values until the new
+    /// ones arrive (a save in the Profiles tab must not blank the page).
+    KeepShown,
+}
+
 impl HeroDetailViewModel {
     /// Starts a new generation and reloads the active profile's summary and
-    /// health. Store metadata follows the profile (it needs its App ID).
-    fn reload(&mut self) -> Vec<HeroEffect> {
+    /// health.
+    fn reload_profile(&mut self, mode: Reload) -> Vec<HeroEffect> {
         self.generation += 1;
         let generation = self.generation;
         let Some(open) = self.open.as_mut() else {
             return Vec::new();
         };
-        open.profile = Load::Loading;
-        open.health = Load::Loading;
-        open.metadata = Load::Idle;
+        if mode == Reload::Fresh || open.profile.ready().is_none() {
+            open.profile = Load::Loading;
+        }
+        if mode == Reload::Fresh || open.health.ready().is_none() {
+            open.health = Load::Loading;
+        }
         vec![
             HeroEffect::LoadProfile {
                 generation,
@@ -33,6 +46,25 @@ impl HeroDetailViewModel {
                 name: open.active.clone(),
             },
         ]
+    }
+
+    /// Starts a new metadata generation and looks up the game's store
+    /// metadata, when it has a numeric Steam App ID.
+    fn reload_metadata(&mut self, mode: Reload) -> Option<HeroEffect> {
+        self.metadata_generation += 1;
+        let generation = self.metadata_generation;
+        let open = self.open.as_mut()?;
+        if !is_numeric_app_id(&open.app_id) {
+            open.metadata = Load::Idle;
+            return None;
+        }
+        if mode == Reload::Fresh || open.metadata.ready().is_none() {
+            open.metadata = Load::Loading;
+        }
+        Some(HeroEffect::LoadMetadata {
+            generation,
+            app_id: open.app_id.clone(),
+        })
     }
 
     /// Shows `tab` when visible and remembers it for the open game.
@@ -69,8 +101,8 @@ impl HeroDetailViewModel {
         }
     }
 
-    /// The open game, when `generation` is the latest (a reply to an older
-    /// load is ignored).
+    /// The open game, when `generation` is the latest profile generation (a
+    /// reply to an older load is ignored).
     fn current_mut(&mut self, generation: u64) -> Option<&mut OpenHero> {
         if generation == self.generation {
             self.open.as_mut()
@@ -86,7 +118,15 @@ impl ViewModel for HeroDetailViewModel {
 
     fn reduce(&mut self, intent: HeroIntent) -> Vec<HeroEffect> {
         match intent {
-            HeroIntent::Open { profile, tab } => {
+            HeroIntent::Open {
+                profile,
+                app_id,
+                tab,
+            } => {
+                let profile = profile.trim().to_owned();
+                if profile.is_empty() {
+                    return Vec::new();
+                }
                 let tab = self.requested_tab(&profile, tab);
                 if self.game() == Some(profile.as_str()) {
                     self.show_tab(tab);
@@ -94,6 +134,7 @@ impl ViewModel for HeroDetailViewModel {
                 }
                 self.open = Some(OpenHero {
                     game: profile.clone(),
+                    app_id: app_id.trim().to_owned(),
                     active: profile,
                     tab: HeroTab::Overview,
                     profile: Load::Idle,
@@ -101,12 +142,15 @@ impl ViewModel for HeroDetailViewModel {
                     metadata: Load::Idle,
                 });
                 self.show_tab(tab);
-                return self.reload();
+                let mut effects = self.reload_profile(Reload::Fresh);
+                effects.extend(self.reload_metadata(Reload::Fresh));
+                return effects;
             }
             HeroIntent::Close => {
                 self.open = None;
                 // Replies to the closed game's loads must not apply.
                 self.generation += 1;
+                self.metadata_generation += 1;
             }
             HeroIntent::SelectTab(tab) => self.show_tab(tab),
             HeroIntent::CycleTab(step) => self.cycle(step),
@@ -115,45 +159,30 @@ impl ViewModel for HeroDetailViewModel {
                 match self.open.as_mut() {
                     Some(open) if !name.is_empty() && open.active != name => {
                         open.active = name;
-                        return self.reload();
+                        return self.reload_profile(Reload::Fresh);
                     }
                     _ => {}
                 }
             }
-            HeroIntent::Refresh => return self.reload(),
+            HeroIntent::Refresh => {
+                let mut effects = self.reload_profile(Reload::KeepShown);
+                effects.extend(self.reload_metadata(Reload::KeepShown));
+                return effects;
+            }
             HeroIntent::ProfilesChanged(names) => {
                 let affected = self
                     .active_profile()
                     .is_some_and(|active| names.is_empty() || names.iter().any(|n| n == active));
                 if affected {
-                    return self.reload();
+                    return self.reload_profile(Reload::KeepShown);
                 }
             }
             HeroIntent::ProfileLoaded { generation, result } => {
-                let Some(open) = self.current_mut(generation) else {
-                    return Vec::new();
-                };
-                let app_id = result
-                    .as_ref()
-                    .ok()
-                    .map(|profile| profile.art_app_id.trim().to_owned())
-                    .filter(|id| is_numeric_app_id(id));
-                open.profile = match result {
-                    Ok(profile) => Load::Ready(profile),
-                    Err(error) => Load::Failed(error),
-                };
-                // The tab may no longer be visible for the loaded method.
-                if !self
-                    .visible_tabs()
-                    .contains(&self.tab().unwrap_or_default())
-                {
-                    self.show_tab(HeroTab::Overview);
-                }
-                if let Some(app_id) = app_id {
-                    if let Some(open) = self.open.as_mut() {
-                        open.metadata = Load::Loading;
-                    }
-                    return vec![HeroEffect::LoadMetadata { generation, app_id }];
+                if let Some(open) = self.current_mut(generation) {
+                    open.profile = match result {
+                        Ok(profile) => Load::Ready(profile),
+                        Err(error) => Load::Failed(error),
+                    };
                 }
             }
             HeroIntent::HealthLoaded { generation, result } => {
@@ -165,11 +194,13 @@ impl ViewModel for HeroDetailViewModel {
                 }
             }
             HeroIntent::MetadataLoaded { generation, result } => {
-                if let Some(open) = self.current_mut(generation) {
-                    open.metadata = match result {
-                        Ok(metadata) => Load::Ready(metadata),
-                        Err(error) => Load::Failed(error),
-                    };
+                if generation == self.metadata_generation {
+                    if let Some(open) = self.open.as_mut() {
+                        open.metadata = match result {
+                            Ok(metadata) => Load::Ready(metadata),
+                            Err(error) => Load::Failed(error),
+                        };
+                    }
                 }
             }
             HeroIntent::Launch => {
