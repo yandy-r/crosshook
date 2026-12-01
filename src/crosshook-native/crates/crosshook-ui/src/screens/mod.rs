@@ -2,6 +2,7 @@
 //! `crosshook-view-model` view-model and reaches services only through the
 //! bridge's UI-owned API.
 
+pub mod console;
 pub mod hero;
 pub mod launch;
 pub mod library;

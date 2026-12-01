@@ -190,6 +190,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         detail: "test".into(),
         library: Some(library),
         hero: None,
+        launch: None,
     };
     (
         host,

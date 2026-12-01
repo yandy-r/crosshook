@@ -40,7 +40,12 @@ impl Render for Shell {
         let layout = self.ensure_layout(viewport);
         let theme = Theme::global(cx).clone();
         let scale = f32::from(theme.scaled(1.0));
-        let regions = layout.regions(viewport, self.prefs, scale);
+        let console_mode = self.console_mode(layout, cx);
+        let drawn_layout = ShellLayout {
+            console: console_mode,
+            ..layout
+        };
+        let regions = drawn_layout.regions(viewport, self.prefs, scale);
         self.drawn = Some((regions, scale));
         self.log_route_switch(window);
 
@@ -52,7 +57,7 @@ impl Render for Shell {
         let inspector_handle = regions
             .inspector
             .map(|rect| panels::inspector_handle(self, (strip, rect.h)));
-        let drawer_handle = (layout.console == ConsoleMode::Drawer)
+        let drawer_handle = (console_mode == ConsoleMode::Drawer)
             .then(|| panels::drawer_handle(self, (regions.console.w, strip)));
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
@@ -83,6 +88,15 @@ impl Render for Shell {
         };
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
+        let console = crate::screens::console::build(
+            &self.console.clone(),
+            Self::console_frame(layout, console_mode),
+            &self.host.detail,
+            drawer_handle.map(|h| edge(h, Edge::Top, scale)),
+            &mut self.focus,
+            window,
+            cx,
+        );
 
         let mut root = div().size_full().relative();
         root = root
@@ -110,15 +124,7 @@ impl Render for Shell {
                     .children(inspector_handle.map(|h| edge(h, Edge::Left, scale))),
             );
         }
-        root = root.child(
-            self.region("console", regions.console)
-                .child(panels::console(
-                    &theme,
-                    layout.console,
-                    &self.host.detail,
-                    drawer_handle.map(|h| edge(h, Edge::Top, scale)),
-                )),
-        );
+        root = root.child(self.region("console", regions.console).child(console));
         if let Some(rect) = regions.context_rail {
             root = root.child(
                 self.region("context-rail", rect)

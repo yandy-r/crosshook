@@ -38,6 +38,7 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
         detail: "fixture".into(),
         library: None,
         hero: None,
+        launch: None,
     };
     open(cx, |window, cx| {
         cx.new(|cx| NativeShell::new(host, window, cx))

@@ -123,6 +123,54 @@ at 1280x800, 1440x900, 2560x1440 and 3440x1440 is
 `tests/snapshots/shell_layout.txt` (regenerate with `UPDATE_SHELL_SNAPSHOTS=1`
 and review the diff).
 
+## Launch flows and console (M2-07)
+
+Hero Detail's Launch button and its Launch options tab drive
+`screens::launch::flow::LaunchFlow`, which the shell owns with the console.
+
+- **One launch path.** The flow runs the launch panel's effects through
+  `bridge::LaunchPort` (`AppLaunch`): offline readiness, validation, start,
+  reset and the registry snapshot, over `crosshook-app`'s `LaunchService`.
+  Requests are built with core's `LaunchRequest::from_profile` (the stored
+  profile, its resolved method, the default Steam client path or the one
+  derived from compatdata, the global umu preference) plus the game-only or
+  trainer-only flag, as Classic's `LaunchStateContext` does. Trainer parity,
+  session registration, the gamescope watchdog, the `cancel_linked_children`
+  cascade and the history finalizer are therefore the service's, unchanged.
+- **Dependency gate.** Before a launch, the view-model `DepGate` checks the
+  prefix through `bridge::DepGatePort` (`PrefixDepsService`): repair status,
+  dependency status, install, repair. The gate modal (`screens::launch::gate_modal`)
+  shows missing packages (Install + Launch, Skip and Launch, Cancel), the
+  running install with its newest output lines (the job's own stream, which
+  ends with the completion), the repair and the busy prefix. An install that
+  cannot start shows a fixed, path-free toast (`Conflict`: another job holds
+  the prefix; `Unavailable`: offline or no install tool).
+- **Warnings.** The advisories a started launch returns (low disk, offline,
+  trainer hash, mod coexistence) are listed under the launch buttons until the
+  user confirms them (`LaunchWarnings`); each launch replaces the list.
+- **Reset.** Asks for confirmation, then calls `LaunchService::reset_sessions`,
+  which cancels only the sessions this process's registry holds for the
+  profile. The UI has no kill path.
+- **Console.** Each started session's stream is read by one task that feeds
+  the console (output, exit) and the panel (diagnostic, exit). The console
+  (`screens::console`) keeps one bounded ring per shown session (10,000 lines,
+  8 MiB; the latest session per tab, Game or Trainer), so game and trainer
+  output are separated by session id. Output is appended once per frame by the
+  log view; with no output nothing redraws. Lines are selectable and copied
+  only on Ctrl+C or Copy, through the clipboard seam. A stream that ends
+  without an exit adds an inline error row; the session keeps running.
+- **Drawer.** The height stays `[ui].console_drawer_height`; the collapsed
+  state is the M1-43 pane entry `[ui.panes.console]` (its `size` mirrors the
+  startup height). A collapsed drawer is drawn as the status bar with a Show
+  toggle; a launch opens it for the session without saving that. Deck, narrow
+  and short windows always use the status bar.
+
+`cargo test -p crosshook-ui --features test-support launch console` runs the
+simulator tests (fake launch and dependency services). The throughput scenario
+(5,000 lines/s for 10 s, replayed frame by frame) is
+`screens::console::tests::a_log_flood_stays_within_the_ring_bound`; run it with
+`--nocapture` to print the frame times.
+
 ## Startup order
 
 1. `crosshook_app::bootstrap::pre_runtime` (Phase A) with the startup

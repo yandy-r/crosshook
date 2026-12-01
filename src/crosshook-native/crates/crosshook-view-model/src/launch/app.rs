@@ -22,6 +22,7 @@ use super::preview::{
     PipelineProfile, PreviewTrainer, PreviewValidation, ProtonSetup, Severity, UmuDecision,
     ValidationIssue, WrapperDetail, WrapperSource,
 };
+use super::warnings::LaunchWarning;
 use super::LaunchMethod;
 
 impl PipelineProfile {
@@ -80,6 +81,17 @@ impl From<&LaunchValidationIssue> for ValidationIssue {
     fn from(issue: &LaunchValidationIssue) -> Self {
         Self {
             message: issue.message.clone(),
+            severity: issue.severity.into(),
+            code: issue.code.clone(),
+        }
+    }
+}
+
+impl From<&LaunchValidationIssue> for LaunchWarning {
+    fn from(issue: &LaunchValidationIssue) -> Self {
+        Self {
+            message: issue.message.clone(),
+            help: issue.help.clone(),
             severity: issue.severity.into(),
             code: issue.code.clone(),
         }

@@ -204,6 +204,7 @@ fn shell_host() -> (ShellHost, Harness) {
         detail: "test".into(),
         library: Some(library),
         hero: Some(hero),
+        launch: None,
     };
     (
         host,
