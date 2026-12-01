@@ -70,3 +70,4 @@ graphify-out/
 /results/
 scripts/bench/**/*.so
 scripts/bench/**/__pycache__/
+.ycc/artifacts/
