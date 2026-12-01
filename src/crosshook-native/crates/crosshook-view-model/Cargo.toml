@@ -18,6 +18,7 @@ app = ["dep:crosshook-app", "dep:crosshook-core"]
 testing = []
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 crosshook-app = { path = "../crosshook-app", optional = true }
 crosshook-core = { path = "../crosshook-core", optional = true }
 # `Secret` zeroes its buffer on drop. Already in the workspace graph (crosshook-core uses the same

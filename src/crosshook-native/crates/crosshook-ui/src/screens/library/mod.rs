@@ -21,12 +21,20 @@
 
 mod actions;
 mod card;
+pub(crate) mod context_rail;
 mod grid;
+pub(crate) mod inspector;
 mod list;
+mod menu;
+mod rails;
 mod states;
+mod tiles;
 mod toolbar;
 
 use std::rc::Rc;
+
+use crate::screens::profiles::workspace::ProfileWorkspaceView;
+use crosshook_view_model::library::selection::Selection;
 
 use crosshook_view_model::library::{
     LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
@@ -52,6 +60,10 @@ use crate::media::{CoverArt, CoverSource};
 pub type EventsFn = Rc<dyn Fn(&mut Context<LibraryScreen>) -> Task<()>>;
 /// Opens Hero Detail for a profile on a tab.
 pub type OpenDetailFn = Rc<dyn Fn(&str, DetailTab, &mut Window, &mut App)>;
+/// Launches the selected saved profile through the shell’s launch flow.
+pub type LaunchFn = Rc<dyn Fn(&str, &mut App)>;
+/// Creates the profile workspace on first use, with the shell’s overlays.
+pub type CrudFactory = Rc<dyn Fn(Overlays, &mut Window, &mut App) -> Entity<ProfileWorkspaceView>>;
 
 /// The Hero Detail tab a card action asks for (Classic `HeroDetailTabId`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,8 +92,11 @@ pub struct LibraryHost {
     pub covers: Rc<dyn CoverSource>,
     /// Whether favorites can be stored (the metadata store is available).
     pub favorites_available: bool,
-    /// Opens Hero Detail (M2-03). `None` until it is ported: the action shows a toast.
+    /// Opens Hero Detail. A host without it can show a toast.
     pub open_detail: Option<OpenDetailFn>,
+    pub launch: Option<LaunchFn>,
+    pub crud: Option<CrudFactory>,
+    pub selection: Option<Rc<dyn EffectRunner<Selection>>>,
 }
 
 /// The Library page's state: the view-model, the search field, the two virtual lists and the
@@ -90,6 +105,11 @@ pub struct LibraryScreen {
     vm: LibraryViewModel,
     runner: Rc<dyn EffectRunner<LibraryViewModel>>,
     open_detail: Option<OpenDetailFn>,
+    launch: Option<LaunchFn>,
+    crud: Option<CrudFactory>,
+    workspace: Option<Entity<ProfileWorkspaceView>>,
+    rails: rails::Rails,
+    tiles: tiles::Tiles,
     overlays: Overlays,
     covers: Entity<CoverArt>,
     search: Entity<InputState>,
@@ -126,6 +146,11 @@ impl LibraryScreen {
             vm: LibraryViewModel::default(),
             runner: host.runner,
             open_detail: host.open_detail,
+            launch: host.launch,
+            crud: host.crud,
+            workspace: None,
+            rails: rails::Rails::new(host.selection),
+            tiles: tiles::Tiles::default(),
             overlays,
             covers,
             search,
@@ -155,6 +180,7 @@ impl LibraryScreen {
     /// Applies one app event. Art changes and a lagged bus invalidate decoded
     /// textures before the normal event-driven view-model update.
     pub(crate) fn on_app_event(&mut self, event: UiEvent, cx: &mut Context<Self>) {
+        self.rail_event(&event, cx);
         if matches!(event, UiEvent::Resync | UiEvent::GameArtChanged) {
             self.covers.update(cx, CoverArt::invalidate_all);
         }
@@ -171,7 +197,14 @@ impl LibraryScreen {
             self.covers.update(cx, |covers, _| covers.retry_missing());
         }
         let runner = self.runner.clone();
-        bridge::dispatch(self, intent, |screen| &mut screen.vm, &runner, cx);
+        bridge::dispatch_observed(
+            self,
+            intent,
+            |screen| &mut screen.vm,
+            Self::sync_inspector,
+            &runner,
+            cx,
+        );
     }
 
     /// The view-model, for tests and later panes (inspector, Hero Detail).

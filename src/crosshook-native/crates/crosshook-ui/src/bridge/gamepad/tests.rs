@@ -30,9 +30,10 @@ fn pressed(button: PadControl) -> Option<PadEvent> {
 
 #[test]
 fn every_supported_button_input_normalizes_to_one_owned_control() {
-    let cases: [(Button, PadControl); 10] = [
+    let cases: [(Button, PadControl); 11] = [
         (Button::South, PadControl::South),
         (Button::East, PadControl::East),
+        (Button::North, PadControl::North),
         (Button::LeftTrigger, PadControl::LeftTrigger),
         (Button::RightTrigger, PadControl::RightTrigger),
         (Button::LeftTrigger2, PadControl::LeftTrigger2),
@@ -94,7 +95,6 @@ fn bumper_and_trigger_button_input_follows_the_gilrs_names() {
 #[test]
 fn unsupported_button_input_is_dropped() {
     for button in [
-        Button::North,
         Button::West,
         Button::C,
         Button::Z,

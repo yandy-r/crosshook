@@ -155,6 +155,14 @@ impl Shell {
         let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
         let mut library_host = host.library.clone();
+        if let Some(library) = library_host.as_mut().filter(|_| host.launch.is_some()) {
+            let shell = cx.weak_entity();
+            library.launch = Some(Rc::new(move |name, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.launch_from_hero(name, cx))
+                    .ok();
+            }));
+        }
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));

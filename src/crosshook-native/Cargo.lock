@@ -1783,6 +1783,7 @@ dependencies = [
 name = "crosshook-view-model"
 version = "0.6.1"
 dependencies = [
+ "chrono",
  "crosshook-app",
  "crosshook-core",
  "proptest",

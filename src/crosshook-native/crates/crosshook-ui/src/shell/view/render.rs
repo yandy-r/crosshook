@@ -43,12 +43,30 @@ impl Render for Shell {
         let theme = Theme::global(cx).clone();
         let scale = f32::from(theme.scaled(1.0));
         let console_mode = self.console_mode(layout, cx);
+        let hero = self.hero_page(cx).cloned();
+        let library = self.library_page().cloned();
         let drawn_layout = ShellLayout {
+            inspector: layout.inspector && hero.is_none(),
+            context_rail: layout.context_rail && hero.is_none(),
             console: console_mode,
             ..layout
         };
         let regions = drawn_layout.regions(viewport, self.prefs, scale);
         self.drawn = Some((regions, scale));
+        if let Some(screen) = &self.library {
+            let inspector = library.is_some() && regions.inspector.is_some();
+            let context = library.is_some() && regions.context_rail.is_some();
+            if screen.read(cx).rail_visibility_changed(inspector, context) {
+                let screen = screen.downgrade();
+                cx.defer(move |cx| {
+                    screen
+                        .update(cx, |view, cx| {
+                            view.set_rail_visibility(inspector, context, cx);
+                        })
+                        .ok();
+                });
+            }
+        }
         self.log_route_switch(window);
 
         // Build in Tab order.
@@ -64,7 +82,6 @@ impl Render for Shell {
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
         let page = self.build_all(page, window, cx);
-        let hero = self.hero_page(cx).cloned();
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus
@@ -89,6 +106,26 @@ impl Render for Shell {
                 .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx)),
         };
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
+        let inspector = regions.inspector.map(|_| match &library {
+            Some(library) => crate::screens::library::inspector::build(
+                library,
+                &theme,
+                &mut self.focus,
+                window,
+                cx,
+            ),
+            None => panels::inspector(&theme).into_any_element(),
+        });
+        let context_rail = regions.context_rail.map(|_| match &library {
+            Some(library) => crate::screens::library::context_rail::build(
+                library,
+                &theme,
+                &mut self.focus,
+                window,
+                cx,
+            ),
+            None => panels::context_rail(&theme).into_any_element(),
+        });
         let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
         let console = crate::screens::console::build(
             &self.console.clone(),
@@ -122,16 +159,13 @@ impl Render for Shell {
         if let Some(rect) = regions.inspector {
             root = root.child(
                 self.region("inspector", rect)
-                    .child(panels::inspector(&theme))
+                    .children(inspector)
                     .children(inspector_handle.map(|h| edge(h, Edge::Left, scale))),
             );
         }
         root = root.child(self.region("console", regions.console).child(console));
         if let Some(rect) = regions.context_rail {
-            root = root.child(
-                self.region("context-rail", rect)
-                    .child(panels::context_rail(&theme)),
-            );
+            root = root.child(self.region("context-rail", rect).children(context_rail));
         }
         // The live regions take no space and no focus.
         root = root.child(self.announcer.view());

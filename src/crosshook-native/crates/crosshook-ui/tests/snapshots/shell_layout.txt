@@ -1,9 +1,9 @@
 ## 1280x800 narrow sidebar=Rail console=StatusBar
 sidebar 56x800+0+0
-header 904x52+56+0
-body 904x712+56+52
-console 904x36+56+764
-inspector 320x800+960+0
+header 944x52+56+0
+body 944x712+56+52
+console 944x36+56+764
+inspector 280x800+1000+0
 ## 1440x900 desk sidebar=Full console=Drawer
 sidebar 264x900+0+0
 header 856x52+264+0

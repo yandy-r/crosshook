@@ -136,6 +136,7 @@ pub(crate) fn render_menu(
     menu_view.reveal_focus(focus.zones().focused());
     let theme = Theme::global(cx).clone();
     let animation = motion::enter(&theme, cx);
+    let mut targets = Vec::new();
     let children = menu_view
         .rows
         .iter()
@@ -160,6 +161,9 @@ pub(crate) fn render_menu(
                     *disabled,
                     *destructive,
                 );
+                if !disabled {
+                    targets.push((label.to_lowercase(), focus.handle(id, cx)));
+                }
                 let a11y = A11y::new(FocusRole::MenuItem, label.clone());
                 let focusable = Focusable::new(id.clone(), Zone::Overlay, a11y, element)
                     .layer(mcx.layer)
@@ -176,6 +180,7 @@ pub(crate) fn render_menu(
     let room_width = menu_room.width;
     let min_width = theme.scaled(MENU_MIN_WIDTH);
     let close_menu = on_close.clone();
+    let search = menu_view.search.clone();
     let outside = is_top.then(|| on_close.clone());
     let menu = raised(
         theme,
@@ -191,6 +196,9 @@ pub(crate) fn render_menu(
                 .flex()
                 .flex_col()
                 .key_context(MENU_CONTEXT)
+                .on_key_down(move |event, window, cx| {
+                    super::menu_search::focus_match(&search, &targets, event, window, cx);
+                })
                 .on_action(move |_: &CloseMenu, window, cx| {
                     close_menu(DismissReason::Programmatic, window, cx);
                 })

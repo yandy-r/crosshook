@@ -21,6 +21,7 @@ use crate::media::{Cover, CoverFailure, CoverKey, CoverSource, TextureSize};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
+pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
 mod navigation;
@@ -192,6 +193,9 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         open_detail: Some(Rc::new(move |name, tab, _, _| {
             opened.borrow_mut().push((name.to_owned(), tab));
         })),
+        launch: None,
+        crud: None,
+        selection: None,
     };
     let host = ShellHost {
         prefs: LayoutPrefs {
@@ -227,6 +231,12 @@ fn open(
     backend: Backend,
     favorites_available: bool,
 ) -> (Entity<Shell>, &mut VisualTestContext, Harness) {
+    let (host, harness) = shell_host(backend, favorites_available);
+    let (view, cx) = open_host(cx, host);
+    (view, cx, harness)
+}
+
+fn open_host(cx: &mut TestAppContext, host: ShellHost) -> (Entity<Shell>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_component::init(cx);
         Theme::set_global(Theme::default(), cx);
@@ -236,11 +246,10 @@ fn open(
         crate::shell::actions::bind_keys(cx);
         super::bind_keys(cx);
     });
-    let (host, harness) = shell_host(backend, favorites_available);
     let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));
     cx.run_until_parked();
-    (view, cx, harness)
+    (view, cx)
 }
 
 fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<LibraryScreen> {

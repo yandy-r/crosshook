@@ -31,7 +31,9 @@ use super::events::UiEvent;
 use super::Session;
 use view_mode::ViewModeWriter;
 
+mod crud;
 mod host;
+mod selection;
 mod view_mode;
 
 pub use host::library_host;
@@ -204,7 +206,9 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
             ..
         } => vec![LibraryIntent::RefreshFavorites],
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
-        UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
+        UiEvent::Session(event) | UiEvent::GameExited { event, .. } => {
+            vec![LibraryIntent::Session(event)]
+        }
         UiEvent::GameArtChanged | UiEvent::StartupJobFinished(_) => Vec::new(),
     }
 }
