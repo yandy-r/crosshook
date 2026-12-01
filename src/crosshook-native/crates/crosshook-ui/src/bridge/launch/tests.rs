@@ -7,6 +7,7 @@ use crosshook_view_model::launch::{LaunchAction, LaunchMethod, ValidationOutcome
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::app::{apply_phase, target, validation_outcome};
+use super::{install_refusal, InstallRefusal};
 
 fn profile(method: &str, exe: &str) -> GameProfile {
     let mut profile = GameProfile::default();
@@ -61,4 +62,35 @@ fn validation_maps_issues_and_failures() {
         "profile not found",
     )));
     assert!(matches!(failed, ValidationOutcome::Failed(_)));
+}
+
+#[test]
+fn install_errors_are_classified_without_their_text() {
+    use crosshook_app::services::prefix_deps::{
+        msg_already_installing, MSG_NO_TOOL_INSTALL, MSG_OFFLINE, MSG_REPAIR_REQUIRED,
+    };
+    let error = |kind, message: &str| ServiceError::new(kind, message);
+    assert_eq!(
+        install_refusal(&error(
+            ServiceErrorKind::Conflict,
+            &msg_already_installing("/pfx")
+        )),
+        InstallRefusal::Busy
+    );
+    assert_eq!(
+        install_refusal(&error(ServiceErrorKind::Conflict, MSG_REPAIR_REQUIRED)),
+        InstallRefusal::RepairRequired
+    );
+    assert_eq!(
+        install_refusal(&error(ServiceErrorKind::Unavailable, MSG_OFFLINE)),
+        InstallRefusal::Offline
+    );
+    assert_eq!(
+        install_refusal(&error(ServiceErrorKind::Unavailable, MSG_NO_TOOL_INSTALL)),
+        InstallRefusal::NoTool
+    );
+    assert_eq!(
+        install_refusal(&error(ServiceErrorKind::Io, "spawn failed")),
+        InstallRefusal::Other
+    );
 }

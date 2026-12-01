@@ -71,8 +71,8 @@ pub use handoff::{open_classic, ClassicTarget};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
 pub use launch::{
-    launch_host, AppLaunch, DepGatePort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget,
-    SessionFeed, StartedLaunch,
+    install_refusal, launch_host, AppLaunch, DepGatePort, InstallFeed, InstallRefusal,
+    InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};

@@ -67,7 +67,7 @@ fn open(cx: &mut TestAppContext) -> (WindowHandle<Harness>, Entity<Console>, Per
                 let console = cx.new(|_| {
                     Console::new(
                         true,
-                        Rc::new(move |collapsed| sink.borrow_mut().push(collapsed)),
+                        Rc::new(move |collapsed, _| sink.borrow_mut().push(collapsed)),
                         Rc::new(MemoryClipboard::default()),
                     )
                 });
@@ -127,10 +127,10 @@ fn game_and_trainer_output_never_mix(cx: &mut TestAppContext) {
     // Interleaved arrival, as two concurrent streams deliver.
     for i in 0..20 {
         console.update(cx, |c, cx| {
-            c.update(&id("game-1"), &lines("game", i..i + 1), cx);
-            c.update(&id("trainer-1"), &lines("trainer", i..i + 1), cx);
+            c.update(&id("game-1"), lines("game", i..i + 1), cx);
+            c.update(&id("trainer-1"), lines("trainer", i..i + 1), cx);
             // Output of a session the console never attached goes nowhere.
-            c.update(&id("other"), &lines("other", i..i + 1), cx);
+            c.update(&id("other"), lines("other", i..i + 1), cx);
         });
     }
     redraw(window, cx);
@@ -159,7 +159,7 @@ fn a_relaunch_replaces_the_ring_of_its_tab(cx: &mut TestAppContext) {
     let (_, console, _) = open(cx);
     console.update(cx, |c, cx| {
         c.attach(id("game-1"), SessionKind::Game, "Quest".into(), cx);
-        c.update(&id("game-1"), &lines("old", 0..5), cx);
+        c.update(&id("game-1"), lines("old", 0..5), cx);
         c.attach(id("game-2"), SessionKind::Game, "Quest".into(), cx);
     });
     console.read_with(cx, |c, _| {
@@ -176,7 +176,7 @@ fn a_failed_log_source_shows_an_inline_row_and_keeps_the_session(cx: &mut TestAp
     let (window, console, _) = open(cx);
     console.update(cx, |c, cx| {
         c.attach(id("game-1"), SessionKind::Game, "Quest".into(), cx);
-        c.update(&id("game-1"), &lines("game", 0..3), cx);
+        c.update(&id("game-1"), lines("game", 0..3), cx);
         c.stream_ended(&id("game-1"), cx);
     });
     redraw(window, cx);
@@ -194,7 +194,7 @@ fn a_failed_log_source_shows_an_inline_row_and_keeps_the_session(cx: &mut TestAp
         c.attach(id("trainer-1"), SessionKind::Trainer, "Quest".into(), cx);
         c.update(
             &id("trainer-1"),
-            &SessionUpdate::Exited {
+            SessionUpdate::Exited {
                 code: Some(0),
                 signal: None,
             },
@@ -251,7 +251,7 @@ fn replay(cx: &mut TestAppContext) -> (Vec<Duration>, usize, usize) {
         console.update(cx, |c, cx| {
             c.update(
                 &id("game-1"),
-                &SessionUpdate::Log(LogUpdate::Lines(batch)),
+                SessionUpdate::Log(LogUpdate::Lines(batch)),
                 cx,
             );
         });

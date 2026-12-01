@@ -29,7 +29,7 @@ use crosshook_view_model::launch::{
 };
 use crosshook_view_model::library::SessionId;
 use crosshook_view_model::ViewModel as _;
-use crosshook_widgets::overlay::{ConfirmSpec, ModalId, Overlays, Politeness};
+use crosshook_widgets::overlay::{ConfirmSpec, ModalId, Overlays, Politeness, ToastSpec};
 use crosshook_widgets::r#virtual::LogViewState;
 use gpui::{App, AppContext as _, Context, Entity, Task};
 
@@ -56,9 +56,10 @@ pub struct LaunchHost {
 /// Subscribes the flow to app events; the task is kept for the flow's lifetime.
 pub type EventsFn = Rc<dyn Fn(&mut Context<LaunchFlow>) -> Task<()>>;
 
-/// Toast shown when a reset finds nothing to cancel is not needed; these are the fixed,
-/// path-free texts of the flow's toasts.
+/// The reset confirmation's fixed, path-free texts.
 const RESET_TITLE: &str = "Reset launch session?";
+const RESET_BUSY: &str = "A launch is starting; reset again once it has started.";
+const TARGET_FAILED: &str = "This profile could not be loaded for launching.";
 const RESET_BODY: &str = "This stops the game and trainer CrossHook launched for this profile \
      and clears the launch status. Sessions started by other programs are not touched.";
 
@@ -73,6 +74,8 @@ pub struct LaunchFlow {
     target: Option<LaunchTarget>,
     /// Bumped per profile switch; an older target load is ignored.
     target_generation: u64,
+    /// A launch requested before the target loaded; it runs once the target arrives.
+    pending_launch: Option<LaunchAction>,
     gate: DepGate,
     gate_modal: Option<ModalId>,
     warnings: LaunchWarnings,
@@ -129,6 +132,7 @@ impl LaunchFlow {
             profile: None,
             target: None,
             target_generation: 0,
+            pending_launch: None,
             gate: DepGate::default(),
             gate_modal: None,
             warnings: LaunchWarnings::default(),
@@ -206,6 +210,7 @@ impl LaunchFlow {
         }
         self.profile = name.clone();
         self.target = None;
+        self.pending_launch = None;
         self.warnings.reduce(WarningsIntent::Clear);
         self.target_generation += 1;
         let generation = self.target_generation;
@@ -241,6 +246,11 @@ impl LaunchFlow {
                     Ok(target) => flow.apply_target(target, cx),
                     Err(error) => {
                         tracing::warn!(kind = ?error.kind, "launch target could not be loaded");
+                        flow.target = None;
+                        if flow.pending_launch.take().is_some() {
+                            flow.toast_info(TARGET_FAILED, cx);
+                        }
+                        cx.notify();
                     }
                 }
             },
@@ -262,6 +272,9 @@ impl LaunchFlow {
         });
         self.gate_intent(GateIntent::ScopeChanged(target.gate.clone()), cx);
         self.target = Some(target);
+        if let Some(action) = self.pending_launch.take() {
+            self.request_launch(action, cx);
+        }
         cx.notify();
     }
 
@@ -290,6 +303,11 @@ impl LaunchFlow {
 
     /// The user pressed Launch Game or Launch Trainer: the gate checks the prefix first.
     pub fn request_launch(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
+        if self.target.is_none() && self.profile.is_some() {
+            // The target is still loading (a profile switch): launch once it arrives.
+            self.pending_launch = Some(action);
+            return;
+        }
         let allowed = match action {
             LaunchAction::Game => self.can_launch_game(cx),
             LaunchAction::Trainer => self.can_launch_trainer(cx),
@@ -310,7 +328,16 @@ impl LaunchFlow {
             .overlays
             .confirm_then(spec, cx, move |confirmed, _, cx| {
                 if confirmed {
-                    weak.update(cx, LaunchFlow::reset).ok();
+                    weak.update(cx, |flow, cx| {
+                        // A launch that started while the dialog was open is not reset: its
+                        // session is not registered yet, so the reset would miss it.
+                        if flow.panel.read(cx).state().is_busy() {
+                            flow.toast_info(RESET_BUSY, cx);
+                        } else {
+                            flow.reset(cx);
+                        }
+                    })
+                    .ok();
                 }
             });
         if opened.is_none() {
@@ -331,6 +358,11 @@ impl LaunchFlow {
         self.warnings.reduce(WarningsIntent::Confirm);
         cx.notify();
     }
+
+    fn toast_info(&self, title: &'static str, cx: &mut Context<Self>) {
+        self.overlays.toast(ToastSpec::info(title), cx);
+    }
+
     fn panel_intent(&mut self, intent: LaunchIntent, cx: &mut Context<Self>) {
         self.panel.update(cx, |panel, cx| panel.apply(intent, cx));
     }

@@ -203,6 +203,10 @@ impl LaunchPort for AppLaunch {
     }
 
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>> {
+        // A blank name keys the unsaved-profile sessions; never reset those from here.
+        if name.trim().is_empty() {
+            return Box::pin(std::future::ready(Ok(0)));
+        }
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
             app.services().launch.reset_sessions(&name)
@@ -265,14 +269,15 @@ impl DepGatePort for AppLaunch {
         Box::pin(async move {
             let run = work.await??;
             // `Finished` is the last event; the stream ends after it.
+            let keys = std::rc::Rc::new((profile_key, prefix_key));
             let updates = stream::unfold(Some(run), move |run| {
-                let (profile, prefix) = (profile_key.clone(), prefix_key.clone());
+                let keys = keys.clone();
                 async move {
                     let mut run = run?;
                     match run.next().await? {
                         RunEvent::Log(batch) => Some((InstallUpdate::Log(batch.into()), Some(run))),
                         RunEvent::Finished(done) => {
-                            let payload = complete_payload(&profile, &prefix, done);
+                            let payload = complete_payload(&keys.0, &keys.1, done);
                             let completion = InstallCompletion::from(&payload);
                             Some((InstallUpdate::Completed(completion), None))
                         }

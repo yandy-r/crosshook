@@ -22,9 +22,6 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
     let port = Rc::new(AppLaunch::new(session));
     let events = session.clone();
     let writer = session.pane_writer().clone();
-    // The drawer's height of record is `[ui].console_drawer_height`; the pane entry mirrors
-    // the startup height so the entry stays valid.
-    let height = session.layout_prefs().console_drawer_height;
     ShellLaunchHost {
         flow: LaunchHost {
             launch: port.clone(),
@@ -38,14 +35,10 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
         console_collapsed: session
             .pane_prefs(CONSOLE_PANE)
             .map_or(CONSOLE_COLLAPSED_DEFAULT, |pane| pane.collapsed),
-        persist_console: Rc::new(move |collapsed| {
-            writer.save(
-                CONSOLE_PANE,
-                PaneState {
-                    size: height,
-                    collapsed,
-                },
-            );
+        // The drawer's height of record is `[ui].console_drawer_height`; the pane entry
+        // mirrors the height at the toggle.
+        persist_console: Rc::new(move |collapsed, size| {
+            writer.save(CONSOLE_PANE, PaneState { size, collapsed });
         }),
         clipboard: Rc::new(SystemClipboard),
     }

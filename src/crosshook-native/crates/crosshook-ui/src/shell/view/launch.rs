@@ -25,8 +25,8 @@ pub struct ShellLaunchHost {
     pub flow: LaunchHost,
     /// The saved collapsed state of the console drawer.
     pub console_collapsed: bool,
-    /// Saves the collapsed state.
-    pub persist_console: PersistCollapsed,
+    /// Saves the collapsed state with the drawer's current height (`[ui.panes.console]`).
+    pub persist_console: Rc<dyn Fn(bool, u32)>,
     /// Where copied console lines go.
     pub clipboard: Rc<dyn Clipboard>,
 }
@@ -41,14 +41,23 @@ pub(super) fn create(
     cx: &mut Context<Shell>,
 ) -> (Entity<Console>, Option<Entity<LaunchFlow>>) {
     let (collapsed, persist, clipboard) = match &host.launch {
-        Some(launch) => (
-            launch.console_collapsed,
-            launch.persist_console.clone(),
-            launch.clipboard.clone(),
-        ),
+        Some(launch) => {
+            let save = launch.persist_console.clone();
+            let shell = cx.entity().downgrade();
+            // Read the height after the toggle's update, so the shell is never re-entered.
+            let persist: PersistCollapsed = Rc::new(move |collapsed, cx| {
+                let (save, shell) = (save.clone(), shell.clone());
+                cx.defer(move |cx| {
+                    if let Some(shell) = shell.upgrade() {
+                        save(collapsed, shell.read(cx).prefs().console_drawer_height);
+                    }
+                });
+            });
+            (launch.console_collapsed, persist, launch.clipboard.clone())
+        }
         None => (
             false,
-            Rc::new(|_| {}) as PersistCollapsed,
+            Rc::new(|_, _: &mut gpui::App| {}) as PersistCollapsed,
             Rc::new(MemoryClipboard::default()) as Rc<dyn Clipboard>,
         ),
     };

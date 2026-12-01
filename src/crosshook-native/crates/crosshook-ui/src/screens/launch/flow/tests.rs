@@ -225,7 +225,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
                 events: Rc::new(|_| gpui::Task::ready(())),
             },
             console_collapsed: true,
-            persist_console: Rc::new(|_| {}),
+            persist_console: Rc::new(|_, _| {}),
             clipboard: Rc::new(MemoryClipboard::default()),
         }),
     };
@@ -405,7 +405,7 @@ fn a_failed_install_keeps_the_modal_and_launches_nothing(cx: &mut TestAppContext
     assert!(!o.fake.calls().iter().any(|c| c.starts_with("start")));
     assert!(o.overlays() >= 1, "the modal stays for another choice");
     assert_eq!(
-        super::install_error_text(&ServiceError::new(ServiceErrorKind::Conflict, "x")),
+        super::install_error_text(crate::bridge::InstallRefusal::Busy),
         "Another job is using this prefix. Try again when it finishes."
     );
 
@@ -507,4 +507,48 @@ fn reset_asks_first_and_cancels_only_this_profiles_sessions(cx: &mut TestAppCont
         ring.read(crosshook_widgets::r#virtual::LogRing::shown_len)
     });
     assert_eq!(lines, 1);
+}
+
+#[gpui::test]
+fn escape_during_an_install_keeps_the_gate_modal(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.fake.0.borrow_mut().missing = vec!["vcrun2019".into()];
+    o.launch(LaunchAction::Game);
+    o.flow.update(o.cx, |f, cx| {
+        f.gate_intent(
+            crosshook_view_model::launch::GateIntent::InstallDependencies,
+            cx,
+        );
+    });
+    o.cx.run_until_parked();
+    assert!(matches!(o.gate(), GateState::Installing { .. }));
+
+    o.cx.simulate_keystrokes("escape");
+    o.cx.run_until_parked();
+    assert!(
+        matches!(o.gate(), GateState::Installing { .. }),
+        "an install cannot be cancelled"
+    );
+    assert_eq!(
+        o.overlays(),
+        1,
+        "the modal opens again while the install runs"
+    );
+    assert!(!o.fake.calls().iter().any(|c| c.starts_with("start")));
+}
+
+#[gpui::test]
+fn a_launch_requested_while_the_profile_loads_runs_once_it_arrives(cx: &mut TestAppContext) {
+    let o = open(cx);
+    o.flow.update(o.cx, |f, cx| {
+        f.set_profile(Some("Other Quest"), cx);
+        f.request_launch(LaunchAction::Game, cx);
+    });
+    o.cx.run_until_parked();
+    assert!(o.fake.calls().contains(&"target Other Quest".to_owned()));
+    assert!(
+        o.fake.calls().iter().any(|c| c.starts_with("start")),
+        "{:?}",
+        o.fake.calls()
+    );
 }

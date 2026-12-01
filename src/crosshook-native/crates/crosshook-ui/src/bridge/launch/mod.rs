@@ -144,5 +144,40 @@ pub trait DepGatePort: 'static {
     fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>>;
 }
 
+/// Why a dependency install did not start, classified from the service's error so the UI can
+/// show a fixed, path-free text (the service's own messages can name the prefix).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallRefusal {
+    /// Another job holds the prefix (`Conflict`).
+    Busy,
+    /// The prefix needs its Windows-version repair first.
+    RepairRequired,
+    /// Offline mode is on.
+    Offline,
+    /// No winetricks or protontricks binary is available.
+    NoTool,
+    /// Anything else.
+    Other,
+}
+
+/// Classifies an install-start error against `PrefixDepsService`'s messages.
+pub fn install_refusal(error: &ServiceError) -> InstallRefusal {
+    use crosshook_app::services::prefix_deps::{
+        MSG_NO_TOOL_CHECK, MSG_NO_TOOL_INSTALL, MSG_OFFLINE, MSG_REPAIR_REQUIRED,
+    };
+    use crosshook_view_model::ServiceErrorKind as K;
+    match error.kind {
+        K::Conflict if error.message == MSG_REPAIR_REQUIRED => InstallRefusal::RepairRequired,
+        K::Conflict => InstallRefusal::Busy,
+        K::Unavailable if error.message == MSG_OFFLINE => InstallRefusal::Offline,
+        K::Unavailable
+            if error.message == MSG_NO_TOOL_INSTALL || error.message == MSG_NO_TOOL_CHECK =>
+        {
+            InstallRefusal::NoTool
+        }
+        _ => InstallRefusal::Other,
+    }
+}
+
 #[cfg(test)]
 mod tests;

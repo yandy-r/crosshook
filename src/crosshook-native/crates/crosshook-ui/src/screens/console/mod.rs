@@ -44,7 +44,7 @@ pub const LOST_ROW: &str =
     "Console output stopped: the log source failed. The session keeps running.";
 
 /// Saves the collapsed preference (the bridge coalesces and writes it off the UI thread).
-pub type PersistCollapsed = Rc<dyn Fn(bool)>;
+pub type PersistCollapsed = Rc<dyn Fn(bool, &mut App)>;
 
 /// The console's sessions and their rings.
 pub struct Console {
@@ -52,6 +52,8 @@ pub struct Console {
     logs: HashMap<SessionId, LogViewState>,
     persist: PersistCollapsed,
     clipboard: Rc<dyn Clipboard>,
+    /// The tab the last frame drew as a drawer; `None` when drawn as the status bar.
+    visible: Option<ConsoleTab>,
 }
 
 impl Console {
@@ -62,6 +64,7 @@ impl Console {
             logs: HashMap::new(),
             persist,
             clipboard,
+            visible: None,
         }
     }
 
@@ -87,7 +90,7 @@ impl Console {
                 ConsoleEffect::Evict(id) => {
                     self.logs.remove(&id);
                 }
-                ConsoleEffect::PersistCollapsed(collapsed) => (self.persist)(collapsed),
+                ConsoleEffect::PersistCollapsed(collapsed) => (self.persist)(collapsed, cx),
             }
         }
         cx.notify();
@@ -105,22 +108,32 @@ impl Console {
         self.send(ConsoleIntent::Attached { id, kind, profile }, cx);
     }
 
+    /// Whether a session of `kind` is still live in its tab.
+    pub fn has_live(&self, kind: SessionKind) -> bool {
+        self.model
+            .session(ConsoleTab::of(kind))
+            .is_some_and(|s| s.status == StreamStatus::Live)
+    }
+
     /// Feeds one event of session `id`'s stream. Output of a session the console does not
-    /// show is dropped.
-    pub fn update(&mut self, id: &SessionId, update: &SessionUpdate, cx: &mut Context<Self>) {
+    /// show is dropped. Output redraws only when its tab is on screen; otherwise it waits in
+    /// the ring's bounded queue until the drawer shows it.
+    pub fn update(&mut self, id: &SessionId, update: SessionUpdate, cx: &mut Context<Self>) {
         match update {
             SessionUpdate::Log(log) => {
                 let Some(ring) = self.logs.get(id) else {
                     return;
                 };
                 ring.push(chunk(log));
-                cx.notify();
+                if self.visible.is_some() && self.visible == self.model.tab_of(id) {
+                    cx.notify();
+                }
             }
             SessionUpdate::Exited { code, signal } => self.send(
                 ConsoleIntent::Exited {
                     id: id.clone(),
-                    code: *code,
-                    signal: *signal,
+                    code,
+                    signal,
                 },
                 cx,
             ),
@@ -145,11 +158,11 @@ impl Console {
     }
 }
 
-fn chunk(log: &LogUpdate) -> LogChunk {
+fn chunk(log: LogUpdate) -> LogChunk {
     match log {
-        LogUpdate::Lines(lines) => LogChunk::Lines(lines.clone()),
-        LogUpdate::Dropped(n) => LogChunk::Dropped { n: *n },
-        LogUpdate::Truncated(bytes) => LogChunk::Truncated { bytes: *bytes },
+        LogUpdate::Lines(lines) => LogChunk::Lines(lines),
+        LogUpdate::Dropped(n) => LogChunk::Dropped { n },
+        LogUpdate::Truncated(bytes) => LogChunk::Truncated { bytes },
     }
 }
 
@@ -180,6 +193,13 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
+    let visible = match frame {
+        ConsoleFrame::Drawer => Some(console.read(cx).model.tab()),
+        ConsoleFrame::StatusBar { .. } => None,
+    };
+    if console.read(cx).visible != visible {
+        console.update(cx, |c, _| c.visible = visible);
+    }
     let status = console.read(cx).model.status_text();
     let shell = div()
         .size_full()

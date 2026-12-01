@@ -27,6 +27,9 @@ pub const CANCEL: &str = "cancel";
 pub const REPAIR: &str = "repair";
 pub const RETRY: &str = "retry";
 
+/// The modal's accessible name.
+pub const MODAL_LABEL: &str = "Prefix dependencies";
+
 /// The modal's title for `state`.
 pub fn title(state: &GateState) -> &'static str {
     match state {
@@ -36,24 +39,21 @@ pub fn title(state: &GateState) -> &'static str {
     }
 }
 
-/// Opens the modal over `flow` for gate `state`; `None` when the overlay stack is full. The
-/// flow may be mid-update, so nothing here reads it until the modal draws.
-pub fn open(
-    flow: Entity<LaunchFlow>,
-    state: &GateState,
-    overlays: &Overlays,
-    cx: &mut App,
-) -> Option<ModalId> {
-    let label = title(state);
+/// Opens the modal over `flow`; `None` when the overlay stack is full. The flow may be
+/// mid-update, so nothing here reads it until the modal draws.
+pub fn open(flow: Entity<LaunchFlow>, overlays: &Overlays, cx: &mut App) -> Option<ModalId> {
     let closed = flow.downgrade();
-    let spec = ModalSpec::new(label)
+    // A stable name: the modal moves between states in place.
+    let spec = ModalSpec::new(MODAL_LABEL)
         .role(DialogRole::Dialog)
         .dismiss(DismissPolicy::DIALOG)
-        .on_dismiss(move |_, _, _, cx| {
+        .on_dismiss(move |id, _, _, cx| {
             let closed = closed.clone();
             // The flow may be mid-update (it closes the modal itself); answer after it.
             cx.defer(move |cx| {
-                closed.update(cx, LaunchFlow::gate_modal_closed).ok();
+                closed
+                    .update(cx, |flow, cx| flow.gate_modal_closed(id, cx))
+                    .ok();
             });
         });
     let content = move |mcx: &ModalCx,

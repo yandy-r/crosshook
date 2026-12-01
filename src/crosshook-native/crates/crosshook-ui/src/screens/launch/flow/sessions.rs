@@ -132,7 +132,10 @@ impl LaunchFlow {
             });
         }
         self.console.update(cx, |console, cx| {
-            console.attach(session.clone(), kind, profile, cx);
+            // A stale launch never displaces the live session of its tab.
+            if current || !console.has_live(kind) {
+                console.attach(session.clone(), kind, profile, cx);
+            }
         });
         let id = session.clone();
         self.panel.update(cx, |panel, cx| {
@@ -171,12 +174,15 @@ impl LaunchFlow {
         update: crate::bridge::SessionUpdate,
         cx: &mut Context<Self>,
     ) {
-        self.console
-            .update(cx, |console, cx| console.update(id, &update, cx));
-        if !matches!(update, crate::bridge::SessionUpdate::Log(_)) {
-            self.panel
-                .update(cx, |panel, cx| panel.session_update(id, update, cx));
+        if matches!(update, crate::bridge::SessionUpdate::Log(_)) {
+            self.console
+                .update(cx, |console, cx| console.update(id, update, cx));
+            return;
         }
+        self.console
+            .update(cx, |console, cx| console.update(id, update.clone(), cx));
+        self.panel
+            .update(cx, |panel, cx| panel.session_update(id, update, cx));
     }
 
     fn stream_ended(&mut self, id: &SessionId, cx: &mut Context<Self>) {
