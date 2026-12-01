@@ -2,7 +2,8 @@
 //! readers through gpui's AccessKit integration (`accesskit_unix`, AT-SPI on Linux), and the
 //! live-region [`Announcer`].
 //!
-//! - **Names, roles and state.** Every [`crate::focus::Focusable`] reports its [`A11y`] role and
+//! - **Names, roles and state.** Every [`crate::focus::Focusable`] reports its
+//!   [`A11y`](crate::focus::A11y) role and
 //!   label, its [`A11yState`] (checked, expanded, selected, value, numeric range, description, list position)
 //!   and, when disabled, a disabled node. gpui adds the actions: `Click` for a control that
 //!   activates, `Focus` for one that takes focus, and the focusable adds `Increment` and

@@ -1,12 +1,12 @@
 //! The toast view: the bottom-centre column of visible toasts.
 //!
-//! The view draws what [`crate::overlay::model::ToastQueue`] says is visible and reports back
-//! through [`ToastCallbacks`]; it owns no timer and no state. Each card is a status or alert
+//! The view draws what [`crate::overlay::ToastQueue`] says is visible and reports back
+//! through `ToastCallbacks`; it owns no timer and no state. Each card is a status or alert
 //! region with a severity tone and icon, its title and body, an optional action button and a
 //! dismiss button. The buttons are [`Focusable`]s in [`Zone::Content`] at layer 0, so they are
 //! reachable by keyboard and gamepad without trapping focus.
 //!
-//! Hover is reported through [`ToastCallbacks::on_hover`]; focus is not, because the host reads
+//! Hover is reported through `ToastCallbacks::on_hover`; focus is not, because the host reads
 //! it from [`FocusLayer::zones`] and the ids from [`dismiss_id`] and [`action_id`].
 
 use std::rc::Rc;

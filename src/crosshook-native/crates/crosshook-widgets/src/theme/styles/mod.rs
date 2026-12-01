@@ -1,7 +1,7 @@
-//! Style functions: what each widget variant looks like under a [`Theme`].
+//! Style functions: what each widget variant looks like under a [`super::Theme`].
 //!
 //! Each function returns plain values (colours, sizes, an optional static shadow), and each
-//! style has an `apply` that sets them on any gpui [`Styled`] element. They mirror Classic's
+//! style has an `apply` that sets them on any [`gpui::Styled`] element. They mirror Classic's
 //! `theme.css` classes with the performance rules of [`super`]: solid colours instead of
 //! gradients, no blur, and shadows only on containers.
 

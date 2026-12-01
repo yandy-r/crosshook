@@ -5,14 +5,14 @@
 //! The layer follows the split of the focus layer ([`crate::focus`]), in two parts:
 //!
 //! - **The model, toolkit-free.** Pure state with explicit `Instant` inputs, tested without a
-//!   window: [`model`] ([`OverlayStack`], [`ToastQueue`], [`TooltipModel`]), [`placement`]
+//!   window: `model` ([`OverlayStack`], [`ToastQueue`], [`TooltipModel`]), `placement`
 //!   (edge-collision placement of a popover or tooltip) and [`Confirmation`] / [`Resolver`] (the
 //!   answer to a confirm).
 //! - **The gpui layer.** The host (`host`, [`Overlays`]) and its root-view wiring (`install`),
-//!   the [`view`]s it draws with `deferred`, the [`triggers`] that open overlays for a control,
-//!   [`positioned`] placement, the [`keys`] and their bindings, [`motion`] for the one enter
-//!   animation, and the [`announcer`] seam to the screen reader. Focus trap and restore go through
-//!   [`crate::focus::FocusLayer`].
+//!   the views it draws with `deferred`, the triggers that open overlays for a control,
+//!   `positioned` placement, the keys and their bindings, `motion` for the one enter
+//!   animation, and the [`Announcer`] interface to the screen reader. Focus trap and restore
+//!   go through [`crate::focus::FocusLayer`].
 //!
 //! # Layering
 //!
@@ -44,7 +44,7 @@
 //! - **No idle timers.** The toasts and the tooltip delay each schedule one timer on gpui's
 //!   executor clock and cancel it by dropping the task. Each confirm schedules one redraw when
 //!   its arming delay elapses. Nothing ticks or polls while idle.
-//! - **Enter-only motion.** Modals, menus and popovers animate in through [`motion::enter`] and
+//! - **Enter-only motion.** Modals, menus and popovers animate in through `motion::enter` and
 //!   never out; toasts and tooltips appear at once. Under reduced motion everything draws its
 //!   final state at once.
 //! - **Path-free text.** Toast and alert text never contains a filesystem path or a raw error
