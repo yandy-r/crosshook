@@ -1,5 +1,5 @@
-//! Editor effects through a fake port: picked-path resolution, the
-//! unavailable chooser, and the save applying only edited fields.
+//! Editor effects through a fake port: chooser cancellation and saving only
+//! edited fields.
 
 use std::cell::RefCell;
 use std::future::ready;
@@ -16,7 +16,6 @@ use super::*;
 
 #[derive(Default)]
 struct FakePort {
-    resolved: RefCell<Vec<String>>,
     saved: RefCell<Vec<(String, GameProfile)>>,
 }
 
@@ -46,10 +45,6 @@ impl ProfileEditorPort for Rc<FakePort> {
         _: String,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         unused()
-    }
-    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>> {
-        self.resolved.borrow_mut().push(path.clone());
-        Box::pin(ready(Ok(path.replace("/run/host", ""))))
     }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         self.saved.borrow_mut().push((name, profile));
@@ -94,44 +89,24 @@ fn open_new(port: &Rc<FakePort>) -> ProfileEditorModel {
     editor
 }
 
-fn pick() -> EditorEffect<ProfileBase> {
-    let port = Rc::new(FakePort::default());
-    open_new(&port)
-        .reduce(EditorIntent::Browse(ProfileField::WorkingDirectory))
-        .remove(0)
-}
-
 #[test]
-fn picked_paths_are_resolved_for_host_use() {
+fn a_cancelled_chooser_leaves_the_path_unchanged() {
     let port = Rc::new(FakePort::default());
-    let answer = run(&port, Ok(Some("/run/host/games/x".to_owned())), pick());
-    assert!(matches!(
-        answer,
-        Some(EditorIntent::PathPicked { result: Ok(Some(path)), .. }) if path == "/games/x"
-    ));
-    assert_eq!(*port.resolved.borrow(), ["/run/host/games/x"]);
-}
-
-#[test]
-fn a_dismissed_or_failed_chooser_resolves_nothing() {
-    let port = Rc::new(FakePort::default());
-    let answer = run(&port, Ok(None), pick());
-    assert!(matches!(
-        answer,
-        Some(EditorIntent::PathPicked {
-            result: Ok(None),
-            ..
-        })
-    ));
-    let answer = futures_lite_block_on(
-        ProfileEditorEffects::runner(port.clone(), Rc::new(UnavailableChooser)).run(pick()),
+    let mut editor = open_new(&port);
+    let field = ProfileField::ExecutablePath;
+    editor.reduce(EditorIntent::SetText {
+        field,
+        value: "/games/current.exe".to_owned(),
+    });
+    let browse = editor.reduce(EditorIntent::Browse(field)).remove(0);
+    let cancelled = run(&port, Ok(None), browse).expect("chooser completion");
+    assert!(editor.reduce(cancelled).is_empty());
+    assert_eq!(
+        editor.draft().identity.executable_path,
+        "/games/current.exe"
     );
-    assert!(matches!(
-        answer,
-        Some(EditorIntent::PathPicked { result: Err(ServiceError { kind: ServiceErrorKind::Unavailable, message }), .. })
-            if message == CHOOSER_UNAVAILABLE
-    ));
-    assert!(port.resolved.borrow().is_empty());
+    assert_eq!(editor.field_error(field), None);
+    assert!(port.saved.borrow().is_empty());
 }
 
 #[test]

@@ -1,0 +1,87 @@
+//! Single-path chooser for forms with an editable path field.
+
+use std::rc::Rc;
+
+use crosshook_view_model::profile::editor::{PickerSpec, PickerTarget};
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
+
+use super::{file_dialogs, LocalFuture, Session};
+use crate::platform::dialogs::{FileDialogRequest, FileDialogs, FileFilter, PickOutcome};
+
+/// Shown when no file chooser is available.
+pub const CHOOSER_UNAVAILABLE: &str = "The file chooser is not available.";
+
+/// Opens a chooser and returns one resolved host path (`None` on cancel).
+/// Implementations must not block the caller.
+pub trait FileChooser: 'static {
+    /// Shows the chooser described by `spec`.
+    fn choose(&self, spec: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>>;
+}
+
+/// A chooser backed by the desktop portal and the shared host-path resolver.
+pub struct PortalFileChooser {
+    dialogs: Rc<dyn FileDialogs>,
+}
+
+impl PortalFileChooser {
+    /// Creates a chooser that runs portal work on the session's app runtime.
+    pub fn new(session: &Session) -> Self {
+        Self {
+            dialogs: file_dialogs(session),
+        }
+    }
+}
+
+impl FileChooser for PortalFileChooser {
+    fn choose(&self, spec: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        let request = match spec.target {
+            PickerTarget::Directory => FileDialogRequest::open_directory(spec.title),
+            PickerTarget::File { filter } => {
+                let request = FileDialogRequest::open_file(spec.title);
+                match filter {
+                    Some(filter) => request.filter(FileFilter::new(filter.name, filter.extensions)),
+                    None => request,
+                }
+            }
+        };
+        let pick = self.dialogs.pick(request);
+        Box::pin(async move {
+            match pick.await {
+                PickOutcome::Cancelled => Ok(None),
+                PickOutcome::PortalUnavailable(_) => Err(unavailable()),
+                PickOutcome::Picked(paths) => paths
+                    .into_iter()
+                    .next()
+                    .and_then(|path| path.into_os_string().into_string().ok())
+                    .map(Some)
+                    .ok_or_else(unresolved),
+                PickOutcome::Unresolved => Err(unresolved()),
+            }
+        })
+    }
+}
+
+/// A test chooser that always falls back to typing.
+#[cfg(feature = "test-support")]
+pub struct UnavailableChooser;
+
+#[cfg(feature = "test-support")]
+impl FileChooser for UnavailableChooser {
+    fn choose(&self, _: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        Box::pin(std::future::ready(Err(unavailable())))
+    }
+}
+
+fn unavailable() -> ServiceError {
+    ServiceError::new(ServiceErrorKind::Unavailable, CHOOSER_UNAVAILABLE)
+}
+
+fn unresolved() -> ServiceError {
+    ServiceError::new(
+        ServiceErrorKind::Io,
+        "The selected path could not be resolved for host use.",
+    )
+}
+
+#[cfg(test)]
+mod tests;

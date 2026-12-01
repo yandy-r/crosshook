@@ -25,6 +25,7 @@ mod crash;
 mod dialogs;
 mod effects;
 mod events;
+mod file_chooser;
 #[cfg(feature = "test-support")]
 // Test harness: builds fixture stores and drives the app from test threads, never a UI thread.
 #[allow(clippy::disallowed_methods)]
@@ -59,6 +60,9 @@ pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, dispatch_observed, EffectRunner};
 pub use events::{app_events, AppEvents, UiEvent};
+#[cfg(feature = "test-support")]
+pub use file_chooser::UnavailableChooser;
+pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
 pub use handoff::{open_classic, ClassicTarget};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use keyed::Keyed;
@@ -72,8 +76,8 @@ pub use profile_autosave::{
     ProfileChanges, SaveJob, SaveOutcome,
 };
 pub use profile_editor::{
-    AppProfileEditor, FileChooser, ProfileBase, ProfileEditorEffects, ProfileEditorIntent,
-    ProfileEditorModel, ProfileEditorPort, UnavailableChooser, CHOOSER_UNAVAILABLE,
+    AppProfileEditor, ProfileBase, ProfileEditorEffects, ProfileEditorIntent, ProfileEditorModel,
+    ProfileEditorPort,
 };
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{

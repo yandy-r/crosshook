@@ -82,10 +82,6 @@ impl ProfileEditorPort for Counting {
         self.tick();
         self.inner.auto_populate(game_path, root)
     }
-    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>> {
-        self.tick();
-        self.inner.resolve_picked_path(path)
-    }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         self.tick();
         self.inner.save(name, profile)

@@ -16,26 +16,23 @@
 //!   saved under an existing name replaces it (`ProfileWriter::save` upserts);
 //!   the overwrite review is YAN-887. Byte-identical with Classic for
 //!   the same edits (see the `profile_editor` behavior tests).
-//! - **File chooser.** The xdg-desktop-portal chooser lands with M1-22
-//!   (YAN-828); until then [`UnavailableChooser`] answers `Unavailable` and the
-//!   editor falls back to typed paths. Every picked path is resolved for host
-//!   use (`/run/host` and document-portal paths) before it reaches the editor.
+//! - **File chooser.** [`FileChooser`] returns a resolved host path from the
+//!   desktop portal. The field stays editable if the dialog is unavailable.
 
 use std::rc::Rc;
 
-use crosshook_core::platform::resolve_picked_host_path_default;
 use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, AutoPopulateResult, EditorContext, EditorEffect, EditorIntent,
-    LoadedProfile, PickerSpec, ProfileDraft, ProfileEditor, ProtonInstallOption, TrainerTypeOption,
+    LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption, TrainerTypeOption,
 };
-use crosshook_view_model::{ServiceError, ServiceErrorKind};
+use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::session::run_on;
-use super::Session;
+use super::{FileChooser, Session};
 use crosshook_app::bootstrap::BootstrappedApp;
 
 /// The loaded backend profile the editor carries from load to save. Opaque
@@ -47,29 +44,6 @@ pub struct ProfileBase(pub(super) GameProfile);
 pub type ProfileEditorModel = ProfileEditor<ProfileBase>;
 /// An editor intent as views send it.
 pub type ProfileEditorIntent = EditorIntent<ProfileBase>;
-
-/// Shown when no file chooser is available.
-pub const CHOOSER_UNAVAILABLE: &str = "The file chooser is not available.";
-
-/// Opens a file or directory chooser and returns the raw chosen path
-/// (`None` when dismissed). Implementations must not block the caller.
-pub trait FileChooser: 'static {
-    /// Shows the chooser described by `spec`.
-    fn choose(&self, spec: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>>;
-}
-
-/// The chooser used until the portal FileChooser (YAN-828) is wired: always
-/// `Unavailable`, so path fields fall back to typing.
-pub struct UnavailableChooser;
-
-impl FileChooser for UnavailableChooser {
-    fn choose(&self, _: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>> {
-        Box::pin(std::future::ready(Err(ServiceError::new(
-            ServiceErrorKind::Unavailable,
-            CHOOSER_UNAVAILABLE,
-        ))))
-    }
-}
 
 /// The service calls the editor needs. Every future resolves off the
 /// foreground thread's critical path.
@@ -89,8 +63,6 @@ pub trait ProfileEditorPort: 'static {
         game_path: String,
         steam_client_install_path: String,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>>;
-    /// Resolves a picked path for host use.
-    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>>;
     /// Full save through `ProfileWriter`.
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>>;
 }
@@ -179,16 +151,11 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
                 spec,
             } => {
                 let chosen = self.chooser.choose(spec);
-                let port = self.port.clone();
                 Box::pin(async move {
-                    let result = match chosen.await {
-                        Ok(Some(path)) => port.resolve_picked_path(path).await.map(Some),
-                        other => other,
-                    };
                     Some(I::PathPicked {
                         request,
                         field,
-                        result,
+                        result: chosen.await,
                     })
                 })
             }
@@ -315,18 +282,6 @@ impl ProfileEditorPort for AppProfileEditor {
             app.services().steam.auto_populate(request).await
         });
         Box::pin(async move { Ok(work.await??.into()) })
-    }
-
-    fn resolve_picked_path(&self, path: String) -> LocalFuture<Result<String, ServiceError>> {
-        let work = self.run(async move {
-            resolve_picked_host_path_default(&path)
-                .await
-                .map(|resolved| resolved.to_string_lossy().into_owned())
-                .map_err(|error| {
-                    ServiceError::new(ServiceErrorKind::Unavailable, error.to_string())
-                })
-        });
-        Box::pin(async move { work.await? })
     }
 
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
