@@ -287,6 +287,11 @@ test.describe('library steam import', () => {
     await expect(dialog.getByRole('checkbox', { name: 'Mock Racer' })).toBeVisible();
     await expect(dialog.getByText('Skipped (2)')).toBeVisible();
 
+    // Tab from the Skipped disclosure must continue forward, not wrap to the top.
+    await dialog.getByText('Skipped (2)').focus();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+
     await dialog.getByRole('button', { name: 'Clear all' }).click();
     await dialog.getByRole('checkbox', { name: 'Synthetic Odyssey' }).check();
     await dialog.getByRole('button', { name: 'Import 1 game', exact: true }).click();

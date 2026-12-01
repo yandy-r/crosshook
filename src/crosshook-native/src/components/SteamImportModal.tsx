@@ -224,7 +224,9 @@ export function SteamImportModal({
 
               {skipped.length > 0 ? (
                 <details className="crosshook-steam-import__skipped">
-                  <summary className="crosshook-focus-ring crosshook-nav-target">Skipped ({skipped.length})</summary>
+                  <summary className="crosshook-focus-ring crosshook-nav-target" tabIndex={0}>
+                    Skipped ({skipped.length})
+                  </summary>
                   <ul className="crosshook-steam-import__skipped-list">
                     {skipped.map((app, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: app ids can be empty or repeat, so the index disambiguates
@@ -239,7 +241,9 @@ export function SteamImportModal({
 
               {diagnostics.length > 0 ? (
                 <details className="crosshook-steam-import__skipped">
-                  <summary className="crosshook-focus-ring crosshook-nav-target">Diagnostics</summary>
+                  <summary className="crosshook-focus-ring crosshook-nav-target" tabIndex={0}>
+                    Diagnostics
+                  </summary>
                   <ul className="crosshook-steam-import__skipped-list">
                     {diagnostics.map((diagnostic, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: diagnostics are plain strings and may repeat

@@ -6,6 +6,9 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  // A disclosure's own summary is natively focusable; without it the trap
+  // treats a focused summary as outside the cycle and wraps focus.
+  'details > summary:first-of-type',
   '[tabindex]:not([tabindex="-1"])',
   '[contenteditable="true"]',
 ].join(', ');
