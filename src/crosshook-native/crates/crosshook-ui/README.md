@@ -283,6 +283,16 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   (https on protondb.com / steamgriddb.com) before anything leaves the process and opens the
   normalized URL through the **OpenURI** portal. gpui's `open_url` / `open_with_system` run
   `xdg-open` first and are banned (`clippy.toml`, `scripts/check-host-gateway.sh`).
+- **Parent window** (`bridge/portal_parent.rs`, YAN-2683): each FileChooser and OpenURI
+  request carries the focused CrossHook window as its parent, so the dialog opens modal to it
+  and stays above it. The handle comes from gpui's public raw window handle through `ashpd`'s
+  `raw_handle` support: an `xdg-foreign` export on Wayland (`wayland:<handle>`) or the XID on
+  X11 (`x11:<xid>`). `ashpd` cannot withdraw a Wayland export it made on gpui's display, so
+  each window is exported once and its handle reused; the export ends with the window. With
+  no focused window, a compositor without `xdg-foreign` or no export within 2 s, the request
+  goes out without a parent; a window that could not be exported is not tried again. The parent never
+  changes which links are allowed. OpenURI gets no activation token yet: gpui keeps the input
+  serial and its `xdg_activation_v1` global private.
 - **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
   (`SystemClipboard`), with `MemoryClipboard` for tests. On Wayland a write only lands after a
   real key or pointer event in a focused CrossHook window, which is how copy buttons are used.

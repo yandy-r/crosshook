@@ -6,11 +6,15 @@
 //! Every picked or typed path goes through core's
 //! `resolve_picked_host_path_default`; a link goes through
 //! `crosshook_app::external_links::validate` before the OpenURI portal sees
-//! it. All of it runs on the app's tokio runtime, never gpui's thread.
+//! it. All of it runs on the app's tokio runtime, never gpui's thread,
+//! except reading the focused window to parent the portal request to it
+//! ([`parent_for_active_window`]), which needs gpui's thread.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+
+use gpui::App;
 
 use crosshook_app::external_links;
 use crosshook_app::services::{RecentFileKind, RecentFilesService};
@@ -19,6 +23,7 @@ use crosshook_core::platform::{
     resolve_picked_host_path_default, HostPathError,
 };
 
+use super::portal_parent::{parent_for_active_window, ParentWindow};
 use super::portals::{AshpdPortals, FilePortal, PortalError, PortalPick, SendFuture, UriOpener};
 use super::{LocalFuture, Session};
 use crate::platform::dialogs::{
@@ -49,13 +54,16 @@ struct PortalDialogs {
 }
 
 impl FileDialogs for PortalDialogs {
-    fn pick(&self, request: FileDialogRequest) -> LocalFuture<PickOutcome> {
+    fn pick(&self, request: FileDialogRequest, cx: &mut App) -> LocalFuture<PickOutcome> {
+        let parent = parent_for_active_window(cx);
         let portal = self.portal.clone();
-        let work = self
-            .session
-            .run(async move { pick_with(&*portal, request).await });
-        // App shutdown cancels the work: report nothing picked.
-        Box::pin(async move { work.await.unwrap_or(PickOutcome::Cancelled) })
+        let session = self.session.clone();
+        Box::pin(async move {
+            let parent = parent.await;
+            let work = session.run(async move { pick_with(&*portal, request, parent).await });
+            // App shutdown cancels the work: report nothing picked.
+            work.await.unwrap_or(PickOutcome::Cancelled)
+        })
     }
 
     fn resolve_typed(
@@ -86,12 +94,15 @@ struct PortalLinks {
 }
 
 impl ExternalLinks for PortalLinks {
-    fn open(&self, url: String) -> LocalFuture<Result<(), LinkOpenError>> {
+    fn open(&self, url: String, cx: &mut App) -> LocalFuture<Result<(), LinkOpenError>> {
+        let parent = parent_for_active_window(cx);
         let opener = self.opener.clone();
-        let work = self
-            .session
-            .run(async move { open_link_with(&*opener, &url).await });
-        Box::pin(async move { work.await.unwrap_or(Err(LinkOpenError::Failed)) })
+        let session = self.session.clone();
+        Box::pin(async move {
+            let parent = parent.await;
+            let work = session.run(async move { open_link_with(&*opener, &url, parent).await });
+            work.await.unwrap_or(Err(LinkOpenError::Failed))
+        })
     }
 }
 
@@ -138,8 +149,13 @@ pub(crate) async fn remember_with(recents: &dyn RecentSink, list: RecentList, pa
 /// that is not canonical or does not resolve fails the whole pick
 /// ([`PickOutcome::Unresolved`]). Nothing is remembered here: the caller
 /// does that once the paths are accepted ([`FileDialogs::remember`]).
-pub(crate) async fn pick_with(portal: &dyn FilePortal, request: FileDialogRequest) -> PickOutcome {
-    let mut picked = match portal.pick(&request).await {
+/// The dialog is modal to `parent` when there is one.
+pub(crate) async fn pick_with(
+    portal: &dyn FilePortal,
+    request: FileDialogRequest,
+    parent: Option<ParentWindow>,
+) -> PickOutcome {
+    let mut picked = match portal.pick(&request, parent.as_ref()).await {
         Ok(PortalPick::Paths(paths)) => paths,
         Ok(PortalPick::Cancelled) => return PickOutcome::Cancelled,
         Err(PortalError::Missing) => return PickOutcome::PortalUnavailable(PortalProblem::Missing),
@@ -217,19 +233,24 @@ async fn check_exists_on_host(kind: DialogKind, path: PathBuf) -> Result<(), Typ
 }
 
 /// Checks `input` against the link allow-list and opens the checked URL. A
-/// refused link never reaches `opener`.
+/// refused link never reaches `opener`, and `parent` only places the
+/// portal's chooser: it never changes what is allowed.
 pub(crate) async fn open_link_with(
     opener: &dyn UriOpener,
     input: &str,
+    parent: Option<ParentWindow>,
 ) -> Result<(), LinkOpenError> {
     let url = external_links::validate(input).map_err(|reason| {
         tracing::warn!(%reason, "refused to open an external link");
         LinkOpenError::NotAllowed
     })?;
-    opener.open_uri(&url).await.map_err(|error| match error {
-        PortalError::Missing => LinkOpenError::PortalUnavailable,
-        PortalError::Failed => LinkOpenError::Failed,
-    })
+    opener
+        .open_uri(&url, parent.as_ref())
+        .await
+        .map_err(|error| match error {
+            PortalError::Missing => LinkOpenError::PortalUnavailable,
+            PortalError::Failed => LinkOpenError::Failed,
+        })
 }
 
 #[cfg(test)]

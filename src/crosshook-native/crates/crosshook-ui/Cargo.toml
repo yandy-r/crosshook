@@ -27,7 +27,10 @@ workspace = true
 anyhow = "1"
 # xdg-desktop-portal FileChooser and OpenURI (M1-22): the same ashpd gpui links,
 # portal-only (no gtk3/glib, GitHub #26), on the async-io zbus backend.
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "open_uri"] }
+# `raw_handle` + `wayland` (YAN-2683) turn gpui's raw window handle into the
+# portal parent (xdg-foreign export on Wayland, XID on X11); gpui's own
+# `wayland` feature already builds ashpd's wayland support, so no new crate.
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "open_uri", "raw_handle", "wayland"] }
 # Classic-compatible localized date/time names without an ICU dependency. The
 # `unstable-locales` data is pure Rust and MIT/Apache-2.0 licensed.
 chrono = { version = "0.4", features = ["unstable-locales"] }
@@ -41,6 +44,9 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 tempfile = { version = "3", optional = true }
 log = "0.4"
+# The raw window/display handle traits gpui's `Window` implements, read to
+# parent portal dialogs (YAN-2683); already in the tree through gpui.
+raw-window-handle = "0.6"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 # Turns the portal's `file://` URIs into paths; already in the tree via reqwest.

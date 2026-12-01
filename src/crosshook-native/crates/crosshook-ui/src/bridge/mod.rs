@@ -36,6 +36,7 @@ mod hero;
 mod keyed;
 pub mod layout_prefs;
 mod library;
+mod portal_parent;
 mod portals;
 mod profile_actions;
 mod profile_autosave;

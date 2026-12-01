@@ -10,8 +10,8 @@ use crosshook_widgets::focus::{bind_keys as bind_focus_keys, FocusLayer};
 use crosshook_widgets::overlay::{bind_keys as bind_overlay_keys, Announcer, Overlays, Politeness};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
-    VisualTestContext, Window,
+    div, App, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, VisualTestContext, Window,
 };
 
 use super::super::{
@@ -33,7 +33,7 @@ struct FakeDialogs {
 type Remembered = Rc<RefCell<Vec<(RecentList, Vec<PathBuf>)>>>;
 
 impl FileDialogs for FakeDialogs {
-    fn pick(&self, _: FileDialogRequest) -> LocalFuture<PickOutcome> {
+    fn pick(&self, _: FileDialogRequest, _: &mut App) -> LocalFuture<PickOutcome> {
         let outcome = self.outcome.clone();
         Box::pin(async move { outcome })
     }

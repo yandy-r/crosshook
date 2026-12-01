@@ -64,7 +64,7 @@ pub fn choose(
     on_done: impl FnOnce(Vec<PathBuf>, &mut App) + 'static,
     cx: &mut App,
 ) -> Task<()> {
-    let pick = dialogs.pick(request.clone());
+    let pick = dialogs.pick(request.clone(), cx);
     let overlays = overlays.downgrade();
     cx.spawn(async move |cx| {
         let outcome = pick.await;

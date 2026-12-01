@@ -19,6 +19,8 @@ pub mod fallback;
 
 use std::path::{Path, PathBuf};
 
+use gpui::App;
+
 use crate::bridge::LocalFuture;
 
 pub use fallback::choose;
@@ -303,8 +305,9 @@ pub fn is_canonical_absolute(path: &str) -> bool {
 /// The file-dialog backend views use: the portal through the bridge in the
 /// app (`bridge::PortalDialogs`), a fake in tests.
 pub trait FileDialogs: 'static {
-    /// Shows the portal dialog for `request`.
-    fn pick(&self, request: FileDialogRequest) -> LocalFuture<PickOutcome>;
+    /// Shows the portal dialog for `request`, modal to the focused window
+    /// (`cx` reads it; with none the dialog has no parent).
+    fn pick(&self, request: FileDialogRequest, cx: &mut App) -> LocalFuture<PickOutcome>;
     /// Checks a path typed into the fallback, resolves it to a host path and
     /// checks it exists.
     fn resolve_typed(
