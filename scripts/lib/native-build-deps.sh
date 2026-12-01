@@ -99,7 +99,7 @@ native_build_deps_native_ui_packages() {
 }
 
 native_build_deps_install() {
-  local assume_yes="$1" with_flatpak="$2" scope="${3:-all}" manager package
+  local assume_yes="$1" with_flatpak="$2" scope="${3:-all}" manager
   native_build_deps_scope_ok "$scope" || {
     echo "Unknown dependency scope: $scope" >&2
     return 1

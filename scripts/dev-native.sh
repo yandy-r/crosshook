@@ -39,8 +39,8 @@ Run a CrossHook dev app.
       RUST_LOG defaults to a dev filter and an exported RUST_LOG wins; logs go
       to ~/.local/share/crosshook/logs/crosshook.log, not the terminal.
     --renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>
-      Renderer for this run (passed to crosshook-ui). Default: the [ui].renderer
-      setting, or auto.
+      Renderer for this run (passed to crosshook-ui). Without this flag, the app
+      uses CROSSHOOK_RENDERER, then the [ui].renderer setting, then auto.
     --release
       Run the release profile (slower to build).
 
@@ -124,7 +124,7 @@ run_native_ui_dev() {
 
   echo "Starting CrossHook native UI (crosshook-ui)..."
   echo "  profile=$profile"
-  echo "  renderer=${NATIVE_UI_RENDERER:-<the [ui].renderer setting, or auto>}"
+  echo "  renderer=${NATIVE_UI_RENDERER:-<CROSSHOOK_RENDERER, [ui].renderer, or auto>}"
   echo "  RUST_LOG=$RUST_LOG (written to the log file; the app does not mirror logs to stdout)"
   echo "  log file: $NATIVE_UI_LOG_FILE"
   echo "  CARGO_TARGET_DIR=$CARGO_TARGET_DIR"

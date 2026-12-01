@@ -82,7 +82,8 @@ for image in ubuntu:24.04 fedora:43 archlinux:base-devel; do
       fi
       ./scripts/install-native-build-deps.sh --yes
       DIST_DIR=/out ./scripts/build-release-binary.sh
-      test -x /out/crosshook-native && test -x /out/crosshook-ui
+      test -x /out/crosshook-native
+      test -x /out/crosshook-ui
       file /out/crosshook-native /out/crosshook-ui
     ' || exit 1
 done
