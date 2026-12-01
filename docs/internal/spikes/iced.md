@@ -1,6 +1,6 @@
 # iced decision spike (M0-04)
 
-Spike for [YAN-773](https://linear.app/itcn/issue/YAN-773) / GitHub #642. It is evidence for the [ADR-0006](../../architecture/adr-0006-native-ui-framework.md) native UI framework decision (M0-07, YAN-860). The code is throwaway and lives only on the [`spike/iced`](https://github.com/yandy-r/crosshook/tree/spike/iced) branch (head `3cd03955`), as crate `src/crosshook-native/crates/crosshook-ui-spike-iced`. It is never merged to `main`. This file and the E1 results under [`../bench/C-iced/E1/`](../bench/C-iced/E1/) are the only parts on `main`.
+Spike for [YAN-773](https://linear.app/itcn/issue/YAN-773) / GitHub #642. It is evidence for the [ADR-0006](../../architecture/adr-0006-native-ui-framework.md) native UI framework decision (M0-07, YAN-860). The code is throwaway and lives only on the [`spike/iced`](https://github.com/yandy-r/crosshook/tree/spike/iced) branch (app code at `3cd03955`; head `2824737a` adds two runner fixes for G10), as crate `src/crosshook-native/crates/crosshook-ui-spike-iced`. It is never merged to `main`. This file and the E1 results under [`../bench/C-iced/E1/`](../bench/C-iced/E1/) are the only parts on `main`.
 
 This is evidence, not a decision; the decision is recorded in ADR-0006.
 
@@ -20,7 +20,7 @@ This is evidence, not a decision; the decision is recorded in ADR-0006.
   - The 50k-line replay grows memory by 2.3 MB, against 994 MB for Tauri B.
   - Idle PSS stays flat over 10 minutes.
 - Renderer override works for wgpu-Vulkan and tiny-skia. wgpu-GL works only with the Mesa EGL vendor; on NVIDIA's EGL it finds no adapter (see below).
-- `cargo tree -i gtk` and `-i glib-sys` are empty. The file dialog goes through `rfd` with only `xdg-portal`, via `ashpd`.
+- `cargo tree -i gtk` and `-i glib-sys` are empty. The file dialog goes through `rfd` with only `xdg-portal`, via `ashpd`. In the Flatpak, a file picked in the portal chooser came back as its host path (2026-12-01, [YAN-2444](https://linear.app/itcn/issue/YAN-2444)).
 - Main costs:
   - About 600 lines of focus layer, because upstream only makes text inputs focusable.
   - A hand-written culled log widget.
@@ -71,16 +71,16 @@ The focus layer is the custom-widget cost the ADR should weigh. It works as foll
 
 ## Acceptance criteria
 
-| Criterion                                                                                                                   | Result                         | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D-pad and keyboard reach every interactive widget, including modal trap and zone cycling, without forking iced core widgets | **Pass, with one caveat**      | 31 tests pass, 6 of them through the headless `iced_test` simulator: Tab visits every collected target in tree order and wraps; F6 cycles sidebar, content, inspector with memory; the modal traps Tab and Escape returns focus to the opener; D-pad reaches cards that culling removed from the widget tree; the wheel scrolls the console. No widget is forked. Caveat: the `pick_list` is reachable, but A cycles its value instead of opening its menu (pain point 4). |
-| E1 library scroll p95 ≤ 1 refresh interval (G4)                                                                             | **Pass (within quantisation)** | `library` p95 5.558 ms against a 5.554 ms interval: 4 µs over, within the presentation timestamp jitter (p50 5.556 ms)                                                                                                                                                                                                                                                                                                                                                     |
-| Console replay keeps memory bounded (G8 ≤ 15 MB growth)                                                                     | **Pass**                       | G8 `memory_growth_mb` 2.31, peak PSS 270 MB                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Zero UI-thread stalls over 16 ms from core work (G6)                                                                        | **Not measured**               | G6 has no producer on E1 (`perf` missing, kernel tracing root-only; see the bench README). By design every `crosshook-core` call runs through `Task::perform` + `spawn_blocking`. Frame data alone cannot prove the absence of core stalls: G4 `console` (p99 44.4 ms) and G9 (p95 33.3 ms) do contain long frames, whose cause was not traced.                                                                                                                            |
-| Renderer override works for wgpu-Vulkan, wgpu-GL and tiny-skia; adapter logged                                              | **Partial**                    | See [Renderer override](#renderer-override): Vulkan and tiny-skia work natively and in the Flatpak; wgpu-GL finds no adapter through NVIDIA's EGL.                                                                                                                                                                                                                                                                                                                         |
-| `cargo tree -i gtk` / `-i glib-sys` empty; portal file dialog inside the Flatpak                                            | **Partial**                    | Both trees are empty (the same check on `crosshook-native` finds `gtk v0.18.2`). The Flatpak smoke test of the dialog was blocked by a systemd user-manager fault on E1 (see [Open items](#open-items)).                                                                                                                                                                                                                                                                   |
-| G1–G10 on E1 committed to `docs/internal/bench/C-iced/E1/`                                                                  | **Partial**                    | G2, G3, G4, G5, G8, G9 captured. G1 needs a manual cache drop (sudo), G6/G7 cannot be produced on E1, and G10 needs the Flatpak bundle.                                                                                                                                                                                                                                                                                                                                    |
-| This report                                                                                                                 | **Done**                       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Criterion                                                                                                                   | Result                                 | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-pad and keyboard reach every interactive widget, including modal trap and zone cycling, without forking iced core widgets | **Pass, with one caveat**              | 31 tests pass, 6 of them through the headless `iced_test` simulator: Tab visits every collected target in tree order and wraps; F6 cycles sidebar, content, inspector with memory; the modal traps Tab and Escape returns focus to the opener; D-pad reaches cards that culling removed from the widget tree; the wheel scrolls the console. No widget is forked. Caveat: the `pick_list` is reachable, but A cycles its value instead of opening its menu (pain point 4). |
+| E1 library scroll p95 ≤ 1 refresh interval (G4)                                                                             | **Pass (within quantisation)**         | `library` p95 5.558 ms against a 5.554 ms interval: 4 µs over, within the presentation timestamp jitter (p50 5.556 ms)                                                                                                                                                                                                                                                                                                                                                     |
+| Console replay keeps memory bounded (G8 ≤ 15 MB growth)                                                                     | **Pass**                               | G8 `memory_growth_mb` 2.31, peak PSS 270 MB                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Zero UI-thread stalls over 16 ms from core work (G6)                                                                        | **Not measured**                       | G6 has no producer on E1 (`perf` missing, kernel tracing root-only; see the bench README). By design every `crosshook-core` call runs through `Task::perform` + `spawn_blocking`. Frame data alone cannot prove the absence of core stalls: G4 `console` (p99 44.4 ms) and G9 (p95 33.3 ms) do contain long frames, whose cause was not traced.                                                                                                                            |
+| Renderer override works for wgpu-Vulkan, wgpu-GL and tiny-skia; adapter logged                                              | **Partial**                            | See [Renderer override](#renderer-override): Vulkan and tiny-skia work natively and in the Flatpak; wgpu-GL finds no adapter through NVIDIA's EGL.                                                                                                                                                                                                                                                                                                                         |
+| `cargo tree -i gtk` / `-i glib-sys` empty; portal file dialog inside the Flatpak                                            | **Pass**                               | Both trees are empty (the same check on `crosshook-native` finds `gtk v0.18.2`). In the recreated `spike-iced` Flatpak, one `FileChooser.OpenFile` call opened the GTK portal chooser (Hyprland session), and picking a file printed `SPIKE_PICK_RESULT Picked <host path>` (2026-12-01; see [Evidence items](#evidence-items)).                                                                                                                                           |
+| G1–G10 on E1 committed to `docs/internal/bench/C-iced/E1/`                                                                  | **Pass (everything producible on E1)** | G2, G3, G4, G5, G8, G9 captured in November; G1 (5 cold launches) and G10 on 2026-12-01. G1 ran on the Hyprland desktop and the AMD adapter, so it does not compare with the other rows (see [E1 results](#e1-results)). G6/G7 cannot be produced on E1.                                                                                                                                                                                                                   |
+| This report                                                                                                                 | **Done**                               | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## E1 results
 
@@ -88,26 +88,31 @@ E1, 2026-11-24/25, 3840×2160 @ 180.06 Hz (KWin 6.8, NVIDIA RTX 5070 Laptop, dri
 
 The Tauri B column is the E1 baseline B evidence already in [`../bench/README.md`](../bench/README.md) (native, same host, 2026-11-16). The G2 rows come from its First-content supplemental table (native, 10 iterations). That baseline was captured as evidence, not as a gate, and it was not re-run for this comparison.
 
-| Metric                                               | iced C (this spike)                            | Tauri B (native, README)               |
-| ---------------------------------------------------- | ---------------------------------------------- | -------------------------------------- |
-| G2 warm start to READY p50 / p95                     | 281 / 333 ms                                   | 1038.1 / 1100.5 ms                     |
-| G2 first presented frame p50 / p95                   | 220 / 293 ms                                   | 245.8 / 316.3 ms                       |
-| G3 idle PSS (empty start → after 10 min)             | 242 → 254 MB, flat after 10 s                  | —                                      |
-| G4 `library` frame p50 / p95                         | 5.56 / 5.56 ms                                 | 211 / 418 ms                           |
-| G4 `settings` frame p50 / p95                        | 5.56 / 5.56 ms                                 | 117 / 344 ms                           |
-| G4 `console` frame p50 / p95 (scroll during replay)  | 33.3 / 44.4 ms                                 | 61.2 / 128.4 ms                        |
-| G5 `search` p50 / p95                                | 14.7 / 17.1 ms                                 | 184.3 / 244.0 ms                       |
-| G5 `toggle_favorite` p50 / p95                       | 15.2 / 17.4 ms                                 | 34.9 / 48.9 ms                         |
-| G5 `toggle_optimization` p50 / p95                   | 15.8 / 17.3 ms                                 | 130.8 / 196.8 ms                       |
-| G5 `dpad` p50 / p95                                  | 14.0 / 18.1 ms                                 | 57.3 / 80.1 ms                         |
-| G5 `route_switch` p50 / p95                          | 16.4 / 18.3 ms                                 | 155.0 / 187.6 ms                       |
-| G8 replay frame p50 / p95 / p99                      | 11.1 / 16.7 / 16.7 ms (1,822 frames)           | 347.1 / 1009.4 / 1269.0 ms (46 frames) |
-| G8 memory growth / peak PSS                          | 2.3 / 270 MB                                   | 993.8 / 3119.1 MB                      |
-| G9 resize frame p50 / p95                            | 5.56 / 33.3 ms                                 | 33 / 39 ms                             |
-| Idle CPU (20 s sample, window open, nothing moving)¹ | 1 tick (0.05 %)                                | —                                      |
-| 30-min idle soak, NVIDIA, default renderer¹          | no crash (`timeout` exit 124, no panic output) | —                                      |
+| Metric                                               | iced C (this spike)                            | Tauri B (native, README)                                  |
+| ---------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------- |
+| G1 cold start to READY p50 / p95²                    | 754 / 822 ms                                   | not comparable (B, M0-06: 1196 / 1240 ms on KWin, NVIDIA) |
+| G1 cold first presented frame p50 / p95²             | 723 / 782 ms                                   | not comparable                                            |
+| G2 warm start to READY p50 / p95                     | 281 / 333 ms                                   | 1038.1 / 1100.5 ms                                        |
+| G2 first presented frame p50 / p95                   | 220 / 293 ms                                   | 245.8 / 316.3 ms                                          |
+| G3 idle PSS (empty start → after 10 min)             | 242 → 254 MB, flat after 10 s                  | —                                                         |
+| G4 `library` frame p50 / p95                         | 5.56 / 5.56 ms                                 | 211 / 418 ms                                              |
+| G4 `settings` frame p50 / p95                        | 5.56 / 5.56 ms                                 | 117 / 344 ms                                              |
+| G4 `console` frame p50 / p95 (scroll during replay)  | 33.3 / 44.4 ms                                 | 61.2 / 128.4 ms                                           |
+| G5 `search` p50 / p95                                | 14.7 / 17.1 ms                                 | 184.3 / 244.0 ms                                          |
+| G5 `toggle_favorite` p50 / p95                       | 15.2 / 17.4 ms                                 | 34.9 / 48.9 ms                                            |
+| G5 `toggle_optimization` p50 / p95                   | 15.8 / 17.3 ms                                 | 130.8 / 196.8 ms                                          |
+| G5 `dpad` p50 / p95                                  | 14.0 / 18.1 ms                                 | 57.3 / 80.1 ms                                            |
+| G5 `route_switch` p50 / p95                          | 16.4 / 18.3 ms                                 | 155.0 / 187.6 ms                                          |
+| G8 replay frame p50 / p95 / p99                      | 11.1 / 16.7 / 16.7 ms (1,822 frames)           | 347.1 / 1009.4 / 1269.0 ms (46 frames)                    |
+| G8 memory growth / peak PSS                          | 2.3 / 270 MB                                   | 993.8 / 3119.1 MB                                         |
+| G9 resize frame p50 / p95                            | 5.56 / 33.3 ms                                 | 33 / 39 ms                                                |
+| Idle CPU (20 s sample, window open, nothing moving)¹ | 1 tick (0.05 %)                                | —                                                         |
+| 30-min idle soak, NVIDIA, default renderer¹          | no crash (`timeout` exit 124, no panic output) | —                                                         |
+| G10 stripped binary / bundle / installed²            | 23.9 / 6.3 / 24.0 MB (runtime excluded)        | 36.8 / 9.1 / 37.0 MB                                      |
 
 ¹ Local observation on E1, not a runner capture; nothing committed. `/proc/<pid>/stat` utime+stime over 20 s, and `timeout 1800` on the release binary with stderr captured.
+
+² Captured 2026-12-01 for YAN-2444, on Omarchy/Hyprland 0.56.2, NVIDIA driver 615.78.08 and kernel `7.2.15-4-omarchy`, with the window on DP-3 (scanned out by the AMD RX 9070 XT, 180.06 Hz). A launch of the same binary right after the captures logged the AMD RX 9070 XT (RADV) as the default Vulkan adapter, not NVIDIA. G1 therefore does not compare with Tauri B's E1 G1 (KWin, NVIDIA), and no ratio is given. G10 is a size and does not depend on the desktop; B's figures are [`../bench/B/E1/G10.csv`](../bench/B/E1/G10.csv). Method: [`../bench/C-iced/E1/README.md`](../bench/C-iced/E1/README.md#g1-and-g10-yan-2444).
 
 Notes:
 
@@ -131,9 +136,63 @@ The wgpu-GL failure is the NVIDIA GL path that M5-03 (broken-GPU fallback) must 
 
 ## Evidence items
 
-- **File dialog.** `rfd::AsyncFileDialog` with only `xdg-portal` goes through `ashpd`. `cargo tree -i gtk` and `-i glib-sys` return "did not match any packages". A Flatpak build is installed as a local branch next to the real app: `flatpak run --branch=spike-iced dev.crosshook.CrossHook`, manifest in `/tmp`, not committed. `SPIKE_SMOKE_PICK=1` opens the chooser at startup, but this run could not confirm it (see [Open items](#open-items)).
+- **File dialog.** `rfd::AsyncFileDialog` with only `xdg-portal` goes through `ashpd`. `cargo tree -i gtk` and `-i glib-sys` return "did not match any packages". `SPIKE_SMOKE_PICK=1` opens the chooser at startup and prints `SPIKE_PICK_RESULT …` on stderr.
+
+  **Flatpak smoke test** (2026-12-01, [YAN-2444](https://linear.app/itcn/issue/YAN-2444); local observation, the `dbus-monitor` and stderr output are not committed). The original manifest was lost, so the spike Flatpak was rebuilt as described in [Flatpak build](#flatpak-build) and installed as branch `spike-iced` in a throwaway Flatpak user installation. The desktop was Omarchy on Hyprland 0.56.2 (`xdg-desktop-portal` 1.22.1, `xdg-desktop-portal-gtk` 1.15.3, `xdg-desktop-portal-hyprland` 1.4.1; the portal config prefers `hyprland;gtk`). Command, with a throwaway `HOME` for the sandbox's app data:
+
+  ```sh
+  env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME \
+    HOME=<throwaway home> FLATPAK_USER_DIR=<throwaway installation> SPIKE_SMOKE_PICK=1 \
+    flatpak run --branch=spike-iced dev.crosshook.CrossHook
+  ```
+
+  - `dbus-monitor` saw one `org.freedesktop.portal.FileChooser.OpenFile` call from the sandboxed app (title "Pick a game executable", no filters), forwarded as `org.freedesktop.impl.portal.FileChooser.OpenFile` to the bus name owned by `/usr/lib/xdg-desktop-portal-gtk`. The GTK backend answered, not the Hyprland one: `xdg-desktop-portal-hyprland` has no file chooser.
+  - The GTK "Pick a game executable" window opened next to the spike window. A file created for the test inside the throwaway home was entered in the location field and confirmed with Enter.
+  - The portal answered `Request.Response` code 0 with `file:///home/yandy/.claude-worktrees/crosshook-spike-iced-home/pick/yan2444-pick.txt`, and the app printed `SPIKE_PICK_RESULT Picked /home/yandy/.claude-worktrees/crosshook-spike-iced-home/pick/yan2444-pick.txt`. The path is the host path, because the manifest grants `--filesystem=home` and the sandbox's home was the throwaway directory that holds the file.
+  - A first attempt was closed through the compositor before a file was entered; the portal treated that as a cancel, and the app printed `SPIKE_PICK_RESULT No file picked`.
+  - Input note: `wtype` delivered the typed path, but its Return, BackSpace and Delete key events did not reach the GTK dialog. Enter was sent through the bench's own uinput device (`scripts/bench/bench_input.py`, `KEY_ENTER` is in its allowlist), after checking that the dialog was the active window.
+
 - **Icons.** A Lucide subset of 8 SVGs (3.3 KB) is embedded with `include_str!` and rendered by iced's `svg` widget (resvg). `currentColor` is replaced at load, because resvg has no ambient text colour. The licence is ISC, kept as `assets/icons/LICENSE`. Lucide fits the native UI (M1-47): it is small, permissively licensed, and needs no icon font.
 - **Back/forward.** `History<T>` is a `Vec` plus a cursor, 40 lines plus tests. Navigating truncates the forward branch. In the Elm model it is a plain value in app state, so in-app history (M1-49) costs about half a day including the toolbar and Alt+←/→.
+
+## Flatpak build
+
+The spike Flatpak's manifest lived in `/tmp` during M0-04 and was lost. It was recreated on 2026-12-01 from the app manifest on `spike/iced` (`packaging/flatpak/dev.crosshook.CrossHook.yml`, the one `scripts/build-flatpak.sh` stages) with three changes, made with `sed` on a staged copy:
+
+- `command: crosshook-ui-spike-iced` instead of `crosshook-native`;
+- the build command installs `crosshook-ui-spike-iced` to `/app/bin/crosshook-ui-spike-iced`;
+- the WebKitGTK `--env=WEBKIT_DISABLE_DMABUF_RENDERER=1` finish-arg is dropped (no WebKit in the spike).
+
+Everything else, including every other finish-arg, the runtime helper scripts, the icons, the metainfo and the desktop entry (`Exec=crosshook-ui-spike-iced`), is staged as `scripts/build-flatpak.sh` stages it. Steps:
+
+1. Build the binary inside the GNOME 50 SDK, so it needs `GLIBC_2.39` instead of the host's 2.44. The repo toolchain is mounted into the SDK, and the target directory is separate:
+
+   ```sh
+   flatpak run --share=network --filesystem=$HOME/.rustup:ro --filesystem=$HOME/.cargo --filesystem=<spike worktree> \
+     --command=bash org.gnome.Sdk//50 -c 'export PATH=$HOME/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin:$PATH;
+       cd <spike worktree>/src/crosshook-native && cargo build --release --locked -p crosshook-ui-spike-iced --target-dir <sdk target dir>'
+   ```
+
+   Keep the SDK target directory outside the worktree (or delete it), or the runner sees a dirty tree.
+
+2. Stage the binary, the edited manifest and the files above in one directory, then build, export and bundle with the branch name:
+
+   ```sh
+   flatpak-builder --force-clean --user --arch=x86_64 --default-branch=spike-iced \
+     --state-dir=../state --repo=../repo ../fb-build dev.crosshook.CrossHook.yml
+   flatpak build-bundle --arch=x86_64 ../repo CrossHook-spike-iced_x86_64.flatpak dev.crosshook.CrossHook spike-iced
+   ```
+
+3. Install it into a throwaway installation, never next to the real app:
+
+   ```sh
+   export FLATPAK_USER_DIR=<throwaway dir>
+   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+   flatpak install --user --noninteractive flathub org.gnome.Platform//50
+   flatpak install --user --noninteractive CrossHook-spike-iced_x86_64.flatpak
+   ```
+
+The SDK build took 73 s. The bundle was 6.3 MB (sha256 `d2219b36…`). The host's own `dev.crosshook.CrossHook//master` user install and its data were not touched.
 
 ## API pain points at `a8231fd`
 
@@ -154,12 +213,11 @@ These changes were needed so the existing harness could measure a wayland-rs app
 - **G5 clock floor.** `CLOCK_FLOOR_NS` is fixed at 1 ms (the browser `performance.now()` floor). A native app commits its change frame within ~1 ms of the key, so every trial fell inside ±1 ms of `render_ns` and was `ambiguous` (`CAPTURE_TOO_SHORT`). The spike reads `CROSSHOOK_BENCH_CLOCK_FLOOR_NS` (default unchanged).
 - **Gateway scan.** `scripts/check-host-gateway.sh` gains the spike crate's `src/` in `SCAN_DIRS`, so the ADR-0001 check covers it.
 - **Console geometry.** The G4 `console` and G8 cursor sit at y = 860 of a 1600×1000 window, which assumes Classic's console height. The spike console had to grow from 300 to 380 px to sit under it.
+- **G10 on binutils 2.47 (2026-12-01).** The runner at `3cd03955` stopped with `INSTRUMENT_FAILED: strip` (`strip --output` is ambiguous) Its next step, `flatpak info --show-size --branch=…`, is the call that failed on `spike/gpui` (`flatpak info` has no `--branch`). The two fixes from `spike/gpui` were cherry-picked (`b25366db` `strip -o`, `2824737a` `flatpak info APP//BRANCH`); `main` already has both.
 
 ## Open items
 
-- **Flatpak portal dialog and Flatpak bench runs.** The spike Flatpak built and installed. Default Vulkan and `--renderer tiny-skia` (READY, exit 0) both ran. Then the E1 systemd user manager stopped starting `app-flatpak-*.scope` units: jobs stayed `start waiting`, `systemd --user` used ~95 % of a core, and every later `flatpak run`, including `org.gnome.Sdk//50 true`, hung. The portal file-chooser smoke test and Flatpak G-metrics are therefore not recorded. Re-run after the session recovers: `SPIKE_SMOKE_PICK=1 flatpak run --branch=spike-iced dev.crosshook.CrossHook`.
-- **G1** needs a cold page cache before each launch (`sync && echo 3 | sudo tee /proc/sys/vm/drop_caches`). The runner never uses sudo; owner step.
-- **G10** needs a bundle; the spike Flatpak is a local branch only.
+- **Flatpak bench runs.** During M0-04 the E1 systemd user manager stopped starting `app-flatpak-*.scope` units, so no Flatpak G-metrics were taken. They were not attempted later either: no acceptance item requires them. The portal smoke test, G1 and G10 that the same fault blocked were done on 2026-12-01 ([YAN-2444](https://linear.app/itcn/issue/YAN-2444)); G1 ran on a different desktop and GPU than the other E1 rows (see [E1 results](#e1-results)).
 - **G6, G7** cannot be produced on E1 (no producer, `perf` missing).
 - **E2/E3 and llvmpipe runs** belong to M0-06.
 
