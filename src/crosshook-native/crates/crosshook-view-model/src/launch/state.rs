@@ -343,7 +343,7 @@ impl LaunchState {
                 };
             }
             (LaunchAction::Trainer, _, exit) => {
-                let observed = self.profile_game_running() && !self.exited_game_is_live();
+                let observed = self.profile_game_tracked();
                 self.status = match exit {
                     // A trainer without a game that already exited: nothing runs.
                     Some(_) if !observed => idle_status(&self.context),

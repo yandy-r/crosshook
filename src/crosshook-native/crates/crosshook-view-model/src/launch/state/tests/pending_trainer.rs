@@ -455,3 +455,66 @@ fn a_trainer_cancelled_with_its_game_after_its_result_returns_to_ready() {
         })
         .into_inner();
 }
+
+#[test]
+fn an_unlinked_trainer_exiting_before_the_games_registry_exit_returns_to_ready() {
+    let (script, g) = trainer_starting();
+    script
+        .step(
+            stream(
+                "own",
+                SessionUpdate::Exited {
+                    code: Some(0),
+                    signal: None,
+                },
+            ),
+            [],
+        )
+        .step(trainer_registered(2), [])
+        .step(trainer_started(g), [])
+        .assert_state(unlinked_trainer_running)
+        .step(
+            stream(
+                "trainer",
+                SessionUpdate::Exited {
+                    code: Some(0),
+                    signal: None,
+                },
+            ),
+            [],
+        )
+        .step(exited("own", 3), [])
+        .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Ready))
+        .into_inner();
+}
+
+#[test]
+fn a_late_game_diagnostic_keeps_a_trainer_start_error_visible() {
+    let (script, g) = trainer_starting();
+    script
+        .step(exited("own", 2), [])
+        .step(
+            LaunchIntent::Started {
+                generation: g,
+                result: Err("trainer spawn failed".into()),
+            },
+            [],
+        )
+        .step(
+            stream(
+                "own",
+                SessionUpdate::Diagnostic {
+                    summary: "Game crashed".into(),
+                },
+            ),
+            [],
+        )
+        .assert_state(|s| {
+            assert_eq!(s.status(), &LaunchStatus::Ready);
+            assert_eq!(
+                s.feedback(),
+                Some(&LaunchFeedback::Runtime("trainer spawn failed".into()))
+            );
+        })
+        .into_inner();
+}

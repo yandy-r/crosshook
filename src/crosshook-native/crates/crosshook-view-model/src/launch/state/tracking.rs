@@ -14,7 +14,10 @@ impl LaunchState {
                     // The game exited under a pending trainer step: its
                     // diagnostic still belongs to the panel.
                     self.game_diagnostic = Some(summary.clone());
-                    self.feedback = Some(LaunchFeedback::Diagnostic(summary));
+                    // A launch error or block of the trainer step stays visible.
+                    if matches!(self.feedback, None | Some(LaunchFeedback::Diagnostic(_))) {
+                        self.feedback = Some(LaunchFeedback::Diagnostic(summary));
+                    }
                     return;
                 }
                 if self.is_pending() && !self.owns_game(session) && !self.owns_trainer(session) {
@@ -138,12 +141,15 @@ impl LaunchState {
             .unwrap_or_default()
     }
 
-    /// Whether the registry still lists the own game that exited under a
-    /// pending trainer step (its stream exit can arrive first).
-    pub(super) fn exited_game_is_live(&self) -> bool {
-        self.exited_game
-            .as_ref()
-            .is_some_and(|session| self.running.is_live(session))
+    /// Whether a game session of the selected profile runs, other than the
+    /// own game that exited under a pending trainer step (the registry can
+    /// still list it after its stream exit).
+    pub(super) fn profile_game_tracked(&self) -> bool {
+        self.profile_game_running()
+            && !self
+                .exited_game
+                .as_ref()
+                .is_some_and(|session| self.running.is_live(session))
     }
 
     /// Re-derives whether the tracked game still runs after a registry
@@ -152,7 +158,7 @@ impl LaunchState {
         if !self.running.is_synced() {
             return;
         }
-        let profile_running = self.profile_game_running();
+        let profile_running = self.profile_game_tracked();
         let LaunchStatus::Running { game, trainer } = &mut self.status else {
             return;
         };
