@@ -64,6 +64,9 @@ pub struct LaunchPanel {
     sessions: HashMap<SessionId, Task<()>>,
     overlays: Option<Overlays>,
     probe: Option<NodeProbe>,
+    /// Frames rendered (tests check that an event redraws at once).
+    #[cfg(test)]
+    renders: usize,
 }
 
 impl LaunchPanel {
@@ -85,6 +88,8 @@ impl LaunchPanel {
             sessions: HashMap::new(),
             overlays: None,
             probe: None,
+            #[cfg(test)]
+            renders: 0,
         };
         panel.apply(LaunchIntent::Mount, cx);
         panel
@@ -102,10 +107,26 @@ impl LaunchPanel {
     }
 
     /// Applies one intent, hands its effects to the sink and re-renders.
+    ///
+    /// The sink runs after this update returns (`cx.defer`), so a host may
+    /// feed a result back synchronously without re-entering the panel. A
+    /// reset or a profile switch drops the session subscriptions: the
+    /// machine no longer follows those sessions' streams.
     pub fn apply(&mut self, intent: LaunchIntent, cx: &mut Context<Self>) {
+        let forgets_sessions = match &intent {
+            LaunchIntent::Reset | LaunchIntent::ResetSession => true,
+            LaunchIntent::SetContext(context) => {
+                context.profile_name != self.state.context().profile_name
+            }
+            _ => false,
+        };
         let effects = self.state.reduce(intent);
+        if forgets_sessions {
+            self.sessions.clear();
+        }
         if !effects.is_empty() {
-            (self.effects)(effects, cx);
+            let sink = self.effects.clone();
+            cx.defer(move |cx| sink(effects, cx));
         }
         cx.notify();
     }
@@ -214,6 +235,10 @@ impl LaunchPanel {
 
 impl Render for LaunchPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        {
+            self.renders += 1;
+        }
         let theme = Theme::global(cx).clone();
         let nodes = self.nodes();
         let any_active = nodes.iter().any(|n| n.status == PipelineNodeStatus::Active);

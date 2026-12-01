@@ -501,3 +501,142 @@ fn an_exited_game_can_launch_again() {
         })
         .into_inner();
 }
+
+#[test]
+fn a_result_of_a_launch_replaced_after_reset_is_ignored() {
+    validating_game()
+        .step(LaunchIntent::Reset, [])
+        .step(
+            LaunchIntent::LaunchGame,
+            [LaunchEffect::Validate {
+                generation: 3,
+                action: Game,
+            }],
+        )
+        // The first launch's late answer must not drive the second one.
+        .step(
+            LaunchIntent::Validated {
+                generation: 1,
+                outcome: ValidationOutcome::Passed,
+            },
+            [],
+        )
+        .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Validating { action: Game }))
+        .step(
+            LaunchIntent::Validated {
+                generation: 3,
+                outcome: ValidationOutcome::Passed,
+            },
+            [LaunchEffect::Start {
+                generation: 3,
+                action: Game,
+            }],
+        )
+        .into_inner();
+}
+
+#[test]
+fn a_blocked_retry_ignores_the_first_attempts_result() {
+    validating_game()
+        .step(
+            LaunchIntent::Validated {
+                generation: 1,
+                outcome: ValidationOutcome::Blocked(vec![issue("Game path missing")]),
+            },
+            [],
+        )
+        .step(
+            LaunchIntent::LaunchGame,
+            [LaunchEffect::Validate {
+                generation: 2,
+                action: Game,
+            }],
+        )
+        .step(
+            LaunchIntent::Validated {
+                generation: 1,
+                outcome: ValidationOutcome::Passed,
+            },
+            [],
+        )
+        .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Validating { action: Game }))
+        .into_inner();
+}
+
+#[test]
+fn a_crash_reported_before_the_start_result_keeps_its_diagnostic() {
+    validating_game()
+        .step(
+            LaunchIntent::Validated {
+                generation: 1,
+                outcome: ValidationOutcome::Passed,
+            },
+            [LaunchEffect::Start {
+                generation: 1,
+                action: Game,
+            }],
+        )
+        .step(
+            LaunchIntent::Session {
+                session: sid("crash"),
+                update: SessionUpdate::Diagnostic {
+                    summary: "Crashed with SIGSEGV".into(),
+                },
+            },
+            [],
+        )
+        .step(stream_exit("crash", None, Some(11)), [])
+        .step(exited("crash", 1), [])
+        .step(
+            LaunchIntent::Started {
+                generation: 1,
+                result: Ok(sid("crash")),
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert_eq!(
+                s.status(),
+                &LaunchStatus::Exited {
+                    session: Some(sid("crash")),
+                    code: None,
+                    signal: Some(11),
+                    diagnostic: Some("Crashed with SIGSEGV".into()),
+                }
+            );
+            assert_eq!(s.diagnostic(), Some("Crashed with SIGSEGV"));
+        })
+        .into_inner();
+}
+
+#[test]
+fn a_trainer_without_a_game_that_exits_before_its_result_returns_to_ready() {
+    mounted(ctx("", LaunchMethod::ProtonRun))
+        .step(
+            LaunchIntent::LaunchTrainer,
+            [LaunchEffect::Validate {
+                generation: 1,
+                action: Trainer,
+            }],
+        )
+        .step(
+            LaunchIntent::Validated {
+                generation: 1,
+                outcome: ValidationOutcome::Passed,
+            },
+            [LaunchEffect::Start {
+                generation: 1,
+                action: Trainer,
+            }],
+        )
+        .step(stream_exit("trainer", Some(1), None), [])
+        .step(
+            LaunchIntent::Started {
+                generation: 1,
+                result: Ok(sid("trainer")),
+            },
+            [],
+        )
+        .assert_state(|s| assert_eq!(s.status(), &LaunchStatus::Ready))
+        .into_inner();
+}

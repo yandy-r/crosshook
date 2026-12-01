@@ -299,16 +299,29 @@ fn a_registry_exit_ends_the_launch_in_the_frame_it_arrives(cx: &mut TestAppConte
         session_id: SessionId::new("game-1"),
         seq: 2,
     });
+    let before = view.read_with(cx, |panel, _| panel.renders);
     view.update(cx, |panel, cx| panel.on_ui_event(&exit, cx));
     assert!(matches!(status(&view, cx), LaunchStatus::Exited { .. }));
-    let drawn = cx.update(|window, cx| {
-        let _ = window.draw(cx);
-        view.read(cx)
-            .nodes()
-            .iter()
-            .all(|n| n.status != PipelineNodeStatus::Active)
-    });
-    assert!(drawn, "the next frame shows no active node");
+    // The update's own effect flush already drew the frame: no timer and no
+    // further event was needed.
+    assert!(
+        view.read_with(cx, |panel, _| panel.renders) > before,
+        "the exit re-rendered the panel at once"
+    );
+    assert!(view.read_with(cx, |panel, _| panel
+        .nodes()
+        .iter()
+        .all(|n| n.status != PipelineNodeStatus::Active)));
+}
+
+#[gpui::test]
+fn a_reset_drops_the_session_subscriptions(cx: &mut TestAppContext) {
+    let (view, cx, effects) = open(cx, LaunchMethod::ProtonRun, true);
+    mount(&view, cx, &effects);
+    let game = launch(&view, cx, &effects, LaunchAction::Game, "game-1");
+    apply(&view, cx, LaunchIntent::Reset);
+    assert_eq!(view.read_with(cx, |p, _| p.attached_sessions()), 0);
+    assert_eq!(game.receiver_count(), 0, "the stream task is dropped");
 }
 
 /// Animation frames the view requests in steady state: one frame is drawn

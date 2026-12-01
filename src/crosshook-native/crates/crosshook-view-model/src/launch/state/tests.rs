@@ -139,22 +139,6 @@ fn reset_session_tears_down_the_profile_sessions_and_resets_locally() {
 }
 
 #[test]
-fn reset_session_resets_locally_even_when_the_backend_reset_fails() {
-    // The teardown is fire-and-forget: there is no reply to fail, and the
-    // local reset already happened when the effect was returned.
-    let state = game_running(mounted(ctx(PROFILE, LaunchMethod::ProtonRun)), "game-1")
-        .step(
-            LaunchIntent::ResetSession,
-            [LaunchEffect::ResetSessions {
-                profile_name: PROFILE.to_owned(),
-            }],
-        )
-        .into_inner();
-    assert_eq!(state.status(), &LaunchStatus::Ready);
-    assert_eq!(state.feedback(), None);
-}
-
-#[test]
 fn a_reset_during_an_in_flight_launch_is_not_resurrected_by_its_result() {
     let script = mounted(ctx(PROFILE, LaunchMethod::ProtonRun))
         .step(
@@ -239,8 +223,9 @@ fn a_diagnostic_of_another_session_is_ignored() {
 }
 
 #[test]
-fn log_and_registry_noise_keep_the_launch_phase() {
-    // Classic: `launch-complete` with a session id keeps WaitingForTrainer.
+fn the_own_sessions_registry_start_keeps_the_launch_phase() {
+    // Classic: `launch-complete` keeps WaitingForTrainer; the native stream
+    // has no completion event, and the registry start must not move it either.
     game_running(mounted(ctx(PROFILE, LaunchMethod::ProtonRun)), "own")
         .step(started("own", Some(PROFILE), 1), [])
         .assert_state(phase(LaunchPhase::WaitingForTrainer))

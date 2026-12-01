@@ -2,13 +2,17 @@
 //! registry events, and the derived "game still runs" check.
 
 use super::{exited, idle_status, LaunchEffect, LaunchFeedback, LaunchState, LaunchStatus};
-use super::{GameTracking, SessionUpdate, TrainerState, MAX_EARLY_EXITS};
+use super::{GameTracking, SessionUpdate, TrainerState};
 use crate::library::{SessionEvent, SessionId};
 
 impl LaunchState {
     pub(super) fn session_update(&mut self, session: &SessionId, update: SessionUpdate) {
         match update {
             SessionUpdate::Diagnostic { summary } => {
+                if self.is_pending() && !self.owns_game(session) && !self.owns_trainer(session) {
+                    self.early.diagnostic(session, summary);
+                    return;
+                }
                 if self.owns_game(session) {
                     self.game_diagnostic = Some(summary.clone());
                     if let LaunchStatus::Exited { diagnostic, .. } = &mut self.status {
@@ -51,10 +55,11 @@ impl LaunchState {
         code: Option<i32>,
         signal: Option<i32>,
     ) {
+        if self.is_pending() && !self.owns_game(session) && !self.owns_trainer(session) {
+            self.early.exited(session, code, signal);
+            return;
+        }
         match &mut self.status {
-            LaunchStatus::Validating { .. } | LaunchStatus::Starting { .. } => {
-                self.remember_early_exit(session);
-            }
             LaunchStatus::Running { game, trainer } => {
                 if matches!(game, GameTracking::Own { session: own, .. } if own == session) {
                     let diagnostic = self.game_diagnostic.clone();
@@ -67,8 +72,6 @@ impl LaunchState {
                     } else {
                         *trainer = TrainerState::Exited { code, signal };
                     }
-                } else if matches!(trainer, TrainerState::Validating | TrainerState::Starting) {
-                    self.remember_early_exit(session);
                 }
             }
             LaunchStatus::Exited {
@@ -83,13 +86,6 @@ impl LaunchState {
             }
             _ => {}
         }
-    }
-
-    pub(super) fn remember_early_exit(&mut self, session: &SessionId) {
-        if self.early_exits.len() == MAX_EARLY_EXITS {
-            self.early_exits.pop_front();
-        }
-        self.early_exits.push_back(session.clone());
     }
 
     pub(super) fn registry(&mut self, event: SessionEvent) -> Vec<LaunchEffect> {

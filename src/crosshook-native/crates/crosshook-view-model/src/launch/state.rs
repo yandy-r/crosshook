@@ -17,13 +17,13 @@
 //! older generation is ignored, so a late launch result never resurrects
 //! state the user reset (Classic `launchGenerationRef`).
 
-use std::collections::VecDeque;
-
 use super::preview::{Severity, ValidationIssue};
 use super::{LaunchAction, LaunchPhase};
 use crate::library::{RunningProfiles, SessionId};
 use crate::ViewModel;
+use early::{EarlyEvents, EarlySessions};
 
+mod early;
 mod text;
 mod tracking;
 mod types;
@@ -32,9 +32,6 @@ pub use types::{
     GameTracking, LaunchContext, LaunchEffect, LaunchFeedback, LaunchIntent, LaunchStatus,
     SessionUpdate, TrainerState, ValidationOutcome,
 };
-
-/// Most early session exits remembered while a launch is pending.
-const MAX_EARLY_EXITS: usize = 64;
 
 /// The launch panel's state machine.
 #[derive(Debug, Clone)]
@@ -46,9 +43,9 @@ pub struct LaunchState {
     running: RunningProfiles,
     /// Diagnostic summary of the own game session, kept for [`LaunchStatus::Exited`].
     game_diagnostic: Option<String>,
-    /// Sessions that exited while a launch was pending: an own session can
-    /// exit before its `Started` result is applied.
-    early_exits: VecDeque<SessionId>,
+    /// Events of sessions seen while a launch was pending: an own session can
+    /// report and exit before its `Started` result is applied.
+    early: EarlySessions,
 }
 
 impl LaunchState {
@@ -62,7 +59,7 @@ impl LaunchState {
             generation: 0,
             running: RunningProfiles::default(),
             game_diagnostic: None,
-            early_exits: VecDeque::new(),
+            early: EarlySessions::default(),
         }
     }
 
@@ -173,7 +170,7 @@ impl LaunchState {
         self.status = idle_status(&self.context);
         self.feedback = None;
         self.game_diagnostic = None;
-        self.early_exits.clear();
+        self.early.clear();
     }
 
     fn begin(&mut self, action: LaunchAction) -> Vec<LaunchEffect> {
@@ -182,7 +179,7 @@ impl LaunchState {
         if action == LaunchAction::Game {
             self.game_diagnostic = None;
         }
-        self.early_exits.clear();
+        self.early.clear();
         let generation = self.generation;
         match (&mut self.status, action) {
             (LaunchStatus::Running { trainer, .. }, LaunchAction::Trainer) => {
@@ -291,14 +288,29 @@ impl LaunchState {
             Ok(session) => session,
             Err(message) => return self.fail(action, LaunchFeedback::Runtime(message)),
         };
-        let exited_early = self.early_exits.contains(&session);
-        self.early_exits.clear();
-        match (action, &mut self.status) {
-            (LaunchAction::Game, _) => {
-                if exited_early {
-                    self.status = exited(Some(session), None, None, None);
-                    return;
-                }
+        let early = self.early.take(&session);
+        self.early.clear();
+        if let Some(summary) = early.as_ref().and_then(|e| e.diagnostic.clone()) {
+            if action == LaunchAction::Game {
+                self.game_diagnostic = Some(summary.clone());
+            }
+            self.feedback = Some(LaunchFeedback::Diagnostic(summary));
+        }
+        let exit = early.filter(|e| e.exited);
+        match (action, &mut self.status, exit) {
+            (
+                LaunchAction::Game,
+                _,
+                Some(EarlyEvents {
+                    code,
+                    signal,
+                    diagnostic,
+                    ..
+                }),
+            ) => {
+                self.status = exited(Some(session), code, signal, diagnostic);
+            }
+            (LaunchAction::Game, _, None) => {
                 let observed = self.running.is_live(&session);
                 let trainer = if self.context.is_two_step() {
                     TrainerState::NotStarted
@@ -310,31 +322,38 @@ impl LaunchState {
                     trainer,
                 };
             }
-            (LaunchAction::Trainer, LaunchStatus::Running { trainer, .. }) => {
-                *trainer = if exited_early {
-                    TrainerState::Exited {
-                        code: None,
-                        signal: None,
-                    }
-                } else {
-                    TrainerState::Running { session }
+            (LaunchAction::Trainer, LaunchStatus::Running { trainer, .. }, exit) => {
+                *trainer = match exit {
+                    Some(EarlyEvents { code, signal, .. }) => TrainerState::Exited { code, signal },
+                    None => TrainerState::Running { session },
                 };
             }
-            (LaunchAction::Trainer, _) => {
+            (LaunchAction::Trainer, _, exit) => {
                 let observed = self.profile_game_running();
-                let trainer = if exited_early {
-                    TrainerState::Exited {
-                        code: None,
-                        signal: None,
-                    }
-                } else {
-                    TrainerState::Running { session }
-                };
-                self.status = LaunchStatus::Running {
-                    game: GameTracking::Profile { observed },
-                    trainer,
+                self.status = match exit {
+                    // A trainer without a game that already exited: nothing runs.
+                    Some(_) if !observed => idle_status(&self.context),
+                    Some(EarlyEvents { code, signal, .. }) => LaunchStatus::Running {
+                        game: GameTracking::Profile { observed },
+                        trainer: TrainerState::Exited { code, signal },
+                    },
+                    None => LaunchStatus::Running {
+                        game: GameTracking::Profile { observed },
+                        trainer: TrainerState::Running { session },
+                    },
                 };
             }
+        }
+    }
+
+    /// Whether a launch step waits for its result.
+    fn is_pending(&self) -> bool {
+        match &self.status {
+            LaunchStatus::Validating { .. } | LaunchStatus::Starting { .. } => true,
+            LaunchStatus::Running { trainer, .. } => {
+                matches!(trainer, TrainerState::Validating | TrainerState::Starting)
+            }
+            _ => false,
         }
     }
 
