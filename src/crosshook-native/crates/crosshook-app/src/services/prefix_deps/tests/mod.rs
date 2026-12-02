@@ -1,4 +1,5 @@
 mod cancel;
+mod check_scope;
 mod exclusivity;
 mod fakes;
 mod helpers;

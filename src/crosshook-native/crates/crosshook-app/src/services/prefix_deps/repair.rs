@@ -67,7 +67,27 @@ impl PrefixDepsService {
         Fut: Future<Output = T> + Send + 'static,
     {
         let key = prefix_job_key_for_path(Path::new(canonical));
-        let spec = JobSpec::new(kind).with_key(key);
+        self.run_as_job(JobSpec::new(kind).with_key(key), work)
+            .await
+    }
+
+    /// Runs `work` as a job of `spec` and returns its value once the job
+    /// finished and was reaped. `work` gets the job's cancel token (cancelled
+    /// only by app shutdown: these jobs have no cancel IPC).
+    ///
+    /// # Errors
+    /// `Conflict` when `spec`'s key is held, the registry's other start
+    /// errors, and `Cancelled` when the job ended without a value (runtime
+    /// shutdown).
+    pub(super) async fn run_as_job<T, Fut>(
+        &self,
+        spec: JobSpec,
+        work: impl FnOnce(CancellationToken) -> Fut + Send + 'static,
+    ) -> Result<T, AppError>
+    where
+        T: Send + 'static,
+        Fut: Future<Output = T> + Send + 'static,
+    {
         let (tx, rx) = oneshot::channel();
         let handle = self.jobs.start(spec, move |ctx: JobContext| async move {
             let _ = tx.send(work(ctx.cancel_token().clone()).await);

@@ -140,6 +140,7 @@ async fn check_returns_when_a_descendant_holds_stdout_after_exit() {
         PrefixDepsTool::Winetricks,
         None,
         Some(&fake_proton(tmp.path())),
+        None,
         false,
     )
     .unwrap();
@@ -174,6 +175,7 @@ async fn check_timeout_kills_the_whole_process_group() {
         PrefixDepsTool::Winetricks,
         None,
         Some(&fake_proton(tmp.path())),
+        None,
         false,
     )
     .unwrap();

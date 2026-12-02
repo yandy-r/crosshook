@@ -1,18 +1,17 @@
-//! Tool detection and the read-only `list-installed` check. The check takes
-//! no prefix key: it never mutates the prefix.
+//! Tool detection and the read-only `list-installed` check. The check runs
+//! as a supervised job (see `check_job`) but takes no prefix key: it never
+//! mutates the prefix.
 
 use std::path::Path;
 
 use chrono::Utc;
 use crosshook_core::launch::METHOD_STEAM_APPLAUNCH;
-use crosshook_core::prefix_deps::runner::{
-    check_installed, normalize_prefix_path, resolve_prefix_proton,
-};
+use crosshook_core::prefix_deps::runner::{normalize_prefix_path, resolve_prefix_proton};
 use crosshook_core::prefix_deps::{BinaryDetectionResult, DependencyState, PrefixDependencyStatus};
 use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::settings::AppSettingsData;
 
-use super::messages::{deps_error, tool_error};
+use super::messages::tool_error;
 use super::tools::{
     profile_proton_path, profile_steam_app_id, resolve_tool, ResolvedTool, ToolContext,
 };
@@ -43,8 +42,9 @@ impl PrefixDepsService {
     /// available and the profile has no App ID, `Validation { field:
     /// "prefix_path" }` when it cannot target the prefix, `Validation { field:
     /// "proton_path" }` when winetricks has no usable Proton build of the
-    /// profile, and the check's own failure (missing prefix, tool failure,
-    /// timeout).
+    /// profile, the check's own failure (missing prefix, tool failure,
+    /// timeout), and `Cancelled` when app shutdown cancelled it. A timed-out
+    /// or cancelled check ends every process it started (see `check_job`).
     pub async fn check(
         &self,
         profile_name: String,
@@ -54,15 +54,7 @@ impl PrefixDepsService {
         let tool = self
             .select_tool(profile_name.clone(), prefix_path.clone())
             .await?;
-        let installed = check_installed(
-            &tool.binary_path,
-            &prefix_path,
-            tool.tool,
-            tool.steam_app_id.as_deref(),
-            tool.proton_path.as_deref(),
-        )
-        .await
-        .map_err(|error| deps_error("prefix_path", error))?;
+        let installed = self.run_supervised_check(tool, prefix_path.clone()).await?;
 
         let metadata = self.metadata.clone();
         run_blocking(move || {

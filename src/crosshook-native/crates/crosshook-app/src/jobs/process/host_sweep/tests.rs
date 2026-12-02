@@ -12,9 +12,9 @@ use super::{parse_report, passes_for, sweep_on_host, sweep_on_host_with};
 use crate::jobs::PrefixSweep;
 
 /// Upper bound for every wait that must not hang.
-const TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 /// A grace long enough for the script to kill and rescan.
-const GRACE: Duration = Duration::from_secs(2);
+pub(super) const GRACE: Duration = Duration::from_secs(2);
 
 /// A canonical `<dir>/real/compat/pfx` prefix and a `<dir>/alias` symlink to
 /// `<dir>/real`.
@@ -28,7 +28,7 @@ fn prefix_with_alias(dir: &Path) -> (PathBuf, PathBuf) {
 
 /// Starts a process that, like wineserver, left our session (`setsid`) and
 /// was reparented away, with only `env` to find it by. Returns its pid.
-fn spawn_escapee(dir: &Path, name: &str, env: &[(&str, &Path)]) -> u32 {
+pub(super) fn spawn_escapee(dir: &Path, name: &str, env: &[(&str, &Path)]) -> u32 {
     let pid_file = dir.join(format!("{name}.pid"));
     let assignments = env
         .iter()
@@ -61,7 +61,7 @@ fn spawn_escapee(dir: &Path, name: &str, env: &[(&str, &Path)]) -> u32 {
 }
 
 /// Whether `pid` still exists and is not a zombie.
-fn alive(pid: u32) -> bool {
+pub(super) fn alive(pid: u32) -> bool {
     fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()
         .and_then(|stat| {
@@ -74,7 +74,7 @@ fn alive(pid: u32) -> bool {
 }
 
 /// `SIGKILL`s a test process that must not outlive the test.
-fn reap(pid: u32) {
+pub(super) fn reap(pid: u32) {
     let _ = nix::sys::signal::kill(
         nix::unistd::Pid::from_raw(i32::try_from(pid).unwrap()),
         nix::sys::signal::Signal::SIGKILL,
@@ -82,7 +82,7 @@ fn reap(pid: u32) {
 }
 
 /// Waits until `pid` is gone (reparented escapees are reaped by init).
-fn wait_gone(pid: u32) -> bool {
+pub(super) fn wait_gone(pid: u32) -> bool {
     let deadline = Instant::now() + TIMEOUT;
     while alive(pid) {
         if Instant::now() >= deadline {
@@ -209,7 +209,7 @@ fn host_sweep_never_signals_itself_or_its_ancestors() {
         .arg("wrapper")
         .arg(&marker);
 
-    let sweep = sweep_on_host_with(&prefix, GRACE, launcher, TIMEOUT);
+    let sweep = sweep_on_host_with(&prefix, None, GRACE, launcher, TIMEOUT);
 
     assert_eq!(sweep, PrefixSweep::Clear);
     assert!(marker.exists(), "the script's ancestor was signalled");
@@ -234,7 +234,7 @@ fn host_sweep_fails_closed_when_the_host_command_cannot_run_or_report() {
     let prefix = Path::new("/nonexistent/crosshook-prefix");
     let missing = Command::new("/nonexistent/crosshook-host-shell");
     assert_eq!(
-        sweep_on_host_with(prefix, GRACE, missing, TIMEOUT),
+        sweep_on_host_with(prefix, None, GRACE, missing, TIMEOUT),
         PrefixSweep::Incomplete { survivors: 0 }
     );
 
@@ -242,7 +242,7 @@ fn host_sweep_fails_closed_when_the_host_command_cannot_run_or_report() {
     let mut silent = sh();
     silent.arg("-c").arg("exit 0");
     assert_eq!(
-        sweep_on_host_with(prefix, GRACE, silent, TIMEOUT),
+        sweep_on_host_with(prefix, None, GRACE, silent, TIMEOUT),
         PrefixSweep::Incomplete { survivors: 0 }
     );
 
@@ -250,7 +250,7 @@ fn host_sweep_fails_closed_when_the_host_command_cannot_run_or_report() {
     let mut failed = sh();
     failed.arg("-c").arg("echo clear; exit 1");
     assert_eq!(
-        sweep_on_host_with(prefix, GRACE, failed, TIMEOUT),
+        sweep_on_host_with(prefix, None, GRACE, failed, TIMEOUT),
         PrefixSweep::Incomplete { survivors: 0 }
     );
 }
@@ -265,7 +265,7 @@ fn host_sweep_fails_closed_when_host_tools_are_missing() {
     let mut bare = Command::new("/bin/sh");
     bare.env("PATH", dir.path().join("empty-bin"));
 
-    let sweep = sweep_on_host_with(&prefix, GRACE, bare, TIMEOUT);
+    let sweep = sweep_on_host_with(&prefix, None, GRACE, bare, TIMEOUT);
 
     let survived = alive(user);
     reap(user);
@@ -280,7 +280,13 @@ fn host_sweep_is_bounded_when_the_host_command_hangs() {
     hung.arg("-c").arg("exec sleep 30");
     let started = Instant::now();
 
-    let sweep = sweep_on_host_with(prefix, Duration::ZERO, hung, Duration::from_millis(300));
+    let sweep = sweep_on_host_with(
+        prefix,
+        None,
+        Duration::ZERO,
+        hung,
+        Duration::from_millis(300),
+    );
 
     assert_eq!(sweep, PrefixSweep::Incomplete { survivors: 0 });
     assert!(started.elapsed() < Duration::from_secs(5));
