@@ -27,7 +27,8 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
     ShellLaunchHost {
         flow: LaunchHost {
             launch: port.clone(),
-            gate: port,
+            gate: port.clone(),
+            prefix_deps: Some(port),
             events: Rc::new(move |cx| {
                 app_events(&events, cx, |flow: &mut LaunchFlow, event, cx| {
                     flow.on_ui_event(&event, cx);

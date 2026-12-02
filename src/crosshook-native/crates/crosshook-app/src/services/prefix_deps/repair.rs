@@ -28,25 +28,21 @@ impl PrefixDepsService {
         let (canonical, _) = run_blocking(move || prefix_job_key(&prefix_path)).await?;
         let journal = self.journal.clone();
         let prefix = canonical.clone();
+        let recoveries = self.recoveries.clone();
         let result = self
             .run_keyed(
                 PREFIX_REPAIR_JOB_KIND,
                 &canonical,
-                move |cancel| async move { journal.recover(&prefix, true, false, &cancel).await },
+                move |cancel| async move {
+                    let result = journal.recover(&prefix, true, false, &cancel).await;
+                    recoveries.clear(&prefix);
+                    result
+                },
             )
             .await
             .map_err(|error| conflict_as(error, &msg_already_installing(&canonical)))?;
         tracing::info!(?result, "prefix Windows-version repair finished");
-        // The repair supersedes any earlier automatic recovery result, and is
-        // itself not an automatic recovery (`last_recovery`, D9).
-        self.recoveries.clear(&canonical);
-        let service = self.clone();
-        run_blocking(move || {
-            let mut status = service.journal.status(&canonical)?;
-            status.last_recovery = service.recoveries.get(&canonical);
-            Ok(status)
-        })
-        .await
+        self.repair_status(canonical).await
     }
 
     /// Runs `work` as a `kind` job holding the key of the canonical prefix

@@ -65,6 +65,7 @@ struct Shared {
     state: Mutex<State>,
     /// Number of running jobs, updated under the `state` lock.
     running: watch::Sender<usize>,
+    key_changes: broadcast::Sender<JobKey>,
 }
 
 impl Shared {
@@ -125,6 +126,7 @@ impl JobRegistry {
                 root,
                 state: Mutex::new(State::default()),
                 running: watch::Sender::new(0),
+                key_changes: broadcast::channel(64).0,
             }),
         }
     }
@@ -165,6 +167,7 @@ impl JobRegistry {
                         format!("a {} job is already running for this target", spec.kind),
                     ));
                 }
+                let _ = self.shared.key_changes.send(key.clone());
             }
             state.running.insert(
                 id.clone(),
@@ -285,6 +288,10 @@ impl JobRegistry {
         self.shared.lock().keys.contains(key)
     }
 
+    pub(crate) fn key_changes(&self) -> broadcast::Receiver<JobKey> {
+        self.shared.key_changes.subscribe()
+    }
+
     /// Resolves once no job is running (immediately when idle). Jobs started
     /// while waiting are waited for as well. Callers bound the wait, e.g. with
     /// [`tokio::time::timeout`]; a job that ignores cancellation never ends.
@@ -369,6 +376,7 @@ impl FinishGuard {
             if let Some(job) = state.running.remove(&self.id) {
                 if let Some(key) = job.key {
                     state.keys.remove(&key);
+                    let _ = self.shared.key_changes.send(key);
                 }
             }
             self.shared.running.send_replace(state.running.len());

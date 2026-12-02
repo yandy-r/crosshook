@@ -35,7 +35,7 @@ use crate::bridge::Session;
 /// The launch and dependency-gate port over the bootstrapped app.
 #[derive(Clone)]
 pub struct AppLaunch {
-    app: BootstrappedApp,
+    pub(in crate::bridge) app: BootstrappedApp,
 }
 
 impl AppLaunch {

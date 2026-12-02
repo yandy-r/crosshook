@@ -34,9 +34,10 @@ use crosshook_widgets::r#virtual::LogViewState;
 use gpui::{App, AppContext as _, Context, Entity, Task};
 
 use super::{pipeline, LaunchPanel, PipelineInputs};
-use crate::bridge::{call, DepGatePort, LaunchPort, LaunchTarget, UiEvent};
+use crate::bridge::{call, DepGatePort, LaunchPort, LaunchTarget, PrefixDepsPort, UiEvent};
 use crate::platform::clipboard::Clipboard;
 use crate::screens::console::Console;
+use crate::screens::prefix_deps::PrefixDepsPanel;
 
 mod gate;
 mod reports;
@@ -52,6 +53,8 @@ pub struct LaunchHost {
     pub launch: Rc<dyn LaunchPort>,
     /// Prefix dependency service calls.
     pub gate: Rc<dyn DepGatePort>,
+    /// The profile editor’s dependency management port.
+    pub prefix_deps: Option<Rc<dyn PrefixDepsPort>>,
     /// Starts the app-event subscription (profile changes, session registry, resync).
     pub events: EventsFn,
     /// The clipboard seam: the preview's command and env, the diagnostic report and the
@@ -84,6 +87,7 @@ pub struct LaunchFlow {
     /// A launch requested before the target loaded; it runs once the target arrives.
     pending_launch: Option<LaunchAction>,
     gate: DepGate,
+    prefix_deps: Option<Entity<PrefixDepsPanel>>,
     gate_modal: Option<ModalId>,
     warnings: LaunchWarnings,
     /// Output of the running dependency install, shown in the gate modal.
@@ -143,6 +147,13 @@ impl LaunchFlow {
             cx.notify();
         })
         .detach();
+        let prefix_deps = host.prefix_deps.as_ref().map(|port| {
+            let panel = cx.new(|_| {
+                PrefixDepsPanel::new(port.clone(), overlays.clone(), host.clipboard.clone())
+            });
+            cx.observe(&panel, |_, _, cx| cx.notify()).detach();
+            panel
+        });
         let events = (host.events)(cx);
         Self {
             host,
@@ -155,6 +166,7 @@ impl LaunchFlow {
             target_generation: 0,
             pending_launch: None,
             gate: DepGate::default(),
+            prefix_deps,
             gate_modal: None,
             warnings: LaunchWarnings::default(),
             install_log: None,
@@ -187,6 +199,17 @@ impl LaunchFlow {
     /// The launch panel.
     pub fn panel(&self) -> &Entity<LaunchPanel> {
         &self.panel
+    }
+
+    /// The profile’s dependency panel, when the shell has a management port.
+    pub(crate) fn prefix_deps(&self) -> Option<&Entity<PrefixDepsPanel>> {
+        self.prefix_deps.as_ref()
+    }
+
+    fn sync_prefix_scope(&self, scope: &GateScope, cx: &mut Context<Self>) {
+        if let Some(panel) = &self.prefix_deps {
+            panel.update(cx, |panel, cx| panel.set_scope(scope.clone(), cx));
+        }
     }
 
     /// The profile the flow launches.
@@ -251,6 +274,7 @@ impl LaunchFlow {
             profile_name: name.clone().unwrap_or_default(),
             ..GateScope::default()
         };
+        self.sync_prefix_scope(&scope, cx);
         self.gate_intent(GateIntent::ScopeChanged(scope), cx);
         let context = crosshook_view_model::launch::LaunchContext::new(
             name.as_deref().unwrap_or_default(),
@@ -306,6 +330,7 @@ impl LaunchFlow {
             panel.apply(LaunchIntent::SetContext(context), cx);
             panel.set_inputs(inputs, cx);
         });
+        self.sync_prefix_scope(&target.gate, cx);
         self.gate_intent(GateIntent::ScopeChanged(target.gate.clone()), cx);
         self.target = Some(target);
         if let Some(action) = self.pending_launch.take() {

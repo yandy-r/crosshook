@@ -3,7 +3,7 @@
 //! busy prefix. It is drawn from the [`LaunchFlow`]'s gate state every frame; the flow opens
 //! it when the gate needs an answer and closes it when the gate is idle again.
 
-use crosshook_view_model::launch::{GateIntent, GateState};
+use crosshook_view_model::launch::{GateIntent, GateState, RepairPrompt};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::{
     DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Overlays,
@@ -67,7 +67,13 @@ fn send(flow: &Entity<LaunchFlow>, intent: GateIntent) -> impl Fn(&mut Window, &
     let flow = flow.clone();
     move |_, cx| {
         let intent = intent.clone();
-        flow.update(cx, |flow, cx| flow.gate_intent(intent, cx));
+        flow.update(cx, |flow, cx| {
+            if matches!(intent, GateIntent::InstallDependencies | GateIntent::Repair) {
+                flow.confirm_gate(intent, cx);
+            } else {
+                flow.gate_intent(intent, cx);
+            }
+        });
     }
 }
 
@@ -179,8 +185,10 @@ fn content(
                 REPAIR,
                 if repairing {
                     "Repairing..."
+                } else if status.prompt() == Some(RepairPrompt::Retry) {
+                    "Retry Restore + Launch"
                 } else {
-                    "Repair + Launch"
+                    "Restore + Launch"
                 },
                 ButtonVariant::Primary,
                 !repairing,

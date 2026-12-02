@@ -26,9 +26,13 @@ pub use messages::{
     msg_already_installing, MSG_APP_ID_REQUIRED, MSG_NO_TOOL_CHECK, MSG_NO_TOOL_INSTALL,
     MSG_OFFLINE, MSG_REPAIR_REQUIRED,
 };
+pub use status::PrefixActivity;
 pub use tools::{profile_steam_app_id, resolve_tool, ResolvedTool, ToolSelectionError};
-pub(crate) use types::{completion_payload, DepLogPayload, LastRecovery, RecoveryOutcome};
-pub use types::{DepCompletePayload, DepInstallCompletion, PrefixVersionRepairStatus};
+pub(crate) use types::{completion_payload, DepLogPayload};
+pub use types::{
+    DepCompletePayload, DepInstallCompletion, LastRecovery, PrefixVersionRepairStatus,
+    RecoveryOutcome,
+};
 
 use journal::{PrefixVersionJournal, RecoveryResult};
 use seams::{CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ToolProbe};

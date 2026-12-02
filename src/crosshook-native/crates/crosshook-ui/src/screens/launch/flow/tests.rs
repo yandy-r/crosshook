@@ -248,6 +248,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             flow: LaunchHost {
                 launch: port.clone(),
                 gate: port,
+                prefix_deps: None,
                 events: Rc::new(|_| gpui::Task::ready(())),
                 clipboard: clipboard.clone(),
             },

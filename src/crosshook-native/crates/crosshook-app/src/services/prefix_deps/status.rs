@@ -5,11 +5,43 @@ use crosshook_core::metadata::PrefixDependencyStateRow;
 use crosshook_core::prefix_deps::{DependencyState, PrefixDependencyStatus};
 
 use super::{PrefixDepsService, PrefixVersionRepairStatus};
+use crate::jobs::JobKey;
 use crate::services::process::prefix_job_key;
 use crate::services::run_blocking;
 use crate::AppError;
+use tokio::sync::broadcast;
+
+/// Wake-on-event subscription for the canonical prefix's job lock.
+pub struct PrefixActivity {
+    key: JobKey,
+    changes: broadcast::Receiver<JobKey>,
+}
+
+impl PrefixActivity {
+    /// Waits for a lock change. A lagged receiver also requests a fresh snapshot.
+    pub async fn changed(&mut self) -> Option<()> {
+        loop {
+            match self.changes.recv().await {
+                Ok(key) if key == self.key => return Some(()),
+                Ok(_) => {}
+                Err(broadcast::error::RecvError::Lagged(_)) => return Some(()),
+                Err(broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    }
+}
 
 impl PrefixDepsService {
+    /// Watches jobs sharing the physical prefix, including installs through another view.
+    ///
+    /// # Errors
+    /// The same path validation as [Self::repair_status].
+    pub async fn watch_activity(&self, prefix_path: String) -> Result<PrefixActivity, AppError> {
+        let changes = self.jobs.key_changes();
+        let (_, key) = run_blocking(move || prefix_job_key(&prefix_path)).await?;
+        Ok(PrefixActivity { key, changes })
+    }
+
     /// The Windows-version repair status of `prefix_path`.
     ///
     /// The raw path is normalized to its canonical `pfx`, so aliases share one

@@ -29,12 +29,25 @@ async fn l1_same_prefix_and_symlink_alias_conflict() {
     let service = h.service(jobs.clone(), &tool);
     let alias = h.dir.path().join("alias");
     symlink(&h.prefix_root, &alias).unwrap();
+    let mut activity = service
+        .watch_activity(alias.to_string_lossy().into_owned())
+        .await
+        .unwrap();
 
     let mut first = service
         .start_install(PROFILE.to_string(), raw_prefix(&h), packages())
         .await
         .unwrap();
     wait_for_line(&mut first, "installing dotnet48").await;
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), activity.changed())
+            .await
+            .unwrap(),
+        Some(())
+    );
+    let status = service.repair_status(raw_prefix(&h)).await.unwrap();
+    assert!(status.in_progress);
+    assert!(status.required);
 
     for path in [raw_prefix(&h), alias.to_string_lossy().into_owned()] {
         let error = service
@@ -49,6 +62,15 @@ async fn l1_same_prefix_and_symlink_alias_conflict() {
 
     open_gate(fifo).await;
     drain(&mut first).await;
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), activity.changed())
+            .await
+            .unwrap(),
+        Some(())
+    );
+    let status = service.repair_status(raw_prefix(&h)).await.unwrap();
+    assert!(!status.in_progress);
+    assert!(!status.required);
     let installs = read_calls(&h.calls)
         .into_iter()
         .filter(|call| call.ends_with("dotnet48"))
