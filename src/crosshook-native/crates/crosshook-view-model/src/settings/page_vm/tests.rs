@@ -224,10 +224,7 @@ fn a_failed_superseded_save_reemits_its_unconfirmed_fields() {
     match retry.as_slice() {
         [PageEffect::SaveSection { patch, .. }] => {
             assert_eq!(patch.auto_load_last_profile, Some(true));
-            assert_eq!(
-                patch.default_proton_path.as_deref(),
-                Some("/opt/proton")
-            );
+            assert_eq!(patch.default_proton_path.as_deref(), Some("/opt/proton"));
         }
         other => panic!("expected a recovery SaveSection, got {other:?}"),
     }
