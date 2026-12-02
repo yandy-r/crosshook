@@ -103,3 +103,7 @@ required-features = ["test-support"]
 [[test]]
 name = "profile_exchange"
 required-features = ["test-support"]
+
+[[test]]
+name = "hero_trainer"
+required-features = ["test-support"]

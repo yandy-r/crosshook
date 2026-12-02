@@ -99,6 +99,9 @@ pub struct LaunchFlow {
     /// A dry-run is being built.
     preview_loading: bool,
     announced: String,
+    /// Forwards each started session's injection rows to the Hero Trainer
+    /// tab's tail (set by the shell; `None` without a hero).
+    trainer_sink: Option<crate::screens::hero::trainer_tab::TrainerSink>,
     _events: Task<()>,
 }
 
@@ -159,8 +162,14 @@ impl LaunchFlow {
             preview_generation: 0,
             preview_loading: false,
             announced: String::new(),
+            trainer_sink: None,
             _events: events,
         }
+    }
+
+    /// Forwards started sessions' updates to the Hero Trainer tail.
+    pub fn set_trainer_sink(&mut self, sink: crate::screens::hero::trainer_tab::TrainerSink) {
+        self.trainer_sink = Some(sink);
     }
 
     /// Announces pipeline changes through the window's live region.

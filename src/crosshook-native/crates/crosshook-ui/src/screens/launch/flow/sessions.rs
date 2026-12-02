@@ -175,6 +175,12 @@ impl LaunchFlow {
         update: crate::bridge::SessionUpdate,
         cx: &mut Context<Self>,
     ) {
+        // The Trainer tail sees every update (it scopes injection rows
+        // itself); this runs before the console/panel split so a row
+        // lands within the same frame the flow receives it.
+        if let Some(sink) = self.trainer_sink.clone() {
+            sink(id.clone(), update.clone(), cx);
+        }
         if matches!(update, crate::bridge::SessionUpdate::Log(_)) {
             self.console
                 .update(cx, |console, cx| console.update(id, update, cx));

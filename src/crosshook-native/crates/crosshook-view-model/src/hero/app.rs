@@ -11,7 +11,11 @@ use super::detail::{
     HealthIssueLine, HealthLevel, HeroHealth, HeroProfile, OfflineReadiness, StoreMetadata,
     HEALTH_ISSUES_SHOWN,
 };
+use super::trainer::{
+    InjectionConfig, InjectionFallback, InjectionMethod, InjectionStage, LoadedDllHook,
+};
 use crate::launch::LaunchMethod;
+use crate::profile::editor::TrainerLoadingMode as ViewLoadingMode;
 
 /// `first`, or `fallback` when `first` is blank.
 fn non_blank(first: &str, fallback: &str) -> String {
@@ -36,6 +40,7 @@ impl HeroProfile {
             "native" => Some(LaunchMethod::Native),
             _ => None,
         };
+        let shown_gamescope = profile.launch.resolved_trainer_gamescope();
         Self {
             game_name: profile.game.name.trim().to_owned(),
             art_app_id: resolve_display_art_app_id(profile).trim().to_owned(),
@@ -48,6 +53,64 @@ impl HeroProfile {
             pre_launch_hooks: profile.pre_launch_hooks.len(),
             post_exit_hooks: profile.post_exit_hooks.len(),
             network_isolation: profile.launch.network_isolation,
+            trainer_type: match profile.trainer.trainer_type.trim() {
+                "" => "unknown".to_owned(),
+                id => id.to_owned(),
+            },
+            trainer_loading_mode: match profile.trainer.loading_mode {
+                crosshook_core::profile::TrainerLoadingMode::SourceDirectory => {
+                    ViewLoadingMode::SourceDirectory
+                }
+                crosshook_core::profile::TrainerLoadingMode::CopyToPrefix => {
+                    ViewLoadingMode::CopyToPrefix
+                }
+            },
+            trainer_gamescope_enabled: shown_gamescope.enabled,
+            trainer_gamescope_from_game: !profile.launch.trainer_gamescope.enabled
+                && profile.launch.gamescope.enabled,
+            injection: InjectionConfig {
+                loaded_hooks: profile
+                    .injection
+                    .loaded_hooks
+                    .iter()
+                    .map(|hook| LoadedDllHook {
+                        id: hook.id.clone(),
+                        name: hook.name.clone(),
+                        path: hook.path.clone(),
+                        enabled: hook.enabled,
+                    })
+                    .collect(),
+                method: match profile.injection.method {
+                    crosshook_core::profile::InjectionMethod::Disabled => InjectionMethod::Disabled,
+                    crosshook_core::profile::InjectionMethod::LoadLibrary => {
+                        InjectionMethod::LoadLibrary
+                    }
+                    crosshook_core::profile::InjectionMethod::ManualMap => {
+                        InjectionMethod::ManualMap
+                    }
+                },
+                stage: match profile.injection.stage {
+                    crosshook_core::profile::InjectionStage::TrainerLaunch => {
+                        InjectionStage::TrainerLaunch
+                    }
+                    crosshook_core::profile::InjectionStage::GameProcessReady => {
+                        InjectionStage::GameProcessReady
+                    }
+                    crosshook_core::profile::InjectionStage::Manual => InjectionStage::Manual,
+                },
+                timeout_ms: profile.injection.timeout_ms,
+                fallback: match profile.injection.fallback {
+                    crosshook_core::profile::InjectionFallback::WarnAndContinue => {
+                        InjectionFallback::WarnAndContinue
+                    }
+                    crosshook_core::profile::InjectionFallback::DisableHook => {
+                        InjectionFallback::DisableHook
+                    }
+                    crosshook_core::profile::InjectionFallback::AbortLaunch => {
+                        InjectionFallback::AbortLaunch
+                    }
+                },
+            },
         }
     }
 }
