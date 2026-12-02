@@ -37,7 +37,8 @@ fn build_flatpak_unshare_bash_command(
         "LOGNAME",
         "SHELL",
         "PATH",
-        "DISPLAY",
+        // No DISPLAY: the sandbox value is never a host display, and
+        // `host_environment_map` already carries the host one when known.
         "WAYLAND_DISPLAY",
         "GAMESCOPE_WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR",

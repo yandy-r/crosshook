@@ -4,8 +4,9 @@ use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
-    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_proton_paths,
-    resolve_steam_client_install_path, DEFAULT_HOST_PATH, STEAM_APP_ID_ENV_KEYS,
+    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_host_display,
+    resolve_proton_paths, resolve_steam_client_install_path, DEFAULT_HOST_PATH,
+    STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::{
     force_no_umu_for_launch_request, proton_path_dirname, resolve_launch_proton_path,
@@ -21,7 +22,6 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
         ("LOGNAME", ""),
         ("SHELL", DEFAULT_SHELL),
         ("PATH", DEFAULT_HOST_PATH),
-        ("DISPLAY", ""),
         ("WAYLAND_DISPLAY", ""),
         ("XDG_RUNTIME_DIR", ""),
         ("DBUS_SESSION_BUS_ADDRESS", ""),
@@ -31,6 +31,15 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
         env.push(PreviewEnvVar {
             key: key.to_string(),
             value: env_value(key, default),
+            source: EnvVarSource::Host,
+        });
+    }
+    // Same resolution as the launch builders: the host session's DISPLAY, and
+    // no entry at all when none is known (never an empty value).
+    if let Some(display) = resolve_host_display() {
+        env.push(PreviewEnvVar {
+            key: "DISPLAY".to_string(),
+            value: display,
             source: EnvVarSource::Host,
         });
     }

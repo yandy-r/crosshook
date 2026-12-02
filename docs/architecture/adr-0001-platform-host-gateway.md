@@ -79,6 +79,8 @@ Rust's `Command::env()` and `Command::envs()` apply env vars to the child proces
 
 - **User-supplied custom env (security-sensitive values):** `custom_env_vars` (user-defined launch overrides that may contain paths or credentials) are written to a `0600`-permission temporary file and sourced by `bash -c 'set -a; source "$1"; rm -f "$1"; set +a; shift; exec "$@"'` _after_ `flatpak-spawn` launches on the host. This keeps potentially sensitive values out of the process argv visible in `/proc/<pid>/cmdline`.
 
+**Host session `DISPLAY`:** because `--clear-env` drops everything not listed, the launch map (`host_environment_map()`) must carry the host's `DISPLAY`, and the sandbox value is never it: under `--socket=fallback-x11` on a Wayland session the sandbox has no `DISPLAY`, and on an X11 session Flatpak remaps the socket to `:99`. Inside Flatpak `platform::flatpak_host_display()` reads the host session's value through the gateway (`flatpak-spawn --host --watch-bus sh -c …`: the session environment's `DISPLAY`, else the first X socket in `/tmp/.X11-unix` owned by the user), validates it as `[host]:N[.S]`, bounds the lookup at 2 s and caches only a success. It runs lazily on the first host spawn, never at startup. When no host display is known, `DISPLAY` is omitted; an empty `--env=DISPLAY=` is never emitted. Outside Flatpak the process's own `DISPLAY` is used.
+
 ---
 
 ## Scope boundary
