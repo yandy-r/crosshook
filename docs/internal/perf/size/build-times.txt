@@ -36,7 +36,7 @@ Maximum resident set size (kbytes): 3697104
 Cargo result: Classic finished in 5m 18s; Native finished in 5m 30s
 Staged binaries: Classic 20,237,808 bytes; Native 38,178,176 bytes
 
-## Final rebased pair (workspace opt-level=z)
+## Global-z post-rebase pair (superseded by warm-start regression)
 
 Command: DIST_DIR="$OUT" ./scripts/build-release-binary.sh
 Exit status: 0
@@ -46,3 +46,14 @@ Elapsed (wall clock) time: 6:15.05
 Maximum resident set size (kbytes): 3749028
 Cargo result: Classic finished in 2m 20s; Native finished in 3m 47s
 Staged binaries: Classic 20,237,808 bytes; Native 38,412,672 bytes
+
+## Final scoped pair (Classic z; host Native default speed optimization)
+
+Command: DIST_DIR="$OUT" ./scripts/build-release-binary.sh
+Exit status: 0
+User time (seconds): 540.65
+System time (seconds): 16.61
+Elapsed (wall clock) time: 9:42.53
+Maximum resident set size (kbytes): 4919836
+Cargo result: Classic finished in 2m 21s; Native finished in 7m 14s
+Staged binaries: Classic 20,237,808 bytes; Native 61,507,072 bytes

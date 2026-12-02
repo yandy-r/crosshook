@@ -6,16 +6,18 @@
 
 ## Decision
 
-Use `opt-level = "z"` in the workspace release profile for both shipped
-binaries. Keep fat LTO, one codegen unit, stripping, and the existing unwind
-strategy. The GNOME SDK build already used `opt-level = "z"`; this change makes
-Classic and the host Native build consistent with it.
+Use `opt-level = "z"` for Classic in `scripts/build-release-binary.sh` and keep
+the existing `z` setting in the GNOME SDK Native build. Keep fat LTO, one
+codegen unit, stripping, and the existing unwind strategy. Host Native retains
+Cargo's default speed optimization: the initial workspace-wide `z` experiment
+reproducibly failed the headless warm-start regression gate.
 
 The same-revision isolated Flatpak installation fell from **64.921 MiB** to
 **53.681 MiB**. Its growth over v0.6.1 is therefore **+22.962 MiB**, inside the
-alpha.1 **+30 MiB** absolute budget. The final post-rebase build measures
+alpha.1 **+30 MiB** absolute budget. The final post-rebase Flatpak measures
 **53.896 MiB installed / +23.177 MiB growth**, also passing. The budget does not
-need to change.
+need to change. The host Native binary is not a Flatpak payload, so restoring
+its speed profile does not alter these installed-size results.
 
 No font, icon, codec, dependency, manifest, or runtime behavior is removed.
 There is no persisted-data change.
@@ -80,11 +82,19 @@ Every reported deployed binary hash matched the corresponding staged build.
 | Classic `crosshook-native` | 32,024,048 B / 30.541 MiB | 20,237,808 B / 19.300 MiB | 11,786,240 B / 11.240 MiB |    36.8 % |
 | Native `crosshook-ui`      | 61,084,800 B / 58.255 MiB | 38,178,176 B / 36.410 MiB | 22,906,624 B / 21.845 MiB |    37.5 % |
 
+The Native `z` row is a measured option, not the final host policy. On PR
+`703ba21`, both `native-headless` attempts failed `warm_ready_ms`: medians
+411.933 ms and 408.427 ms against a 370.786 ms baseline and 407.865 ms
+regression limit. The final change scopes `z` to Classic instead of raising the
+baseline or tolerance. Exact CI values are retained in
+[`size/native-headless-warm-start.txt`](size/native-headless-warm-start.txt).
+
 The observed baseline wall times were 16m36.50s for Native and 4m49.38s for
-Classic (21m25.88s total). The optimized pair built in 11m02.09s. These runs
-shared the server with other work and are not a controlled CI benchmark, but
-there was no observed build-time regression. The commands and timing fields are
-retained in [`size/build-times.txt`](size/build-times.txt).
+Classic (21m25.88s total). The global-`z` experiment built in 11m02.09s, and
+the final scoped pair built in 9m42.53s. These runs shared the server with other
+work and are not a controlled CI benchmark, but there was no observed build-time
+regression. The commands and timing fields are retained in
+[`size/build-times.txt`](size/build-times.txt).
 
 ### Actual Flatpak payload
 
@@ -109,15 +119,15 @@ multi-MiB saving.
 ### Post-rebase confirmation
 
 After rebasing onto `7d63c4e3` (including the incoming Run Executable and
-onboarding UI work and its test fix), the workspace-profile build and strict
+onboarding UI work and its test fix), the final scoped-profile build and strict
 Flatpak packaging both passed. The final isolated deployment measured:
 
 | Artifact or gate         |              Final result |
 | ------------------------ | ------------------------: |
 | Stripped host Classic    | 20,237,808 B / 19.300 MiB |
-| Stripped host Native     | 38,412,672 B / 36.633 MiB |
+| Stripped host Native     | 61,507,072 B / 58.658 MiB |
 | Deployed SDK Native      | 36,100,600 B / 34.428 MiB |
-| Bundle                   | 17,549,808 B / 16.737 MiB |
+| Bundle                   | 17,547,688 B / 16.735 MiB |
 | Installed                | 56,514,048 B / 53.896 MiB |
 | Delta over v0.6.1        |               +23.177 MiB |
 | Margin below the ceiling |   7,154,176 B / 6.823 MiB |
