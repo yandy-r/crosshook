@@ -209,20 +209,13 @@ fn a_failed_enable_after_a_switch_restores_the_variables_on_the_old_profile(
     let backend = fake.0.borrow();
     assert_eq!(
         backend.saves,
-        [("alpha".to_owned(), record(&[]))],
-        "the apply removed the variable from alpha"
+        [
+            ("alpha".to_owned(), record(&[])),
+            ("alpha".to_owned(), record(&[("DXVK_ASYNC", "0")])),
+        ],
+        "the apply removed the variable from alpha, and the restore wrote it back there"
     );
-    assert_eq!(
-        backend.accepts,
-        [(
-            "alpha".to_owned(),
-            Acceptance::EnvVar {
-                key: "DXVK_ASYNC".into(),
-                value: "0".into(),
-            }
-        )],
-        "the restore writes it back to alpha, not the shown beta"
-    );
+    assert!(backend.accepts.is_empty(), "the enable failed");
     assert_eq!(
         backend.records.get("alpha"),
         Some(&record(&[("DXVK_ASYNC", "0")]))

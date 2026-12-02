@@ -98,9 +98,9 @@ pub use launch::{
 };
 pub use launch_options::{
     apply_command_args, apply_env_vars, command_args_revision, enabled_option_ids,
-    environment_revision, AppLaunchOptions, AppProtonDb, CommandArgsLoad, CommandArgsSaveJob,
-    CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, ProtonDbPort, SteamPreviewRequest,
+    environment_revision, restore_missing_env, AppLaunchOptions, AppProtonDb, CommandArgsLoad,
+    CommandArgsSaveJob, CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob,
+    EnvironmentSaveOutcome, LaunchOptionsPort, ProtonDbPort, SteamPreviewRequest,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use launch_options::{command_args_test_load, environment_test_load};

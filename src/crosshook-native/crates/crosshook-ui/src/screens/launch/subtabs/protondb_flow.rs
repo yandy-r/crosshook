@@ -26,7 +26,7 @@ use gpui::{App, Context};
 use super::environment_tab::EnvironmentTab;
 use super::protondb_card::ProtonDbCard;
 use super::LaunchSubTabs;
-use crate::bridge::call;
+use crate::bridge::{call, restore_missing_env};
 
 /// Shown when the launch settings did not settle before an accept.
 pub const STILL_SAVING: &str = "Launch settings are still saving. Try again in a moment.";
@@ -288,8 +288,9 @@ impl LaunchSubTabs {
     }
 
     /// Puts back the variables of a failed enable: through the Environment
-    /// tab when it shows that profile, else written to the profile directly
-    /// (through the service's checked accept), so a switch cannot lose them.
+    /// tab when it shows that profile, else written to that profile through
+    /// the Environment save (revision-checked; a value saved since is kept),
+    /// so a switch cannot lose them.
     fn protondb_restore(&mut self, enable: &PendingEnable, cx: &mut Context<Self>) {
         let (profile, removed) = (enable.profile.clone(), enable.removed.clone());
         if removed.is_empty()
@@ -299,17 +300,7 @@ impl LaunchSubTabs {
         {
             return;
         }
-        let Some(card) = self.protondb.clone() else {
-            return;
-        };
-        let port = card.read(cx).port();
-        let work = async move {
-            for (key, value) in removed {
-                port.accept(profile.clone(), Acceptance::EnvVar { key, value })
-                    .await?;
-            }
-            Ok::<(), ServiceError>(())
-        };
+        let work = restore_missing_env(self.host.port.clone(), profile, removed);
         call(cx, work, |_: &mut Self, result, _| {
             if let Err(error) = result {
                 tracing::warn!(error = %error.message, "restoring ProtonDB-replaced variables failed");
