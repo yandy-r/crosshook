@@ -1,0 +1,35 @@
+YAN-2796 final post-rebase measurement
+
+Measured tree: 7d63c4e34bd4c5aad4ba48d192f393a4582eeb1c plus the workspace opt-level=z change under review
+Host release build: ./scripts/build-release-binary.sh (exit 0)
+Flatpak build: ./scripts/build-flatpak.sh --skip-build --strict (exit 0)
+
+## Stripped host binaries
+20237808 /tmp/opencode/yan-2796/final/crosshook-native
+38412672 /tmp/opencode/yan-2796/final/crosshook-ui
+
+## Flatpak artifacts
+17549808 /tmp/opencode/yan-2796/final/CrossHook_amd64.flatpak
+36100600 /tmp/opencode/yan-2796/final/crosshook-ui-sdk
+
+## Isolated installed-size gate
+installed_bytes=56514048
+installed_mib=53.895996
+bundle_bytes=17549808
+bundle_mib=16.736801
+delta_mib=23.177246
+ceiling_bytes=63668224
+margin_bytes=7154176
+passes=True
+
+## Host binary SHA-256
+1a57dcada5d928e7d541bde9bc3e5d424f573e133843c6dfd7f5057e2d3341d4  /tmp/opencode/yan-2796/final/crosshook-native
+5681e93b2483a076975c2610aef5eacf8d35c89c24454c3aec4b4665e977d9b7  /tmp/opencode/yan-2796/final/crosshook-ui
+
+## Bundle and SDK binary SHA-256
+4bdb3307371466788c7432fb759c18336ad51c4f558d1ecfdc511126736c9bd5  /tmp/opencode/yan-2796/final/CrossHook_amd64.flatpak
+8e47b7bf9584cb71963c0570211c2562d72c318ef2b33bdcb06600a0a4f5688b  /tmp/opencode/yan-2796/final/crosshook-ui-sdk
+
+## Deployed binary SHA-256
+1a57dcada5d928e7d541bde9bc3e5d424f573e133843c6dfd7f5057e2d3341d4  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/811693cbc6844a150424040024c8487c3c99a129c20e7db0ab404336e139f119/files/bin/crosshook-native
+8e47b7bf9584cb71963c0570211c2562d72c318ef2b33bdcb06600a0a4f5688b  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/811693cbc6844a150424040024c8487c3c99a129c20e7db0ab404336e139f119/files/bin/crosshook-ui
