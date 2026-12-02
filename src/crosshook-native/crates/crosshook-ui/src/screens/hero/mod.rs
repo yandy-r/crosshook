@@ -21,9 +21,8 @@
 //!   control, and a deck-height window keeps most of its height for the panel.
 //! - **Untrusted text.** Store metadata, health messages and game names are flattened and
 //!   bounded with [`crosshook_widgets::text::one_line`] before they are drawn.
-//! - **Editor slot.** The Profiles tab lists the game's profiles with the active-profile
-//!   selector; the embedded profile editor is mounted by M2-05 (autosave), which also makes
-//!   the Classic handoff flush pending edits first.
+//! - **Editor.** Profiles mounts the workspace for its active profile. The shell and Hero
+//!   wait for its autosave before leaving the profile or handing off to Classic.
 //! - **Launch.** The Launch button sends [`HeroEvent::Launch`], which the shell hands to the
 //!   launch flow (M2-07), and shows the Launch options tab. That tab draws the flow's launch
 //!   section (buttons, warnings, the launch panel) above the Classic card for the options
@@ -33,6 +32,7 @@ mod header;
 mod known_good;
 mod overview;
 mod placeholder;
+mod profile_workspace;
 mod profiles_tab;
 pub mod trainer_tab;
 
@@ -57,6 +57,7 @@ use gpui::{
 
 use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort, UiEvent};
 use crate::media::{CoverArt, CoverSource};
+use crate::screens::profiles::workspace::ProfileWorkspaceView;
 
 actions!(
     crosshook_hero,
@@ -108,6 +109,15 @@ pub struct HeroHost {
 pub enum HeroEvent {
     /// The user requested a history back step.
     BackRequested,
+    /// The profile identifying this Hero was deleted by the workspace.
+    GameDeleted,
+    /// A saved profile has a new name in the Library and navigation history.
+    ProfileRenamed {
+        /// Previous name.
+        from: String,
+        /// Saved name.
+        to: String,
+    },
     /// Launch `profile` (the shell's launch flow).
     Launch {
         /// Active profile.
@@ -156,6 +166,8 @@ pub struct HeroScreen {
     exchange: ProfileExchange,
     trainer: Entity<trainer_tab::TrainerTab>,
     scroll: ScrollHandle,
+    workspace: Option<Entity<ProfileWorkspaceView>>,
+    editor_profile: Option<String>,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -185,6 +197,8 @@ impl HeroScreen {
             exchange,
             trainer,
             scroll: ScrollHandle::new(),
+            workspace: None,
+            editor_profile: None,
             _events: events,
             _subscriptions: subscriptions,
         }
@@ -229,7 +243,6 @@ impl HeroScreen {
     /// Cycles the visible tabs and tells the shell, which moves focus along the strip.
     pub fn cycle(&mut self, step: TabStep, cx: &mut Context<Self>) {
         self.send(HeroIntent::CycleTab(step), cx);
-        cx.emit(HeroEvent::TabCycled);
     }
 
     /// Applies one app event: art changes and a lagged bus invalidate decoded
@@ -270,6 +283,21 @@ impl HeroScreen {
     /// Reduces `intent`: load effects run through the runner and feed their answer back;
     /// launch and the handoff go to the shell as events.
     pub fn send(&mut self, intent: HeroIntent, cx: &mut Context<Self>) {
+        if self.profile_intent_departs(&intent) {
+            if let Some(workspace) = self.profile_workspace().cloned() {
+                let weak = cx.weak_entity();
+                let after_save = intent.clone();
+                if workspace.update(cx, |workspace, cx| {
+                    workspace.defer_departure(cx, move |cx| {
+                        weak.update(cx, |hero, cx| hero.send(after_save, cx)).ok();
+                    })
+                }) {
+                    return;
+                }
+            }
+        }
+        self.retry_profile_load(&intent, cx);
+        let cycling = matches!(intent, HeroIntent::CycleTab(_));
         // A reload (resync) also asks again for art that was missing, e.g. offline before.
         if intent == HeroIntent::Refresh {
             self.covers.update(cx, |covers, _| covers.retry_missing());
@@ -278,6 +306,9 @@ impl HeroScreen {
             self.vm.reduce(intent)
         });
         cx.notify();
+        if cycling {
+            cx.emit(HeroEvent::TabCycled);
+        }
         for effect in effects {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),

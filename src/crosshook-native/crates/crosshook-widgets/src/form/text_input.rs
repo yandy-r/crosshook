@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, AppContext as _, Context, Entity, SharedString, Subscription, Window};
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription,
+    Window,
+};
 use gpui_component::input::{InputEvent, InputState};
 
 use super::key_value::parts::TextCell;
@@ -37,6 +40,14 @@ impl TextInputState {
             known: String::new(),
             _subscription: subscription,
         }
+    }
+
+    /// Whether keyboard focus is in this input.
+    pub fn contains_focus(&self, window: &Window, cx: &App) -> bool {
+        self.input
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx)
     }
 
     /// Takes this frame's callbacks and shows `value` unless it is only the echo of the user's

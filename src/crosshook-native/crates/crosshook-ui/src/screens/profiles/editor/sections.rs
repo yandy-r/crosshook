@@ -4,6 +4,7 @@
 use crosshook_view_model::profile::editor::{
     EditorSection, FieldKind, ProfileField, TrainerLoadingMode,
 };
+use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::SelectOption;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -21,6 +22,7 @@ impl ProfileEditorView {
         &mut self,
         section: EditorSection,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -36,17 +38,19 @@ impl ProfileEditorView {
             );
         }
         if section == EditorSection::Media {
-            children.extend(self.media_intro(theme, window, cx));
+            children.extend(self.media_intro(theme, focus, window, cx));
         }
         for &field in self.editor.fields(section) {
             if field == ProfileField::LauncherIconPath {
                 children.push(Self::subheading(theme, "Launcher Icon"));
             }
-            children.push(self.control(field, theme, window, cx));
+            children.push(self.control(field, theme, focus, window, cx));
         }
         match section {
             EditorSection::Identity => children.extend(self.identity_facts(theme)),
-            EditorSection::Runtime => children.extend(self.runtime_extras(theme, window, cx)),
+            EditorSection::Runtime => {
+                children.extend(self.runtime_extras(theme, focus, window, cx));
+            }
             _ => {}
         }
         div()
@@ -66,25 +70,27 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match field.kind() {
             FieldKind::Text if field.section() == EditorSection::Media => {
-                self.art_field(field, theme, window, cx)
+                self.art_field(field, theme, focus, window, cx)
             }
-            FieldKind::Text => self.text_field(field, window, cx),
-            FieldKind::Path => self.path_field(field, theme, window, cx),
-            FieldKind::ProtonPath => self.proton_field(field, theme, window, cx),
-            FieldKind::Select => self.select(field, window, cx),
-            FieldKind::Toggle => self.toggle(field, theme, window, cx),
-            FieldKind::List => self.dependencies(theme, window, cx),
+            FieldKind::Text => self.text_field(field, focus, window, cx),
+            FieldKind::Path => self.path_field(field, theme, focus, window, cx),
+            FieldKind::ProtonPath => self.proton_field(field, theme, focus, window, cx),
+            FieldKind::Select => self.select(field, focus, window, cx),
+            FieldKind::Toggle => self.toggle(field, theme, focus, window, cx),
+            FieldKind::List => self.dependencies(theme, focus, window, cx),
         }
     }
 
     fn select(
         &mut self,
         field: ProfileField,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -101,6 +107,7 @@ impl ProfileEditorView {
                     options,
                     Some(&draft.runtime.launch_method),
                     I::SetLaunchMethod,
+                    focus,
                     window,
                     cx,
                 )
@@ -121,6 +128,7 @@ impl ProfileEditorView {
                     options,
                     Some(&draft.runtime.umu_preference),
                     I::SetUmuPreference,
+                    focus,
                     window,
                     cx,
                 )
@@ -137,6 +145,7 @@ impl ProfileEditorView {
                     options,
                     Some(&draft.trainer.trainer_type.trim().to_owned()),
                     I::SetTrainerType,
+                    focus,
                     window,
                     cx,
                 );
@@ -165,6 +174,7 @@ impl ProfileEditorView {
                     options,
                     Some(&draft.trainer.loading_mode),
                     I::SetLoadingMode,
+                    focus,
                     window,
                     cx,
                 )
@@ -177,6 +187,7 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -191,6 +202,7 @@ impl ProfileEditorView {
                     |view| view.editor.network_isolation().checked,
                     I::SetNetworkIsolation,
                     theme,
+                    focus,
                     window,
                     cx,
                 )
@@ -211,6 +223,7 @@ impl ProfileEditorView {
                     |view| view.editor.draft().trainer.gamescope_enabled,
                     I::SetTrainerGamescope,
                     theme,
+                    focus,
                     window,
                     cx,
                 )
@@ -222,6 +235,7 @@ impl ProfileEditorView {
     fn dependencies(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -244,13 +258,14 @@ impl ProfileEditorView {
                     .ok();
             }
         })
-        .build(&mut self.focus, window, cx);
+        .build(focus, window, cx);
         let add = self.button(
             format!("{}.add", field_focus_id(field).as_str()),
             "Add dependency",
             ButtonVariant::Secondary,
             true,
             I::AddDependency,
+            focus,
             window,
             cx,
         );
@@ -264,6 +279,7 @@ impl ProfileEditorView {
                     ButtonVariant::Ghost,
                     true,
                     I::RemoveDependency(verb.clone()),
+                    focus,
                     window,
                     cx,
                 );
@@ -339,6 +355,7 @@ impl ProfileEditorView {
     pub(super) fn footer(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -353,6 +370,7 @@ impl ProfileEditorView {
             ButtonVariant::Primary,
             self.editor.can_save(),
             I::Save,
+            focus,
             window,
             cx,
         );

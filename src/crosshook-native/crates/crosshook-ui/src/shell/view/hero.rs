@@ -11,9 +11,11 @@ use gpui::{App, Context, Entity, WeakEntity, Window};
 use super::Shell;
 use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
-use crate::screens::library::{DetailTab, OpenDetailFn};
-use crate::shell::history::{HeroLocation, RouteState};
+use crate::screens::library::{CrudFactory, DetailTab, OpenDetailFn};
+use crate::screens::profiles::workspace::ProfileWorkspaceView;
+use crate::shell::history::{HeroLocation, Navigation, RouteState};
 use crate::shell::Route;
+use crosshook_view_model::ViewModel as _;
 
 /// Frames a pending focus request waits for its control to be drawn before it is dropped.
 const FOCUS_ATTEMPTS: u8 = 3;
@@ -47,6 +49,35 @@ impl Shell {
     /// The Hero Detail screen (tests).
     pub fn hero(&self) -> Option<&Entity<HeroScreen>> {
         self.hero.as_ref()
+    }
+
+    pub(super) fn active_profile_workspace(
+        &self,
+        cx: &App,
+    ) -> Option<Entity<ProfileWorkspaceView>> {
+        self.hero_page(cx)?.read(cx).profile_workspace().cloned()
+    }
+
+    pub(super) fn sync_hero_editor(
+        &mut self,
+        hero: &Entity<HeroScreen>,
+        factory: Option<&CrudFactory>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.hero_page(cx).is_none()
+            || hero.read(cx).view_model().tab() != Some(HeroTab::Profiles)
+        {
+            return;
+        }
+        if hero.read(cx).profile_workspace().is_some() {
+            hero.update(cx, HeroScreen::sync_editor);
+        } else if let Some(factory) = factory {
+            let workspace = factory(self.overlays.clone(), window, cx);
+            workspace.update(cx, |view, cx| view.guard_window_close(window, cx));
+            cx.observe(&workspace, |_, _, cx| cx.notify()).detach();
+            hero.update(cx, |hero, cx| hero.install_profile_workspace(workspace, cx));
+        }
     }
 
     /// Opens Hero Detail for library card `name`: the card becomes the Library's selection (so
@@ -113,6 +144,14 @@ impl Shell {
         if !gone {
             return;
         }
+        // An external delete or rename can itself cause an autosave conflict.
+        let editing = self.active_profile_workspace(cx).is_some_and(|workspace| {
+            let workspace = workspace.read(cx);
+            workspace.busy().is_some() || workspace.editor().read(cx).has_unsaved_changes()
+        });
+        if editing {
+            return;
+        }
         cx.defer_in(window, move |shell, window, cx| {
             let still_open = shell
                 .hero
@@ -177,13 +216,45 @@ impl Shell {
             HeroEvent::BackRequested => {
                 self.exit_hero(window, cx);
             }
+            HeroEvent::GameDeleted => {
+                if self.hero_page(cx).is_some() {
+                    self.redirect_to(self.library_destination(cx), window, cx);
+                }
+            }
+            HeroEvent::ProfileRenamed { from, to } => {
+                self.history.reduce(Navigation::ProfileRenamed {
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+                if let Some(library) = &self.library {
+                    library.update(cx, |screen, cx| {
+                        screen.send(
+                            LibraryIntent::ProfileRenamed {
+                                from: from.clone(),
+                                to: to.clone(),
+                            },
+                            cx,
+                        );
+                    });
+                }
+                cx.notify();
+            }
             HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
             HeroEvent::OpenInClassic { tab, profile } => {
                 let target = ClassicTarget {
                     profile: profile.clone(),
                     tab: *tab,
                 };
-                self.open_classic(Some(target), cx);
+                let target_after_save = target.clone();
+                let weak = cx.weak_entity();
+                if !self.defer_profile_departure(cx, move |cx| {
+                    weak.update(cx, |shell, cx| {
+                        shell.open_classic(Some(target_after_save), cx);
+                    })
+                    .ok();
+                }) {
+                    self.open_classic(Some(target), cx);
+                }
             }
             HeroEvent::TabCycled => {
                 let on_strip = self

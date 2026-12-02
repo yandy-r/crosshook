@@ -1,5 +1,3 @@
-use crosshook_view_model::profile::AutosaveEvent;
-
 use super::*;
 use crate::shell::Route;
 
@@ -33,23 +31,11 @@ fn history_restores_library_selection_and_scroll_from_each_visit(cx: &mut TestAp
     let first = select_and_scroll(cx, "game-02", 440.0);
     assert!(first.scroll_y < -100.0);
 
-    let flushed = Rc::new(Cell::new(false));
-    let receipt = flushed.clone();
-    let departing = library.clone();
-    let original = first.clone();
-    view.update(cx, |shell, _| {
-        shell.set_navigation_autosave(move |event, _, cx| {
-            assert_eq!(event, AutosaveEvent::Flush);
-            assert_eq!(departing.read(cx).navigation_viewport(), original);
-            receipt.set(true);
-        });
-    });
     view.update_in(cx, |shell, window, cx| {
         shell.navigate(Route::Settings, window, cx);
         shell.navigate(Route::Library, window, cx);
     });
     cx.run_until_parked();
-    assert!(flushed.get());
 
     let second = select_and_scroll(cx, "game-12", 550.0);
     assert_ne!(first, second);

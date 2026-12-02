@@ -13,6 +13,7 @@ use gpui::{
 
 use super::header::chip;
 use super::{muted, section, HeroContext, HeroScreen};
+use crate::screens::profiles::workspace::ProfileWorkspaceView;
 
 /// Focus id of profile card `index`.
 pub fn card_focus_id(index: usize) -> FocusId {
@@ -33,12 +34,7 @@ pub(super) fn build(
         .active_profile()
         .unwrap_or_default()
         .to_owned();
-    let mut list = div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(8.0))
-        .w(theme.scaled(300.0))
-        .flex_none();
+    let mut list = div().flex().flex_col().gap(theme.spacing(8.0)).flex_none();
     if ctx.profiles.is_empty() {
         list = list.child(muted(theme, "No profiles found for this game."));
     }
@@ -104,22 +100,17 @@ pub(super) fn build(
             .build(focus, window, cx),
         );
     }
-    let editor = section(theme, "Profile editor")
-        .child(
-            styles::text(theme, TextRole::Heading)
-                .apply(div())
-                .child(active.clone()),
-        )
-        .child(muted(
-            theme,
-            "The profile editor lands here with M2-05 (YAN-887), together with autosave. \
-             Until then, edit this profile in the Classic UI.",
-        ));
+    let workspace = screen.read(cx).profile_workspace().cloned();
+    let editor = workspace
+        .map(|workspace| ProfileWorkspaceView::build_embedded(&workspace, focus, window, cx))
+        .unwrap_or_else(|| {
+            section(theme, "Profile editor")
+                .child(muted(theme, "Open in Classic UI to edit this profile."))
+        });
     div()
         .flex()
-        .flex_wrap()
+        .flex_col()
         .gap(theme.spacing(16.0))
-        .items_start()
         .child(list)
         .child(editor)
         .into_any_element()

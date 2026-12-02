@@ -164,6 +164,20 @@ impl ViewModel for HeroDetailViewModel {
                     _ => {}
                 }
             }
+            HeroIntent::ProfileRenamed { from, to } => {
+                if let Some(tab) = self.remembered.remove(&from) {
+                    self.remembered.insert(to.clone(), tab);
+                }
+                if let Some(open) = self.open.as_mut() {
+                    if open.game == from {
+                        open.game.clone_from(&to);
+                    }
+                    if open.active == from {
+                        open.active = to;
+                        return self.reload_profile(Reload::Fresh);
+                    }
+                }
+            }
             HeroIntent::Refresh => {
                 let mut effects = self.reload_profile(Reload::KeepShown);
                 effects.extend(self.reload_metadata(Reload::KeepShown));

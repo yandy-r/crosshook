@@ -5,6 +5,7 @@ use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::editor::{
     AutoPopulateState, AutoPopulateTarget, ProfileField, ProtonInstalls,
 };
+use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Select, SelectOption};
 use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -22,6 +23,7 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -49,17 +51,18 @@ impl ProfileEditorView {
         })
         .disabled(!self.editor.is_editable(field))
         .on_change(move |path: &String, window, cx| send(path.clone(), window, cx))
-        .build(&mut self.focus, window, cx);
+        .build(focus, window, cx);
         let reload = self.button(
             format!("{}.reload", field_focus_id(field).as_str()),
             "Detect again",
             ButtonVariant::Ghost,
             !loading,
             I::ReloadProtonInstalls,
+            focus,
             window,
             cx,
         );
-        let row = self.path_row(field, theme, window, cx);
+        let row = self.path_row(field, theme, focus, window, cx);
         let error = error.map(|message| {
             div()
                 .id(format!("{ID_PREFIX}.proton-error"))
@@ -91,18 +94,20 @@ impl ProfileEditorView {
     pub(super) fn runtime_extras(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         if self.editor.method() != LaunchMethod::SteamApplaunch {
             return Vec::new();
         }
-        vec![self.autopopulate(theme, window, cx)]
+        vec![self.autopopulate(theme, focus, window, cx)]
     }
 
     fn autopopulate(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -118,12 +123,13 @@ impl ProfileEditorView {
             ButtonVariant::Primary,
             self.editor.can_autopopulate(),
             I::RunAutoPopulate,
+            focus,
             window,
             cx,
         );
         let cards: Vec<AnyElement> = AutoPopulateTarget::ALL
             .iter()
-            .map(|&target| self.autopopulate_card(target, theme, window, cx))
+            .map(|&target| self.autopopulate_card(target, theme, focus, window, cx))
             .collect();
         let (diagnostics, hints) = match &state {
             AutoPopulateState::Done(result) => {
@@ -210,6 +216,7 @@ impl ProfileEditorView {
         &mut self,
         target: AutoPopulateTarget,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -226,6 +233,7 @@ impl ProfileEditorView {
                 ButtonVariant::Secondary,
                 true,
                 I::ApplyAutoPopulate(target),
+                focus,
                 window,
                 cx,
             )

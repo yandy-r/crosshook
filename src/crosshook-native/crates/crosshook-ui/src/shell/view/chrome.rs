@@ -228,7 +228,6 @@ fn collections_slot(theme: &Theme) -> Div {
 
 /// The header's focusables: back, then forward.
 pub(super) fn header(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
-    let history = &shell.history;
     let button = |id: &'static str, icon: Icon, label: &'static str, enabled: bool, back: bool| {
         let me = shell.me.clone();
         let color = if enabled {
@@ -266,14 +265,14 @@ pub(super) fn header(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
             BACK_ID,
             Icon::ArrowLeft,
             NavigateBack::LABEL,
-            history.can_go_back(),
+            shell.can_go_back(),
             true,
         ),
         button(
             FORWARD_ID,
             Icon::ArrowRight,
             NavigateForward::LABEL,
-            history.can_go_forward(),
+            shell.can_go_forward(),
             false,
         ),
     ]

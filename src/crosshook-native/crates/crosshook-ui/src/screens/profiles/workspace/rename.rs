@@ -258,8 +258,11 @@ impl ProfileWorkspaceView {
                     view.close_rename(cx);
                     *view.rename.borrow_mut() = None;
                     view.set_busy(None, cx);
+                    let host_selects_profile = view.host_selects_profile;
                     view.editor.update(cx, |editor, cx| {
-                        editor.open(OpenTarget::Existing(new.clone()), cx);
+                        if !host_selects_profile {
+                            editor.open(OpenTarget::Existing(new.clone()), cx);
+                        }
                         // The reload disables the bar; focus returns to the
                         // opener once it is back.
                         editor.focus_when_ready(super::actions::action_id("rename").into(), cx);
@@ -320,7 +323,7 @@ impl ProfileWorkspaceView {
 
     /// The rename toast's Undo: renames back, without another toast.
     fn undo_rename(&mut self, current: String, previous: String, cx: &mut Context<Self>) {
-        if self.busy.is_some() {
+        if self.busy.is_some() || self.leaving || self.rename.borrow().is_some() {
             self.toast_error(
                 "Another profile action is running; Undo was not applied.".to_owned(),
                 cx,
@@ -355,9 +358,11 @@ impl ProfileWorkspaceView {
             view.set_busy(None, cx);
             match result {
                 Ok(_) => {
-                    view.editor.update(cx, |editor, cx| {
-                        editor.open(OpenTarget::Existing(previous.clone()), cx);
-                    });
+                    if !view.host_selects_profile {
+                        view.editor.update(cx, |editor, cx| {
+                            editor.open(OpenTarget::Existing(previous.clone()), cx);
+                        });
+                    }
                     cx.emit(WorkspaceEvent::Renamed {
                         from: current,
                         to: previous,

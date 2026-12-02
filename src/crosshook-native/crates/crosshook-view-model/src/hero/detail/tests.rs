@@ -386,3 +386,34 @@ fn offline_readiness_label_matches_classic() {
     assert_eq!(offline.label(), "ready (100%)");
     assert_eq!(HealthLevel::Broken.label(), "broken");
 }
+
+#[test]
+fn a_rename_follows_the_hero_anchor_without_replacing_another_active_profile() {
+    let _ = Script::new(HeroDetailViewModel::default())
+        .step(open("a", TabRequest::Tab(HeroTab::Profiles)), loads(1, "a"))
+        .step(
+            HeroIntent::SelectProfile("alternate".into()),
+            loads(2, "alternate"),
+        )
+        .step(
+            HeroIntent::ProfileRenamed {
+                from: "a".into(),
+                to: "renamed".into(),
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert_eq!(vm.game(), Some("renamed"));
+            assert_eq!(vm.active_profile(), Some("alternate"));
+            assert_eq!(vm.remembered_tab("a"), None);
+            assert_eq!(vm.remembered_tab("renamed"), Some(HeroTab::Profiles));
+        })
+        .step(
+            HeroIntent::ProfileRenamed {
+                from: "alternate".into(),
+                to: "a-alt".into(),
+            },
+            loads(3, "a-alt"),
+        )
+        .assert_state(|vm| assert_eq!(vm.active_profile(), Some("a-alt")));
+}
