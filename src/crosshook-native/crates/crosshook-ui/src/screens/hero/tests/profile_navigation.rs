@@ -36,8 +36,8 @@ struct Saves {
     profiles: HashMap<String, Box<LoadedProfile<ProfileBase>>>,
 }
 
-#[derive(Clone, Default)]
-struct EditorBackend(Rc<RefCell<Saves>>);
+#[derive(Clone)]
+struct EditorBackend(Rc<RefCell<Saves>>, Rc<RefCell<Backend>>);
 
 impl EffectRunner<ProfileEditorModel> for EditorBackend {
     fn run(&self, effect: EditorEffect<ProfileBase>) -> LocalFuture<Option<ProfileEditorIntent>> {
@@ -92,11 +92,28 @@ impl ProfileAutosavePort for EditorBackend {
 
 impl ProfileActionsPort for EditorBackend {
     fn list(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
-        unreachable!("history should only autosave")
+        let backend = self.1.borrow();
+        let names = backend
+            .profile_cards
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|card| card.name.clone())
+            .collect();
+        Box::pin(ready(Ok(names)))
     }
 
-    fn rename(&self, _: String, _: String) -> LocalFuture<Result<bool, ServiceError>> {
-        unreachable!("history should only autosave")
+    fn rename(&self, from: String, to: String) -> LocalFuture<Result<bool, ServiceError>> {
+        let mut backend = self.1.borrow_mut();
+        let card = backend
+            .profile_cards
+            .as_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|card| card.name == from)
+            .expect("renamed profile exists");
+        card.name = to;
+        Box::pin(ready(Ok(false)))
     }
 
     fn duplicate(&self, _: String) -> LocalFuture<Result<String, ServiceError>> {
@@ -150,8 +167,9 @@ fn open_editor(
     EditorBackend,
     &mut VisualTestContext,
 ) {
-    let (mut host, _harness) = shell_host();
-    let backend = EditorBackend::default();
+    let (mut host, harness) = shell_host();
+    harness.backend.borrow_mut().profile_cards = Some(cards());
+    let backend = EditorBackend(Rc::default(), harness.backend);
     let factory_backend = backend.clone();
     host.library.as_mut().unwrap().crud = Some(Rc::new(move |overlays, window, cx| {
         cx.new(|cx| {
@@ -301,4 +319,80 @@ fn changing_the_active_profile_waits_for_the_current_draft(cx: &mut TestAppConte
             .map(str::to_owned)),
         Some("alpha-coop".to_owned())
     );
+}
+
+fn rename_profile(shell: &Entity<Shell>, name: &str, cx: &mut VisualTestContext) {
+    focus(shell, cx, "profile-workspace.rename");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input(name);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+}
+
+fn assert_selected_profile(
+    shell: &Entity<Shell>,
+    editor: &Entity<ProfileEditorView>,
+    name: &str,
+    cx: &mut VisualTestContext,
+) {
+    hero(shell, cx).read_with(cx, |hero, _| {
+        assert_eq!(hero.view_model().active_profile(), Some(name));
+    });
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.editor().saved_name(), Some(name));
+    });
+}
+
+#[gpui::test]
+fn renaming_the_hero_anchor_keeps_the_editor_and_history(cx: &mut TestAppContext) {
+    let (shell, editor, _, cx) = open_editor(cx);
+    rename_profile(&shell, "renamed", cx);
+    assert_selected_profile(&shell, &editor, "renamed", cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(
+            shell.route_state().hero.as_ref().unwrap().profile,
+            "renamed"
+        );
+    });
+
+    shell.update_in(cx, Shell::go_back);
+    settle(cx);
+    assert!(tab(&shell, cx).is_none());
+    shell.update_in(cx, Shell::go_forward);
+    settle(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    assert_selected_profile(&shell, &editor, "renamed", cx);
+}
+
+#[gpui::test]
+fn undoing_an_alternate_rename_keeps_the_newly_selected_editor(cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    focus(&shell, cx, card_focus_id(1));
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_selected_profile(&shell, &editor, "alpha-coop", cx);
+    rename_profile(&shell, "renamed", cx);
+    assert_selected_profile(&shell, &editor, "renamed", cx);
+
+    focus(&shell, cx, card_focus_id(0));
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_selected_profile(&shell, &editor, "alpha", cx);
+    let undo_bounds = cx.update(|window, _| {
+        gpui_base::test_support::snapshots(window)
+            .into_iter()
+            .find(|widget| widget.label() == Some("Undo"))
+            .expect("rename offers Undo")
+            .bounds()
+    });
+    cx.simulate_click(undo_bounds.center(), gpui::Modifiers::none());
+    settle(cx);
+    assert_eq!(
+        backend.1.borrow().profile_cards.as_ref().unwrap()[2].name,
+        "alpha-coop"
+    );
+    assert_selected_profile(&shell, &editor, "alpha", cx);
 }

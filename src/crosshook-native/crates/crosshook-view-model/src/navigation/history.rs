@@ -68,6 +68,13 @@ pub enum Navigation<R> {
     RememberViewport(Viewport),
     /// Remember the visible Hero tab without adding a navigation entry.
     RememberHeroTab(HeroTab),
+    /// Follow a renamed profile in existing entries and selections.
+    ProfileRenamed {
+        /// Previous name.
+        from: String,
+        /// Saved name.
+        to: String,
+    },
 }
 
 /// Effects the router applies in order on an actual transition.
@@ -130,7 +137,9 @@ impl<R: PartialEq> NavHistory<R> {
             Navigation::Push(to) | Navigation::Redirect(to) => !self.current.same_location(to),
             Navigation::Back => self.can_go_back(),
             Navigation::Forward => self.can_go_forward(),
-            Navigation::RememberViewport(_) | Navigation::RememberHeroTab(_) => false,
+            Navigation::RememberViewport(_)
+            | Navigation::RememberHeroTab(_)
+            | Navigation::ProfileRenamed { .. } => false,
         }
     }
 }
@@ -182,6 +191,20 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
             Navigation::RememberHeroTab(tab) => {
                 if let Some(hero) = &mut self.current.hero {
                     hero.tab = tab;
+                }
+                return Vec::new();
+            }
+            Navigation::ProfileRenamed { from, to } => {
+                for entry in std::iter::once(&mut self.current)
+                    .chain(&mut self.back)
+                    .chain(&mut self.forward)
+                {
+                    if let Some(hero) = entry.hero.as_mut().filter(|hero| hero.profile == from) {
+                        hero.profile.clone_from(&to);
+                    }
+                    if entry.viewport.selection.as_deref() == Some(&from) {
+                        entry.viewport.selection = Some(to.clone());
+                    }
                 }
                 return Vec::new();
             }

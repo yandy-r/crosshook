@@ -131,6 +131,13 @@ pub enum LibraryIntent {
     ProfilesLoaded(Result<Vec<ProfileCard>, ServiceError>),
     /// Reload the profiles.
     Refresh,
+    /// Update a renamed card immediately while refreshing its persisted summary.
+    ProfileRenamed {
+        /// Previous name.
+        from: String,
+        /// Saved name.
+        to: String,
+    },
     /// New search text (trimmed and lowercased when matching).
     SetQuery(String),
     /// New filter.

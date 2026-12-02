@@ -111,6 +111,13 @@ pub enum HeroEvent {
     BackRequested,
     /// The profile identifying this Hero was deleted by the workspace.
     GameDeleted,
+    /// A saved profile has a new name in the Library and navigation history.
+    ProfileRenamed {
+        /// Previous name.
+        from: String,
+        /// Saved name.
+        to: String,
+    },
     /// Launch `profile` (the shell's launch flow).
     Launch {
         /// Active profile.

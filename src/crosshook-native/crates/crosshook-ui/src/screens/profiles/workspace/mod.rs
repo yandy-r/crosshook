@@ -99,7 +99,7 @@ pub struct ProfileWorkspaceView {
     actions: Rc<dyn ProfileActionsPort>,
     busy: Option<Busy>,
     leaving: bool,
-    host_selects_after_delete: bool,
+    host_selects_profile: bool,
     library_action: Option<(String, ProfileAction)>,
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
@@ -148,7 +148,7 @@ impl ProfileWorkspaceView {
             actions: Rc::new(actions),
             busy: None,
             leaving: false,
-            host_selects_after_delete: false,
+            host_selects_profile: false,
             library_action: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
@@ -159,9 +159,9 @@ impl ProfileWorkspaceView {
         view
     }
 
-    /// Leaves the post-delete selection to the host. Hero restricts the editor to its game.
-    pub(crate) fn host_selects_after_delete(&mut self) {
-        self.host_selects_after_delete = true;
+    /// Leaves selection after a rename or delete to the host. Hero keeps it aligned with the editor.
+    pub(crate) fn host_selects_profile(&mut self) {
+        self.host_selects_profile = true;
     }
 
     /// The editor view.

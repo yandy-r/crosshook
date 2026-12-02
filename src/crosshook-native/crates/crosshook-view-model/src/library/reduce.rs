@@ -92,6 +92,19 @@ impl ViewModel for LibraryViewModel {
             }
             LibraryIntent::ProfilesLoaded(Err(error)) => self.load_error = Some(error),
             LibraryIntent::Refresh => return vec![LibraryEffect::LoadProfiles],
+            LibraryIntent::ProfileRenamed { from, to } => {
+                if !self.cards.iter().any(|card| card.name == to) {
+                    if let Some(card) = self.card_mut(&from) {
+                        card.name.clone_from(&to);
+                        self.keys = select::search_keys(&self.cards);
+                        self.recompute();
+                    }
+                }
+                if self.selected.as_deref() == Some(&from) {
+                    self.selected = Some(to);
+                }
+                return vec![LibraryEffect::LoadProfiles];
+            }
             LibraryIntent::Start => return vec![self.request_running_sessions()],
             LibraryIntent::SetQuery(query) => {
                 self.query = query;

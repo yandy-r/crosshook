@@ -81,3 +81,32 @@ fn history_discards_the_oldest_entry_at_the_cap() {
         .step(Navigation::Forward, [])
         .assert_state(|history| assert_eq!(history.current().route, HISTORY_CAP + 10));
 }
+
+#[test]
+fn a_profile_rename_rewrites_old_entries_without_a_navigation_step() {
+    let mut library = RouteState::page("library");
+    library.viewport.selection = Some("old".into());
+    let mut hero = RouteState::page("library");
+    hero.hero = Some(HeroLocation {
+        profile: "old".into(),
+        tab: HeroTab::Profiles,
+    });
+    let _ = Script::new(NavHistory::new(library))
+        .step(Navigation::Push(hero), TRANSITION)
+        .step(Navigation::Back, TRANSITION)
+        .step(
+            Navigation::ProfileRenamed {
+                from: "old".into(),
+                to: "new".into(),
+            },
+            [],
+        )
+        .assert_state(|history| {
+            assert_eq!(history.current().viewport.selection.as_deref(), Some("new"));
+        })
+        .step(Navigation::Forward, TRANSITION)
+        .assert_state(|history| {
+            assert_eq!(history.current().hero.as_ref().unwrap().profile, "new");
+            assert_eq!(history.back_len(), 1);
+        });
+}

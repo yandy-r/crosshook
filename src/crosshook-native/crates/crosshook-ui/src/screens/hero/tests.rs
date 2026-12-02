@@ -62,6 +62,7 @@ fn cards() -> Vec<ProfileCard> {
 
 #[derive(Default)]
 struct Backend {
+    profile_cards: Option<Vec<ProfileCard>>,
     favorite_saves: Vec<(String, bool)>,
     profile_loads: Vec<String>,
     health_loads: Vec<String>,
@@ -74,7 +75,12 @@ struct Fake(Rc<RefCell<Backend>>);
 
 impl LibraryPort for Fake {
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
-        Box::pin(ready(Ok(cards())))
+        Box::pin(ready(Ok(self
+            .0
+            .borrow()
+            .profile_cards
+            .clone()
+            .unwrap_or_else(cards))))
     }
     fn set_favorite(&self, name: String, favorite: bool) -> LocalFuture<Result<(), ServiceError>> {
         self.0.borrow_mut().favorite_saves.push((name, favorite));

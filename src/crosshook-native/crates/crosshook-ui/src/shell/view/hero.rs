@@ -13,8 +13,9 @@ use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{CrudFactory, DetailTab, OpenDetailFn};
 use crate::screens::profiles::workspace::ProfileWorkspaceView;
-use crate::shell::history::{HeroLocation, RouteState};
+use crate::shell::history::{HeroLocation, Navigation, RouteState};
 use crate::shell::Route;
+use crosshook_view_model::ViewModel as _;
 
 /// Frames a pending focus request waits for its control to be drawn before it is dropped.
 const FOCUS_ATTEMPTS: u8 = 3;
@@ -219,6 +220,24 @@ impl Shell {
                 if self.hero_page(cx).is_some() {
                     self.redirect_to(self.library_destination(cx), window, cx);
                 }
+            }
+            HeroEvent::ProfileRenamed { from, to } => {
+                self.history.reduce(Navigation::ProfileRenamed {
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+                if let Some(library) = &self.library {
+                    library.update(cx, |screen, cx| {
+                        screen.send(
+                            LibraryIntent::ProfileRenamed {
+                                from: from.clone(),
+                                to: to.clone(),
+                            },
+                            cx,
+                        );
+                    });
+                }
+                cx.notify();
             }
             HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
             HeroEvent::OpenInClassic { tab, profile } => {

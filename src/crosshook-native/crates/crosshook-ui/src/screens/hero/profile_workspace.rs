@@ -21,7 +21,7 @@ impl HeroScreen {
         workspace: Entity<ProfileWorkspaceView>,
         cx: &mut Context<Self>,
     ) {
-        workspace.update(cx, |workspace, _| workspace.host_selects_after_delete());
+        workspace.update(cx, |workspace, _| workspace.host_selects_profile());
         let subscription = cx.subscribe(&workspace, Self::on_workspace_event);
         self._subscriptions.push(subscription);
         self.workspace = Some(workspace);
@@ -74,7 +74,20 @@ impl HeroScreen {
         cx: &mut Context<Self>,
     ) {
         let (from, to) = match event {
-            WorkspaceEvent::Renamed { from, to } => (from, to),
+            WorkspaceEvent::Renamed { from, to } => {
+                self.send(
+                    HeroIntent::ProfileRenamed {
+                        from: from.clone(),
+                        to: to.clone(),
+                    },
+                    cx,
+                );
+                cx.emit(super::HeroEvent::ProfileRenamed {
+                    from: from.clone(),
+                    to: to.clone(),
+                });
+                return;
+            }
             WorkspaceEvent::Duplicated { source, copy } => (source, copy),
             WorkspaceEvent::Deleted { name, .. } => {
                 self.editor_profile = None;
@@ -90,7 +103,7 @@ impl HeroScreen {
             WorkspaceEvent::ToggleFavorite(_) => return,
         };
         if self.vm.active_profile() == Some(from) {
-            // Workspace lifecycle actions have already loaded their destination.
+            // Duplicate already opened the copy in the editor.
             self.editor_profile = Some(to.clone());
             self.send(HeroIntent::SelectProfile(to.clone()), cx);
         }
