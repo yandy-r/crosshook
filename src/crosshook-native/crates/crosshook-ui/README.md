@@ -11,17 +11,17 @@ M1-26 adds a NativePreview launcher.
 
 ## Layout
 
-| Module      | Role                                                                                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `main.rs`   | Calls `crosshook_ui::run`.                                                                                        |
-| `lib.rs`    | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                          |
-| `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.    |
-| `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio). |
-| `input/`    | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.     |
-| `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.        |
-| `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.        |
+| Module      | Role                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `main.rs`   | Calls `crosshook_ui::run`.                                                                                               |
+| `lib.rs`    | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                                 |
+| `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.           |
+| `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio).        |
+| `input/`    | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.            |
+| `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.               |
+| `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.               |
 | `widgets/`  | Banner widgets (YAN-904): readiness nags and the platform status strip, rendered from the shell's `NagBoard`. See below. |
-| `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                    |
+| `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                           |
 
 The `core_calls_stay_in_bridge` test fails if `crosshook_app` or
 `crosshook_core` appears outside `src/bridge/`. Once gpui runs, app work goes
@@ -358,13 +358,17 @@ and `GamescopeConfigPanel.tsx`.
   Dismiss. Every control is a content-zone Tab stop built before the page's
   own controls, so Tab, the D-pad and A reach the banners first.
 - **Surfaces.** The shell draws the Library's stack between the instance
-  warning and the page card (`shell::view::nags`); the launch section
-  (`screens::launch::actions`) draws the platform status, the gamescope notice
-  and the launch nags above the launch buttons and asks
-  `LaunchFlow` to refresh the platform facts before a launch; Settings ›
-  General's **Reset dismissed tips** row (`settings.general.reset-tips`) calls
-  the service through the board (settings timestamps first, then the SQLite
-  rows, so Classic agrees).
+  warning and the page card while the grid is shown (`shell::view::nags`; Hero
+  Detail's launch area owns its own set, so the two never share a focus id);
+  the launch section (`screens::launch::actions`) draws the platform status,
+  the gamescope notice and the launch nags above the launch buttons, with the
+  umu nag decided on the profile's resolved method once its target loaded
+  (`None` before, so a `steam_applaunch` profile never flashes it);
+  `LaunchFlow` refreshes the platform facts before a launch and when Hero
+  Detail's Launch options tab opens (`hero_tab_changed`, from the shell's hero
+  observer, never in render); Settings › General's **Reset dismissed tips**
+  row (`settings.general.reset-tips`) calls the service through the board
+  (settings timestamps first, then the SQLite rows, so Classic agrees).
 - **Platform status and `launch_platform_status`.** That command and its hook
   were removed in #593 as no-caller code; Classic has no platform banner. The
   native strip is composed from the live services instead of a resurrected IPC
