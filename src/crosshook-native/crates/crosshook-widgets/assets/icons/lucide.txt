@@ -13,6 +13,7 @@ chevron-up
 circle-check
 circle-x
 compass
+dot
 download
 external-link
 globe
@@ -22,6 +23,7 @@ heart-pulse
 info
 layout-grid
 list
+minus
 panel-left-close
 panel-left-open
 pencil

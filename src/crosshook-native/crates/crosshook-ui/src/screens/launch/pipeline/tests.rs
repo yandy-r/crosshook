@@ -3,6 +3,7 @@
 use crosshook_view_model::launch::{
     PipelineNode, PipelineNodeId as Id, PipelineNodeStatus as S, PipelineTone,
 };
+use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::{ColorToken, Theme, ThemeOptions};
 use gpui::TestAppContext;
 
@@ -18,8 +19,12 @@ fn node(id: Id, status: S, detail: Option<&str>) -> PipelineNode {
 }
 
 #[test]
-fn statuses_map_to_classic_glyphs_labels_and_tokens() {
-    assert_eq!(status_glyph(S::Error), "\u{2717}");
+fn statuses_map_to_classic_icons_labels_and_tokens() {
+    assert_eq!(status_icon(S::Configured), Icon::Check);
+    assert_eq!(status_icon(S::Complete), Icon::Check);
+    assert_eq!(status_icon(S::NotConfigured), Icon::Minus);
+    assert_eq!(status_icon(S::Error), Icon::X);
+    assert_eq!(status_icon(S::Active), Icon::Dot);
     assert_eq!(status_label(S::Complete), "Done");
     assert_eq!(status_color(S::Active, None), ColorToken::Accent);
     assert_eq!(

@@ -6,8 +6,11 @@ use crosshook_view_model::launch::pipeline_detail::{
     env_groups, summary_meta, wrapper_chain, EnvGroup, WrapperChainItem,
 };
 use crosshook_view_model::launch::LaunchPreview;
+use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
+use crosshook_widgets::theme::styles::{
+    self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole,
+};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{div, AnyElement, Div, ParentElement as _, Styled as _};
 
@@ -78,13 +81,19 @@ pub fn toggle(
     open: bool,
     control: impl FnOnce(Div, bool) -> AnyElement,
 ) -> Div {
-    let chevron = if open { "\u{25BE}" } else { "\u{25B8}" };
+    // The disclosure chevron comes from the embedded icon set, like the node
+    // status marks (YAN-2794): a text triangle falls back to a system font.
+    let chevron = if open {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
     let mut face = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
         .apply(div())
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
-        .child(chevron)
+        .child(styles::icon(theme, chevron, IconSize::Sm, ColorToken::Text))
         .child("Pipeline details");
     if let Some(model) = model {
         face = face.child(

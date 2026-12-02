@@ -81,7 +81,7 @@ Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified 
 | `hero-detail-1280x800`          | Overview, "Alpha Quest", deck             | `1f8e39f65ba333f4ffa1e707d1bae103a371ea71db721e482e94ce8d73388364` |
 | `hero-detail-1920x1080`         | Overview, desk                            | `ce306f944e36f28f16b24e960753a20d2ac4afc46daa2e5c451ca9a54a3526a4` |
 | `hero-detail-3440x1440`         | Overview, ultrawide with the context rail | `0212a828e8fd7aea0ad2bc4147795f64e2ac8e4dfd9282aff3c5a69d412cf7ac` |
-| `hero-launch-options-1280x800`  | Launch options, deck                      | `383fbce0950f07533b09c854e11072da03a1b8c2278c9ead25d4d5af4e2809ac` |
-| `hero-launch-options-1920x1080` | Launch options, desk                      | `8669589de0bba94870a5c6c322cebe4d3411f6b67c13fe28160468cf670d5077` |
+| `hero-launch-options-1280x800`  | Launch options, deck                      | `0a2877b7aa80ba272e7f8730ed192936bbbf7a9a67e7991f34b3b0c7de9e0fab` |
+| `hero-launch-options-1920x1080` | Launch options, desk                      | `6bb619dba3ed5430d1c233dbedae4a77f6f6f6f55f4b87f2b0b83994e4c1f04b` |
 
 - [x] Reviewed: the deck-width images (header, chips, quick actions, the six-tab strip, the summary sections and the console status bar); the desk and ultrawide images by dimensions and content profile.

@@ -10,8 +10,9 @@ use std::rc::Rc;
 use crosshook_view_model::launch::{
     PipelineNode, PipelineNodeId, PipelineNodeStatus, PipelineTone,
 };
+use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::{Overlays, Tooltip};
-use crosshook_widgets::theme::styles::{self, TextRole};
+use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     canvas, div, px, Animation, AnimationExt as _, AnyElement, Bounds, Div, IntoElement,
@@ -25,14 +26,16 @@ pub mod motion;
 /// snapshot probes only).
 pub type NodeProbe = Rc<RefCell<BTreeMap<PipelineNodeId, Bounds<Pixels>>>>;
 
-/// Status glyph (Classic `STATUS_ICON`).
+/// Status mark (Classic `STATUS_ICON`), drawn from the embedded icon set so
+/// it renders identically on every system; [`status_label`] stays the
+/// accessible name.
 #[must_use]
-pub const fn status_glyph(status: PipelineNodeStatus) -> &'static str {
+pub const fn status_icon(status: PipelineNodeStatus) -> Icon {
     match status {
-        PipelineNodeStatus::Configured | PipelineNodeStatus::Complete => "\u{2713}",
-        PipelineNodeStatus::NotConfigured => "\u{2014}",
-        PipelineNodeStatus::Error => "\u{2717}",
-        PipelineNodeStatus::Active => "\u{25CF}",
+        PipelineNodeStatus::Configured | PipelineNodeStatus::Complete => Icon::Check,
+        PipelineNodeStatus::NotConfigured => Icon::Minus,
+        PipelineNodeStatus::Error => Icon::X,
+        PipelineNodeStatus::Active => Icon::Dot,
     }
 }
 
@@ -188,7 +191,12 @@ fn node_element(
         .border_2()
         .border_color(color)
         .text_color(color)
-        .child(status_glyph(node.status));
+        .child(styles::icon(
+            theme,
+            status_icon(node.status),
+            IconSize::Md,
+            status_color(node.status, node.tone),
+        ));
     let indicator: AnyElement = match pulse {
         Some(animation) if node.status == PipelineNodeStatus::Active => indicator
             .with_animation(
