@@ -666,3 +666,32 @@ fn browse_without_a_file_chooser_falls_back_to_typing(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn creating_refuses_a_saved_name_and_never_replaces_it(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    let port = AppProfileEditor::for_fixture(&h.fixture);
+    let before = fs::read(h.profiles_dir().join("bench-game-0000.toml")).unwrap();
+
+    let refused = block_on_local(port.create("bench-game-0000".to_owned(), GameProfile::default()));
+    let error = refused.expect_err("a saved name is refused");
+    assert_eq!(
+        error.kind,
+        crosshook_view_model::ServiceErrorKind::Validation { field: "profile" }
+    );
+    assert_eq!(
+        error.message,
+        crosshook_view_model::onboarding::duplicate_name_message("bench-game-0000")
+    );
+    assert_eq!(
+        fs::read(h.profiles_dir().join("bench-game-0000.toml")).unwrap(),
+        before,
+        "the saved profile is untouched"
+    );
+
+    block_on_local(port.create("brand-new".to_owned(), GameProfile::default()))
+        .expect("a new name is saved");
+    assert!(h.profiles_dir().join("brand-new.toml").is_file());
+    let again = block_on_local(port.create("brand-new".to_owned(), GameProfile::default()));
+    assert!(again.is_err(), "the new profile is protected too");
+}

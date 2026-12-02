@@ -36,6 +36,9 @@ use super::registry::Registry;
 use super::scroll::Scrolls;
 use super::zones::{in_scope, FocusZones};
 
+mod request;
+mod scope;
+
 actions!(
     crosshook_focus,
     [
@@ -132,6 +135,11 @@ pub struct FocusLayer {
     /// Set when the post-frame check asked for one more frame, so a focus the layer cannot
     /// repair (a foreign widget holds gpui focus) costs one frame, not a loop.
     rechecking: Rc<Cell<bool>>,
+    /// While set ([`FocusLayer::with_modal_scope`]), the modal scope content-zone controls
+    /// register in.
+    modal_scope: Option<(Zone, u32)>,
+    /// A control to focus and reveal once it is drawn ([`FocusLayer::request_focus_and_reveal`]).
+    requested: Option<request::Request>,
 }
 
 impl FocusLayer {
@@ -147,6 +155,8 @@ impl FocusLayer {
             stale: false,
             parked: false,
             rechecking: Rc::default(),
+            modal_scope: None,
+            requested: None,
         }
     }
 
@@ -253,6 +263,7 @@ impl FocusLayer {
         if window.focused(cx).is_none() {
             self.root.focus(window, cx);
         }
+        self.apply_requested_focus(window, cx);
         let frame = self.registry.frame();
         let focused = self.zones.focused();
         self.handles

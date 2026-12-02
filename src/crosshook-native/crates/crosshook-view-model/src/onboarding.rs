@@ -23,12 +23,23 @@
 //!   snapshot first while the probe runs in the background (Classic ran the
 //!   probe only on Run Checks).
 //! - A failed probe keeps the snapshot and adds [`STALE_NOTE`]; an answer to
-//!   an older probe is dropped by [`RequestId`].
+//!   an older probe, or a cache read of an earlier opening, is dropped by
+//!   [`RequestId`].
 //! - `Save` does nothing unless every required field is satisfied (`ready`),
 //!   guards a blank or duplicate name, then emits
 //!   [`OnboardingEffect::SaveDraft`]; once saved, the wizard dismisses
 //!   onboarding and closes with the new profile's name. There is no
 //!   "completed" stage: the save closes the wizard.
+//! - A save error stays until the draft changes (`DraftEdited`, sent by the
+//!   host when the draft differs from the one that failed) or the next Save,
+//!   whichever comes first; the duplicate-name banner is cleared by
+//!   `NameEdited`. Classic cleared the profile error only on the next
+//!   operation; the editor's own refusals (a field error on another stage)
+//!   have no other way to leave the banner once the field is fixed.
+//! - `GoToStage` jumps to any stage the method has (a required-field row, or
+//!   the editor asking to focus a field on another stage); `Abandon` resets
+//!   to closed when the host's modal closed by another path, without
+//!   dismissing onboarding.
 //! - `Skip` dismisses onboarding and closes without a name. Classic left the
 //!   wizard open without a message when `dismiss_onboarding` failed; the
 //!   native wizard closes anyway, so a settings write failure never traps
@@ -118,6 +129,9 @@ pub struct OnboardingWizard {
     cached: Option<ReadinessSnapshot>,
     live: Option<ReadinessSnapshot>,
     running: Option<RequestId>,
+    /// The id of this opening's cache read ([`OnboardingEffect::LoadCachedSnapshot`]); `0` (never
+    /// issued) when closed.
+    opening: u64,
     last_request: u64,
     check_error: Option<String>,
     collision: Option<String>,
@@ -236,7 +250,16 @@ impl OnboardingWizard {
             last_request: self.last_request,
             ..Self::default()
         };
-        vec![OnboardingEffect::LoadCachedSnapshot, self.start_check()]
+        let probe = self.start_check();
+        // The cache read shares the opening's probe id: it only has to tell this opening from
+        // another, while the probe's own id also ends with its answer.
+        self.opening = self.last_request;
+        vec![
+            OnboardingEffect::LoadCachedSnapshot {
+                request: RequestId(self.opening),
+            },
+            probe,
+        ]
     }
 
     fn finish_check(&mut self, result: Result<ReadinessSnapshot, crate::ServiceError>) {
@@ -286,6 +309,15 @@ impl ViewModel for OnboardingWizard {
             // dismiss onboarding or close the wizard.
             OnboardingIntent::Open { .. } if self.open && self.is_busy() => Vec::new(),
             OnboardingIntent::Open { seed } => self.open_with(seed),
+            OnboardingIntent::Abandon => {
+                // Like `open_with`: keep the counter so a probe from this
+                // opening can never match a later one.
+                *self = Self {
+                    last_request: self.last_request,
+                    ..Self::default()
+                };
+                Vec::new()
+            }
             _ if !self.open => Vec::new(),
             intent => self.reduce_open(intent),
         }
@@ -305,8 +337,12 @@ impl OnboardingWizard {
                 self.stage = self.stage.back(method);
                 Vec::new()
             }
+            I::GoToStage { stage, method } if !self.is_busy() && stage.available(method) => {
+                self.stage = stage;
+                Vec::new()
+            }
             I::RunChecks if self.running.is_none() => vec![self.start_check()],
-            I::CachedLoaded(result) => {
+            I::CachedLoaded { request, result } if request == RequestId(self.opening) => {
                 if let Ok(snapshot) = result {
                     self.cached = snapshot;
                 }
@@ -350,12 +386,20 @@ impl OnboardingWizard {
                 self.collision = None;
                 Vec::new()
             }
+            I::DraftEdited => {
+                self.save_error = None;
+                Vec::new()
+            }
             _ => Vec::new(),
         }
     }
 }
 
+#[cfg(test)]
+mod answers_tests;
 #[cfg(all(test, feature = "app"))]
 mod app_tests;
+#[cfg(test)]
+mod navigation_tests;
 #[cfg(test)]
 mod tests;

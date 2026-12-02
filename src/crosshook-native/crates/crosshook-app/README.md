@@ -254,8 +254,10 @@ trimmed names and an optional runtime-only `WriteOrigin`. `save` leaves the
 origin absent; native autosave calls `save_with_origin` so its own event can be
 correlated without suppressing another writer's change. Dedicated launch and
 section writers expose matching `save_*_with_origin` variants for their native
-bridges. The facade picks the `ProfileChangeReason`, so callers cannot
-mislabel provenance.
+bridges. `create` is the create-only full save (the native onboarding
+wizard): it checks that no profile has the name and writes under the same
+writer lock, returning `Conflict` and writing nothing when one does. The
+facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
 
 - **Health invalidation scope.** Full save, rename, duplicate, rollback,
   Proton migration and the Lutris, community and Steam library imports delete the
@@ -923,7 +925,10 @@ UI; the diagnostics archive is a regular file the user chose to create.
 
 `external_links::validate(url) -> Result<Url, LinkError>` is the allow-list for every link the
 native UI opens (M1-22): `https` only, no user name or password, the default port, ASCII only,
-and a domain host equal to `protondb.com` or `steamgriddb.com` or a subdomain of one. IP hosts,
+and a domain host equal to `protondb.com` or `steamgriddb.com` (`ALLOWED_HOSTS`) or a subdomain of
+one, or exactly `github.com`, `wiki.cachyos.org` or `wiki.winehq.org` (`EXACT_HOSTS`, the built-in
+readiness catalog's documentation hosts: no subdomain, so `gist.github.com` and `api.github.com`
+are refused; any path on the exact host is opened, the tradeoff of a host-level list). IP hosts,
 lookalikes (`protondb.com.evil.tld`), IDN homographs (refused as non-ASCII), control characters
 and whitespace (which URL parsing would silently strip) and links over 2048 bytes are refused.
 Callers open the returned, re-serialized `Url`, never the raw input. `LinkError` messages never

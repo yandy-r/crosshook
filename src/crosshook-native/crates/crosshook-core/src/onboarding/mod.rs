@@ -23,9 +23,11 @@ pub use catalog::{
 };
 pub use details::{probe_host_tool_details, HostToolDetails};
 pub use distro::detect_host_distro_family_from_os_release;
+pub use install_advice::UMU_LAUNCHER_DOCS_URL;
 pub use readiness::{
     apply_install_nag_dismissal, apply_readiness_nag_dismissals,
     apply_steam_deck_caveats_dismissal, check_generalized_readiness, check_system_readiness,
+    STEAM_DECK_CAVEATS_DOCS_URL,
 };
 
 /// Host distribution family for install guidance (from `/etc/os-release` on the host).

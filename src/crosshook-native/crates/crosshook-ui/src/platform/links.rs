@@ -1,8 +1,8 @@
 //! Opening external links (M1-22).
 //!
 //! Views hand a link to [`open_link`]; the bridge checks it against the
-//! `crosshook-app` allow-list (https on protondb.com and steamgriddb.com, or a
-//! subdomain) before anything leaves the process, then opens the checked URL
+//! `crosshook-app` allow-list (https on its listed hosts, or a subdomain; see its
+//! `external_links` module) before anything leaves the process, then opens the checked URL
 //! through the OpenURI portal. Never gpui's `open_url`, which runs `xdg-open`
 //! and `gio` before trying the portal (`scripts/check-host-gateway.sh` and the
 //! crate `clippy.toml` reject it).
@@ -38,7 +38,9 @@ impl LinkOpenError {
     /// Fixed toast body.
     pub fn body(self) -> &'static str {
         match self {
-            Self::NotAllowed => "CrossHook only opens secure links to ProtonDB and SteamGridDB.",
+            Self::NotAllowed => {
+                "CrossHook only opens secure links to a short list of trusted sites."
+            }
             Self::PortalUnavailable => {
                 "The system link handler (xdg-desktop-portal) is not available."
             }

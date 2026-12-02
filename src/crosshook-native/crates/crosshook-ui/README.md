@@ -225,6 +225,46 @@ simulator tests (fake launch and dependency services). The throughput scenario
 `screens::console::tests::a_log_flood_stays_within_the_ring_bound`; run it with
 `--nocapture` to print the frame times.
 
+## Onboarding wizard (YAN-870, M3-07)
+
+`screens::onboarding::OnboardingWizardView` is a modal of up to five stages that creates a first
+profile, with the readiness checks on the review stage (parity oracle: Classic
+`OnboardingWizard.tsx`). State is `crosshook_view_model::onboarding::OnboardingWizard`; the draft
+lives in a `ProfileEditorView` the wizard owns, so the four editing stages draw the editor's own
+sections and nothing is saved until Save Profile. **Not reachable yet:** nothing in the app opens
+it; the first-run trigger and Library "Add game" are the entry-point change that follows.
+
+- **Host contract (`OnboardingHost`).** `runner` runs the wizard's service effects (cached
+  snapshot, probe, `dismiss_onboarding`; `bridge::OnboardingEffects`), `editor_runner` the
+  editor's, `clipboard` and `links` the Copy command and Open docs seams, `steam_deck` the
+  keyboard hint. Build the editor runner with `ProfileEditorEffects::creating_runner`: a new
+  profile's save then goes through `ProfileEditorPort::create` (`ProfileWriter::create`, which
+  checks the name and writes under one writer lock), refusing a name a saved profile already has
+  (the Profiles screen's `runner` keeps upserting behind its overwrite
+  review). `open(overlays, seed, on_close, ..)` returns `false` and opens nothing when the wizard
+  is open, the overlay stack is full, or the editor is still finishing a save from an earlier
+  opening; `on_close` gets the saved name, or `None` when setup was skipped, exactly once.
+- **Names stay fresh.** Every `open` asks the editor to read its context again
+  (`RefreshContext`), so the duplicate-name guard sees profiles written since the last opening;
+  the writer's refusal is the backstop for a name that appears later still.
+- **Escape, gamepad B and Skip Setup.** The modal takes them itself: on the first stage they skip
+  setup (asking first when the draft holds more than the opening put there), on later stages they
+  go back; a backdrop click does nothing. While a save or a dismissal is running they do nothing
+  and Skip Setup is disabled: the modal stays open until it ends, so the opener always hears how
+  it ended. A close the wizard did not make (the overlay stack closed under it) resets it and
+  tells the opener `None`; it cannot cancel a write already running.
+- **Focus.** The editor's controls draw through `FocusLayer::with_modal_scope`, so they are
+  reachable under the modal's focus trap; the body scrolls in its own handle. The editor's
+  focus requests (a missing required row on the review stage) move the wizard to the owning stage
+  and go through `FocusLayer::request_focus_and_reveal` once the field is drawn.
+- **Banner.** A save error stays until the draft changes (`OnboardingIntent::DraftEdited`) or
+  the next Save; the duplicate-name banner clears when the name is edited.
+- **Display.** `display::ReadinessDisplay` flattens and bounds every catalog text once, when the
+  readiness changes, never per frame. At most 200 checks, tools and caveat items are built (the
+  rest are counted in an "N more not shown" line). Copy command is offered only for printable
+  ASCII the sanitizer leaves unchanged, and Open docs goes through `platform::links::open_link`
+  (the allow-list). Copy is ASCII-only text: lookalike characters never reach the clipboard.
+
 ## Controller input (YAN-839)
 
 Controller navigation reuses the shell's focus zones, spatial navigation, overlays
@@ -501,7 +541,9 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   (the file or directory exists; for a save, its folder). Errors are fixed, path-free text.
 - **Links** (`platform/links.rs`): `links::open_link(bridge::external_links(&session),
 &overlays, url, cx)`. The bridge checks the URL with `crosshook_app::external_links`
-  (https on protondb.com / steamgriddb.com) before anything leaves the process and opens the
+  (https on `external_links::ALLOWED_HOSTS` or a subdomain, or exactly one of
+  `external_links::EXACT_HOSTS`; see the crosshook-app README, _External links_) before anything
+  leaves the process and opens the
   normalized URL through the **OpenURI** portal. gpui's `open_url` / `open_with_system` run
   `xdg-open` first and are banned (`clippy.toml`, `scripts/check-host-gateway.sh`).
 - **Parent window** (`bridge/portal_parent.rs`, YAN-2683, YAN-2715): each FileChooser, OpenURI

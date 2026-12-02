@@ -201,7 +201,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
 
     /// Existing profile names for the Profile Name suggestions (Classic's
     /// `datalist`): verbatim, in the context's order, empty until the
-    /// context loads or when none exist. Typing never re-loads them.
+    /// context loads or when none exist. Typing never re-loads them; only
+    /// `EditorIntent::RefreshContext` does.
     pub fn profile_name_suggestions(&self) -> &[String] {
         self.context
             .as_ref()

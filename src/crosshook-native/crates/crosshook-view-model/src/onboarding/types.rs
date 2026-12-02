@@ -5,8 +5,9 @@ use super::seed::ProfileCreateSeed;
 use crate::launch::LaunchMethod;
 use crate::ServiceError;
 
-/// Identifies one readiness probe so a late answer to an older one is
-/// ignored. Only the wizard issues ids; the bridge echoes them back.
+/// Identifies one readiness probe, or the cache read of one opening, so a
+/// late answer to an older one is ignored. Only the wizard issues ids; the
+/// bridge echoes them back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RequestId(pub(super) u64);
 
@@ -30,11 +31,32 @@ pub enum OnboardingIntent {
         /// The draft's current runner method.
         method: LaunchMethod,
     },
+    /// Jump to `stage` (a required-field row, or the editor asking to focus
+    /// a field on another stage). Ignored while a save or dismiss is in
+    /// flight and for a stage `method` does not have (the trainer stage of a
+    /// native launch).
+    GoToStage {
+        /// The stage to show.
+        stage: super::OnboardingStage,
+        /// The draft's current runner method.
+        method: LaunchMethod,
+    },
+    /// The host's modal closed by a path other than Skip or Save (the
+    /// overlay stack was closed under the wizard): reset to closed without
+    /// dismissing onboarding, keeping the request counter. Answers that
+    /// arrive afterwards are ignored.
+    Abandon,
     /// Run Checks was pressed; ignored while a probe runs.
     RunChecks,
     /// Answer to [`OnboardingEffect::LoadCachedSnapshot`]; a failure is
-    /// ignored (the live probe still runs).
-    CachedLoaded(Result<Option<ReadinessSnapshot>, ServiceError>),
+    /// ignored (the live probe still runs), and so is an answer of an
+    /// earlier opening.
+    CachedLoaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// The persisted snapshot, if any, or why it could not be read.
+        result: Result<Option<ReadinessSnapshot>, ServiceError>,
+    },
     /// Answer to [`OnboardingEffect::CheckReadiness`]. The snapshot carries
     /// its own `checked_at` display label, which the host stamped when the
     /// probe finished; the wizard keeps it as it is.
@@ -63,14 +85,21 @@ pub enum OnboardingIntent {
     Dismissed(Result<(), ServiceError>),
     /// The profile name changed; clears the duplicate-name banner.
     NameEdited,
+    /// The draft changed after a failed save: clears the save-error banner,
+    /// which was about the draft as it was (the host sends it; the
+    /// duplicate-name banner has its own [`Self::NameEdited`]).
+    DraftEdited,
 }
 
 /// Work the bridge runs on the wizard's behalf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OnboardingEffect {
     /// Read the last persisted host snapshot without probing; answered by
-    /// [`OnboardingIntent::CachedLoaded`].
-    LoadCachedSnapshot,
+    /// [`OnboardingIntent::CachedLoaded`] with the same request id.
+    LoadCachedSnapshot {
+        /// Request id to echo back.
+        request: RequestId,
+    },
     /// Probe the host (`check_generalized_readiness`); answered by
     /// [`OnboardingIntent::ChecksFinished`] with the same request id.
     CheckReadiness {

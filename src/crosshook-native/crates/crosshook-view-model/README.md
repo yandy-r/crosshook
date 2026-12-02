@@ -875,6 +875,10 @@ save effect.
     (`profile_name_suggestions`: `EditorContext::profile_names`, verbatim) and
     the prefix dependency input (`prefix_dependency_suggestions`:
     `KNOWN_PREFIX_DEPENDENCIES`).
+    The names load once with the context; a host that keeps one editor
+    across openings sends `RefreshContext` to read them again (nothing is
+    asked while the first load is in flight, and a failed refresh keeps the
+    context already held).
   - With the `app` feature, core's `SteamMetadataLookupResult` and
     `ProtonUpSuggestion` convert into the view-model types one to one.
 - **Parity.** `empty_profile()` normalizes to the same profile as Classic's
@@ -927,12 +931,26 @@ Classic `components/wizard/*` helpers:
 - `readiness`: plain snapshot types, severity badges, host tool grouping
   (runtime, performance, overlay, compatibility, prefix tools, then A to Z),
   OK/Missing/Optional badges, the summary sentence and the pre-run hint.
+- Stage helpers: `OnboardingStage::available(method)` (false for the trainer
+  stage of a native launch), `for_section` and `for_field` (the stage that
+  draws an editor section or field), and `RequiredField.field`, the editor
+  field a review row stands for.
+
+Intents beyond the footer's: `GoToStage { stage, method }` jumps to any
+stage the method has (a required-field row, or the editor asking to focus a
+field on another stage) and is ignored while a save or dismiss is in flight
+and for an unavailable stage; `Abandon` resets to closed without dismissing
+onboarding (the host's modal closed under the wizard) and keeps the request
+counter, so answers that arrive afterwards are dropped; `NameEdited` clears
+the duplicate-name banner and `DraftEdited` clears a save-error banner (the
+host sends it once the draft differs from the one the save failed on).
 
 Effects: `LoadCachedSnapshot` and `CheckReadiness` (both emitted on `Open`:
 the review shows the cached snapshot while the probe runs), `SaveDraft`,
 `DismissOnboarding` and `Close { created }`. A stale probe answer is dropped
-by `RequestId` (a superseded probe is not cancelled); a failed probe keeps
-the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
+by `RequestId` (a superseded probe is not cancelled), and so is a cache read
+of an earlier opening (`LoadCachedSnapshot` and `CachedLoaded` carry the
+opening's id); a failed probe keeps the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
 fields satisfied) and does nothing otherwise. Skip and a successful save both
 dismiss onboarding and close, even if the dismiss fails (Classic left Skip
 open without a message); there is no completed stage. Catalog text is

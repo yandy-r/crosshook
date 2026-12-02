@@ -406,3 +406,43 @@ async fn export_toml_rejects_names_that_would_inject_header_lines() {
         crate::AppErrorKind::Validation { field: "profile" }
     ));
 }
+
+#[tokio::test]
+async fn create_writes_a_new_profile_and_publishes_saved() {
+    let mut harness = Harness::new(Metadata::Enabled);
+
+    harness
+        .writer
+        .create(" Alpha ".to_string(), steam_profile(&home(&harness)))
+        .await
+        .unwrap();
+
+    assert!(harness.profiles.profile_exists("Alpha"));
+    assert_eq!(
+        harness.next_event().await,
+        Some(changed(ProfileChangeReason::Saved, "Alpha"))
+    );
+}
+
+#[tokio::test]
+async fn create_refuses_an_existing_name_without_writing() {
+    let mut harness = Harness::new(Metadata::Enabled);
+    let mut existing = steam_profile(&home(&harness));
+    existing.game.name = "Original".to_string();
+    harness.profiles.save("Alpha", &existing).unwrap();
+    let mut replacement = steam_profile(&home(&harness));
+    replacement.game.name = "Replacement".to_string();
+
+    let error = harness
+        .writer
+        .create("Alpha".to_string(), replacement)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.kind(), crate::AppErrorKind::Conflict);
+    assert_eq!(
+        harness.profiles.load("Alpha").unwrap().game.name,
+        "Original"
+    );
+    assert_eq!(harness.next_event().await, None);
+}

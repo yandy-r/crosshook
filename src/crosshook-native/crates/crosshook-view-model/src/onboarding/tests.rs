@@ -16,6 +16,20 @@ fn check(id: u64) -> E {
     }
 }
 
+fn cache(id: u64) -> E {
+    E::LoadCachedSnapshot {
+        request: request(id),
+    }
+}
+
+/// The cache read of the first opening answers.
+fn cached_answer(result: Result<Option<ReadinessSnapshot>, ServiceError>) -> I {
+    I::CachedLoaded {
+        request: request(1),
+        result,
+    }
+}
+
 fn snapshot(failures: usize) -> ReadinessSnapshot {
     ReadinessSnapshot {
         critical_failures: failures,
@@ -38,8 +52,7 @@ fn error(message: &str) -> ServiceError {
 }
 
 fn open() -> Script<OnboardingWizard> {
-    Script::new(OnboardingWizard::default())
-        .step(I::Open { seed: None }, [E::LoadCachedSnapshot, check(1)])
+    Script::new(OnboardingWizard::default()).step(I::Open { seed: None }, [cache(1), check(1)])
 }
 
 fn finished(id: u64, result: Result<ReadinessSnapshot, ServiceError>) -> I {
@@ -97,7 +110,7 @@ fn open_keeps_the_seed_for_the_host() {
             I::Open {
                 seed: Some(seed.clone()),
             },
-            [E::LoadCachedSnapshot, check(1)],
+            [cache(1), check(1)],
         )
         .assert_state(|w| assert_eq!(w.seed(), Some(&seed)));
 }
@@ -109,14 +122,14 @@ fn closed_wizard_ignores_everything_but_open() {
         .step(I::Next { method: ProtonRun }, [])
         .step(I::Skip, [])
         .step(save("A", &[]), [])
-        .step(I::CachedLoaded(Ok(Some(snapshot(0)))), [])
+        .step(cached_answer(Ok(Some(snapshot(0)))), [])
         .assert_state(|w| assert!(!w.is_open() && w.readiness().snapshot.is_none()));
 }
 
 #[test]
 fn the_cached_snapshot_shows_first_then_the_live_one_replaces_it() {
     let _ = open()
-        .step(I::CachedLoaded(Ok(Some(snapshot(2)))), [])
+        .step(cached_answer(Ok(Some(snapshot(2)))), [])
         .assert_state(|w| {
             let view = w.readiness();
             assert_eq!(view.source, Some(SnapshotSource::Cached));
@@ -144,7 +157,7 @@ fn the_cached_snapshot_shows_first_then_the_live_one_replaces_it() {
 fn a_cache_answer_after_the_live_result_does_not_replace_it() {
     let _ = open()
         .step(finished(1, Ok(live(0))), [])
-        .step(I::CachedLoaded(Ok(Some(snapshot(5)))), [])
+        .step(cached_answer(Ok(Some(snapshot(5)))), [])
         .assert_state(|w| {
             let view = w.readiness();
             assert_eq!(view.source, Some(SnapshotSource::Live));
@@ -155,7 +168,7 @@ fn a_cache_answer_after_the_live_result_does_not_replace_it() {
 #[test]
 fn a_cache_failure_is_ignored() {
     let _ = open()
-        .step(I::CachedLoaded(Err(error("no store"))), [])
+        .step(cached_answer(Err(error("no store"))), [])
         .assert_state(|w| {
             let view = w.readiness();
             assert!(view.snapshot.is_none() && view.error.is_none() && view.is_running);
@@ -177,7 +190,7 @@ fn a_stale_check_answer_is_dropped() {
 #[test]
 fn an_answer_from_a_previous_opening_is_dropped() {
     let _ = open()
-        .step(I::Open { seed: None }, [E::LoadCachedSnapshot, check(2)])
+        .step(I::Open { seed: None }, [cache(2), check(2)])
         .step(finished(1, Ok(live(0))), [])
         .assert_state(|w| assert!(w.readiness().snapshot.is_none()))
         .step(finished(2, Ok(live(1))), [])
@@ -187,7 +200,7 @@ fn an_answer_from_a_previous_opening_is_dropped() {
 #[test]
 fn a_failed_check_keeps_the_cached_snapshot_and_marks_it_stale() {
     let _ = open()
-        .step(I::CachedLoaded(Ok(Some(snapshot(1)))), [])
+        .step(cached_answer(Ok(Some(snapshot(1)))), [])
         .step(finished(1, Err(error("probe broke"))), [])
         .assert_state(|w| {
             let view = w.readiness();
@@ -207,7 +220,7 @@ fn a_cache_answer_after_a_failed_probe_shows_it_as_stale() {
             assert!(view.snapshot.is_none() && !view.is_stale && view.stale_note.is_none());
             assert_eq!(view.error, Some("probe broke"));
         })
-        .step(I::CachedLoaded(Ok(Some(snapshot(1)))), [])
+        .step(cached_answer(Ok(Some(snapshot(1)))), [])
         .assert_state(|w| {
             let view = w.readiness();
             assert_eq!(view.source, Some(SnapshotSource::Cached));
@@ -220,7 +233,7 @@ fn a_cache_answer_after_a_failed_probe_shows_it_as_stale() {
 #[test]
 fn running_checks_again_after_a_failure_clears_the_stale_note_and_error() {
     let _ = open()
-        .step(I::CachedLoaded(Ok(Some(snapshot(1)))), [])
+        .step(cached_answer(Ok(Some(snapshot(1)))), [])
         .step(finished(1, Err(error("probe broke"))), [])
         .assert_state(|w| assert!(w.readiness().is_stale))
         .step(I::RunChecks, [check(2)])
@@ -526,7 +539,7 @@ fn reopening_resets_the_wizard() {
     let _ = at_review()
         .step(finished(1, Ok(live(0))), [])
         .step(save("Taken", &["Taken"]), [])
-        .step(I::Open { seed: None }, [E::LoadCachedSnapshot, check(2)])
+        .step(I::Open { seed: None }, [cache(2), check(2)])
         .assert_state(|w| {
             assert_eq!(w.stage(), S::IdentityGame);
             assert!(w.banner().is_none() && w.readiness().snapshot.is_none());
@@ -581,5 +594,5 @@ fn open_is_ignored_while_a_save_is_in_flight() {
                 created: Some("Game".into()),
             }],
         )
-        .step(I::Open { seed: None }, [E::LoadCachedSnapshot, check(2)]);
+        .step(I::Open { seed: None }, [cache(2), check(2)]);
 }

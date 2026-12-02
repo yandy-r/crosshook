@@ -135,6 +135,7 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
         use EditorIntent as I;
         match intent {
             I::Mount => self.mount(),
+            I::RefreshContext => self.refresh_context(),
             I::Open(target) => self.open(target),
             I::Loaded { request, result } => self.loaded(request, result),
             I::ContextLoaded(result) => self.context_loaded(result),
@@ -288,6 +289,17 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
 
     fn mount(&mut self) -> Vec<EditorEffect<B>> {
         if std::mem::replace(&mut self.context_requested, true) {
+            return Vec::new();
+        }
+        vec![EditorEffect::LoadContext]
+    }
+
+    fn refresh_context(&mut self) -> Vec<EditorEffect<B>> {
+        if !self.context_requested {
+            return self.mount();
+        }
+        if self.context.is_none() {
+            // The first load has not answered; it reads current state.
             return Vec::new();
         }
         vec![EditorEffect::LoadContext]

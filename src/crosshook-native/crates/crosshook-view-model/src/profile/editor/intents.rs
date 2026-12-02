@@ -54,6 +54,12 @@ pub struct LoadedProfile<B> {
 pub enum EditorIntent<B> {
     /// The editor was mounted: load the catalogs and defaults once.
     Mount,
+    /// Read the editor context again: a host that keeps one editor across
+    /// many openings asks on each, since the profile names in it go stale as
+    /// profiles are written elsewhere. Asks nothing while the first load is
+    /// still in flight (it reads the current state anyway), and a failed
+    /// refresh keeps the context already held.
+    RefreshContext,
     /// Open a profile (replaces the current one, edits included).
     Open(OpenTarget),
     /// Answer to [`EditorEffect::LoadProfile`] / [`EditorEffect::CreateProfile`].

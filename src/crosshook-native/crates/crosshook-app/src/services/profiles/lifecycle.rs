@@ -7,7 +7,7 @@
 use crosshook_core::metadata::{ConfigRevisionSource, SyncSource};
 use crosshook_core::profile::{
     normalize_profile, profile_to_shareable_toml_with_options, DuplicateProfileResult, GameProfile,
-    ProfileStore, ShareableTomlOptions,
+    ProfileStore, ProfileStoreError, ShareableTomlOptions,
 };
 use crosshook_core::steam::validate_steam_app_id;
 
@@ -55,6 +55,33 @@ impl ProfileWriter {
         self.save_inner(name, profile, Some(origin)).await
     }
 
+    /// Saves a profile that must not exist yet as `name` (trimmed), with the
+    /// same defaults, metadata and event as [`ProfileWriter::save`] for a new
+    /// profile. The existence check runs under the writer lock, in the same
+    /// commit as the write, so a profile another save or import created under
+    /// `name` in the meantime is never replaced.
+    ///
+    /// # Errors
+    /// `Conflict` when a profile named `name` exists (nothing is written);
+    /// otherwise the errors of [`ProfileWriter::save`].
+    pub async fn create(
+        &self,
+        name: String,
+        profile: GameProfile,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        let name = ProfileStore::validate_profile_name(&name)?;
+        self.commit(
+            SaveProfile {
+                name,
+                profile,
+                origin: None,
+                create_only: true,
+            },
+            ProfileChangeReason::Saved,
+        )
+        .await
+    }
+
     async fn save_inner(
         &self,
         name: String,
@@ -67,6 +94,7 @@ impl ProfileWriter {
                 name,
                 profile,
                 origin,
+                create_only: false,
             },
             ProfileChangeReason::Saved,
         )
@@ -177,11 +205,14 @@ pub(super) fn write_effects(
     ]
 }
 
-/// Holds a name already validated (trimmed) by [`ProfileWriter::save`].
+/// Holds a name already validated (trimmed) by [`ProfileWriter::save`] or
+/// [`ProfileWriter::create`].
 struct SaveProfile {
     name: String,
     profile: GameProfile,
     origin: Option<WriteOrigin>,
+    /// Refuse (`Conflict`) instead of replacing an existing profile.
+    create_only: bool,
 }
 
 impl ProfileMutation for SaveProfile {
@@ -200,7 +231,11 @@ impl ProfileMutation for SaveProfile {
             name,
             mut profile,
             origin: _,
+            create_only,
         } = self;
+        if create_only && ctx.profiles.profile_exists(&name) {
+            return Err(ProfileStoreError::AlreadyExists(name).into());
+        }
         // BR-4: reject a malformed runtime Steam App ID before touching disk.
         validate_steam_app_id(profile.runtime.steam_app_id.trim())?;
 

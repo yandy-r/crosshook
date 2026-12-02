@@ -15,7 +15,10 @@
 //!   and Steam App ID, normalizes and writes. Like Classic, a new profile
 //!   saved under an existing name replaces it (`ProfileWriter::save` upserts);
 //!   the overwrite review is YAN-887. Byte-identical with Classic for
-//!   the same edits (see the `profile_editor` behavior tests).
+//!   the same edits (see the `profile_editor` behavior tests). An editor
+//!   that must never replace a profile (the onboarding wizard) is run by
+//!   [`ProfileEditorEffects::creating_runner`], which saves a new profile
+//!   through [`ProfileEditorPort::create`]: that refuses an existing name.
 //! - **File chooser.** The shared [`FileChooser`] returns host-normalized
 //!   paths from the desktop portal, for existing fields and art imports. A
 //!   missing portal leaves typed-path editing available.
@@ -39,6 +42,7 @@ use std::rc::Rc;
 use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
 use crosshook_view_model::launch::preview::CsvCoverage;
+use crosshook_view_model::onboarding::duplicate_name_message;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect,
     EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption,
@@ -108,6 +112,14 @@ pub trait ProfileEditorPort: 'static {
     ) -> LocalFuture<Result<Option<String>, ServiceError>>;
     /// Full save through `ProfileWriter`.
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>>;
+    /// Like [`Self::save`] for a profile that has never been saved, but
+    /// refuses a name a saved profile already has (a `Validation` error on
+    /// the `profile` field) instead of replacing it. Used by
+    /// [`ProfileEditorEffects::creating_runner`]. A port with no store to
+    /// check keeps this default, which is [`Self::save`].
+    fn create(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
+        self.save(name, profile)
+    }
     /// Whether the umu database lists `app_id` (a local CSV read).
     fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>>;
     /// Steam Store details of `app_id`, cache first as the service decides.
@@ -136,14 +148,38 @@ pub struct ProfileEditorEffects<P> {
     port: Rc<P>,
     chooser: Rc<dyn FileChooser>,
     art: Option<ProfileEditorArtHost>,
+    /// A new profile's save goes through [`ProfileEditorPort::create`].
+    refuse_overwrite: bool,
 }
 
 impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
     /// Wraps `port` and `chooser`, ready for [`super::dispatch`].
     pub fn runner(port: P, chooser: Rc<dyn FileChooser>) -> Rc<dyn ProfileEditorRuntime> {
+        Self::build(port, chooser, false)
+    }
+
+    /// Like [`Self::runner`] for an editor that only creates profiles (the
+    /// onboarding wizard): saving a new profile under the name of a saved one
+    /// is refused instead of replacing it. Saves of an opened profile are
+    /// unchanged. The Profiles screen keeps [`Self::runner`], whose overwrite
+    /// review (YAN-887) lets the user confirm a replacement.
+    pub fn creating_runner(port: P, chooser: Rc<dyn FileChooser>) -> Rc<dyn ProfileEditorRuntime> {
+        Self::build(port, chooser, true)
+    }
+
+    fn build(
+        port: P,
+        chooser: Rc<dyn FileChooser>,
+        refuse_overwrite: bool,
+    ) -> Rc<dyn ProfileEditorRuntime> {
         let port = Rc::new(port);
         let art = port.art_host();
-        Rc::new(Self { port, chooser, art })
+        Rc::new(Self {
+            port,
+            chooser,
+            art,
+            refuse_overwrite,
+        })
     }
 }
 
@@ -261,7 +297,11 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             E::Save { id, request } => {
                 let request = *request;
                 let profile = apply_draft(&request.base.0, &request.draft);
-                let save = self.port.save(request.name, profile);
+                let save = if request.is_new && self.refuse_overwrite {
+                    self.port.create(request.name, profile)
+                } else {
+                    self.port.save(request.name, profile)
+                };
                 Box::pin(async move {
                     Some(I::SaveFinished {
                         id,
@@ -519,6 +559,28 @@ impl ProfileEditorPort for AppProfileEditor {
                 .map(|_| ())
         });
         Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn create(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
+        let app = self.app.clone();
+        let refused = duplicate_name_message(&name);
+        // The writer checks the name and writes under one lock, so a profile another save or
+        // import created under this name in the meantime is refused, never replaced.
+        let work = self.run(async move {
+            app.services()
+                .profiles
+                .create(name, profile)
+                .await
+                .map(|_| ())
+        });
+        Box::pin(async move {
+            match work.await? {
+                Err(error) if error.kind() == AppErrorKind::Conflict => {
+                    Err(ServiceError::validation("profile", refused))
+                }
+                result => Ok(result?),
+            }
+        })
     }
 
     fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {

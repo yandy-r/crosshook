@@ -9,7 +9,8 @@ use crate::steam::{discover_compat_tools, discover_steam_root_candidates, Proton
 use super::super::distro::detect_host_distro_family;
 use super::super::install_advice::build_umu_install_advice;
 
-const STEAM_DECK_CAVEATS_DOCS_URL: &str = "https://github.com/ValveSoftware/gamescope/issues";
+/// The Steam Deck caveats' upstream documentation link.
+pub const STEAM_DECK_CAVEATS_DOCS_URL: &str = "https://github.com/ValveSoftware/gamescope/issues";
 const STEAM_DECK_CAVEATS_DESCRIPTION: &str =
     "CrossHook works on Steam Deck desktop mode today. In gaming mode you may hit these documented upstream issues on SteamOS 3.7+:";
 

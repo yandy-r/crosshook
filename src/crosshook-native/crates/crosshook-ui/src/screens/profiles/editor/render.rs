@@ -39,14 +39,7 @@ impl ProfileEditorView {
             .clone()
             .map(|toolbar| toolbar(self.is_actionable(), focus, window, cx));
         let header = self.header(&theme, focus, window, cx);
-        // The advisory extras sit between the header and the form-error
-        // banner, in standalone and embedded hosts alike.
-        let extras = self
-            .game_metadata_bar(&theme)
-            .into_iter()
-            .chain(self.runtime_suggestion_banner(&theme, focus, window, cx))
-            .collect::<Vec<_>>();
-        let banner = self.banner(&theme);
+        let notices = self.notices(&theme, focus, window, cx);
         let show_form =
             self.editor.is_open() && (standalone || self.editor.load_state() == &LoadState::Ready);
         let body = show_form.then(|| {
@@ -67,8 +60,7 @@ impl ProfileEditorView {
             .text_color(theme.color(ColorToken::Text))
             .children(toolbar)
             .child(header)
-            .children(extras)
-            .children(banner)
+            .children(notices)
             .when_some(body, |root, (tabs, section, footer)| {
                 let body = div().id(format!("{ID_PREFIX}.body")).child(section);
                 let body = body.when(standalone, |body| {
@@ -79,6 +71,56 @@ impl ProfileEditorView {
                 root.child(tabs).child(body).child(footer)
             })
             .child(self.announcer.view())
+    }
+
+    /// Draws exactly one section of a new profile for a host that has its own
+    /// chrome (the onboarding wizard's stages): the advisory notices and the
+    /// form-error banner, then `section`, with no header, tab strip or Save
+    /// footer. Shares [`Self::notices`] and [`Self::section`] with the form, so
+    /// the stage is the editor's own section, not a second copy of it.
+    ///
+    /// Controls register in `focus`, so the host draws this inside the focus
+    /// scope it wants them in.
+    pub(crate) fn build_section(
+        &mut self,
+        section: EditorSection,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.apply_signals(window, cx);
+        self.sync_art(window, cx);
+        let theme = Theme::global(cx).clone();
+        let notices = self.notices(&theme, focus, window, cx);
+        let body = (self.editor.is_open() && self.editor.load_state() == &LoadState::Ready)
+            .then(|| self.section(section, &theme, focus, window, cx));
+        div()
+            .debug_selector(|| format!("{ID_PREFIX}.stage"))
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(16.0))
+            .children(notices)
+            .children(body)
+            .child(self.announcer.view())
+            .into_any_element()
+    }
+
+    /// The advisory extras (game metadata bar, runtime suggestion banner) and
+    /// then the form-error banner: they sit between the header and the form in
+    /// standalone, embedded and section-only hosts alike.
+    fn notices(
+        &mut self,
+        theme: &Theme,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        self.game_metadata_bar(theme)
+            .into_iter()
+            .chain(self.runtime_suggestion_banner(theme, focus, window, cx))
+            .chain(self.banner(theme))
+            .collect()
     }
 
     fn tabs(

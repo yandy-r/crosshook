@@ -121,6 +121,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 self.context_requested = false;
                 return Vec::new();
             }
+            // A refresh that failed keeps what the editor already knows.
+            Err(_) if self.context.is_some() => return Vec::new(),
             Err(error) => EditorContext {
                 default_steam_client_install_path: String::new(),
                 trainer_types: Vec::new(),

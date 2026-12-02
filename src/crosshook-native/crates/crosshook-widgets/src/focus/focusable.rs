@@ -264,12 +264,13 @@ impl Focusable {
         // Reachable for focus: enabled, or disabled while it holds focus.
         let focusable = !self.disabled || holds;
         let ring_on = focusable && layer.ring_visible(&handle, window, cx);
+        let (zone, modal_layer) = layer.scoped(self.zone, self.layer);
         let item = FocusItem {
             id: self.id.clone(),
-            zone: self.zone,
+            zone,
             rect: Rect::default(),
             disabled: !focusable,
-            layer: self.layer,
+            layer: modal_layer,
             tab_stop: self.tab_stop,
             tab_only: self.tab_only,
             a11y: self.a11y.clone(),
