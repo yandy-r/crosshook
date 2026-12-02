@@ -31,7 +31,7 @@ use gpui::{Context, Task};
 use crate::bridge::{self, NagsEffects, NagsPort, Session};
 
 /// A scripted port for the tests of every surface that renders from the board.
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 pub(crate) mod fake;
 
 /// Fixed toast title when a dismissal could not be persisted.
@@ -151,5 +151,5 @@ impl NagBoard {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests;

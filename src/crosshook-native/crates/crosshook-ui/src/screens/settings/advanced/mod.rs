@@ -138,7 +138,8 @@ impl SettingsScreen {
     }
 }
 
-fn caption(theme: &Theme, text: impl Into<gpui::SharedString>) -> AnyElement {
+/// A caption line of explanatory or error text under a card's control.
+pub(super) fn caption(theme: &Theme, text: impl Into<gpui::SharedString>) -> AnyElement {
     styles::text(theme, TextRole::Caption)
         .apply(div())
         .child(text.into())

@@ -3,11 +3,9 @@
 //! real services on the fixture stores (the probe and the dismissal writes).
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
 use std::future::ready;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant};
 
 use crosshook_app::bootstrap::JobState;
 use crosshook_app::services::background::BackgroundProtectionState;
@@ -22,7 +20,7 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::{
     background_protection, https_url, nag_intent, plain_command, platform_facts, readiness,
-    AppNags, NagsEffects, NagsPort,
+    NagsEffects, NagsPort,
 };
 use crate::bridge::events::UiEvent;
 use crate::bridge::startup_report::StartupJob;
@@ -425,10 +423,12 @@ fn a_pending_holder_after_a_dead_portal_job_is_unavailable() {
 /// The production port against the real services on the fixture stores.
 #[cfg(feature = "test-support")]
 mod fixture_port {
-    use std::collections::HashSet;
+    use std::collections::{BTreeSet, HashSet};
+    use std::time::{Duration, Instant};
 
     use crosshook_core::settings::AppSettingsData;
 
+    use super::super::AppNags;
     use super::*;
     use crate::testing::{fixture_app, FixtureApp};
 
