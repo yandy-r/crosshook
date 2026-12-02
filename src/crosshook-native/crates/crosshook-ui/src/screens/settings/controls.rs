@@ -216,7 +216,7 @@ impl SettingsScreen {
                     .apply(div())
                     .child(title),
             );
-        if let Some(chip) = super::save_chip(self, theme, section, focus, window, cx) {
+        if let Some(chip) = super::layout::save_chip(self, theme, section, focus, window, cx) {
             card = card.child(chip);
         }
         for row in rows {

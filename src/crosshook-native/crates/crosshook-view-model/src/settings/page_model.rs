@@ -480,8 +480,10 @@ pub enum PageIntent {
     SaveSteamKey,
     /// Clear the stored SteamGridDB key.
     ClearSteamKey,
-    /// Result of [`PageEffect::SaveSteamKey`].
-    SteamKeyFinished(Result<bool, ServiceError>),
+    /// Result of [`PageEffect::SaveSteamKey`]: whether a key is now
+    /// stored, and the value that was submitted (empty for a clear) so
+    /// a newer typed replacement is never erased by a late success.
+    SteamKeyFinished(Result<bool, ServiceError>, Secret),
     /// Clear the recent-files lists.
     ClearRecentFiles,
     /// Result of [`PageEffect::ClearRecentFiles`].

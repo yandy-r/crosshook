@@ -502,12 +502,18 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
                 })
             }
             PageEffect::SaveSteamKey { key } => {
+                let submitted = key
+                    .clone()
+                    .unwrap_or_else(|| crosshook_view_model::Secret::new(""));
                 let has_key = key.as_ref().is_some_and(|k| !k.expose().trim().is_empty());
                 let raw = key.map(|k| k.expose().to_owned());
                 let save = self.port.save_steam_key(raw);
-                Box::pin(
-                    async move { Some(PageIntent::SteamKeyFinished(save.await.map(|()| has_key))) },
-                )
+                Box::pin(async move {
+                    Some(PageIntent::SteamKeyFinished(
+                        save.await.map(|()| has_key),
+                        submitted,
+                    ))
+                })
             }
             PageEffect::ClearRecentFiles => {
                 let clear = self.port.clear_recent();

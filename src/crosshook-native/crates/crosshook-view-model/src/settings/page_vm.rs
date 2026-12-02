@@ -286,11 +286,15 @@ impl ViewModel for SettingsPageModel {
                 self.steam_key_notice = None;
                 vec![PageEffect::SaveSteamKey { key: None }]
             }
-            PageIntent::SteamKeyFinished(result) => {
+            PageIntent::SteamKeyFinished(result, submitted) => {
                 match result {
                     Ok(has_key) => {
                         self.snapshot.has_steamgriddb_key = has_key;
-                        self.draft.steamgriddb_key = Secret::default();
+                        // Clear only the value that was saved; a
+                        // replacement typed during the save survives.
+                        if self.draft.steamgriddb_key == submitted {
+                            self.draft.steamgriddb_key = Secret::default();
+                        }
                         self.steam_key_error = None;
                         self.steam_key_notice = Some(if has_key {
                             "API key saved."
