@@ -2,11 +2,6 @@
 //! fed by a fake launch service: scripted effect results and a fake session
 //! event stream standing in for the `LaunchService` broadcast.
 
-/// The launch area's banners (YAN-904), which need the test window and the
-/// board's scripted port.
-#[cfg(all(test, feature = "test-support"))]
-mod banners;
-
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;

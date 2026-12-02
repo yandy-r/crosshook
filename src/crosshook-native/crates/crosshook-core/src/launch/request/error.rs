@@ -54,6 +54,10 @@ pub enum ValidationError {
     CustomEnvVarValueContainsNul,
     /// Custom env must not override runtime-reserved keys.
     CustomEnvVarReservedKey(String),
+    /// A custom env key in the Steam launch options line must be a shell
+    /// identifier (letters, digits and `_`, not starting with a digit): the
+    /// line is shell text, and a key is written into it as is.
+    CustomEnvVarKeyNotShellSafe(String),
     /// The `gamescope` binary is not installed or not found on PATH.
     GamescopeBinaryMissing,
     /// Gamescope is only supported for `proton_run` and `steam_applaunch` launches.
@@ -155,6 +159,7 @@ impl ValidationError {
             Self::CustomEnvVarKeyContainsNul => "custom_env_var_key_contains_nul",
             Self::CustomEnvVarValueContainsNul => "custom_env_var_value_contains_nul",
             Self::CustomEnvVarReservedKey(_) => "custom_env_var_reserved_key",
+            Self::CustomEnvVarKeyNotShellSafe(_) => "custom_env_var_key_not_shell_safe",
             Self::GamescopeBinaryMissing => "gamescope_binary_missing",
             Self::GamescopeNotSupportedForMethod(_) => "gamescope_not_supported_for_method",
             Self::GamescopeNestedSession => "gamescope_nested_session",

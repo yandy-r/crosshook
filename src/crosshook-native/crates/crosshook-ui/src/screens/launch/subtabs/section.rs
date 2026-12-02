@@ -7,7 +7,9 @@
 //! `Alert` nodes, and text lines carry their text as the debug selector.
 
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
+use crosshook_widgets::theme::styles::{
+    self, ButtonSize, ButtonVariant, SurfaceKind, TextRole, Tone,
+};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -33,7 +35,7 @@ pub(super) fn hidden_heading(id: &'static str, text: &'static str) -> AnyElement
 }
 
 /// A `Status` line (`role="status"` in Classic): announced politely, named by its text.
-pub(super) fn status_line(theme: &Theme, id: &'static str, text: &str) -> AnyElement {
+pub(super) fn status_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
     let line = div()
         .id(id)
         .role(gpui::Role::Status)
@@ -44,7 +46,7 @@ pub(super) fn status_line(theme: &Theme, id: &'static str, text: &str) -> AnyEle
 }
 
 /// A `role="alert"` message, drawn in the danger colour.
-pub(super) fn alert_line(theme: &Theme, id: &'static str, text: &str) -> AnyElement {
+pub(super) fn alert_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
     let line = div()
         .id(id)
         .role(gpui::Role::Alert)
@@ -174,7 +176,7 @@ impl Section {
 }
 
 /// A compact button registered with the focus layer in [`Zone::Content`],
-/// dimmed and inert while `enabled` is false.
+/// dimmed and inert while `enabled` is false; its accessible name is its text.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn button(
     theme: &Theme,
@@ -187,19 +189,164 @@ pub(super) fn button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    labelled_button(
+        theme,
+        id,
+        label,
+        label,
+        variant,
+        enabled,
+        on_activate,
+        focus,
+        window,
+        cx,
+    )
+}
+
+/// [`button`] whose accessible name differs from its text (Classic's
+/// `aria-label`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn labelled_button(
+    theme: &Theme,
+    id: FocusId,
+    text: &str,
+    name: &str,
+    variant: ButtonVariant,
+    enabled: bool,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let face = styles::button(theme, variant, ButtonSize::Compact)
         .apply(div())
         .flex()
         .items_center()
         .when(!enabled, |face| face.opacity(0.5))
-        .child(label.to_owned());
+        .child(text.to_owned());
     Focusable::new(
         id,
         Zone::Content,
-        A11y::new(Role::Button, label.to_owned()),
+        A11y::new(Role::Button, name.to_owned()),
         face,
     )
     .disabled(!enabled)
     .on_activate(on_activate)
     .build(focus, window, cx)
+}
+
+/// A pill (Classic's status and option pills): `label` on `tone`, a `Status`
+/// node named by its text.
+pub(super) fn pill(theme: &Theme, id: String, label: &str, tone: Tone) -> AnyElement {
+    let selector = format!("pill:{label}");
+    let face = styles::tone(theme, tone)
+        .apply(div())
+        .debug_selector(move || selector.clone())
+        .min_h(theme.scaled(24.0))
+        .px(theme.spacing(10.0))
+        .flex()
+        .items_center()
+        .rounded(theme.scaled(999.0))
+        .child(
+            styles::text(theme, TextRole::Caption)
+                .apply(div())
+                .font_weight(gpui::FontWeight::BOLD)
+                .child(label.to_owned()),
+        );
+    observed(
+        div()
+            .id(id)
+            .role(gpui::Role::Status)
+            .aria_label(label.to_owned())
+            .child(face),
+    )
+}
+
+/// A banner (Classic's warning and error banners, `role="note"`).
+pub(super) fn banner(theme: &Theme, id: &'static str, text: &str, tone: Tone) -> AnyElement {
+    let selector = format!("banner:{text}");
+    observed(
+        styles::tone(theme, tone)
+            .apply(div())
+            .id(id)
+            .role(gpui::Role::Note)
+            .aria_label(text.to_owned())
+            .debug_selector(move || selector.clone())
+            .rounded(theme.scaled(8.0))
+            .px(theme.spacing(12.0))
+            .py(theme.spacing(8.0))
+            .child(
+                styles::text(theme, TextRole::Body)
+                    .apply(div())
+                    .child(text.to_owned()),
+            ),
+    )
+}
+
+/// The inline "Profile changed on disk" choice (the Trainer tab's): `body`,
+/// then "Keep my changes" and "Reload from disk", which call `resolve` with
+/// `true` and `false`. Focus ids `<prefix>.conflict.keep` / `.reload`.
+pub(super) fn conflict_choice(
+    theme: &Theme,
+    prefix: &str,
+    body: &str,
+    resolve: impl Fn(bool, &mut App) + 'static,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let resolve = std::rc::Rc::new(resolve);
+    let mut buttons = Vec::new();
+    for (suffix, label, variant, keep_mine) in [
+        ("keep", "Keep my changes", ButtonVariant::Primary, true),
+        (
+            "reload",
+            "Reload from disk",
+            ButtonVariant::Secondary,
+            false,
+        ),
+    ] {
+        let resolve = resolve.clone();
+        buttons.push(button(
+            theme,
+            FocusId::new(format!("{prefix}.conflict.{suffix}")),
+            label,
+            variant,
+            true,
+            move |_, cx| resolve(keep_mine, cx),
+            focus,
+            window,
+            cx,
+        ));
+    }
+    let selector = format!("{prefix}.conflict");
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(8.0))
+        .debug_selector(move || selector.clone())
+        .child(text_line(
+            theme,
+            TextRole::Heading,
+            "Profile changed on disk",
+        ))
+        .child(text_line(theme, TextRole::Muted, body))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(theme.spacing(8.0))
+                .children(buttons),
+        )
+        .into_any_element()
+}
+
+/// The autosave machine targets `profile_name` for a save or reload: when
+/// that is not the shown `profile`, the profile was renamed under the tab
+/// (the machine followed the rename), so the tab follows it too and the
+/// write or reload lands on the profile it now shows.
+pub(super) fn follow_rename(profile: &mut Option<String>, profile_name: &str) {
+    if profile.is_some() && profile.as_deref() != Some(profile_name) {
+        *profile = Some(profile_name.to_owned());
+    }
 }

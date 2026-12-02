@@ -139,3 +139,36 @@ fn a_rename_of_the_shown_profile_reloads_it_under_the_new_name(cx: &mut TestAppC
         Some(("gamma".to_owned(), record(&[("RENAMED", "2")])))
     );
 }
+
+#[gpui::test]
+fn a_settle_waiter_hears_true_only_after_an_unblurred_edit_is_written(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let fake = Fake::default();
+    let tabs = open_alpha(&fake, cx);
+    fake.0.borrow_mut().hold = true;
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "1")], Some(0), cx);
+    let heard: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let sink = heard.clone();
+    tabs.update(cx, |t, cx| {
+        t.settle_then(Rc::new(move |ok, _| sink.borrow_mut().push(ok)), cx);
+    });
+    cx.run_until_parked();
+    // Typed while the write runs, never blurred.
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "2")], None, cx);
+    release(&fake, cx);
+    assert!(
+        heard.borrow().is_empty(),
+        "the typed edit is not on disk yet"
+    );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    release(&fake, cx);
+    assert_eq!(*heard.borrow(), [true]);
+    assert_eq!(
+        fake.0.borrow().saves.last().cloned(),
+        Some(("alpha".to_owned(), record(&[("A", "2")])))
+    );
+}

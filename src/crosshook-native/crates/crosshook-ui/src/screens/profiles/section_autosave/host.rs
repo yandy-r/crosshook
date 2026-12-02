@@ -39,6 +39,10 @@ pub trait SectionAutosaveHost: Sized + 'static {
     /// waiters.
     fn section_settled(&mut self, _ok: bool, _cx: &mut Context<Self>) {}
 
+    /// Reports edits the view holds but has not reported yet (a valid row typed without
+    /// a blur), so the settle check sees them. Runs before every settle check.
+    fn section_report_pending(&mut self, _cx: &mut Context<Self>) {}
+
     /// The user edited `section`, which now has `revision`. Report every change once.
     fn section_edited(
         &mut self,
@@ -277,6 +281,9 @@ pub trait SectionAutosaveHost: Sized + 'static {
     /// Runs the settle waiters once no write is running and every edit is on disk, or
     /// with `false` when a write failed or a conflict needs the user.
     fn section_settle(&mut self, cx: &mut Context<Self>) {
+        // An edit typed during the write must be on disk before a waiter hears `true`:
+        // reported, it keeps the runner unsettled until its own write lands.
+        self.section_report_pending(cx);
         let Some(ok) = self.autosave().settled() else {
             return;
         };

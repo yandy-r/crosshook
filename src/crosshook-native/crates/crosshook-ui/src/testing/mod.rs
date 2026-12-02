@@ -13,7 +13,6 @@ pub use crate::bridge::fixture::{fixture_app, fixture_session, FixtureApp};
 pub use crate::bridge::Session;
 pub use gpui_kit::test::ElementSnapshot;
 
-use crate::screens::nag_board::NagBoardHost;
 use crate::shell::{ShellHost, ShellLaunchHost};
 
 mod simulator;
@@ -77,20 +76,8 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         install: None,
         onboarding: None,
         instance_unguarded: false,
-        // No nag board: existing tests see no nag or platform banner. Tests of
-        // the board set `nags` to a scripted port or `fixture_nag_board_host`.
-        nags: None,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
-    }
-}
-
-/// The production nag board's link to the app over a fixture [`Session`]: the real
-/// [`AppNags`](crate::bridge::AppNags) port and the fixture's app events.
-pub fn fixture_nag_board_host(session: &Session) -> NagBoardHost {
-    NagBoardHost {
-        port: Rc::new(crate::bridge::AppNags::new(session)),
-        events: Some(session.clone()),
     }
 }
 

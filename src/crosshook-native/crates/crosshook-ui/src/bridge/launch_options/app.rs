@@ -4,14 +4,20 @@
 //! other port; errors reach the view as sanitized `ServiceError`s.
 
 use crosshook_app::bootstrap::BootstrappedApp;
-use crosshook_view_model::launch::options::{OfflineReport, VerifiedTrainerHash};
+use crosshook_view_model::launch::options::{
+    CommandArgEntry, OfflineReport, SteamPreview, VerifiedTrainerHash,
+};
 use crosshook_view_model::ServiceError;
 
 use super::super::call::LocalFuture;
 use super::super::session::run_on;
 use super::super::Session;
 use super::environment::{self, EnvironmentLoad};
-use super::{EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort};
+use super::{command_args, steam};
+use super::{
+    CommandArgsLoad, CommandArgsSaveJob, CommandArgsSaveOutcome, EnvironmentSaveJob,
+    EnvironmentSaveOutcome, LaunchOptionsPort, SteamPreviewRequest,
+};
 
 /// The launch options port over the bootstrapped app.
 #[derive(Clone)]
@@ -71,5 +77,43 @@ impl LaunchOptionsPort for AppLaunchOptions {
             work.await
                 .unwrap_or_else(|error: ServiceError| EnvironmentSaveOutcome::Failed(error))
         })
+    }
+
+    fn command_argument_catalog(&self) -> LocalFuture<Result<Vec<CommandArgEntry>, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move { command_args::catalog(&app).await });
+        Box::pin(work)
+    }
+
+    fn load_command_arguments(
+        &self,
+        name: String,
+    ) -> LocalFuture<Result<CommandArgsLoad, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(
+            &self.app,
+            async move { command_args::load(&app, name).await },
+        );
+        Box::pin(async move { work.await? })
+    }
+
+    fn save_command_arguments(
+        &self,
+        job: CommandArgsSaveJob,
+    ) -> LocalFuture<CommandArgsSaveOutcome> {
+        let work = run_on(&self.app, command_args::write(self.app.clone(), job));
+        Box::pin(async move { work.await.unwrap_or_else(CommandArgsSaveOutcome::Failed) })
+    }
+
+    fn steam_preview(
+        &self,
+        request: SteamPreviewRequest,
+    ) -> LocalFuture<Result<SteamPreview, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(
+            &self.app,
+            async move { steam::preview(&app, request).await },
+        );
+        Box::pin(async move { work.await? })
     }
 }

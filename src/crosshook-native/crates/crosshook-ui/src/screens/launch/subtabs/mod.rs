@@ -53,22 +53,24 @@
 //! Sub-tab switches push no navigation-history entry: the M2 model remembers
 //! the Hero tab, as it does for Hero tabs. All state is runtime-only.
 
+mod chip;
+mod command_args_tab;
 mod environment_tab;
+mod events;
 mod offline_tab;
 mod placeholder;
 mod section;
+mod steam_options_tab;
 
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
 
 use std::rc::Rc;
 
-use crosshook_view_model::launch::options::{
-    launch_autosave_status, LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState,
-};
+use crosshook_view_model::launch::options::{LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};
 use crosshook_view_model::launch::warnings::LaunchWarning;
 use crosshook_view_model::launch::LaunchMethod;
-use crosshook_view_model::profile::autosave::{AutosaveStatus, AutosaveTone, ExternalChange};
+use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Tab, TabStrip};
@@ -79,16 +81,22 @@ use gpui::{
     ParentElement as _, Styled as _, Subscription, Window,
 };
 
-use crate::bridge::{LaunchOptionsPort, UiEvent};
+use crate::bridge::{LaunchOptionsPort, SteamPreviewRequest, UiEvent};
+use crate::platform::clipboard::Clipboard;
 use crate::screens::autosave_chip::AutosaveChip;
 
+pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
 pub use offline_tab::OfflineTab;
 pub use placeholder::body_owner;
+pub use steam_options_tab::SteamOptionsTab;
 
+use chip::ChipOwner;
+use command_args_tab::build as build_command_args;
 use environment_tab::build as build_environment;
 use offline_tab::build as build_offline;
 use section::hidden_heading;
+use steam_options_tab::build as build_steam_options;
 
 /// Focus id prefix of the strip; tab `i` is `launch.tab.{i}`.
 pub const TABS_PREFIX: &str = "launch.tab";
@@ -102,11 +110,14 @@ pub const HEADING: &str = "Launch configuration";
 /// What the launch options sub-tabs need from the host.
 #[derive(Clone)]
 pub struct LaunchOptionsHost {
-    /// The service calls of both ported tabs.
+    /// The service calls of the ported tabs.
     pub port: Rc<dyn LaunchOptionsPort>,
+    /// Where Steam Options' Copy writes (the shell's `SystemClipboard`).
+    pub clipboard: Rc<dyn Clipboard>,
     /// Speaks the chip's status (the window's `a11y::Announcer`); `None` is silent.
     pub announcer: Option<Rc<dyn Announcer>>,
-    /// The window's overlays, for the Environment tab's conflict prompt.
+    /// The window's overlays: the Environment tab's conflict prompt, the
+    /// argument tooltips and the Copy toast.
     pub overlays: Option<Overlays>,
 }
 
@@ -129,6 +140,8 @@ pub struct LaunchSubTabs {
     profile: Option<LaunchProfile>,
     offline: Entity<OfflineTab>,
     environment: Entity<EnvironmentTab>,
+    command_args: Entity<CommandArgsTab>,
+    steam_options: Entity<SteamOptionsTab>,
     /// The Offline tab's concern as last told to the strip.
     offline_concern: bool,
     /// The chip label last spoken.
@@ -142,11 +155,17 @@ impl LaunchSubTabs {
         let environment =
             cx.new(|cx| EnvironmentTab::new(host.port.clone(), host.overlays.clone(), cx));
         let offline = cx.new(|_| OfflineTab::new(host.port.clone()));
+        let command_args = cx.new(|cx| CommandArgsTab::new(host.port.clone(), cx));
+        let steam_options = cx.new(|_| {
+            SteamOptionsTab::new(
+                host.port.clone(),
+                host.clipboard.clone(),
+                host.overlays.clone(),
+            )
+        });
         let subscriptions = vec![
-            cx.observe(&environment, |this, environment, cx| {
-                let status = environment.read(cx).autosave_status().clone();
-                this.environment_changed(&status, cx);
-            }),
+            cx.observe(&environment, |this, _, cx| this.sections_changed(cx)),
+            cx.observe(&command_args, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&offline, |this, _, cx| this.sync_offline_concern(cx)),
         ];
         Self {
@@ -155,6 +174,8 @@ impl LaunchSubTabs {
             profile: None,
             offline,
             environment,
+            command_args,
+            steam_options,
             offline_concern: false,
             announced: None,
             _subscriptions: subscriptions,
@@ -169,6 +190,16 @@ impl LaunchSubTabs {
     /// The Environment tab's state (the shell waits for its writes).
     pub fn environment(&self) -> &Entity<EnvironmentTab> {
         &self.environment
+    }
+
+    /// The Command Arguments tab's state.
+    pub fn command_args(&self) -> &Entity<CommandArgsTab> {
+        &self.command_args
+    }
+
+    /// The Steam Options tab's state.
+    pub fn steam_options(&self) -> &Entity<SteamOptionsTab> {
+        &self.steam_options
     }
 
     /// The shown profile, if any.
@@ -227,6 +258,10 @@ impl LaunchSubTabs {
         self.environment.update(cx, |tab, cx| {
             tab.sync_profile(Some((name.clone(), method)), cx);
         });
+        self.command_args.update(cx, |tab, cx| {
+            tab.sync_profile(Some((name.clone(), method)), cx);
+        });
+        self.sync_steam_options(cx);
         self.offline
             .update(cx, |tab, cx| tab.sync_profile(&name, &path, method, cx));
         self.sync_offline_concern(cx);
@@ -243,6 +278,9 @@ impl LaunchSubTabs {
         self.offline_concern = false;
         self.environment
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
+        self.command_args
+            .update(cx, |tab, cx| tab.sync_profile(None, cx));
+        self.steam_options.update(cx, |tab, cx| tab.sync(None, cx));
         self.offline.update(cx, offline_tab::OfflineTab::unload);
         cx.notify();
     }
@@ -269,10 +307,10 @@ impl LaunchSubTabs {
         cx.notify();
     }
 
-    /// A change of the Environment tab: speak the chip's new status through
-    /// the polite region and redraw.
-    fn environment_changed(&mut self, status: &AutosaveStatus, cx: &mut Context<Self>) {
-        let status = launch_autosave_status(status, None);
+    /// A change of an autosaved tab: speak the merged chip's new status
+    /// through the polite region, refresh the Steam preview's inputs and redraw.
+    fn sections_changed(&mut self, cx: &mut Context<Self>) {
+        let status = chip::read(&self.environment, &self.command_args, cx).status;
         if status.tone == AutosaveTone::Idle {
             self.announced = None;
         } else {
@@ -284,83 +322,33 @@ impl LaunchSubTabs {
                 self.announced = Some(message);
             }
         }
+        self.sync_steam_options(cx);
         cx.notify();
     }
 
-    /// An app event: `ProfilesChanged` for the shown profile (or a
-    /// conservative resync of every profile) refetches a clean Environment
-    /// record and re-runs the readiness check (the trainer type or a path can
-    /// change while the name, method and trainer path stay), as does
-    /// `Resync`. Favourite toggles change no content and are ignored.
-    pub fn on_ui_event(&mut self, event: &UiEvent, cx: &mut Context<Self>) {
-        if self.profile.is_none() {
-            return;
-        }
-        let shown = self.profile.as_ref().map(|profile| profile.name.as_str());
-        match event {
-            UiEvent::Resync => {
-                self.environment
-                    .update(cx, environment_tab::EnvironmentTab::refresh_if_clean);
-                self.offline.update(cx, offline_tab::OfflineTab::recheck);
+    /// Hands the Steam Options tab the profile with the other tabs' current records.
+    fn sync_steam_options(&mut self, cx: &mut Context<Self>) {
+        // A tab still holding another profile (a deferred switch) lends no
+        // record: the preview then uses the shown profile's saved one.
+        let request = self.profile.as_ref().map(|profile| {
+            let name = profile.name.as_str();
+            let environment = self.environment.read(cx);
+            let env_vars = (environment.profile() == Some(name)
+                && environment.switching().is_none())
+            .then(|| environment.current_record())
+            .flatten();
+            let args_tab = self.command_args.read(cx);
+            let args = (args_tab.profile() == Some(name) && args_tab.switching().is_none())
+                .then(|| args_tab.current())
+                .flatten();
+            SteamPreviewRequest {
+                name: profile.name.clone(),
+                env_vars,
+                args,
             }
-            UiEvent::ProfilesChanged {
-                names,
-                favorite_only: false,
-            } if names.is_empty() || names.iter().any(|name| Some(name.as_str()) == shown) => {
-                self.environment
-                    .update(cx, environment_tab::EnvironmentTab::refresh_if_clean);
-                self.offline.update(cx, offline_tab::OfflineTab::recheck);
-            }
-            _ => {}
-        }
-    }
-
-    /// A revision-bearing profile change from the event bus, for the
-    /// Environment tab's autosave machine (it recognises the tab's own echo).
-    pub fn on_external_change(&mut self, change: ExternalChange, cx: &mut Context<Self>) {
-        self.environment
-            .update(cx, |tab, cx| tab.on_external_change(change, cx));
-    }
-
-    /// A launch of the shown profile started with `warnings`.
-    pub fn on_launch_warnings(&mut self, warnings: &[LaunchWarning], cx: &mut Context<Self>) {
-        self.offline
-            .update(cx, |tab, cx| tab.set_launch_warnings(warnings.to_vec(), cx));
-    }
-
-    /// The sessions were reset: the Offline tab's warnings clear.
-    pub fn on_sessions_reset(&mut self, cx: &mut Context<Self>) {
-        self.offline.update(cx, offline_tab::OfflineTab::clear);
-    }
-
-    /// Whether the Environment tab has edits waiting to be written.
-    pub fn has_unsaved(&self, cx: &App) -> bool {
-        self.environment.read(cx).has_unsaved()
-    }
-
-    /// Writes pending edits now (a profile switch, the Classic handoff).
-    pub fn flush(&mut self, cx: &mut Context<Self>) {
-        self.environment
-            .update(cx, environment_tab::EnvironmentTab::flush);
-    }
-
-    /// Flushes, then runs `then` once the writes settle (committed or
-    /// definitively failed); `then` gets `true` when every edit is on disk.
-    pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut App)>, cx: &mut Context<Self>) {
-        self.environment
-            .update(cx, |tab, cx| tab.settle_then(then, cx));
-    }
-
-    /// The chip's Retry.
-    fn retry(&mut self, cx: &mut Context<Self>) {
-        self.environment
-            .update(cx, environment_tab::EnvironmentTab::retry);
-    }
-
-    /// The chip's Resolve: shows the Environment tab's conflict prompt.
-    fn show_conflict(&mut self, cx: &mut Context<Self>) {
-        self.environment
-            .update(cx, environment_tab::EnvironmentTab::show_conflict);
+        });
+        self.steam_options
+            .update(cx, |tab, cx| tab.sync(request, cx));
     }
 
     /// Builds the sub-tabs and registers their controls with `focus`: the
@@ -373,18 +361,19 @@ impl LaunchSubTabs {
         cx: &mut App,
     ) -> AnyElement {
         let theme = Theme::global(cx).clone();
-        let (strip, offline, environment, chip_status, conflict) = {
+        let (strip, offline, environment, command_args, steam_options, merged, overlays) = {
             let this = tabs.read(cx);
             let Some(strip) = &this.strip else {
                 return div().into_any_element();
             };
-            let environment = this.environment.read(cx);
             (
                 *strip,
                 this.offline.clone(),
                 this.environment.clone(),
-                launch_autosave_status(environment.autosave_status(), None),
-                environment.conflict(),
+                this.command_args.clone(),
+                this.steam_options.clone(),
+                chip::read(&this.environment, &this.command_args, cx),
+                this.host.overlays.clone(),
             )
         };
         let select = tabs.clone();
@@ -402,8 +391,8 @@ impl LaunchSubTabs {
         .on_select(move |&tab, _, cx| select.update(cx, |this, cx| this.select(tab, cx)))
         .build(focus, window, cx);
         let (retry, resolve) = (tabs.clone(), tabs.clone());
-        let chip = AutosaveChip::new(CHIP_PREFIX, chip_status)
-            .conflict(conflict)
+        let chip = AutosaveChip::new(CHIP_PREFIX, merged.status)
+            .conflict(merged.conflict)
             .on_retry(move |_, cx| retry.update(cx, LaunchSubTabs::retry))
             .on_resolve(move |_, cx| resolve.update(cx, LaunchSubTabs::show_conflict))
             .build(&theme, focus, window, cx);
@@ -416,6 +405,18 @@ impl LaunchSubTabs {
             LaunchSubTab::Offline => build_offline(&offline, chip, &theme, focus, window, cx),
             LaunchSubTab::Environment => {
                 build_environment(&environment, chip, &theme, focus, window, cx)
+            }
+            LaunchSubTab::CommandArguments => build_command_args(
+                &command_args,
+                chip,
+                overlays.as_ref(),
+                &theme,
+                focus,
+                window,
+                cx,
+            ),
+            LaunchSubTab::SteamOptions => {
+                build_steam_options(&steam_options, chip, &theme, focus, window, cx)
             }
             unported => placeholder::build(unported, chip, &theme),
         };

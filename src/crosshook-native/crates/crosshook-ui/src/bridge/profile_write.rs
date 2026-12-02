@@ -13,7 +13,8 @@
 //!
 //! 1. **Load for edit.** The file is re-read as the editor loads it
 //!    ([`load_for_edit`]). A missing file is only tolerated under `keep_mine`
-//!    ("Keep my changes" after an outside delete saves the profile again);
+//!    ("Keep my changes" after an outside delete saves the profile again;
+//!    [`save_section_checked`] never tolerates it);
 //!    any other read error ends the write with nothing persisted.
 //! 2. **Revision check.** Unless `keep_mine`, a file whose revision differs
 //!    from the one the caller last saw (`None` skips the check) is refused
@@ -46,6 +47,16 @@ use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::profile_editor::load_for_edit;
+
+/// Serializes the read-modify-write of every section autosave here (the
+/// Trainer tab and the launch sub-tabs). `ProfileWriter` serializes the
+/// persist, but each flow reads the file and checks its revision before
+/// that: without this gate, a full-profile write (Environment) could pass its
+/// check, then persist its snapshot over a section write (Command Arguments)
+/// that committed in between. A write from another surface can still land in
+/// that window; closing it needs the check inside the writer's lock
+/// (YAN-2824).
+static WRITE_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Why a revision-checked profile write wrote nothing.
 #[derive(Debug)]
@@ -95,7 +106,64 @@ pub(super) async fn save_checked(
     keep_mine: bool,
     build: impl FnOnce(Option<&GameProfile>) -> GameProfile + Send,
 ) -> Result<GameProfile, WriteRefusal> {
-    let disk = match load_for_edit(app, name.clone()).await {
+    let _gate = WRITE_GATE.lock().await;
+    let disk = checked_disk(app, &name, expected, keep_mine).await?;
+    // Keep the exact profile handed to the writer: when the re-read
+    // fails, the fallback must adopt what was written, not the stale base.
+    let snapshot = build(disk.as_ref());
+    if let Err(error) = app
+        .services()
+        .profiles
+        .save_with_origin(name.clone(), snapshot.clone(), origin)
+        .await
+    {
+        return Err(WriteRefusal::Failed(error.into()));
+    }
+    Ok(reread_or(app, name, snapshot).await)
+}
+
+/// The section-save variant of [`save_checked`]: the same re-read and
+/// revision check, then `write` (one `ProfileWriter` section save, which
+/// replaces only its section of the file as it is now) and the re-read.
+/// `predicted` is the profile the section save is expected to leave, the
+/// fallback when the re-read fails. A missing file is never written, even
+/// under `keep_mine`: a section save needs the profile to exist (Classic's
+/// section save fails the same way), so "Keep my changes" after an outside
+/// delete reports `NotFound`, which Retry does not recover.
+pub(super) async fn save_section_checked<W>(
+    app: &BootstrappedApp,
+    name: String,
+    expected: Option<&RevisionHash>,
+    keep_mine: bool,
+    predicted: impl FnOnce(&GameProfile) -> GameProfile + Send,
+    write: W,
+) -> Result<GameProfile, WriteRefusal>
+where
+    W: std::future::Future<Output = Result<(), crosshook_app::AppError>> + Send,
+{
+    let _gate = WRITE_GATE.lock().await;
+    let Some(disk) = checked_disk(app, &name, expected, keep_mine).await? else {
+        return Err(WriteRefusal::Failed(ServiceError::new(
+            ServiceErrorKind::NotFound,
+            "the profile no longer exists",
+        )));
+    };
+    let snapshot = predicted(&disk);
+    if let Err(error) = write.await {
+        return Err(WriteRefusal::Failed(error.into()));
+    }
+    Ok(reread_or(app, name, snapshot).await)
+}
+
+/// Re-reads `name` and checks its revision (see [`save_checked`]): the file
+/// as it is now, `None` when it is gone under `keep_mine`.
+async fn checked_disk(
+    app: &BootstrappedApp,
+    name: &str,
+    expected: Option<&RevisionHash>,
+    keep_mine: bool,
+) -> Result<Option<GameProfile>, WriteRefusal> {
+    let disk = match load_for_edit(app, name.to_owned()).await {
         Ok(disk) => Some(disk),
         Err(error) => {
             let error = ServiceError::from(error);
@@ -112,22 +180,16 @@ pub(super) async fn save_checked(
             return Err(WriteRefusal::ChangedOnDisk { revision: current });
         }
     }
-    // Keep the exact profile handed to the writer: when the re-read
-    // fails, the fallback must adopt what was written, not the stale base.
-    let snapshot = build(disk.as_ref());
-    if let Err(error) = app
-        .services()
-        .profiles
-        .save_with_origin(name.clone(), snapshot.clone(), origin)
-        .await
-    {
-        return Err(WriteRefusal::Failed(error.into()));
-    }
-    Ok(match load_for_edit(app, name).await {
+    Ok(disk)
+}
+
+/// `name` as the writer left it, or `snapshot` when the re-read fails (logged).
+async fn reread_or(app: &BootstrappedApp, name: String, snapshot: GameProfile) -> GameProfile {
+    match load_for_edit(app, name).await {
         Ok(written) => written,
         Err(error) => {
             tracing::warn!(%error, "profile re-read after autosave failed");
             snapshot
         }
-    })
+    }
 }

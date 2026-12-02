@@ -22,20 +22,31 @@
 //!   the autosave machine recognises its own `profiles-changed` echo.
 
 mod app;
+mod command_args;
 mod environment;
+mod steam;
 
-use crosshook_view_model::launch::options::{OfflineReport, VerifiedTrainerHash};
+use crosshook_view_model::launch::options::{
+    CommandArgEntry, OfflineReport, SteamPreview, VerifiedTrainerHash,
+};
 use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
 
 pub use app::AppLaunchOptions;
 #[cfg(any(test, feature = "test-support"))]
+pub use command_args::command_args_test_load;
+pub use command_args::{
+    apply_command_args, command_args_revision, CommandArgsLoad, CommandArgsSaveJob,
+    CommandArgsSaveOutcome,
+};
+#[cfg(any(test, feature = "test-support"))]
 pub use environment::environment_test_load;
 pub use environment::{
     apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
     EnvironmentSaveOutcome,
 };
+pub use steam::SteamPreviewRequest;
 
 /// The service calls the Offline and Environment sub-tabs need. Every future
 /// resolves off the foreground thread's critical path.
@@ -53,6 +64,23 @@ pub trait LaunchOptionsPort: 'static {
     fn load_environment(&self, name: String) -> LocalFuture<Result<EnvironmentLoad, ServiceError>>;
     /// Writes `job` through `ProfileWriter::save_with_origin`.
     fn save_environment(&self, job: EnvironmentSaveJob) -> LocalFuture<EnvironmentSaveOutcome>;
+    /// The curated command-argument catalog, in catalog order.
+    fn command_argument_catalog(&self) -> LocalFuture<Result<Vec<CommandArgEntry>, ServiceError>>;
+    /// The command arguments of profile `name`, as the tab loads them.
+    fn load_command_arguments(
+        &self,
+        name: String,
+    ) -> LocalFuture<Result<CommandArgsLoad, ServiceError>>;
+    /// Writes `job` through `ProfileWriter::save_command_arguments_with_origin`.
+    fn save_command_arguments(
+        &self,
+        job: CommandArgsSaveJob,
+    ) -> LocalFuture<CommandArgsSaveOutcome>;
+    /// The Steam launch options line and its advisories for `request`.
+    fn steam_preview(
+        &self,
+        request: SteamPreviewRequest,
+    ) -> LocalFuture<Result<SteamPreview, ServiceError>>;
 }
 
 #[cfg(all(test, feature = "test-support"))]

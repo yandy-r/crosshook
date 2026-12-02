@@ -45,7 +45,6 @@ mod launch;
 pub mod launch_options;
 pub mod layout_prefs;
 mod library;
-mod nags;
 mod onboarding;
 mod pane_prefs;
 mod portal_parent;
@@ -97,15 +96,15 @@ pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,
     InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub use launch_options::environment_test_load;
 pub use launch_options::{
-    apply_env_vars, environment_revision, AppLaunchOptions, EnvironmentLoad, EnvironmentSaveJob,
-    EnvironmentSaveOutcome, LaunchOptionsPort,
+    apply_command_args, apply_env_vars, command_args_revision, environment_revision,
+    AppLaunchOptions, CommandArgsLoad, CommandArgsSaveJob, CommandArgsSaveOutcome, EnvironmentLoad,
+    EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort, SteamPreviewRequest,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use launch_options::{command_args_test_load, environment_test_load};
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
-pub use nags::{nag_intent, AppNags, NagsEffects, NagsPort};
 pub use onboarding::{onboarding_host, AppOnboarding, OnboardingEffects, OnboardingPort};
 pub use pane_prefs::{PaneState, PaneWriter};
 pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};

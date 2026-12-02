@@ -24,7 +24,7 @@ use gpui::{
 
 use super::OfflineTab;
 use crate::screens::launch::subtabs::section::{
-    button, list, list_item, observed, status_line, text_line, Section,
+    button, list, list_item, observed, pill, status_line, text_line, Section,
 };
 
 /// Focus id prefix of the Offline tab's controls; the section is
@@ -220,26 +220,7 @@ fn check_icon(severity: OfflineSeverity) -> (Icon, Tone) {
 }
 
 fn severity_badge(theme: &Theme, id_suffix: &str, label: &str, tone: Tone) -> AnyElement {
-    let pill = styles::tone(theme, tone)
-        .apply(div())
-        .debug_selector(move || format!("badge:{label}"))
-        .min_h(theme.scaled(24.0))
-        .px(theme.spacing(10.0))
-        .rounded(theme.scaled(999.0))
-        .child(
-            styles::text(theme, TextRole::Caption)
-                .apply(div())
-                .font_weight(gpui::FontWeight::BOLD)
-                .child(label.to_owned()),
-        );
-    observed(
-        div()
-            .id(format!("{PREFIX}.{id_suffix}"))
-            .role(gpui::Role::Status)
-            .aria_label(label.to_owned())
-            .child(pill),
-    )
-    .into_any_element()
+    pill(theme, format!("{PREFIX}.{id_suffix}"), label, tone)
 }
 
 /// One readiness check: the mark, the severity label, `{field}: {message}`,

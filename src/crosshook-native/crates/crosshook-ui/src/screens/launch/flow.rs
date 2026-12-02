@@ -19,15 +19,10 @@
 //!   calls the service's `reset_sessions`: only sessions this process registered for the
 //!   profile are cancelled.
 //! - **Event-driven.** Effects answer once; streams sleep between events; nothing polls.
-//! - **Platform facts.** With the shell's nag board ([`LaunchFlow::with_nags`]) the launch area
-//!   draws the platform status, the gamescope notice and the launch nags, and the flow asks the
-//!   board to re-read the live platform facts at Classic's `check_gamescope_session` moments:
-//!   before every launch and when Hero Detail's Launch options tab opens.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crosshook_view_model::hero::HeroTab;
 use crosshook_view_model::launch::{
     DepGate, DiagnosticReport, GateIntent, GateScope, LaunchAction, LaunchIntent, LaunchMethod,
     LaunchPhase, LaunchWarnings, PipelineProfile, WarningsIntent,
@@ -42,7 +37,6 @@ use super::{pipeline, LaunchPanel, PipelineInputs};
 use crate::bridge::{call, DepGatePort, LaunchPort, LaunchTarget, PrefixDepsPort, UiEvent};
 use crate::platform::clipboard::Clipboard;
 use crate::screens::console::Console;
-use crate::screens::nag_board::NagBoard;
 use crate::screens::prefix_deps::PrefixDepsPanel;
 
 mod gate;
@@ -114,11 +108,6 @@ pub struct LaunchFlow {
     /// Forwards each started session's injection rows to the Hero Trainer
     /// tab's tail (set by the shell; `None` without a hero).
     trainer_sink: Option<crate::screens::hero::trainer_tab::TrainerSink>,
-    /// The shell's nag board, which the launch area renders its platform status,
-    /// gamescope notice and nags from (set by the shell; `None` without a board).
-    nags: Option<Entity<NagBoard>>,
-    /// Hero Detail's shown tab as last reported by the shell's hero observer.
-    last_tab: Option<HeroTab>,
     _events: Task<()>,
 }
 
@@ -189,8 +178,6 @@ impl LaunchFlow {
             announced: String::new(),
             pipeline_phase: LaunchPhase::Idle,
             trainer_sink: None,
-            nags: None,
-            last_tab: None,
             _events: events,
         }
     }
@@ -207,43 +194,6 @@ impl LaunchFlow {
     ) -> Self {
         self.announcer = Some(announcer);
         self
-    }
-
-    /// Draws the launch area's platform status, gamescope notice and nags from the shell's
-    /// nag board. The flow re-renders whenever the board's registry changes, and asks the
-    /// board to re-read the live platform facts before a launch
-    /// ([`request_launch`](Self::request_launch)) and when Hero Detail's Launch options tab
-    /// opens ([`hero_tab_changed`](Self::hero_tab_changed)).
-    pub fn with_nags(mut self, board: Entity<NagBoard>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&board, |_, _, cx| cx.notify()).detach();
-        self.nags = Some(board);
-        self
-    }
-
-    /// The shell's nag board, when the shell handed one over.
-    pub fn nags(&self) -> Option<&Entity<NagBoard>> {
-        self.nags.as_ref()
-    }
-
-    /// Hero Detail's shown tab, as the shell's hero observer reports it. The tab becoming
-    /// Launch options re-reads the platform facts (Classic's `check_gamescope_session` when
-    /// the launch panels open); any other change, and staying on the tab across renders,
-    /// reads nothing.
-    pub fn hero_tab_changed(&mut self, tab: Option<HeroTab>, cx: &mut Context<Self>) {
-        let opened =
-            tab == Some(HeroTab::LaunchOptions) && self.last_tab != Some(HeroTab::LaunchOptions);
-        self.last_tab = tab;
-        if opened {
-            self.refresh_platform(cx);
-        }
-    }
-
-    /// Re-reads the gamescope session flag and the background-protection state through the
-    /// board: a cheap environment read, never a probe. Nothing without a board.
-    fn refresh_platform(&mut self, cx: &mut Context<Self>) {
-        if let Some(board) = &self.nags {
-            board.update(cx, NagBoard::refresh_platform);
-        }
     }
 
     /// The launch panel.
@@ -416,11 +366,7 @@ impl LaunchFlow {
     }
 
     /// The user pressed Launch Game or Launch Trainer: the gate checks the prefix first.
-    ///
-    /// The platform facts are re-read first (Classic's `check_gamescope_session`), so the
-    /// gamescope notice and the status strip show the session as it is now.
     pub fn request_launch(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
-        self.refresh_platform(cx);
         if self.target.is_none() && self.profile.is_some() {
             // The target is still loading (a profile switch): launch once it arrives.
             self.pending_launch = Some(action);

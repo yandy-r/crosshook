@@ -44,7 +44,6 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
         install: None,
         onboarding: None,
         instance_unguarded: false,
-        nags: None,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };

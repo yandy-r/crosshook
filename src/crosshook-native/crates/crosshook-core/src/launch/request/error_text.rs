@@ -102,6 +102,11 @@ impl ValidationError {
                     "The environment variable '{key}' is reserved and cannot be set via custom env vars."
                 )
             }
+            Self::CustomEnvVarKeyNotShellSafe(key) => {
+                format!(
+                    "The environment variable name '{key}' cannot be used in Steam launch options; use letters, digits and underscores only."
+                )
+            }
             Self::GamescopeBinaryMissing => {
                 "gamescope is not installed or not found on PATH.".to_string()
             }
@@ -320,6 +325,10 @@ impl ValidationError {
             }
             Self::CustomEnvVarReservedKey(_) => {
                 "Remove this key from custom env vars; CrossHook sets WINEPREFIX and Steam compat paths from your profile at launch."
+                    .to_string()
+            }
+            Self::CustomEnvVarKeyNotShellSafe(_) => {
+                "Rename the key so it starts with a letter or underscore and contains only letters, digits and underscores."
                     .to_string()
             }
             Self::GamescopeBinaryMissing => {
