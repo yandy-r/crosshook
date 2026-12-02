@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 use std::future::ready;
 use std::rc::Rc;
 
+use crosshook_view_model::launch::options::protondb::{
+    Acceptance, CatalogEnvIndex, LookupResult, SuggestionSet,
+};
 use crosshook_view_model::launch::options::{
     CommandArgEntry, CommandArgs, EnvVarRecord, OfflineReport, SteamPreview, VerifiedTrainerHash,
 };
@@ -14,7 +17,7 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crate::bridge::{
     command_args_test_load, environment_test_load, CommandArgsLoad, CommandArgsSaveJob,
     CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, LocalFuture, SteamPreviewRequest,
+    LaunchOptionsPort, LocalFuture, ProtonDbPort, SteamPreviewRequest,
 };
 
 #[derive(Default)]
@@ -44,6 +47,86 @@ pub(in super::super) struct Backend {
     pub previews: Vec<SteamPreviewRequest>,
     /// Steam's Copy target.
     pub clipboard: Rc<crate::platform::clipboard::MemoryClipboard>,
+    /// What every ProtonDB lookup returns (`None`: it fails).
+    pub lookup: Option<LookupResult>,
+    /// Every lookup asked for: app id and force.
+    pub lookups: Vec<(String, bool)>,
+    /// The smart suggestions every request returns.
+    pub suggestions: SuggestionSet,
+    /// Every suggestions request: app id and profile.
+    pub suggestion_requests: Vec<(String, String)>,
+    /// Every accepted suggestion: profile and acceptance.
+    pub accepts: Vec<(String, Acceptance)>,
+    /// The next accept fails with this message.
+    pub accept_error: Option<String>,
+    /// Every dismissal: profile, app id and key.
+    pub dismissals: Vec<(String, String, String)>,
+    /// The optimization catalog's env pairs.
+    pub catalog_env: CatalogEnvIndex,
+}
+
+impl ProtonDbPort for Fake {
+    fn lookup(
+        &self,
+        app_id: String,
+        force: bool,
+    ) -> LocalFuture<Result<LookupResult, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.lookups.push((app_id, force));
+        let result = backend
+            .lookup
+            .clone()
+            .ok_or_else(|| ServiceError::new(ServiceErrorKind::Unavailable, "offline"));
+        Box::pin(ready(result))
+    }
+
+    fn suggestions(
+        &self,
+        app_id: String,
+        name: String,
+    ) -> LocalFuture<Result<SuggestionSet, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.suggestion_requests.push((app_id, name));
+        Box::pin(ready(Ok(backend.suggestions.clone())))
+    }
+
+    /// Writes like the service: an env var lands in the profile's record.
+    fn accept(
+        &self,
+        name: String,
+        acceptance: Acceptance,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        if let Some(message) = backend.accept_error.take() {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Validation { field: "env_key" },
+                message,
+            ))));
+        }
+        if let Acceptance::EnvVar { key, value } = &acceptance {
+            backend
+                .records
+                .entry(name.clone())
+                .or_default()
+                .insert(key.clone(), value.clone());
+        }
+        backend.accepts.push((name, acceptance));
+        Box::pin(ready(Ok(())))
+    }
+
+    fn dismiss(
+        &self,
+        name: String,
+        app_id: String,
+        key: String,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        self.0.borrow_mut().dismissals.push((name, app_id, key));
+        Box::pin(ready(Ok(())))
+    }
+
+    fn catalog_env_index(&self) -> LocalFuture<Option<CatalogEnvIndex>> {
+        Box::pin(ready(Some(self.0.borrow().catalog_env.clone())))
+    }
 }
 
 #[derive(Clone, Default)]

@@ -1,8 +1,10 @@
-//! The launch options sub-tabs (part 1 of YAN-885): the strip of Classic's
-//! `LaunchSubTabs.tsx` and the bodies ported so far, Offline
-//! ([`OfflineTab`]) and Environment ([`EnvironmentTab`]). The Gamescope,
-//! MangoHud, Optimizations, Steam Options and Command Arguments bodies show a
-//! placeholder naming the issue that ports them ([`body_owner`]).
+//! The launch options sub-tabs (YAN-885): the strip of Classic's
+//! `LaunchSubTabs.tsx` and the Offline ([`OfflineTab`]), Environment
+//! ([`EnvironmentTab`], with the ProtonDB guidance card [`ProtonDbCard`]),
+//! Command Arguments ([`CommandArgsTab`]) and Steam Options
+//! ([`SteamOptionsTab`]) bodies. The Gamescope, MangoHud and Optimizations
+//! bodies show a placeholder naming the issue that ports them
+//! ([`body_owner`]).
 //!
 //! Parity oracles: React `LaunchSubTabs.tsx` with `useTabVisibility.ts` and
 //! `useAutoSaveChip.ts` (the strip and the chip), `OfflineTabContent.tsx`
@@ -23,13 +25,16 @@
 //!
 //! 1. Build it once with [`LaunchSubTabs::new`] over a
 //!    [`LaunchOptionsHost`]: the `Rc<dyn LaunchOptionsPort>` (the shell's
-//!    `AppLaunchOptions::new(session)`), and optionally the window's polite
-//!    `Announcer` and its `Overlays` handle (the Environment tab's conflict
-//!    prompt opens in them; without overlays it draws the Trainer tab's inline
-//!    choice).
+//!    `AppLaunchOptions::new(session)`), the clipboard, the ProtonDB port
+//!    (`AppProtonDb::new(session)`; `None` hides the guidance card) and the
+//!    link opener, and optionally the window's polite `Announcer` and its
+//!    `Overlays` handle (the Environment tab's conflict prompt opens in them;
+//!    without overlays it draws the Trainer tab's inline choice).
 //! 2. Every frame, call [`LaunchSubTabs::sync_profile`] with the shown
-//!    profile's name, launch method and trainer host path (blank without a
-//!    trainer), or `None` when Hero Detail shows no game. Each tab reloads for
+//!    profile's name, launch method, trainer host path (blank without a
+//!    trainer), Steam App ID (Classic `resolveArtAppId`: `steam.app_id`, else
+//!    `runtime.steam_app_id`) and trainer version (the health metadata's), or
+//!    `None` when Hero Detail shows no game. Each tab reloads for
 //!    a new profile; a profile switch lets nothing late land (the
 //!    view-models' generations drop stale results, and the Environment tab
 //!    waits for the outgoing profile's writes to settle).
@@ -59,6 +64,8 @@ mod environment_tab;
 mod events;
 mod offline_tab;
 mod placeholder;
+mod protondb_card;
+mod protondb_flow;
 mod section;
 mod steam_options_tab;
 
@@ -81,14 +88,16 @@ use gpui::{
     ParentElement as _, Styled as _, Subscription, Window,
 };
 
-use crate::bridge::{LaunchOptionsPort, SteamPreviewRequest, UiEvent};
+use crate::bridge::{LaunchOptionsPort, ProtonDbPort, SteamPreviewRequest, UiEvent};
 use crate::platform::clipboard::Clipboard;
+use crate::platform::links::ExternalLinks;
 use crate::screens::autosave_chip::AutosaveChip;
 
 pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
 pub use offline_tab::OfflineTab;
 pub use placeholder::body_owner;
+pub use protondb_card::ProtonDbCard;
 pub use steam_options_tab::SteamOptionsTab;
 
 use chip::ChipOwner;
@@ -119,6 +128,11 @@ pub struct LaunchOptionsHost {
     /// The window's overlays: the Environment tab's conflict prompt, the
     /// argument tooltips and the Copy toast.
     pub overlays: Option<Overlays>,
+    /// The ProtonDB calls of the Environment tab's guidance card; `None`
+    /// hides the card.
+    pub protondb: Option<Rc<dyn ProtonDbPort>>,
+    /// Opens "Open in ProtonDB" (the shell's portal links).
+    pub links: Option<Rc<dyn ExternalLinks>>,
 }
 
 /// The shown profile as the host knows it.
@@ -130,6 +144,10 @@ pub struct LaunchProfile {
     pub method: LaunchMethod,
     /// The trainer host path of its launch request; blank without a trainer.
     pub trainer_host_path: String,
+    /// Its Steam App ID; blank without one (no ProtonDB guidance).
+    pub steam_app_id: String,
+    /// The trainer version the health metadata records, if any.
+    pub trainer_version: Option<String>,
 }
 
 /// The launch options sub-tabs of Hero Detail's Launch options tab.
@@ -142,6 +160,8 @@ pub struct LaunchSubTabs {
     environment: Entity<EnvironmentTab>,
     command_args: Entity<CommandArgsTab>,
     steam_options: Entity<SteamOptionsTab>,
+    /// The Environment tab's ProtonDB card, when the host has the port.
+    protondb: Option<Entity<ProtonDbCard>>,
     /// The Offline tab's concern as last told to the strip.
     offline_concern: bool,
     /// The chip label last spoken.
@@ -163,6 +183,16 @@ impl LaunchSubTabs {
                 host.overlays.clone(),
             )
         });
+        let protondb = host.protondb.clone().map(|port| {
+            cx.new(|_| {
+                ProtonDbCard::new(
+                    port,
+                    host.clipboard.clone(),
+                    host.links.clone(),
+                    host.overlays.clone(),
+                )
+            })
+        });
         let subscriptions = vec![
             cx.observe(&environment, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&command_args, |this, _, cx| this.sections_changed(cx)),
@@ -176,6 +206,7 @@ impl LaunchSubTabs {
             environment,
             command_args,
             steam_options,
+            protondb,
             offline_concern: false,
             announced: None,
             _subscriptions: subscriptions,
@@ -195,6 +226,11 @@ impl LaunchSubTabs {
     /// The Command Arguments tab's state.
     pub fn command_args(&self) -> &Entity<CommandArgsTab> {
         &self.command_args
+    }
+
+    /// The ProtonDB card's state, when the host has the port.
+    pub fn protondb(&self) -> Option<&Entity<ProtonDbCard>> {
+        self.protondb.as_ref()
     }
 
     /// The Steam Options tab's state.
@@ -233,6 +269,11 @@ impl LaunchSubTabs {
             name: profile.name.trim().to_owned(),
             method: profile.method,
             trainer_host_path: profile.trainer_host_path.trim().to_owned(),
+            steam_app_id: profile.steam_app_id.trim().to_owned(),
+            trainer_version: profile
+                .trainer_version
+                .map(|version| version.trim().to_owned())
+                .filter(|version| !version.is_empty()),
         };
         // Called every frame: nothing to do (and no redraw) while nothing changed.
         if self.profile.as_ref() == Some(&next) {
@@ -246,6 +287,7 @@ impl LaunchSubTabs {
             name,
             method,
             trainer_host_path: path,
+            ..
         } = next.clone();
         self.profile = Some(next);
         if !same {
@@ -262,6 +304,7 @@ impl LaunchSubTabs {
             tab.sync_profile(Some((name.clone(), method)), cx);
         });
         self.sync_steam_options(cx);
+        self.sync_protondb(cx);
         self.offline
             .update(cx, |tab, cx| tab.sync_profile(&name, &path, method, cx));
         self.sync_offline_concern(cx);
@@ -281,6 +324,7 @@ impl LaunchSubTabs {
         self.command_args
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
         self.steam_options.update(cx, |tab, cx| tab.sync(None, cx));
+        self.sync_protondb(cx);
         self.offline.update(cx, offline_tab::OfflineTab::unload);
         cx.notify();
     }
@@ -404,7 +448,8 @@ impl LaunchSubTabs {
         let body = match selected {
             LaunchSubTab::Offline => build_offline(&offline, chip, &theme, focus, window, cx),
             LaunchSubTab::Environment => {
-                build_environment(&environment, chip, &theme, focus, window, cx)
+                let card = protondb_card::build(tabs, &theme, focus, window, cx);
+                build_environment(&environment, chip, card, &theme, focus, window, cx)
             }
             LaunchSubTab::CommandArguments => build_command_args(
                 &command_args,

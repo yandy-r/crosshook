@@ -63,10 +63,13 @@ pub(crate) fn cell_errors(rows: &[EnvVarRow], errors: &[Option<EnvRowError>]) ->
         .collect()
 }
 
-/// The Environment tab's section, with `chip` in the header's actions slot.
+/// The Environment section, with `chip` in the header and `protondb` (the
+/// guidance card, when shown) under the table.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build(
     tab: &Entity<EnvironmentTab>,
     chip: Option<AnyElement>,
+    protondb: Option<AnyElement>,
     theme: &Theme,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -169,6 +172,9 @@ pub(crate) fn build(
     }
     if conflict && !has_overlays {
         section = section.body(inline_conflict(theme, &weak, focus, window, cx));
+    }
+    if let Some(card) = protondb {
+        section = section.body(card);
     }
     section.build(theme)
 }

@@ -272,3 +272,77 @@ fn the_argument_and_steam_bodies_draw_their_controls(cx: &mut TestAppContext) {
         "{steam_nodes:?}"
     );
 }
+
+#[gpui::test]
+fn the_protondb_card_draws_its_guidance_and_suggestions(cx: &mut TestAppContext) {
+    use crosshook_view_model::launch::options::protondb::{
+        EnvSuggestion, EnvVarSuggestion, LookupResult, LookupState, RecommendationGroup, Snapshot,
+        SuggestionSet, SuggestionStatus,
+    };
+    let fake = Fake::default();
+    fake.0.borrow_mut().lookup = Some(LookupResult {
+        state: LookupState::Stale,
+        cache: None,
+        snapshot: Some(Snapshot {
+            tier: "gold".into(),
+            total_reports: Some(12),
+            groups: vec![RecommendationGroup {
+                group_id: "g".into(),
+                title: "Fixes".into(),
+                env_vars: vec![EnvSuggestion {
+                    key: "DXVK_ASYNC".into(),
+                    value: "1".into(),
+                    source_label: "Reports".into(),
+                    supporting_report_count: Some(2),
+                }],
+                ..RecommendationGroup::default()
+            }],
+            ..Snapshot::default()
+        }),
+    });
+    fake.0.borrow_mut().suggestions = SuggestionSet {
+        env_vars: vec![EnvVarSuggestion {
+            key: "WINEDEBUG".into(),
+            value: "-all".into(),
+            status: SuggestionStatus::Conflict,
+            supporting_report_count: 1,
+        }],
+        ..SuggestionSet::default()
+    };
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        let mut shown = profile("alpha", LaunchMethod::ProtonRun, "").expect("profile");
+        shown.steam_app_id = "620".into();
+        t.sync_profile(Some(shown), cx);
+        t.select(LaunchSubTab::Environment, cx);
+    });
+    cx.run_until_parked();
+    sim.render(cx);
+    let card = sim.find(cx, "launch.options.protondb");
+    assert_eq!(card.role(), Some(gpui::Role::Region));
+    assert_eq!(card.label(), Some("ProtonDB Guidance"));
+    assert!(sim.drawn(cx, "pill:Gold").is_some());
+    assert!(sim.drawn(cx, "Reports: 12").is_some());
+    assert!(sim
+        .drawn(
+            cx,
+            "banner:Showing cached ProtonDB guidance because the live lookup failed."
+        )
+        .is_some());
+    assert!(sim.drawn(cx, "code:DXVK_ASYNC=1").is_some());
+    assert!(sim.drawn(cx, "Reports • 2 supporting reports").is_some());
+    assert!(sim.drawn(cx, "pill:⚠ Conflict").is_some());
+    let nodes = nodes(&sim, cx);
+    for name in [
+        "Apply Suggested Env Vars",
+        "Refresh",
+        "Copy",
+        "Overwrite",
+        "Dismiss",
+    ] {
+        assert!(
+            has(&nodes, gpui::accesskit::Role::Button, name),
+            "{name}: {nodes:?}"
+        );
+    }
+}

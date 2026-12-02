@@ -16,6 +16,7 @@ pub mod chip;
 pub mod command_args;
 pub mod environment;
 pub mod offline;
+pub mod protondb;
 pub mod steam_options;
 pub mod subtabs;
 
