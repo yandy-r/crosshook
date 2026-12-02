@@ -1,7 +1,9 @@
 //! The allow-list for links CrossHook opens in the user's browser.
 //!
 //! Every external link goes through [`validate`] before anything leaves the
-//! process. Only `https` links to an allowed host, or a subdomain of one, pass.
+//! process. Only `https` links to an allowed host pass: a host of
+//! [`ALLOWED_HOSTS`] or a subdomain of one, or exactly a host of
+//! [`EXACT_HOSTS`].
 //! The caller opens the returned, re-serialized [`Url`], never the raw input,
 //! so the browser sees exactly the URL that was checked.
 //!
@@ -15,17 +17,19 @@ pub use url::Url;
 
 /// Hosts an external link may point to: the exact host or any subdomain.
 ///
-/// ProtonDB and SteamGridDB serve the pages the UI links to; `github.com`,
-/// `wiki.cachyos.org` and `wiki.winehq.org` are the documentation hosts of
-/// the built-in host readiness catalog (the Open docs buttons of the
-/// onboarding wizard).
-pub const ALLOWED_HOSTS: &[&str] = &[
-    "protondb.com",
-    "steamgriddb.com",
-    "github.com",
-    "wiki.cachyos.org",
-    "wiki.winehq.org",
-];
+/// ProtonDB and SteamGridDB serve the pages the UI links to.
+pub const ALLOWED_HOSTS: &[&str] = &["protondb.com", "steamgriddb.com"];
+
+/// Hosts an external link may point to only as written, with no subdomain.
+///
+/// `github.com`, `wiki.cachyos.org` and `wiki.winehq.org` are the documentation
+/// hosts of the built-in host readiness catalog (the Open docs buttons of the
+/// onboarding wizard). They are exact on purpose: the catalog's `docs_url` can
+/// come from a user file, and a subdomain of `github.com` such as
+/// `gist.github.com` or `api.github.com` serves user content or an API, not
+/// documentation. Any path on the exact host is still opened (GitHub hosts
+/// every repository's pages), which is the tradeoff of a host-level list.
+pub const EXACT_HOSTS: &[&str] = &["github.com", "wiki.cachyos.org", "wiki.winehq.org"];
 
 /// Longest accepted link, in bytes.
 pub const MAX_LINK_LEN: usize = 2048;
@@ -52,7 +56,7 @@ pub enum LinkError {
     CredentialsNotAllowed,
     /// The URL names a port other than the `https` default.
     PortNotAllowed,
-    /// The host is an IP address, or not on [`ALLOWED_HOSTS`].
+    /// The host is an IP address, or not on [`ALLOWED_HOSTS`] or [`EXACT_HOSTS`].
     HostNotAllowed,
 }
 
@@ -80,7 +84,8 @@ impl std::error::Error for LinkError {}
 /// Rules, in order: non-empty, at most [`MAX_LINK_LEN`] bytes, no whitespace
 /// or control characters, ASCII only, parses as an absolute URL, scheme `https`, no user
 /// name or password, default port, and a domain host equal to an
-/// [`ALLOWED_HOSTS`] entry or ending in `.` plus one. A homograph
+/// [`EXACT_HOSTS`] or [`ALLOWED_HOSTS`] entry, or ending in `.` plus an
+/// [`ALLOWED_HOSTS`] entry. A homograph
 /// (`prоtondb.com` with a Cyrillic `о`) is refused as non-ASCII, and its
 /// punycode form (`xn--…`) and a trailing-dot host do not match the list.
 pub fn validate(input: &str) -> Result<Url, LinkError> {
@@ -113,18 +118,19 @@ pub fn validate(input: &str) -> Result<Url, LinkError> {
     }
 }
 
-/// Whether `host` (ASCII, lowercased by `Url`) is an
-/// allowed host or a subdomain of one.
+/// Whether `host` (ASCII, lowercased by `Url`) is an exact host, an allowed
+/// host or a subdomain of an allowed host.
 fn is_allowed_host(host: &str) -> bool {
     if host.split('.').any(str::is_empty) {
         return false;
     }
-    ALLOWED_HOSTS.iter().any(|allowed| {
-        host == *allowed
-            || host
-                .strip_suffix(allowed)
-                .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.'))
-    })
+    EXACT_HOSTS.contains(&host)
+        || ALLOWED_HOSTS.iter().any(|allowed| {
+            host == *allowed
+                || host
+                    .strip_suffix(allowed)
+                    .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.'))
+        })
 }
 
 #[cfg(test)]

@@ -77,21 +77,38 @@ fn open_effects(wizard: &mut OnboardingWizard) -> Vec<Effect> {
 }
 
 #[test]
-fn the_cached_snapshot_is_answered_with_what_the_port_read() {
+fn the_cached_snapshot_is_answered_with_what_the_port_read_and_the_openings_request() {
     let (fake, runner) = runner();
+    let mut wizard = OnboardingWizard::default();
+    let load = open_effects(&mut wizard)
+        .into_iter()
+        .find(|effect| matches!(effect, Effect::LoadCachedSnapshot { .. }))
+        .expect("opening loads the cache");
+    let Effect::LoadCachedSnapshot { request } = load.clone() else {
+        unreachable!("matched above")
+    };
     *fake.cached.borrow_mut() = Some(Ok(Some(snapshot(2, Some("saved")))));
     assert_eq!(
-        ready(runner.run(Effect::LoadCachedSnapshot)),
-        Some(Intent::CachedLoaded(Ok(Some(snapshot(2, Some("saved"))))))
+        ready(runner.run(load.clone())),
+        Some(Intent::CachedLoaded {
+            request,
+            result: Ok(Some(snapshot(2, Some("saved")))),
+        })
     );
     assert_eq!(
-        ready(runner.run(Effect::LoadCachedSnapshot)),
-        Some(Intent::CachedLoaded(Ok(None)))
+        ready(runner.run(load.clone())),
+        Some(Intent::CachedLoaded {
+            request,
+            result: Ok(None),
+        })
     );
     *fake.cached.borrow_mut() = Some(Err(unreadable()));
     assert_eq!(
-        ready(runner.run(Effect::LoadCachedSnapshot)),
-        Some(Intent::CachedLoaded(Err(unreadable())))
+        ready(runner.run(load)),
+        Some(Intent::CachedLoaded {
+            request,
+            result: Err(unreadable()),
+        })
     );
 }
 

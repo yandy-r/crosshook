@@ -16,7 +16,9 @@ fn open() -> Script<OnboardingWizard> {
     Script::new(OnboardingWizard::default()).step(
         I::Open { seed: None },
         [
-            E::LoadCachedSnapshot,
+            E::LoadCachedSnapshot {
+                request: request(1),
+            },
             E::CheckReadiness {
                 request: request(1),
             },
@@ -124,7 +126,9 @@ fn abandon_drops_an_in_flight_save_and_reopening_starts_fresh() {
         .step(
             I::Open { seed: None },
             [
-                E::LoadCachedSnapshot,
+                E::LoadCachedSnapshot {
+                    request: request(2),
+                },
                 E::CheckReadiness {
                     request: request(2),
                 },

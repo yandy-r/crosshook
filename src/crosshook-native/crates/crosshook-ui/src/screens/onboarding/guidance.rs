@@ -16,9 +16,9 @@ use gpui::{
     Styled as _, Window,
 };
 
-use super::buttons::{copy_button, docs_button};
-use super::display::{more_not_shown, Deck, Umu};
-use super::review::Env;
+use super::buttons::{action_row, command_line, Target};
+use super::display::{Deck, Umu};
+use super::review::{more_line, Env};
 use crate::screens::profiles::dialogs;
 
 /// The umu section's heading.
@@ -40,39 +40,30 @@ pub(super) fn umu(
     if !guidance.description.is_empty() {
         section = section.child(dialogs::paragraph(theme, guidance.description.clone()));
     }
-    let mut buttons = Vec::new();
-    if let Some(command) = &guidance.command {
-        section = section.child(
-            styles::text(theme, TextRole::Mono)
-                .apply(div().overflow_hidden())
-                .child(command.line.clone()),
-        );
-        if let Some(text) = &command.copy {
-            buttons.push(copy_button(
-                "umu.copy",
-                "Copy umu-launcher install command".to_owned(),
-                text,
-                env,
-                mcx,
-                focus,
-                window,
-                cx,
-            ));
-        }
+    if let Some(command) = &guidance.install.command {
+        section = section.child(command_line(theme, command));
     }
-    if let Some(url) = &guidance.docs {
-        buttons.push(docs_button(
-            "umu.docs",
-            "Open umu-launcher install documentation".to_owned(),
-            url,
+    let copy = guidance
+        .install
+        .command
+        .as_ref()
+        .and_then(|command| command.copy.as_deref());
+    section
+        .child(action_row(
+            copy.map(|text| Target::new("umu.copy", "Copy umu-launcher install command", text)),
+            guidance
+                .install
+                .docs
+                .as_deref()
+                .map(|url| Target::new("umu.docs", "Open umu-launcher install documentation", url)),
+            theme,
             env,
             mcx,
             focus,
             window,
             cx,
-        ));
-    }
-    section.child(button_row(theme, buttons)).into_any_element()
+        ))
+        .into_any_element()
 }
 
 /// The Steam Deck gaming-mode caveats.
@@ -99,29 +90,26 @@ pub(super) fn deck(
             .child(item.clone())
     }));
     if caveats.items_hidden > 0 {
-        section = section.child(
-            div()
-                .debug_selector(|| "onboarding.deck.items-more".into())
-                .child(dialogs::paragraph(
-                    theme,
-                    more_not_shown(caveats.items_hidden),
-                )),
-        );
+        section = section.child(more_line(
+            theme,
+            caveats.items_hidden,
+            "onboarding.deck.items-more",
+        ));
     }
-    let docs = caveats.docs.as_ref().map(|url| {
-        docs_button(
-            "deck.docs",
-            "Open Steam Deck caveats documentation".to_owned(),
-            url,
+    section
+        .child(action_row(
+            None,
+            caveats
+                .docs
+                .as_deref()
+                .map(|url| Target::new("deck.docs", "Open Steam Deck caveats documentation", url)),
+            theme,
             env,
             mcx,
             focus,
             window,
             cx,
-        )
-    });
-    section
-        .child(button_row(theme, docs.into_iter().collect()))
+        ))
         .into_any_element()
 }
 
@@ -136,13 +124,4 @@ fn section(theme: &Theme, title: &str, selector: &'static str) -> gpui::Div {
                 .apply(div())
                 .child(title.to_owned()),
         )
-}
-
-fn button_row(theme: &Theme, buttons: Vec<AnyElement>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .gap(theme.spacing(8.0))
-        .children(buttons)
 }

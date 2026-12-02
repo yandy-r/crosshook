@@ -126,6 +126,51 @@ fn trainer_type_catalog_falls_back_with_classic_message() {
     assert_eq!(editor.global_umu_preference(), UmuPreference::Auto);
 }
 
+fn context_with(names: &[&str]) -> EditorContext {
+    EditorContext {
+        profile_names: names.iter().map(|name| (*name).to_owned()).collect(),
+        ..context()
+    }
+}
+
+#[test]
+fn refreshing_the_context_reads_the_names_again_once_the_first_load_answered() {
+    let mut editor = Editor::default();
+    // Before any mount, a refresh is the first load.
+    assert_eq!(editor.reduce(Intent::RefreshContext), [Effect::LoadContext]);
+    // While that load is in flight, another asks nothing.
+    assert!(editor.reduce(Intent::RefreshContext).is_empty());
+    editor.reduce(Intent::ContextLoaded(Ok(context_with(&["Alpha"]))));
+    assert_eq!(editor.profile_name_suggestions(), ["Alpha"]);
+
+    assert_eq!(editor.reduce(Intent::RefreshContext), [Effect::LoadContext]);
+    editor.reduce(Intent::ContextLoaded(Ok(context_with(&["Alpha", "Beta"]))));
+    assert_eq!(
+        editor.profile_name_suggestions(),
+        ["Alpha", "Beta"],
+        "the new names replace the old"
+    );
+}
+
+#[test]
+fn a_failed_refresh_keeps_the_context_the_editor_has() {
+    let mut editor = Editor::default();
+    editor.reduce(Intent::Mount);
+    editor.reduce(Intent::ContextLoaded(Ok(context_with(&["Alpha"]))));
+    editor.reduce(Intent::RefreshContext);
+    editor.reduce(Intent::ContextLoaded(Err(ServiceError::new(
+        ServiceErrorKind::Unavailable,
+        "profiles unavailable.",
+    ))));
+    assert_eq!(editor.profile_name_suggestions(), ["Alpha"]);
+    assert_eq!(editor.trainer_types_error(), None);
+    assert_eq!(
+        editor.trainer_types().len(),
+        2,
+        "the trainer catalog is not dropped"
+    );
+}
+
 #[test]
 fn text_suggestions_come_verbatim_from_the_context_and_the_known_verbs() {
     let mut editor = Editor::default();

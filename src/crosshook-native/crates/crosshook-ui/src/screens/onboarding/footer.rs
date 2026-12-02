@@ -24,6 +24,8 @@ pub const BACK: &str = "back";
 pub const RUN_CHECKS: &str = "run-checks";
 pub const NEXT: &str = "next";
 pub const SAVE: &str = "save";
+/// Every footer button's suffix, for code that must treat them as one group.
+pub const SUFFIXES: [&str; 4] = [BACK, RUN_CHECKS, NEXT, SAVE];
 
 /// Longest "last checked" label drawn.
 const MAX_STAMP: usize = 80;
@@ -132,9 +134,7 @@ pub(super) fn footer(
             enabled,
             label,
             missing,
-        } => save_button(
-            actions, *enabled, label, *missing, theme, mcx, focus, window, cx,
-        ),
+        } => save_button(actions, *enabled, label, *missing, mcx, focus, window, cx),
     };
     div()
         .flex()
@@ -154,22 +154,26 @@ fn save_button(
     enabled: bool,
     label: &'static str,
     missing: Option<&'static str>,
-    theme: &Theme,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let save = actions.save.clone();
-    let face = styles::button(theme, ButtonVariant::Primary, styles::ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center());
-    let face = if enabled { face } else { face.opacity(0.5) }.child(label);
-    let mut focusable = mcx
-        .focusable(SAVE, A11y::new(Role::Button, label), face)
-        .disabled(!enabled)
-        .on_activate(move |window, cx| save(window, cx));
+    let mut a11y = A11y::new(Role::Button, label);
     if let Some(field) = missing.filter(|_| !enabled) {
-        focusable = focusable.description(format!("Missing required field: {field}").into());
+        a11y = a11y.description(format!("Missing required field: {field}"));
     }
-    focusable.build(focus, window, cx)
+    dialogs::button_described(
+        mcx,
+        focus,
+        SAVE,
+        label,
+        a11y,
+        ButtonVariant::Primary,
+        enabled,
+        move |window, cx| save(window, cx),
+        window,
+        cx,
+    )
 }

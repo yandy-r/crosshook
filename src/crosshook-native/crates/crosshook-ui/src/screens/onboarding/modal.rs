@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use super::actions::{actions, env};
+use super::display::{MAX_LINE, MAX_TEXT};
 use super::footer;
 use super::frame::Frame;
 use super::review;
@@ -78,8 +79,13 @@ pub(super) fn open(
 }
 
 impl OnboardingWizardView {
-    /// Escape or gamepad B: back on the later stages; on the first, skip setup.
+    /// Escape or gamepad B: back on the later stages; on the first, skip setup. Does nothing
+    /// while a save or a dismissal is running: the modal stays open until it ends, so the
+    /// opener always hears how it ended.
     pub(super) fn dismiss_requested(&mut self, cx: &mut Context<Self>) {
+        if self.vm.is_busy() {
+            return;
+        }
         if self.vm.stage().has_back() {
             let method = self.method(cx);
             self.send(OnboardingIntent::Back { method }, cx);
@@ -89,8 +95,12 @@ impl OnboardingWizardView {
     }
 
     /// Skip Setup (the button, or Escape on the first stage): skips at once, asking first when
-    /// the draft holds input. A full overlay stack counts as "not confirmed".
+    /// the draft holds input. A full overlay stack counts as "not confirmed". Does nothing while
+    /// a save or a dismissal is running (the view-model would ignore the confirmed skip anyway).
     pub(super) fn skip_requested(&mut self, cx: &mut Context<Self>) {
+        if self.vm.is_busy() {
+            return;
+        }
         if !self.has_input(cx) {
             self.send(OnboardingIntent::Skip, cx);
             return;
@@ -237,7 +247,7 @@ fn banner(theme: &Theme, text: &str) -> AnyElement {
         .debug_selector(|| "onboarding.banner".into())
         .p(theme.spacing(12.0))
         .text_color(theme.color(ColorToken::Danger))
-        .child(crosshook_widgets::text::one_line(text, 400))
+        .child(crosshook_widgets::text::one_line(text, MAX_TEXT))
         .into_any_element()
 }
 
@@ -275,14 +285,11 @@ fn body(
         }
         (None, None) => div().into_any_element(),
     };
-    let chrome = [
-        SKIP,
-        footer::BACK,
-        footer::RUN_CHECKS,
-        footer::NEXT,
-        footer::SAVE,
-    ]
-    .map(|suffix| mcx.focus_id(suffix));
+    // Skip Setup and the footer sit outside the scroller: focusing them reveals nothing.
+    let chrome: Vec<_> = std::iter::once(SKIP)
+        .chain(footer::SUFFIXES)
+        .map(|suffix| mcx.focus_id(suffix))
+        .collect();
     focus.track_scroll_on_layer(&frame.scroll, mcx.layer, move |id| !chrome.contains(id));
     div()
         .id("onboarding.body")
@@ -313,6 +320,8 @@ fn drain_editor(
     }
     if let Some(field) = wizard.update(cx, |wizard, _| wizard.wanted_focus.take()) {
         focus.request_focus_and_reveal(field_focus_id(field));
+        // The layer tries at the start of the next frame; nothing else may ask for it.
+        window.refresh();
     }
 }
 
@@ -340,7 +349,7 @@ fn load_failed(
         .child(
             div()
                 .text_color(theme.color(ColorToken::Danger))
-                .child(crosshook_widgets::text::one_line(message, 240)),
+                .child(crosshook_widgets::text::one_line(message, MAX_LINE)),
         )
         .child(dialogs::button(
             mcx,

@@ -22,7 +22,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::display::{more_not_shown, CheckLine, Display};
+use super::display::{more_not_shown, CheckLine, ReadinessDisplay};
 use super::{checklist, guidance};
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
@@ -66,7 +66,7 @@ pub(super) struct Env {
 /// readiness display model, which is rebuilt only when the readiness view changes.
 pub(super) struct Data {
     pub fields: Vec<RequiredField>,
-    pub display: Rc<Display>,
+    pub display: Rc<ReadinessDisplay>,
     /// The tool whose Install help is open: its row index and id.
     pub expanded: Option<(usize, String)>,
 }
@@ -80,6 +80,14 @@ pub(super) fn tone_color(theme: &Theme, tone: crosshook_view_model::onboarding::
         BadgeTone::Info => ColorToken::Info,
         BadgeTone::Success => ColorToken::Success,
     })
+}
+
+/// The "N more not shown" line under a capped list; `selector` is its debug selector.
+pub(super) fn more_line(theme: &Theme, hidden: usize, selector: &'static str) -> AnyElement {
+    div()
+        .debug_selector(move || selector.into())
+        .child(dialogs::paragraph(theme, more_not_shown(hidden)))
+        .into_any_element()
 }
 
 /// The focus suffix of a required-field row.
@@ -182,6 +190,7 @@ fn required_fields(
         .flex_col()
         .gap(theme.spacing(4.0))
         .children(rows);
+    #[cfg(test)]
     crosshook_widgets::a11y::snapshot::record_element(
         REQUIRED_LIST_KEY.to_owned(),
         None,
@@ -203,7 +212,7 @@ fn required_fields(
 }
 
 fn system_checks(
-    display: &Display,
+    display: &ReadinessDisplay,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -244,14 +253,11 @@ fn system_checks(
                     .map(|(index, check)| check_row(check, index, theme)),
             );
             if display.checks_hidden > 0 {
-                block = block.child(
-                    div()
-                        .debug_selector(|| "onboarding.checks-more".into())
-                        .child(dialogs::paragraph(
-                            theme,
-                            more_not_shown(display.checks_hidden),
-                        )),
-                );
+                block = block.child(more_line(
+                    theme,
+                    display.checks_hidden,
+                    "onboarding.checks-more",
+                ));
             }
         }
         (None, true, _) => {

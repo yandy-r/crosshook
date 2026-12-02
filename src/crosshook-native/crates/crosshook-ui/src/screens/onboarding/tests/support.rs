@@ -9,7 +9,8 @@ use std::rc::Rc;
 use crosshook_view_model::launch::{preview::CsvCoverage, LaunchMethod};
 use crosshook_view_model::onboarding::OnboardingStage;
 use crosshook_view_model::onboarding::{
-    DeckCaveats, HostToolRow, ProfileCreateSeed, ReadinessCheck, ReadinessSnapshot, UmuGuidance,
+    duplicate_name_message, DeckCaveats, HostToolRow, ProfileCreateSeed, ReadinessCheck,
+    ReadinessSnapshot, UmuGuidance,
 };
 use crosshook_view_model::profile::editor::{
     empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect, ProfileField,
@@ -51,6 +52,9 @@ pub(super) struct PortFake {
     held: RefCell<Vec<oneshot::Sender<Probe>>>,
     pub probes: Cell<usize>,
     pub dismisses: Cell<usize>,
+    /// Holds the next `dismiss_onboarding` until [`Self::release_dismiss`].
+    pub hold_dismiss: Cell<bool>,
+    held_dismiss: RefCell<Vec<oneshot::Sender<()>>>,
 }
 
 impl PortFake {
@@ -62,6 +66,12 @@ impl PortFake {
 
     pub(super) fn held(&self) -> usize {
         self.held.borrow().len()
+    }
+
+    /// Lets the held dismissal finish.
+    pub(super) fn release_dismiss(&self) {
+        let sender = self.held_dismiss.borrow_mut().remove(0);
+        sender.send(()).expect("the dismissal is still awaited");
     }
 }
 
@@ -89,17 +99,31 @@ impl OnboardingPort for Port {
 
     fn dismiss_onboarding(&self) -> LocalFuture<Result<(), ServiceError>> {
         self.0.dismisses.set(self.0.dismisses.get() + 1);
-        Box::pin(ready(Ok(())))
+        if !self.0.hold_dismiss.replace(false) {
+            return Box::pin(ready(Ok(())));
+        }
+        let (sender, receiver) = oneshot::channel();
+        self.0.held_dismiss.borrow_mut().push(sender);
+        Box::pin(async move {
+            receiver.await.ok();
+            Ok(())
+        })
     }
 }
 
 /// The editor's port: a blank new profile, the saves it was asked for, and a scripted save
-/// failure and new-profile failure.
+/// failure and new-profile failure. Like the store, a successful save adds the name to `names`
+/// (what the next context load lists).
 #[derive(Default)]
 pub(super) struct EditorFake {
     pub names: RefCell<Vec<String>>,
     pub saves: RefCell<Vec<String>>,
     pub fail_save: RefCell<Option<ServiceError>>,
+    /// Holds the next save until [`Self::release_save`].
+    pub hold_save: Cell<bool>,
+    held_saves: RefCell<Vec<oneshot::Sender<()>>>,
+    /// How many times the editor loaded its context.
+    pub context_loads: Cell<usize>,
     /// Fails the editor's open of the new profile (the production runner builds it in memory
     /// and cannot fail, so the test runner injects the failure).
     pub fail_create: RefCell<Option<ServiceError>>,
@@ -135,6 +159,14 @@ impl ProfileEditorRuntime for CreateGate {
     }
 }
 
+impl EditorFake {
+    /// Lets the held save finish.
+    pub(super) fn release_save(&self) {
+        let sender = self.held_saves.borrow_mut().remove(0);
+        sender.send(()).expect("the save is still awaited");
+    }
+}
+
 pub(super) struct EditorPort(pub Rc<EditorFake>);
 
 fn unused() -> ServiceError {
@@ -143,6 +175,7 @@ fn unused() -> ServiceError {
 
 impl ProfileEditorPort for EditorPort {
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
+        self.0.context_loads.set(self.0.context_loads.get() + 1);
         let names = self.0.names.borrow().clone();
         Box::pin(ready(Ok(EditorContext {
             default_steam_client_install_path: String::new(),
@@ -196,9 +229,33 @@ impl ProfileEditorPort for EditorPort {
     ) -> LocalFuture<Result<(), ServiceError>> {
         let failure = self.0.fail_save.borrow().clone();
         if failure.is_none() {
-            self.0.saves.borrow_mut().push(name);
+            self.0.saves.borrow_mut().push(name.clone());
+            self.0.names.borrow_mut().push(name);
         }
-        Box::pin(ready(failure.map_or(Ok(()), Err)))
+        if failure.is_some() || !self.0.hold_save.replace(false) {
+            return Box::pin(ready(failure.map_or(Ok(()), Err)));
+        }
+        let (sender, receiver) = oneshot::channel();
+        self.0.held_saves.borrow_mut().push(sender);
+        Box::pin(async move {
+            receiver.await.ok();
+            Ok(())
+        })
+    }
+
+    /// Refuses a name the store already has, as the production port does.
+    fn create(
+        &self,
+        name: String,
+        profile: crate::bridge::ProfileEditorTestProfile,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        if self.0.names.borrow().contains(&name) {
+            return Box::pin(ready(Err(ServiceError::validation(
+                "profile",
+                duplicate_name_message(&name),
+            ))));
+        }
+        self.save(name, profile)
     }
 
     fn check_umu_coverage(&self, _: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
@@ -296,7 +353,7 @@ pub(super) fn rig(
     let host = OnboardingHost {
         runner: Rc::new(OnboardingEffects::new(Port(port.clone()))),
         editor_runner: Rc::new(CreateGate {
-            inner: ProfileEditorEffects::runner(
+            inner: ProfileEditorEffects::creating_runner(
                 EditorPort(editor.clone()),
                 Rc::new(UnavailableChooser),
             ),
@@ -338,6 +395,15 @@ pub(super) fn rig(
 impl Rig {
     /// Opens the wizard (seeded when `seed` is given) and settles.
     pub(super) fn open(&self, cx: &mut TestAppContext, seed: Option<ProfileCreateSeed>) {
+        assert!(self.try_open(cx, seed), "the wizard opens");
+    }
+
+    /// Asks the wizard to open and settles; whether it did.
+    pub(super) fn try_open(
+        &self,
+        cx: &mut TestAppContext,
+        seed: Option<ProfileCreateSeed>,
+    ) -> bool {
         let closed = self.closed.clone();
         let opened = self.window(cx, |h, window, cx| {
             let overlays = h.overlays.clone();
@@ -351,8 +417,8 @@ impl Rig {
                 )
             })
         });
-        assert!(opened, "the wizard opens");
         self.sim.render(cx);
+        opened
     }
 
     /// Runs `f` on the harness with its window.

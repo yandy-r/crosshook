@@ -40,12 +40,18 @@ pub(super) fn copyable(command: &str) -> Option<&str> {
         .then_some(command)
 }
 
-/// Splits `rows` into the first [`MAX_ROWS`] and the number left out.
-fn capped<T>(rows: impl IntoIterator<Item = T>) -> (Vec<T>, usize) {
-    let mut rows: Vec<T> = rows.into_iter().collect();
-    let hidden = rows.len().saturating_sub(MAX_ROWS);
-    rows.truncate(MAX_ROWS);
-    (rows, hidden)
+/// Builds the first [`MAX_ROWS`] of `rows` with `build` and counts the rest, which are never
+/// built: a hostile catalog or snapshot costs one cheap pass over its tail, not a sanitizer run
+/// per row.
+fn capped<I: Iterator, T>(mut rows: I, build: impl FnMut(I::Item) -> T) -> (Vec<T>, usize) {
+    let kept = rows.by_ref().take(MAX_ROWS).map(build).collect();
+    (kept, rows.count())
+}
+
+/// A documentation link as kept: `None` when the catalog gave none or a blank one. The link is
+/// handed to the allow-listed opener when pressed, never checked or rewritten here.
+fn docs_link(url: Option<&str>) -> Option<String> {
+    url.filter(|url| !url.trim().is_empty()).map(str::to_owned)
 }
 
 /// An install command as drawn, and what Copy copies.
@@ -98,13 +104,20 @@ impl CheckLine {
     }
 }
 
+/// An install command and the documentation link beside it (a tool's Install help, the umu
+/// guidance).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(super) struct Install {
+    pub command: Option<Command>,
+    /// The documentation link, handed to the allow-listed opener when pressed.
+    pub docs: Option<String>,
+}
+
 /// The Install help of one tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Help {
-    pub command: Option<Command>,
+    pub install: Install,
     pub alternatives: Option<String>,
-    /// The documentation link, handed to the allow-listed opener when pressed.
-    pub docs: Option<String>,
 }
 
 /// One host tool row.
@@ -125,20 +138,18 @@ pub(super) struct ToolLine {
 impl ToolLine {
     fn new(index: usize, tool: &HostToolRow) -> Self {
         let help = has_install_help(tool).then(|| Help {
-            command: tool
-                .install_command
-                .as_deref()
-                .map(|command| Command::new(command, tool.install_distro_family.as_deref())),
+            install: Install {
+                command: tool
+                    .install_command
+                    .as_deref()
+                    .map(|command| Command::new(command, tool.install_distro_family.as_deref())),
+                docs: docs_link(tool.docs_url.as_deref()),
+            },
             alternatives: tool
                 .alternatives
                 .as_deref()
                 .map(|text| one_line(text, MAX_TEXT))
                 .filter(|text| !text.is_empty()),
-            docs: tool
-                .docs_url
-                .as_deref()
-                .filter(|url| !url.trim().is_empty())
-                .map(str::to_owned),
         });
         Self {
             index,
@@ -161,23 +172,20 @@ pub(super) struct Group {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Umu {
     pub description: String,
-    pub command: Option<Command>,
-    pub docs: Option<String>,
+    pub install: Install,
 }
 
 impl Umu {
     fn new(guidance: &UmuGuidance) -> Self {
         Self {
             description: one_line(&guidance.description, MAX_TEXT),
-            command: guidance
-                .install_command
-                .as_deref()
-                .map(|command| Command::new(command, None)),
-            docs: guidance
-                .docs_url
-                .as_deref()
-                .filter(|url| !url.trim().is_empty())
-                .map(str::to_owned),
+            install: Install {
+                command: guidance
+                    .install_command
+                    .as_deref()
+                    .map(|command| Command::new(command, None)),
+                docs: docs_link(guidance.docs_url.as_deref()),
+            },
         }
     }
 }
@@ -193,31 +201,24 @@ pub(super) struct Deck {
 
 impl Deck {
     fn new(caveats: &DeckCaveats) -> Self {
-        let (items, items_hidden) = capped(
-            caveats
-                .items
-                .iter()
-                .map(|item| one_line(item, MAX_TEXT))
-                .filter(|item| !item.is_empty()),
+        let (mut items, items_hidden) = capped(
+            caveats.items.iter().filter(|item| !item.trim().is_empty()),
+            |item| one_line(item, MAX_TEXT),
         );
+        // A line of invisible characters is blank once flattened.
+        items.retain(|item| !item.is_empty());
         Self {
             description: one_line(&caveats.description, MAX_TEXT),
             items,
             items_hidden,
-            docs: caveats
-                .docs_url
-                .as_deref()
-                .filter(|url| !url.trim().is_empty())
-                .map(str::to_owned),
+            docs: docs_link(caveats.docs_url.as_deref()),
         }
     }
 }
 
 /// Everything the review stage draws from the readiness view.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(super) struct Display {
-    /// A snapshot (live or cached) is shown.
-    pub has_snapshot: bool,
+pub(super) struct ReadinessDisplay {
     /// A probe is running.
     pub running: bool,
     /// The sentence under System Checks, when a snapshot is shown.
@@ -236,7 +237,7 @@ pub(super) struct Display {
     pub deck: Option<Deck>,
 }
 
-impl Display {
+impl ReadinessDisplay {
     pub(super) fn new(readiness: &ReadinessView<'_>) -> Self {
         let Some(snapshot) = readiness.snapshot else {
             return Self {
@@ -246,7 +247,7 @@ impl Display {
                 ..Self::default()
             };
         };
-        let (checks, checks_hidden) = capped(snapshot.checks.iter().map(CheckLine::new));
+        let (checks, checks_hidden) = capped(snapshot.checks.iter(), CheckLine::new);
         let mut index = 0;
         let mut left = MAX_ROWS;
         let groups: Vec<Group> = group_tools(&snapshot.tools)
@@ -269,7 +270,6 @@ impl Display {
             })
             .collect();
         Self {
-            has_snapshot: true,
             running: readiness.is_running,
             summary: Some(summary_line(snapshot)),
             checks,
@@ -364,7 +364,7 @@ mod tests {
                 .collect(),
             ..ReadinessSnapshot::default()
         };
-        let display = Display::new(&view(Some(&snapshot)));
+        let display = ReadinessDisplay::new(&view(Some(&snapshot)));
         assert_eq!(display.checks.len(), MAX_ROWS);
         assert_eq!(display.checks_hidden, 7);
         let drawn: usize = display.groups.iter().map(|group| group.tools.len()).sum();
@@ -383,12 +383,54 @@ mod tests {
     }
 
     #[test]
+    fn rows_past_the_cap_are_counted_without_being_built() {
+        let built = std::cell::Cell::new(0);
+        let (kept, hidden) = capped(0..MAX_ROWS + 50, |n| {
+            built.set(built.get() + 1);
+            n
+        });
+        assert_eq!((kept.len(), hidden, built.get()), (MAX_ROWS, 50, MAX_ROWS));
+        let (kept, hidden) = capped(0..3, |n| n);
+        assert_eq!((kept, hidden), (vec![0, 1, 2], 0));
+    }
+
+    #[test]
+    fn deck_items_are_capped_and_blank_lines_dropped() {
+        let caveats = DeckCaveats {
+            description: String::new(),
+            items: std::iter::once("  ".to_owned())
+                .chain(std::iter::once("\u{200b}".to_owned()))
+                .chain((0..MAX_ROWS + 4).map(|n| format!("caveat {n}")))
+                .collect(),
+            docs_url: Some("  ".to_owned()),
+        };
+        let deck = Deck::new(&caveats);
+        assert_eq!(
+            deck.items.len(),
+            MAX_ROWS - 1,
+            "a flattened-blank line is dropped"
+        );
+        assert_eq!(deck.items_hidden, 5);
+        assert_eq!(deck.docs, None, "a blank link is no link");
+    }
+
+    #[test]
+    fn a_docs_link_is_kept_as_given_unless_blank() {
+        assert_eq!(docs_link(None), None);
+        assert_eq!(docs_link(Some(" \t")), None);
+        assert_eq!(
+            docs_link(Some("https://wiki.winehq.org/")).as_deref(),
+            Some("https://wiki.winehq.org/")
+        );
+    }
+
+    #[test]
     fn tools_sharing_an_id_keep_distinct_indexes() {
         let snapshot = ReadinessSnapshot {
             tools: vec![tool("dup", "runtime"), tool("dup", "runtime")],
             ..ReadinessSnapshot::default()
         };
-        let display = Display::new(&view(Some(&snapshot)));
+        let display = ReadinessDisplay::new(&view(Some(&snapshot)));
         let tools = &display.groups[0].tools;
         assert_eq!((tools[0].index, tools[1].index), (0, 1));
         assert_eq!(tools[0].id, tools[1].id);
@@ -405,7 +447,7 @@ mod tests {
             tools: vec![hostile],
             ..ReadinessSnapshot::default()
         };
-        let display = Display::new(&view(Some(&snapshot)));
+        let display = ReadinessDisplay::new(&view(Some(&snapshot)));
         let line = &display.groups[0].tools[0];
         assert!(!line.name.contains(['\n', '\u{202e}']));
         assert!(
@@ -413,7 +455,7 @@ mod tests {
             "cut with an ellipsis"
         );
         let help = line.help.as_ref().expect("a tool with a command has help");
-        let command = help.command.as_ref().expect("the command");
+        let command = help.install.command.as_ref().expect("the command");
         assert_eq!(command.copy, None, "a no-break space is not copyable");
         assert!(command.line.starts_with("Ar ch: "));
         assert!(help
@@ -426,10 +468,13 @@ mod tests {
     fn without_a_snapshot_only_the_probe_state_is_kept() {
         let mut running = view(None);
         running.is_running = true;
-        let display = Display::new(&running);
-        assert!(display.running && !display.has_snapshot && display.summary.is_none());
+        let display = ReadinessDisplay::new(&running);
+        assert!(display.running && display.summary.is_none() && display.checks.is_empty());
         let mut failed = view(None);
         failed.error = Some("boom\nline");
-        assert_eq!(Display::new(&failed).error.as_deref(), Some("boom line"));
+        assert_eq!(
+            ReadinessDisplay::new(&failed).error.as_deref(),
+            Some("boom line")
+        );
     }
 }

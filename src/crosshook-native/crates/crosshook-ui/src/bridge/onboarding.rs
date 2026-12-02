@@ -71,9 +71,12 @@ impl<P: OnboardingPort> EffectRunner<OnboardingWizard> for OnboardingEffects<P> 
     fn run(&self, effect: Effect) -> LocalFuture<Option<Intent>> {
         let port = self.port.clone();
         match effect {
-            Effect::LoadCachedSnapshot => {
-                Box::pin(async move { Some(Intent::CachedLoaded(port.cached_snapshot().await)) })
-            }
+            Effect::LoadCachedSnapshot { request } => Box::pin(async move {
+                Some(Intent::CachedLoaded {
+                    request,
+                    result: port.cached_snapshot().await,
+                })
+            }),
             Effect::CheckReadiness { request } => Box::pin(async move {
                 let result = port.check_readiness().await;
                 if let Err(error) = &result {

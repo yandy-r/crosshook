@@ -84,7 +84,7 @@ impl OnboardingWizardView {
             eyebrow: self.vm.eyebrow(method),
             title: self.vm.title(),
             banner,
-            skip_enabled: !self.vm.is_saving() && !locked,
+            skip_enabled: !self.vm.is_busy() && !locked,
             landing: !locked && self.landing_pending,
             footer,
             review,

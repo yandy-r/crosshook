@@ -22,13 +22,21 @@
 //! wizard once the editor settles; closing closes the modal and calls the opener. A close the
 //! wizard did not make (the overlay stack closed under it) is caught by the modal's `on_dismiss`
 //! hook: the wizard resets (`OnboardingIntent::Abandon`) and calls the opener with `None`, once.
+//! That close cannot cancel a write already running, so [`OnboardingWizardView::open`] refuses
+//! to open again until the editor has finished it.
+//!
+//! The profile names behind the duplicate-name guard are read again on every open (the editor's
+//! `RefreshContext`). The editor runner should be built with
+//! `ProfileEditorEffects::creating_runner`, whose writer refuses a name that appeared after
+//! that read instead of replacing the profile.
 //!
 //! # Escape and gamepad B
 //!
 //! The modal takes them itself (`ModalSpec::on_dismiss_request`): on the first stage they skip
 //! setup, asking first when something was typed; on later stages they go back. The Skip Setup
 //! button asks the same way on every stage. A backdrop click does nothing (the policy is Escape
-//! only), as in Classic.
+//! only), as in Classic. While a save or a dismissal is running, Escape, B and Skip Setup do
+//! nothing (Skip Setup is disabled): the modal stays open until it ends.
 //!
 //! # Focus
 //!
@@ -77,7 +85,7 @@ use crate::bridge::{
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
 use crate::screens::profiles::editor::ProfileEditorView;
-use display::Display;
+use display::ReadinessDisplay;
 
 /// The modal's accessible name.
 pub const MODAL_LABEL: &str = "Setup wizard";
@@ -94,7 +102,7 @@ fn changes_readiness(intent: &OnboardingIntent) -> bool {
         OnboardingIntent::Open { .. }
             | OnboardingIntent::Abandon
             | OnboardingIntent::RunChecks
-            | OnboardingIntent::CachedLoaded(_)
+            | OnboardingIntent::CachedLoaded { .. }
             | OnboardingIntent::ChecksFinished { .. }
     )
 }
@@ -138,12 +146,15 @@ pub struct OnboardingWizardView {
     last_name: String,
     /// `SaveDraft` was sent to the editor and its outcome is not reported yet.
     save_pending: bool,
+    /// The draft a failed save left the banner for: once the draft differs, the banner no
+    /// longer describes it and the view-model clears it (`OnboardingIntent::DraftEdited`).
+    error_draft: Option<ProfileDraft>,
     /// The tool whose Install help is open: the row's index and the tool's id (an index alone
     /// would point at another tool once the list changes).
     expanded_tool: Option<(usize, String)>,
     /// The review stage's readiness display, built when the readiness view changes
     /// ([`Self::refresh_display`]) and shared with the modal.
-    display: Rc<Display>,
+    display: Rc<ReadinessDisplay>,
     /// A field to focus once drawn, which the modal's next frame hands to the focus layer.
     wanted_focus: Option<ProfileField>,
     /// The modal opened and has not drawn the editor's form yet (see `modal::land_on_first_field`).
@@ -171,6 +182,7 @@ impl OnboardingWizardView {
             baseline: None,
             last_name: String::new(),
             save_pending: false,
+            error_draft: None,
             expanded_tool: None,
             display: Rc::default(),
             wanted_focus: None,
@@ -181,7 +193,9 @@ impl OnboardingWizardView {
 
     /// Opens the wizard on a blank profile, seeded when `seed` is given, and calls `on_close`
     /// with the saved profile's name (`None` when skipped) once it closes. Returns `false`,
-    /// opening nothing, when the wizard is already open or the overlay stack is full.
+    /// opening nothing, when the wizard is already open, the overlay stack is full, or the
+    /// editor is still finishing a save from an earlier opening (a modal closed under the wizard
+    /// mid-save cannot cancel the write; the caller may try again once it ends).
     pub fn open(
         &mut self,
         overlays: &Overlays,
@@ -190,7 +204,7 @@ impl OnboardingWizardView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.modal.is_some() {
+        if self.modal.is_some() || self.model(cx).is_saving() {
             return false;
         }
         let wizard = cx.entity();
@@ -204,6 +218,7 @@ impl OnboardingWizardView {
         self.baseline = None;
         self.last_name.clear();
         self.save_pending = false;
+        self.error_draft = None;
         self.expanded_tool = None;
         self.wanted_focus = None;
         self.landing_pending = true;
@@ -212,6 +227,10 @@ impl OnboardingWizardView {
         self.editor.update(cx, |editor, cx| {
             editor.set_overlays(overlays.clone());
             editor.open(OpenTarget::New, cx);
+            // The profile names the duplicate-name guard reads were loaded once with the
+            // editor's context; profiles written since (by an earlier run of this wizard, on
+            // the Profiles screen, by an import) are in the refreshed list.
+            editor.send(ProfileEditorIntent::RefreshContext, cx);
         });
         self.send(OnboardingIntent::Open { seed }, cx);
         true
@@ -261,7 +280,7 @@ impl OnboardingWizardView {
 
     /// Rebuilds the review stage's display model from the view-model's readiness.
     fn refresh_display(&mut self) {
-        self.display = Rc::new(Display::new(&self.vm.readiness()));
+        self.display = Rc::new(ReadinessDisplay::new(&self.vm.readiness()));
     }
 
     /// Tells a screen reader a probe ended: how it went, politely.
@@ -324,9 +343,22 @@ impl OnboardingWizardView {
                 self.last_name = name;
                 self.send(OnboardingIntent::NameEdited, cx);
             }
+            self.clear_stale_save_error(cx);
             self.settle_save(cx);
         }
         self.repaint(cx);
+    }
+
+    /// Drops the save-error banner once the draft is no longer the one the save failed on.
+    fn clear_stale_save_error(&mut self, cx: &mut Context<Self>) {
+        let edited = self
+            .error_draft
+            .as_ref()
+            .is_some_and(|failed| failed != self.model(cx).draft());
+        if edited {
+            self.error_draft = None;
+            self.send(OnboardingIntent::DraftEdited, cx);
+        }
     }
 
     /// Once the editor holds the new blank profile: applies the seed through the editor's own
@@ -366,6 +398,7 @@ impl OnboardingWizardView {
     /// Asks the editor to save its draft; the outcome is reported by [`Self::settle_save`].
     fn save_draft(&mut self, cx: &mut Context<Self>) {
         self.save_pending = true;
+        self.error_draft = None;
         self.editor
             .update(cx, |editor, cx| editor.send(ProfileEditorIntent::Save, cx));
         self.settle_save(cx);
@@ -387,7 +420,9 @@ impl OnboardingWizardView {
                 save_error(model),
             )),
         };
+        let failed_draft = result.is_err().then(|| model.draft().clone());
         self.save_pending = false;
+        self.error_draft = failed_draft;
         self.send(OnboardingIntent::SaveFinished(result), cx);
     }
 
@@ -409,6 +444,8 @@ impl OnboardingWizardView {
             return;
         }
         self.modal = None;
+        self.save_pending = false;
+        self.error_draft = None;
         self.send(OnboardingIntent::Abandon, cx);
         self.tell_opener(None, cx);
     }

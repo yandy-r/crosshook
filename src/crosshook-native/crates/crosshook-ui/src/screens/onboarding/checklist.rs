@@ -17,9 +17,9 @@ use gpui::{
     Styled as _, Window,
 };
 
-use super::buttons::{copy_button, docs_button};
-use super::display::{more_not_shown, Display, Group, Help, ToolLine};
-use super::review::{tone_color, Env};
+use super::buttons::{action_row, command_line, Target};
+use super::display::{Group, Help, ReadinessDisplay, ToolLine};
+use super::review::{more_line, tone_color, Env};
 use crate::screens::profiles::dialogs;
 
 /// The focus suffix of the tool drawn at `index`: its Install help toggle.
@@ -40,7 +40,7 @@ fn docs_suffix(index: usize) -> String {
 /// The Host Tools section; `None` when the snapshot lists no tools (Classic renders nothing).
 #[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 pub(super) fn tools_section(
-    display: &Display,
+    display: &ReadinessDisplay,
     expanded: Option<&(usize, String)>,
     env: &Env,
     theme: &Theme,
@@ -70,14 +70,11 @@ pub(super) fn tools_section(
         ));
     }
     if display.tools_hidden > 0 {
-        section = section.child(
-            div()
-                .debug_selector(|| "onboarding.tools-more".into())
-                .child(dialogs::paragraph(
-                    theme,
-                    more_not_shown(display.tools_hidden),
-                )),
-        );
+        section = section.child(more_line(
+            theme,
+            display.tools_hidden,
+            "onboarding.tools-more",
+        ));
     }
     Some(section.into_any_element())
 }
@@ -191,49 +188,39 @@ fn help_panel(
         .flex_col()
         .gap(theme.spacing(6.0))
         .pl(theme.spacing(24.0));
-    let mut buttons = Vec::new();
-    if let Some(command) = &help.command {
-        panel = panel.child(
-            styles::text(theme, TextRole::Mono)
-                .apply(div().overflow_hidden())
-                .child(command.line.clone()),
-        );
-        if let Some(text) = &command.copy {
-            buttons.push(copy_button(
-                &copy_suffix(tool.index),
-                format!("Copy command for {}", tool.name),
-                text,
-                env,
-                mcx,
-                focus,
-                window,
-                cx,
-            ));
-        }
+    if let Some(command) = &help.install.command {
+        panel = panel.child(command_line(theme, command));
     }
     if let Some(alternatives) = &help.alternatives {
         panel = panel.child(dialogs::paragraph(theme, alternatives.clone()));
     }
-    if let Some(url) = &help.docs {
-        buttons.push(docs_button(
-            &docs_suffix(tool.index),
-            format!("Open docs for {}", tool.name),
-            url,
+    let copy = help
+        .install
+        .command
+        .as_ref()
+        .and_then(|command| command.copy.as_deref());
+    panel
+        .child(action_row(
+            copy.map(|text| {
+                Target::new(
+                    copy_suffix(tool.index),
+                    format!("Copy command for {}", tool.name),
+                    text,
+                )
+            }),
+            help.install.docs.as_deref().map(|url| {
+                Target::new(
+                    docs_suffix(tool.index),
+                    format!("Open docs for {}", tool.name),
+                    url,
+                )
+            }),
+            theme,
             env,
             mcx,
             focus,
             window,
             cx,
-        ));
-    }
-    panel
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(theme.spacing(8.0))
-                .children(buttons),
-        )
+        ))
         .into_any_element()
 }

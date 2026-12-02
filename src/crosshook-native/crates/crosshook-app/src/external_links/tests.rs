@@ -218,13 +218,41 @@ fn the_readiness_documentation_hosts_pass() {
         "https://github.com/ValveSoftware/gamescope",
         "https://github.com/ValveSoftware/gamescope/issues",
         "https://github.com/Open-Wine-Components/umu-launcher",
-        "https://gist.github.com/someone/abc",
         "https://wiki.cachyos.org/",
         "https://wiki.cachyos.org/configuration/gaming/",
         "https://wiki.winehq.org/",
         "https://wiki.winehq.org/Winetricks",
     ] {
         assert!(validate(input).is_ok(), "input: {input:?}");
+    }
+}
+
+#[test]
+fn the_readiness_documentation_hosts_match_exactly_without_subdomains() {
+    for input in [
+        "https://gist.github.com/someone/abc",
+        "https://api.github.com/repos/ValveSoftware/gamescope",
+        "https://www.github.com/ValveSoftware/gamescope",
+        "https://docs.github.com/",
+        "https://en.wiki.cachyos.org/",
+        "https://www.wiki.cachyos.org/",
+        "https://old.wiki.winehq.org/",
+    ] {
+        rejects(input, LinkError::HostNotAllowed);
+    }
+    // The three hosts are exact: a subdomain list entry is only for ProtonDB and SteamGridDB.
+    for host in EXACT_HOSTS {
+        assert!(validate(&format!("https://{host}/")).is_ok(), "{host}");
+        assert!(
+            !ALLOWED_HOSTS.contains(host),
+            "{host} is not also a subdomain-matching host"
+        );
+    }
+    for input in [
+        "https://www.protondb.com/app/1",
+        "https://cdn2.steamgriddb.com/grid/abc.png",
+    ] {
+        assert!(validate(input).is_ok(), "subdomains still pass: {input:?}");
     }
 }
 

@@ -31,6 +31,8 @@ struct FakePort {
     imported: RefCell<Vec<(String, ArtKind)>>,
     fetched: RefCell<Vec<(String, ArtKind)>>,
     saved: RefCell<Vec<(String, GameProfile)>>,
+    /// Names saved through `create` (a new profile that must not replace one).
+    created: RefCell<Vec<String>>,
     /// Every hint lookup, in order: `(operation, argument)`.
     hints: RefCell<Vec<(&'static str, String)>>,
     /// The coverage answer; `Found` (no note) until a test scripts one.
@@ -93,6 +95,10 @@ impl ProfileEditorPort for Rc<FakePort> {
     }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         self.saved.borrow_mut().push((name, profile));
+        Box::pin(ready(Ok(())))
+    }
+    fn create(&self, name: String, _: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
+        self.created.borrow_mut().push(name);
         Box::pin(ready(Ok(())))
     }
     fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
@@ -279,6 +285,74 @@ fn save_applies_only_the_edited_fields_to_the_new_profile() {
     expected.game.executable_path = "/g/a.exe".to_owned();
     expected.runtime.working_directory = "/g".to_owned();
     assert_eq!(profile, &expected);
+}
+
+/// A new profile ready to save as `name`, and the save effect the editor emits for it.
+fn new_profile_save(port: &Rc<FakePort>, name: &str) -> EditorEffect<ProfileBase> {
+    let mut editor = open_new(port);
+    for (field, value) in [
+        (ProfileField::ProfileName, name),
+        (ProfileField::GameName, "Game"),
+        (ProfileField::ExecutablePath, "/g/a.exe"),
+    ] {
+        editor.reduce(EditorIntent::SetText {
+            field,
+            value: value.to_owned(),
+        });
+    }
+    editor.reduce(EditorIntent::Save).remove(0)
+}
+
+#[test]
+fn a_creating_runner_saves_a_new_profile_through_create_and_an_ordinary_runner_does_not() {
+    let port = Rc::new(FakePort::default());
+    let save = new_profile_save(&port, "Alpha");
+
+    let creating = ProfileEditorEffects::creating_runner(port.clone(), Rc::new(Chooser(Ok(None))));
+    let answer = futures_lite_block_on(creating.run(save.clone()));
+    assert!(matches!(
+        answer,
+        Some(EditorIntent::SaveFinished { result: Ok(()), .. })
+    ));
+    assert_eq!(*port.created.borrow(), ["Alpha"]);
+    assert!(port.saved.borrow().is_empty(), "no plain save was made");
+
+    run(&port, Ok(None), save);
+    assert_eq!(
+        port.saved
+            .borrow()
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["Alpha"],
+        "the Profiles screen's runner still upserts (its overwrite review decides)"
+    );
+    assert_eq!(port.created.borrow().len(), 1);
+}
+
+#[test]
+fn a_creating_runner_still_saves_an_opened_profile_with_save() {
+    let port = Rc::new(FakePort::default());
+    let mut editor = ProfileEditorModel::default();
+    let load = editor
+        .reduce(EditorIntent::Open(OpenTarget::Existing("Alpha".to_owned())))
+        .remove(0);
+    let creating = ProfileEditorEffects::creating_runner(port.clone(), Rc::new(Chooser(Ok(None))));
+    let loaded = futures_lite_block_on(creating.run(load)).expect("loaded");
+    editor.reduce(loaded);
+    for (field, value) in [
+        (ProfileField::GameName, "Edited"),
+        (ProfileField::ExecutablePath, "/g/a.exe"),
+    ] {
+        editor.reduce(EditorIntent::SetText {
+            field,
+            value: value.to_owned(),
+        });
+    }
+    let save = editor.reduce(EditorIntent::Save).remove(0);
+    futures_lite_block_on(creating.run(save));
+    assert!(port.created.borrow().is_empty());
+    assert_eq!(port.saved.borrow().len(), 1);
 }
 
 /// An editor whose context has the `umu` global runner and the `/steam`
