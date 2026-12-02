@@ -42,8 +42,8 @@ use crate::screens::console::Console;
 use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
-use crate::screens::settings::{SettingsHost, SettingsScreen};
 use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
+use crate::screens::settings::{SettingsHost, SettingsScreen};
 
 use gamepad::GamepadLink;
 

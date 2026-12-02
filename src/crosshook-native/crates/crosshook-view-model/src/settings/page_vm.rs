@@ -355,8 +355,7 @@ impl ViewModel for SettingsPageModel {
                     // covered by the newer write, but its failure must
                     // not lose the fields only it carried: re-emit every
                     // still-unconfirmed field (Codex P2).
-                    if result.is_err()
-                        && self.recovered.get(&section) != self.pending.get(&section)
+                    if result.is_err() && self.recovered.get(&section) != self.pending.get(&section)
                     {
                         if let Some(patch) = self.inflight.get(&section).cloned() {
                             if !patch.is_empty() {
