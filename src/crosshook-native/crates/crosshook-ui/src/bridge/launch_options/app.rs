@@ -1,0 +1,75 @@
+//! [`AppLaunchOptions`]: the production [`LaunchOptionsPort`] over `crosshook-app`.
+//!
+//! Reads and writes run on the app runtime through [`run_on`], like every
+//! other port; errors reach the view as sanitized `ServiceError`s.
+
+use crosshook_app::bootstrap::BootstrappedApp;
+use crosshook_view_model::launch::options::{OfflineReport, VerifiedTrainerHash};
+use crosshook_view_model::ServiceError;
+
+use super::super::call::LocalFuture;
+use super::super::session::run_on;
+use super::super::Session;
+use super::environment::{self, EnvironmentLoad};
+use super::{EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort};
+
+/// The launch options port over the bootstrapped app.
+#[derive(Clone)]
+pub struct AppLaunchOptions {
+    app: BootstrappedApp,
+}
+
+impl AppLaunchOptions {
+    /// A port over the session's app.
+    pub fn new(session: &Session) -> Self {
+        Self {
+            app: session.app().clone(),
+        }
+    }
+
+    /// A port over a test fixture's app.
+    #[cfg(feature = "test-support")]
+    pub fn for_fixture(fixture: &super::super::fixture::FixtureApp) -> Self {
+        Self {
+            app: fixture.app().clone(),
+        }
+    }
+}
+
+impl LaunchOptionsPort for AppLaunchOptions {
+    fn offline_readiness(&self, name: String) -> LocalFuture<Result<OfflineReport, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            app.services().offline.check_readiness(name).await
+        });
+        Box::pin(async move { Ok(work.await??.into()) })
+    }
+
+    fn verify_trainer_hash(
+        &self,
+        name: String,
+    ) -> LocalFuture<Result<VerifiedTrainerHash, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            app.services().offline.verify_trainer_hash(name).await
+        });
+        Box::pin(async move { Ok(work.await??.into()) })
+    }
+
+    fn load_environment(&self, name: String) -> LocalFuture<Result<EnvironmentLoad, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(
+            &self.app,
+            async move { environment::load(&app, name).await },
+        );
+        Box::pin(async move { work.await? })
+    }
+
+    fn save_environment(&self, job: EnvironmentSaveJob) -> LocalFuture<EnvironmentSaveOutcome> {
+        let work = run_on(&self.app, environment::write(self.app.clone(), job));
+        Box::pin(async move {
+            work.await
+                .unwrap_or_else(|error: ServiceError| EnvironmentSaveOutcome::Failed(error))
+        })
+    }
+}

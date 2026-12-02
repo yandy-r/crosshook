@@ -5,18 +5,14 @@ use std::rc::Rc;
 use gpui::{App, AppContext as _, Context, Entity, SharedString, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 
-use super::model::KeyValueRow;
+use super::model::{KeyValueBlur, KeyValueCell, KeyValueRow};
 use crate::form::show_text;
 
 /// The table's change callback: the full new row list.
 pub(super) type ChangeFn = Rc<dyn Fn(Vec<KeyValueRow>, &mut Window, &mut App)>;
 
-/// Which cell of a row an input edits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Column {
-    Key,
-    Value,
-}
+/// The table's blur callback (see [`super::KeyValueTable::on_blur`]).
+pub(super) type BlurFn = Rc<dyn Fn(KeyValueBlur, &mut Window, &mut App)>;
 
 /// The control to focus once the next frame has drawn it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +39,7 @@ pub struct KeyValueTableState {
     /// The placeholders the inputs show (name, value).
     placeholders: [SharedString; 2],
     on_change: Option<ChangeFn>,
+    on_blur: Option<BlurFn>,
     pending_focus: Option<PendingFocus>,
 }
 
@@ -53,11 +50,12 @@ impl KeyValueTableState {
             rows: Vec::new(),
             placeholders: Default::default(),
             on_change: None,
+            on_blur: None,
             pending_focus: None,
         }
     }
 
-    /// Takes this frame's rows, placeholders and callback, and makes the inputs match the rows:
+    /// Takes this frame's rows, placeholders and callbacks, and makes the inputs match the rows:
     /// adds or drops input pairs when the count changed, and sets the text of every input that
     /// differs from its cell. A focused input (the user is typing in it) keeps its text unless the
     /// cell changed from outside, i.e. differs from the last known rows (see
@@ -67,10 +65,12 @@ impl KeyValueTableState {
         rows: &[KeyValueRow],
         placeholders: [SharedString; 2],
         on_change: Option<ChangeFn>,
+        on_blur: Option<BlurFn>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.on_change = on_change;
+        self.on_blur = on_blur;
         if self.placeholders != placeholders {
             self.placeholders = placeholders;
             for inputs in &self.inputs {
@@ -162,7 +162,7 @@ impl KeyValueTableState {
             .update(cx, |input, cx| input.set_placeholder(value, window, cx));
     }
 
-    /// Reports an edit of one cell as the full new row list.
+    /// Reports an edit of one cell as the full new row list, and a cell losing focus.
     fn on_input(
         &mut self,
         input: &Entity<InputState>,
@@ -170,8 +170,13 @@ impl KeyValueTableState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, InputEvent::Change) {
-            return;
+        match event {
+            InputEvent::Change => {}
+            InputEvent::Blur => {
+                self.blurred(input, window, cx);
+                return;
+            }
+            _ => return,
         }
         let Some((index, column)) = self.locate(input) else {
             return;
@@ -181,8 +186,8 @@ impl KeyValueTableState {
         };
         let text = input.read(cx).value().to_string();
         match column {
-            Column::Key => row.key = text,
-            Column::Value => row.value = text,
+            KeyValueCell::Key => row.key = text,
+            KeyValueCell::Value => row.value = text,
         }
         if let Some(on_change) = self.on_change.clone() {
             // After this update, so the callback may read or update this state.
@@ -191,12 +196,30 @@ impl KeyValueTableState {
         }
     }
 
-    fn locate(&self, input: &Entity<InputState>) -> Option<(usize, Column)> {
+    /// Reports that `input` lost focus with the rows as they stand, its edit applied. The change
+    /// it may have reported is queued first and runs first, so the screen's form holds the edit.
+    fn blurred(&self, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((index, cell)) = self.locate(input) else {
+            return;
+        };
+        let Some(on_blur) = self.on_blur.clone() else {
+            return;
+        };
+        let blur = KeyValueBlur {
+            index,
+            cell,
+            rows: self.rows.clone(),
+        };
+        // After this update, so the callback may read or update this state.
+        window.defer(cx, move |window, cx| on_blur(blur, window, cx));
+    }
+
+    fn locate(&self, input: &Entity<InputState>) -> Option<(usize, KeyValueCell)> {
         self.inputs.iter().enumerate().find_map(|(index, inputs)| {
             if &inputs.key == input {
-                Some((index, Column::Key))
+                Some((index, KeyValueCell::Key))
             } else if &inputs.value == input {
-                Some((index, Column::Value))
+                Some((index, KeyValueCell::Value))
             } else {
                 None
             }

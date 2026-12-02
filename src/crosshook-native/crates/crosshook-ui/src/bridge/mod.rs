@@ -42,6 +42,7 @@ mod hero_trainer;
 mod install;
 mod keyed;
 mod launch;
+pub mod launch_options;
 pub mod layout_prefs;
 mod library;
 mod onboarding;
@@ -53,6 +54,7 @@ mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
 mod profile_exchange;
+mod profile_write;
 mod proton_manager;
 mod relaunch;
 mod renderer_policy;
@@ -93,6 +95,10 @@ pub use keyed::Keyed;
 pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,
     InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
+};
+pub use launch_options::{
+    apply_env_vars, environment_revision, AppLaunchOptions, EnvironmentLoad, EnvironmentSaveJob,
+    EnvironmentSaveOutcome, LaunchOptionsPort,
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};

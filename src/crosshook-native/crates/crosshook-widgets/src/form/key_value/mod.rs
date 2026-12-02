@@ -11,24 +11,42 @@ use gpui::{
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-pub use model::{row_errors, KeyValueRow, RowError};
+pub use model::{row_errors, KeyValueBlur, KeyValueCell, KeyValueRow, RowError};
 pub use state::KeyValueTableState;
 
 use parts::{ghost_button, TextCell};
-use state::{ChangeFn, PendingFocus};
+use state::{BlurFn, ChangeFn, PendingFocus};
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::icons::Icon;
 use crate::theme::styles::{self, IconSize, TextRole};
 use crate::theme::{ColorToken, Theme};
 
+/// The errors of one row as the screen validated it: the key cell's and the value cell's; `None`
+/// means the cell is valid.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CellErrors {
+    pub key: Option<SharedString>,
+    pub value: Option<SharedString>,
+}
+
+impl CellErrors {
+    /// The message shown under the row: the key cell's error, else the value cell's.
+    pub(crate) fn message(&self) -> Option<SharedString> {
+        self.key.clone().or_else(|| self.value.clone())
+    }
+}
+
 /// An editable table of key/value rows: each row has a name input, a value input and a remove
 /// button, and an add button closes the table.
 ///
 /// The rows live in the screen's form: pass the current rows every frame and turn
-/// [`KeyValueTable::on_change`] (the full new list) into a form edit. Each row shows its
-/// [`row_errors`] message under it (debug selector `kv-error:<id>:<row>`) and a danger border on
-/// its name input.
+/// [`KeyValueTable::on_change`] (the full new list) into a form edit, or save on
+/// [`KeyValueTable::on_blur`], as Classic does. Each row shows one error message under it
+/// (debug selector `kv-error:<id>:<row>`), and every cell with an error gets a danger border
+/// (debug selector `kv-invalid:<id>:<row>.<cell>`). The errors are the table's own
+/// [`row_errors`] unless the screen validates the rows itself and passes them with
+/// [`KeyValueTable::cell_errors`].
 ///
 /// Focus ids are stable per cell: `<id>.<row>.key`, `<id>.<row>.value`, `<id>.<row>.remove`
 /// and `<id>.add`. Adding a row focuses its name input; removing one focuses the remove button
@@ -43,7 +61,10 @@ pub struct KeyValueTable {
     add_label: SharedString,
     zone: Zone,
     disabled: bool,
+    /// The screen's own validation, one entry per row in order (rows past the end are valid).
+    cell_errors: Option<Vec<CellErrors>>,
     on_change: Option<ChangeFn>,
+    on_blur: Option<BlurFn>,
 }
 
 impl KeyValueTable {
@@ -63,7 +84,9 @@ impl KeyValueTable {
             add_label: "Add variable".into(),
             zone: Zone::Content,
             disabled: false,
+            cell_errors: None,
             on_change: None,
+            on_blur: None,
         }
     }
 
@@ -113,18 +136,50 @@ impl KeyValueTable {
         self
     }
 
+    /// Called when a key or value input loses focus, with the cell and the rows as they stand
+    /// (its edit already reported through [`Self::on_change`]). Capture the screen weakly: the
+    /// table's state keeps the callback.
+    pub fn on_blur(mut self, f: impl Fn(KeyValueBlur, &mut Window, &mut App) + 'static) -> Self {
+        self.on_blur = Some(Rc::new(f));
+        self
+    }
+
+    /// Draws the screen's own validation instead of the table's [`row_errors`]: one entry per
+    /// row, in order, each naming the key cell's error and the value cell's (`None` = valid).
+    pub fn cell_errors(mut self, errors: Vec<CellErrors>) -> Self {
+        self.cell_errors = Some(errors);
+        self
+    }
+
+    /// The error drawn under each row, and which cells it marks invalid: the screen's
+    /// ([`Self::cell_errors`]), else [`row_errors`], whose error always marks the name input.
+    fn errors(&self) -> Vec<CellErrors> {
+        match &self.cell_errors {
+            Some(errors) => errors.clone(),
+            None => row_errors(&self.rows)
+                .into_iter()
+                .map(|error| CellErrors {
+                    key: error.map(|error| error.message().to_owned().into()),
+                    value: None,
+                })
+                .collect(),
+        }
+    }
+
     /// Builds the table and registers its controls with `layer` for this frame.
     pub fn build(self, layer: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = super::theme(cx);
         let on_change = self.on_change.clone();
+        let on_blur = self.on_blur.clone();
         let placeholders = [self.key_placeholder.clone(), self.value_placeholder.clone()];
         self.state.update(cx, |state, cx| {
-            state.sync(&self.rows, placeholders, on_change, window, cx);
+            state.sync(&self.rows, placeholders, on_change, on_blur, window, cx);
         });
-        let rows: Vec<AnyElement> = row_errors(&self.rows)
+        let rows: Vec<AnyElement> = self
+            .errors()
             .into_iter()
             .enumerate()
-            .map(|(index, error)| self.row(index, error, &theme, layer, window, cx))
+            .map(|(index, errors)| self.row(index, errors, &theme, layer, window, cx))
             .collect();
         let add = self.add_button(&theme, layer, window, cx);
         self.apply_pending_focus(layer, window, cx);
@@ -147,7 +202,7 @@ impl KeyValueTable {
     fn row(
         &self,
         index: usize,
-        error: Option<RowError>,
+        errors: CellErrors,
         theme: &Theme,
         layer: &mut FocusLayer,
         window: &mut Window,
@@ -166,7 +221,7 @@ impl KeyValueTable {
             suggestions: None,
             zone: self.zone,
             layer: 0,
-            invalid: error.is_some(),
+            invalid: errors.key.is_some(),
             disabled: self.disabled,
             secret: false,
         }
@@ -178,27 +233,34 @@ impl KeyValueTable {
             suggestions: None,
             zone: self.zone,
             layer: 0,
-            invalid: false,
+            invalid: errors.value.is_some(),
             disabled: self.disabled,
             secret: false,
         }
         .build(theme, layer, window, cx);
         let remove = self.remove_button(index, theme, layer, window, cx);
-        let cell = |name: &str, child: AnyElement| {
-            div()
+        // The invalid selector is recorded only for a cell with an error, so a test can
+        // ask whether the cell is marked invalid.
+        let cell = |name: &str, invalid: bool, child: AnyElement| {
+            let container = div()
                 .id(ElementId::Name(format!("{id}.{index}.{name}-cell").into()))
                 .role(gpui::Role::Cell)
-                .flex_1()
-                .child(child)
+                .flex_1();
+            let container = if invalid {
+                container.debug_selector(|| format!("kv-invalid:{id}:{index}.{name}"))
+            } else {
+                container
+            };
+            container.child(child)
         };
-        let error = error.map(|error| {
+        let error = errors.message().map(|message| {
             styles::text(theme, TextRole::Caption)
                 .apply(div())
                 .id(ElementId::Name(format!("kv-error:{id}:{index}").into()))
                 .text_color(theme.color(ColorToken::Danger))
                 .role(gpui::Role::Alert)
                 .debug_selector(|| format!("kv-error:{id}:{index}"))
-                .child(error.message())
+                .child(message)
         });
         div()
             .id(ElementId::Name(format!("{id}.{index}.row").into()))
@@ -211,8 +273,8 @@ impl KeyValueTable {
                     .flex()
                     .items_center()
                     .gap(theme.spacing(8.0))
-                    .child(cell("key", key))
-                    .child(cell("value", value))
+                    .child(cell("key", errors.key.is_some(), key))
+                    .child(cell("value", errors.value.is_some(), value))
                     .child(remove),
             )
             .children(error)

@@ -59,7 +59,10 @@ mod tests;
 pub use autosave::{AutosaveChip, AutosaveStatus};
 pub use combobox::{Combobox, ComboboxState};
 pub use field::Field;
-pub use key_value::{row_errors, KeyValueRow, KeyValueTable, KeyValueTableState, RowError};
+pub use key_value::{
+    row_errors, CellErrors, KeyValueBlur, KeyValueCell, KeyValueRow, KeyValueTable,
+    KeyValueTableState, RowError,
+};
 pub use number::{NumberInput, NumberInputState, NumberSpec};
 pub use secret_input::{SecretInput, SecretInputState};
 pub use select::{filter_options, type_ahead_match, Select, SelectOption, SelectState};

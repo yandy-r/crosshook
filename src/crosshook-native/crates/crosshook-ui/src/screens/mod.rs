@@ -2,6 +2,8 @@
 //! `crosshook-view-model` view-model and reaches services only through the
 //! bridge's UI-owned API.
 
+/// The autosave status chip the autosaved surfaces share.
+pub mod autosave_chip;
 pub(crate) mod background_protection;
 pub mod console;
 pub mod hero;

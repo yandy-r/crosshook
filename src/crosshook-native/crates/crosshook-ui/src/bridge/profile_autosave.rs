@@ -21,12 +21,8 @@
 //! Revisions are runtime-only (`DefaultHasher`, fixed keys); nothing here
 //! persists.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash as _, Hasher as _};
-
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::{AppEvent, EventReceiver, WriteOrigin};
-use crosshook_core::profile::{normalize_profile, GameProfile};
 use crosshook_view_model::form::FormModel as _;
 use crosshook_view_model::profile::autosave::{
     external_changes_from_app_event, ExternalChange, ProfileChangeKind, RevisionHash,
@@ -38,6 +34,7 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::call::{EventSource, LocalFuture};
 use super::profile_editor::{load_for_edit, loaded, ProfileBase};
+use super::profile_write::revision_of;
 use super::session::run_on;
 use super::Session;
 
@@ -49,16 +46,6 @@ pub fn draft_revision(base: &ProfileBase, draft: &ProfileDraft) -> RevisionHash 
 /// The revision of a profile loaded for editing, unedited.
 pub fn loaded_revision(base: &ProfileBase) -> RevisionHash {
     revision_of(base.0.clone())
-}
-
-fn revision_of(profile: GameProfile) -> RevisionHash {
-    let mut profile = normalize_profile(profile);
-    profile.clear_extra();
-    let mut hasher = DefaultHasher::new();
-    // `GameProfile` holds only ordered collections, so its `Debug` text is
-    // deterministic.
-    format!("{profile:?}").hash(&mut hasher);
-    RevisionHash::new(format!("{:016x}", hasher.finish()))
 }
 
 /// One autosave write.

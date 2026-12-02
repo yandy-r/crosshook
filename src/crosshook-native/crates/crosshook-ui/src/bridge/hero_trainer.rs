@@ -3,20 +3,19 @@
 //!
 //! Revisions identify a profile *as `ProfileWriter::save` would write
 //! it* (draft applied, `normalize_profile`, unknown keys cleared), hashed
-//! exactly as [`super::profile_autosave`] does. Each write also passes its
+//! by [`super::profile_write::revision_of`]. Each write also passes its
 //! save request id as a runtime-only write origin, so the M2-12 machine
 //! recognises its own normalized `profiles-changed` echo in either delivery
 //! order. Every write re-reads the
 //! file first and refuses a changed file instead of overwriting an
 //! outside edit; "Keep my changes" replays only the trainer fields the
-//! user edited onto the newer file.
-
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash as _, Hasher as _};
+//! user edited onto the newer file. Both live in [`super::profile_write`],
+//! which the editor's autosave and the Environment sub-tab's port
+//! ([`super::launch_options`]) share.
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::WriteOrigin;
-use crosshook_core::profile::{normalize_profile, GameProfile};
+use crosshook_core::profile::GameProfile;
 use crosshook_view_model::hero::{HeroProfile, TrainerDraft};
 use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::profile::editor::TrainerTypeOption;
@@ -24,6 +23,7 @@ use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
 use super::profile_editor::{load_for_edit, ProfileBase};
+use super::profile_write::{revision_of, save_checked, WriteRefusal};
 use super::session::run_on;
 use super::Session;
 
@@ -94,14 +94,6 @@ pub fn trainer_draft_revision(base: &ProfileBase, draft: &TrainerDraft) -> Revis
 #[must_use]
 pub fn trainer_loaded_revision(base: &ProfileBase) -> RevisionHash {
     revision_of(base.0.clone())
-}
-
-fn revision_of(profile: GameProfile) -> RevisionHash {
-    let mut profile = normalize_profile(profile);
-    profile.clear_extra();
-    let mut hasher = DefaultHasher::new();
-    format!("{profile:?}").hash(&mut hasher);
-    RevisionHash::new(format!("{:016x}", hasher.finish()))
 }
 
 /// The trainer draft of a backend profile, as the hero summary reads it.
@@ -334,46 +326,21 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
         expected,
         keep_mine,
     } = job;
-    let disk = match load_for_edit(&app, name.clone()).await {
-        Ok(disk) => Some(disk),
-        Err(error) => {
-            let error = ServiceError::from(error);
-            if !(keep_mine && error.kind == crosshook_view_model::ServiceErrorKind::NotFound) {
-                return TrainerSaveOutcome::Failed(error);
-            }
-            None
-        }
-    };
-    let profile = if keep_mine {
-        match &disk {
-            Some(disk) => apply_trainer_draft_onto(disk, &base.0, &draft),
-            None => apply_trainer_draft(&base.0, &draft),
-        }
-    } else if let Some(disk) = disk {
-        let current = revision_of(disk);
-        if expected
-            .as_ref()
-            .is_some_and(|expected| *expected != current)
-        {
-            return TrainerSaveOutcome::ChangedOnDisk { revision: current };
-        }
-        apply_trainer_draft(&base.0, &draft)
-    } else {
-        unreachable!("a failed read returned above unless keeping local changes")
-    };
-    // Keep the exact profile handed to the writer: when the re-read
-    // fails, the fallback must adopt what was written (a keep-mine merge
-    // can differ from the old base), not the stale base.
-    let written_profile = profile.clone();
-    if let Err(error) = app
-        .services()
-        .profiles
-        .save_with_origin(name.clone(), profile, origin)
-        .await
-    {
-        return TrainerSaveOutcome::Failed(error.into());
-    }
-    match load_for_edit(&app, name.clone()).await {
+    let saved = save_checked(
+        &app,
+        name,
+        origin,
+        expected.as_ref(),
+        keep_mine,
+        // "Keep my changes" replays only the edited trainer fields onto
+        // the newer file; otherwise the whole draft goes onto the base.
+        |disk| match disk {
+            Some(disk) if keep_mine => apply_trainer_draft_onto(disk, &base.0, &draft),
+            _ => apply_trainer_draft(&base.0, &draft),
+        },
+    )
+    .await;
+    match saved {
         Ok(written) => {
             let revision = revision_of(written.clone());
             TrainerSaveOutcome::Committed {
@@ -385,18 +352,10 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
                 revision,
             }
         }
-        Err(error) => {
-            tracing::warn!(%error, "profile re-read after trainer autosave failed");
-            let revision = revision_of(written_profile.clone());
-            TrainerSaveOutcome::Committed {
-                loaded: Box::new(TrainerLoad {
-                    draft: trainer_draft_of(&written_profile),
-                    base: ProfileBase(written_profile),
-                    revision: revision.clone(),
-                }),
-                revision,
-            }
+        Err(WriteRefusal::ChangedOnDisk { revision }) => {
+            TrainerSaveOutcome::ChangedOnDisk { revision }
         }
+        Err(WriteRefusal::Failed(error)) => TrainerSaveOutcome::Failed(error),
     }
 }
 
