@@ -14,6 +14,9 @@
 //! defaults come from `settings.toml` (`protonup_default_provider`,
 //! `protonup_default_install_root`).
 
+pub mod migration;
+#[cfg(test)]
+mod migration_tests;
 mod reduce;
 mod select;
 #[cfg(test)]
@@ -329,6 +332,8 @@ pub enum ProtonManagerIntent {
         /// Only an explicit Confirm removes anything.
         confirmed: bool,
     },
+    /// A migration-review input.
+    Migration(migration::MigrationIntent),
     /// The removal finished.
     Uninstalled {
         /// The tool path.
@@ -370,6 +375,8 @@ pub enum ProtonManagerEffect {
         /// The job id.
         op_id: String,
     },
+    /// A migration-review service call.
+    Migration(migration::MigrationEffect),
     /// Plan removing the tool at `path` (nothing is touched).
     PlanUninstall {
         /// A path from `InstallsLoaded`, unchanged.
@@ -433,6 +440,7 @@ pub struct ProtonManagerViewModel {
     banners: Vec<Banner>,
     uninstall: Option<PendingUninstall>,
     uninstall_seq: u64,
+    migration: migration::MigrationReview,
 }
 
 impl ProtonManagerViewModel {
@@ -479,6 +487,11 @@ impl ProtonManagerViewModel {
     /// The progress cards, oldest first.
     pub fn active_installs(&self) -> &[ActiveInstall] {
         &self.active
+    }
+
+    /// The migration review.
+    pub fn migration(&self) -> &migration::MigrationReview {
+        &self.migration
     }
 
     /// The banners, oldest first.

@@ -16,6 +16,9 @@ use crosshook_core::protonup::providers::{
 use crosshook_core::protonup::{
     ProtonUpAvailableVersion, ProtonUpCatalogResponse, ProtonUpInstallRequest,
 };
+use crosshook_view_model::proton_manager::migration::{
+    BatchSummary, MigrationRequest, MigrationScan, RowOutcome,
+};
 use crosshook_view_model::proton_manager::{
     CatalogPage, CatalogVersion, ChecksumKind, InstallRoot, InstalledTool, ProviderInfo, RootKind,
     UninstallPlan, VersionKey,
@@ -39,7 +42,7 @@ pub(super) const NOT_IN_CATALOG: &str =
 /// install sends the service's own entry for the chosen row.
 #[derive(Clone)]
 pub struct AppProtonManager {
-    app: BootstrappedApp,
+    pub(super) app: BootstrappedApp,
     entries: Rc<RefCell<HashMap<VersionKey, ProtonUpAvailableVersion>>>,
 }
 
@@ -61,7 +64,7 @@ impl AppProtonManager {
         }
     }
 
-    fn run<T: Send + 'static>(
+    pub(super) fn run<T: Send + 'static>(
         &self,
         work: impl std::future::Future<Output = Result<T, AppError>> + Send + 'static,
     ) -> LocalFuture<Result<T, ServiceError>> {
@@ -180,6 +183,24 @@ impl ProtonManagerPort for AppProtonManager {
     fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>> {
         let call = self.uninstall_call(path, false);
         Box::pin(async move { call.await.map(drop) })
+    }
+
+    fn migration_scan(&self) -> LocalFuture<Result<MigrationScan, ServiceError>> {
+        self.scan_migrations()
+    }
+
+    fn migration_apply(
+        &self,
+        request: MigrationRequest,
+    ) -> LocalFuture<Result<RowOutcome, ServiceError>> {
+        self.apply_migration(request)
+    }
+
+    fn migration_apply_batch(
+        &self,
+        requests: Vec<MigrationRequest>,
+    ) -> LocalFuture<Result<BatchSummary, ServiceError>> {
+        self.apply_migration_batch(requests)
     }
 }
 

@@ -19,6 +19,7 @@
 //! keyed subscription, so nothing polls.
 
 mod app;
+mod migration;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +29,9 @@ use std::rc::Rc;
 
 use crosshook_app::services::protonup::next_progress;
 use crosshook_core::protonup::progress::{Phase, ProtonInstallProgress};
+use crosshook_view_model::proton_manager::migration::{
+    BatchSummary, MigrationEffect, MigrationIntent, MigrationRequest, MigrationScan, RowOutcome,
+};
 use crosshook_view_model::proton_manager::{
     CatalogPage, InstallPhase, InstallProgress, InstallRoot, InstalledTool,
     ProtonManagerEffect as Effect, ProtonManagerIntent as Intent, ProtonManagerViewModel,
@@ -84,6 +88,19 @@ pub trait ProtonManagerPort: 'static {
     fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>>;
     /// Removes the installed tool at `path` (the service re-plans first).
     fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>>;
+    /// Scans every profile for stale Proton paths (read-only).
+    fn migration_scan(&self) -> LocalFuture<Result<MigrationScan, ServiceError>>;
+    /// Writes one migration.
+    fn migration_apply(
+        &self,
+        request: MigrationRequest,
+    ) -> LocalFuture<Result<RowOutcome, ServiceError>>;
+    /// Writes a batch of migrations (each row isolated; nothing is written when the pre-flight
+    /// fails).
+    fn migration_apply_batch(
+        &self,
+        requests: Vec<MigrationRequest>,
+    ) -> LocalFuture<Result<BatchSummary, ServiceError>>;
 }
 
 /// An install's progress snapshots, as view-model values.
@@ -269,6 +286,26 @@ impl<P: ProtonManagerPort> EffectRunner<ProtonManagerViewModel> for ProtonManage
             Effect::CancelInstall { op_id } => Box::pin(async move {
                 let result = port.cancel(op_id.clone()).await;
                 Some(Intent::CancelAnswered { op_id, result })
+            }),
+            Effect::Migration(effect) => Box::pin(async move {
+                let answer = match effect {
+                    MigrationEffect::Scan { token } => MigrationIntent::Scanned {
+                        token,
+                        result: port.migration_scan().await,
+                    },
+                    MigrationEffect::ApplyOne { token, request } => {
+                        let key = (request.profile_name.clone(), request.field);
+                        let result = port.migration_apply(request).await;
+                        MigrationIntent::RowApplied { token, key, result }
+                    }
+                    MigrationEffect::ApplyBatch { token, requests } => {
+                        MigrationIntent::BatchApplied {
+                            token,
+                            result: port.migration_apply_batch(requests).await,
+                        }
+                    }
+                };
+                Some(Intent::Migration(answer))
             }),
             Effect::PlanUninstall { path } => Box::pin(async move {
                 let result = port.plan_uninstall(path.clone()).await;

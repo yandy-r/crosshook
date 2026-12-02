@@ -14,6 +14,8 @@ mod available;
 mod controls;
 mod header;
 mod installed;
+pub mod migration_review;
+mod migration_rows;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -25,7 +27,7 @@ use crosshook_view_model::proton_manager::{
     ProtonManagerIntent, ProtonManagerViewModel, UninstallStage,
 };
 use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::overlay::{ModalId, Overlays};
 use crosshook_widgets::r#virtual::{Layout, VirtualListState};
 use crosshook_widgets::theme::Theme;
 use gpui::{
@@ -66,6 +68,10 @@ pub struct ProtonManagerScreen {
     overlays: Overlays,
     /// The `seq` of the last uninstall plan whose confirm was opened.
     confirm_opened: u64,
+    /// The open migration review modal.
+    migration_modal: Option<ModalId>,
+    /// The review's row scroller, for focus reveal.
+    migration_scroll: ScrollHandle,
 }
 
 impl ProtonManagerScreen {
@@ -87,6 +93,8 @@ impl ProtonManagerScreen {
             locale: FormatLocale::from_environment(),
             overlays,
             confirm_opened: 0,
+            migration_modal: None,
+            migration_scroll: ScrollHandle::new(),
         };
         screen.send(ProtonManagerIntent::Mount, cx);
         screen
@@ -120,6 +128,7 @@ impl ProtonManagerScreen {
     fn observe(&mut self, cx: &mut Context<Self>) {
         self.sync_progress(cx);
         self.open_uninstall_confirm(cx);
+        self.sync_migration_modal(cx);
     }
 
     /// Opens the confirm for a plan that has not been shown yet. Every way the dialog closes

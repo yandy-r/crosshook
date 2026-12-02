@@ -2,6 +2,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
+use crosshook_view_model::proton_manager::migration::{
+    BatchSummary, MigrationEffect, MigrationIntent, MigrationRequest, MigrationScan, ProtonField,
+    RowOutcome,
+};
 use crosshook_view_model::proton_manager::{
     CatalogPage, InstallPhase, InstallProgress, InstallRoot, InstalledTool,
     ProtonManagerEffect as Effect, ProtonManagerIntent as Intent, ProviderInfo, UninstallPlan,
@@ -81,6 +85,26 @@ impl ProtonManagerPort for Rc<Fake> {
     }
     fn uninstall(&self, _path: String) -> LocalFuture<Result<(), ServiceError>> {
         Box::pin(async { Err(ServiceError::validation("tool_path", "refused")) })
+    }
+    fn migration_scan(&self) -> LocalFuture<Result<MigrationScan, ServiceError>> {
+        Box::pin(async { Ok(MigrationScan::default()) })
+    }
+    fn migration_apply(
+        &self,
+        request: MigrationRequest,
+    ) -> LocalFuture<Result<RowOutcome, ServiceError>> {
+        Box::pin(async move { Ok(RowOutcome::Failed(request.profile_name)) })
+    }
+    fn migration_apply_batch(
+        &self,
+        requests: Vec<MigrationRequest>,
+    ) -> LocalFuture<Result<BatchSummary, ServiceError>> {
+        Box::pin(async move {
+            Ok(BatchSummary {
+                applied: requests.len(),
+                ..BatchSummary::default()
+            })
+        })
     }
 }
 
@@ -214,4 +238,38 @@ fn uninstall_effects_carry_the_path_and_the_answer_back() {
     };
     assert_eq!(path, "/t");
     assert_eq!(result.unwrap_err().message, "refused");
+}
+
+#[test]
+fn migration_effects_answer_with_their_token_and_row_key() {
+    let (_, _, runner) = runner();
+    let request = MigrationRequest {
+        profile_name: "alpha".into(),
+        field: ProtonField::SteamProton,
+        new_path: "~/p".into(),
+    };
+    let one = MigrationEffect::ApplyOne {
+        token: 4,
+        request: request.clone(),
+    };
+    assert_eq!(
+        ready(runner.run(Effect::Migration(one))),
+        Some(Intent::Migration(MigrationIntent::RowApplied {
+            token: 4,
+            key: ("alpha".into(), ProtonField::SteamProton),
+            result: Ok(RowOutcome::Failed("alpha".into())),
+        }))
+    );
+    let batch = MigrationEffect::ApplyBatch {
+        token: 5,
+        requests: vec![request],
+    };
+    let Some(Intent::Migration(MigrationIntent::BatchApplied {
+        token: 5,
+        result: Ok(summary),
+    })) = ready(runner.run(Effect::Migration(batch)))
+    else {
+        panic!("batch answer");
+    };
+    assert_eq!(summary.applied, 1);
 }

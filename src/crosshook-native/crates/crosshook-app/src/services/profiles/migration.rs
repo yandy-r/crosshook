@@ -20,7 +20,7 @@ use crosshook_core::profile::ProfileStore;
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
-use crate::presenter::{display_path_tilde, sanitize_message};
+use crate::presenter::{display_path_tilde, expand_display_tilde, sanitize_message};
 use crate::{AppError, AppErrorKind, ProfileChangeReason};
 
 impl ProfileWriter {
@@ -39,6 +39,8 @@ impl ProfileWriter {
         mut request: ApplyMigrationRequest,
     ) -> Result<ProfileCommit<MigrationApplyResult>, AppError> {
         request.profile_name = ProfileStore::validate_profile_name(&request.profile_name)?;
+        // The scan returns display paths (A-4); the replacement is used on disk.
+        request.new_path = expand_display_tilde(&request.new_path);
         self.commit(SingleMigration(request), ProfileChangeReason::Migrated)
             .await
     }
@@ -60,6 +62,7 @@ impl ProfileWriter {
     ) -> Result<ProfileCommit<BatchMigrationResult>, AppError> {
         for item in &mut request.migrations {
             item.profile_name = ProfileStore::validate_profile_name(&item.profile_name)?;
+            item.new_path = expand_display_tilde(&item.new_path);
         }
         self.commit(BatchMigration(request), ProfileChangeReason::Migrated)
             .await
