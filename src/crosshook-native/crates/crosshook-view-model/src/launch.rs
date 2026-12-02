@@ -15,6 +15,7 @@ pub mod command_preview;
 pub mod console;
 pub mod dep_gate;
 pub mod diagnostic;
+pub mod options;
 pub mod pipeline;
 pub mod pipeline_detail;
 pub mod preview;
