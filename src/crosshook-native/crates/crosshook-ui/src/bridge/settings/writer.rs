@@ -62,10 +62,7 @@ impl SettingsWriter {
                 write_all(&session, &mut pending).await;
             }
         });
-        Self {
-            requests,
-            flushes,
-        }
+        Self { requests, flushes }
     }
 
     /// Queues `patch` for `section`; resolves with the reloaded
@@ -108,10 +105,7 @@ impl SettingsWriter {
     }
 }
 
-async fn write_all(
-    session: &Session,
-    pending: &mut BTreeMap<SettingsSection, QueuedSave>,
-) {
+async fn write_all(session: &Session, pending: &mut BTreeMap<SettingsSection, QueuedSave>) {
     for (_, save) in std::mem::take(pending) {
         let result = write_one(session, save.patch).await;
         for reply in save.replies {
