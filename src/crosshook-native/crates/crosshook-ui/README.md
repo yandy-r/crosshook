@@ -20,6 +20,7 @@ M1-26 adds a NativePreview launcher.
 | `input/`    | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.     |
 | `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.        |
 | `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.        |
+| `widgets/`  | Banner widgets (YAN-904): readiness nags and the platform status strip, rendered from the shell's `NagBoard`. See below. |
 | `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                    |
 
 The `core_calls_stay_in_bridge` test fails if `crosshook_app` or
@@ -309,6 +310,69 @@ Tests: `tests/core_loop/onboarding/` (production shell over a fixture app: first
 startup notice, Add game through a real `ProfileWriter` save, Settings, the empty library),
 `screens/onboarding/tests/` (the wizard over fakes), `screens/library/tests/add_game.rs`. Parity:
 [`docs/internal/native-parity/onboarding.md`](../../../../docs/internal/native-parity/onboarding.md).
+
+## Readiness nags and platform banners (M3-12)
+
+The umu install guidance, the Steam Deck caveats, the per-tool reminders, the
+nested-gamescope notice and the platform status come from one place
+(YAN-904, #915). Classic oracle: `useOnboarding.ts`,
+`WizardReviewSummary.tsx`, `HostToolsPage.tsx`, `useLaunchPrefixDependencyGate.ts`
+and `GamescopeConfigPanel.tsx`.
+
+- **Registry** (`crosshook_view_model::nags::NagRegistry`, pure): decides which
+  nags are active on each surface from the readiness probe, the platform facts
+  and the dismissals (see the view-model README § _Nag registry_). The Library
+  shows the umu and Steam Deck nags; the launch area the umu nag only for a
+  `proton_run` profile, the Deck nag and the missing tools that are required or
+  come with install guidance; Host tools (YAN-791) every nag, once ported.
+- **Port and board.** `bridge::NagsPort` (`AppNags` over `OnboardingService`:
+  `check_generalized_readiness`, `dismiss_legacy_nag`,
+  `dismiss_readiness_nag`, `reset_nag_dismissals`; `HostToolsService::gamescope_session`;
+  `platform::{is_flatpak, is_steam_deck}`; `runtime_helpers::is_unshare_net_available`,
+  spawned only by the probe; the background-protection holder; the persisted
+  dismissal keys) and `screens::NagBoard`, the shell's one entity that runs the
+  registry (`Shell::nags`). The board probes when the shell mounts, on a bus
+  resync and after a reset (`Effect::Load`, the `host-readiness` job off the UI
+  thread); `RefreshPlatform` re-reads only the gamescope flag and the
+  background protection (an environment read, no host command) before a launch,
+  when the Launch options tab opens and on `BackgroundProtectionChanged` /
+  the background-portal startup job (`bridge::nag_intent`). Nothing polls.
+- **Dismissals are optimistic.** `Dismiss` hides the nag in the reduce that asks
+  for it; the service writes settings and metadata in the background; a failed
+  write brings the nag back and the board toasts "Tip not dismissed" (and
+  "Tips not restored" for a failed reset). The gamescope notice is
+  session-only: it hides without an effect and never reaches the service. A
+  failed probe is not toasted (it would nag at every start); Settings › General
+  shows `load_error` under its Reset dismissed tips row.
+- **Untrusted text.** Catalog text (display names, commands, links) is
+  untrusted: the bridge keeps only `https://` links and single-line commands,
+  and the banners bound every line (`crosshook_widgets::text`).
+- **Widgets** (`widgets/nags/{umu_install,steam_deck_caveats,readiness}.rs`,
+  `widgets/platform_banner.rs`): `nag.<key>` status regions (`Role::Status`)
+  with Copy install command (the clipboard seam, then an info toast) and an
+  always-labelled Dismiss; `platform.status` (`Role::Status`) lists Flatpak or
+  native install, Steam client, umu-run, `unshare --net`, Steam Deck and
+  gamescope when true, the M3-10 background-protection indicator
+  (`screens::background_protection::indicator`, reused) and the probe time;
+  `platform.gamescope` (`Role::Alert`, Classic's wording) with a session-only
+  Dismiss. Every control is a content-zone Tab stop built before the page's
+  own controls, so Tab, the D-pad and A reach the banners first.
+- **Surfaces.** The shell draws the Library's stack between the instance
+  warning and the page card (`shell::view::nags`); the launch section
+  (`screens::launch::actions`) draws the platform status, the gamescope notice
+  and the launch nags above the launch buttons and asks
+  `LaunchFlow` to refresh the platform facts before a launch; Settings ›
+  General's **Reset dismissed tips** row (`settings.general.reset-tips`) calls
+  the service through the board (settings timestamps first, then the SQLite
+  rows, so Classic agrees).
+- **Platform status and `launch_platform_status`.** That command and its hook
+  were removed in #593 as no-caller code; Classic has no platform banner. The
+  native strip is composed from the live services instead of a resurrected IPC
+  command.
+
+`cargo test -p crosshook-ui --features test-support nags` runs the bridge, board,
+shell and launch tests; `widgets` the banner tests;
+`--test nags_gamescope` sets `GAMESCOPE_WAYLAND_DISPLAY` in its own process.
 
 ## Controller input (YAN-839)
 

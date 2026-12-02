@@ -16,6 +16,8 @@ mod hero;
 mod launch;
 mod nags;
 #[cfg(all(test, feature = "test-support"))]
+mod nags_launch_tests;
+#[cfg(all(test, feature = "test-support"))]
 mod nags_tests;
 mod navigation;
 mod onboarding;
@@ -267,7 +269,9 @@ impl Shell {
                 }
             })
         });
-        let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
+        // The board exists before the launch flows, which draw the launch area's banners from it.
+        let (console, launch) =
+            launch::create(&host, &overlays, &announcer, &hero, nags.as_ref(), cx);
         let mut focus = FocusLayer::new(Route::HOME.key(), cx);
         // Where focus lands on each route when its zone has no valid memory there: the route's
         // declared default (memory → default → first item), registered before any route is drawn.
