@@ -18,7 +18,6 @@ pub mod hero;
 pub mod install;
 pub mod launch;
 pub mod library;
-pub mod nags;
 pub mod navigation;
 pub mod onboarding;
 pub mod prefix_deps;

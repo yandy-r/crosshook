@@ -38,6 +38,7 @@ use crosshook_widgets::form::{KeyValueBlur, KeyValueRow, KeyValueTableState};
 use crosshook_widgets::overlay::{ModalId, Overlays};
 use gpui::{App, AppContext as _, Context, Entity, Window};
 
+use super::section::follow_rename;
 use crate::bridge::{
     call, environment_revision, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
     LaunchOptionsPort, ProfileBase,
@@ -47,6 +48,8 @@ use crate::screens::profiles::section_autosave::{
 };
 
 mod conflict;
+mod edits;
+mod host;
 mod rows;
 mod view;
 
@@ -141,6 +144,17 @@ impl EnvironmentTab {
     /// The saved record as last loaded or committed (tests).
     pub fn record(&self) -> Option<&EnvVarRecord> {
         self.record.as_ref()
+    }
+
+    /// The record as the tab holds it now (typed edits included), for the
+    /// Steam Options preview; `None` before the first load.
+    pub fn current_record(&self) -> Option<crosshook_view_model::launch::options::EnvVarRecord> {
+        self.record.as_ref()?;
+        // While a row is invalid, the last valid record (what a save writes).
+        self.draft
+            .as_ref()
+            .and_then(EnvironmentDraft::pending_record)
+            .or_else(|| self.pending.clone())
     }
 
     /// Whether the conflict prompt is open.
@@ -343,16 +357,6 @@ impl EnvironmentTab {
         self.begin_load(cx);
     }
 
-    /// The machine targets `profile_name` for a save or reload: when that is
-    /// not the shown profile, the profile was renamed under the tab (the
-    /// machine followed the rename), so the tab follows it too and the write
-    /// or reload lands on the profile it now shows.
-    fn follow_rename(&mut self, profile_name: &str) {
-        if self.profile.is_some() && self.profile.as_deref() != Some(profile_name) {
-            self.profile = Some(profile_name.to_owned());
-        }
-    }
-
     /// Whether the draft holds typed edits not yet reported to the autosave.
     fn has_unreported_edits(&self) -> bool {
         self.draft
@@ -406,114 +410,6 @@ impl EnvironmentTab {
         cx.notify();
     }
 
-    // ----------------------------------------------------------------- edits
-
-    /// Whether the draft stands for `record` (Classic's order-independent
-    /// signature: rows with a blank key are a work in progress and do not count).
-    fn stands_for(draft: &EnvironmentDraft, record: &EnvVarRecord) -> bool {
-        &draft.to_env_vars() == record
-    }
-
-    /// Applies the table's edited rows to the draft. A change in the row
-    /// count (an add or a remove) reports the record when it changed; a typed
-    /// edit waits for its blur, as Classic does.
-    pub(crate) fn rows_changed(&mut self, rows: Vec<KeyValueRow>, cx: &mut Context<Self>) {
-        let Some(draft) = self.draft.as_mut() else {
-            return;
-        };
-        let count_changed = rows.len() != draft.rows.len();
-        let before = draft.pending_record();
-        for intent in diff_intents(&draft.rows, &rows) {
-            draft.reduce(intent);
-        }
-        if count_changed && draft.pending_record() != before {
-            self.report(cx);
-        }
-    }
-
-    /// A key or value input lost focus: a valid, named row reports the record
-    /// (Classic's `onAutoSaveBlur`); a draft row or an invalid one does not.
-    pub(crate) fn cell_blurred(&mut self, blur: KeyValueBlur, cx: &mut Context<Self>) {
-        self.rows_changed(blur.rows, cx);
-        let valid = self.draft.as_ref().is_some_and(|draft| {
-            draft.rows.get(blur.index).is_some_and(|row| {
-                !classic_trim(&row.key).is_empty() && draft.row_error(row.id).is_none()
-            })
-        });
-        if valid {
-            self.report(cx);
-        }
-    }
-
-    /// Reports the draft's record to the autosave, once per change, only
-    /// while every row is valid (Classic skips the profile update otherwise).
-    fn report(&mut self, cx: &mut Context<Self>) {
-        let (Some(base), Some(draft)) = (&self.base, &self.draft) else {
-            return;
-        };
-        let Some(record) = draft.pending_record() else {
-            return;
-        };
-        if self.pending.as_ref() == Some(&record) {
-            return;
-        }
-        let revision = environment_revision(base, &record);
-        self.pending = Some(record);
-        self.section_edited(AutosaveSection::Environment, revision, cx);
-    }
-
-    fn take_write(
-        &mut self,
-        id: crosshook_view_model::profile::autosave::SaveId,
-    ) -> Option<EnvVarRecord> {
-        let index = self.writes.iter().position(|write| write.id == id)?;
-        Some(self.writes.remove(index).record)
-    }
-
-    /// Adopts a committed write's re-read base; a draft edited meanwhile
-    /// keeps its rows and stays dirty against the new base.
-    fn adopt_committed(&mut self, load: EnvironmentLoad, written: Option<EnvVarRecord>) {
-        self.base = Some(load.base);
-        let record = load.env_vars;
-        if let (Some(draft), Some(written)) = (&mut self.draft, written) {
-            if Self::stands_for(draft, &written) {
-                draft.reseed(&record);
-                self.pending = Some(record.clone());
-            }
-        }
-        self.record = Some(record);
-    }
-
-    fn finish_save(
-        &mut self,
-        id: crosshook_view_model::profile::autosave::SaveId,
-        outcome: EnvironmentSaveOutcome,
-        cx: &mut Context<Self>,
-    ) {
-        let written = self.take_write(id);
-        match outcome {
-            EnvironmentSaveOutcome::Committed { loaded, revision } => {
-                self.section_committed(
-                    id,
-                    revision,
-                    |tab, _| {
-                        // A load started before this write would land an older
-                        // record. Only a current write cancels it: a stale one
-                        // (the tab moved on) must not cancel the new profile's load.
-                        tab.load_generation += 1;
-                        tab.loading = false;
-                        tab.adopt_committed(*loaded, written);
-                    },
-                    cx,
-                );
-            }
-            EnvironmentSaveOutcome::ChangedOnDisk { revision } => {
-                self.section_changed_on_disk(id, revision, cx);
-            }
-            EnvironmentSaveOutcome::Failed(error) => self.section_failed(id, error, cx),
-        }
-    }
-
     // ------------------------------------------------------------- host hooks
 
     /// Writes pending edits now (leaving the tab, the Classic handoff).
@@ -544,100 +440,5 @@ impl EnvironmentTab {
     /// The chip's Resolve: shows the conflict prompt again.
     pub fn show_conflict(&mut self, cx: &mut Context<Self>) {
         conflict::open(self, cx);
-    }
-}
-
-impl SectionAutosaveHost for EnvironmentTab {
-    fn autosave(&mut self) -> &mut SectionAutosave {
-        &mut self.autosave
-    }
-
-    fn autosave_profile(&self) -> Option<&str> {
-        self.profile.as_deref()
-    }
-
-    fn set_section_conflict(&mut self, conflict: bool, cx: &mut Context<Self>) {
-        self.conflict = conflict;
-        if conflict {
-            conflict::open(self, cx);
-        } else {
-            conflict::close(self, cx);
-        }
-    }
-
-    /// The write the machine asked for: the record as the table stands, through
-    /// `ProfileWriter` with the revision check.
-    fn save_section(&mut self, save: SectionSave, cx: &mut Context<Self>) {
-        let (Some(base), Some(record)) = (self.base.clone(), self.pending.clone()) else {
-            // Nothing to write (the tab was cleared): report it, so the runner
-            // never keeps the write in flight.
-            self.section_failed(
-                save.id,
-                crosshook_view_model::ServiceError::new(
-                    crosshook_view_model::ServiceErrorKind::Cancelled,
-                    "no environment variables are loaded",
-                ),
-                cx,
-            );
-            return;
-        };
-        let SectionSave {
-            id,
-            profile_name,
-            keep_mine,
-            ..
-        } = save;
-        self.follow_rename(&profile_name);
-        let job = EnvironmentSaveJob {
-            origin: id.into(),
-            name: profile_name,
-            base,
-            env_vars: record.clone(),
-            expected: self.autosave.base_revision().cloned(),
-            keep_mine,
-        };
-        self.writes.push(WriteInFlight { id, record });
-        let port = self.port.clone();
-        call(
-            cx,
-            port.save_environment(job),
-            move |tab: &mut Self, outcome, cx| {
-                tab.finish_save(id, outcome, cx);
-            },
-        )
-        .detach();
-    }
-
-    /// The machine asked for the file as it is now ("Reload from disk").
-    fn reload_section(&mut self, profile_name: &str, cx: &mut Context<Self>) {
-        self.follow_rename(profile_name);
-        self.reload_answers_machine = true;
-        self.begin_load(cx);
-    }
-
-    /// A deferred profile switch completes once the outgoing writes settle.
-    fn section_settled(&mut self, ok: bool, cx: &mut Context<Self>) {
-        // A deferred clear completes either way: nothing shows the profile
-        // any more, so a failed write has no one to retry it.
-        if !ok {
-            if self.pending_clear {
-                self.clear_now(cx);
-            }
-            return;
-        }
-        // A valid row typed during the outgoing write, not yet blurred, is
-        // written before the clear or switch drops the draft.
-        self.report(cx);
-        if self.autosave.has_unsaved() || self.autosave.is_saving() {
-            self.section_flush(cx);
-            return;
-        }
-        if self.pending_clear {
-            self.clear_now(cx);
-            return;
-        }
-        if let Some((profile, method)) = self.pending_switch.take() {
-            self.switch_to(profile, method, cx);
-        }
     }
 }

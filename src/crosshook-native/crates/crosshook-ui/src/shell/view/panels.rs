@@ -117,16 +117,13 @@ pub(super) fn instance_warning_strip(theme: &Theme, built: Vec<AnyElement>) -> A
 }
 
 /// A ported page's body: the banner (unless `banner` is false, e.g. Hero Detail, whose header
-/// replaces it), the unguarded-instance warning, the page's notices (`notices`, e.g. the
-/// Library's nag banners, YAN-904), then one card holding the page, which fills the rest of the
-/// height (the page scrolls inside it, e.g. the Library's virtual grid). An empty `notices`
-/// adds no element, so the card's place does not shift.
+/// replaces it), then one card holding the page, which fills the rest of the height (the page
+/// scrolls inside it, e.g. the Library's virtual grid).
 pub(super) fn ported_frame(
     theme: &Theme,
     route: Route,
     banner: bool,
     warning: Option<AnyElement>,
-    notices: Vec<AnyElement>,
     content: AnyElement,
 ) -> AnyElement {
     let card = styles::surface(theme, styles::SurfaceKind::Card)
@@ -136,15 +133,6 @@ pub(super) fn ported_frame(
         .flex()
         .flex_col()
         .child(content);
-    // The banners keep their height; the card gives up the room.
-    let notices = (!notices.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_none()
-            .flex_col()
-            .gap(theme.spacing(12.0))
-            .children(notices)
-    });
     div()
         .size_full()
         .flex()
@@ -153,7 +141,6 @@ pub(super) fn ported_frame(
         .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
         .children(banner.then(|| self::banner(theme, route).flex_none()))
         .children(warning)
-        .children(notices)
         .child(card)
         .into_any_element()
 }

@@ -13,14 +13,20 @@
 #[cfg(feature = "app")]
 mod app;
 pub mod chip;
+pub mod command_args;
 pub mod environment;
 pub mod offline;
+pub mod steam_options;
 pub mod subtabs;
 
-pub use chip::{launch_autosave_status, AutosaveSectionLabel};
+pub use chip::{launch_autosave_status, merge_launch_statuses, AutosaveSectionLabel};
 #[cfg(test)]
 mod parity_tests;
 
+pub use command_args::{
+    ArgCategory, ArgRow, ArgSection, CommandArgCatalog, CommandArgEntry, CommandArgs,
+    CustomTokenRow, CustomTokensDraft, ToggleBlocked,
+};
 pub use environment::{
     classic_trim, is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId,
     EnvVarRecord, EnvVarRow, EnvironmentDraft,
@@ -30,5 +36,9 @@ pub use offline::{
     OfflineIntent, OfflineReport, OfflineSeverity, OfflineTabState, VerifiedTrainerHash,
     HASH_UPDATE_FAILED_HELP, MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_COMMUNITY_MISMATCH,
     TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
+};
+pub use steam_options::{
+    CapabilityStatus, CopyLabel, SteamAdvisoryInputs, SteamOptionsEffect, SteamOptionsIntent,
+    SteamOptionsState, SteamPreview,
 };
 pub use subtabs::{visible_launch_tabs, LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};

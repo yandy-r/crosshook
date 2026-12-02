@@ -18,8 +18,10 @@ pub fn body_owner(tab: LaunchSubTab) -> Option<&'static str> {
         LaunchSubTab::Gamescope | LaunchSubTab::MangoHud | LaunchSubTab::Optimizations => {
             Some("M3-02 (YAN-891)")
         }
-        LaunchSubTab::SteamOptions | LaunchSubTab::CommandArguments => Some("part 2 of YAN-885"),
-        LaunchSubTab::Environment | LaunchSubTab::Offline => None,
+        LaunchSubTab::Environment
+        | LaunchSubTab::Offline
+        | LaunchSubTab::SteamOptions
+        | LaunchSubTab::CommandArguments => None,
     }
 }
 
@@ -29,10 +31,10 @@ fn section_title(tab: LaunchSubTab) -> (&'static str, &'static str) {
         LaunchSubTab::Gamescope => ("Gamescope", "Gamescope Configuration"),
         LaunchSubTab::MangoHud => ("MangoHud", "MangoHud Configuration"),
         LaunchSubTab::Optimizations => ("Optimizations", "Launch Optimizations"),
-        LaunchSubTab::SteamOptions => ("Steam Options", "Steam Launch Options"),
-        LaunchSubTab::CommandArguments => ("Command Arguments", "Launch Command Arguments"),
-        LaunchSubTab::Environment => ("Environment", "Custom Environment Variables"),
-        LaunchSubTab::Offline => ("Offline", "Offline Readiness"),
+        LaunchSubTab::SteamOptions
+        | LaunchSubTab::CommandArguments
+        | LaunchSubTab::Environment
+        | LaunchSubTab::Offline => ("", ""),
     }
 }
 
@@ -48,13 +50,10 @@ fn summary(tab: LaunchSubTab) -> &'static str {
         LaunchSubTab::Optimizations => {
             "The launch optimization toggles, presets and the optimization catalog."
         }
-        LaunchSubTab::SteamOptions => {
-            "The Steam launch options line and the settings Steam launches use."
-        }
-        LaunchSubTab::CommandArguments => {
-            "Curated and custom command arguments for the launch command."
-        }
-        LaunchSubTab::Environment | LaunchSubTab::Offline => "",
+        LaunchSubTab::SteamOptions
+        | LaunchSubTab::CommandArguments
+        | LaunchSubTab::Environment
+        | LaunchSubTab::Offline => "",
     }
 }
 

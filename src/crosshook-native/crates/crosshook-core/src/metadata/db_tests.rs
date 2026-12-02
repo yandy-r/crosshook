@@ -282,10 +282,6 @@ fn live_writable_handle_rejects_upgrade_for_all_helper_kinds() {
         Err(MetadataStoreError::ReadOnlyNewerSchema)
     ));
     assert!(matches!(
-        store.clear_readiness_nag_dismissals(),
-        Err(MetadataStoreError::ReadOnlyNewerSchema)
-    ));
-    assert!(matches!(
         store.with_conn("write", |conn| {
             conn.execute("CREATE TABLE forbidden(id)", [])?;
             Ok(())
@@ -294,29 +290,6 @@ fn live_writable_handle_rejects_upgrade_for_all_helper_kinds() {
     ));
     assert_eq!(store.status(), newer_status(30));
     assert!(store.get_dismissed_readiness_nags().unwrap().is_empty());
-}
-
-#[test]
-fn clearing_readiness_nag_dismissals_removes_every_row() {
-    let store = MetadataStore::open_in_memory().unwrap();
-    store.dismiss_readiness_nag("umu_run", 3650).unwrap();
-    store.dismiss_readiness_nag("winetricks", 3650).unwrap();
-    // An expired row is not active, but a reset removes it too.
-    store.dismiss_readiness_nag("old", 0).unwrap();
-    assert_eq!(
-        store.get_dismissed_readiness_nags().unwrap(),
-        std::collections::HashSet::from(["umu_run".to_string(), "winetricks".to_string()])
-    );
-
-    assert_eq!(store.clear_readiness_nag_dismissals().unwrap(), 3);
-    assert!(store.get_dismissed_readiness_nags().unwrap().is_empty());
-    assert_eq!(store.clear_readiness_nag_dismissals().unwrap(), 0);
-    // The unique key is free again after the reset.
-    store.dismiss_readiness_nag("umu_run", 90).unwrap();
-    assert_eq!(
-        store.get_dismissed_readiness_nags().unwrap(),
-        std::collections::HashSet::from(["umu_run".to_string()])
-    );
 }
 
 #[test]

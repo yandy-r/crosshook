@@ -1,123 +1,22 @@
 //! The launch options sub-tabs over a fake port: the strip, the Environment
 //! autosave and the Offline auto-switch, and the drawn strip and bodies.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::future::ready;
 use std::rc::Rc;
 
-use crosshook_view_model::launch::options::{
-    EnvVarRecord, LaunchSubTab, OfflineReport, VerifiedTrainerHash,
-};
+use crosshook_view_model::launch::options::{EnvVarRecord, LaunchSubTab, OfflineReport};
 use crosshook_view_model::launch::LaunchMethod;
-use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::form::KeyValueRow;
 use gpui::{AppContext as _, Entity, TestAppContext};
 
 use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 
+mod command_args;
 mod drawn;
+mod fake;
+mod steam;
 mod switching;
-use crate::bridge::{
-    environment_test_load, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, LocalFuture,
-};
 
-#[derive(Default)]
-pub(super) struct Backend {
-    /// The record each profile loads.
-    pub records: BTreeMap<String, EnvVarRecord>,
-    /// Every committed write: profile and record.
-    pub saves: Vec<(String, EnvVarRecord)>,
-    /// The next write fails.
-    pub fail: bool,
-    /// Every write without keep-mine finds the file changed on disk.
-    pub changed: bool,
-    /// Writes land on disk at once but answer only when released.
-    pub hold: bool,
-    /// The answers of held writes, oldest first.
-    pub held: Vec<tokio::sync::oneshot::Sender<()>>,
-    /// The readiness report every check returns.
-    pub report: Option<OfflineReport>,
-    pub readiness_checks: Vec<String>,
-}
-
-#[derive(Clone, Default)]
-pub(super) struct Fake(pub Rc<RefCell<Backend>>);
-
-impl LaunchOptionsPort for Fake {
-    fn offline_readiness(&self, name: String) -> LocalFuture<Result<OfflineReport, ServiceError>> {
-        self.0.borrow_mut().readiness_checks.push(name.clone());
-        let report = self.0.borrow().report.clone();
-        Box::pin(ready(
-            report
-                .map(|r| OfflineReport {
-                    profile_name: name,
-                    ..r
-                })
-                .ok_or_else(|| {
-                    ServiceError::new(ServiceErrorKind::Unavailable, "metadata store unavailable")
-                }),
-        ))
-    }
-
-    fn verify_trainer_hash(
-        &self,
-        _name: String,
-    ) -> LocalFuture<Result<VerifiedTrainerHash, ServiceError>> {
-        Box::pin(ready(Ok(VerifiedTrainerHash {
-            hash: "00".into(),
-            from_cache: false,
-            file_size: 1,
-        })))
-    }
-
-    fn load_environment(&self, name: String) -> LocalFuture<Result<EnvironmentLoad, ServiceError>> {
-        let record = self
-            .0
-            .borrow()
-            .records
-            .get(&name)
-            .cloned()
-            .unwrap_or_default();
-        Box::pin(ready(Ok(environment_test_load(&record))))
-    }
-
-    fn save_environment(&self, job: EnvironmentSaveJob) -> LocalFuture<EnvironmentSaveOutcome> {
-        if self.0.borrow().changed && !job.keep_mine {
-            return Box::pin(ready(EnvironmentSaveOutcome::ChangedOnDisk {
-                revision: crosshook_view_model::profile::autosave::RevisionHash::new(
-                    "disk".to_owned(),
-                ),
-            }));
-        }
-        if std::mem::take(&mut self.0.borrow_mut().fail) {
-            return Box::pin(ready(EnvironmentSaveOutcome::Failed(ServiceError::new(
-                ServiceErrorKind::Internal,
-                "Disk is full.",
-            ))));
-        }
-        let mut backend = self.0.borrow_mut();
-        backend.saves.push((job.name.clone(), job.env_vars.clone()));
-        backend.records.insert(job.name, job.env_vars.clone());
-        let loaded = environment_test_load(&job.env_vars);
-        if backend.hold {
-            let (release, released) = tokio::sync::oneshot::channel();
-            backend.held.push(release);
-            return Box::pin(async move {
-                let _ = released.await;
-                EnvironmentSaveOutcome::Committed {
-                    revision: loaded.revision.clone(),
-                    loaded: Box::new(loaded),
-                }
-            });
-        }
-        Box::pin(ready(EnvironmentSaveOutcome::Committed {
-            revision: loaded.revision.clone(),
-            loaded: Box::new(loaded),
-        }))
-    }
-}
+use fake::Fake;
 
 pub(super) fn record(pairs: &[(&str, &str)]) -> EnvVarRecord {
     pairs
@@ -149,6 +48,7 @@ pub(super) fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option
 pub(super) fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSubTabs> {
     let host = LaunchOptionsHost {
         port: Rc::new(fake.clone()),
+        clipboard: fake.0.borrow().clipboard.clone(),
         announcer: None,
         overlays: None,
     };

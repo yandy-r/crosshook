@@ -144,6 +144,13 @@ pub fn build_steam_launch_options_command_with_arguments(
         if trimmed_key.is_empty() {
             continue;
         }
+        // The key is written as is into shell text: anything but an
+        // identifier could carry shell syntax (an imported profile's key).
+        if !is_shell_identifier(trimmed_key) {
+            return Err(ValidationError::CustomEnvVarKeyNotShellSafe(
+                trimmed_key.to_owned(),
+            ));
+        }
         parts.push(format!(
             "{}={}",
             trimmed_key,
@@ -196,6 +203,16 @@ pub fn build_steam_launch_options_command_with_arguments(
     }
 
     Ok(parts.join(" "))
+}
+
+/// Whether `key` is a POSIX shell identifier: ASCII letters, digits and `_`,
+/// not starting with a digit.
+fn is_shell_identifier(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars
+        .next()
+        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]
@@ -439,6 +456,29 @@ mod tests {
         assert_eq!(
             command,
             "gamescope -f --mangoapp -- %command% --skip-launcher -nolog"
+        );
+    }
+
+    #[test]
+    fn a_custom_env_key_that_is_not_a_shell_identifier_is_refused() {
+        for key in ["SAFE;curl x;#", "A B", "$(id)", "1ABC", "A-B"] {
+            let vars = BTreeMap::from([(key.to_string(), "1".to_string())]);
+            assert_eq!(
+                build_steam_launch_options_command(&[], &vars, None),
+                Err(ValidationError::CustomEnvVarKeyNotShellSafe(
+                    key.to_string()
+                )),
+                "{key}"
+            );
+        }
+        let vars = BTreeMap::from([
+            ("dxvk_hud".to_string(), "fps".to_string()),
+            ("_A1".to_string(), "1".to_string()),
+        ]);
+        let line = build_steam_launch_options_command(&[], &vars, None).expect("line");
+        assert!(
+            line.contains("_A1=1") && line.contains("dxvk_hud=fps"),
+            "{line}"
         );
     }
 }

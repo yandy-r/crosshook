@@ -7,19 +7,16 @@
 //! deferred to part 2 of YAN-885.
 
 use crosshook_view_model::launch::options::{EnvRowError, EnvVarRow};
-use crosshook_widgets::focus::{FocusId, FocusLayer, Zone};
+use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{CellErrors, KeyValueBlur, KeyValueRow, KeyValueTable};
 use crosshook_widgets::text::one_line;
-use crosshook_widgets::theme::styles::{ButtonVariant, TextRole};
+use crosshook_widgets::theme::styles::TextRole;
 use crosshook_widgets::theme::Theme;
-use gpui::{
-    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _, Window,
-};
+use gpui::{AnyElement, App, Entity, IntoElement, Window};
 
 use super::EnvironmentTab;
 use crate::screens::launch::subtabs::section::{
-    alert_line, button, status_line, text_line, Section,
+    alert_line, conflict_choice, status_line, text_line, Section,
 };
 
 /// Focus id prefix of the Environment tab's controls; the table is
@@ -184,58 +181,18 @@ fn inline_conflict(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let keep = {
-        let weak = weak.clone();
-        button(
-            theme,
-            FocusId::new(format!("{PREFIX}.conflict.keep")),
-            "Keep my changes",
-            ButtonVariant::Primary,
-            true,
-            move |_, cx| {
-                weak.update(cx, |tab, cx| tab.resolve_conflict(true, cx))
-                    .ok();
-            },
-            focus,
-            window,
-            cx,
-        )
-    };
-    let reload = {
-        let weak = weak.clone();
-        button(
-            theme,
-            FocusId::new(format!("{PREFIX}.conflict.reload")),
-            "Reload from disk",
-            ButtonVariant::Secondary,
-            true,
-            move |_, cx| {
-                weak.update(cx, |tab, cx| tab.resolve_conflict(false, cx))
-                    .ok();
-            },
-            focus,
-            window,
-            cx,
-        )
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(8.0))
-        .debug_selector(|| "launch.options.environment.conflict".into())
-        .child(text_line(theme, TextRole::Heading, "Profile changed on disk"))
-        .child(text_line(
-            theme,
-            TextRole::Muted,
-            "This profile changed outside CrossHook while you edited its environment variables. Keep your changes or reload the file.",
-        ))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(theme.spacing(8.0))
-                .child(keep)
-                .child(reload),
-        )
-        .into_any_element()
+    let resolve = weak.clone();
+    conflict_choice(
+        theme,
+        PREFIX,
+        "This profile changed outside CrossHook while you edited its environment variables. Keep your changes or reload the file.",
+        move |keep_mine, cx| {
+            resolve
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx))
+                .ok();
+        },
+        focus,
+        window,
+        cx,
+    )
 }

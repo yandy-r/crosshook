@@ -1,12 +1,9 @@
-//! The launch section Hero Detail draws on its Launch options tab: the platform status, the
-//! nested-gamescope notice and the launch nags (YAN-904, from the shell's nag board), the launch
-//! buttons, Dry-run, the diagnostic report button, the warnings of the latest launch (a list the
-//! user confirms), the launch panel, and the pipeline detail with its focusable toggle and Copy
-//! buttons.
+//! The launch section Hero Detail draws on its Launch options tab: the launch buttons, Dry-run,
+//! the diagnostic report button, the warnings of the latest launch (a list the user confirms),
+//! the launch panel, and the pipeline detail with its focusable toggle and Copy buttons.
 
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::LaunchAction;
-use crosshook_view_model::nags::Surface;
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
@@ -20,7 +17,6 @@ use gpui::{
 use super::flow::LaunchFlow;
 use super::pipeline::detail;
 use super::LaunchPanel;
-use crate::widgets::{nags, platform_banner};
 
 /// Focus ids of the launch controls.
 pub const LAUNCH_GAME_ID: &str = "launch.game";
@@ -38,8 +34,6 @@ pub fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    // Built first, so its controls register before the launch buttons.
-    let banners = banners(flow, theme, focus, window, cx);
     let (can_game, can_trainer, two_step, has_profile, busy) = {
         let f = flow.read(cx);
         let state = f.panel().read(cx).state();
@@ -159,46 +153,11 @@ pub fn build(
         .flex_col()
         .gap(theme.spacing(12.0))
         .debug_selector(|| "launch.section".into())
-        .children(banners)
         .child(buttons)
         .children(warnings)
         .child(panel)
         .child(detail)
         .into_any_element()
-}
-
-/// The banners above the launch buttons, in show order: the platform status strip, the
-/// nested-gamescope notice, then the launch nags for the panel's resolved method (the umu
-/// nag only for a `proton_run` launch; nothing method-dependent until the target loaded, so
-/// a `steam_applaunch` profile never flashes the umu nag while it loads). Their controls
-/// register here, so Tab reaches the gamescope Dismiss and the nag actions before Launch
-/// Game. Without a board the section renders exactly as before. Read-only: the board owns
-/// every call.
-fn banners(
-    flow: &Entity<LaunchFlow>,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> Vec<AnyElement> {
-    let Some(board) = flow.read(cx).nags().cloned() else {
-        return Vec::new();
-    };
-    let inputs = flow.read(cx).panel().read(cx).inputs();
-    let method = inputs.profile.as_ref().map(|_| inputs.method);
-    let mut banners = Vec::new();
-    banners.extend(platform_banner::platform(&board, theme, focus, window, cx));
-    banners.extend(platform_banner::gamescope(&board, theme, focus, window, cx));
-    banners.extend(nags::stack(
-        &board,
-        Surface::Launch,
-        method,
-        theme,
-        focus,
-        window,
-        cx,
-    ));
-    banners
 }
 
 /// The pipeline detail toggle and, when open, the panel, with focusable controls.

@@ -464,3 +464,6 @@ fn an_environment_save_is_byte_identical_to_classic() {
         "the native environment save writes what Classic writes"
     );
 }
+
+mod command_args;
+mod steam;

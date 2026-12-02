@@ -58,6 +58,39 @@ impl From<HashVerifyResult> for VerifiedTrainerHash {
     }
 }
 
+impl From<crosshook_core::launch::command_arguments::CommandArgumentEntry>
+    for super::command_args::CommandArgEntry
+{
+    fn from(entry: crosshook_core::launch::command_arguments::CommandArgumentEntry) -> Self {
+        Self {
+            id: entry.id,
+            tokens: entry.tokens,
+            label: entry.label,
+            description: entry.description,
+            help_text: entry.help_text,
+            category: entry.category,
+            advanced: entry.advanced,
+            community: entry.community,
+            applicable_methods: entry.applicable_methods,
+            conflicts_with: entry.conflicts_with,
+        }
+    }
+}
+
+impl From<&crosshook_core::onboarding::Capability> for super::steam_options::CapabilityStatus {
+    fn from(capability: &crosshook_core::onboarding::Capability) -> Self {
+        use crosshook_core::onboarding::CapabilityState;
+        Self {
+            id: capability.id.clone(),
+            unavailable: match capability.state {
+                CapabilityState::Unavailable => true,
+                CapabilityState::Available | CapabilityState::Degraded => false,
+            },
+            rationale: capability.rationale.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

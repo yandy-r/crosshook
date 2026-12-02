@@ -154,7 +154,7 @@ async fn snapshot(app: BootstrappedApp) -> Snapshot {
     }
 }
 
-pub(super) fn format_time(date: DateTime<Local>) -> String {
+fn format_time(date: DateTime<Local>) -> String {
     date.format("%Y-%m-%d %H:%M %Z").to_string()
 }
 

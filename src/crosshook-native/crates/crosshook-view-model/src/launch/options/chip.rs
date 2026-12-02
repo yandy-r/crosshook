@@ -30,6 +30,23 @@ pub fn launch_autosave_status(
     }
 }
 
+/// The one chip of several launch sections (`useAutoSaveChip`): the status
+/// with the highest tone priority, the first one on a tie, and its index;
+/// idle when every section is.
+#[must_use]
+pub fn merge_launch_statuses(statuses: &[AutosaveStatus]) -> (AutosaveStatus, Option<usize>) {
+    let mut best: Option<(usize, &AutosaveStatus)> = None;
+    for (index, status) in statuses.iter().enumerate() {
+        if status.tone.priority() > best.map_or(0, |(_, b)| b.tone.priority()) {
+            best = Some((index, status));
+        }
+    }
+    match best {
+        Some((index, status)) => (status.clone(), Some(index)),
+        None => (AutosaveStatus::idle(), None),
+    }
+}
+
 /// A launch section whose save names itself in the chip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutosaveSectionLabel {
@@ -53,6 +70,21 @@ fn saved_detail(section: AutosaveSectionLabel) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_merged_chip_takes_the_highest_tone_and_the_first_on_a_tie() {
+        let saved = launch_autosave_status(&AutosaveStatus::saved(), None);
+        let error = AutosaveStatus::error("Failed to save", None);
+        let (merged, index) =
+            merge_launch_statuses(&[saved.clone(), error.clone(), AutosaveStatus::idle()]);
+        assert_eq!((merged, index), (error, Some(1)));
+        let (merged, index) = merge_launch_statuses(&[saved.clone(), saved.clone()]);
+        assert_eq!((merged, index), (saved, Some(0)));
+        assert_eq!(
+            merge_launch_statuses(&[AutosaveStatus::idle()]),
+            (AutosaveStatus::idle(), None)
+        );
+    }
 
     #[test]
     fn saving_and_saved_take_the_launch_wording() {

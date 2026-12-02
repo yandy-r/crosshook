@@ -230,3 +230,45 @@ fn the_chip_reports_saved_and_failed_writes(cx: &mut TestAppContext) {
         "{nodes:?}"
     );
 }
+
+#[gpui::test]
+fn the_argument_and_steam_bodies_draw_their_controls(cx: &mut TestAppContext) {
+    let fake = super::command_args::fake_with_catalog();
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::SteamApplaunch, ""), cx);
+        t.select(LaunchSubTab::CommandArguments, cx);
+    });
+    cx.run_until_parked();
+    let args_tab = tabs.read_with(cx, |t, _| t.command_args().clone());
+    args_tab.update(cx, |tab, cx| tab.toggle("dx12", true, cx));
+    sim.render(cx);
+    assert!(sim.drawn(cx, "section:Launch Command Arguments").is_some());
+    let args_nodes = nodes(&sim, cx);
+    assert!(
+        has(&args_nodes, gpui::accesskit::Role::CheckBox, "Arg dx12"),
+        "{args_nodes:?}"
+    );
+    assert!(has(
+        &args_nodes,
+        gpui::accesskit::Role::Button,
+        "More information about Arg dx11"
+    ));
+    assert!(has(&args_nodes, gpui::accesskit::Role::Button, "Add token"));
+    // Advanced entries sit behind the detail-level tabs.
+    assert!(!has(&args_nodes, gpui::accesskit::Role::CheckBox, "Arg vk"));
+
+    tabs.update(cx, |t, cx| t.select(LaunchSubTab::SteamOptions, cx));
+    cx.executor()
+        .advance_clock(super::super::steam_options_tab::PREVIEW_DEBOUNCE);
+    cx.run_until_parked();
+    sim.render(cx);
+    assert!(sim.drawn(cx, "steam:%command% -dx12").is_some());
+    let preview = sim.find(cx, "launch.options.steam.preview");
+    assert_eq!(preview.role(), Some(gpui::Role::Code));
+    let steam_nodes = nodes(&sim, cx);
+    assert!(
+        has(&steam_nodes, gpui::accesskit::Role::Button, "Copy"),
+        "{steam_nodes:?}"
+    );
+}
