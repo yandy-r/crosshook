@@ -1,6 +1,8 @@
 //! InstallService tests: request validation, default prefix path and error
-//! mapping here; the installer job in `start`.
+//! mapping here; the installer job in `start`, and the owner-bound runs
+//! (`start_owned`, `cancel`) in `owned`.
 
+mod owned;
 mod start;
 
 use std::fs;
