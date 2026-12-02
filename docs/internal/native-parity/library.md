@@ -80,7 +80,19 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 
 ## Real display check
 
-Run on E1 (Omarchy/Hyprland, AMD, Vulkan) against an isolated `HOME`/`XDG_*` root with 500 fixture profiles: grid with covers, search, list toggle, restart restores list, favorite with F persisted to the isolated `metadata.db`. Frame-time and keystroke-latency numbers were **not** recorded (machine under build load); see YAN-2692 for the bench scenarios.
+Run on E1 (Omarchy/Hyprland, AMD, Vulkan) against an isolated `HOME`/`XDG_*` root with 500 fixture profiles: grid with covers, search, list toggle, restart restores list, favorite with F persisted to the isolated `metadata.db`. Frame-time and keystroke-latency numbers were not recorded in that check (the machine was under build load). They were measured afterwards in YAN-2692; see [Performance](#performance).
+
+## Performance
+
+Measured on E1 on 2026-12-02 ([YAN-2692](https://linear.app/itcn/issue/YAN-2692)) with the opt-in native bench scenarios `library_search`, `library_grid` and `library_list`, which drive the production Library with the 500-profile fixture. The setup was a bare KWin DRM session at 180.06 Hz with the default renderer (NVIDIA RTX 5070 Laptop, Vulkan). Details and raw rows: [`docs/internal/bench/native/E1-kwin-library/`](../bench/native/E1-kwin-library/README.md).
+
+| Check                                  | Budget (E1)                    | Measured                                                    | Verdict                                                                  |
+| -------------------------------------- | ------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Search keystroke-to-photon p95         | ≤ 25 ms                        | 13.4 ms (120 trials; p50 10.1 ms)                           | Pass                                                                     |
+| Scroll p95 / p99 frame time, grid/list | ≤ 8.3 / 12.5 ms (120 Hz class) | p95 5.73–5.77 ms, p99 ≤ 9.79 ms per run                     | Pass                                                                     |
+| Scroll pacing (missed vblanks, drops)  | < 0.5 % over 1.5×; < 1 % drops | 0.17–2.53 % over 1.5× per run; one run aborted at 9 % drops | Fail, not consistent: [YAN-2801](https://linear.app/itcn/issue/YAN-2801) |
+
+E2 (Steam Deck, ≤ 40 ms) is not measured yet; it stays with [YAN-2493](https://linear.app/itcn/issue/YAN-2493).
 
 ## Snapshots
 
