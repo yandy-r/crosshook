@@ -1,5 +1,12 @@
 use super::*;
+use crate::library::LibraryFilter;
 use crate::testing::Script;
+
+fn library_with(filter: LibraryFilter) -> RouteState<&'static str> {
+    let mut state = RouteState::page("library");
+    state.library_filter = filter;
+    state
+}
 
 const TRANSITION: [NavigationEffect; 2] = [
     NavigationEffect::Autosave(AutosaveEvent::Flush),
@@ -80,6 +87,52 @@ fn history_discards_the_oldest_entry_at_the_cap() {
     let _ = script
         .step(Navigation::Forward, [])
         .assert_state(|history| assert_eq!(history.current().route, HISTORY_CAP + 10));
+}
+
+#[test]
+fn library_filter_is_a_location_so_back_returns_to_the_previous_filter() {
+    let all = library_with(LibraryFilter::All);
+    let favorites = library_with(LibraryFilter::Favorites);
+    let running = library_with(LibraryFilter::CurrentlyRunning);
+    let _ = Script::new(NavHistory::new(all.clone()))
+        .assert_state(|history| {
+            assert!(!history.will_navigate(&Navigation::Push(all.clone())));
+            assert!(history.will_navigate(&Navigation::Push(favorites.clone())));
+        })
+        // Re-selecting the active filter is a no-op, not a history entry.
+        .step(Navigation::Push(all.clone()), [])
+        .step(Navigation::Push(favorites.clone()), TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &favorites))
+        .step(Navigation::Push(running.clone()), TRANSITION)
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &favorites))
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &all))
+        .step(Navigation::Forward, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &favorites));
+}
+
+#[test]
+fn a_toolbar_filter_change_is_remembered_without_a_history_entry() {
+    let all = library_with(LibraryFilter::All);
+    let favorites = library_with(LibraryFilter::Favorites);
+    let running = library_with(LibraryFilter::CurrentlyRunning);
+    // The toolbar sets Favorites on the All entry; a quick-filter Push to
+    // Currently Playing must leave Favorites (not All) as the Back target,
+    // and the Remember step itself adds no entry.
+    let _ = Script::new(NavHistory::new(all))
+        .step(
+            Navigation::RememberLibraryFilter(LibraryFilter::Favorites),
+            [],
+        )
+        .assert_state(|history| {
+            assert_eq!(history.current(), &favorites);
+            assert!(!history.can_go_back());
+            assert!(!history.will_navigate(&Navigation::Push(favorites.clone())));
+        })
+        .step(Navigation::Push(running), TRANSITION)
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &favorites));
 }
 
 #[test]

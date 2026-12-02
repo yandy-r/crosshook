@@ -149,6 +149,11 @@ impl Shell {
             profile: card.name,
             tab,
         });
+        // Hero keeps the filter of the list it was opened from, so Back
+        // from Hero restores that filter (YAN-2790).
+        if let Some(library) = &self.library {
+            destination.library_filter = library.read(cx).view_model().filter();
+        }
         self.navigate_to(destination, window, cx);
     }
 
