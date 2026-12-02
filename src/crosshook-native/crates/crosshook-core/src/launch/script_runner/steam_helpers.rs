@@ -37,12 +37,12 @@ fn build_flatpak_unshare_bash_command(
         "LOGNAME",
         "SHELL",
         "PATH",
-        "DISPLAY",
+        // No DISPLAY/XAUTHORITY: the sandbox values are never the host's,
+        // and `host_environment_map` already carries the host ones when known.
         "WAYLAND_DISPLAY",
         "GAMESCOPE_WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR",
         "DBUS_SESSION_BUS_ADDRESS",
-        "XAUTHORITY",
         "XDG_SESSION_TYPE",
         "XDG_CURRENT_DESKTOP",
     ] {
