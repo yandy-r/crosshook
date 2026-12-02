@@ -11,8 +11,9 @@
 //! review stage is [`review`] and [`checklist`]. Nothing is saved until Save Profile.
 //!
 //! [`OnboardingWizardView::open`] opens one modal that re-reads this entity every frame (the gate
-//! modal's pattern). Nothing in the app opens it yet: the first-run trigger and Library "Add
-//! game" are YAN-870's entry-point change.
+//! modal's pattern). The shell opens it (`shell::view::onboarding`): once at start when
+//! [`OnboardingHost::first_run`] says setup is due, from Library "Add game" and from Settings
+//! > General "Run setup wizard".
 //!
 //! # Effects
 //!
@@ -80,7 +81,8 @@ use gpui::{
 };
 
 use crate::bridge::{
-    call, stall, EffectRunner, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime,
+    call, stall, EffectRunner, LocalFuture, ProfileEditorIntent, ProfileEditorModel,
+    ProfileEditorRuntime,
 };
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
@@ -110,6 +112,10 @@ fn changes_readiness(intent: &OnboardingIntent) -> bool {
 /// Runs when the wizard closes: the saved profile's name, or `None` when setup was skipped.
 type CloseFn = Rc<dyn Fn(Option<String>, &mut gpui::Window, &mut App)>;
 
+/// Whether the first-run wizard is due: the startup report's `show && !has_profiles`. A failed
+/// read answers `false`, like Classic's unavailable report.
+pub type FirstRunFn = Rc<dyn Fn() -> LocalFuture<bool>>;
+
 /// What the wizard needs from outside the view.
 #[derive(Clone)]
 pub struct OnboardingHost {
@@ -123,6 +129,9 @@ pub struct OnboardingHost {
     pub links: Rc<dyn ExternalLinks>,
     /// The controller session is a Steam Deck: show the on-screen keyboard hint.
     pub steam_deck: bool,
+    /// Read once by the shell when it mounts, to open the wizard on a fresh install. `None`
+    /// (tests of the wizard alone, hosts without a startup report) never opens it by itself.
+    pub first_run: Option<FirstRunFn>,
 }
 
 /// The wizard: its view-model, the profile editor holding the draft, and the open modal.

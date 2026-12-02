@@ -15,6 +15,7 @@ mod gamepad_tests;
 mod hero;
 mod launch;
 mod navigation;
+mod onboarding;
 mod panels;
 mod render;
 mod reveal;
@@ -43,6 +44,7 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::install::{InstallHost, InstallScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
+use crate::screens::onboarding::OnboardingHost;
 use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
 use crate::screens::settings::{SettingsHost, SettingsScreen};
 
@@ -82,6 +84,10 @@ pub struct ShellHost {
     /// The Install & Run page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub install: Option<InstallHost>,
+    /// The onboarding wizard's link to the app: opens on a fresh install, from the Library's Add
+    /// game and from Settings > General. `None` (tests of the shell alone) leaves Add game
+    /// disabled and hides the Settings row.
+    pub onboarding: Option<OnboardingHost>,
     /// Whether neither single-instance guard protects this process (the startup report's
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
     /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
@@ -97,6 +103,7 @@ pub struct ShellHost {
 
 pub use assist::{LEGEND_HEIGHT, SKIP_LINK_ID, SKIP_LINK_LABEL};
 pub use launch::ShellLaunchHost;
+pub use onboarding::{NoticeClosed, StartupNotice, SETUP_ALREADY_RUNNING};
 
 /// Focus id of the main control of an unported page ("Open in Classic UI"): the route table's
 /// constant, the declared default focus of every route the native UI does not have yet.
@@ -168,6 +175,8 @@ pub struct Shell {
     launch: Option<Entity<LaunchFlow>>,
     /// The Settings page, created at startup with the Library.
     settings: Option<Entity<SettingsScreen>>,
+    /// The onboarding wizard and its first-run state, when the onboarding host was given.
+    onboarding: Option<onboarding::Onboarding>,
     /// Whether the controller reader should run (startup resolution,
     /// then the Settings page's live choice).
     gamepad_on: bool,
@@ -190,7 +199,14 @@ impl Shell {
         let announcer = Announcer::new(cx);
         let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
+        let onboarding = onboarding::Onboarding::create(&host);
+        let open_wizard = onboarding
+            .is_some()
+            .then(|| onboarding::open_wizard_fn(cx.weak_entity()));
         let mut library_host = host.library.clone();
+        if let (Some(library), Some(open)) = (library_host.as_mut(), open_wizard.clone()) {
+            library.add_game = Some(open);
+        }
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
@@ -218,6 +234,9 @@ impl Shell {
             screen
         });
         let settings = host.settings.clone().map(|mut settings_host| {
+            if open_wizard.is_some() {
+                settings_host.setup_wizard = open_wizard;
+            }
             let shell = cx.weak_entity();
             settings_host.on_section = Some(Rc::new(move |section, window, cx| {
                 shell
@@ -268,6 +287,7 @@ impl Shell {
             console,
             launch,
             settings,
+            onboarding,
             gamepad_on: controller_mode,
             gamepad: None,
             legend: None,
@@ -275,6 +295,7 @@ impl Shell {
         if controller_mode {
             shell.start_gamepad(window, cx);
         }
+        shell.start_first_run(window, cx);
         shell
     }
 

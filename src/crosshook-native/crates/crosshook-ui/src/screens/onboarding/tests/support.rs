@@ -362,6 +362,7 @@ pub(super) fn rig(
         clipboard: clipboard.clone(),
         links: links.clone(),
         steam_deck,
+        first_run: None,
     };
     let announcements = said.clone();
     // The editor's Selects take Up and Down from these bindings (the app binds them for its

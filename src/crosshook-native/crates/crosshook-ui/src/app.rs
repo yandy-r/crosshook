@@ -11,6 +11,7 @@ use crate::bridge::{self, Session, Started};
 use crate::crash::{self, CrashNotice};
 use crate::crash_notice;
 use crate::platform::{kit_focus, kit_theme, logging};
+use crate::screens::onboarding::FirstRunFn;
 use crate::shell::{self, Shell, ShellHost};
 
 /// gpui's compositor name when no display server is reachable.
@@ -199,17 +200,31 @@ fn open_main_window(
                 shell
             })?;
             if let Some(notice) = notice {
-                let overlays = shell.read(cx).overlays().clone();
+                // Through the shell, which opens it at once and holds the first-run wizard back
+                // until it closes (see `shell::view::onboarding`).
                 let session = session.clone();
-                let opened = crash_notice::open(
-                    &overlays,
-                    notice,
-                    move |notice, _| bridge::acknowledge_crash(&session, notice.log_path.clone()),
-                    cx,
-                );
-                if !opened {
-                    tracing::warn!("the crash notice could not open; it shows on the next start");
-                }
+                shell.update(cx, |shell, cx| {
+                    shell.show_startup_notice(
+                        Box::new(move |overlays, closed, cx| {
+                            let opened = crash_notice::open(
+                                overlays,
+                                notice,
+                                move |notice, _| {
+                                    bridge::acknowledge_crash(&session, notice.log_path.clone());
+                                },
+                                move |window, cx| closed(window, cx),
+                                cx,
+                            );
+                            if !opened {
+                                tracing::warn!(
+                                    "the crash notice could not open; it shows on the next start"
+                                );
+                            }
+                            opened
+                        }),
+                        cx,
+                    );
+                });
             }
         }
         #[cfg(feature = "gallery")]
@@ -239,6 +254,8 @@ fn describe_window(
 fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     let writer = session.layout_writer().clone();
     let handoff = session.clone();
+    let mut onboarding = bridge::onboarding_host(session, cx);
+    onboarding.first_run = first_run_read(onboarding.first_run.take(), bridge::bench::enabled());
     ShellHost {
         prefs: session.layout_prefs(),
         limits: bridge::layout_limits(),
@@ -251,6 +268,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         detail: Default::default(),
         proton_manager: Some(bridge::proton_manager_host(session)),
         install: Some(bridge::install_host(session, cx)),
+        onboarding: Some(onboarding),
         instance_unguarded: session.instance_unguarded(),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
@@ -261,6 +279,12 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         controller_mode: session.controller().enabled,
         pad_layout: pad_layout(session.controller()),
     }
+}
+
+/// The first-run read the shell gets: none in a bench run, which never opens a first-run modal
+/// over what it observes (Add game and Run setup wizard still work).
+fn first_run_read(read: Option<FirstRunFn>, bench: bool) -> Option<FirstRunFn> {
+    read.filter(|_| !bench)
 }
 
 /// The legend's glyphs: the Deck's on a Deck, else Xbox, the layout gilrs' mappings
@@ -320,4 +344,27 @@ fn open_profile_editor(
         })
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::ready;
+
+    use super::*;
+
+    fn read() -> Option<FirstRunFn> {
+        Some(Rc::new(|| Box::pin(ready(true))))
+    }
+
+    #[test]
+    fn a_bench_run_has_no_first_run_read() {
+        assert!(first_run_read(read(), true).is_none());
+        assert!(first_run_read(None, true).is_none());
+    }
+
+    #[test]
+    fn a_normal_run_keeps_the_first_run_read() {
+        assert!(first_run_read(read(), false).is_some());
+        assert!(first_run_read(None, false).is_none());
+    }
 }

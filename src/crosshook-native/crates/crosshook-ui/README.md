@@ -42,11 +42,12 @@ All of it is runtime-only state (nothing is persisted).
 | `Keyed<K, Task<()>>`                        | gpui's `Subscription::run_with`: `sync`/`ensure` keep one task per stable id, so re-syncing on every update never starts a duplicate stream; dropping an id cancels its task.                                                                                                                                                      |
 | `job_subscription` / `session_subscription` | Run a `JobStream` / `SessionStream` into the view. Handle-first (M1-04): the stream is subscribed when the job or launch starts; `Session::job_stream(id)` re-attaches.                                                                                                                                                            |
 | `app_events`                                | The one bus subscription per view, mapped to `UiEvent`. `UiEvent::Resync` (bus lag) means refetch everything shown.                                                                                                                                                                                                                |
-| `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; replaces Classic's sleep-delayed startup events.                                                                                                                                                                      |
+| `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; replaces Classic's sleep-delayed startup events. The onboarding first run is its first consumer (read once, never re-read).                                                                                           |
 | `dispatch` + `EffectRunner`                 | Reduce one view-model intent (timed), notify, run each effect off-thread, feed the answer back as an intent.                                                                                                                                                                                                                       |
 | `LibraryEffects` / `AppLibrary`             | Library effects over a `LibraryPort`. The favorite toggle is optimistic: the card flips in the same update and reverts when the save fails.                                                                                                                                                                                        |
 | `CollectionsPort` / `AppCollections`        | Collection membership for the Library card menu's Add to collection (YAN-2722): read on every open (no cached copy, so no change event), add / remove, create.                                                                                                                                                                     |
 | `ProtonManagerEffects` / `AppProtonManager` | Proton Manager effects over a `ProtonManagerPort` (YAN-826): providers, roots, catalog, installs. An install sends the port's own catalog entry for the row; its progress feed is parked in `ProgressFeeds` and run with `progress_subscription` (coalesced, no polling). Cancel is owner-scoped (`NotFound` = nothing to cancel). |
+| `OnboardingEffects` / `AppOnboarding`       | Onboarding wizard effects over an `OnboardingPort` (YAN-870): the cached host snapshot, the `host-readiness` probe, `dismiss_onboarding`. `onboarding_host` builds the shell's `OnboardingHost` (editor runner, clipboard, allow-listed links, Deck flag, the first-run read).                                                     |
 | `stall::time_update`                        | Debug builds warn when an update takes over 4 ms; this crate's tests fail over 16 ms.                                                                                                                                                                                                                                              |
 
 Receiving from a channel (job, session and bus streams) is wake-on-event and
@@ -231,8 +232,7 @@ simulator tests (fake launch and dependency services). The throughput scenario
 profile, with the readiness checks on the review stage (parity oracle: Classic
 `OnboardingWizard.tsx`). State is `crosshook_view_model::onboarding::OnboardingWizard`; the draft
 lives in a `ProfileEditorView` the wizard owns, so the four editing stages draw the editor's own
-sections and nothing is saved until Save Profile. **Not reachable yet:** nothing in the app opens
-it; the first-run trigger and Library "Add game" are the entry-point change that follows.
+sections and nothing is saved until Save Profile.
 
 - **Host contract (`OnboardingHost`).** `runner` runs the wizard's service effects (cached
   snapshot, probe, `dismiss_onboarding`; `bridge::OnboardingEffects`), `editor_runner` the
@@ -264,6 +264,51 @@ it; the first-run trigger and Library "Add game" are the entry-point change that
   rest are counted in an "N more not shown" line). Copy command is offered only for printable
   ASCII the sanitizer leaves unchanged, and Open docs goes through `platform::links::open_link`
   (the allow-list). Copy is ASCII-only text: lookalike characters never reach the clipboard.
+
+### Entry points
+
+The setup wizard is a modal (`screens::onboarding::OnboardingWizardView`, state in
+`crosshook_view_model::onboarding`) that creates a first profile, with readiness checks on its
+review stage. The shell owns one wizard (`ShellHost::onboarding`, built by
+`bridge::onboarding_host`; `shell/view/onboarding.rs` holds the entry points) and opens it in create
+mode from three places:
+
+- **First run.** When the shell is built it asks `OnboardingHost::first_run` once (the production
+  host reads `Session::startup_snapshot()`; `OnboardingPrompt::should_open()` is `show &&
+!has_profiles`) and opens the wizard when setup is due. The answer arrives on gpui's executor: no
+  sleep, no polling, and the first frame is already drawn. The read happens once per app run, and
+  `UiEvent::refreshes_startup_report()` events are not consumed for it, so a refresh never re-opens a
+  wizard the user skipped. A failed read keeps it closed. Bench runs (`CROSSHOOK_BENCH=1`) leave
+  `first_run` unset. Opening the wizard from anywhere ends the first run, so an answer that arrives
+  after Add game opened it is ignored (no second modal, the draft is not reset).
+- **Library Add game** (the toolbar and the empty library): `LibraryHost::add_game`, filled by the
+  shell. A saved profile becomes the Library's selection (`LibraryScreen::select_created`); a skip
+  changes nothing. Import from Steam stays a disabled seam.
+- **Settings > General "Run setup wizard"**: `SettingsHost::setup_wizard`, filled by the shell; a
+  saved profile takes the user to the Library with it selected. Hidden when the shell has no
+  onboarding host.
+
+**With the crash notice.** `app.rs` hands the notice to `Shell::show_startup_notice`, which opens it
+at once: the notice never waits for the first-run read. When the answer says setup is due while a
+startup notice is open, the wizard waits for the last open notice to close (any way) and then opens,
+so the notice is always the top modal. **Add game / Run setup wizard** while the wizard cannot open
+show an info toast ("Setup is already running."). The wizard (and its profile editor, whose
+constructor loads the editor context) is built on its first open, so shell start makes no service
+call for it.
+
+**Dismissal.** Skip (or Escape on the first stage, after a confirmation when something was typed) and
+a successful save call `dismiss_onboarding` (`onboarding_completed = true` in `settings.toml`), from
+every entry point, as Classic does. Escape and gamepad B go back on later stages. Closing the app
+dismisses nothing.
+
+**Storage.** Runtime-only (stage, readiness result, banners, the shell's first-run flag). Persisted
+data is the existing `onboarding_completed` and the host readiness snapshot, both written by the
+bridge's effects. No command palette entry exists yet (YAN-840).
+
+Tests: `tests/core_loop/onboarding/` (production shell over a fixture app: first run, ordering with a
+startup notice, Add game through a real `ProfileWriter` save, Settings, the empty library),
+`screens/onboarding/tests/` (the wizard over fakes), `screens/library/tests/add_game.rs`. Parity:
+[`docs/internal/native-parity/onboarding.md`](../../../../docs/internal/native-parity/onboarding.md).
 
 ## Controller input (YAN-839)
 

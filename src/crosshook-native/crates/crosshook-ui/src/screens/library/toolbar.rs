@@ -14,7 +14,8 @@ use gpui::{
 };
 use gpui_component::input::Input;
 
-use super::LibraryScreen;
+use super::{AddGameFn, LibraryScreen};
+use crosshook_widgets::overlay::Overlays;
 
 /// The search field's accessible name.
 const SEARCH_LABEL: &str = "Search games";
@@ -77,7 +78,7 @@ pub(super) fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (sort, filter, mode, playing, favorites, overlays, search) = {
+    let (sort, filter, mode, playing, favorites, overlays, search, add_game) = {
         let s = screen.read(cx);
         (
             s.vm.sort(),
@@ -87,6 +88,7 @@ pub(super) fn build(
             s.vm.favorites_available(),
             s.overlays.clone(),
             s.search.clone(),
+            s.add_game.clone(),
         )
     };
 
@@ -180,20 +182,14 @@ pub(super) fn build(
             IMPORT_STEAM_ID,
             "Import from Steam",
             ButtonVariant::Secondary,
+            None,
         ),
-        (ADD_GAME_ID, "Add game", ButtonVariant::Primary),
+        (ADD_GAME_ID, "Add game", ButtonVariant::Primary, add_game),
     ]
-    .map(|(id, label, variant)| {
-        let face = styles::button(theme, variant, ButtonSize::Regular)
-            .apply(div())
-            .flex()
-            .items_center()
-            .opacity(0.5)
-            .child(label);
-        let control = Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
-            .disabled(true)
-            .build(focus, window, cx);
-        Tooltip::new(format!("{id}.tooltip"), NOT_PORTED).wrap(&overlays, control)
+    .map(|(id, label, variant, action)| {
+        entry_button(
+            id, label, variant, action, &overlays, theme, focus, window, cx,
+        )
     });
 
     div()
@@ -213,6 +209,41 @@ pub(super) fn build(
                 .children(trailing),
         )
         .into_any_element()
+}
+
+/// One of the Library's entry buttons, in the toolbar and in the empty library. With an
+/// `action` it runs it (Add game opens the wizard); without, it is a disabled seam for a
+/// feature that is not ported yet (Import from Steam), with the tooltip saying so.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn entry_button(
+    id: &'static str,
+    label: &'static str,
+    variant: ButtonVariant,
+    action: Option<AddGameFn>,
+    overlays: &Overlays,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let live = action.is_some();
+    let face = styles::button(theme, variant, ButtonSize::Regular)
+        .apply(div())
+        .flex()
+        .items_center()
+        .when(!live, |face| face.opacity(0.5))
+        .child(label);
+    let mut control =
+        Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face).disabled(!live);
+    if let Some(action) = action {
+        control = control.on_activate(move |window, cx| action(window, cx));
+    }
+    let control = control.build(focus, window, cx);
+    if live {
+        control
+    } else {
+        Tooltip::new(format!("{id}.tooltip"), NOT_PORTED).wrap(overlays, control)
+    }
 }
 
 fn group(theme: &Theme, children: Vec<AnyElement>) -> gpui::Div {

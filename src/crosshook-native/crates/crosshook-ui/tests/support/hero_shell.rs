@@ -90,6 +90,7 @@ fn host() -> ShellHost {
         settings: None,
         proton_manager: None,
         install: None,
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

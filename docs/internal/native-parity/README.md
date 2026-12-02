@@ -2,6 +2,14 @@
 
 Start with the [screen parity checklist](TEMPLATE.md). Use Classic to identify the observable behavior and service contract. Keep reducer and validation boundary cases in `crosshook-view-model` and drive the native UI through the actual controls for the interactions users perform.
 
+## Screen checklists
+
+Each ported screen has a filled-in copy of the checklist, in this folder:
+
+- [Library](library.md), [Hero Detail](hero-detail.md), [Launch](launch.md) and the [profile editor](profile-editor.md): the core loop.
+- [Proton Manager](proton-manager.md), [Advanced Settings](settings-advanced.md) and the [onboarding wizard](onboarding.md) (a modal with three entry points: first run, Library Add game, Settings > General).
+- Cross-cutting maps and checks: [dialogs](dialog-map.md), [icons](icon-map.md), the [Orca checklist](a11y-orca.md) and the [alpha 2 screen-reader checkpoint](a11y-checkpoint-alpha2.md).
+
 ## Behavior tests
 
 Add tests alongside the [example behavior tests](../../../src/crosshook-native/crates/crosshook-ui/tests/behavior.rs). Each `#[gpui::test]` receives a `TestAppContext`. Call `fixture_app()` for real application services and stores, and keep the returned fixture alive while the screen is using them. Prepare plain view data through the bridge before opening the window. The fixture uses temporary configuration and data roots and starts offline with startup scans and the session bus disabled. Each test gets a fresh copy of the synthetic M0-01 inputs. See their [provenance](../../../src/crosshook-native/crates/crosshook-ui/tests/fixtures/m0-01/README.md).
@@ -25,6 +33,8 @@ The core loop (Library, Hero Detail, the profile editor and Launch) is checked a
 cd src/crosshook-native
 env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test core_loop
 ```
+
+The same target also holds `onboarding.rs`, the onboarding entry points: the production shell over a fixture app (first run on a store with no profiles, Add game and Settings through a real `ProfileWriter` save). The fixture's services run on their own runtime thread, so these tests wait with a bounded loop (`settle`) instead of one `run_until_parked`.
 
 The create, edit and autosave flows of the profile workspace, and export, import and known-good, run on the same fixture stores in the `profile_editor`, `profile_workspace`, `profile_exchange` and `hero_trainer` targets. CI runs the five fixture-store targets together in `.github/workflows/native-ui-snapshots.yml` under a 3-minute budget.
 

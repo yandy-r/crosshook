@@ -210,6 +210,7 @@ fn open_with(
         proton_manager: Some(manager),
         settings: None,
         install: None,
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

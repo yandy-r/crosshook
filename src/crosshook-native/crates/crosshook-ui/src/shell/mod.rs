@@ -24,4 +24,6 @@ pub use route::{
     assert_zone_contract, GamepadBackBehavior, GamepadRouteContract, Route, RouteInfo,
     SidebarSection, OPEN_CLASSIC_ID,
 };
-pub use view::{Shell, ShellHost, ShellLaunchHost};
+pub use view::{
+    NoticeClosed, Shell, ShellHost, ShellLaunchHost, StartupNotice, SETUP_ALREADY_RUNNING,
+};

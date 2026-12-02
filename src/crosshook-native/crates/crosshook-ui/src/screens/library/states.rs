@@ -4,9 +4,7 @@
 use crosshook_view_model::library::{LibraryIntent, LibraryViewMode, LoadState};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
-use crosshook_widgets::overlay::{
-    AnchorTarget, OpenContextMenu, Overlays, Tooltip, CONTEXT_MENU_CONTEXT,
-};
+use crosshook_widgets::overlay::{AnchorTarget, OpenContextMenu, Overlays, CONTEXT_MENU_CONTEXT};
 use crosshook_widgets::r#virtual::{ActivateItem, ItemContext, VirtualList, VirtualListState};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
@@ -18,7 +16,8 @@ use gpui::{
 
 use super::actions::{ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 use super::card::{self, Tile};
-use super::{grid, list, menu, DetailTab, LibraryScreen, CARD_ASPECT, LIST_ROW_HEIGHT};
+use super::toolbar::entry_button;
+use super::{grid, list, menu, AddGameFn, DetailTab, LibraryScreen, CARD_ASPECT, LIST_ROW_HEIGHT};
 use crate::media::{cover_placeholder, with_prefetch, PlaceholderMotion, TextureSize};
 use std::{cell::Cell, rc::Rc};
 
@@ -60,8 +59,11 @@ pub(super) fn body(
         }
         LoadState::Loaded => {
             let list = if len == 0 && no_profiles {
-                let overlays = screen.read(cx).overlays.clone();
-                empty_library(theme, &overlays, focus, window, cx)
+                let (overlays, add_game) = {
+                    let screen = screen.read(cx);
+                    (screen.overlays.clone(), screen.add_game.clone())
+                };
+                empty_library(theme, &overlays, add_game, focus, window, cx)
             } else if len == 0 {
                 message(theme, "No games match your search or filters.")
             } else {
@@ -378,29 +380,29 @@ fn message(theme: &Theme, text: &'static str) -> AnyElement {
 fn empty_library(
     theme: &Theme,
     overlays: &Overlays,
+    add_game: Option<AddGameFn>,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let buttons = [
-        ("library.empty.add-game", "Add game", ButtonVariant::Primary),
+        (
+            "library.empty.add-game",
+            "Add game",
+            ButtonVariant::Primary,
+            add_game,
+        ),
         (
             "library.empty.import-steam",
             "Import from Steam",
             ButtonVariant::Secondary,
+            None,
         ),
     ]
-    .map(|(id, label, variant)| {
-        let face = styles::button(theme, variant, ButtonSize::Regular)
-            .apply(div())
-            .flex()
-            .items_center()
-            .opacity(0.5)
-            .child(label);
-        let control = Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
-            .disabled(true)
-            .build(focus, window, cx);
-        Tooltip::new(format!("{id}.tooltip"), super::toolbar::NOT_PORTED).wrap(overlays, control)
+    .map(|(id, label, variant, action)| {
+        entry_button(
+            id, label, variant, action, overlays, theme, focus, window, cx,
+        )
     });
     div()
         .p(theme.spacing(24.0))
