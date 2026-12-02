@@ -60,4 +60,17 @@ impl MetadataStore {
             Ok(keys)
         })
     }
+
+    /// Deletes every readiness nag dismissal, expired or not (Settings ›
+    /// General, Reset dismissed tips) and returns the number of rows removed.
+    /// A write: refused on a read-only store like [`Self::dismiss_readiness_nag`].
+    pub fn clear_readiness_nag_dismissals(&self) -> Result<usize, MetadataStoreError> {
+        self.with_conn_mut("clear readiness nag dismissals", |conn| {
+            conn.execute("DELETE FROM readiness_nag_dismissals", [])
+                .map_err(|source| MetadataStoreError::Database {
+                    action: "clear readiness nag dismissals",
+                    source,
+                })
+        })
+    }
 }

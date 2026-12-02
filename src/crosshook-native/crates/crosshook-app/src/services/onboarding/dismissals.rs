@@ -89,7 +89,48 @@ impl OnboardingService {
         })
         .await
     }
+
+    /// Restores every dismissed tip (Settings › General, Reset dismissed
+    /// tips): clears the two legacy timestamps in settings.toml, then every
+    /// SQLite dismissal row, so Classic and the native UI agree again.
+    ///
+    /// Settings go first, like [`Self::dismiss_legacy_nag`]: a failed settings
+    /// write leaves the rows as they were. With the metadata store disabled
+    /// only settings are cleared. A failed row delete is reported with
+    /// [`MSG_NAG_RESET_FAILED`], after the settings were cleared.
+    pub async fn reset_nag_dismissals(&self) -> Result<(), AppError> {
+        let service = self.clone();
+        run_blocking(move || {
+            let result = service.settings.update(|settings| {
+                settings.install_nag_dismissed_at = None;
+                settings.steam_deck_caveats_dismissed_at = None;
+                Ok::<(), Infallible>(())
+            })?;
+            match result {
+                Ok(()) => (),
+                Err(never) => match never {},
+            }
+            if service.metadata.is_available() {
+                match service.metadata.clear_readiness_nag_dismissals() {
+                    Ok(_) => (),
+                    Err(error) => {
+                        tracing::warn!(%error, "failed to clear the SQLite readiness nag dismissals after the settings reset");
+                        return Err(AppError::new(
+                            AppErrorKind::Internal,
+                            MSG_NAG_RESET_FAILED,
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
 }
+
+/// Fixed, path-free text when the metadata rows could not be cleared.
+pub const MSG_NAG_RESET_FAILED: &str =
+    "the dismissed tips could not be restored from the metadata store";
 
 pub(super) fn require_readiness_metadata(metadata: &MetadataStore) -> Result<(), AppError> {
     if metadata.is_available() {
