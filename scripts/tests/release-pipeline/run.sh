@@ -16,13 +16,21 @@
 #   - --push pushes the branch before the tag.
 #
 # Usage: scripts/tests/release-pipeline/run.sh
-# Needs git, git-cliff, python3 and appstreamcli. Run by .github/workflows/lint.yml.
+# Needs git, git-cliff, python3 and appstreamcli. Run by .github/workflows/lint.yml and by the
+# pre-commit hook (scripts/lint.sh runs everything when no category flag is given).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP_ID="dev.crosshook.CrossHook"
 # No bytecode caches in the scratch repository: prepare-release.sh needs a clean tree.
 export PYTHONDONTWRITEBYTECODE=1
+# Git exports GIT_DIR, GIT_INDEX_FILE and friends to a hook so that the hook's commands find
+# the invoking repository (githooks(5)). This script builds a scratch repository of its own:
+# under the pre-commit hook those variables would send every `git` below to the real one
+# instead. Clear them first, as githooks(5) recommends for a foreign repository.
+unset GIT_CONFIG_PARAMETERS
+mapfile -t git_env < <(git rev-parse --local-env-vars)
+unset "${git_env[@]}"
 FAILURES=0
 W=""
 
