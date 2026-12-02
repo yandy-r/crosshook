@@ -8,6 +8,7 @@ pub mod hero;
 pub mod install;
 pub mod launch;
 pub mod library;
+pub mod onboarding;
 pub mod prefix_deps;
 pub mod profiles;
 pub mod proton_manager;

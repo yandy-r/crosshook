@@ -1,0 +1,379 @@
+//! The onboarding wizard (YAN-870, M3-07): a modal of up to five stages that creates a first
+//! profile, with readiness checks on the review stage.
+//!
+//! Parity oracle: Classic `OnboardingWizard.tsx`, `components/onboarding/*`,
+//! `components/wizard/*` and `components/ReadinessChecklist.tsx`.
+//!
+//! State lives in `crosshook_view_model::onboarding::OnboardingWizard` (stage, readiness result,
+//! banners, the save flow); the draft being edited lives in a [`ProfileEditorView`] the wizard
+//! owns, opened on a new profile. The four editing stages draw the editor's own sections
+//! ([`ProfileEditorView::build_section`]), so they are not a second copy of the form; the
+//! review stage is [`review`] and [`checklist`]. Nothing is saved until Save Profile.
+//!
+//! [`OnboardingWizardView::open`] opens one modal that re-reads this entity every frame (the gate
+//! modal's pattern). Nothing in the app opens it yet: the first-run trigger and Library "Add
+//! game" are YAN-870's entry-point change.
+//!
+//! # Effects
+//!
+//! Service effects (the cached snapshot, the probe, `dismiss_onboarding`) run through the host's
+//! [`EffectRunner`]. `SaveDraft` and `Close` are the screen's own: saving sends the editor its
+//! Save intent (the editor saves through its runner, so through `ProfileWriter`) and answers the
+//! wizard once the editor settles; closing closes the modal and calls the opener.
+//!
+//! # Escape and gamepad B
+//!
+//! The modal takes them itself (`ModalSpec::on_dismiss_request`): on the first stage they skip
+//! setup, asking first when something was typed; on later stages they go back. A backdrop click
+//! does nothing (the policy is Escape only), as in Classic.
+//!
+//! # Focus
+//!
+//! The editor's controls are page controls. Drawn through
+//! `FocusLayer::with_modal_scope` they register in the modal's scope, so they are reachable
+//! under the modal's focus trap. The body scrolls inside the modal, with its own scroll handle,
+//! so keyboard focus reveals a control below the fold.
+//!
+//! Storage: runtime-only. `onboarding_completed` is written by the bridge's effect, the profile
+//! by the editor's save.
+
+mod actions;
+mod checklist;
+mod footer;
+mod frame;
+mod modal;
+mod review;
+#[cfg(all(test, feature = "test-support"))]
+mod tests;
+
+use std::rc::Rc;
+
+use crosshook_view_model::launch::LaunchMethod;
+use crosshook_view_model::onboarding::{
+    apply_seed, OnboardingEffect, OnboardingIntent, OnboardingWizard, ProfileCreateSeed,
+};
+use crosshook_view_model::profile::editor::{
+    LoadState, OpenTarget, ProfileDraft, ProfileField, ALL_FIELDS,
+};
+use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
+use crosshook_widgets::overlay::{ModalId, Overlays};
+use gpui::{
+    AnyWindowHandle, App, AppContext as _, Context, Entity, ScrollHandle, Subscription, Window,
+};
+
+pub use checklist::{copyable, COPIED_TOAST};
+pub use review::{field_name, field_suffix, CHECKS_UNAVAILABLE, SYSTEM_CHECKS_TITLE, TIP};
+
+use crate::bridge::{
+    call, stall, EffectRunner, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime,
+};
+use crate::platform::clipboard::Clipboard;
+use crate::platform::links::ExternalLinks;
+use crate::screens::profiles::editor::ProfileEditorView;
+
+/// The modal's accessible name.
+pub const MODAL_LABEL: &str = "Setup wizard";
+/// Shown under the editing stages on a Steam Deck, where no keyboard is attached.
+pub const STEAM_KEYBOARD_HINT: &str = "In Game Mode, press Steam+X to open the on-screen keyboard.";
+
+/// Runs when the wizard closes: the saved profile's name, or `None` when setup was skipped.
+type CloseFn = Rc<dyn Fn(Option<String>, &mut gpui::Window, &mut App)>;
+
+/// What the wizard needs from outside the view.
+#[derive(Clone)]
+pub struct OnboardingHost {
+    /// Runs the wizard's service effects (the bridge's `OnboardingEffects` in production).
+    pub runner: Rc<dyn EffectRunner<OnboardingWizard>>,
+    /// Runs the embedded profile editor's effects.
+    pub editor_runner: Rc<dyn ProfileEditorRuntime>,
+    /// Copy command writes here.
+    pub clipboard: Rc<dyn Clipboard>,
+    /// Open docs goes through this.
+    pub links: Rc<dyn ExternalLinks>,
+    /// The controller session is a Steam Deck: show the on-screen keyboard hint.
+    pub steam_deck: bool,
+}
+
+/// The wizard: its view-model, the profile editor holding the draft, and the open modal.
+pub struct OnboardingWizardView {
+    vm: OnboardingWizard,
+    runner: Rc<dyn EffectRunner<OnboardingWizard>>,
+    editor: Entity<ProfileEditorView>,
+    clipboard: Rc<dyn Clipboard>,
+    links: Rc<dyn ExternalLinks>,
+    steam_deck: bool,
+    overlays: Option<Overlays>,
+    window: Option<AnyWindowHandle>,
+    on_close: Option<CloseFn>,
+    modal: Option<ModalId>,
+    scroll: ScrollHandle,
+    /// The draft as the opening left it (blank, or the seed applied): `Some` once the editor
+    /// loaded the new profile and the seed went in. The draft counts as typed-in when it
+    /// differs.
+    baseline: Option<ProfileDraft>,
+    /// The profile name last reported to the view-model (`NameEdited`).
+    last_name: String,
+    /// `SaveDraft` was sent to the editor and its outcome is not reported yet.
+    save_pending: bool,
+    /// The host tool whose Install help is open.
+    expanded_tool: Option<String>,
+    /// The modal opened and has not drawn the editor's form yet (see `modal::land_on_first_field`).
+    landing_pending: bool,
+    _editor: Subscription,
+}
+
+impl OnboardingWizardView {
+    /// Builds the wizard and its editor. Nothing opens until [`Self::open`].
+    pub fn new(host: OnboardingHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let editor = cx.new(|cx| ProfileEditorView::new(host.editor_runner, window, cx));
+        let subscription = cx.observe(&editor, |wizard, _, cx| wizard.editor_changed(cx));
+        Self {
+            vm: OnboardingWizard::default(),
+            runner: host.runner,
+            editor,
+            clipboard: host.clipboard,
+            links: host.links,
+            steam_deck: host.steam_deck,
+            overlays: None,
+            window: None,
+            on_close: None,
+            modal: None,
+            scroll: ScrollHandle::new(),
+            baseline: None,
+            last_name: String::new(),
+            save_pending: false,
+            expanded_tool: None,
+            landing_pending: false,
+            _editor: subscription,
+        }
+    }
+
+    /// Opens the wizard on a blank profile, seeded when `seed` is given, and calls `on_close`
+    /// with the saved profile's name (`None` when skipped) once it closes. Returns `false`,
+    /// opening nothing, when the wizard is already open or the overlay stack is full.
+    pub fn open(
+        &mut self,
+        overlays: &Overlays,
+        seed: Option<ProfileCreateSeed>,
+        on_close: impl Fn(Option<String>, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.modal.is_some() {
+            return false;
+        }
+        let wizard = cx.entity();
+        let Some(modal) = modal::open(&wizard, overlays, cx) else {
+            return false;
+        };
+        self.modal = Some(modal);
+        self.overlays = Some(overlays.clone());
+        self.window = Some(window.window_handle());
+        self.on_close = Some(Rc::new(on_close));
+        self.baseline = None;
+        self.last_name.clear();
+        self.save_pending = false;
+        self.expanded_tool = None;
+        self.landing_pending = true;
+        self.scroll
+            .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
+        self.editor.update(cx, |editor, cx| {
+            editor.set_overlays(overlays.clone());
+            editor.open(OpenTarget::New, cx);
+        });
+        self.send(OnboardingIntent::Open { seed }, cx);
+        true
+    }
+
+    /// Whether the wizard's modal is open.
+    pub fn is_open(&self) -> bool {
+        self.modal.is_some()
+    }
+
+    /// The wizard's view-model.
+    pub fn view_model(&self) -> &OnboardingWizard {
+        &self.vm
+    }
+
+    /// The editor holding the draft.
+    pub fn editor(&self) -> &Entity<ProfileEditorView> {
+        &self.editor
+    }
+
+    /// Reduces `intent` and runs its effects: the screen's own here, the services through the
+    /// runner with the answer fed back.
+    pub fn send(&mut self, intent: OnboardingIntent, cx: &mut Context<Self>) {
+        let stage = self.vm.stage();
+        let effects = stall::time_update(std::any::type_name::<OnboardingWizard>(), || {
+            self.vm.reduce(intent)
+        });
+        if self.vm.stage() != stage {
+            self.stage_changed(cx);
+        }
+        self.repaint(cx);
+        for effect in effects {
+            match effect {
+                OnboardingEffect::SaveDraft { .. } => self.save_draft(cx),
+                OnboardingEffect::Close { created } => self.close(created, cx),
+                effect => {
+                    let work = self.runner.run(effect);
+                    call(cx, work, |wizard, answer, cx| {
+                        if let Some(intent) = answer {
+                            wizard.send(intent, cx);
+                        }
+                    })
+                    .detach();
+                }
+            }
+        }
+    }
+
+    /// The editor's current runner method (a native launch skips the trainer).
+    fn method(&self, cx: &App) -> LaunchMethod {
+        self.model(cx).method()
+    }
+
+    fn model<'a>(&self, cx: &'a App) -> &'a ProfileEditorModel {
+        self.editor.read(cx).editor()
+    }
+
+    /// Whether the draft holds anything the opening did not put there.
+    fn has_input(&self, cx: &App) -> bool {
+        let model = self.model(cx);
+        match &self.baseline {
+            Some(baseline) => model.draft() != baseline,
+            None => model.is_dirty(),
+        }
+    }
+
+    /// Redraws the modal, which the host's root draws: the wizard cannot rely on the host
+    /// observing it.
+    fn repaint(&self, cx: &mut Context<Self>) {
+        cx.notify();
+        if let (Some(_), Some(window)) = (self.modal, self.window) {
+            cx.defer(move |cx| {
+                window.update(cx, |_, window, _| window.refresh()).ok();
+            });
+        }
+    }
+
+    fn stage_changed(&mut self, cx: &mut Context<Self>) {
+        self.scroll
+            .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
+        let method = self.method(cx);
+        let message = format!("{}: {}", self.vm.eyebrow(method), self.vm.title());
+        let announcer = self.editor.read(cx).announcer().clone();
+        announcer.polite(&message, cx);
+    }
+
+    /// Runs after every editor update: seeds the draft once the new profile loaded, tells the
+    /// view-model when the name changed, and reports a finished save.
+    fn editor_changed(&mut self, cx: &mut Context<Self>) {
+        if self.modal.is_some() {
+            self.prepare_draft(cx);
+            let name = self.model(cx).draft().identity.name.clone();
+            if name != self.last_name {
+                self.last_name = name;
+                self.send(OnboardingIntent::NameEdited, cx);
+            }
+            self.settle_save(cx);
+        }
+        self.repaint(cx);
+    }
+
+    /// Once the editor holds the new blank profile: applies the seed through the editor's own
+    /// edit intents, then records the result as the baseline for "typed anything".
+    fn prepare_draft(&mut self, cx: &mut Context<Self>) {
+        let model = self.model(cx);
+        let loaded = model.is_open()
+            && model.load_state() == &LoadState::Ready
+            && model.saved_name().is_none();
+        if self.baseline.is_some() || !loaded {
+            return;
+        }
+        let current = model.draft().clone();
+        let mut seeded = current.clone();
+        if let Some(seed) = self.vm.seed() {
+            apply_seed(&mut seeded, seed);
+        }
+        let edits: Vec<(ProfileField, String)> = ALL_FIELDS
+            .iter()
+            .copied()
+            .filter(|field| field.is_text())
+            .filter_map(|field| {
+                let value = seeded.text(field)?;
+                (current.text(field) != Some(value)).then(|| (field, value.to_owned()))
+            })
+            .collect();
+        self.editor.update(cx, |editor, cx| {
+            for (field, value) in edits {
+                editor.send(ProfileEditorIntent::SetText { field, value }, cx);
+            }
+        });
+        // What the editor holds after the edits (it may derive fields from them), not what the
+        // seed alone would give.
+        self.baseline = Some(self.model(cx).draft().clone());
+    }
+
+    /// Asks the editor to save its draft; the outcome is reported by [`Self::settle_save`].
+    fn save_draft(&mut self, cx: &mut Context<Self>) {
+        self.save_pending = true;
+        self.editor
+            .update(cx, |editor, cx| editor.send(ProfileEditorIntent::Save, cx));
+        self.settle_save(cx);
+    }
+
+    /// Reports the editor's save to the view-model once it is no longer in flight, exactly once.
+    fn settle_save(&mut self, cx: &mut Context<Self>) {
+        if !self.save_pending {
+            return;
+        }
+        let model = self.model(cx);
+        if model.is_saving() {
+            return;
+        }
+        let result = match model.saved_name() {
+            Some(name) => Ok(name.to_owned()),
+            None => Err(ServiceError::new(
+                ServiceErrorKind::Internal,
+                save_error(model),
+            )),
+        };
+        self.save_pending = false;
+        self.send(OnboardingIntent::SaveFinished(result), cx);
+    }
+
+    /// Closes the modal and tells the opener (deferred: the opener may update the shell).
+    fn close(&mut self, created: Option<String>, cx: &mut Context<Self>) {
+        let (modal, overlays) = (self.modal.take(), self.overlays.clone());
+        if let (Some(id), Some(overlays)) = (modal, overlays) {
+            overlays.close(id, cx);
+        }
+        let (on_close, window) = (self.on_close.take(), self.window.take());
+        if let (Some(on_close), Some(window)) = (on_close, window) {
+            cx.defer(move |cx| {
+                window
+                    .update(cx, |_, window, cx| on_close(created, window, cx))
+                    .ok();
+            });
+        }
+    }
+}
+
+/// Why the editor did not save: its form error, else the first field error as `Label: message`
+/// (the editor's messages are path-free). Empty when it gave none; the view-model then shows its
+/// own fixed text.
+fn save_error(model: &ProfileEditorModel) -> String {
+    if let Some(error) = model.form_error() {
+        return error.message.clone();
+    }
+    ALL_FIELDS
+        .iter()
+        .find_map(|field| {
+            model
+                .form()
+                .error(*field)
+                .map(|message| format!("{}: {message}", field.label()))
+        })
+        .unwrap_or_default()
+}

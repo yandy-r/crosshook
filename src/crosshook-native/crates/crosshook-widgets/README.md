@@ -62,6 +62,7 @@ For routes and modals:
 
 - On a route change, call `set_route(route, window, cx)`. Focus lands on the route's remembered control (or the zone's first) once the new route has drawn.
 - Use `open_modal(ModalZone::..., layer, window, cx)` (or `open_modal_with` to name the first control) and `close_modal(window, cx)`. Focus lands on the modal's first control once it has drawn, and `close_modal` restores the opener; `close_modal_after_press` keeps focus on a control the closing press already focused. Overlays drive these for you: open overlays through `Overlays`, never on the `FocusLayer` directly (see Overlays below).
+- To draw a view written for a page (content-zone controls, such as the profile editor's form) inside a modal, wrap the drawing in `focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| ...)`: every `Zone::Content` control built through the layer inside the closure registers in that modal scope, so it is reachable under the focus trap. Tree order is Tab order, and the first control in the tree is where the modal lands.
 - When an update hides or disables the focused control, the layer asks for one more frame and moves focus to the zone's remembered or first control. Call `sync` only to repair at once, between frames.
 - `focused_rect()` gives the focused control's last bounds, for scrolling it into view.
 

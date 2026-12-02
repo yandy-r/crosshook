@@ -18,6 +18,8 @@ struct Flags {
     hide_launch: bool,
     dialog: bool,
     slider: bool,
+    /// A page control (a content-zone one) drawn inside the dialog's modal scope.
+    scoped: bool,
 }
 
 struct Shell {
@@ -99,6 +101,12 @@ impl Render for Shell {
             for id in ["dialog.ok", "dialog.cancel"] {
                 dialog =
                     dialog.child(control(id, Zone::Overlay, Role::Button).build(focus, window, cx));
+            }
+            if flags.scoped {
+                let field = focus.with_modal_scope(ModalZone::Overlay, 0, |focus| {
+                    control("scoped.field", Zone::Content, Role::TextInput).build(focus, window, cx)
+                });
+                dialog = dialog.child(field);
             }
             root = root.child(dialog);
         }
@@ -331,6 +339,29 @@ fn a_modal_traps_focus_and_restores_the_opener_on_close(cx: &mut TestAppContext)
     assert!(
         gpui_focused(window, cx, "card.search"),
         "gpui focus is restored too"
+    );
+}
+
+#[gpui::test]
+fn a_page_control_drawn_in_a_modal_scope_is_reachable_under_the_trap(cx: &mut TestAppContext) {
+    let (window, view, _) = open(cx, Flags::default(), true);
+    update(window, cx, |shell, window, cx| {
+        shell.flags.dialog = true;
+        shell.flags.scoped = true;
+        shell.focus.open_modal(ModalZone::Overlay, 0, window, cx);
+    });
+    assert_eq!(focused(&view, cx).as_deref(), Some("dialog.ok"));
+    keys(window, cx, "tab tab");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("scoped.field"),
+        "the content-zone control joined the dialog's Tab order"
+    );
+    keys(window, cx, "tab");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("dialog.ok"),
+        "Tab wraps inside the scope, never to the page behind it"
     );
 }
 
