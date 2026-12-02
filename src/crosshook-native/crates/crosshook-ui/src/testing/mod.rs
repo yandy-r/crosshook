@@ -1,5 +1,7 @@
 //! Native UI fixtures and input helpers, available with `test-support`.
 
+use std::rc::Rc;
+
 use crosshook_widgets::{focus, overlay, theme::ThemeOptions};
 use gpui::{
     point, px, size, AnyWindowHandle, App, AppContext as _, Bounds, Entity, Global, Render,
@@ -7,11 +9,19 @@ use gpui::{
 };
 use gpui_kit::test::TestWindowExt as _;
 
-pub use crate::bridge::fixture::{fixture_app, FixtureApp};
+pub use crate::bridge::fixture::{fixture_app, fixture_session, FixtureApp};
+pub use crate::bridge::Session;
 pub use gpui_kit::test::ElementSnapshot;
+
+use crate::shell::{ShellHost, ShellLaunchHost};
 
 mod simulator;
 pub use simulator::Simulator;
+
+#[cfg(feature = "test-support")]
+mod fixture_editor;
+#[cfg(feature = "test-support")]
+pub use fixture_editor::{fixture_editor, fixture_profile, FIXTURE_PROFILE};
 
 struct Initialized;
 impl Global for Initialized {}
@@ -39,15 +49,49 @@ pub fn initialize(cx: &mut App) {
     cx.set_global(Initialized);
 }
 
+/// The production shell host over a fixture [`Session`]: the real Library and
+/// Hero Detail hosts and the layout writer over the fixture stores, `launch`
+/// as given, and a Classic handoff that reports failure at once (nothing can
+/// hand off from a test, and a silent no-op would leave the shell's pending
+/// flag set). Tests pass a [`ShellLaunchHost`] over a fake launch runner, or
+/// `None` for the shell alone.
+pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) -> ShellHost {
+    let writer = session.layout_writer().clone();
+    ShellHost {
+        prefs: session.layout_prefs(),
+        limits: crate::bridge::layout_limits(),
+        persist: Rc::new(move |prefs| writer.save(prefs)),
+        open_classic: Rc::new(|_, cx, report: Box<dyn FnOnce(String, &mut App)>| {
+            report("The Classic UI cannot be opened from a test".to_owned(), cx);
+        }),
+        detail: "Fixture renderer".into(),
+        library: Some(crate::bridge::library_host(session)),
+        hero: Some(crate::bridge::hero_host(session)),
+        launch,
+        controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+    }
+}
+
 /// Opens content inside the same Kit Root as production, draws the first
 /// frame and returns the simulator and content entity.
 pub fn open<V: Render>(
     cx: &mut TestAppContext,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
 ) -> anyhow::Result<(Simulator, Entity<V>)> {
+    open_at(cx, (960., 600.), build)
+}
+
+/// [`open`] at a `(width, height)` logical viewport, for screens whose layout
+/// depends on the breakpoint (the shell, Hero Detail).
+pub fn open_at<V: Render>(
+    cx: &mut TestAppContext,
+    viewport: (f32, f32),
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> anyhow::Result<(Simulator, Entity<V>)> {
     let (window, view) = cx.update(|cx| {
         initialize(cx);
-        open_root(cx, build)
+        open_root_at(viewport, cx, build)
     })?;
     let simulator = Simulator::new(window);
     simulator.render(cx);
@@ -60,10 +104,19 @@ pub fn open_root<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<V>)> {
+    open_root_at((960., 600.), cx, build)
+}
+
+/// [`open_root`] at a `(width, height)` logical viewport.
+pub fn open_root_at<V: Render>(
+    (width, height): (f32, f32),
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> anyhow::Result<(AnyWindowHandle, Entity<V>)> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.), px(0.)),
-            size: size(px(960.), px(600.)),
+            size: size(px(width), px(height)),
         })),
         ..Default::default()
     };

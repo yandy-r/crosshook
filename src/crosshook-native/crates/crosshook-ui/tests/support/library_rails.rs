@@ -43,6 +43,8 @@ pub(super) fn open(cx: &mut App, (width, height): (u32, u32)) -> anyhow::Result<
     Ok(window)
 }
 
+/// The Library-only host of the Library scenarios: no Hero Detail or launch
+/// host, so the console is the plain drawer.
 fn host() -> ShellHost {
     ShellHost {
         prefs: LayoutPrefs {
@@ -57,16 +59,7 @@ fn host() -> ShellHost {
         persist: Rc::new(|_| {}),
         open_classic: Rc::new(|_, _, _| {}),
         detail: "Test renderer".into(),
-        library: Some(LibraryHost {
-            runner: Rc::new(Fixture),
-            events: Rc::new(|_| Task::ready(())),
-            covers: Rc::new(Fixture),
-            favorites_available: true,
-            open_detail: None,
-            launch: Some(Rc::new(|_, _| {})),
-            crud: None,
-            selection: Some(Rc::new(Fixture)),
-        }),
+        library: Some(library_host()),
         hero: None,
         launch: None,
         controller_mode: false,
@@ -74,7 +67,23 @@ fn host() -> ShellHost {
     }
 }
 
-struct Fixture;
+/// The Library page over the fixture cards, rails and selection of this
+/// module, without a detail callback (the shell fills it when given a hero
+/// host).
+pub(super) fn library_host() -> LibraryHost {
+    LibraryHost {
+        runner: Rc::new(Fixture),
+        events: Rc::new(|_| Task::ready(())),
+        covers: Rc::new(Fixture),
+        favorites_available: true,
+        open_detail: None,
+        launch: Some(Rc::new(|_, _| {})),
+        crud: None,
+        selection: Some(Rc::new(Fixture)),
+    }
+}
+
+pub(super) struct Fixture;
 
 impl CoverSource for Fixture {
     fn load(&self, _: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
