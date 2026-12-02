@@ -2,7 +2,9 @@
 //! newest config revision through the bridge's `ProfileExchangePort`
 //! (`ProfileWriter`, metadata only) and tells the shell, which shows the
 //! toast. Disabled without the metadata store, with Classic's text. The flow
-//! is the editor's: the shared `ProfileExchange` view-model.
+//! is the editor's: the shared `ProfileExchange` view-model. While the
+//! Profiles tab shows the embedded editor, the header hands the action to its
+//! workspace, which writes pending edits first and shares the bar's busy state.
 
 use crosshook_view_model::profile::exchange::{
     ExchangeAction, ExchangeEffect, ExchangeIntent, ProfileExchange,
@@ -36,6 +38,16 @@ impl HeroScreen {
 
     /// Marks the active profile's newest revision known-good.
     pub fn mark_known_good(&mut self, cx: &mut Context<Self>) {
+        let workspace = self
+            .profile_workspace()
+            .filter(|workspace| workspace.read(cx).exchange().is_some())
+            .cloned();
+        if let Some(workspace) = workspace {
+            workspace.update(cx, |workspace, cx| {
+                workspace.request_exchange(ExchangeAction::MarkKnownGood, cx);
+            });
+            return;
+        }
         let profile = self.vm.active_profile().map(str::to_owned);
         self.exchange_send(
             ExchangeIntent::Start {

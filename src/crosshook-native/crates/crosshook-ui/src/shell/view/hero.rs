@@ -12,7 +12,7 @@ use super::Shell;
 use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{CrudFactory, DetailTab, OpenDetailFn};
-use crate::screens::profiles::workspace::ProfileWorkspaceView;
+use crate::screens::profiles::workspace::{FavoriteState, ProfileWorkspaceView};
 use crate::shell::history::{HeroLocation, Navigation, RouteState};
 use crate::shell::Route;
 use crosshook_view_model::ViewModel as _;
@@ -75,8 +75,42 @@ impl Shell {
         } else if let Some(factory) = factory {
             let workspace = factory(self.overlays.clone(), window, cx);
             workspace.update(cx, |view, cx| view.guard_window_close(window, cx));
-            cx.observe(&workspace, |_, _, cx| cx.notify()).detach();
+            cx.observe(&workspace, |shell, _, cx| {
+                shell.sync_hero_favorite(cx);
+                cx.notify();
+            })
+            .detach();
             hero.update(cx, |hero, cx| hero.install_profile_workspace(workspace, cx));
+        }
+        self.sync_hero_favorite(cx);
+    }
+
+    /// Pushes the Library's favorite flag for the profile open in the Hero editor to its
+    /// actions bar. Runs when the Library, the Hero or the workspace changes; a no-op when
+    /// the shown state is already current.
+    pub(super) fn sync_hero_favorite(&self, cx: &mut App) {
+        let Some(workspace) = self.active_profile_workspace(cx) else {
+            return;
+        };
+        let Some(library) = &self.library else {
+            return;
+        };
+        let open = workspace
+            .read(cx)
+            .editor()
+            .read(cx)
+            .editor()
+            .saved_name()
+            .map(str::to_owned);
+        let available = library.read(cx).view_model().favorites_available();
+        let state = open
+            .and_then(|name| self.hero_card(&name, cx))
+            .map(|card| FavoriteState {
+                is_favorite: card.is_favorite,
+                available,
+            });
+        if workspace.read(cx).favorite() != state {
+            workspace.update(cx, |view, cx| view.set_favorite(state, cx));
         }
     }
 

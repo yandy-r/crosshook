@@ -357,6 +357,15 @@ impl ProfileWorkspaceView {
                 );
             }
             ExchangeNotice::Imported { name } => {
+                // A host that owns selection (Hero) keeps its profile open: the import may
+                // belong to another game, and it shows up in the Library on its own.
+                if self.host_selects_profile {
+                    self.overlays.toast(
+                        ToastSpec::success(title).body("It is now in the Library."),
+                        cx,
+                    );
+                    return;
+                }
                 self.open(OpenTarget::Existing(name), cx);
                 self.overlays.toast(ToastSpec::success(title), cx);
             }
