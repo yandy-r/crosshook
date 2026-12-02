@@ -197,3 +197,32 @@ fn shell_sizes_show_the_selected_rails_and_only_game_exit_refreshes_history(
     cx.run_until_parked();
     assert!(probe.borrow().is_empty(), "idle should draw zero frames");
 }
+
+/// The controller legend lists Y only where the focused control has a context menu (YAN-813).
+#[gpui::test]
+fn the_controller_legend_offers_y_only_on_a_control_with_a_context_menu(cx: &mut TestAppContext) {
+    use crate::input::gamepad::Gamepad;
+    use gpui::AppContext as _;
+
+    let (view, cx, _harness) = open(cx, library_backend(), true);
+    cx.simulate_resize(size(px(1920.), px(1080.)));
+    let (_tx, rx) = tokio::sync::mpsc::channel(crate::bridge::gamepad::CHANNEL_CAPACITY);
+    let gamepad = cx.update(|_, cx| cx.new(|cx| Gamepad::from_receiver(rx, cx)));
+    view.update_in(cx, |shell, window, cx| {
+        shell.attach_gamepad(&gamepad, window, cx);
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let context_menu = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| shell.drawn_legend())
+            .expect("controller mode draws the legend")
+            .context_menu
+    };
+
+    focus(&view, cx, "library.search");
+    assert!(!context_menu(cx), "the search field has no menu");
+    focus(&view, cx, super::super::grid::GRID_ID);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert!(context_menu(cx), "a focused card offers Y");
+}

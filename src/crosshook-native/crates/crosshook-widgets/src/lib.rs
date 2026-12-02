@@ -18,6 +18,7 @@ pub mod icons;
 pub mod motion;
 pub mod multiline;
 pub mod overlay;
+pub mod prompts;
 pub mod selectable;
 pub mod skeleton;
 pub mod split;

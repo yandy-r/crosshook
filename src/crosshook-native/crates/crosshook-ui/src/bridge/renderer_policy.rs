@@ -4,9 +4,10 @@
 //! any thread (`EnvPolicy`, run inside `pre_runtime` after both migrations
 //! and the Flatpak gate, so settings resolve to the right directory). The
 //! event loop starts from the same read. This is where `[ui].controller_mode`
-//! resolves once against the host: gamescope or a Steam Deck turns `auto` on,
+//! resolves against the host: gamescope or a Steam Deck turns `auto` on,
 //! and the one resulting Boolean both shapes the theme and decides whether the
-//! gamepad reader starts (YAN-839).
+//! gamepad reader starts (YAN-839). The session refines it once the display is
+//! known (`controller_session`, YAN-813).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -14,15 +15,15 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
-use crosshook_core::launch::is_inside_gamescope_session;
 use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
-use crosshook_core::platform::is_steam_deck;
+use crosshook_core::platform::{classify_handheld, HandheldEnv};
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference,
     SettingsStore, UiRenderer,
 };
 use crosshook_widgets::theme::ThemeOptions;
 
+use super::controller_session::ControllerStartup;
 use super::layout_prefs::layout_prefs;
 use super::pane_prefs::{pane_prefs, PaneState};
 use super::theme_prefs::{controller_enabled, theme_options};
@@ -38,6 +39,9 @@ pub(super) struct StartupUi {
     pub layout: LayoutPrefs,
     /// `[ui.panes]`, handed to the pane writer when the session starts.
     pub panes: BTreeMap<String, PaneState>,
+    /// The raw controller preference and the host signals, for the session's final
+    /// resolution once the display is known.
+    pub controller: ControllerStartup,
 }
 
 /// Phase A's [`EnvPolicy`]: applies the renderer plan and hands it out through `slot`, with
@@ -61,8 +65,12 @@ impl StartupEnvPolicy {
 impl EnvPolicy for StartupEnvPolicy {
     fn apply(&self, env: &mut PreRuntimeEnv<'_>) {
         let mut prefs = read_startup_prefs();
+        let handheld = HandheldEnv::detect();
         // After the read, so loaded, missing and unreadable settings all get here.
-        resolve_controller_mode(&mut prefs, controller_session_detected());
+        resolve_controller_mode(
+            &mut prefs,
+            classify_handheld(handheld, None).controller_first(),
+        );
         let inputs = RendererInputs {
             flag: self.flag.clone(),
             settings: prefs.renderer,
@@ -83,16 +91,12 @@ impl EnvPolicy for StartupEnvPolicy {
             reduced_motion: prefs.reduced_motion,
             layout: prefs.layout,
             panes: prefs.panes,
+            controller: ControllerStartup {
+                preference: prefs.controller_mode,
+                env: handheld,
+            },
         });
     }
-}
-
-/// Whether this is a controller-first session: inside a gamescope compositor
-/// session, or on a Steam Deck. Core's detectors only (an environment probe,
-/// then the host `os-release` read); never a host input command. Called once,
-/// here in Phase A, and nowhere in a render or UI callback.
-fn controller_session_detected() -> bool {
-    is_inside_gamescope_session() || is_steam_deck()
 }
 
 /// Sets the theme's controller Boolean from the raw `[ui].controller_mode`:
@@ -288,7 +292,7 @@ mod tests {
     }
 
     // No test here calls the host detectors: `resolve_controller_mode` takes their
-    // answer as input, and `controller_session_detected` has the one production call.
+    // answer as input, and `HandheldEnv::detect` has the one production call (in `apply`).
 
     #[test]
     fn default_prefs_hold_auto_and_do_no_host_io() {

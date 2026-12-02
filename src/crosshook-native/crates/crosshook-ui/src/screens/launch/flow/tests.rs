@@ -256,6 +256,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             clipboard: clipboard.clone(),
         }),
         controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));

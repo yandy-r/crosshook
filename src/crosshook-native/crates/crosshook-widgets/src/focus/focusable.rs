@@ -98,6 +98,7 @@ pub struct Focusable {
     a11y: A11y,
     disabled: bool,
     tab_stop: bool,
+    remembered: bool,
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
     on_step: Option<StepFn>,
@@ -118,6 +119,7 @@ impl Focusable {
             a11y,
             disabled: false,
             tab_stop: true,
+            remembered: true,
             external: None,
             on_activate: None,
             on_step: None,
@@ -140,6 +142,13 @@ impl Focusable {
     /// `false` for all but its active member; arrows and direct focus still reach the others.
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Whether focusing this control makes it its zone's remembered item (default `true`).
+    /// `false` keeps F6 and the zone cycle from ever returning to it (a skip link).
+    pub fn remembered(mut self, remembered: bool) -> Self {
+        self.remembered = remembered;
         self
     }
 
@@ -232,6 +241,7 @@ impl Focusable {
             disabled: self.disabled,
             layer: self.layer,
             tab_stop: self.tab_stop,
+            remembered: self.remembered,
             a11y: self.a11y.clone(),
         };
         let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));

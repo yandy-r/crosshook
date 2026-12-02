@@ -239,3 +239,30 @@ fn a_default_never_pulls_focus_out_of_a_modal() {
     assert_eq!(z.sync(&closed), None);
     assert_eq!(focused(&z), None);
 }
+
+#[test]
+fn an_unremembered_item_never_becomes_its_zones_memory() {
+    let mut items = vec![
+        item("skip", Zone::Sidebar, 0.0, 0.0).remembered(false),
+        item("nav.a", Zone::Sidebar, 0.0, 50.0),
+        item("nav.b", Zone::Sidebar, 0.0, 100.0),
+        item("page.main", Zone::Content, 200.0, 0.0),
+    ];
+    let mut z = FocusZones::new("install");
+    z.register_default("install", Zone::Sidebar, "nav.a");
+    // Tab from nothing lands on the link, which is focused but not remembered.
+    assert_eq!(z.next(&items, true), Some(id("skip")));
+    assert_eq!(z.remembered(Zone::Sidebar), None);
+    assert!(z.focus(&items, &id("page.main")));
+    assert_eq!(
+        z.cycle_zone(&items, false),
+        Some(id("nav.a")),
+        "the default, not the link"
+    );
+    // A remembered sidebar item still wins over the default.
+    assert!(z.focus(&items, &id("nav.b")));
+    assert!(z.focus(&items, &id("skip")));
+    assert_eq!(z.remembered(Zone::Sidebar), Some(&id("nav.b")));
+    items.retain(|item| item.id.as_str() != "skip");
+    assert_eq!(z.sync(&items), Some(id("nav.b")));
+}

@@ -21,6 +21,7 @@
 mod appearance;
 pub(crate) mod bench;
 mod call;
+mod controller_session;
 mod cover_art;
 mod crash;
 mod dialogs;
@@ -61,6 +62,7 @@ pub(crate) use crosshook_app::instance_lock::APP_ID;
 
 pub use appearance::follow_system_appearance;
 pub use call::{call, stream, EventSource, LocalFuture};
+pub use controller_session::ControllerSession;
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
 pub use dialogs::{external_links, file_dialogs};

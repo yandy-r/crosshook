@@ -164,7 +164,7 @@ impl FocusZones {
     }
 
     fn set(&mut self, item: &FocusItem) -> FocusId {
-        if !item.zone.is_modal() {
+        if !item.zone.is_modal() && item.remembered {
             let key = self.memory_key(item.zone);
             self.memory.insert(key, item.id.clone());
         }

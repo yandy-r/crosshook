@@ -172,6 +172,10 @@ pub struct FocusItem {
     /// Whether Tab and Shift+Tab stop here. A roving group (a tab strip) makes only its active
     /// member a Tab stop; arrows and direct focus still reach the others.
     pub tab_stop: bool,
+    /// Whether focusing this item becomes its zone's remembered item (default `true`). A
+    /// one-shot control, like the shell's skip link, passes `false` so F6 and the gamepad
+    /// bumpers never return to it.
+    pub remembered: bool,
     pub a11y: A11y,
 }
 
@@ -184,12 +188,18 @@ impl FocusItem {
             disabled: false,
             layer: 0,
             tab_stop: true,
+            remembered: true,
             a11y,
         }
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn remembered(mut self, remembered: bool) -> Self {
+        self.remembered = remembered;
         self
     }
 

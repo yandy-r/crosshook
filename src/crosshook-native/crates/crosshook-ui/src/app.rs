@@ -1,7 +1,7 @@
 //! gpui event loop: fonts and theme, the main window, and the renderer
 //! fallback hook.
 
-use crosshook_widgets::icons::IconAssets;
+use crosshook_widgets::icons::{IconAssets, PadLayout};
 use crosshook_widgets::theme::{self, Theme};
 use gpui::{px, size, AppContext as _, Bounds, Size, TitlebarOptions, WindowBounds, WindowOptions};
 
@@ -64,6 +64,8 @@ pub fn run(
         session.attach(cx);
         bridge::quit_on_termination(cx);
         gpui_kit::init(cx);
+        // Before the theme: the Deck fallback reads the primary display's size.
+        session.resolve_controller(primary_display_size(cx));
         install_theme(&session, cx);
         bridge::follow_system_appearance(&session, cx);
         // The focus keys plus the GPUI Kit overrides; after `gpui_kit::init`.
@@ -95,6 +97,13 @@ pub fn run(
     if !started.finish() {
         tracing::warn!("CrossHook exited before every job finished");
     }
+}
+
+/// The primary display's logical size, when gpui knows a display.
+fn primary_display_size(cx: &gpui::App) -> Option<(u32, u32)> {
+    let size = cx.primary_display()?.bounds().size;
+    let dim = |px: gpui::Pixels| f32::from(px).round().max(0.0) as u32;
+    Some((dim(size.width), dim(size.height)))
 }
 
 /// Embedded fonts, the CrossHook theme from the startup settings, and GPUI
@@ -222,8 +231,20 @@ fn shell_host(session: &Session) -> ShellHost {
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),
         // The same resolved Boolean the theme uses: the shell starts the controller reader
-        // only when it is set, after the no-display guard in `run`.
-        controller_mode: session.theme_options().controller_mode,
+        // and shows the prompt legend only when it is set, after the no-display guard in `run`.
+        controller_mode: session.controller().enabled,
+        pad_layout: pad_layout(session.controller()),
+    }
+}
+
+/// The legend's glyphs: the Deck's on a Deck, else Xbox, the layout gilrs' mappings
+/// normalize to (per-device glyphs need the device's identity, which the reader does not
+/// report yet).
+fn pad_layout(controller: bridge::ControllerSession) -> PadLayout {
+    if controller.steam_deck {
+        PadLayout::SteamDeck
+    } else {
+        PadLayout::Xbox
     }
 }
 
