@@ -529,3 +529,42 @@ fn switching_to_the_current_route_keeps_focus(cx: &mut TestAppContext) {
     });
     assert!(gpui_focused(window, cx, "card.search"));
 }
+
+#[gpui::test]
+fn a_requested_focus_waits_for_a_control_that_is_drawn_later(cx: &mut TestAppContext) {
+    let hidden = Flags {
+        hide_launch: true,
+        ..Flags::default()
+    };
+    let (window, view, _) = open(cx, hidden, false);
+    update(window, cx, |shell, _, _| {
+        shell
+            .focus
+            .request_focus_and_reveal(FocusId::from("card.launch"));
+    });
+    assert_eq!(focused(&view, cx), None, "nothing to focus yet");
+    update(window, cx, |shell, _, _| shell.flags.hide_launch = false);
+    update(window, cx, |_, _, _| {});
+    assert_eq!(focused(&view, cx).as_deref(), Some("card.launch"));
+    assert!(gpui_focused(window, cx, "card.launch"));
+}
+
+#[gpui::test]
+fn a_requested_focus_gives_up_after_a_few_frames(cx: &mut TestAppContext) {
+    let hidden = Flags {
+        hide_launch: true,
+        ..Flags::default()
+    };
+    let (window, view, _) = open(cx, hidden, false);
+    update(window, cx, |shell, _, _| {
+        shell
+            .focus
+            .request_focus_and_reveal(FocusId::from("card.launch"));
+    });
+    for _ in 0..8 {
+        update(window, cx, |_, _, _| {});
+    }
+    update(window, cx, |shell, _, _| shell.flags.hide_launch = false);
+    update(window, cx, |_, _, _| {});
+    assert_eq!(focused(&view, cx), None, "the stale request was dropped");
+}

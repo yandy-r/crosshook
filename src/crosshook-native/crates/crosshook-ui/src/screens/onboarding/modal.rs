@@ -15,7 +15,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRol
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
 };
 
 use super::actions::{actions, env};
@@ -24,9 +24,12 @@ use super::frame::Frame;
 use super::review;
 use super::{OnboardingWizardView, MODAL_LABEL, STEAM_KEYBOARD_HINT};
 use crate::screens::profiles::dialogs;
+use crate::screens::profiles::editor::field_focus_id;
 
 /// The Skip Setup button's suffix (`overlay.<id>.<suffix>`).
 pub const SKIP: &str = "skip";
+/// The Retry button's suffix when the new profile could not be opened.
+pub const RETRY_LOAD: &str = "retry-load";
 
 /// Classic's wizard width (`onboarding-wizard.css`); the theme's modal width is for dialogs.
 const WIDTH: f32 = 660.0;
@@ -47,36 +50,47 @@ pub(super) fn open(
     overlays: &Overlays,
     cx: &mut App,
 ) -> Option<ModalId> {
-    // Weak: the host stores the hook for as long as the modal is open, and the wizard owns the
-    // overlay handle.
-    let owner = wizard.downgrade();
+    // Weak in every hook: the host stores them for as long as the modal is open, and the wizard
+    // owns the overlay handle, so a strong reference would make a cycle.
+    let (request, closed, drawn) = (wizard.downgrade(), wizard.downgrade(), wizard.downgrade());
     let spec = ModalSpec::new(MODAL_LABEL)
         .role(DialogRole::Dialog)
         // Escape and the gamepad's B only: a click outside never ends setup.
         .dismiss(DismissPolicy::DIALOG)
         .width(WIDTH)
         .on_dismiss_request(move |_, _, cx| {
-            owner
+            request
                 .update(cx, OnboardingWizardView::dismiss_requested)
                 .ok();
+        })
+        // Any close that did not go through the wizard's own `close` (the overlay stack closed
+        // under it) still resets the wizard and tells the opener.
+        .on_dismiss(move |id, _, _, cx| {
+            closed
+                .update(cx, |wizard, cx| wizard.modal_closed(id, cx))
+                .ok();
         });
-    let wizard = wizard.clone();
     overlays.open_modal(
         spec,
-        move |mcx, focus, window, cx| content(&wizard, mcx, focus, window, cx),
+        move |mcx, focus, window, cx| content(&drawn, mcx, focus, window, cx),
         cx,
     )
 }
 
 impl OnboardingWizardView {
-    /// Escape or gamepad B: back on the later stages; on the first, skip setup, asking first when
-    /// the draft holds input. A full overlay stack counts as "not confirmed".
+    /// Escape or gamepad B: back on the later stages; on the first, skip setup.
     pub(super) fn dismiss_requested(&mut self, cx: &mut Context<Self>) {
         if self.vm.stage().has_back() {
             let method = self.method(cx);
             self.send(OnboardingIntent::Back { method }, cx);
-            return;
+        } else {
+            self.skip_requested(cx);
         }
+    }
+
+    /// Skip Setup (the button, or Escape on the first stage): skips at once, asking first when
+    /// the draft holds input. A full overlay stack counts as "not confirmed".
+    pub(super) fn skip_requested(&mut self, cx: &mut Context<Self>) {
         if !self.has_input(cx) {
             self.send(OnboardingIntent::Skip, cx);
             return;
@@ -101,21 +115,32 @@ impl OnboardingWizardView {
 }
 
 fn content(
-    wizard: &Entity<OnboardingWizardView>,
+    wizard: &WeakEntity<OnboardingWizardView>,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let Some(wizard) = wizard.upgrade() else {
+        return div().into_any_element();
+    };
     let Some(overlays) = wizard.read(cx).overlays.clone() else {
         return div().into_any_element();
     };
     let theme = Theme::global(cx).clone();
     let frame = wizard.read(cx).frame(cx);
-    let actions = actions(wizard);
+    let actions = actions(&wizard);
 
     // Registration order is Tab order: the body, then Skip Setup, then the footer.
-    let body = body(&frame, &env(wizard, overlays, cx), mcx, focus, window, cx);
+    let body = body(
+        &frame,
+        &env(&wizard, overlays, cx),
+        &wizard,
+        mcx,
+        focus,
+        window,
+        cx,
+    );
     let skip = {
         let skip = actions.skip.clone();
         dialogs::button(
@@ -139,7 +164,7 @@ fn content(
         window,
         cx,
     );
-    land_on_first_field(&frame, wizard, window, cx);
+    land_on_first_field(&frame, &wizard, window, cx);
 
     // Skip Setup sits top right but is the last child, so it registers last: focus lands on the
     // body's first field and Skip is the last stop in Tab order.
@@ -220,13 +245,20 @@ fn banner(theme: &Theme, text: &str) -> AnyElement {
 fn body(
     frame: &Frame,
     env: &review::Env,
+    wizard: &Entity<OnboardingWizardView>,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
+    // The editor's signals (announcements, focus requests) are taken every frame on every
+    // stage, not only where its form is drawn, so the Review stage never lets them pile up.
+    drain_editor(frame, wizard, focus, window, cx);
     let stage: AnyElement = match (frame.stage.editor_section(), &frame.review) {
+        (Some(_), _) if frame.load_failure.is_some() => {
+            load_failed(frame, env, &theme, mcx, focus, window, cx)
+        }
         (Some(section), _) => {
             // The editor's controls are page controls: register them in this modal's scope.
             focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| {
@@ -258,6 +290,69 @@ fn body(
         .overflow_y_scroll()
         .track_scroll(&frame.scroll)
         .child(stage)
+        .into_any_element()
+}
+
+/// Applies the editor's pending signals and moves its focus request to the wizard: a field on
+/// another stage first takes the wizard there ([`OnboardingWizardView::show_field`]), and the
+/// layer focuses the field once it is drawn (it cannot now: the frame's registry is empty
+/// while it is being built).
+fn drain_editor(
+    frame: &Frame,
+    wizard: &Entity<OnboardingWizardView>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let asked = frame.editor.update(cx, |editor, ecx| {
+        editor.apply_signals(window, ecx);
+        editor.take_pending_focus()
+    });
+    if let Some(field) = asked {
+        wizard.update(cx, |wizard, cx| wizard.show_field(field, cx));
+    }
+    if let Some(field) = wizard.update(cx, |wizard, _| wizard.wanted_focus.take()) {
+        focus.request_focus_and_reveal(field_focus_id(field));
+    }
+}
+
+/// An editing stage whose new profile could not be opened: the editor's message and Retry.
+fn load_failed(
+    frame: &Frame,
+    env: &review::Env,
+    theme: &Theme,
+    mcx: &ModalCx,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let message = frame.load_failure.as_deref().unwrap_or_default();
+    let retry = env.retry_load.clone();
+    styles::surface(theme, SurfaceKind::Inset)
+        .apply(div())
+        .id("onboarding.load-failed")
+        .role(gpui::Role::Alert)
+        .debug_selector(|| "onboarding.load-failed".into())
+        .p(theme.spacing(12.0))
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(8.0))
+        .child(
+            div()
+                .text_color(theme.color(ColorToken::Danger))
+                .child(crosshook_widgets::text::one_line(message, 240)),
+        )
+        .child(dialogs::button(
+            mcx,
+            focus,
+            RETRY_LOAD,
+            "Retry",
+            ButtonVariant::Secondary,
+            true,
+            move |window, cx| retry(window, cx),
+            window,
+            cx,
+        ))
         .into_any_element()
 }
 

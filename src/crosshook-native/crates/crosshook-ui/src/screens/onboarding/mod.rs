@@ -19,28 +19,37 @@
 //! Service effects (the cached snapshot, the probe, `dismiss_onboarding`) run through the host's
 //! [`EffectRunner`]. `SaveDraft` and `Close` are the screen's own: saving sends the editor its
 //! Save intent (the editor saves through its runner, so through `ProfileWriter`) and answers the
-//! wizard once the editor settles; closing closes the modal and calls the opener.
+//! wizard once the editor settles; closing closes the modal and calls the opener. A close the
+//! wizard did not make (the overlay stack closed under it) is caught by the modal's `on_dismiss`
+//! hook: the wizard resets (`OnboardingIntent::Abandon`) and calls the opener with `None`, once.
 //!
 //! # Escape and gamepad B
 //!
 //! The modal takes them itself (`ModalSpec::on_dismiss_request`): on the first stage they skip
-//! setup, asking first when something was typed; on later stages they go back. A backdrop click
-//! does nothing (the policy is Escape only), as in Classic.
+//! setup, asking first when something was typed; on later stages they go back. The Skip Setup
+//! button asks the same way on every stage. A backdrop click does nothing (the policy is Escape
+//! only), as in Classic.
 //!
 //! # Focus
 //!
 //! The editor's controls are page controls. Drawn through
 //! `FocusLayer::with_modal_scope` they register in the modal's scope, so they are reachable
 //! under the modal's focus trap. The body scrolls inside the modal, with its own scroll handle,
-//! so keyboard focus reveals a control below the fold.
+//! so keyboard focus reveals a control below the fold. Every frame, on every stage, the modal
+//! drains the editor's signals (announcements, focus requests): a request for a field on
+//! another stage, like a missing required row on the Review stage, moves the wizard to that
+//! stage and asks the layer to focus the field once it is drawn.
 //!
 //! Storage: runtime-only. `onboarding_completed` is written by the bridge's effect, the profile
 //! by the editor's save.
 
 mod actions;
+mod buttons;
 mod checklist;
+mod display;
 mod footer;
 mod frame;
+mod guidance;
 mod modal;
 mod review;
 #[cfg(all(test, feature = "test-support"))]
@@ -50,7 +59,8 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::onboarding::{
-    apply_seed, OnboardingEffect, OnboardingIntent, OnboardingWizard, ProfileCreateSeed,
+    apply_seed, summary_line, OnboardingEffect, OnboardingIntent, OnboardingWizard,
+    ProfileCreateSeed,
 };
 use crosshook_view_model::profile::editor::{
     LoadState, OpenTarget, ProfileDraft, ProfileField, ALL_FIELDS,
@@ -61,20 +71,33 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, ScrollHandle, Subscription, Window,
 };
 
-pub use checklist::{copyable, COPIED_TOAST};
-pub use review::{field_name, field_suffix, CHECKS_UNAVAILABLE, SYSTEM_CHECKS_TITLE, TIP};
-
 use crate::bridge::{
     call, stall, EffectRunner, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime,
 };
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
 use crate::screens::profiles::editor::ProfileEditorView;
+use display::Display;
 
 /// The modal's accessible name.
 pub const MODAL_LABEL: &str = "Setup wizard";
 /// Shown under the editing stages on a Steam Deck, where no keyboard is attached.
 pub const STEAM_KEYBOARD_HINT: &str = "In Game Mode, press Steam+X to open the on-screen keyboard.";
+
+/// Announced when a probe ends without a result.
+pub const CHECKS_FAILED_ANNOUNCEMENT: &str = "System checks could not run.";
+
+/// Whether `intent` changes what the readiness section shows (the probe's state or snapshot).
+fn changes_readiness(intent: &OnboardingIntent) -> bool {
+    matches!(
+        intent,
+        OnboardingIntent::Open { .. }
+            | OnboardingIntent::Abandon
+            | OnboardingIntent::RunChecks
+            | OnboardingIntent::CachedLoaded(_)
+            | OnboardingIntent::ChecksFinished { .. }
+    )
+}
 
 /// Runs when the wizard closes: the saved profile's name, or `None` when setup was skipped.
 type CloseFn = Rc<dyn Fn(Option<String>, &mut gpui::Window, &mut App)>;
@@ -115,8 +138,14 @@ pub struct OnboardingWizardView {
     last_name: String,
     /// `SaveDraft` was sent to the editor and its outcome is not reported yet.
     save_pending: bool,
-    /// The host tool whose Install help is open.
-    expanded_tool: Option<String>,
+    /// The tool whose Install help is open: the row's index and the tool's id (an index alone
+    /// would point at another tool once the list changes).
+    expanded_tool: Option<(usize, String)>,
+    /// The review stage's readiness display, built when the readiness view changes
+    /// ([`Self::refresh_display`]) and shared with the modal.
+    display: Rc<Display>,
+    /// A field to focus once drawn, which the modal's next frame hands to the focus layer.
+    wanted_focus: Option<ProfileField>,
     /// The modal opened and has not drawn the editor's form yet (see `modal::land_on_first_field`).
     landing_pending: bool,
     _editor: Subscription,
@@ -143,6 +172,8 @@ impl OnboardingWizardView {
             last_name: String::new(),
             save_pending: false,
             expanded_tool: None,
+            display: Rc::default(),
+            wanted_focus: None,
             landing_pending: false,
             _editor: subscription,
         }
@@ -174,6 +205,7 @@ impl OnboardingWizardView {
         self.last_name.clear();
         self.save_pending = false;
         self.expanded_tool = None;
+        self.wanted_focus = None;
         self.landing_pending = true;
         self.scroll
             .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -190,23 +222,22 @@ impl OnboardingWizardView {
         self.modal.is_some()
     }
 
-    /// The wizard's view-model.
-    pub fn view_model(&self) -> &OnboardingWizard {
-        &self.vm
-    }
-
-    /// The editor holding the draft.
-    pub fn editor(&self) -> &Entity<ProfileEditorView> {
-        &self.editor
-    }
-
     /// Reduces `intent` and runs its effects: the screen's own here, the services through the
     /// runner with the answer fed back.
     pub fn send(&mut self, intent: OnboardingIntent, cx: &mut Context<Self>) {
         let stage = self.vm.stage();
+        let readiness_changes = changes_readiness(&intent);
+        let probe_answer = matches!(intent, OnboardingIntent::ChecksFinished { .. });
+        let was_running = self.vm.readiness().is_running;
         let effects = stall::time_update(std::any::type_name::<OnboardingWizard>(), || {
             self.vm.reduce(intent)
         });
+        if readiness_changes {
+            self.refresh_display();
+        }
+        if probe_answer && was_running && !self.vm.readiness().is_running {
+            self.announce_checks_finished(cx);
+        }
         if self.vm.stage() != stage {
             self.stage_changed(cx);
         }
@@ -226,6 +257,23 @@ impl OnboardingWizardView {
                 }
             }
         }
+    }
+
+    /// Rebuilds the review stage's display model from the view-model's readiness.
+    fn refresh_display(&mut self) {
+        self.display = Rc::new(Display::new(&self.vm.readiness()));
+    }
+
+    /// Tells a screen reader a probe ended: how it went, politely.
+    fn announce_checks_finished(&self, cx: &mut Context<Self>) {
+        let readiness = self.vm.readiness();
+        let message = match (readiness.error, readiness.snapshot) {
+            (Some(_), _) => CHECKS_FAILED_ANNOUNCEMENT.to_owned(),
+            (None, Some(snapshot)) => format!("System checks finished. {}", summary_line(snapshot)),
+            (None, None) => "System checks finished.".to_owned(),
+        };
+        let announcer = self.editor.read(cx).announcer().clone();
+        announcer.polite(&message, cx);
     }
 
     /// The editor's current runner method (a native launch skips the trainer).
@@ -343,12 +391,30 @@ impl OnboardingWizardView {
         self.send(OnboardingIntent::SaveFinished(result), cx);
     }
 
-    /// Closes the modal and tells the opener (deferred: the opener may update the shell).
+    /// Closes the modal and tells the opener. Calling it again, or after the modal closed some
+    /// other way, does nothing.
     fn close(&mut self, created: Option<String>, cx: &mut Context<Self>) {
         let (modal, overlays) = (self.modal.take(), self.overlays.clone());
         if let (Some(id), Some(overlays)) = (modal, overlays) {
             overlays.close(id, cx);
         }
+        self.tell_opener(created, cx);
+    }
+
+    /// The modal closed by a path other than [`Self::close`] (the overlay stack was closed
+    /// under the wizard): resets the wizard and tells the opener the setup was skipped, once.
+    /// The close `close` itself causes arrives here too, with the modal already forgotten.
+    pub(super) fn modal_closed(&mut self, id: ModalId, cx: &mut Context<Self>) {
+        if self.modal != Some(id) {
+            return;
+        }
+        self.modal = None;
+        self.send(OnboardingIntent::Abandon, cx);
+        self.tell_opener(None, cx);
+    }
+
+    /// Calls the opener's callback once (deferred: the opener may update the shell).
+    fn tell_opener(&mut self, created: Option<String>, cx: &mut Context<Self>) {
         let (on_close, window) = (self.on_close.take(), self.window.take());
         if let (Some(on_close), Some(window)) = (on_close, window) {
             cx.defer(move |cx| {

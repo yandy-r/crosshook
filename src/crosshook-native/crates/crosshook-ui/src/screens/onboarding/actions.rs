@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use crosshook_view_model::onboarding::{all_satisfied, required_fields, OnboardingIntent};
+use crosshook_view_model::onboarding::{
+    all_satisfied, required_fields, OnboardingIntent, OnboardingStage,
+};
+use crosshook_view_model::profile::editor::{OpenTarget, ProfileField};
 use crosshook_widgets::overlay::Overlays;
 use gpui::{App, Context, Entity, Window};
 
@@ -19,6 +22,8 @@ pub(super) fn env(
     let view = wizard.read(cx);
     let retry = wizard.clone();
     let toggle = wizard.clone();
+    let show = wizard.clone();
+    let reload = wizard.clone();
     review::Env {
         overlays,
         clipboard: view.clipboard.clone(),
@@ -28,8 +33,14 @@ pub(super) fn env(
                 wizard.send(OnboardingIntent::RunChecks, cx);
             });
         }),
-        toggle_help: Rc::new(move |tool, _, cx| {
-            toggle.update(cx, |wizard, cx| wizard.toggle_help(tool, cx));
+        toggle_help: Rc::new(move |index, id, _, cx| {
+            toggle.update(cx, |wizard, cx| wizard.toggle_help(index, id, cx));
+        }),
+        retry_load: Rc::new(move |_, cx| {
+            reload.update(cx, OnboardingWizardView::retry_load);
+        }),
+        show_field: Rc::new(move |field, _, cx| {
+            show.update(cx, |wizard, cx| wizard.show_field(field, cx));
         }),
     }
 }
@@ -48,7 +59,7 @@ pub(super) fn actions(wizard: &Entity<OnboardingWizardView>) -> Actions {
         }) as Rc<dyn Fn(&mut Window, &mut App)>
     };
     Actions {
-        skip: on(|wizard, cx| wizard.send(OnboardingIntent::Skip, cx)),
+        skip: on(OnboardingWizardView::skip_requested),
         footer: footer::Actions {
             back: on(|wizard, cx| {
                 let method = wizard.method(cx);
@@ -77,8 +88,37 @@ impl OnboardingWizardView {
         self.send(intent, cx);
     }
 
-    fn toggle_help(&mut self, tool: String, cx: &mut Context<Self>) {
-        self.expanded_tool = (self.expanded_tool.as_deref() != Some(tool.as_str())).then_some(tool);
+    /// Opens the Install help of the tool drawn at `index`, or closes it when it is open.
+    fn toggle_help(&mut self, index: usize, id: String, cx: &mut Context<Self>) {
+        let open = self
+            .expanded_tool
+            .as_ref()
+            .is_some_and(|(i, t)| *i == index && *t == id);
+        self.expanded_tool = (!open).then_some((index, id));
         self.repaint(cx);
+    }
+
+    /// Opens the new profile in the editor again after it failed to open.
+    pub(super) fn retry_load(&mut self, cx: &mut Context<Self>) {
+        self.baseline = None;
+        self.landing_pending = true;
+        self.editor
+            .update(cx, |editor, cx| editor.open(OpenTarget::New, cx));
+        self.repaint(cx);
+    }
+
+    /// Shows `field`: moves to the stage that owns it and has the modal's next frame ask the
+    /// layer to focus it once drawn. Does nothing when that stage cannot be shown (a save is
+    /// running, or the field is a trainer field of a native launch).
+    pub(super) fn show_field(&mut self, field: ProfileField, cx: &mut Context<Self>) {
+        let stage = OnboardingStage::for_field(field);
+        if self.vm.stage() != stage {
+            let method = self.method(cx);
+            self.send(OnboardingIntent::GoToStage { stage, method }, cx);
+        }
+        if self.vm.stage() == stage {
+            self.wanted_focus = Some(field);
+            self.repaint(cx);
+        }
     }
 }

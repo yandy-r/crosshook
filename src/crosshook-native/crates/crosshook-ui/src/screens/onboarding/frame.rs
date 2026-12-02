@@ -22,6 +22,8 @@ pub(super) struct Frame {
     pub(super) skip_enabled: bool,
     pub(super) footer: footer::State,
     pub(super) review: Option<Data>,
+    /// Why the editor could not open the new profile; the editing stages show it with Retry.
+    pub(super) load_failure: Option<String>,
     pub(super) editor: Entity<ProfileEditorView>,
     pub(super) scroll: ScrollHandle,
     pub(super) steam_hint: bool,
@@ -53,8 +55,14 @@ impl OnboardingWizardView {
             .banner()
             .filter(|text| !(stage.editor_section().is_some() && Some(*text) == editor_error))
             .map(str::to_owned);
-        let locked = stage.editor_section().is_some()
-            && !(model.is_open() && model.load_state() == &LoadState::Ready);
+        // Locked only while the editor loads (or has not started): a failed load leaves Skip
+        // Setup, Back and Retry usable, so it is never a dead end.
+        let load_failure = match model.load_state() {
+            LoadState::Failed(message) => Some(message.clone()),
+            _ => None,
+        };
+        let ready = model.is_open() && model.load_state() == &LoadState::Ready;
+        let locked = stage.editor_section().is_some() && !ready && load_failure.is_none();
         let footer = footer::State {
             locked,
             can_back: self.vm.can_go_back(),
@@ -66,8 +74,11 @@ impl OnboardingWizardView {
                 .map(last_checked_text),
             primary,
         };
-        let review = (stage == OnboardingStage::Review)
-            .then(|| Data::new(fields, &readiness, self.expanded_tool.as_deref()));
+        let review = (stage == OnboardingStage::Review).then(|| Data {
+            fields,
+            display: self.display.clone(),
+            expanded: self.expanded_tool.clone(),
+        });
         Frame {
             stage,
             eyebrow: self.vm.eyebrow(method),
@@ -77,6 +88,7 @@ impl OnboardingWizardView {
             landing: !locked && self.landing_pending,
             footer,
             review,
+            load_failure: load_failure.filter(|_| stage.editor_section().is_some()),
             editor: self.editor.clone(),
             scroll: self.scroll.clone(),
             steam_hint: self.steam_deck && stage.editor_section().is_some(),

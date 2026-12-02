@@ -14,7 +14,18 @@ use url::Host;
 pub use url::Url;
 
 /// Hosts an external link may point to: the exact host or any subdomain.
-pub const ALLOWED_HOSTS: &[&str] = &["protondb.com", "steamgriddb.com"];
+///
+/// ProtonDB and SteamGridDB serve the pages the UI links to; `github.com`,
+/// `wiki.cachyos.org` and `wiki.winehq.org` are the documentation hosts of
+/// the built-in host readiness catalog (the Open docs buttons of the
+/// onboarding wizard).
+pub const ALLOWED_HOSTS: &[&str] = &[
+    "protondb.com",
+    "steamgriddb.com",
+    "github.com",
+    "wiki.cachyos.org",
+    "wiki.winehq.org",
+];
 
 /// Longest accepted link, in bytes.
 pub const MAX_LINK_LEN: usize = 2048;

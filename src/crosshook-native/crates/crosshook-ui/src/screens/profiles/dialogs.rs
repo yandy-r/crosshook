@@ -24,12 +24,43 @@ pub fn button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let a11y = A11y::new(Role::Button, label.to_owned());
+    button_described(
+        mcx,
+        focus,
+        suffix,
+        label,
+        a11y,
+        variant,
+        enabled,
+        on_activate,
+        window,
+        cx,
+    )
+}
+
+/// Like [`button`], with the accessible name and state in `a11y`: for a button whose visible
+/// label does not say what it acts on (one of several `Copy command` buttons) or that
+/// discloses something (`expanded`).
+#[allow(clippy::too_many_arguments)] // A builder would only rename these.
+pub fn button_described(
+    mcx: &ModalCx,
+    focus: &mut FocusLayer,
+    suffix: &str,
+    label: &str,
+    a11y: A11y,
+    variant: ButtonVariant,
+    enabled: bool,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let face = styles::button(&theme, variant, ButtonSize::Regular)
         .apply(div().flex().items_center().justify_center())
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.to_owned());
-    mcx.focusable(suffix, A11y::new(Role::Button, label.to_owned()), face)
+    mcx.focusable(suffix, a11y, face)
         .disabled(!enabled)
         .on_activate(on_activate)
         .build(focus, window, cx)

@@ -30,6 +30,21 @@ pub enum OnboardingIntent {
         /// The draft's current runner method.
         method: LaunchMethod,
     },
+    /// Jump to `stage` (a required-field row, or the editor asking to focus
+    /// a field on another stage). Ignored while a save or dismiss is in
+    /// flight and for a stage `method` does not have (the trainer stage of a
+    /// native launch).
+    GoToStage {
+        /// The stage to show.
+        stage: super::OnboardingStage,
+        /// The draft's current runner method.
+        method: LaunchMethod,
+    },
+    /// The host's modal closed by a path other than Skip or Save (the
+    /// overlay stack was closed under the wizard): reset to closed without
+    /// dismissing onboarding, keeping the request counter. Answers that
+    /// arrive afterwards are ignored.
+    Abandon,
     /// Run Checks was pressed; ignored while a probe runs.
     RunChecks,
     /// Answer to [`OnboardingEffect::LoadCachedSnapshot`]; a failure is

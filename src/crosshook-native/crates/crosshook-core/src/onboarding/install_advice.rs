@@ -8,7 +8,8 @@
 use super::catalog::{global_readiness_catalog, ReadinessCatalog};
 use super::{HostDistroFamily, UmuInstallGuidance};
 
-const UMU_LAUNCHER_DOCS_URL: &str = "https://github.com/Open-Wine-Components/umu-launcher";
+/// The umu-launcher install guidance's fallback documentation link.
+pub const UMU_LAUNCHER_DOCS_URL: &str = "https://github.com/Open-Wine-Components/umu-launcher";
 
 #[derive(Debug, Clone)]
 pub(super) struct UmuInstallAdvice {

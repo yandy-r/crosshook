@@ -444,8 +444,14 @@ impl ProfileEditorView {
         }
     }
 
+    /// Takes the waiting focus request: a host that shows the field on another page (the
+    /// onboarding wizard's stages) moves there and focuses it itself, so the editor does not.
+    pub(crate) fn take_pending_focus(&mut self) -> Option<ProfileField> {
+        self.pending_focus.take().map(|(field, _)| field)
+    }
+
     /// Announces what the last updates asked for and queues focus requests.
-    fn apply_signals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn apply_signals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for signal in self.editor.take_signals() {
             match signal {
                 EditorSignal::Announce { message, assertive } => {

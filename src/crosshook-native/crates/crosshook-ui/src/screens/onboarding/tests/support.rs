@@ -9,12 +9,12 @@ use std::rc::Rc;
 use crosshook_view_model::launch::{preview::CsvCoverage, LaunchMethod};
 use crosshook_view_model::onboarding::OnboardingStage;
 use crosshook_view_model::onboarding::{
-    HostToolRow, ProfileCreateSeed, ReadinessCheck, ReadinessSnapshot,
+    DeckCaveats, HostToolRow, ProfileCreateSeed, ReadinessCheck, ReadinessSnapshot, UmuGuidance,
 };
 use crosshook_view_model::profile::editor::{
-    empty_profile, ArtKind, AutoPopulateResult, EditorContext, ProfileField, ProtonInstallOption,
-    ProtonMatchStatus, ProtonSuggestion, SteamMetadataLookupResult, SteamMetadataLookupState,
-    UmuPreference,
+    empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect, ProfileField,
+    ProtonInstallOption, ProtonMatchStatus, ProtonSuggestion, SteamMetadataLookupResult,
+    SteamMetadataLookupState, UmuPreference,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::{FocusId, FocusLayer};
@@ -27,8 +27,9 @@ use tokio::sync::oneshot;
 
 use super::super::{OnboardingHost, OnboardingWizardView};
 use crate::bridge::{
-    LocalFuture, OnboardingEffects, OnboardingPort, ProfileEditorEffects, ProfileEditorIntent,
-    ProfileEditorPort, UnavailableChooser,
+    EffectRunner, LocalFuture, OnboardingEffects, OnboardingPort, ProfileEditorEffects,
+    ProfileEditorIntent, ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
+    UnavailableChooser,
 };
 use crate::platform::clipboard::MemoryClipboard;
 use crate::platform::links::{ExternalLinks, LinkOpenError};
@@ -93,12 +94,45 @@ impl OnboardingPort for Port {
 }
 
 /// The editor's port: a blank new profile, the saves it was asked for, and a scripted save
-/// failure.
+/// failure and new-profile failure.
 #[derive(Default)]
 pub(super) struct EditorFake {
     pub names: RefCell<Vec<String>>,
     pub saves: RefCell<Vec<String>>,
     pub fail_save: RefCell<Option<ServiceError>>,
+    /// Fails the editor's open of the new profile (the production runner builds it in memory
+    /// and cannot fail, so the test runner injects the failure).
+    pub fail_create: RefCell<Option<ServiceError>>,
+}
+
+/// The editor's runner, failing the new-profile load while [`EditorFake::fail_create`] is set.
+struct CreateGate {
+    inner: Rc<dyn ProfileEditorRuntime>,
+    fake: Rc<EditorFake>,
+}
+
+impl EffectRunner<ProfileEditorModel> for CreateGate {
+    fn run(
+        &self,
+        effect: <ProfileEditorModel as crosshook_view_model::ViewModel>::Effect,
+    ) -> LocalFuture<Option<ProfileEditorIntent>> {
+        if let EditorEffect::CreateProfile { request } = &effect {
+            if let Some(error) = self.fake.fail_create.borrow().clone() {
+                let answer = ProfileEditorIntent::Loaded {
+                    request: *request,
+                    result: Err(error),
+                };
+                return Box::pin(ready(Some(answer)));
+            }
+        }
+        self.inner.run(effect)
+    }
+}
+
+impl ProfileEditorRuntime for CreateGate {
+    fn art_host(&self) -> Option<crate::bridge::ProfileEditorArtHost> {
+        self.inner.art_host()
+    }
 }
 
 pub(super) struct EditorPort(pub Rc<EditorFake>);
@@ -261,15 +295,21 @@ pub(super) fn rig(
     let said = Rc::new(RefCell::new(Vec::new()));
     let host = OnboardingHost {
         runner: Rc::new(OnboardingEffects::new(Port(port.clone()))),
-        editor_runner: ProfileEditorEffects::runner(
-            EditorPort(editor.clone()),
-            Rc::new(UnavailableChooser),
-        ),
+        editor_runner: Rc::new(CreateGate {
+            inner: ProfileEditorEffects::runner(
+                EditorPort(editor.clone()),
+                Rc::new(UnavailableChooser),
+            ),
+            fake: editor.clone(),
+        }),
         clipboard: clipboard.clone(),
         links: links.clone(),
         steam_deck,
     };
     let announcements = said.clone();
+    // The editor's Selects take Up and Down from these bindings (the app binds them for its
+    // own windows; each test app starts without them).
+    cx.update(crosshook_widgets::form::bind_keys);
     let (sim, harness) = open_at(cx, VIEWPORT, move |window, cx| {
         cx.new(|cx| {
             let overlays = Overlays::new(cx).with_announcer(Said(announcements), cx);
@@ -456,6 +496,24 @@ pub(super) fn tool(command: &str) -> HostToolRow {
         install_command: Some(command.to_owned()),
         alternatives: None,
         docs_url: Some("https://github.com/ValveSoftware/gamescope".to_owned()),
+    }
+}
+
+/// A snapshot with umu install guidance and Steam Deck caveats.
+pub(super) fn snapshot_with_guidance(command: Option<&str>, items: usize) -> ReadinessSnapshot {
+    ReadinessSnapshot {
+        umu_guidance: Some(UmuGuidance {
+            install_command: command.map(str::to_owned),
+            docs_url: Some("https://github.com/Open-Wine-Components/umu-launcher".to_owned()),
+            description: "Install umu-launcher for better Proton bootstrapping.".to_owned(),
+        }),
+        deck_caveats: Some(DeckCaveats {
+            description: "Known gaming-mode issues:".to_owned(),
+            items: (0..items).map(|n| format!("Caveat {n}")).collect(),
+            docs_url: Some("https://github.com/ValveSoftware/gamescope/issues".to_owned()),
+        }),
+        checked_at: Some("10:00".to_owned()),
+        ..ReadinessSnapshot::default()
     }
 }
 

@@ -6,7 +6,7 @@
 //! footer labels of `OnboardingWizardFooter.tsx`. Pure data, runtime-only.
 
 use crate::launch::LaunchMethod;
-use crate::profile::editor::EditorSection;
+use crate::profile::editor::{EditorSection, ProfileField};
 
 /// One stage of the onboarding wizard, in Classic's sequence order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -49,6 +49,27 @@ impl OnboardingStage {
             index += 1;
         }
         Self::ALL.get(index).copied().unwrap_or(self)
+    }
+
+    /// Whether the stage exists for `method`: only the trainer stage is
+    /// skipped (for `native`).
+    pub fn available(self, method: LaunchMethod) -> bool {
+        self != Self::Trainer || method != LaunchMethod::Native
+    }
+
+    /// The editing stage that shows `section`.
+    pub fn for_section(section: EditorSection) -> Self {
+        match section {
+            EditorSection::Identity => Self::IdentityGame,
+            EditorSection::Runtime => Self::Runtime,
+            EditorSection::Trainer => Self::Trainer,
+            EditorSection::Media => Self::Media,
+        }
+    }
+
+    /// The editing stage that shows `field`.
+    pub fn for_field(field: ProfileField) -> Self {
+        Self::for_section(field.section())
     }
 
     /// The stage before this one, skipping [`Self::Trainer`] for a native
@@ -239,6 +260,27 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_field_belongs_to_the_stage_of_its_section() {
+        assert_eq!(S::for_field(ProfileField::ProfileName), S::IdentityGame);
+        assert_eq!(S::for_field(ProfileField::ExecutablePath), S::IdentityGame);
+        assert_eq!(S::for_field(ProfileField::LaunchMethod), S::Runtime);
+        assert_eq!(S::for_field(ProfileField::RuntimeProtonPath), S::Runtime);
+        assert_eq!(S::for_field(ProfileField::TrainerPath), S::Trainer);
+        assert_eq!(S::for_field(ProfileField::CoverArtPath), S::Media);
+        for section in EditorSection::ALL {
+            assert_eq!(S::for_section(*section).editor_section(), Some(*section));
+        }
+    }
+
+    #[test]
+    fn only_the_trainer_stage_is_unavailable_and_only_for_native() {
+        for stage in S::ALL {
+            assert!(stage.available(ProtonRun) && stage.available(SteamApplaunch));
+            assert_eq!(stage.available(Native), stage != S::Trainer);
+        }
     }
 
     #[test]

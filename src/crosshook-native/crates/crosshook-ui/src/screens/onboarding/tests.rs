@@ -2,6 +2,8 @@
 //! (see `support`). These cover the stages, the seed, the Steam hint and Escape / gamepad B;
 //! `readiness` covers the review's checks, copy and docs, and `save` the save flow.
 
+mod a11y;
+mod lifecycle;
 mod readiness;
 mod save;
 mod support;
@@ -242,6 +244,12 @@ fn a_closed_wizard_opens_again_on_a_blank_first_stage(cx: &mut TestAppContext) {
     rig.press(cx, "next");
     rig.fill(cx, ProfileField::GameName, "Left over");
     rig.press(cx, "skip");
+    assert_eq!(rig.depth(cx), 2, "typed input is confirmed first");
+    assert!(rig.closed.borrow().is_empty());
+    cx.executor().advance_clock(Duration::from_millis(400));
+    rig.sim.render(cx);
+    rig.sim.tap_key(cx, "tab");
+    rig.sim.tap_key(cx, "enter");
     assert_eq!(rig.depth(cx), 0);
     assert_eq!(*rig.closed.borrow(), [None]);
 
@@ -256,4 +264,24 @@ fn a_closed_wizard_opens_again_on_a_blank_first_stage(cx: &mut TestAppContext) {
     assert_eq!(rig.port.probes.get(), 2, "each opening probes once");
     rig.sim.tap_key(cx, "escape");
     assert_eq!(*rig.closed.borrow(), [None, None]);
+}
+
+#[gpui::test]
+fn the_skip_button_asks_like_escape_when_something_was_typed_and_not_otherwise(
+    cx: &mut TestAppContext,
+) {
+    let rig = rig(cx, false, |_, _| {});
+    rig.open(cx, None);
+    rig.press(cx, "skip");
+    assert_eq!(rig.depth(cx), 0, "an untouched draft skips at once");
+    assert_eq!(*rig.closed.borrow(), [None]);
+
+    rig.open(cx, None);
+    rig.fill(cx, ProfileField::GameName, "Half typed");
+    rig.press(cx, "skip");
+    assert_eq!(rig.depth(cx), 2, "a confirm opened over the wizard");
+    assert_eq!(rig.port.dismisses.get(), 1, "only the first skip dismissed");
+    rig.sim.tap_key(cx, "escape");
+    assert_eq!(rig.depth(cx), 1, "declining keeps the wizard");
+    assert_eq!(rig.text(cx, ProfileField::GameName), "Half typed");
 }

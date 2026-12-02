@@ -3,19 +3,13 @@
 //! and an Install help toggle (one open at a time) that shows the distro's install command with
 //! Copy command, the alternatives and Open docs.
 //!
-//! The text comes from the readiness catalog, which a user file can replace, so every piece is
-//! flattened and bounded before it is drawn. Copy command is offered only when the command
-//! survives that unchanged, so what is copied is exactly what is shown. Docs links go through
-//! `platform::links::open_link`, which refuses anything off the allow-list with a fixed toast.
+//! Draws the display model ([`super::display`]), whose text is already flattened and bounded.
+//! A tool's controls are named by its row index (`tool.<index>.help`), so two tools that share
+//! an id never share a focus id, and by the tool's name for a screen reader (`Copy command for
+//! Gamescope`). The nag dismissals Classic shows beside each tool are M3-12 and not drawn.
 
-use std::rc::Rc;
-
-use crosshook_view_model::onboarding::{
-    group_tools, has_install_help, tool_badge, HostToolRow, ReadinessSnapshot, ToolGroup,
-};
-use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::overlay::{ModalCx, Overlays, ToastSpec};
-use crosshook_widgets::text::{one_line, visible};
+use crosshook_widgets::focus::{A11y, FocusLayer, Role};
+use crosshook_widgets::overlay::ModalCx;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
@@ -23,83 +17,75 @@ use gpui::{
     Styled as _, Window,
 };
 
+use super::buttons::{copy_button, docs_button};
+use super::display::{more_not_shown, Display, Group, Help, ToolLine};
 use super::review::{tone_color, Env};
-use crate::platform::clipboard::Clipboard;
-use crate::platform::links::{open_link, ExternalLinks};
 use crate::screens::profiles::dialogs;
 
-/// Longest tool name, category or distro label drawn.
-const MAX_LABEL: usize = 80;
-/// Longest install command drawn. A command that does not fit (or is changed by the text
-/// sanitizer) is shown cut and cannot be copied.
-pub(super) const MAX_COMMAND: usize = 400;
-/// Longest alternatives or description line drawn.
-const MAX_LINE: usize = 400;
-
-/// Shown on the toast after Copy command.
-pub const COPIED_TOAST: &str = "Command copied";
-
-/// The focus suffix of `tool`'s Install help toggle.
-pub fn help_suffix(tool: &str) -> String {
-    format!("tool.{tool}.help")
+/// The focus suffix of the tool drawn at `index`: its Install help toggle.
+fn help_suffix(index: usize) -> String {
+    format!("tool.{index}.help")
 }
 
-/// The focus suffix of `tool`'s Copy command button.
-pub fn copy_suffix(tool: &str) -> String {
-    format!("tool.{tool}.copy")
+/// The focus suffix of the tool's Copy command button.
+fn copy_suffix(index: usize) -> String {
+    format!("tool.{index}.copy")
 }
 
-/// The focus suffix of `tool`'s Open docs button.
-pub fn docs_suffix(tool: &str) -> String {
-    format!("tool.{tool}.docs")
-}
-
-/// What Copy command copies for `command`: the command itself, only when the sanitizer leaves
-/// it unchanged (no control, bidi or zero-width character, no cut) and it is not blank.
-#[must_use]
-pub fn copyable(command: &str) -> Option<&str> {
-    (!command.trim().is_empty() && visible(command, MAX_COMMAND) == command).then_some(command)
+/// The focus suffix of the tool's Open docs button.
+fn docs_suffix(index: usize) -> String {
+    format!("tool.{index}.docs")
 }
 
 /// The Host Tools section; `None` when the snapshot lists no tools (Classic renders nothing).
+#[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 pub(super) fn tools_section(
-    snapshot: &ReadinessSnapshot,
-    expanded: Option<&str>,
+    display: &Display,
+    expanded: Option<&(usize, String)>,
     env: &Env,
+    theme: &Theme,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    if snapshot.tools.is_empty() {
+    if display.groups.is_empty() {
         return None;
     }
-    let theme = Theme::global(cx).clone();
     let mut section = div().flex().flex_col().gap(theme.spacing(8.0)).child(
-        styles::text(&theme, TextRole::Heading)
+        styles::text(theme, TextRole::Heading)
             .apply(div())
             .child("Host Tools"),
     );
-    let distro = one_line(&snapshot.detected_distro_family, MAX_LABEL);
-    if !distro.is_empty() {
+    if !display.distro.is_empty() {
         section = section.child(
-            styles::text(&theme, TextRole::Muted)
+            styles::text(theme, TextRole::Muted)
                 .apply(div())
-                .child(format!("Detected host: {distro}")),
+                .child(format!("Detected host: {}", display.distro)),
         );
     }
-    for group in group_tools(&snapshot.tools) {
+    for group in &display.groups {
         section = section.child(group_block(
-            &group, expanded, env, &theme, mcx, focus, window, cx,
+            group, expanded, env, theme, mcx, focus, window, cx,
         ));
+    }
+    if display.tools_hidden > 0 {
+        section = section.child(
+            div()
+                .debug_selector(|| "onboarding.tools-more".into())
+                .child(dialogs::paragraph(
+                    theme,
+                    more_not_shown(display.tools_hidden),
+                )),
+        );
     }
     Some(section.into_any_element())
 }
 
 #[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 fn group_block(
-    group: &ToolGroup<'_>,
-    expanded: Option<&str>,
+    group: &Group,
+    expanded: Option<&(usize, String)>,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -110,18 +96,19 @@ fn group_block(
     let mut block = div().flex().flex_col().gap(theme.spacing(6.0)).child(
         styles::text(theme, TextRole::Caption)
             .apply(div())
-            .child(one_line(&group.label, MAX_LABEL)),
+            .child(group.label.clone()),
     );
     for tool in &group.tools {
-        block = block.child(tool_row(tool, expanded, env, theme, mcx, focus, window, cx));
+        let open = expanded.is_some_and(|(index, id)| *index == tool.index && *id == tool.id);
+        block = block.child(tool_row(tool, open, env, theme, mcx, focus, window, cx));
     }
     block.into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 fn tool_row(
-    tool: &HostToolRow,
-    expanded: Option<&str>,
+    tool: &ToolLine,
+    open: bool,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -129,9 +116,7 @@ fn tool_row(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let badge = tool_badge(tool);
-    let open = expanded == Some(tool.tool_id.as_str());
-    let name = one_line(&tool.display_name, MAX_LABEL);
+    let badge = tool.badge;
     let mut head = div()
         .flex()
         .flex_row()
@@ -153,38 +138,47 @@ fn tool_row(
                 .child(
                     styles::text(theme, TextRole::Body)
                         .apply(div())
-                        .child(format!("{name} ({})", badge.label())),
+                        .child(format!("{} ({})", tool.name, badge.label())),
                 ),
         );
-    if has_install_help(tool) {
+    if tool.help.is_some() {
         let toggle = env.toggle_help.clone();
-        let id = tool.tool_id.clone();
-        head = head.child(dialogs::button(
+        let id = tool.id.clone();
+        let index = tool.index;
+        let name = if open {
+            format!("Hide install help for {}", tool.name)
+        } else {
+            format!("Install help for {}", tool.name)
+        };
+        head = head.child(dialogs::button_described(
             mcx,
             focus,
-            &help_suffix(&tool.tool_id),
+            &help_suffix(tool.index),
             if open { "Hide" } else { "Install help" },
+            A11y::new(Role::Button, name).expanded(open),
             ButtonVariant::Ghost,
             true,
-            move |window, cx| toggle(id.clone(), window, cx),
+            move |window, cx| toggle(index, id.clone(), window, cx),
             window,
             cx,
         ));
     }
     let mut row = div()
-        .debug_selector(|| format!("onboarding.tool.{}", tool.tool_id))
+        .debug_selector(|| format!("onboarding.tool.{}", tool.index))
         .flex()
         .flex_col()
         .gap(theme.spacing(6.0))
         .child(head);
-    if open {
-        row = row.child(help_panel(tool, env, theme, mcx, focus, window, cx));
+    if let Some(help) = tool.help.as_ref().filter(|_| open) {
+        row = row.child(help_panel(tool, help, env, theme, mcx, focus, window, cx));
     }
     row.into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 fn help_panel(
-    tool: &HostToolRow,
+    tool: &ToolLine,
+    help: &Help,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -198,24 +192,16 @@ fn help_panel(
         .gap(theme.spacing(6.0))
         .pl(theme.spacing(24.0));
     let mut buttons = Vec::new();
-    if let Some(command) = tool.install_command.as_deref() {
-        let family = tool
-            .install_distro_family
-            .as_deref()
-            .map(|family| one_line(family, MAX_LABEL))
-            .filter(|family| !family.is_empty());
-        let line = visible(command, MAX_COMMAND);
+    if let Some(command) = &help.command {
         panel = panel.child(
             styles::text(theme, TextRole::Mono)
                 .apply(div().overflow_hidden())
-                .child(match family {
-                    Some(family) => format!("{family}: {line}"),
-                    None => line,
-                }),
+                .child(command.line.clone()),
         );
-        if let Some(text) = copyable(command) {
+        if let Some(text) = &command.copy {
             buttons.push(copy_button(
-                &tool.tool_id,
+                &copy_suffix(tool.index),
+                format!("Copy command for {}", tool.name),
                 text,
                 env,
                 mcx,
@@ -225,21 +211,13 @@ fn help_panel(
             ));
         }
     }
-    if let Some(alternatives) = tool
-        .alternatives
-        .as_deref()
-        .map(|text| one_line(text, MAX_LINE))
-        .filter(|text| !text.is_empty())
-    {
-        panel = panel.child(dialogs::paragraph(theme, alternatives));
+    if let Some(alternatives) = &help.alternatives {
+        panel = panel.child(dialogs::paragraph(theme, alternatives.clone()));
     }
-    if let Some(url) = tool
-        .docs_url
-        .as_deref()
-        .filter(|url| !url.trim().is_empty())
-    {
+    if let Some(url) = &help.docs {
         buttons.push(docs_button(
-            &docs_suffix(&tool.tool_id),
+            &docs_suffix(tool.index),
+            format!("Open docs for {}", tool.name),
             url,
             env,
             mcx,
@@ -258,60 +236,4 @@ fn help_panel(
                 .children(buttons),
         )
         .into_any_element()
-}
-
-fn copy_button(
-    tool: &str,
-    text: &str,
-    env: &Env,
-    mcx: &ModalCx,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let text = text.to_owned();
-    let (clipboard, overlays) = (env.clipboard.clone(), env.overlays.clone());
-    dialogs::button(
-        mcx,
-        focus,
-        &copy_suffix(tool),
-        "Copy command",
-        ButtonVariant::Secondary,
-        true,
-        move |_, cx| copy(&*clipboard, &overlays, &text, cx),
-        window,
-        cx,
-    )
-}
-
-/// Writes `text` to the clipboard and confirms with a toast. The text is never logged.
-fn copy(clipboard: &dyn Clipboard, overlays: &Overlays, text: &str, cx: &mut App) {
-    clipboard.write_text(text, cx);
-    overlays.toast(ToastSpec::success(COPIED_TOAST), cx);
-}
-
-/// An Open docs button for `url`: the link goes through the allow-list check, never raw to the desktop.
-pub(super) fn docs_button(
-    suffix: &str,
-    url: &str,
-    env: &Env,
-    mcx: &ModalCx,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let url = url.to_owned();
-    let (links, overlays): (Rc<dyn ExternalLinks>, Overlays) =
-        (env.links.clone(), env.overlays.clone());
-    dialogs::button(
-        mcx,
-        focus,
-        suffix,
-        "Open docs",
-        ButtonVariant::Secondary,
-        true,
-        move |_, cx| open_link(links.clone(), &overlays, url.clone(), cx).detach(),
-        window,
-        cx,
-    )
 }

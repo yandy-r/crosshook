@@ -34,6 +34,9 @@ pub struct RequiredField {
     pub id: &'static str,
     /// Row label, verbatim from Classic.
     pub label: &'static str,
+    /// The editor field the row is about; a host jumps to it from a missing
+    /// row (the runner method row is about [`ProfileField::LaunchMethod`]).
+    pub field: ProfileField,
     /// Whether the value is filled in.
     pub satisfied: bool,
 }
@@ -75,6 +78,7 @@ pub fn required_fields(draft: &ProfileDraft, method: LaunchMethod) -> Vec<Requir
     let row = |id, label, field| RequiredField {
         id,
         label,
+        field,
         satisfied: filled(field),
     };
     let mut fields = vec![
@@ -88,6 +92,7 @@ pub fn required_fields(draft: &ProfileDraft, method: LaunchMethod) -> Vec<Requir
         RequiredField {
             id: "runner-method",
             label: "Runner method",
+            field: ProfileField::LaunchMethod,
             satisfied: true,
         },
     ];

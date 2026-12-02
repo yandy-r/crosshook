@@ -29,6 +29,10 @@
 //!   [`OnboardingEffect::SaveDraft`]; once saved, the wizard dismisses
 //!   onboarding and closes with the new profile's name. There is no
 //!   "completed" stage: the save closes the wizard.
+//! - `GoToStage` jumps to any stage the method has (a required-field row, or
+//!   the editor asking to focus a field on another stage); `Abandon` resets
+//!   to closed when the host's modal closed by another path, without
+//!   dismissing onboarding.
 //! - `Skip` dismisses onboarding and closes without a name. Classic left the
 //!   wizard open without a message when `dismiss_onboarding` failed; the
 //!   native wizard closes anyway, so a settings write failure never traps
@@ -286,6 +290,15 @@ impl ViewModel for OnboardingWizard {
             // dismiss onboarding or close the wizard.
             OnboardingIntent::Open { .. } if self.open && self.is_busy() => Vec::new(),
             OnboardingIntent::Open { seed } => self.open_with(seed),
+            OnboardingIntent::Abandon => {
+                // Like `open_with`: keep the counter so a probe from this
+                // opening can never match a later one.
+                *self = Self {
+                    last_request: self.last_request,
+                    ..Self::default()
+                };
+                Vec::new()
+            }
             _ if !self.open => Vec::new(),
             intent => self.reduce_open(intent),
         }
@@ -303,6 +316,10 @@ impl OnboardingWizard {
             }
             I::Back { method } if self.can_go_back() => {
                 self.stage = self.stage.back(method);
+                Vec::new()
+            }
+            I::GoToStage { stage, method } if !self.is_busy() && stage.available(method) => {
+                self.stage = stage;
                 Vec::new()
             }
             I::RunChecks if self.running.is_none() => vec![self.start_check()],
@@ -357,5 +374,7 @@ impl OnboardingWizard {
 
 #[cfg(all(test, feature = "app"))]
 mod app_tests;
+#[cfg(test)]
+mod navigation_tests;
 #[cfg(test)]
 mod tests;

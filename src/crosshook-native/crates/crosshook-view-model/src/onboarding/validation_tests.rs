@@ -214,11 +214,13 @@ fn badges_read_ready_or_missing() {
     let ready = RequiredField {
         id: "x",
         label: "X",
+        field: ProfileField::ProfileName,
         satisfied: true,
     };
     let missing = RequiredField {
         id: "x",
         label: "X",
+        field: ProfileField::ProfileName,
         satisfied: false,
     };
     assert_eq!((ready.glyph(), ready.status_label()), ("\u{2713}", "Ready"));

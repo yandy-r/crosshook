@@ -912,7 +912,8 @@ UI; the diagnostics archive is a regular file the user chose to create.
 
 `external_links::validate(url) -> Result<Url, LinkError>` is the allow-list for every link the
 native UI opens (M1-22): `https` only, no user name or password, the default port, ASCII only,
-and a domain host equal to `protondb.com` or `steamgriddb.com` or a subdomain of one. IP hosts,
+and a domain host equal to `protondb.com`, `steamgriddb.com`, `github.com`, `wiki.cachyos.org` or
+`wiki.winehq.org` (the built-in readiness catalog's documentation hosts) or a subdomain of one. IP hosts,
 lookalikes (`protondb.com.evil.tld`), IDN homographs (refused as non-ASCII), control characters
 and whitespace (which URL parsing would silently strip) and links over 2048 bytes are refused.
 Callers open the returned, re-serialized `Url`, never the raw input. `LinkError` messages never
