@@ -28,6 +28,7 @@ pub enum LaunchSubTab {
     /// Custom environment variables and ProtonDB suggestions.
     Environment,
     /// MangoHud configuration; body ported by M3-02.
+    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// Gamescope configuration; body ported by M3-02.
     Gamescope,

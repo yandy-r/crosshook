@@ -1,0 +1,130 @@
+//! Per-row validation of the Environment table, ported from Classic's
+//! `src/utils/customEnvVars.ts` (`isReservedEnvKey`,
+//! `customEnvKeyFieldError`, `customEnvDuplicateRowIds` and
+//! `customEnvRowError`): the message text and which error wins are the
+//! Classic ones, frozen by the `launch_subtabs.json` parity fixture.
+
+use std::collections::{HashMap, HashSet};
+
+use super::{EnvRowId, EnvVarRow};
+
+/// Environment keys the launch runtime owns and a profile cannot override
+/// (`RESERVED_ENV_KEYS` in core `protondb/aggregation.rs`).
+pub const RESERVED_ENV_KEYS: &[&str] = &[
+    "WINEPREFIX",
+    "STEAM_COMPAT_DATA_PATH",
+    "STEAM_COMPAT_CLIENT_INSTALL_PATH",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
+    "LD_DEBUG",
+    "PATH",
+    "HOME",
+    "SHELL",
+    "NODE_OPTIONS",
+    "PYTHONPATH",
+];
+
+/// Key prefixes reserved the same way (`BLOCKED_ENV_KEY_PREFIXES` in core).
+pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
+
+/// Whether `key` names a variable CrossHook's runtime manages: once trimmed
+/// and uppercased, it is one of [`RESERVED_ENV_KEYS`] or starts with one of
+/// [`BLOCKED_ENV_KEY_PREFIXES`].
+///
+/// Mirrors `crosshook_core::protondb::is_reserved_env_key` (which this crate
+/// cannot call without the `app` feature); a test under that feature checks
+/// both agree.
+pub fn is_reserved_env_key(key: &str) -> bool {
+    let normalized = key.trim().to_uppercase();
+    RESERVED_ENV_KEYS.contains(&normalized.as_str())
+        || BLOCKED_ENV_KEY_PREFIXES
+            .iter()
+            .any(|prefix| normalized.starts_with(prefix))
+}
+
+/// Why one row of the table is invalid (Classic `customEnvRowError`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EnvRowError {
+    /// The trimmed key is also the trimmed key of another row.
+    DuplicateKey,
+    /// The key contains `=`.
+    KeyEquals,
+    /// The key contains a NUL character.
+    KeyNul,
+    /// The key is managed by the runtime ([`is_reserved_env_key`]).
+    KeyReserved,
+    /// The value contains a NUL character.
+    ValueNul,
+    /// The row has a value but no variable name.
+    EmptyKeyWithValue,
+}
+
+impl EnvRowError {
+    /// The message Classic shows under the row, verbatim.
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::DuplicateKey => "This key already exists in the table.",
+            Self::KeyEquals => "Use a non-empty key without \"=\" characters.",
+            Self::KeyNul => "Key cannot contain NUL characters.",
+            Self::KeyReserved => {
+                "This key is managed by CrossHook runtime and cannot be overridden."
+            }
+            Self::ValueNul => "Value cannot contain NUL characters.",
+            Self::EmptyKeyWithValue => "Enter a variable name for this row.",
+        }
+    }
+}
+
+/// The rows whose trimmed key is the trimmed key of more than one row
+/// (Classic `customEnvDuplicateRowIds`). Blank keys never count.
+pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for row in rows {
+        let trimmed = row.key.trim();
+        if !trimmed.is_empty() {
+            *counts.entry(trimmed).or_insert(0) += 1;
+        }
+    }
+    rows.iter()
+        .filter(|row| {
+            let trimmed = row.key.trim();
+            counts.get(trimmed).is_some_and(|count| *count > 1)
+        })
+        .map(|row| row.id)
+        .collect()
+}
+
+/// The key field's own error (Classic `customEnvKeyFieldError`): `None` for
+/// a blank key, otherwise the first of `=`, NUL, reserved.
+fn key_field_error(key: &str) -> Option<EnvRowError> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if key.contains('=') {
+        return Some(EnvRowError::KeyEquals);
+    }
+    if key.contains('\0') {
+        return Some(EnvRowError::KeyNul);
+    }
+    is_reserved_env_key(trimmed).then_some(EnvRowError::KeyReserved)
+}
+
+/// Why `row` is invalid, in Classic's order: a duplicate key, then the key
+/// field, then a NUL in the value, then a value without a name. A fully
+/// blank row is valid.
+pub(super) fn row_error(row: &EnvVarRow, duplicates: &HashSet<EnvRowId>) -> Option<EnvRowError> {
+    if duplicates.contains(&row.id) {
+        return Some(EnvRowError::DuplicateKey);
+    }
+    if let Some(error) = key_field_error(&row.key) {
+        return Some(error);
+    }
+    if row.value.contains('\0') {
+        return Some(EnvRowError::ValueNul);
+    }
+    (row.key.trim().is_empty() && !row.value.trim().is_empty())
+        .then_some(EnvRowError::EmptyKeyWithValue)
+}

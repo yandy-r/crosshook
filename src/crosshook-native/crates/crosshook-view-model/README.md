@@ -10,8 +10,9 @@ drives every toolkit, and its tests need no UI, runtime or disk.
 Contents: the `ViewModel` trait, `Form<T>` (dirty/touched tracking and a
 submit state machine), the `ServiceError` mirror of `crosshook_app::AppError`,
 two worked screens (`library`, `settings`), the launch view-models
-(`launch`: dependency gate, pipeline and its detail panel), the Hero
-Detail model (`hero`), the profile autosave state machine (`profile::autosave`),
+(`launch`: dependency gate, pipeline and its detail panel, options sub-tabs),
+the Hero Detail model (`hero`), the profile autosave state machine
+(`profile::autosave`),
 the profile editor (`profile::editor`), its pure backdrop contrast
 (`profile::backdrop`), the onboarding wizard (`onboarding`), and the `testing` harness.
 
@@ -391,15 +392,16 @@ Ported once from Classic TypeScript so every native screen shares one tested
 copy. Classic keeps its TypeScript; the parity fixtures freeze the behaviour
 both must match.
 
-| Module                    | Classic source                                                   |
-| ------------------------- | ---------------------------------------------------------------- |
-| `launch::state`           | `useLaunchState.ts`                                              |
-| `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`                  |
-| `launch::pipeline`        | `derivePipelineNodes.ts`                                         |
-| `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts`        |
-| `launch::validation_map`  | `mapValidationToNode.ts`                                         |
-| `hero::model`             | `hero-detail-model.ts`, `AppShell.tsx` tab fallback              |
-| `hero::detail`            | `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailPanels.tsx` |
+| Module                    | Classic source                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `launch::state`           | `useLaunchState.ts`                                                                                           |
+| `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`                                                               |
+| `launch::pipeline`        | `derivePipelineNodes.ts`                                                                                      |
+| `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts`                                                     |
+| `launch::validation_map`  | `mapValidationToNode.ts`                                                                                      |
+| `hero::model`             | `hero-detail-model.ts`, `AppShell.tsx` tab fallback                                                           |
+| `hero::detail`            | `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailPanels.tsx`                                              |
+| `launch::options`         | `useTabVisibility.ts`, `CustomEnvironmentVariablesSection.tsx`, `OfflineStatusBadge.tsx`, `useLaunchState.ts` |
 
 - **Inputs** are plain data (`launch::preview`): the subset of core
   `LaunchPreview` the derivations read, and `PipelineProfile` (tier-1 profile
@@ -536,6 +538,31 @@ no second port here.
 shows: matches sorted fatal first, three until expanded (`shown_matches`), and
 `copy_text`, the report as pretty JSON for Copy Report. Both are runtime-only.
 
+### Launch options sub-tabs
+
+`launch::options` holds the per-tab state of Hero Detail's Launch options
+tab (`launch_subtabs.json` freezes it):
+
+- **Strip** (`LaunchSubTabState`, `visible_launch_tabs`): which sub-tabs a
+  method shows, the selected one, and the one-shot offline auto-switch.
+- **Environment** (`EnvironmentDraft`, a `ViewModel`): the custom env table.
+  Row errors keep Classic's texts and precedence (duplicate key, then `=`,
+  NUL, reserved key on the key field, then NUL in the value, then a value
+  without a name); `pending_record()` is `Some` only while every row is
+  valid, and `reduce` emits `UpdateRecord` after each valid edit (Classic
+  `applyRows`). `reseed` keeps the rows while the draft already stands for
+  the incoming record and otherwise allocates fresh ids. The reserved-key
+  mirror is checked against core's `protondb::is_reserved_env_key` under the
+  `app` feature. Autosave is not here: `ProfileAutosave` owns
+  `AutosaveSection::Environment`.
+- **Offline** (`OfflineTabState`, a `ViewModel`): the readiness check, the
+  stored trainer-hash update and the launch-path warnings; `badge()` is
+  Classic `badgeStyle` (`OfflineBadge::derive`, 80 / 50 thresholds) and
+  `concern()` feeds the strip's auto-switch. Each effect carries the
+  `generation` to echo; a profile change bumps it, so stale results are
+  dropped. A re-check of the same profile keeps its report on screen, and a
+  `Clear` does not cancel a check in flight (Classic).
+
 ## Profile autosave
 
 `profile::autosave::ProfileAutosave` ports Classic's per-section debounce,
@@ -659,7 +686,12 @@ matrix: idle, validating, blocked, launching, waiting for the trainer, running,
 exited, trainer attached, each method, and autosave debounce/grouping/chip
 scenarios) and write
 `tests/fixtures/ts_parity/{pipeline,pipeline_detail,validation_map,hero,autosave}.json`.
-The Rust tests (`src/launch/parity_tests.rs`, `src/hero/model/tests.rs`,
+`exportLaunchSubTabsParityFixtures.test.ts` does the same for the launch
+options sub-tabs (tab visibility per method, the full offline badge grid, the
+environment row validation and the Classic constants) and writes
+`launch_subtabs.json`.
+The Rust tests (`src/launch/parity_tests.rs`, `src/launch/options/parity_tests.rs`,
+`src/hero/model/tests.rs`,
 `src/profile/autosave/parity_tests.rs`) load them with `include_str!` and
 assert equal output, so CI needs no Node.
 
