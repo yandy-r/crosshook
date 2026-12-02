@@ -34,6 +34,12 @@ pub enum Surface {
     Settings,
 }
 
+/// The most characters of one guidance line a banner shows (a description,
+/// an install command or a link). The bridge offers no install command longer
+/// than this, so the Copy button never puts text on the clipboard that the
+/// banner cut off.
+pub const MAX_GUIDANCE_LINE: usize = 240;
+
 /// Stable id of a dismissible nag and the key the service persists.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NagId {
@@ -285,6 +291,13 @@ pub struct NagRegistry {
     load_error: Option<ServiceError>,
     request: u64,
     platform_request: u64,
+    /// The live-refresh counter when the current probe was requested: a live
+    /// answer with a higher id was read after the probe started, so it is
+    /// newer than the probe's snapshot of the same facts.
+    probe_marker: u64,
+    /// The newest live observation (its request id), kept even before the
+    /// first probe answers so a refresh that lands meanwhile is not lost.
+    live: Option<(u64, PlatformLive)>,
     /// Nags hidden now: session-only, in flight, or dismissed this session.
     hidden: BTreeSet<NagId>,
     /// Dismissals whose write has not answered.
@@ -386,11 +399,12 @@ impl NagRegistry {
     }
 
     /// Whether Reset dismissed tips would change anything: a persisted
-    /// dismissal exists, or a nag was dismissed this session, and no reset
-    /// is running.
+    /// dismissal exists, or a nag was dismissed this session; no reset is
+    /// running and no dismissal write is in flight (a reset that ran between
+    /// a dismissal and its write would be undone by that write).
     #[must_use]
     pub fn can_reset(&self) -> bool {
-        if self.resetting {
+        if self.resetting || !self.pending.is_empty() {
             return false;
         }
         self.inputs
@@ -428,7 +442,14 @@ impl NagRegistry {
 
     fn reload(&mut self) -> Vec<Effect> {
         self.request += 1;
+        self.probe_marker = self.platform_request;
         vec![Effect::Load(self.request)]
+    }
+
+    /// Applies `live` to the loaded facts.
+    fn apply_live(inputs: &mut NagInputs, live: PlatformLive) {
+        inputs.platform.gamescope = live.gamescope;
+        inputs.platform.background = live.background;
     }
 }
 
@@ -444,16 +465,24 @@ impl ViewModel for NagRegistry {
                 return vec![Effect::RefreshPlatform(self.platform_request)];
             }
             Intent::Loaded(id, result) if id == self.request => match result {
-                Ok(inputs) => {
+                Ok(mut inputs) => {
+                    // The probe snapshots the live facts before its last
+                    // reads; a refresh requested after it started (a higher
+                    // id than the marker) saw them later and wins.
+                    if let Some((live_id, live)) = self.live {
+                        if live_id > self.probe_marker {
+                            Self::apply_live(&mut inputs, live);
+                        }
+                    }
                     self.inputs = Some(inputs);
                     self.load_error = None;
                 }
                 Err(error) => self.load_error = Some(error),
             },
             Intent::PlatformLoaded(id, live) if id == self.platform_request => {
+                self.live = Some((id, live));
                 if let Some(inputs) = self.inputs.as_mut() {
-                    inputs.platform.gamescope = live.gamescope;
-                    inputs.platform.background = live.background;
+                    Self::apply_live(inputs, live);
                 }
             }
             Intent::Dismiss(id) if !self.hidden.contains(&id) => {
@@ -464,10 +493,12 @@ impl ViewModel for NagRegistry {
                     return vec![Effect::Dismiss(id)];
                 }
             }
-            Intent::Dismissed(id, Ok(())) => {
+            // Only a write still in flight is answered: a late answer to a
+            // dismissal a reset already cleared is nothing to show or undo.
+            Intent::Dismissed(id, Ok(())) if self.pending.contains(&id) => {
                 self.pending.remove(&id);
             }
-            Intent::Dismissed(id, Err(error)) => {
+            Intent::Dismissed(id, Err(error)) if self.pending.contains(&id) => {
                 self.pending.remove(&id);
                 self.hidden.remove(&id);
                 self.dismiss_error = Some((id, error));
@@ -477,9 +508,12 @@ impl ViewModel for NagRegistry {
                 self.reset_error = None;
                 return vec![Effect::ResetDismissals];
             }
-            Intent::DismissalsReset(Ok(())) => {
+            // Only the reset this registry started is answered.
+            Intent::DismissalsReset(Ok(())) if self.resetting => {
                 self.resetting = false;
-                self.hidden.clear();
+                // The persisted tips come back; a session-only dismissal (the
+                // gamescope notice) is not a tip and stays hidden.
+                self.hidden.retain(|id| !id.persists());
                 self.pending.clear();
                 self.dismiss_error = None;
                 if let Some(inputs) = self.inputs.as_mut() {
@@ -487,7 +521,7 @@ impl ViewModel for NagRegistry {
                 }
                 return self.reload();
             }
-            Intent::DismissalsReset(Err(error)) => {
+            Intent::DismissalsReset(Err(error)) if self.resetting => {
                 self.resetting = false;
                 self.reset_error = Some(error);
             }

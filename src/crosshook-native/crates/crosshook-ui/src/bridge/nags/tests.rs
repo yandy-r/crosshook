@@ -14,7 +14,9 @@ use crosshook_core::onboarding::{
     UmuInstallGuidance,
 };
 use crosshook_core::profile::health::{HealthIssue, HealthIssueSeverity};
-use crosshook_view_model::nags::{Effect, Intent, NagId, NagInputs, PlatformLive};
+use crosshook_view_model::nags::{
+    Effect, Intent, NagId, NagInputs, PlatformLive, MAX_GUIDANCE_LINE,
+};
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
@@ -357,9 +359,30 @@ fn commands_must_be_single_printable_lines() {
         "a\u{200B}b",
         "a\u{202E}b",
         "a\u{FEFF}b",
+        // Invisible format characters and private-use glyphs the widgets
+        // sanitizer flattens: a command carrying one would read differently
+        // from what it runs, so the Copy button must never offer it.
+        "a\u{2060}b",
+        "a\u{061C}b",
+        "a\u{00AD}b",
+        "a\u{E000}b",
+        "a\u{3164}b",
     ] {
         assert_eq!(plain_command(dropped), None, "{dropped:?}");
     }
+}
+
+#[test]
+fn a_command_longer_than_one_banner_line_is_not_offered() {
+    let fits = "x".repeat(MAX_GUIDANCE_LINE);
+    assert_eq!(plain_command(&fits), Some(fits.clone()));
+    // The banner would cut it with an ellipsis, so the clipboard would carry
+    // text the user never saw: not offered at all (no Copy button).
+    let overlong = format!("{fits}y");
+    assert_eq!(plain_command(&overlong), None);
+    // Characters, not bytes: a two-byte character still fits.
+    let wide = "é".repeat(MAX_GUIDANCE_LINE);
+    assert_eq!(plain_command(&wide), Some(wide));
 }
 
 #[test]

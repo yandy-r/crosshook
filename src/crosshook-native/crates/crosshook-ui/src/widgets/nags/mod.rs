@@ -42,8 +42,10 @@ use crate::screens::nag_board::NagBoard;
 /// Focus-id prefix of every nag banner and its controls.
 pub const NAG_PREFIX: &str = "nag.";
 
-/// The most characters of one line of catalog text a banner shows.
-const MAX_LINE: usize = 240;
+/// The most characters of one line of catalog text a banner shows; an
+/// install command is offered only up to this length, so what is copied is
+/// what is shown.
+const MAX_LINE: usize = crosshook_view_model::nags::MAX_GUIDANCE_LINE;
 /// The most characters of a tool's display name in a title or a label.
 const MAX_NAME: usize = 80;
 /// The visible label of every Copy button.

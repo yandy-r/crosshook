@@ -12,8 +12,9 @@
 //! The pure mappings ([`readiness`], [`platform_facts`],
 //! [`background_protection`]) are free functions, so they are unit-tested
 //! without a probe. Catalog text is untrusted (a user override file): links
-//! are kept only when they are `https://`, and a command only when it is a
-//! single printable line (the rules of the onboarding wizard's `app.rs`).
+//! are kept only when they are `https://`, and a command only when the
+//! widgets' text sanitizer shows it unchanged within one banner line, so the
+//! Copy button never copies what the banner does not show.
 //!
 //! Order inside one probe: the readiness job first (it is the slow host
 //! probe and the only place `unshare --net` is ever spawned), then the
@@ -36,10 +37,11 @@ use crosshook_core::platform::{is_flatpak, is_steam_deck};
 use crosshook_core::profile::health::HealthIssueSeverity;
 use crosshook_view_model::nags::{
     DeckCaveats, Effect, InstallGuidance, Intent, NagId, NagInputs, NagRegistry, PlatformFacts,
-    PlatformLive, Readiness, ToolNag,
+    PlatformLive, Readiness, ToolNag, MAX_GUIDANCE_LINE,
 };
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::ServiceError;
+use crosshook_widgets::text::visible;
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
@@ -416,35 +418,24 @@ fn https_url(url: &str) -> Option<String> {
     (printable && !authority.contains('@') && !host.is_empty()).then(|| url.to_owned())
 }
 
-/// A character that must never reach a shell or a single-line label: a
-/// control character, a line or paragraph separator, or an invisible bidi or
-/// format character (zero-width, direction marks and overrides, isolates,
-/// the byte-order mark) that can make a command read differently from what
-/// it runs. The widgets sanitizer flattens the same set.
-fn is_unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
-
-/// A command is kept only when it is non-blank and has no unsafe character
-/// ([`is_unsafe_char`]): a newline would run a second command when the text
-/// is pasted into a shell, and a bidi override would hide what it runs.
+/// A command is kept only when the widgets sanitizer (`crosshook_widgets::text`,
+/// the one every banner line goes through) would show it unchanged and it
+/// fits on one banner line ([`MAX_GUIDANCE_LINE`]): a newline would run a
+/// second command when the text is pasted into a shell, an invisible or
+/// private-use character would make the command read differently from what it
+/// runs, and a command longer than the banner shows would put text on the
+/// clipboard the user never saw. The Copy button copies exactly what is shown.
 fn plain_command(text: &str) -> Option<String> {
-    non_blank(text).filter(|text| !text.chars().any(is_unsafe_char))
+    non_blank(text).filter(|text| {
+        text.chars().count() <= MAX_GUIDANCE_LINE && visible(text, usize::MAX) == *text
+    })
 }
 
-/// Prose shown on a row (a description built from catalog text): every
-/// unsafe character becomes a space, so the text stays one paragraph.
+/// Prose shown on a row (a description built from catalog text), through the
+/// same sanitizer the banner draws it with: every unsafe character becomes a
+/// space, so the text stays one paragraph.
 fn plain_text(text: &str) -> String {
-    text.chars()
-        .map(|c| if is_unsafe_char(c) { ' ' } else { c })
-        .collect()
+    visible(text, usize::MAX)
 }
 
 #[cfg(test)]

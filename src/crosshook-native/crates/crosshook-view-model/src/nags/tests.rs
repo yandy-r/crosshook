@@ -227,7 +227,7 @@ fn a_dismissal_hides_at_once_and_comes_back_when_the_write_fails() {
                 vm.nags_for(Surface::Library, None).is_empty(),
                 "hidden on the same reduce"
             );
-            assert!(vm.can_reset());
+            assert!(!vm.can_reset(), "the dismissal write is in flight");
         })
         // A second click on the hidden nag writes nothing twice.
         .step(Intent::Dismiss(NagId::UmuInstall), [])
@@ -488,15 +488,12 @@ fn a_session_dismissal_counts_as_restorable_even_when_the_probe_has_not_seen_it(
     load(&mut vm, everything(false, true));
     assert!(!vm.can_reset());
     vm.reduce(Intent::Dismiss(NagId::UmuInstall));
-    assert!(vm.can_reset());
-    vm.reduce(Intent::Dismissed(
-        NagId::UmuInstall,
-        Err(ServiceError::new(
-            crate::ServiceErrorKind::Io,
-            "settings.toml is read-only",
-        )),
-    ));
-    assert!(!vm.can_reset(), "the failed write persisted nothing");
+    assert!(!vm.can_reset(), "the dismissal write is in flight");
+    vm.reduce(Intent::Dismissed(NagId::UmuInstall, Ok(())));
+    assert!(
+        vm.can_reset(),
+        "the written dismissal is restorable before the next probe sees it"
+    );
 }
 
 #[test]
@@ -588,5 +585,102 @@ fn a_persisted_tool_dismissal_keeps_a_required_reminder_hidden_after_a_restart()
             NagId::Tool("winetricks".to_owned()),
             NagId::Tool("mangohud".to_owned())
         ]
+    );
+}
+
+#[test]
+fn a_live_refresh_during_a_probe_wins_over_the_probe_snapshot() {
+    use BackgroundProtection::{Denied, Granted, Pending};
+    let mut vm = NagRegistry::default();
+    // The probe is requested (marker 0) and a refresh lands before it
+    // answers: kept, not dropped, and applied once the probe loads.
+    let [Effect::Load(id)] = vm.reduce(Intent::Reload)[..] else {
+        panic!("probe");
+    };
+    assert_eq!(
+        vm.reduce(Intent::RefreshPlatform),
+        vec![Effect::RefreshPlatform(1)]
+    );
+    vm.reduce(Intent::PlatformLoaded(
+        1,
+        PlatformLive {
+            gamescope: true,
+            background: Granted,
+        },
+    ));
+    assert!(vm.platform_status().is_none(), "nothing to apply to yet");
+    vm.reduce(Intent::Loaded(id, Ok(everything(false, false))));
+    assert!(vm.gamescope_banner(), "the newer live gamescope flag wins");
+    assert_eq!(
+        vm.platform_status().map(|s| s.background),
+        Some(Granted),
+        "the newer live protection state wins over the probe's Pending"
+    );
+
+    // A refresh requested before the next probe started is older than that
+    // probe's snapshot: the probe wins.
+    vm.reduce(Intent::RefreshPlatform);
+    vm.reduce(Intent::PlatformLoaded(
+        2,
+        PlatformLive {
+            gamescope: false,
+            background: Denied,
+        },
+    ));
+    let [Effect::Load(next)] = vm.reduce(Intent::Reload)[..] else {
+        panic!("probe");
+    };
+    vm.reduce(Intent::Loaded(next, Ok(everything(false, false))));
+    assert!(!vm.gamescope_banner());
+    assert_eq!(vm.platform_status().map(|s| s.background), Some(Pending));
+}
+
+#[test]
+fn a_reset_waits_for_in_flight_dismissals_and_ignores_their_late_answers() {
+    let mut vm = NagRegistry::default();
+    load(&mut vm, everything(false, true));
+    vm.reduce(Intent::Dismiss(NagId::UmuInstall));
+    assert!(!vm.can_reset(), "a dismissal write is in flight");
+    assert!(vm.reduce(Intent::ResetDismissals).is_empty());
+    vm.reduce(Intent::Dismissed(NagId::UmuInstall, Ok(())));
+    assert!(vm.can_reset());
+
+    // A late or repeated answer for a write no longer in flight is a no-op:
+    // no nag is resurrected and no stale error is shown.
+    vm.reduce(Intent::Dismissed(
+        NagId::UmuInstall,
+        Err(ServiceError::new(
+            crate::ServiceErrorKind::Io,
+            "settings.toml is read-only",
+        )),
+    ));
+    assert!(
+        vm.dismiss_error().is_none(),
+        "the late failure is not shown"
+    );
+    assert!(vm.nags_for(Surface::Library, None).is_empty());
+
+    // A reset answer nobody asked for (no reset running) changes nothing.
+    assert!(vm.reduce(Intent::DismissalsReset(Ok(()))).is_empty());
+    assert!(vm.can_reset(), "the dismissal is still restorable");
+}
+
+#[test]
+fn a_reset_keeps_the_session_only_gamescope_notice_hidden() {
+    let mut inside = everything(false, false);
+    inside.platform.gamescope = true;
+    inside.persisted_dismissals.insert("umu_run".to_owned());
+    let mut vm = NagRegistry::default();
+    load(&mut vm, inside.clone());
+    assert!(vm.gamescope_banner());
+    vm.reduce(Intent::Dismiss(NagId::GamescopeSession));
+    assert!(!vm.gamescope_banner());
+    assert!(vm.can_reset(), "the persisted umu dismissal can be reset");
+    vm.reduce(Intent::ResetDismissals);
+    vm.reduce(Intent::DismissalsReset(Ok(())));
+    load(&mut vm, inside);
+    assert!(
+        !vm.gamescope_banner(),
+        "the gamescope notice is not a tip: a reset does not bring it back"
     );
 }
