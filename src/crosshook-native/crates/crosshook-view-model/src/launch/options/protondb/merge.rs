@@ -115,6 +115,10 @@ pub fn apply_group(
     }
 }
 
+/// The status line when nothing new was applied.
+const ALREADY_MATCH: &str =
+    "All suggested ProtonDB environment variables already match the current profile.";
+
 /// The status line after an apply, as Classic words it.
 #[must_use]
 pub fn apply_status_message(apply: &GroupApply) -> String {
@@ -135,6 +139,10 @@ pub fn apply_status_message(apply: &GroupApply) -> String {
         if env > 0 {
             parts.push(plural(env, "env var", "env vars"));
         }
+        // Only optimizations that were already enabled: nothing new.
+        if parts.is_empty() {
+            return ALREADY_MATCH.to_owned();
+        }
         let left = if unchanged > 0 {
             format!(
                 " and left {} unchanged",
@@ -146,8 +154,7 @@ pub fn apply_status_message(apply: &GroupApply) -> String {
         return format!("Applied {}{left}.", parts.join(" and "));
     }
     if unchanged > 0 {
-        return "All suggested ProtonDB environment variables already match the current profile."
-            .to_owned();
+        return ALREADY_MATCH.to_owned();
     }
     "No ProtonDB environment-variable changes were applied.".to_owned()
 }

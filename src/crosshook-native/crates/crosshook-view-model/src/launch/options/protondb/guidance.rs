@@ -293,8 +293,12 @@ impl ProtonDbGuidance {
         group_key: String,
         current: &EnvVarRecord,
     ) -> Vec<ProtonDbEffect> {
-        // One apply at a time: its completion closes what it opened.
-        if group.env_vars.is_empty() || self.applying_group.is_some() {
+        // One apply at a time, and none while a confirmation is open: an
+        // apply's completion only closes what it opened.
+        if group.env_vars.is_empty()
+            || self.applying_group.is_some()
+            || self.pending_overwrite.is_some()
+        {
             return Vec::new();
         }
         let merge = merge_env_group(current, &group, &[]);

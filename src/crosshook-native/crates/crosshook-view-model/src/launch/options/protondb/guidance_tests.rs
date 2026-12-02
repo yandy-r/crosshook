@@ -288,6 +288,19 @@ fn cancel_closes_the_confirmation_without_applying() {
             },
             [],
         )
+        // Another group waits while the confirmation is open.
+        .step(
+            ProtonDbIntent::RequestApply {
+                group: group("h", &[("C", "1")]),
+                group_key: "h".into(),
+                current: record(&[("A", "old")]),
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert_eq!(s.applying_group(), None);
+            assert!(s.pending_overwrite().is_some(), "the confirmation stays");
+        })
         .step(ProtonDbIntent::CancelOverwrite, [])
         .assert_state(|s| assert!(s.pending_overwrite().is_none()))
         .step(ProtonDbIntent::ConfirmOverwrite, [])

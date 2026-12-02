@@ -203,6 +203,20 @@ fn a_catalog_pair_enables_its_optimization_instead_of_a_raw_variable() {
         "Applied 1 env var.",
         "an already-enabled optimization is not counted as a raw variable"
     );
+    let only_enabled = apply_group(
+        &record(&[]),
+        &["use_dxvk_async".to_owned()],
+        &RecommendationGroup {
+            env_vars: vec![env("DXVK_ASYNC", "1")],
+            ..group.clone()
+        },
+        &[],
+        &catalog,
+    );
+    assert_eq!(
+        apply_status_message(&only_enabled),
+        "All suggested ProtonDB environment variables already match the current profile."
+    );
 }
 
 #[test]
