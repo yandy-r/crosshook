@@ -17,11 +17,15 @@ mod installed;
 mod status;
 #[cfg(test)]
 mod tests;
+pub mod uninstall_confirm;
 
 use std::rc::Rc;
 
-use crosshook_view_model::proton_manager::{ProtonManagerIntent, ProtonManagerViewModel};
+use crosshook_view_model::proton_manager::{
+    ProtonManagerIntent, ProtonManagerViewModel, UninstallStage,
+};
 use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::r#virtual::{Layout, VirtualListState};
 use crosshook_widgets::theme::Theme;
 use gpui::{
@@ -59,11 +63,14 @@ pub struct ProtonManagerScreen {
     scroll: ScrollHandle,
     /// Read once: release dates follow the session locale.
     locale: FormatLocale,
+    overlays: Overlays,
+    /// The `seq` of the last uninstall plan whose confirm was opened.
+    confirm_opened: u64,
 }
 
 impl ProtonManagerScreen {
     /// Builds the screen and loads the defaults, providers, roots and installed tools.
-    pub fn new(host: ProtonManagerHost, cx: &mut Context<Self>) -> Self {
+    pub fn new(host: ProtonManagerHost, overlays: Overlays, cx: &mut Context<Self>) -> Self {
         let theme = Theme::global(cx).clone();
         let mut screen = Self {
             vm: ProtonManagerViewModel::default(),
@@ -78,6 +85,8 @@ impl ProtonManagerScreen {
             ),
             scroll: ScrollHandle::new(),
             locale: FormatLocale::from_environment(),
+            overlays,
+            confirm_opened: 0,
         };
         screen.send(ProtonManagerIntent::Mount, cx);
         screen
@@ -91,7 +100,7 @@ impl ProtonManagerScreen {
             self,
             intent,
             |screen| &mut screen.vm,
-            Self::sync_progress,
+            Self::observe,
             &runner,
             cx,
         );
@@ -105,6 +114,59 @@ impl ProtonManagerScreen {
     /// The page's scroller, for focus reveal.
     pub fn scroll_handle(&self) -> &ScrollHandle {
         &self.scroll
+    }
+
+    /// Runs after every reduce: follows the installs and opens a fresh uninstall plan's confirm.
+    fn observe(&mut self, cx: &mut Context<Self>) {
+        self.sync_progress(cx);
+        self.open_uninstall_confirm(cx);
+    }
+
+    /// Opens the confirm for a plan that has not been shown yet. Every way the dialog closes
+    /// answers the view-model; only an armed Confirm answers yes.
+    fn open_uninstall_confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(pending) = self.vm.pending_uninstall() else {
+            return;
+        };
+        let UninstallStage::Confirming(plan) = &pending.stage else {
+            return;
+        };
+        if pending.seq == self.confirm_opened {
+            return;
+        }
+        self.confirm_opened = pending.seq;
+        let spec = uninstall_confirm::spec(&pending.tool, plan);
+        let path = pending.tool.path.clone();
+        let me = cx.entity().downgrade();
+        let answer = {
+            let (me, path) = (me.clone(), path.clone());
+            move |confirmed: bool, cx: &mut App| {
+                me.update(cx, |screen, cx| {
+                    let path = path.clone();
+                    screen.send(
+                        ProtonManagerIntent::UninstallAnswered { path, confirmed },
+                        cx,
+                    );
+                })
+                .ok();
+            }
+        };
+        let opened = self
+            .overlays
+            .confirm_then(spec, cx, move |confirmed, _, cx| answer(confirmed, cx));
+        if opened.is_none() {
+            // The overlay stack is full: nothing was shown, so nothing is confirmed.
+            cx.defer(move |cx| {
+                me.update(cx, |screen, cx| {
+                    let answer = ProtonManagerIntent::UninstallAnswered {
+                        path,
+                        confirmed: false,
+                    };
+                    screen.send(answer, cx);
+                })
+                .ok();
+            });
+        }
     }
 
     /// Starts a subscription for each new install and drops the ones that ended.
@@ -139,7 +201,7 @@ pub fn build(
     let scroll = screen.read(cx).scroll.clone();
     let header = header::build(screen, &theme, focus, window, cx);
     let status = status::build(screen, &theme, focus, window, cx);
-    let installed = installed::build(screen, &theme, cx);
+    let installed = installed::build(screen, &theme, focus, window, cx);
     let available = available::build(screen, &theme, focus, window, cx);
     div()
         .id("proton-manager.scroll")
