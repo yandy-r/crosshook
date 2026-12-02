@@ -2,6 +2,8 @@
 
 The target release is **crosshook v0.7.0-alpha.1**. The desktop checks ran on 2026-12-01 on Omarchy (Arch Linux), Hyprland 0.56.2 / Wayland, kernel `7.2.15-4-omarchy`, with an AMD Radeon RX 9070 XT and NVIDIA RTX 5070 Laptop GPU. The attached USB controller was a ZhiXu Gamepad (`0079:181c`).
 
+The M2 (v0.7.0-alpha.2) checks are in [m2-verifications.md](m2-verifications.md).
+
 The dual-UI bundle was built with `./scripts/build-flatpak.sh --rebuild --strict` from `7206721733b22d5c70d81ea444b40cb76e637816`. Flatpak 1.18.4 ran it on `org.gnome.Platform//50`. The deployed commit was `388b708037532296f1865be88fae49cc49d448e6b2a19c225043cbac5dff7365` and the bundle SHA-256 was `87ee831214d2f0a68d48b5615d15ee3e6c32638f30f0cded6c882886447ae133`. The test used a separate `FLATPAK_USER_DIR` and launcher `HOME`, following [YAN-1569](../bench/E1-hyprland-flatpak-bootstrap/README.md). Host tests also used a temporary home and XDG stores.
 
 ## Dev launchers ([YAN-2694](https://linear.app/itcn/issue/YAN-2694))
