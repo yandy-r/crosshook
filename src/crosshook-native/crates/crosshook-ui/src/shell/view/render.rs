@@ -91,7 +91,7 @@ impl Render for Shell {
 
         // Build in Tab order: the skip link is the first Tab stop.
         let skip_link = assist::skip_link(self).build(&mut self.focus, window, cx);
-        let sidebar = chrome::sidebar(self, &theme, layout.sidebar);
+        let sidebar = chrome::sidebar(self, &theme, layout.sidebar, cx);
         let header = chrome::header(self, &theme);
         let page = panels::page(self, &theme);
         let warning = panels::instance_warning(self, &theme);

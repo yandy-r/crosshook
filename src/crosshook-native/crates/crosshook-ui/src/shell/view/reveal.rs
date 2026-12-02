@@ -4,7 +4,7 @@
 
 use crosshook_widgets::focus::FocusId;
 
-use super::chrome::nav_id;
+use super::chrome::{nav_id, CURRENTLY_PLAYING_ID, FAVORITES_ID};
 use super::OPEN_CLASSIC_ID;
 use crate::shell::route::{Route, SidebarSection};
 
@@ -21,6 +21,9 @@ pub(super) fn scroller_for(id: &FocusId) -> Option<Scroller> {
     let id = id.as_str();
     if id == OPEN_CLASSIC_ID {
         return Some(Scroller::Page);
+    }
+    if id == FAVORITES_ID || id == CURRENTLY_PLAYING_ID {
+        return Some(Scroller::Sidebar);
     }
     Route::ALL
         .into_iter()
@@ -41,6 +44,14 @@ mod tests {
         );
         assert_eq!(
             scroller_for(&FocusId::from(nav_id(Route::Discover))),
+            Some(Scroller::Sidebar)
+        );
+        assert_eq!(
+            scroller_for(&FocusId::from(FAVORITES_ID)),
+            Some(Scroller::Sidebar)
+        );
+        assert_eq!(
+            scroller_for(&FocusId::from(CURRENTLY_PLAYING_ID)),
             Some(Scroller::Sidebar)
         );
         assert_eq!(scroller_for(&FocusId::from(nav_id(Route::Settings))), None);

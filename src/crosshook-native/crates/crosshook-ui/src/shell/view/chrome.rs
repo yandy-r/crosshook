@@ -1,11 +1,12 @@
 //! The sidebar and the header.
 
+use crosshook_view_model::library::LibraryFilter;
 use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, px, AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _,
+    div, px, AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     ScrollHandle, StatefulInteractiveElement as _, Styled as _,
 };
 
@@ -18,40 +19,41 @@ use crate::shell::route::{Route, SidebarSection};
 pub const BACK_ID: &str = "header.back";
 pub const FORWARD_ID: &str = "header.forward";
 pub const TOGGLE_SIDEBAR_ID: &str = "nav.toggle-sidebar";
+/// Focus id of the sidebar Favorites quick filter (YAN-2790).
+pub const FAVORITES_ID: &str = "nav.favorites";
+/// Focus id of the sidebar Currently Playing quick filter (YAN-2790).
+pub const CURRENTLY_PLAYING_ID: &str = "nav.currently-playing";
+/// Number of sidebar quick filters, in Tab order after the Community routes.
+pub const QUICK_FILTER_COUNT: usize = 2;
 
 /// Focus id of a route's sidebar entry.
 pub fn nav_id(route: Route) -> String {
     format!("nav.{}", route.info().id)
 }
 
-/// The sidebar's focusables in Tab order: every route in [`SidebarSection`] order, then the
+/// The sidebar's focusables in Tab order: the Game–Community routes, the
+/// Favorites / Currently Playing quick filters, the footer routes, then the
 /// collapse toggle. [`sidebar_frame`] splits the built elements the same way.
-pub(super) fn sidebar(shell: &Shell, theme: &Theme, variant: SidebarVariant) -> Vec<Focusable> {
+pub(super) fn sidebar(
+    shell: &Shell,
+    theme: &Theme,
+    variant: SidebarVariant,
+    cx: &App,
+) -> Vec<Focusable> {
     let current = shell.route();
-    let mut items: Vec<Focusable> = SidebarSection::ALL
-        .into_iter()
-        .flat_map(Route::in_section)
-        .map(|route| {
-            let me = shell.me.clone();
-            let info = route.info();
-            Focusable::new(
-                nav_id(route),
-                Zone::Sidebar,
-                A11y::new(Role::Tab, info.nav_label).selected(route == current),
-                nav_row(
-                    theme,
-                    variant,
-                    info.nav_icon,
-                    info.nav_label,
-                    route == current,
-                ),
-            )
-            .on_activate(move |window, cx| {
-                me.update(cx, |shell, cx| shell.navigate(route, window, cx))
-                    .ok();
-            })
-        })
-        .collect();
+    let mut items: Vec<Focusable> = Vec::new();
+    for section in SidebarSection::ALL {
+        if section == SidebarSection::Footer {
+            continue;
+        }
+        for route in Route::in_section(section) {
+            items.push(route_item(shell, theme, variant, current, route));
+        }
+    }
+    items.extend(quick_filters(shell, theme, variant, cx));
+    for route in Route::in_section(SidebarSection::Footer) {
+        items.push(route_item(shell, theme, variant, current, route));
+    }
     let collapsed = shell.prefs.sidebar_collapsed;
     let (icon, label) = if collapsed {
         (Icon::PanelLeftOpen, "Expand sidebar")
@@ -64,7 +66,7 @@ pub(super) fn sidebar(shell: &Shell, theme: &Theme, variant: SidebarVariant) -> 
             TOGGLE_SIDEBAR_ID,
             Zone::Sidebar,
             A11y::new(Role::Button, label),
-            nav_row(theme, variant, icon, label, false),
+            nav_row(theme, variant, icon, label, false, None),
         )
         .on_activate(move |_, cx| {
             me.update(cx, Shell::toggle_sidebar).ok();
@@ -73,13 +75,124 @@ pub(super) fn sidebar(shell: &Shell, theme: &Theme, variant: SidebarVariant) -> 
     items
 }
 
-/// One sidebar entry: an icon, plus the label in the full variant.
+/// One route's sidebar focusable, shared by every sidebar section.
+fn route_item(
+    shell: &Shell,
+    theme: &Theme,
+    variant: SidebarVariant,
+    current: Route,
+    route: Route,
+) -> Focusable {
+    let me = shell.me.clone();
+    let info = route.info();
+    Focusable::new(
+        nav_id(route),
+        Zone::Sidebar,
+        A11y::new(Role::Tab, info.nav_label).selected(route == current),
+        nav_row(
+            theme,
+            variant,
+            info.nav_icon,
+            info.nav_label,
+            route == current,
+            None,
+        ),
+    )
+    .on_activate(move |window, cx| {
+        me.update(cx, |shell, cx| shell.navigate(route, window, cx))
+            .ok();
+    })
+}
+
+/// The Favorites and Currently Playing quick filters (YAN-2790, Classic
+/// `Sidebar.tsx` collections items). Pressed follows the Library filter on
+/// the Library route; counts come from the Library view-model, whose
+/// Currently Playing set is fed by session events (no polling).
+fn quick_filters(
+    shell: &Shell,
+    theme: &Theme,
+    variant: SidebarVariant,
+    cx: &App,
+) -> Vec<Focusable> {
+    let (filter, favorites_count, playing, favorites_available) = match &shell.library {
+        Some(library) => {
+            let vm = library.read(cx).view_model();
+            (
+                vm.filter(),
+                vm.favorites_count(),
+                vm.currently_playing_count(),
+                vm.favorites_available(),
+            )
+        }
+        None => (shell.route_state().library_filter, 0, 0, true),
+    };
+    let on_library = shell.route() == Route::Library;
+    let favorites_badge = (favorites_count > 0).then_some(favorites_count);
+    let favorites_name = match favorites_badge {
+        Some(count) => format!("Favorites ({count})"),
+        None => "Favorites".to_owned(),
+    };
+    let favorites_pressed = on_library && filter == LibraryFilter::Favorites;
+    let me = shell.me.clone();
+    let favorites = Focusable::new(
+        FAVORITES_ID,
+        Zone::Sidebar,
+        A11y::new(Role::Button, favorites_name).checked(favorites_pressed),
+        nav_row(
+            theme,
+            variant,
+            Icon::Heart,
+            "Favorites",
+            favorites_pressed,
+            favorites_badge.map(|count| (FAVORITES_ID, count)),
+        ),
+    )
+    .disabled(!favorites_available)
+    .on_activate(move |window, cx| {
+        me.update(cx, |shell, cx| {
+            shell.navigate_to_library_filter(LibraryFilter::Favorites, window, cx);
+        })
+        .ok();
+    });
+    let playing_badge = (playing > 0).then_some(playing);
+    let playing_name = match playing_badge {
+        Some(count) => format!("Currently Playing ({count} running)"),
+        None => "Currently Playing".to_owned(),
+    };
+    let playing_pressed = on_library && filter == LibraryFilter::CurrentlyRunning;
+    let me = shell.me.clone();
+    let currently_playing = Focusable::new(
+        CURRENTLY_PLAYING_ID,
+        Zone::Sidebar,
+        A11y::new(Role::Button, playing_name).checked(playing_pressed),
+        nav_row(
+            theme,
+            variant,
+            Icon::Play,
+            "Currently Playing",
+            playing_pressed,
+            playing_badge.map(|count| (CURRENTLY_PLAYING_ID, count)),
+        ),
+    )
+    .on_activate(move |window, cx| {
+        me.update(cx, |shell, cx| {
+            shell.navigate_to_library_filter(LibraryFilter::CurrentlyRunning, window, cx);
+        })
+        .ok();
+    });
+    vec![favorites, currently_playing]
+}
+
+/// One sidebar entry: an icon, plus the label in the full variant and an
+/// optional count badge (`(focus id, count)`; the accessible name always
+/// carries the count). Shared by route rows and the quick filters.
 fn nav_row(
     theme: &Theme,
     variant: SidebarVariant,
     icon: Icon,
     label: &'static str,
     current: bool,
+    badge: Option<(&'static str, usize)>,
 ) -> Div {
     let (fg, bg) = if current {
         (ColorToken::AccentStrong, Some(ColorToken::AccentSoft))
@@ -98,14 +211,29 @@ fn nav_row(
         None => row,
     };
     if variant.shows_labels() {
-        row.w(theme.scaled(variant.width() - 32.0))
+        let row = row
+            .w(theme.scaled(variant.width() - 32.0))
             .px(theme.spacing(12.0))
             .child(
                 styles::text(theme, TextRole::Body)
                     .apply(div())
                     .text_color(theme.color(fg))
                     .child(label),
-            )
+            );
+        match badge {
+            Some((id, count)) => row.child(
+                div()
+                    .id(gpui::SharedString::from(format!("{id}.badge")))
+                    .ml_auto()
+                    .px(theme.spacing(6.0))
+                    .rounded_full()
+                    .bg(theme.color(ColorToken::Accent))
+                    .text_color(theme.color(ColorToken::OnAccentStrong))
+                    .text_size(theme.scaled(11.0))
+                    .child(count.to_string()),
+            ),
+            None => row,
+        }
     } else {
         row.w(theme.scaled(variant.width() - 16.0)).justify_center()
     }
@@ -132,6 +260,7 @@ pub(super) fn sidebar_frame(
         }
         nav = nav.children(built.by_ref().take(Route::in_section(section).count()));
     }
+    let quick: Vec<AnyElement> = built.by_ref().take(QUICK_FILTER_COUNT).collect();
     let mut footer = div().flex().flex_col().gap(theme.spacing(4.0));
     footer = footer.children(
         built
@@ -139,7 +268,7 @@ pub(super) fn sidebar_frame(
             .take(Route::in_section(SidebarSection::Footer).count()),
     );
     footer = footer.children(built); // the collapse toggle
-    let mut scroll = div()
+    let scroll = div()
         .id("sidebar.scroll")
         .flex_1()
         .min_h_0()
@@ -150,10 +279,8 @@ pub(super) fn sidebar_frame(
         .flex_col()
         .items_center()
         .gap(theme.spacing(16.0))
-        .child(nav.flex_none());
-    if full {
-        scroll = scroll.child(collections_slot(theme).flex_none());
-    }
+        .child(nav.flex_none())
+        .child(collections_frame(theme, variant, quick).flex_none());
     div()
         .size_full()
         .flex()
@@ -210,20 +337,26 @@ fn brand(theme: &Theme, full: bool) -> Div {
         )
 }
 
-/// Where the Library port (M2-01) and Collections (M4-06) put favourites, "Currently Playing"
-/// and the user's collections.
-fn collections_slot(theme: &Theme) -> Div {
-    div()
-        .w(theme.scaled(SidebarVariant::Full.width() - 32.0))
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(4.0))
-        .child(section_heading(theme, "Collections"))
-        .child(
-            styles::text(theme, TextRole::Subtle)
-                .apply(div())
-                .child("No collections yet"),
-        )
+/// The Collections group: the quick filters in every variant, and in the
+/// full variant the heading plus the placeholder for user collections
+/// (M4-06, not yet ported).
+fn collections_frame(theme: &Theme, variant: SidebarVariant, built: Vec<AnyElement>) -> Div {
+    let full = variant.shows_labels();
+    let mut column = div().flex().flex_col().gap(theme.spacing(4.0));
+    if full {
+        column = column
+            .w(theme.scaled(SidebarVariant::Full.width() - 32.0))
+            .child(section_heading(theme, "Collections"))
+            .children(built)
+            .child(
+                styles::text(theme, TextRole::Subtle)
+                    .apply(div())
+                    .child("No collections yet"),
+            );
+    } else {
+        column = column.children(built);
+    }
+    column
 }
 
 /// The header's focusables: back, then forward.

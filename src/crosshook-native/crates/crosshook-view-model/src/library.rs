@@ -400,6 +400,13 @@ impl LibraryViewModel {
         self.cards.iter().filter(|card| card.is_favorite)
     }
 
+    /// Number of favorite cards, including filtered-out cards (the sidebar
+    /// Favorites badge). Zero while no profiles are loaded.
+    #[must_use]
+    pub fn favorites_count(&self) -> usize {
+        self.cards.iter().filter(|card| card.is_favorite).count()
+    }
+
     /// Selection identity, even while the card list is reloading after a profile change.
     pub fn selected_name(&self) -> Option<&str> {
         self.selected.as_deref()

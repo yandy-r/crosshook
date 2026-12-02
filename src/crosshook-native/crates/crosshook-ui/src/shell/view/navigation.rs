@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use crosshook_view_model::hero::{HeroIntent, TabRequest};
+use crosshook_view_model::library::{LibraryFilter, LibraryIntent};
 use crosshook_view_model::ViewModel;
 use crosshook_widgets::focus::RouteKey;
 use gpui::{point, px, App, Context, Window};
@@ -30,9 +31,27 @@ impl Shell {
     pub(super) fn library_destination(&self, cx: &App) -> RouteState<Route> {
         let mut route = RouteState::page(Route::Library);
         if let Some(library) = &self.library {
-            route.viewport = library.read(cx).navigation_viewport();
+            let screen = library.read(cx);
+            route.viewport = screen.navigation_viewport();
+            route.library_filter = screen.view_model().filter();
         }
         route
+    }
+
+    /// A sidebar quick-filter navigation (YAN-2790): the Library with
+    /// `filter`, through the shell history so Back returns to the previous
+    /// filter state. Re-selecting the active filter on the Library is a
+    /// no-op (the history reducer treats it as the same location).
+    pub fn navigate_to_library_filter(
+        &mut self,
+        filter: LibraryFilter,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut destination = self.library_destination(cx);
+        destination.hero = None;
+        destination.library_filter = filter;
+        self.navigate_to(destination, window, cx);
     }
 
     pub(super) fn navigate_to(
@@ -146,6 +165,16 @@ impl Shell {
             }
         };
         self.history.reduce(Navigation::RememberViewport(viewport));
+        // The toolbar can change the filter without a history entry; keep
+        // the departing entry's filter current so a later Push or Back
+        // restores the filter the user actually left (YAN-2790).
+        if self.route() == Route::Library {
+            if let Some(library) = &self.library {
+                let filter = library.read(cx).view_model().filter();
+                self.history
+                    .reduce(Navigation::RememberLibraryFilter(filter));
+            }
+        }
     }
 
     fn restore_route(&mut self, from_hero: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -155,7 +184,11 @@ impl Shell {
             .as_ref()
             .and_then(|location| self.hero_card(&location.profile, cx));
         if destination.hero.is_some() && card.is_none() {
+            // Keep the filter this Hero location was saved with, not the
+            // live one the list may have moved to since (YAN-2790).
+            let saved_filter = destination.library_filter;
             destination = self.library_destination(cx);
+            destination.library_filter = saved_filter;
             self.history
                 .reduce(Navigation::Redirect(destination.clone()));
         }
@@ -164,10 +197,18 @@ impl Shell {
         self.page_scroll
             .set_offset(point(px(0.0), px(viewport.scroll_y)));
 
+        let filter = destination.library_filter;
         let mut key = destination.route.key();
         if let (Some(hero), Some(location), Some(card)) =
             (self.hero.clone(), destination.hero, card)
         {
+            // Hero covers the list, but the list behind it keeps the
+            // filter this location was opened with.
+            if let Some(library) = self.library.clone() {
+                library.update(cx, |screen, cx| {
+                    screen.send(LibraryIntent::SetFilter(filter), cx);
+                });
+            }
             let vm = hero.read(cx).view_model();
             let same_game = vm.game() == Some(card.name.as_str());
             let same_tab = vm.tab() == Some(location.tab);
@@ -191,6 +232,9 @@ impl Shell {
             }
             if let Some(library) = self.library.clone() {
                 library.update(cx, |screen, cx| {
+                    // Filter first: the restored selection's position and
+                    // the visible list both depend on it.
+                    screen.send(LibraryIntent::SetFilter(filter), cx);
                     screen.restore_navigation_viewport(&viewport, cx);
                 });
                 if from_hero {
