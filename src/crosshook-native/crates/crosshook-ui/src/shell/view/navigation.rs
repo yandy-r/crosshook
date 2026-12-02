@@ -184,7 +184,11 @@ impl Shell {
             .as_ref()
             .and_then(|location| self.hero_card(&location.profile, cx));
         if destination.hero.is_some() && card.is_none() {
+            // Keep the filter this Hero location was saved with, not the
+            // live one the list may have moved to since (YAN-2790).
+            let saved_filter = destination.library_filter;
             destination = self.library_destination(cx);
+            destination.library_filter = saved_filter;
             self.history
                 .reduce(Navigation::Redirect(destination.clone()));
         }
