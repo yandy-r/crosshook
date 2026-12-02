@@ -75,6 +75,9 @@ pub struct StartupSnapshot {
     pub auto_load_profile: Option<String>,
     /// Every startup job and its phase, in [`StartupJob`] order.
     pub jobs: Vec<(StartupJob, StartupPhase)>,
+    /// Neither the instance lock nor the session-bus name guards this
+    /// process, so a second CrossHook could start beside it (YAN-1939).
+    pub instance_unguarded: bool,
 }
 
 impl StartupSnapshot {
@@ -92,6 +95,7 @@ impl From<&StartupReport> for StartupSnapshot {
         Self {
             auto_load_profile: report.auto_load_profile.clone(),
             jobs: job_phases(&report.jobs),
+            instance_unguarded: report.degraded.instance_unguarded,
         }
     }
 }
@@ -145,6 +149,46 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_keeps_the_instance_unguarded_flag() {
+        use crosshook_app::bootstrap::{
+            DegradedStores, FlatpakMode, FlatpakStartup, OnboardingStartup, StartupJobs as AppJobs,
+            StartupReport,
+        };
+        use crosshook_core::metadata::MetadataStatus;
+
+        for unguarded in [true, false] {
+            let report = StartupReport {
+                auto_load_profile: None,
+                start_route: None,
+                onboarding: OnboardingStartup {
+                    show: false,
+                    has_profiles: false,
+                },
+                flatpak: FlatpakStartup {
+                    mode: FlatpakMode::Native,
+                    migration: None,
+                },
+                degraded: DegradedStores {
+                    metadata: MetadataStatus::Ok,
+                    metadata_error: None,
+                    settings_unreadable: false,
+                    logging_unavailable: false,
+                    instance_unguarded: unguarded,
+                },
+                jobs: AppJobs {
+                    health: JobState::Pending,
+                    offline_readiness: JobState::Pending,
+                    version_scan: JobState::Pending,
+                    umu_refresh: JobState::Pending,
+                    background_portal: JobState::Pending,
+                },
+            };
+            let snapshot = StartupSnapshot::from(&report);
+            assert_eq!(snapshot.instance_unguarded, unguarded);
+        }
+    }
+
+    #[test]
     fn every_startup_job_kind_has_a_ui_job() {
         for kind in [
             StartupJobKind::HealthBatch,
@@ -157,6 +201,7 @@ mod tests {
             let snapshot = StartupSnapshot {
                 auto_load_profile: None,
                 jobs: vec![(job, StartupPhase::Running)],
+                instance_unguarded: false,
             };
             assert_eq!(snapshot.phase(job), Some(&StartupPhase::Running));
         }

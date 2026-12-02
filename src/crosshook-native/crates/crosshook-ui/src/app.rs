@@ -92,6 +92,11 @@ pub fn run(
         }
         if let Err(error) = open_main_window(&session, root, notice, cx) {
             bridge::after_window_failure(&session, &format!("{error:#}"));
+        } else {
+            // A second launch now raises this window instead of starting
+            // beside it (YAN-1939); earlier requests stay buffered in the
+            // relay until this installs the handler.
+            bridge::install_activation(&session, cx);
         }
     });
     if !started.finish() {
@@ -227,6 +232,7 @@ fn shell_host(session: &Session) -> ShellHost {
             });
         }),
         detail: Default::default(),
+        instance_unguarded: session.instance_unguarded(),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),

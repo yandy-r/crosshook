@@ -126,6 +126,13 @@ impl Session {
         &self.plan
     }
 
+    /// Whether neither single-instance guard protects this process (the
+    /// startup report's `degraded.instance_unguarded`, fixed at bootstrap):
+    /// the shell shows its warning while this is true (YAN-1939).
+    pub fn instance_unguarded(&self) -> bool {
+        self.app.instance().is_unguarded()
+    }
+
     /// Hands the shared runtime to gpui (`gpui_tokio`). Call once inside
     /// `Application::run`.
     pub fn attach(&self, cx: &mut gpui::App) {

@@ -69,6 +69,7 @@ fn host() -> ShellHost {
         }),
         hero: None,
         launch: None,
+        instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     }
