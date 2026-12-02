@@ -23,11 +23,13 @@
 
 mod actions;
 mod card;
+mod collections;
 pub(crate) mod context_rail;
 mod grid;
 pub(crate) mod inspector;
 mod list;
 mod menu;
+mod new_collection;
 mod rails;
 mod states;
 mod tiles;
@@ -54,7 +56,7 @@ use gpui_component::input::{InputEvent, InputState};
 
 pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 
-use crate::bridge::{self, EffectRunner, UiEvent};
+use crate::bridge::{self, CollectionsPort, EffectRunner, UiEvent};
 use crate::media::{CoverArt, CoverSource};
 
 /// Subscribes the screen to app events (the bridge maps them to library intents). The task is
@@ -97,6 +99,8 @@ pub struct LibraryHost {
     pub open_detail: Option<OpenDetailFn>,
     pub crud: Option<CrudFactory>,
     pub selection: Option<Rc<dyn EffectRunner<Selection>>>,
+    /// Collection membership for the card menu's Add to collection. `None` disables it.
+    pub collections: Option<Rc<dyn CollectionsPort>>,
 }
 
 /// The Library page's state: the view-model, the search field, the two virtual lists and the
@@ -107,6 +111,8 @@ pub struct LibraryScreen {
     open_detail: Option<OpenDetailFn>,
     crud: Option<CrudFactory>,
     workspace: Option<Entity<ProfileWorkspaceView>>,
+    collections: Option<Rc<dyn CollectionsPort>>,
+    new_collection: new_collection::DialogSlot,
     rails: rails::Rails,
     tiles: tiles::Tiles,
     overlays: Overlays,
@@ -147,6 +153,8 @@ impl LibraryScreen {
             open_detail: host.open_detail,
             crud: host.crud,
             workspace: None,
+            collections: host.collections,
+            new_collection: new_collection::DialogSlot::new(window, cx),
             rails: rails::Rails::new(host.selection),
             tiles: tiles::Tiles::default(),
             overlays,
