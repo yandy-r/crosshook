@@ -71,6 +71,7 @@ pub fn run(
         // The focus keys plus the GPUI Kit overrides; after `gpui_kit::init`.
         kit_focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
+        crosshook_widgets::form::bind_keys(cx);
         crosshook_widgets::r#virtual::bind_keys(cx);
         crosshook_widgets::split::bind_keys(cx);
         crosshook_widgets::multiline::bind_keys(cx);
