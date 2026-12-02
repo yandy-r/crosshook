@@ -85,10 +85,10 @@ pub(super) fn row(
                 .flex()
                 .items_center()
                 .gap(theme.spacing(6.0))
-                .child(card::details_button(theme, screen, tile))
-                .child(card::launch_button(theme, screen, tile))
-                .child(card::heart(theme, screen, tile))
-                .child(card::edit_button(theme, screen, tile)),
+                .child(card::details_button(theme, screen, tile, cx))
+                .child(card::launch_button(theme, screen, tile, cx))
+                .child(card::heart(theme, screen, tile, cx))
+                .child(card::edit_button(theme, screen, tile, cx)),
         );
     let body = card::selection_border(body, theme, tile.selected);
     card::on_double_click(body, screen, &tile.card.name).into_any_element()

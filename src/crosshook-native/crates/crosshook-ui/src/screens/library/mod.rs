@@ -24,6 +24,7 @@
 mod actions;
 mod card;
 mod collections;
+pub(crate) use card::display_name;
 pub(crate) mod context_rail;
 mod grid;
 pub(crate) mod inspector;

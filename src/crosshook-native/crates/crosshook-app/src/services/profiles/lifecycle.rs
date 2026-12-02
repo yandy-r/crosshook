@@ -16,7 +16,7 @@ use super::launcher_cleanup::cleanup_launchers_for_profile_delete;
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
-use crate::{AppError, AppErrorKind, ProfileChangeReason};
+use crate::{AppError, AppErrorKind, ProfileChangeReason, WriteOrigin};
 
 impl ProfileWriter {
     /// Saves the editor's full profile as `name` (trimmed).
@@ -35,9 +35,42 @@ impl ProfileWriter {
         name: String,
         profile: GameProfile,
     ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_inner(name, profile, None).await
+    }
+
+    /// Saves a full profile and tags its `ProfilesChanged` event with
+    /// `origin`, allowing the caller to recognise its own normalized echo.
+    ///
+    /// This has the same validation, persistence, metadata and locking
+    /// semantics as [`ProfileWriter::save`]. The token is runtime-only.
+    ///
+    /// # Errors
+    /// The same errors as [`ProfileWriter::save`].
+    pub async fn save_with_origin(
+        &self,
+        name: String,
+        profile: GameProfile,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_inner(name, profile, Some(origin)).await
+    }
+
+    async fn save_inner(
+        &self,
+        name: String,
+        profile: GameProfile,
+        origin: Option<WriteOrigin>,
+    ) -> Result<ProfileCommit<()>, AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
-        self.commit(SaveProfile { name, profile }, ProfileChangeReason::Saved)
-            .await
+        self.commit(
+            SaveProfile {
+                name,
+                profile,
+                origin,
+            },
+            ProfileChangeReason::Saved,
+        )
+        .await
     }
 
     /// Deletes `name` (trimmed) after a best-effort cleanup of its exported
@@ -148,6 +181,7 @@ pub(super) fn write_effects(
 struct SaveProfile {
     name: String,
     profile: GameProfile,
+    origin: Option<WriteOrigin>,
 }
 
 impl ProfileMutation for SaveProfile {
@@ -157,8 +191,16 @@ impl ProfileMutation for SaveProfile {
         matches!(reason, ProfileChangeReason::Saved)
     }
 
+    fn write_origin(&self) -> Option<WriteOrigin> {
+        self.origin
+    }
+
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<()>, AppError> {
-        let Self { name, mut profile } = self;
+        let Self {
+            name,
+            mut profile,
+            origin: _,
+        } = self;
         // BR-4: reject a malformed runtime Steam App ID before touching disk.
         validate_steam_app_id(profile.runtime.steam_app_id.trim())?;
 

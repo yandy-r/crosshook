@@ -21,6 +21,7 @@ use crate::media::{Cover, CoverFailure, CoverKey, CoverSource, TextureSize};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
+mod a11y;
 mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
@@ -145,6 +146,15 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         custom_cover_art_path: None,
         is_favorite: false,
     }
+}
+
+#[test]
+fn a_blank_game_name_falls_back_to_the_profile_name() {
+    assert_eq!(super::card::display_name(&card("alpha", "  ", "")), "alpha");
+    assert_eq!(
+        super::card::display_name(&card("alpha", " Alpha Quest ", "")),
+        "Alpha Quest"
+    );
 }
 
 #[test]

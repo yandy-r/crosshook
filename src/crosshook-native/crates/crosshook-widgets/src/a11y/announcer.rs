@@ -194,7 +194,7 @@ impl Render for LiveRegionsView {
             Politeness::Assertive,
             self.model.current(Politeness::Assertive),
         );
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         super::snapshot::record_regions(&polite, &assertive, _cx);
         div()
             .absolute()

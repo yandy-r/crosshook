@@ -4,11 +4,11 @@
 //! would write it**: the editor's base with the draft applied, run through
 //! core's `normalize_profile`, unknown keys cleared. Hashing that form on
 //! both sides (the draft the editor holds and the file re-read from disk)
-//! lets the autosave machine recognise its own write when the
-//! `profiles-changed` event beats the save's reply, without a write-origin
-//! token (YAN-2438). The one write it cannot predict is the import of
-//! custom art from outside the managed media directory: if that event wins
-//! the race, the machine shows a conflict, which loses nothing.
+//! still detects ordinary no-op writes. Each write also carries its
+//! `SaveRequest.id` as a runtime-only [`WriteOrigin`], so its own event is
+//! recognised by id even when normalization (including custom-art import)
+//! changes the committed revision and regardless of event/reply ordering.
+//! Untagged or differently tagged writes remain external changes.
 //!
 //! Every write first re-reads the file. If it no longer matches the
 //! revision the machine last saw, the write is refused
@@ -25,7 +25,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 
 use crosshook_app::bootstrap::BootstrappedApp;
-use crosshook_app::{AppEvent, EventReceiver};
+use crosshook_app::{AppEvent, EventReceiver, WriteOrigin};
 use crosshook_core::profile::{normalize_profile, GameProfile};
 use crosshook_view_model::form::FormModel as _;
 use crosshook_view_model::profile::autosave::{
@@ -64,6 +64,8 @@ fn revision_of(profile: GameProfile) -> RevisionHash {
 /// One autosave write.
 #[derive(Debug, Clone)]
 pub struct SaveJob {
+    /// Runtime-only correlation token derived from the save request id.
+    pub origin: WriteOrigin,
     /// Saved profile name (trimmed).
     pub name: String,
     /// The base the draft was edited from.
@@ -99,7 +101,7 @@ pub enum SaveOutcome {
 /// The calls the autosave makes. Every future resolves off the foreground
 /// thread's critical path.
 pub trait ProfileAutosavePort: 'static {
-    /// Writes `job` through `ProfileWriter::save`.
+    /// Writes `job` through `ProfileWriter::save_with_origin`.
     fn save(&self, job: SaveJob) -> LocalFuture<SaveOutcome>;
     /// The fields whose values differ between `draft` and the file on disk
     /// (the conflict summary), in display order.
@@ -135,6 +137,7 @@ impl AppProfileAutosave {
 
 async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
     let SaveJob {
+        origin,
         name,
         base,
         draft,
@@ -169,7 +172,12 @@ async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
     } else {
         unreachable!("a failed read returned above unless keeping local changes")
     };
-    if let Err(error) = app.services().profiles.save(name.clone(), profile).await {
+    if let Err(error) = app
+        .services()
+        .profiles
+        .save_with_origin(name.clone(), profile, origin)
+        .await
+    {
         return SaveOutcome::Failed(error.into());
     }
     match load_for_edit(&app, name.clone()).await {
@@ -234,7 +242,8 @@ pub fn changed_fields(a: &ProfileDraft, b: &ProfileDraft) -> Vec<ProfileField> {
 
 /// Profile changes from the app event bus as autosave inputs. A change to
 /// one profile's contents carries the file's revision (re-read on the app
-/// runtime), so the autosave can tell its own write from someone else's.
+/// runtime), and a tagged write carries its origin id. The autosave therefore
+/// recognises its own normalized echo without hiding another writer's change.
 pub struct ProfileChanges {
     app: BootstrappedApp,
     receiver: EventReceiver,
@@ -263,7 +272,7 @@ impl ProfileChanges {
     }
 
     async fn revision(&self, event: &AppEvent) -> Option<RevisionHash> {
-        let AppEvent::ProfilesChanged { reason, names } = event else {
+        let AppEvent::ProfilesChanged { reason, names, .. } = event else {
             return None;
         };
         let [name] = names.as_slice() else {

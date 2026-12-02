@@ -21,6 +21,13 @@ fn ext_ev(name: Option<&str>, reason: ProfileChangeKind, revision: Option<&str>)
     AutosaveEvent::ExternalChange(ext(name, reason, revision))
 }
 
+fn self_ev(profile_name: Option<&str>, revision: Option<&str>, id: SaveId) -> AutosaveEvent {
+    AutosaveEvent::ExternalChange(ExternalChange {
+        origin_save_id: Some(id),
+        ..ext(profile_name, ProfileChangeKind::Saved, revision)
+    })
+}
+
 #[test]
 fn external_change_reloads_when_idle_and_conflicts_when_dirty_or_saving() {
     // External change while Idle -> Reload, no Conflict.
@@ -152,10 +159,7 @@ fn self_write_events_never_yield_conflict_or_reload() {
         panic!("expected save");
     };
     assert!(vm
-        .apply(
-            ext_ev(Some("Test Game"), ProfileChangeKind::Saved, Some("self-1")),
-            ms(360),
-        )
+        .apply(self_ev(Some("Test Game"), Some("self-1"), req.id), ms(360),)
         .is_empty());
     assert!(matches!(vm.state(), AutosaveState::Saving { .. }));
     let _ = vm.apply(
@@ -192,10 +196,7 @@ fn self_write_events_never_yield_conflict_or_reload() {
         ms(770),
     );
     assert!(vm
-        .apply(
-            ext_ev(Some("Test Game"), ProfileChangeKind::Saved, Some("self-2")),
-            ms(780),
-        )
+        .apply(self_ev(Some("Test Game"), Some("self-2"), req2.id), ms(780),)
         .is_empty());
     assert!(matches!(vm.state(), AutosaveState::Dirty { .. }));
 

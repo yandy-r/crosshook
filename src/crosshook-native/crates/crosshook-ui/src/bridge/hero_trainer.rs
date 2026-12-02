@@ -3,8 +3,10 @@
 //!
 //! Revisions identify a profile *as `ProfileWriter::save` would write
 //! it* (draft applied, `normalize_profile`, unknown keys cleared), hashed
-//! exactly as [`super::profile_autosave`] does, so the M2-12 machine
-//! recognises its own `profiles-changed` echo. Every write re-reads the
+//! exactly as [`super::profile_autosave`] does. Each write also passes its
+//! save request id as a runtime-only write origin, so the M2-12 machine
+//! recognises its own normalized `profiles-changed` echo in either delivery
+//! order. Every write re-reads the
 //! file first and refuses a changed file instead of overwriting an
 //! outside edit; "Keep my changes" replays only the trainer fields the
 //! user edited onto the newer file.
@@ -13,6 +15,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 
 use crosshook_app::bootstrap::BootstrappedApp;
+use crosshook_app::WriteOrigin;
 use crosshook_core::profile::{normalize_profile, GameProfile};
 use crosshook_view_model::hero::{HeroProfile, TrainerDraft};
 use crosshook_view_model::profile::autosave::RevisionHash;
@@ -38,6 +41,8 @@ pub struct TrainerLoad {
 /// One trainer autosave write.
 #[derive(Debug, Clone)]
 pub struct TrainerSaveJob {
+    /// Runtime-only correlation token derived from the save request id.
+    pub origin: WriteOrigin,
     /// Saved profile name (trimmed).
     pub name: String,
     /// The base the draft was edited from.
@@ -73,7 +78,7 @@ pub enum TrainerSaveOutcome {
 pub trait TrainerPort: 'static {
     /// The trainer draft of profile `name`, as the editor loads it.
     fn load(&self, name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>>;
-    /// Writes `job` through `ProfileWriter::save`.
+    /// Writes `job` through `ProfileWriter::save_with_origin`.
     fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome>;
     /// The trainer type catalog for the type select.
     fn trainer_types(&self) -> LocalFuture<Result<Vec<TrainerTypeOption>, ServiceError>>;
@@ -322,6 +327,7 @@ impl AppTrainer {
 
 async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome {
     let TrainerSaveJob {
+        origin,
         name,
         base,
         draft,
@@ -359,7 +365,12 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
     // fails, the fallback must adopt what was written (a keep-mine merge
     // can differ from the old base), not the stale base.
     let written_profile = profile.clone();
-    if let Err(error) = app.services().profiles.save(name.clone(), profile).await {
+    if let Err(error) = app
+        .services()
+        .profiles
+        .save_with_origin(name.clone(), profile, origin)
+        .await
+    {
         return TrainerSaveOutcome::Failed(error.into());
     }
     match load_for_edit(&app, name.clone()).await {

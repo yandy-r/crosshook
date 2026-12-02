@@ -15,10 +15,20 @@ export type ProfileChangeReason =
   | { kind: 'migrated' };
 
 /**
+ * Runtime-only correlation token supplied by a native autosave write.
+ * Classic listeners may ignore it; no token is persisted.
+ */
+export interface ProfileWriteOrigin {
+  mount: number;
+  seq: number;
+}
+
+/**
  * Rename: `names` = [new], `reason.from` = old. Delete: [removed].
  * Duplicate: [copy]. `names: []` is reserved for conservative resyncs.
  */
 export interface ProfilesChangedPayload {
   reason: ProfileChangeReason;
   names: string[];
+  origin?: ProfileWriteOrigin;
 }

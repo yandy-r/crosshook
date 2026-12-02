@@ -204,6 +204,15 @@ focus layer, so its role, label and announcement are set in one place. The check
 > adapter at the current gpui pin: disabled buttons read as enabled, and a plain combo box's value is not
 > spoken. Re-check both at the next gpui bump. The Flatpak needs `--talk-name=org.a11y.Bus` before the
 > native UI ships in it. GNOME and in-Flatpak Orca runs remain for M2-14.
+>
+> **Update (2026-12-02, YAN-2786):** visible log rows now receive their measured bounds from the
+> virtual list's prepaint, in both `LogView` and the accessibility gallery; AccessKit-tree tests
+> cover those bounds headlessly. The window-root bounds gap is upstream at the current pin:
+> `gpui-pre-linux` 0.3.14 implements Wayland `a11y_update_window_bounds` as a no-op because
+> Wayland does not expose the window position, so the adapter never receives root window bounds.
+> The app cannot set gpui's synthetic root node directly. Re-check this C4 gap at the gpui pin
+> bump (YAN-906); the GNOME Orca flat-review re-check remains outstanding and is not claimed by
+> the headless tests.
 
 **Renderer override.** gpui does not read `WGPU_BACKEND`, so the override steers the loaders instead.
 `[ui] renderer = "auto" | "vulkan" | "gl" | "lavapipe" | "llvmpipe-gl"` and the `CROSSHOOK_RENDERER` env var set

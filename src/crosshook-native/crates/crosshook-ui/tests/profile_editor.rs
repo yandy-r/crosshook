@@ -309,6 +309,31 @@ fn replace_text(h: &Harness, cx: &mut TestAppContext, field: ProfileField, text:
 }
 
 #[gpui::test]
+fn the_profile_sections_tab_list_has_an_accessible_name(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(crosshook_widgets::a11y::snapshot::Recorder::default());
+    });
+    let h = harness(cx);
+    h.open(cx, OpenTarget::Existing("bench-game-0000".to_owned()));
+    let (update, _) = cx.update(|cx| crosshook_widgets::a11y::snapshot::tree(cx));
+    let tree = accesskit_consumer::Tree::new(update, true);
+    let state = tree.state();
+    fn find(node: accesskit_consumer::Node<'_>) -> Option<accesskit_consumer::Node<'_>> {
+        if node.role() == gpui::accesskit::Role::TabList {
+            return Some(node);
+        }
+        for child in node.children() {
+            if let Some(found) = find(child) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let tabs = find(state.root()).expect("the profile section tab list");
+    assert_eq!(tabs.label().as_deref(), Some("Profile sections"));
+}
+
+#[gpui::test]
 fn saving_the_golden_seed_matches_the_m1_38_fixture(cx: &mut TestAppContext) {
     let h = harness(cx);
     fs::write(h.profiles_dir().join("Alpha.toml"), SEED).unwrap();

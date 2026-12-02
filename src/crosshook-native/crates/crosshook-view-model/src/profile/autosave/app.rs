@@ -5,14 +5,26 @@
 //! `#[non_exhaustive]` [`AppEvent`] and `&str` launch methods use explicit
 //! fallbacks (`Vec::new()` and [`LaunchMethod::Native`]).
 
-use crosshook_app::{AppEvent, ProfileChangeReason};
+use crosshook_app::{AppEvent, ProfileChangeReason, WriteOrigin};
 use crosshook_core::launch::request::{METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
 
 use crate::launch::LaunchMethod;
 
 use super::events::{ExternalChange, ProfileChangeKind};
-use super::state::{AutosaveScope, RevisionHash};
+use super::state::{AutosaveScope, RevisionHash, SaveId};
+
+impl From<SaveId> for WriteOrigin {
+    fn from(id: SaveId) -> Self {
+        Self::new(id.mount(), id.seq())
+    }
+}
+
+impl From<WriteOrigin> for SaveId {
+    fn from(origin: WriteOrigin) -> Self {
+        Self::from_parts(origin.mount(), origin.seq())
+    }
+}
 
 impl From<&ProfileChangeReason> for ProfileChangeKind {
     fn from(reason: &ProfileChangeReason) -> Self {
@@ -36,9 +48,9 @@ impl From<&ProfileChangeReason> for ProfileChangeKind {
 /// `AppEvent::Resync` maps to one broadcast resync (`profile_name: None`);
 /// `AppEvent::ProfilesChanged { names, .. }` emits a broadcast change when
 /// `names` is empty (conservative resync) or one per affected profile name.
-/// Supplied `revision` is attached only when a single profile name is reported;
-/// broadcast (`names.is_empty()`) and multi-profile events leave `revision`
-/// `None` so one profile's revision is never misattributed to another.
+/// Supplied `revision` and `WriteOrigin` are attached only when a single profile
+/// name is reported; broadcast (`names.is_empty()`) and multi-profile events
+/// leave both unknown so one profile's data is never misattributed to another.
 /// Other `AppEvent` variants return an empty `Vec`.
 #[must_use]
 pub fn external_changes_from_app_event(
@@ -52,7 +64,11 @@ pub fn external_changes_from_app_event(
             revision: None,
             origin_save_id: None,
         }],
-        AppEvent::ProfilesChanged { reason, names } => {
+        AppEvent::ProfilesChanged {
+            reason,
+            names,
+            origin,
+        } => {
             let reason = ProfileChangeKind::from(reason);
             if names.is_empty() {
                 vec![ExternalChange {
@@ -63,13 +79,14 @@ pub fn external_changes_from_app_event(
                 }]
             } else {
                 let single_revision = (names.len() == 1).then_some(revision).flatten();
+                let single_origin = if names.len() == 1 { *origin } else { None };
                 names
                     .iter()
                     .map(|name| ExternalChange {
                         profile_name: Some(name.clone()),
                         reason: reason.clone(),
                         revision: single_revision.clone(),
-                        origin_save_id: None,
+                        origin_save_id: single_origin.map(SaveId::from),
                     })
                     .collect()
             }

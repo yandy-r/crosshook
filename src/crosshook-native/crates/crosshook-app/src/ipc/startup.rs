@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::sessions::session_changed_event;
 use super::WireEvent;
 use crate::bootstrap::{JobSnapshotKind, JobState, StartupJobKind, StartupJobs};
-use crate::{AppEvent, ProfileChangeReason};
+use crate::{AppEvent, ProfileChangeReason, WriteOrigin};
 
 /// Terminal notification for every startup job.
 pub const STARTUP_JOB_FINISHED_EVENT: &str = "startup-job-finished";
@@ -38,11 +38,13 @@ struct FinishedPayload {
     state: JobSnapshotKind,
 }
 
-/// `profiles-changed` wire payload: `{ reason: { kind, ... }, names }`.
+/// `profiles-changed` wire payload: `{ reason: { kind, ... }, names, origin? }`.
 #[derive(Debug, Clone, Serialize)]
 struct ProfilesChangedPayload {
     reason: ProfileChangeReason,
     names: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<WriteOrigin>,
 }
 
 /// Conservative profile resync emitted after a bus lag: views refresh
@@ -51,6 +53,7 @@ fn profiles_resync_payload() -> ProfilesChangedPayload {
     ProfilesChangedPayload {
         reason: ProfileChangeReason::Saved,
         names: Vec::new(),
+        origin: None,
     }
 }
 
@@ -181,10 +184,18 @@ pub fn wire_events(event: AppEvent, jobs: impl FnOnce() -> StartupJobs) -> Vec<W
                 &profiles_resync_payload(),
             ));
         }
-        AppEvent::ProfilesChanged { reason, names } => {
+        AppEvent::ProfilesChanged {
+            reason,
+            names,
+            origin,
+        } => {
             events.extend(WireEvent::new(
                 PROFILES_CHANGED_EVENT,
-                &ProfilesChangedPayload { reason, names },
+                &ProfilesChangedPayload {
+                    reason,
+                    names,
+                    origin,
+                },
             ));
         }
         // Session changes were mapped above. Named scan-completion events

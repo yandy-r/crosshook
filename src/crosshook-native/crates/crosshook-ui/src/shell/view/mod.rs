@@ -248,6 +248,14 @@ impl Shell {
             .flatten()
     }
 
+    /// The currently shown polite message (route and launch announcement tests).
+    #[cfg(test)]
+    pub(crate) fn polite_announcement(&self, cx: &gpui::App) -> Option<String> {
+        self.announcer
+            .current(crosshook_widgets::overlay::Politeness::Polite, cx)
+            .map(|message| message.text)
+    }
+
     /// Moves focus to the control `id` (tests and the bench probe). False when it is not drawn
     /// or not focusable.
     pub(crate) fn focus_control(

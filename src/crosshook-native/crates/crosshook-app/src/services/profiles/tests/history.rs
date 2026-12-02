@@ -185,6 +185,7 @@ async fn rollback_dedupes_against_latest_and_records_lineage_for_older() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::RolledBack,
             names: vec![NAME.to_string()],
+            origin: None,
         })
     );
     assert_eq!(harness.next_event().await, None);
@@ -219,6 +220,7 @@ async fn rollback_dedupes_against_latest_and_records_lineage_for_older() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::RolledBack,
             names: vec![NAME.to_string()],
+            origin: None,
         })
     );
 }

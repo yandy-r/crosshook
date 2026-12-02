@@ -8,12 +8,25 @@
 //! the screen reader. Announce the events that matter (launch started, exited) through
 //! [`super::Announcer`] instead.
 
+use std::collections::HashMap;
+
 use gpui::{accesskit, SharedString, StatefulInteractiveElement};
 
 use crate::text::one_line;
 
 /// The longest row text reported, in characters. Game output is untrusted and unbounded.
 pub const MAX_ROW_CHARS: usize = 500;
+
+/// Converts a prepaint rectangle to the device-pixel window coordinates AccessKit expects.
+pub(crate) fn rect_from_bounds(bounds: gpui::Bounds<gpui::Pixels>, scale: f32) -> accesskit::Rect {
+    let scale = f64::from(scale);
+    accesskit::Rect {
+        x0: f64::from(bounds.origin.x.as_f32()) * scale,
+        y0: f64::from(bounds.origin.y.as_f32()) * scale,
+        x1: f64::from((bounds.origin.x + bounds.size.width).as_f32()) * scale,
+        y1: f64::from((bounds.origin.y + bounds.size.height).as_f32()) * scale,
+    }
+}
 
 /// One visible line of a log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +39,7 @@ pub struct LogRow {
 }
 
 /// The accessible description of a log view's visible window.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LogA11y {
     pub label: SharedString,
     /// The visible rows, top to bottom.
@@ -34,6 +47,8 @@ pub struct LogA11y {
     /// Lines in the whole log, not just the visible ones.
     pub total: usize,
     pub live: Option<accesskit::Live>,
+    /// Window bounds by stable row key, measured during the virtual list's prepaint.
+    row_bounds: HashMap<u64, accesskit::Rect>,
 }
 
 impl LogA11y {
@@ -43,7 +58,18 @@ impl LogA11y {
             rows,
             total,
             live: None,
+            row_bounds: HashMap::new(),
         }
+    }
+
+    /// Gives visible rows their measured window bounds, exposing AT-SPI Component for flat review.
+    #[must_use]
+    pub fn with_row_bounds(
+        mut self,
+        bounds: impl IntoIterator<Item = (u64, accesskit::Rect)>,
+    ) -> Self {
+        self.row_bounds = bounds.into_iter().collect();
+        self
     }
 
     /// Makes the log a live region, for a short log whose every line matters.
@@ -67,6 +93,9 @@ impl LogA11y {
                 let position = row.index.saturating_add(1);
                 node.set_position_in_set(position);
                 node.set_size_of_set(self.total.max(position));
+                if let Some(bounds) = self.row_bounds.get(&row.key) {
+                    node.set_bounds(*bounds);
+                }
                 (row.key, node)
             })
             .collect()

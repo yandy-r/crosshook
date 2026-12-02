@@ -36,7 +36,7 @@ pub(crate) struct CommitContext<'a> {
 
 impl ProfileWriter {
     /// Runs `mutation` through the commit pipeline and publishes
-    /// `AppEvent::ProfilesChanged { reason, names }` once it persisted.
+    /// `AppEvent::ProfilesChanged { reason, names, origin }` once it persisted.
     ///
     /// # Errors
     /// `Internal` when `mutation` does not accept `reason` (nothing runs);
@@ -53,6 +53,7 @@ impl ProfileWriter {
                 "profile mutation does not match its change reason",
             ));
         }
+        let origin = mutation.write_origin();
         let writer = self.clone();
         run_blocking(move || {
             // The guard protects `()`: poisoning carries no invariant, so a
@@ -73,9 +74,11 @@ impl ProfileWriter {
             } = mutation.persist(&ctx)?;
             let new_revision_id = run_effects_guarded(&ctx, effects);
             if let Some(names) = names {
-                writer
-                    .events
-                    .publish(AppEvent::ProfilesChanged { reason, names });
+                writer.events.publish(AppEvent::ProfilesChanged {
+                    reason,
+                    names,
+                    origin,
+                });
             }
             Ok(ProfileCommit {
                 output,

@@ -653,6 +653,19 @@ fn unguarded_instance_warning_shows_and_dismisses(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |shell, _| shell.instance_warning_visible()));
 }
 
+#[gpui::test]
+fn route_changes_announce_the_heading_without_moving_focus(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, nav_id(Route::Settings));
+    let before = cx.update(|window, cx| window.focused(cx));
+    navigate(&view, cx, Route::Settings);
+    let spoken = view.read_with(cx, Shell::polite_announcement);
+    assert_eq!(spoken.as_deref(), Some("Settings"));
+    let after = cx.update(|window, cx| window.focused(cx));
+    assert_eq!(after, before);
+    assert_eq!(focused(&view, cx).as_deref(), Some("nav.settings"));
+}
+
 /// The shell's toasts are spoken through its live regions (M1-51).
 #[gpui::test]
 fn a_toast_is_announced(cx: &mut TestAppContext) {

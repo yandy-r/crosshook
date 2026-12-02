@@ -9,6 +9,7 @@ fn imported(names: &[&str]) -> Option<AppEvent> {
     Some(AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Imported,
         names: names.iter().map(ToString::to_string).collect(),
+        origin: None,
     })
 }
 
@@ -74,6 +75,7 @@ async fn import_profiles_writes_names_and_publishes_one_event() {
     let Some(AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Imported,
         names: mut event_names,
+        origin: None,
     }) = harness.next_event().await
     else {
         panic!("expected one Imported event");

@@ -56,10 +56,6 @@ impl ProfileAutosave {
                 if self.remove_pending_self_write_by_id(origin_id) {
                     return;
                 }
-            } else if let Some(rev) = &change.revision {
-                if self.remove_pending_self_write_by_rev(rev) {
-                    return;
-                }
             }
             if let Some(rev) = &change.revision {
                 if matches!(
@@ -228,15 +224,8 @@ impl ProfileAutosave {
         now: AutosaveInstant,
         effects: &mut Vec<AutosaveEffect>,
     ) {
-        match succeeded_rev {
-            Some(committed_rev) => {
-                if committed_rev != &in_flight.revision {
-                    self.update_pending_self_write(in_flight.id, committed_rev);
-                }
-            }
-            None => {
-                self.remove_pending_self_write_by_id(in_flight.id);
-            }
+        if succeeded_rev.is_none() {
+            self.remove_pending_self_write_by_id(in_flight.id);
         }
         for (sec, entry) in in_flight.entries {
             self.dirty_sections.entry(sec).or_insert(entry);
@@ -462,7 +451,7 @@ impl ProfileAutosave {
         self.scheduled_tick = None;
         self.pending_flush = flush_queued;
         self.failed_sections.clear();
-        self.record_pending_self_write(id, revision.clone());
+        self.record_pending_self_write(id);
         self.in_flight = Some(InFlightSave {
             id,
             target,

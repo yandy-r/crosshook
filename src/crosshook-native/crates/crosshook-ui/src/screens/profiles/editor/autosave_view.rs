@@ -383,6 +383,7 @@ impl ProfileEditorView {
             keep_mine,
         } = save;
         let write = host.port.save(SaveJob {
+            origin: id.into(),
             name,
             base,
             draft,

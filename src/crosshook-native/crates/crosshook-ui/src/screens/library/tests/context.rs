@@ -99,6 +99,47 @@ fn menu_triggers_restore_grid_focus_and_actions_target_the_opening_profile(
     );
 }
 
+/// A right click on a card while another control holds focus (YAN-2723): dismissing the menu
+/// returns focus to the card's grid or list, not to the control focused before the click.
+#[gpui::test]
+fn dismissing_a_pointer_menu_returns_focus_to_the_originating_card(cx: &mut TestAppContext) {
+    let (view, cx, _harness) = open(cx, library_backend(), true);
+    cx.simulate_resize(size(px(1920.), px(1080.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let depth =
+        |cx: &mut VisualTestContext| view.read_with(cx, |shell, cx| shell.overlays().depth(cx));
+    let focused = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| shell.focus().zones().focused().cloned())
+    };
+
+    for (mode, container) in [
+        (LibraryViewMode::Grid, super::super::grid::GRID_ID),
+        (LibraryViewMode::List, super::super::list::LIST_ID),
+    ] {
+        send(&view, cx, LibraryIntent::SetViewMode(mode));
+        focus(&view, cx, super::super::toolbar::SEARCH_ID);
+        assert_eq!(
+            focused(cx),
+            Some(FocusId::from(super::super::toolbar::SEARCH_ID))
+        );
+        let card = cx
+            .debug_bounds("library.first-card")
+            .expect("first game card");
+        cx.simulate_mouse_down(card.center(), MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(depth(cx), 1, "{mode:?}: context click at {card:?}");
+        cx.simulate_keystrokes("down escape");
+        cx.run_until_parked();
+        assert_eq!(depth(cx), 0, "{mode:?}");
+        assert_eq!(
+            focused(cx),
+            Some(FocusId::from(container)),
+            "{mode:?}: focus returns to the originating card"
+        );
+    }
+}
+
 /// Classic's card, menu and inspector Launch all call `handleLaunch`, which only opens Hero
 /// Detail's launch-options tab; nothing starts until Launch Game is pressed there (YAN-2791).
 #[gpui::test]

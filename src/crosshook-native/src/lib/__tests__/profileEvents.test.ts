@@ -35,6 +35,26 @@ describe('parseProfilesChanged', () => {
     });
   });
 
+  it('passes through an optional runtime write origin', () => {
+    const payload = {
+      reason: { kind: 'saved' },
+      names: ['Alpha'],
+      origin: { mount: 7, seq: 11 },
+    } as const;
+
+    expect(parseProfilesChanged(payload)).toEqual(payload);
+  });
+
+  it('drops malformed optional write origins without rejecting the profile change', () => {
+    expect(
+      parseProfilesChanged({
+        reason: { kind: 'saved' },
+        names: ['Alpha'],
+        origin: { mount: -1, seq: '11' },
+      })
+    ).toEqual({ reason: { kind: 'saved' }, names: ['Alpha'] });
+  });
+
   it.each([
     ['null', null],
     ['legacy string', 'saved'],

@@ -168,6 +168,7 @@ impl KeyValueTable {
             layer: 0,
             invalid: error.is_some(),
             disabled: self.disabled,
+            secret: false,
         }
         .build(theme, layer, window, cx);
         let value = TextCell {
@@ -179,6 +180,7 @@ impl KeyValueTable {
             layer: 0,
             invalid: false,
             disabled: self.disabled,
+            secret: false,
         }
         .build(theme, layer, window, cx);
         let remove = self.remove_button(index, theme, layer, window, cx);

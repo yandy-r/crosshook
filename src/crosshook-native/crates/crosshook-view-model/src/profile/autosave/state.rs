@@ -46,8 +46,7 @@ impl AutosaveInstant {
 
 /// Revision hash identifying a serialized or normalized profile snapshot.
 ///
-/// Used both to detect no-op edits back to the saved baseline and to suppress
-/// self-originated `ProfilesChanged` events.
+/// Used to detect no-op edits and settled identical on-disk notifications.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(test, derive(serde::Deserialize))]
 pub struct RevisionHash(String);
@@ -90,6 +89,12 @@ pub struct SaveId {
 }
 
 impl SaveId {
+    /// Reconstructs an id from its instance and sequence components.
+    #[must_use]
+    pub const fn from_parts(mount: u64, seq: u64) -> Self {
+        Self { mount, seq }
+    }
+
     /// Instance id that issued this save request.
     #[must_use]
     pub const fn mount(self) -> u64 {
