@@ -132,6 +132,8 @@ enum Scenario {
     Example(Route),
     /// The real shell on the Library, over the rails fixture.
     Rails,
+    /// The same in the list view.
+    RailsList,
     /// The real shell on Hero Detail over deterministic data.
     Hero,
     /// The profile editor over its fixture profile.
@@ -174,6 +176,7 @@ fn compare_cases() -> Result<()> {
         ("library-1280x800", Scenario::Rails, (1280, 800)),
         ("library-1920x1080", Scenario::Rails, (1920, 1080)),
         ("library-3440x1440", Scenario::Rails, (3440, 1440)),
+        ("library-list-1280x800", Scenario::RailsList, (1280, 800)),
         ("hero-detail-1280x800", Scenario::Hero, (1280, 800)),
         ("hero-detail-1920x1080", Scenario::Hero, (1920, 1080)),
         ("hero-detail-3440x1440", Scenario::Hero, (3440, 1440)),
@@ -187,6 +190,13 @@ fn compare_cases() -> Result<()> {
                     .0
             }
             Scenario::Rails => cx.update(|cx| library_rails::open(cx, viewport))?,
+            Scenario::RailsList => cx.update(|cx| {
+                library_rails::open_in(
+                    cx,
+                    viewport,
+                    crosshook_view_model::library::LibraryViewMode::List,
+                )
+            })?,
             Scenario::Hero => hero_shell::open(&mut cx, viewport)?,
             Scenario::Editor => {
                 // The editor answers its loads at once; one drain settles them.

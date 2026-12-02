@@ -256,8 +256,8 @@ impl Shell {
             .map(|message| message.text)
     }
 
-    /// Moves focus to the control `id` (tests). False when it is not drawn or not focusable.
-    #[cfg(test)]
+    /// Moves focus to the control `id` (tests and the bench probe). False when it is not drawn
+    /// or not focusable.
     pub(crate) fn focus_control(
         &mut self,
         id: &FocusId,

@@ -1,0 +1,24 @@
+{
+  "binary_sha256": "f3e8bce973d1b358814c6f980be99f0538722f102ea7af84156fea237954e294",
+  "boot_id": "c07ba6c9-1bb2-45e6-a27c-18599137becd",
+  "collector": "wlpresent/1",
+  "commit": "5f040e3f0e63e21f07d746ff9793dbb3b7ceccad",
+  "dirty": false,
+  "drive_stats": {},
+  "drivers": "uinput+kwin/1",
+  "environment": "E1",
+  "fixtures_seed": 42,
+  "flatpak": false,
+  "run_id": "27d9df41229344a88f413579e3ebc94a",
+  "scenarios": {
+    "G4": ["library_grid", "library_list"]
+  },
+  "schema": "crosshook-bench-provenance/1",
+  "shim": {
+    "built_in": "host",
+    "so_sha256": "b95ac699551f883c38c6ca7ac3e860818e59d030521ab704ebc7b34abca20a5a",
+    "source_sha256": "3775b68e8309e15603673212b1b4aa99e99e793d3d5e29734158c522ef0e927e"
+  },
+  "status": "failed",
+  "variant": "C-gpui"
+}

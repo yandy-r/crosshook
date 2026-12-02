@@ -409,8 +409,9 @@ class G5ConsistencyTests(unittest.TestCase):
     def test_the_scenario_allowlists_cannot_drift_apart(self):
         names = set(bench_cli.SCENARIOS["G5"] + bench_cli.SUPPLEMENTAL_SCENARIOS["G5"])
         self.assertEqual(set(bench_events.G5_SCENARIOS), names)
-        # The reader also accepts the one-shot probes' `replay_scroll` (G8) and `health_scroll` (G4).
-        self.assertEqual(set(bench_events.SCENARIOS), names | {"replay_scroll", "health_scroll"})
+        # The reader also accepts the one-shot probes' `replay_scroll` (G8) and the G4 scenarios that
+        # report readiness with BENCH_BEGIN.
+        self.assertEqual(set(bench_events.SCENARIOS), names | {"replay_scroll"} | bench_events.G4_BEGIN_SCENARIOS)
         self.assertEqual(set(bench_drivers_g5.G5_KEYS), names)
 
     def test_the_scenario_env_var_has_one_definition(self):

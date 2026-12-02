@@ -55,7 +55,9 @@ G5_KEYS = {"search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE),
            "toggle_optimization": (KEY_ENTER,),
            "dpad": (KEY_RIGHT, KEY_LEFT),
            "route_switch": (KEY_ENTER,),
-           "health_table": (KEY_ENTER,)}
+           "health_table": (KEY_ENTER,),
+           # Native only: the production Library's search field (bench_cli.NATIVE_SCENARIOS).
+           "library_search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE)}
 CURSOR_DX, CURSOR_DY = 640, 450
 CLOCK_MAX_HALF_RTT_NS = 2_000_000    # a best round trip above 4 ms cannot support a frame-level mapping
 # The app's `t_perf_us` resolution, added to the uncertainty and the fast-pair tolerance. Classic's

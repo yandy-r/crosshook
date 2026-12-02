@@ -11,6 +11,7 @@ from pathlib import Path
 
 from bench_capture import CaptureError, _signals_deferred, over_interval_percent, ready, stats, stop
 from bench_drivers import (
+    LIBRARY_SCENARIOS,
     LOG_ENV,
     DriveResult,
     drive_g4,
@@ -23,6 +24,7 @@ from bench_drivers_g5 import G5Result, drive_g5, mark_timeout_s
 from bench_drivers_g8 import SCENARIO as G8_SCENARIO
 from bench_drivers_g8 import G8Result, drive_g8, prepare_g8_scenario
 from bench_drivers_health import await_health_page
+from bench_drivers_library import await_library_page
 from bench_g5io import TOGGLE_SCENARIOS, ToggleState, write_observations
 from bench_g5select import summarize
 from bench_g8io import FrameRecord, frame_records
@@ -62,7 +64,7 @@ PRESENT_POLL_STEP_S = 0.05
 # Flatpak receives these only through --env; the host `flatpak`/bwrap must never preload the shim.
 FLATPAK_ONLY_ENV = ("LD_PRELOAD", "CROSSHOOK_BENCH_PRESENT_DIR", ENV_SCENARIO,
                     "CROSSHOOK_BENCH_LOG", "CROSSHOOK_BENCH_LOG_RATE")
-MIN_INTERVALS = 30  # per scenario, pooled; the library grid presents ~9 fps on E1, so 6 s of scroll yields ~50
+MIN_INTERVALS = 30  # per scenario, pooled; the Classic library grid presents ~9 fps on E1, so 6 s of scroll yields ~50
 MIN_ITERATION_INTERVALS = 5  # per iteration: a pooled count must not hide an iteration that barely presented
 MAX_DISCARD_RATE = 0.05
 
@@ -176,9 +178,10 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
     command_i, env_i = _launch_spec(command_for, env_s, present_dir)
     require_no_instance()  # a CrossHook started since the last check would absorb this launch
     health = metric == "G4" and scenario == G4_HEALTH
-    # The health and console scenarios read the event stream (the health page's status, the
+    library = metric == "G4" and scenario in LIBRARY_SCENARIOS
+    # The health, library and console scenarios read the event stream (the page's readiness, the
     # console's reported bounds), so they are launched with events.
-    with_events = metric == "G4" and scenario in (G4_HEALTH, "console")
+    with_events = metric == "G4" and (health or library or scenario == "console")
     proc, _ = ready(command_i, env_i, args.timeout, exit_after=False, events=with_events)
     try:
         before_prime = None
@@ -186,6 +189,9 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
             def before_prime() -> None:
                 await_health_page(proc, proc.events, present_dir, mark_timeout_s(args.timeout, args.flatpak),
                                   args.flatpak)
+        elif library:
+            def before_prime() -> None:
+                await_library_page(proc, proc.events, present_dir, mark_timeout_s(args.timeout, args.flatpak))
         result = _drive(metric, scenario, proc, present_dir, Path(env["HOME"]).parent / "bench-tools", dev,
                         before_prime)
     finally:

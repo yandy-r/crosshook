@@ -22,7 +22,10 @@ fn every_allowlisted_name_round_trips() {
             "route_switch",
             "replay_scroll",
             "health_table",
-            "health_scroll"
+            "health_scroll",
+            "library_search",
+            "library_grid",
+            "library_list"
         ]
     );
     for scenario in ALL {
@@ -140,5 +143,20 @@ fn health_scenarios_are_ignored_when_the_gate_is_off() {
         for raw in ["health_table", "health_scroll"] {
             assert_eq!(parse_scenario(&env(bench, Some(raw))), Ok(None));
         }
+    }
+}
+
+#[test]
+fn library_scenarios_are_selected_through_the_env_and_do_not_defer() {
+    for (raw, expected) in [
+        ("library_search", Scenario::LibrarySearch),
+        ("library_grid", Scenario::LibraryGrid),
+        ("library_list", Scenario::LibraryList),
+    ] {
+        assert_eq!(
+            parse_scenario(&env(Some("1"), Some(raw))),
+            Ok(Some(expected))
+        );
+        assert!(!expected.defers_replay());
     }
 }
