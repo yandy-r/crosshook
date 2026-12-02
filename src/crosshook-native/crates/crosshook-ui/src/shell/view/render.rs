@@ -134,8 +134,25 @@ impl Render for Shell {
             None => self
                 .library_page()
                 .cloned()
-                .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx)),
+                .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx))
+                .or_else(|| {
+                    self.settings_page().cloned().map(|screen| {
+                        crate::screens::settings::build(&screen, &mut self.focus, window, cx)
+                    })
+                }),
         };
+        // Live controller choice from Settings: start or stop the reader.
+        if let Some(settings) = self.settings_page().cloned() {
+            let want = settings.read(cx).resolved_controller();
+            if want != self.gamepad_on {
+                self.gamepad_on = want;
+                if want {
+                    self.start_gamepad(window, cx);
+                } else {
+                    self.gamepad = None;
+                }
+            }
+        }
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let inspector = regions.inspector.map(|_| match &library {
             Some(library) => crate::screens::library::inspector::build(

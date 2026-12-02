@@ -16,10 +16,17 @@ use gpui::{
 use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
 use super::panels::{INSPECTOR_HANDLE_ID, INSTANCE_WARNING_DISMISS_ID, RESIZE_STEP};
 use super::{RegionProbe, Shell, ShellHost, OPEN_CLASSIC_ID};
+use crate::bridge::{EffectRunner, LocalFuture};
+use crate::platform::dialogs::{
+    FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
+};
+use crate::platform::links::{ExternalLinks, LinkOpenError};
 use crate::shell::actions::{self, SkipToContent};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs, Rect};
 use crate::shell::route::Route;
 use crate::shell::HISTORY_CAP;
+use crosshook_view_model::file_dialog::TypedPath;
+use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSnapshot};
 use crosshook_widgets::overlay::{DismissOverlayBack as GamepadBack, ModalSpec};
 
 const SNAPSHOT: &str = concat!(
@@ -52,6 +59,60 @@ pub(super) struct HostLog {
     fail_with: Option<String>,
 }
 
+/// Settings effects for shell tests: Load answers defaults, the rest
+/// never answer (no save is driven here).
+struct FakeSettingsRunner;
+
+impl EffectRunner<SettingsPageModel> for FakeSettingsRunner {
+    fn run(&self, effect: PageEffect) -> LocalFuture<Option<PageIntent>> {
+        Box::pin(async move {
+            match effect {
+                PageEffect::Load => Some(PageIntent::Loaded(SettingsSnapshot::default())),
+                _ => None,
+            }
+        })
+    }
+}
+
+/// No dialog opens in shell tests.
+struct NoDialogs;
+
+impl FileDialogs for NoDialogs {
+    fn pick(&self, _: FileDialogRequest, _: &mut gpui::App) -> LocalFuture<PickOutcome> {
+        Box::pin(async move { PickOutcome::Cancelled })
+    }
+
+    fn resolve_typed(
+        &self,
+        _: FileDialogRequest,
+        _: String,
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>> {
+        Box::pin(async move { Err(TypedPathError::NotFound) })
+    }
+
+    fn remember(&self, _: RecentList, _: Vec<std::path::PathBuf>) {}
+}
+
+/// No link opens in shell tests.
+struct NoLinks;
+
+impl ExternalLinks for NoLinks {
+    fn open(&self, _: String, _: &mut gpui::App) -> LocalFuture<Result<(), LinkOpenError>> {
+        Box::pin(async move { Err(LinkOpenError::NotAllowed) })
+    }
+}
+
+fn fake_settings_host() -> crate::screens::settings::SettingsHost {
+    crate::screens::settings::SettingsHost {
+        runner: Rc::new(FakeSettingsRunner),
+        dialogs: Rc::new(NoDialogs),
+        links: Rc::new(NoLinks),
+        on_section: None,
+        restart: None,
+        controller_auto_active: false,
+    }
+}
+
 pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
     let saved = log.clone();
     let handoff = log.clone();
@@ -74,6 +135,7 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
         library: None,
         hero: None,
         launch: None,
+        settings: Some(fake_settings_host()),
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
@@ -88,6 +150,9 @@ pub(super) fn open(
     let log = Rc::new(RefCell::new(HostLog::default()));
     cx.update(|cx| {
         Theme::set_global(Theme::default(), cx);
+        // Kit inputs (Settings text fields, M3-06) need the Kit theme.
+        gpui_kit::init(cx);
+        crate::platform::kit_theme::apply(&Theme::default(), cx);
         crosshook_widgets::focus::bind_keys(cx);
         crosshook_widgets::overlay::bind_keys(cx);
         actions::bind_keys(cx);
@@ -237,6 +302,37 @@ fn back_and_forward_work_by_keyboard(cx: &mut TestAppContext) {
     assert_eq!(route(&view, cx), Route::Library);
     cx.simulate_keystrokes("alt-right alt-right");
     assert_eq!(route(&view, cx), Route::Settings);
+}
+
+#[gpui::test]
+fn settings_sections_are_history_locations(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    navigate(&view, cx, Route::Settings);
+    // Push Appearance as its nav entry does (the shell restore then
+    // selects it on the screen).
+    view.update_in(cx, |shell, window, cx| {
+        shell.navigate_to_settings_section(
+            crosshook_view_model::settings::SettingsSection::Appearance,
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |shell, _| shell.can_go_back()));
+    cx.simulate_keystrokes("alt-left");
+    assert_eq!(route(&view, cx), Route::Settings);
+    let section = view.read_with(cx, |shell, cx| {
+        shell
+            .settings()
+            .expect("settings hosted")
+            .read(cx)
+            .view_model()
+            .section()
+    });
+    assert_eq!(
+        section,
+        crosshook_view_model::settings::SettingsSection::General
+    );
 }
 
 #[gpui::test]

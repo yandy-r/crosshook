@@ -255,6 +255,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             persist_console: Rc::new(|_, _| {}),
             clipboard: clipboard.clone(),
         }),
+        settings: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

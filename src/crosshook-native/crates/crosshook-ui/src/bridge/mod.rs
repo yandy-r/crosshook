@@ -54,6 +54,7 @@ mod relaunch;
 mod renderer_policy;
 pub mod runtime;
 mod session;
+mod settings;
 mod signals;
 pub mod stall;
 pub mod startup;
@@ -112,6 +113,7 @@ pub use streams::{
 
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use session::Session;
+pub use settings::{restart_app, settings_host, AppSettings, SettingsEffects, SettingsPort};
 pub use signals::quit_on_termination;
 pub use startup::{
     activate_running_instance, start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK,

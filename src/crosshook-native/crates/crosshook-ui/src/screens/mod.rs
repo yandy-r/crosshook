@@ -7,3 +7,4 @@ pub mod hero;
 pub mod launch;
 pub mod library;
 pub mod profiles;
+pub mod settings;

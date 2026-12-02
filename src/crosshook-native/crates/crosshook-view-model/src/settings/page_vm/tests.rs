@@ -1,0 +1,255 @@
+//! Settings page flows driven through [`SettingsPageModel`] with
+//! `testing::Script`.
+
+use super::super::page::{RendererChoice, RendererSource, SettingsSection};
+use super::super::page_model::{
+    PageEffect, PageIntent, RendererInfo, SectionSave, SettingsEdit, SettingsPatch,
+    SettingsSnapshot,
+};
+use super::SettingsPageModel;
+use crate::error::{ServiceError, ServiceErrorKind};
+use crate::secret::Secret;
+use crate::testing::Script;
+use crate::ViewModel;
+
+fn snapshot() -> SettingsSnapshot {
+    SettingsSnapshot::default()
+}
+
+fn loaded_vm() -> SettingsPageModel {
+    let mut vm = SettingsPageModel::new();
+    vm.reduce(PageIntent::Loaded(snapshot()));
+    vm
+}
+
+fn save_effect(effects: &[PageEffect]) -> (SettingsSection, super::super::page_model::SaveId) {
+    match effects {
+        [PageEffect::SaveSection { section, id, .. }] => (*section, *id),
+        other => panic!("expected one SaveSection, got {other:?}"),
+    }
+}
+
+#[test]
+fn edit_emits_patch_with_only_changed_trimmed_fields() {
+    let mut vm = loaded_vm();
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::DefaultProtonPath(
+        "  /opt/proton  ".to_owned(),
+    )));
+    let [PageEffect::SaveSection { section, patch, .. }] = effects.as_slice() else {
+        panic!("expected SaveSection, got {effects:?}");
+    };
+    assert_eq!(*section, SettingsSection::General);
+    assert_eq!(
+        patch.as_ref(),
+        &SettingsPatch {
+            default_proton_path: Some("/opt/proton".to_owned()),
+            ..Default::default()
+        }
+    );
+    assert_eq!(vm.save_state(SettingsSection::General), SectionSave::Saving);
+}
+
+#[test]
+fn editing_back_to_baseline_emits_no_save() {
+    let vm = loaded_vm();
+    let vm = Script::new(vm)
+        .step(
+            PageIntent::Edit(SettingsEdit::AutoLoad(true)),
+            [PageEffect::SaveSection {
+                section: SettingsSection::General,
+                id: super::super::page_model::SaveId(1),
+                patch: Box::new(SettingsPatch {
+                    auto_load_last_profile: Some(true),
+                    ..Default::default()
+                }),
+            }],
+        )
+        .into_inner();
+    // Back to the stored value before the save lands: the in-flight save
+    // still completes, but no second save is emitted for the revert.
+    let mut vm = vm;
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(false)));
+    assert!(effects.is_empty(), "{effects:?}");
+}
+
+#[test]
+fn invalid_numbers_block_the_save_and_name_the_field() {
+    for (edit, field) in [
+        (SettingsEdit::UiScale("3.5".to_owned()), "ui_scale"),
+        (
+            SettingsEdit::RecentLimit("0".to_owned()),
+            "recent_files_limit",
+        ),
+        (
+            SettingsEdit::ConfigHistory("2".to_owned()),
+            "config_history_max_revisions",
+        ),
+    ] {
+        let mut vm = loaded_vm();
+        let effects = vm.reduce(PageIntent::Edit(edit));
+        assert!(effects.is_empty());
+        assert!(vm.field_error(field).is_some(), "{field}");
+    }
+}
+
+#[test]
+fn save_success_rebaselines_and_stale_results_are_ignored() {
+    let mut vm = loaded_vm();
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)));
+    let (section, id) = save_effect(&effects);
+    let mut saved = snapshot();
+    saved.auto_load_last_profile = true;
+
+    // A stale id changes nothing.
+    vm.reduce(PageIntent::SaveFinished {
+        section,
+        id: super::super::page_model::SaveId(999),
+        result: Ok(saved.clone()),
+    });
+    assert_eq!(vm.save_state(section), SectionSave::Saving);
+    assert!(!vm.snapshot().auto_load_last_profile);
+
+    vm.reduce(PageIntent::SaveFinished {
+        section,
+        id,
+        result: Ok(saved),
+    });
+    assert_eq!(vm.save_state(section), SectionSave::Saved);
+    assert!(vm.snapshot().auto_load_last_profile);
+    // Pristine again: re-applying the same value emits nothing.
+    assert!(vm
+        .reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)))
+        .is_empty());
+}
+
+#[test]
+fn save_failure_shows_per_section_error_and_retry_resends() {
+    let mut vm = loaded_vm();
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)));
+    let (section, id) = save_effect(&effects);
+    vm.reduce(PageIntent::SaveFinished {
+        section,
+        id,
+        result: Err(ServiceError::new(ServiceErrorKind::Io, "disk full")),
+    });
+    assert_eq!(
+        vm.save_state(section),
+        SectionSave::Failed("disk full".to_owned())
+    );
+    let retry = vm.reduce(PageIntent::RetrySave(section));
+    assert!(matches!(retry.as_slice(), [PageEffect::SaveSection { .. }]));
+}
+
+#[test]
+fn renderer_restart_tracks_draft_against_effective_and_override() {
+    let mut snap = snapshot();
+    snap.renderer = RendererInfo {
+        persisted: RendererChoice::Auto,
+        effective: RendererChoice::Auto,
+        source: RendererSource::Settings,
+    };
+    let mut vm = SettingsPageModel::new();
+    vm.reduce(PageIntent::Loaded(snap));
+    assert!(!vm.renderer_restart_needed());
+    vm.reduce(PageIntent::Edit(SettingsEdit::Renderer(RendererChoice::Gl)));
+    assert!(vm.renderer_restart_needed());
+
+    // With a flag override, even re-selecting the persisted value needs
+    // the banner: the override still wins after the save.
+    let mut snap = snapshot();
+    snap.renderer = RendererInfo {
+        persisted: RendererChoice::Gl,
+        effective: RendererChoice::Vulkan,
+        source: RendererSource::Flag,
+    };
+    let mut vm = SettingsPageModel::new();
+    vm.reduce(PageIntent::Loaded(snap));
+    assert!(vm.renderer_restart_needed());
+}
+
+#[test]
+fn profiles_restart_tracks_the_typed_directory() {
+    let mut vm = loaded_vm();
+    assert!(!vm.profiles_restart_needed());
+    vm.reduce(PageIntent::Edit(SettingsEdit::ProfilesDirectory(
+        "/elsewhere".to_owned(),
+    )));
+    assert!(vm.profiles_restart_needed());
+}
+
+#[test]
+fn steam_key_saves_only_through_the_dedicated_effect_and_stays_redacted() {
+    let mut vm = loaded_vm();
+    // Typing alone never emits a section save.
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::SteamKey(Secret::new(
+        "sgdb-secret-123",
+    ))));
+    assert!(effects.is_empty());
+    let effects = vm.reduce(PageIntent::SaveSteamKey);
+    match effects.as_slice() {
+        [PageEffect::SaveSteamKey { key: Some(key) }] => {
+            assert_eq!(key.expose(), "sgdb-secret-123");
+            assert!(!format!("{effects:?}").contains("sgdb-secret-123"));
+        }
+        other => panic!("expected SaveSteamKey, got {other:?}"),
+    }
+    vm.reduce(PageIntent::SteamKeyFinished(Ok(true)));
+    assert!(vm.snapshot().has_steamgriddb_key);
+    assert_eq!(vm.steam_key_notice(), Some("API key saved."));
+    assert!(vm.draft().steamgriddb_key.is_empty());
+
+    // Empty key: Save is a no-op; Clear still goes through the effect.
+    assert!(vm.reduce(PageIntent::SaveSteamKey).is_empty());
+    assert_eq!(
+        vm.reduce(PageIntent::ClearSteamKey),
+        vec![PageEffect::SaveSteamKey { key: None }]
+    );
+}
+
+#[test]
+fn placeholders_and_advanced_emit_no_section_save() {
+    let mut vm = loaded_vm();
+    for section in [
+        SettingsSection::ManageLaunchers,
+        SettingsSection::StorageHealth,
+        SettingsSection::DiagnosticExport,
+        SettingsSection::Advanced,
+    ] {
+        assert!(vm.reduce(PageIntent::RetrySave(section)).is_empty());
+    }
+    assert!(SettingsSection::ManageLaunchers.is_placeholder());
+    assert_eq!(
+        SettingsSection::DiagnosticExport.placeholder_owner(),
+        Some("M3-09")
+    );
+    assert_eq!(SettingsSection::Advanced.placeholder_owner(), Some("M3-10"));
+}
+
+#[test]
+fn section_selection_and_history_restore_agree() {
+    let mut vm = loaded_vm();
+    vm.reduce(PageIntent::SelectSection(SettingsSection::Appearance));
+    assert_eq!(vm.section(), SettingsSection::Appearance);
+    vm.reduce(PageIntent::RestoreSection(SettingsSection::Profiles));
+    assert_eq!(vm.section(), SettingsSection::Profiles);
+    assert_eq!(
+        SettingsSection::from_id("appearance"),
+        Some(SettingsSection::Appearance)
+    );
+    assert_eq!(SettingsSection::ALL.len(), 12);
+}
+
+#[test]
+fn layout_reset_and_recent_clear_are_effects_not_patches() {
+    let mut vm = loaded_vm();
+    assert_eq!(
+        vm.reduce(PageIntent::ResetLayout),
+        vec![PageEffect::ResetLayout]
+    );
+    assert_eq!(
+        vm.reduce(PageIntent::ClearRecentFiles),
+        vec![PageEffect::ClearRecentFiles]
+    );
+    vm.reduce(PageIntent::LayoutReset(Ok(())));
+    assert!(vm.notice().is_some_and(|n| n.contains("Layout")));
+}

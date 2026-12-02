@@ -49,7 +49,12 @@ fn the_skip_link_lands_on_each_routes_declared_default(cx: &mut TestAppContext) 
     navigate(&view, cx, Route::Settings);
     focus(&view, cx, SKIP_LINK_ID);
     cx.simulate_keystrokes("space");
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+    // Settings is ported (M3-06): its declared default is the first
+    // section's nav entry, not the Classic button.
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some(crate::screens::settings::DEFAULT_FOCUS)
+    );
     assert_eq!(
         view.read_with(cx, |shell, _| shell.route()),
         Route::Settings
