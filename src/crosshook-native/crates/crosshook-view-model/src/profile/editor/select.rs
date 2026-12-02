@@ -9,7 +9,7 @@ use super::media::{ArtAction, ArtNotice, ART_API_KEY_HINT};
 use super::reduce::{LoadState, ProfileEditor, ProtonInstalls};
 use super::sections::{art_source, ArtSource, UmuPreference};
 use super::state::{ProfileDraft, ProtonInstallOption};
-use super::validation::{inline_error, is_valid_art_app_id};
+use super::validation::{self, inline_error, is_valid_art_app_id};
 use crate::form::{Form, FormError, FormModel, SubmitState};
 
 /// Notice shown while the trainer gamescope config is generated from the
@@ -197,6 +197,21 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
     /// Prefix dependency add error, if any.
     pub fn dependency_error(&self) -> Option<&str> {
         self.dependency_error.as_deref()
+    }
+
+    /// Existing profile names for the Profile Name suggestions (Classic's
+    /// `datalist`): verbatim, in the context's order, empty until the
+    /// context loads or when none exist. Typing never re-loads them.
+    pub fn profile_name_suggestions(&self) -> &[String] {
+        self.context
+            .as_ref()
+            .map_or(&[], |context| context.profile_names.as_slice())
+    }
+
+    /// The known prefix dependency verbs for the dependency input's
+    /// suggestions (Classic's `datalist`), in Classic's order.
+    pub fn prefix_dependency_suggestions(&self) -> &'static [&'static str] {
+        validation::KNOWN_PREFIX_DEPENDENCIES
     }
 
     /// Auto-populate panel state.

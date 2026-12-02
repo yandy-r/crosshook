@@ -7,21 +7,24 @@ use std::future::ready;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::profile::editor::{
     ArtKind, AutoPopulateResult, EditorContext, EditorSection, LoadState, LoadedProfile,
-    OpenTarget, PickerSpec, ProfileField, ProtonInstallOption, ProtonInstalls, UmuPreference,
+    OpenTarget, PickerSpec, ProfileField, ProtonInstallOption, ProtonInstalls, ProtonSuggestion,
+    SteamMetadataLookupResult, UmuPreference,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
-use crosshook_widgets::overlay::Politeness;
+use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::overlay::{Overlays, Politeness};
 use gpui::{
-    px, size, AnyWindowHandle, AppContext as _, Bounds, Entity, Pixels, TestAppContext,
-    VisualTestContext,
+    div, px, size, AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement,
+    ParentElement as _, Pixels, Render, Styled as _, TestAppContext, VisualTestContext, Window,
 };
 use tokio::sync::oneshot;
 
 use crate::bridge::{
     FileChooser, LocalFuture, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects,
-    ProfileEditorIntent, ProfileEditorPort,
+    ProfileEditorIntent, ProfileEditorPort, ProfileEditorRuntime,
 };
 use crate::media::{CoverState, Rgb};
 
@@ -56,14 +59,64 @@ pub(super) struct Log {
     pub(super) imports: Vec<(String, ArtKind)>,
     pub(super) fetches: Vec<(String, ArtKind)>,
     pub(super) saves: usize,
+    /// umu coverage checks: the app ids asked.
+    pub(super) coverage: Vec<String>,
+    /// metadata lookups: the app ids asked.
+    pub(super) metadata: Vec<String>,
+    /// suggestion lookups: `(game name, Steam root given)`.
+    pub(super) suggestions: Vec<(String, Option<String>)>,
+    /// Proton versions an install was asked for.
+    pub(super) installs: Vec<String>,
+    /// Proton install listings, in order.
+    pub(super) proton_lists: usize,
 }
 
-/// What one test scripts: the loaded context and profile, and the cached
-/// art per kind (`ArtKind::ALL` order), which is what `fetch_art` answers.
+/// The scripted answers to the YAN-2690 hint lookups. Defaults hide every
+/// extra: coverage `Found` (no note), no metadata (the bar), no suggestion
+/// (the banner) and a successful install.
+#[derive(Clone)]
+pub(super) struct Hints {
+    coverage: Result<CsvCoverage, ServiceError>,
+    metadata: Option<SteamMetadataLookupResult>,
+    suggestion: Option<ProtonSuggestion>,
+    install: Result<(), ServiceError>,
+    /// Detected Proton installs every listing answers.
+    installs: Vec<ProtonInstallOption>,
+}
+
+impl Default for Hints {
+    fn default() -> Self {
+        Self {
+            coverage: Ok(CsvCoverage::Found),
+            metadata: None,
+            suggestion: None,
+            install: Ok(()),
+            installs: Vec::new(),
+        }
+    }
+}
+
+/// How the harness hosts the editor's overlays.
+#[derive(Clone, Copy, Default)]
+pub(super) enum OverlaysHost {
+    /// No handle passed (the bare editor).
+    #[default]
+    None,
+    /// The editor owns and draws its overlays (a standalone workspace).
+    Standalone,
+    /// The editor gets the root view's handle (the embedded route).
+    Embedded,
+}
+
+/// What one test scripts: the loaded context and profile, the cached
+/// art per kind (`ArtKind::ALL` order), which is what `fetch_art` answers,
+/// and the hint answers.
 pub(super) struct Script {
     context: EditorContext,
     profile: ProfileEditorTestProfile,
     cached: [Option<String>; 3],
+    hints: Hints,
+    overlays: OverlaysHost,
 }
 
 impl Script {
@@ -76,9 +129,12 @@ impl Script {
                 global_umu_preference: UmuPreference::Auto,
                 offline_mode: false,
                 has_steamgriddb_api_key: true,
+                profile_names: Vec::new(),
             },
             profile,
             cached: [Some("/cache/cover.png".to_owned()), None, None],
+            hints: Hints::default(),
+            overlays: OverlaysHost::None,
         }
     }
 
@@ -92,6 +148,61 @@ impl Script {
     /// Nothing is cached for any kind, so every fetch misses.
     pub(super) fn fetch_miss(mut self) -> Self {
         self.cached = [None, None, None];
+        self
+    }
+
+    /// The global runner of the loaded context (per-profile overrides win).
+    pub(super) fn global_runner(mut self, runner: UmuPreference) -> Self {
+        self.context.global_umu_preference = runner;
+        self
+    }
+
+    /// The existing profile names the context lists.
+    pub(super) fn names(mut self, names: &[&str]) -> Self {
+        self.context.profile_names = names.iter().map(|name| (*name).to_owned()).collect();
+        self
+    }
+
+    /// The umu coverage answer for every app id asked.
+    pub(super) fn coverage(mut self, coverage: CsvCoverage) -> Self {
+        self.hints.coverage = Ok(coverage);
+        self
+    }
+
+    /// The metadata lookup answer for every app id asked.
+    pub(super) fn metadata(mut self, lookup: SteamMetadataLookupResult) -> Self {
+        self.hints.metadata = Some(lookup);
+        self
+    }
+
+    /// The runtime suggestion answer for every game asked.
+    pub(super) fn suggestion(mut self, suggestion: ProtonSuggestion) -> Self {
+        self.hints.suggestion = Some(suggestion);
+        self
+    }
+
+    /// The install outcome.
+    pub(super) fn install(mut self, outcome: Result<(), ServiceError>) -> Self {
+        self.hints.install = outcome;
+        self
+    }
+
+    /// Detected Proton installs every listing answers.
+    pub(super) fn installs(mut self, installs: Vec<ProtonInstallOption>) -> Self {
+        self.hints.installs = installs;
+        self
+    }
+
+    /// No default Steam root in the context (none derived either, since the
+    /// profile has no Steam prefix path).
+    pub(super) fn no_steam_root(mut self) -> Self {
+        self.context.default_steam_client_install_path.clear();
+        self
+    }
+
+    /// How the editor gets an overlay host.
+    pub(super) fn overlays(mut self, host: OverlaysHost) -> Self {
+        self.overlays = host;
         self
     }
 }
@@ -116,6 +227,34 @@ struct FakePort {
     script: Script,
     log: Rc<RefCell<Log>>,
     art: ProfileEditorArtHost,
+    /// Installs waiting for the test's release while held.
+    install_gate: Rc<InstallGate>,
+}
+
+/// Holds installs so a test can observe the banner's installing state.
+#[derive(Default)]
+pub(super) struct InstallGate {
+    hold: std::cell::Cell<bool>,
+    pending: RefCell<Vec<oneshot::Sender<()>>>,
+}
+
+impl InstallGate {
+    /// Holds every later install until released.
+    pub(super) fn hold(&self, hold: bool) {
+        self.hold.set(hold);
+    }
+
+    /// Installs waiting for a release.
+    pub(super) fn pending(&self) -> usize {
+        self.pending.borrow().len()
+    }
+
+    /// Lets every held install finish with the scripted outcome.
+    pub(super) fn release(&self) {
+        for reply in self.pending.borrow_mut().drain(..) {
+            let _ = reply.send(());
+        }
+    }
 }
 
 impl ProfileEditorPort for FakePort {
@@ -134,7 +273,8 @@ impl ProfileEditorPort for FakePort {
         &self,
         _: Option<String>,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
-        Box::pin(ready(Ok(Vec::new())))
+        self.log.borrow_mut().proton_lists += 1;
+        Box::pin(ready(Ok(self.script.hints.installs.clone())))
     }
 
     fn auto_populate(
@@ -169,6 +309,49 @@ impl ProfileEditorPort for FakePort {
     ) -> LocalFuture<Result<(), ServiceError>> {
         self.log.borrow_mut().saves += 1;
         Box::pin(ready(Ok(())))
+    }
+
+    fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
+        self.log.borrow_mut().coverage.push(app_id);
+        Box::pin(ready(self.script.hints.coverage.clone()))
+    }
+
+    fn fetch_game_metadata(
+        &self,
+        app_id: String,
+    ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>> {
+        self.log.borrow_mut().metadata.push(app_id);
+        Box::pin(ready(self.script.hints.metadata.clone().ok_or_else(|| {
+            ServiceError::new(ServiceErrorKind::Unavailable, "no metadata scripted")
+        })))
+    }
+
+    fn proton_suggestion(
+        &self,
+        game_name: String,
+        steam_client_install_path: Option<String>,
+    ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
+        self.log
+            .borrow_mut()
+            .suggestions
+            .push((game_name, steam_client_install_path));
+        Box::pin(ready(self.script.hints.suggestion.clone().ok_or_else(
+            || ServiceError::new(ServiceErrorKind::Unavailable, "no suggestion scripted"),
+        )))
+    }
+
+    fn install_proton_version(&self, version: String) -> LocalFuture<Result<(), ServiceError>> {
+        self.log.borrow_mut().installs.push(version);
+        let outcome = self.script.hints.install.clone();
+        if !self.install_gate.hold.get() {
+            return Box::pin(ready(outcome));
+        }
+        let (reply, answer) = oneshot::channel();
+        self.install_gate.pending.borrow_mut().push(reply);
+        Box::pin(async move {
+            answer.await.map_err(|_| cancelled())?;
+            outcome
+        })
     }
 
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
@@ -221,6 +404,7 @@ pub(super) struct Harness {
     pub(super) log: Rc<RefCell<Log>>,
     pub(super) covers: Rc<ScriptedCovers>,
     pub(super) chooser: Rc<ScriptedChooser>,
+    pub(super) install_gate: Rc<InstallGate>,
 }
 
 /// Opens the real editor over the scripted port on a Kit Root window.
@@ -234,20 +418,19 @@ pub(super) fn harness(cx: &mut TestAppContext, script: Script) -> Harness {
     let chooser = Rc::new(ScriptedChooser::default());
     let backdrop = BackdropCache::new(blocking_runtime().handle().clone());
     let art = ProfileEditorArtHost::new(covers.clone(), backdrop);
+    let install_gate = Rc::new(InstallGate::default());
+    let overlays = script.overlays;
     let port = FakePort {
         script,
         log: log.clone(),
         art,
+        install_gate: install_gate.clone(),
     };
     let runner = ProfileEditorEffects::runner(port, chooser.clone());
-    let (window, view) = cx
-        .update(|cx| {
-            initialize(cx);
-            open_root(cx, |window, cx| {
-                cx.new(|cx| ProfileEditorView::new(runner, window, cx))
-            })
-        })
-        .expect("test window");
+    let (window, view) = cx.update(|cx| {
+        initialize(cx);
+        mount(runner, overlays, cx)
+    });
     cx.update(|cx| cx.set_reduce_motion(true));
     // Tall enough for the whole Media section, whatever the text metrics.
     cx.simulate_window_resize(window, size(px(960.0), px(900.0)));
@@ -260,12 +443,19 @@ pub(super) fn harness(cx: &mut TestAppContext, script: Script) -> Harness {
         log,
         covers,
         chooser,
+        install_gate,
     }
 }
 
 /// The focus id of `field`'s main control.
 pub(super) fn id(field: ProfileField) -> String {
     field_focus_id(field).as_str().to_owned()
+}
+
+/// A built selector as the `'static str` `debug_bounds` keys on (test
+/// strings only; they leak for the length of the test process).
+pub(super) fn leak(selector: String) -> &'static str {
+    Box::leak(selector.into_boxed_str())
 }
 
 /// The focus id of `field`'s `action` button (`import`, `fetch`, `clear`).
@@ -350,7 +540,8 @@ impl Harness {
         }
     }
 
-    /// Opens the scripted profile and waits for it to be ready.
+    /// Opens the scripted profile and waits for it to be ready and every
+    /// hint answer to have landed.
     pub(super) fn open(&self, cx: &mut TestAppContext) {
         self.view.update(cx, |view, cx| {
             view.open(OpenTarget::Existing("Alpha".to_owned()), cx);
@@ -359,6 +550,7 @@ impl Harness {
             self.read(cx, |view| {
                 view.editor().load_state() == &LoadState::Ready
                     && matches!(view.editor().proton_installs(), ProtonInstalls::Loaded(..))
+                    && !view.editor().hints_in_flight()
             })
         });
     }
@@ -433,7 +625,7 @@ impl Harness {
         cx: &mut TestAppContext,
         selector: &'static str,
     ) -> Option<Bounds<Pixels>> {
-        VisualTestContext::from_window(self.window, cx).debug_bounds(selector)
+        self.sim.drawn(cx, selector)
     }
 
     /// The text the live region of `politeness` shows now.
@@ -447,5 +639,101 @@ impl Harness {
                 .current(politeness, cx)
                 .map(|message| message.text)
         })
+    }
+
+    /// Moves the pointer onto the centre of the observed control `id`
+    /// (an ElementId the test-support layer sees).
+    pub(super) fn hover(&self, cx: &mut TestAppContext, id: &'static str) {
+        let center = self.sim.find(cx, id).bounds().center();
+        VisualTestContext::from_window(self.window, cx).simulate_mouse_move(
+            center,
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.run_until_parked();
+    }
+
+    /// Moves the fake executor clock by `by` and draws a frame, so a
+    /// delayed overlay (the tooltip) can show.
+    pub(super) fn advance(&self, cx: &mut TestAppContext, by: Duration) {
+        cx.executor().advance_clock(by);
+        cx.run_until_parked();
+        self.sim.render(cx);
+    }
+
+    /// Makes the window active, as gpui requires before it reports focus
+    /// (the Kit suggestion popup follows the input's focus).
+    pub(super) fn activate(&self, cx: &mut TestAppContext) {
+        cx.update_window(self.window, |_, window, _| window.activate_window())
+            .expect("window");
+        cx.run_until_parked();
+    }
+}
+
+/// The root view an embedded editor sits in: it owns and draws the window's
+/// overlays (the shell's wiring) and passes the handle down, the way
+/// `ProfileWorkspaceView::new(.., Some(overlays))` does.
+struct EmbeddedRoot {
+    focus: FocusLayer,
+    overlays: Overlays,
+    editor: Entity<ProfileEditorView>,
+}
+
+impl Render for EmbeddedRoot {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let mut root = div().size_full().child(self.editor.clone());
+        if let Some(layer) = self.overlays.render(&mut self.focus, window, cx) {
+            root = root.child(layer);
+        }
+        self.focus.install(
+            self.overlays.install(root, cx),
+            |root: &mut Self| &mut root.focus,
+            cx,
+        )
+    }
+}
+
+/// Mounts the editor the way `host` says and returns the window and the
+/// editor entity.
+fn mount(
+    runner: Rc<dyn ProfileEditorRuntime>,
+    host: OverlaysHost,
+    cx: &mut App,
+) -> (AnyWindowHandle, Entity<ProfileEditorView>) {
+    let editor = |window: &mut Window, cx: &mut App| {
+        cx.new(|cx| {
+            let mut view = ProfileEditorView::new(runner.clone(), window, cx);
+            // The two ways a real host passes its overlay handle.
+            match host {
+                OverlaysHost::None => {}
+                OverlaysHost::Standalone => view.host_overlays(Overlays::new(cx), window, cx),
+                OverlaysHost::Embedded => view.set_overlays(Overlays::new(cx)),
+            }
+            view
+        })
+    };
+    match host {
+        OverlaysHost::None | OverlaysHost::Standalone => {
+            open_root(cx, editor).expect("test window")
+        }
+        OverlaysHost::Embedded => {
+            let slot = RefCell::new(None);
+            let (window, _) = open_root(cx, |window, cx| {
+                let editor = editor(window, cx);
+                *slot.borrow_mut() = Some(editor.clone());
+                let overlays = Overlays::new(cx);
+                cx.new(|cx| {
+                    overlays.attach(window, cx, |root: &mut EmbeddedRoot| &mut root.focus);
+                    EmbeddedRoot {
+                        focus: FocusLayer::new("root", cx),
+                        overlays,
+                        editor,
+                    }
+                })
+            })
+            .expect("test window");
+            (window, slot.into_inner().expect("the editor entity"))
+        }
     }
 }

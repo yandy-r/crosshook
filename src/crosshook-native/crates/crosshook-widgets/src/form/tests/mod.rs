@@ -18,6 +18,7 @@ mod key_value;
 mod number;
 mod secret_input;
 mod select;
+mod suggestions;
 mod tabs;
 mod text_input;
 

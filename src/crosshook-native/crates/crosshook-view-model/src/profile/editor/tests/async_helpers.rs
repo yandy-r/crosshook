@@ -23,13 +23,13 @@ fn proton_install_choice_fills_the_active_methods_field() {
         .step(
             Intent::ReloadProtonInstalls,
             [Effect::ListProtonInstalls {
-                request: rid(3),
+                request: rid(4),
                 steam_client_install_path: Some("/steam".to_owned()),
             }],
         )
         .step(
             Intent::ProtonInstallsLoaded {
-                request: rid(3),
+                request: rid(4),
                 result: Ok(installs()),
             },
             [],
@@ -53,7 +53,7 @@ fn proton_discovery_failure_keeps_the_path_editable() {
         .step(
             Intent::ReloadProtonInstalls,
             [Effect::ListProtonInstalls {
-                request: rid(3),
+                request: rid(4),
                 steam_client_install_path: Some("/steam".to_owned()),
             }],
         )
@@ -67,7 +67,7 @@ fn proton_discovery_failure_keeps_the_path_editable() {
         )
         .step(
             Intent::ProtonInstallsLoaded {
-                request: rid(3),
+                request: rid(4),
                 result: Err(ServiceError::new(ServiceErrorKind::Io, "no Steam")),
             },
             [],
@@ -160,7 +160,7 @@ fn auto_populate_scans_and_applies_found_values() {
         .step(
             Intent::RunAutoPopulate,
             [Effect::AutoPopulate {
-                request: rid(3),
+                request: rid(4),
                 game_path: "/games/alpha/alpha.exe".to_owned(),
                 steam_client_install_path: "/st".to_owned(),
             }],
@@ -169,7 +169,7 @@ fn auto_populate_scans_and_applies_found_values() {
         .step(Intent::RunAutoPopulate, [])
         .step(
             Intent::AutoPopulated {
-                request: rid(3),
+                request: rid(4),
                 result: Ok(result),
             },
             [],
@@ -194,7 +194,15 @@ fn auto_populate_scans_and_applies_found_values() {
             Intent::ApplyAutoPopulate(AutoPopulateTarget::ProtonPath),
             [],
         )
-        .step(Intent::ApplyAutoPopulate(AutoPopulateTarget::AppId), [])
+        // Applying an App ID commits it: the game metadata lookup follows
+        // (the global runner is not umu, so the coverage check does not).
+        .step(
+            Intent::ApplyAutoPopulate(AutoPopulateTarget::AppId),
+            [Effect::FetchGameMetadata {
+                request: rid(5),
+                app_id: "1245620".to_owned(),
+            }],
+        )
         .into_inner();
     assert_eq!(editor.draft().runtime.steam_app_id, "1245620");
     assert_eq!(editor.draft().runtime.steam_proton_path, "");
@@ -210,14 +218,14 @@ fn auto_populate_needs_steam_and_a_game_path_and_reports_errors() {
         .step(
             Intent::RunAutoPopulate,
             [Effect::AutoPopulate {
-                request: rid(3),
+                request: rid(4),
                 game_path: "/g.exe".to_owned(),
                 steam_client_install_path: "/st".to_owned(),
             }],
         )
         .step(
             Intent::AutoPopulated {
-                request: rid(3),
+                request: rid(4),
                 result: Err(ServiceError::new(ServiceErrorKind::Internal, "scan failed")),
             },
             [],
@@ -239,7 +247,7 @@ fn browse_fills_the_field_or_falls_back_to_typing() {
         .step(
             Intent::Browse(ProfileField::TrainerPath),
             [Effect::PickPath {
-                request: rid(3),
+                request: rid(4),
                 field: ProfileField::TrainerPath,
                 spec,
             }],
@@ -248,7 +256,7 @@ fn browse_fills_the_field_or_falls_back_to_typing() {
         .step(Intent::Browse(ProfileField::TrainerPath), [])
         .step(
             Intent::PathPicked {
-                request: rid(3),
+                request: rid(4),
                 field: ProfileField::TrainerPath,
                 result: Ok(Some("/t/trainer.exe".to_owned())),
             },
@@ -258,7 +266,7 @@ fn browse_fills_the_field_or_falls_back_to_typing() {
         .step(
             Intent::Browse(ProfileField::WorkingDirectory),
             [Effect::PickPath {
-                request: rid(4),
+                request: rid(5),
                 field: ProfileField::WorkingDirectory,
                 spec: ProfileField::WorkingDirectory
                     .picker(LaunchMethod::ProtonRun)
@@ -267,7 +275,7 @@ fn browse_fills_the_field_or_falls_back_to_typing() {
         )
         .step(
             Intent::PathPicked {
-                request: rid(4),
+                request: rid(5),
                 field: ProfileField::WorkingDirectory,
                 result: Err(ServiceError::new(
                     ServiceErrorKind::Unavailable,
@@ -301,11 +309,11 @@ fn a_pick_for_the_previous_profile_is_dropped() {
     editor.reduce(Intent::Browse(ProfileField::TrainerPath));
     editor.reduce(Intent::Open(OpenTarget::Existing("Beta".to_owned())));
     editor.reduce(Intent::Loaded {
-        request: rid(4),
+        request: rid(5),
         result: loaded(Some("Beta"), ProfileDraft::default()),
     });
     editor.reduce(Intent::PathPicked {
-        request: rid(3),
+        request: rid(4),
         field: ProfileField::TrainerPath,
         result: Ok(Some("/stale.exe".to_owned())),
     });

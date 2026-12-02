@@ -13,7 +13,7 @@
 // threads, never a UI thread.
 #![allow(clippy::disallowed_methods)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -27,34 +27,43 @@ use crosshook_ui::bridge::{
 };
 use crosshook_ui::screens::profiles::editor::ProfileEditorView;
 use crosshook_ui::testing::{fixture_app, open, FixtureApp, Simulator};
+use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::editor::{
     ArtKind, AutoPopulateResult, EditorContext, LoadState, OpenTarget, ProfileField,
-    ProtonInstallOption, TrainerLoadingMode, UmuPreference,
+    ProtonInstallOption, ProtonMatchStatus, ProtonSuggestion, SteamMetadataLookupResult,
+    SteamMetadataLookupState, TrainerLoadingMode, UmuPreference,
 };
 use crosshook_view_model::ServiceError;
-use gpui::{AppContext as _, Entity, TestAppContext};
+use gpui::{px, size, AppContext as _, Entity, TestAppContext};
 
 const SEED: &[u8] = include_bytes!("../../crosshook-app/tests/fixtures/profile_writer/seed.toml");
 const SAVE: &[u8] = include_bytes!("../../crosshook-app/tests/fixtures/profile_writer/save.toml");
 
-/// Counts every port call so tests can prove typing calls nothing.
+/// Counts every port call so tests can prove typing calls nothing. The
+/// advisory lookups (YAN-2690) are answered here without a service, so no
+/// test reads the developer's Steam install or reaches the network.
 #[derive(Clone)]
 struct Counting {
     inner: AppProfileEditor,
     calls: Rc<Cell<usize>>,
+    hints: Rc<RefCell<Vec<&'static str>>>,
 }
 
 impl Counting {
-    fn tick(&self) {
+    fn tick(&self, hint: Option<&'static str>) {
         self.calls.set(self.calls.get() + 1);
+        if let Some(hint) = hint {
+            self.hints.borrow_mut().push(hint);
+        }
     }
 }
 
 impl ProfileEditorPort for Counting {
-    /// Fixed, so no test reads the developer's `$HOME` Steam install.
+    /// Fixed, so no test reads the developer's `$HOME` Steam install or
+    /// profiles.
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
-        self.tick();
+        self.tick(None);
         Box::pin(std::future::ready(Ok(EditorContext {
             default_steam_client_install_path: "/fixture/steam".to_owned(),
             trainer_types: Vec::new(),
@@ -62,17 +71,18 @@ impl ProfileEditorPort for Counting {
             global_umu_preference: UmuPreference::Auto,
             offline_mode: true,
             has_steamgriddb_api_key: false,
+            profile_names: Vec::new(),
         })))
     }
     fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>> {
-        self.tick();
+        self.tick(None);
         self.inner.load_profile(name)
     }
     fn list_proton_installs(
         &self,
         root: Option<String>,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
-        self.tick();
+        self.tick(None);
         let _ = root;
         Box::pin(std::future::ready(Ok(Vec::new())))
     }
@@ -81,11 +91,11 @@ impl ProfileEditorPort for Counting {
         game_path: String,
         root: String,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
-        self.tick();
+        self.tick(None);
         self.inner.auto_populate(game_path, root)
     }
     fn import_art(&self, path: String, kind: ArtKind) -> LocalFuture<Result<String, ServiceError>> {
-        self.tick();
+        self.tick(None);
         self.inner.import_art(path, kind)
     }
     fn fetch_art(
@@ -93,12 +103,45 @@ impl ProfileEditorPort for Counting {
         app_id: String,
         kind: ArtKind,
     ) -> LocalFuture<Result<Option<String>, ServiceError>> {
-        self.tick();
+        self.tick(None);
         self.inner.fetch_art(app_id, kind)
     }
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
-        self.tick();
+        self.tick(None);
         self.inner.save(name, profile)
+    }
+    fn check_umu_coverage(&self, _: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
+        self.tick(Some("coverage"));
+        Box::pin(std::future::ready(Ok(CsvCoverage::Found)))
+    }
+    fn fetch_game_metadata(
+        &self,
+        _: String,
+    ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>> {
+        self.tick(Some("metadata"));
+        // No details, as an unreachable store: the bar hides.
+        Box::pin(std::future::ready(Ok(SteamMetadataLookupResult {
+            state: SteamMetadataLookupState::Unavailable,
+            ..SteamMetadataLookupResult::default()
+        })))
+    }
+    fn proton_suggestion(
+        &self,
+        _: String,
+        _: Option<String>,
+    ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
+        self.tick(Some("suggestion"));
+        Box::pin(std::future::ready(Ok(ProtonSuggestion {
+            status: ProtonMatchStatus::Unknown,
+            ..ProtonSuggestion::default()
+        })))
+    }
+    fn install_proton_version(&self, _: String) -> LocalFuture<Result<(), ServiceError>> {
+        self.tick(Some("install"));
+        Box::pin(std::future::ready(Err(ServiceError::new(
+            crosshook_view_model::ServiceErrorKind::Unavailable,
+            "unused",
+        ))))
     }
 }
 
@@ -107,15 +150,18 @@ struct Harness {
     sim: Simulator,
     view: Entity<ProfileEditorView>,
     calls: Rc<Cell<usize>>,
+    hints: Rc<RefCell<Vec<&'static str>>>,
 }
 
 fn harness(cx: &mut TestAppContext) -> Harness {
     cx.executor().allow_parking();
     let fixture = fixture_app().unwrap();
     let calls = Rc::new(Cell::new(0));
+    let hints = Rc::new(RefCell::new(Vec::new()));
     let port = Counting {
         inner: AppProfileEditor::for_fixture(&fixture),
         calls: calls.clone(),
+        hints: hints.clone(),
     };
     let runner = ProfileEditorEffects::runner(port, Rc::new(UnavailableChooser));
     let (sim, view) = open(cx, move |window, cx| {
@@ -127,7 +173,20 @@ fn harness(cx: &mut TestAppContext) -> Harness {
         sim,
         view,
         calls,
+        hints,
     }
+}
+
+/// Nothing pending: the profile is ready, Proton discovery answered and no
+/// hint request is in flight.
+fn settled(view: &ProfileEditorView) -> bool {
+    let editor = view.editor();
+    editor.load_state() == &LoadState::Ready
+        && matches!(
+            editor.proton_installs(),
+            crosshook_view_model::profile::editor::ProtonInstalls::Loaded(..)
+        )
+        && !editor.hints_in_flight()
 }
 
 impl Harness {
@@ -160,7 +219,17 @@ impl Harness {
 
     fn open(&self, cx: &mut TestAppContext, target: OpenTarget) {
         self.view.update(cx, |view, cx| view.open(target, cx));
-        self.settle(cx, |view| view.editor().load_state() == &LoadState::Ready);
+        self.settle(cx, settled);
+    }
+
+    /// Bounds of a debug-selector element in the last frame; `None` when it
+    /// was not painted.
+    fn drawn(
+        &self,
+        cx: &mut TestAppContext,
+        selector: &'static str,
+    ) -> Option<gpui::Bounds<gpui::Pixels>> {
+        self.sim.drawn(cx, selector)
     }
 
     fn save(&self, cx: &mut TestAppContext) {
@@ -389,14 +458,10 @@ fn invalid_save_shows_errors_by_the_fields_and_focuses_the_first(cx: &mut TestAp
 fn typing_calls_no_service_and_method_switches_sections(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.open(cx, OpenTarget::Existing("bench-game-0001".to_owned()));
-    // Context and Proton discovery have both answered: nothing is pending.
-    h.settle(cx, |view| {
-        matches!(
-            view.editor().proton_installs(),
-            crosshook_view_model::profile::editor::ProtonInstalls::Loaded(..)
-        )
-    });
+    // Context, Proton discovery and every hint have both answered: nothing is pending.
+    h.settle(cx, settled);
     let before = h.calls.get();
+    let hints_before = h.hints.borrow().len();
     h.sim.click(cx, text_id(ProfileField::GameName));
     h.sim.tap_key(cx, "end");
     h.sim.type_text(cx, " typed");
@@ -406,6 +471,65 @@ fn typing_calls_no_service_and_method_switches_sections(cx: &mut TestAppContext)
         assert!(view.editor().draft().identity.game_name.ends_with(" typed"));
         assert!(view.editor().is_dirty());
     });
+    // Blur commits the game name: exactly one runtime suggestion lookup for
+    // the new name, and a second blur of the same name asks nothing more.
+    h.send(cx, I::Blur(ProfileField::GameName));
+    h.settle(cx, |view| !view.editor().hints_in_flight());
+    assert_eq!(h.calls.get(), before + 1, "blur asks once");
+    assert_eq!(h.hints.borrow()[hints_before..], ["suggestion"]);
+    h.send(cx, I::Blur(ProfileField::GameName));
+    cx.run_until_parked();
+    assert_eq!(h.calls.get(), before + 1, "the same query is memoized");
+
+    // The Steam App ID (steam): typing calls nothing, blur asks the game
+    // metadata once for the new app id, and again nothing more.
+    h.send(
+        cx,
+        I::SelectSection(crosshook_view_model::profile::editor::EditorSection::Runtime),
+    );
+    let before = h.calls.get();
+    let hints_before = h.hints.borrow().len();
+    replace_text(&h, cx, ProfileField::SteamAppId, "1245620");
+    assert_eq!(
+        h.calls.get(),
+        before,
+        "typing an app id must not call a service"
+    );
+    h.send(cx, I::Blur(ProfileField::SteamAppId));
+    h.settle(cx, |view| !view.editor().hints_in_flight());
+    assert_eq!(h.calls.get(), before + 1, "blur asks once");
+    assert_eq!(h.hints.borrow()[hints_before..], ["metadata"]);
+    h.send(cx, I::Blur(ProfileField::SteamAppId));
+    cx.run_until_parked();
+    assert_eq!(h.calls.get(), before + 1, "the same app id is memoized");
+    // The bar hides: the store was unreachable for this app id.
+    assert!(h.drawn(cx, "profile-editor.game-metadata").is_none());
+
+    // The prefix dependency input: typing calls nothing either. (The Trainer
+    // section is taller than the window, so make room first.)
+    cx.simulate_window_resize(h.sim.window(), size(px(960.), px(1600.)));
+    h.sim.render(cx);
+    h.send(
+        cx,
+        I::SelectSection(crosshook_view_model::profile::editor::EditorSection::Trainer),
+    );
+    let before = h.calls.get();
+    replace_text(&h, cx, ProfileField::PrefixDependencies, "dotnet");
+    assert_eq!(
+        h.calls.get(),
+        before,
+        "typing a dependency must not call a service"
+    );
+    h.view.read_with(cx, |view, _| {
+        assert_eq!(view.editor().dependency_input(), "dotnet");
+        assert!(view
+            .editor()
+            .draft()
+            .trainer
+            .required_protontricks
+            .is_empty());
+    });
+
     h.send(cx, I::SetLaunchMethod(LaunchMethod::Native));
     assert!(h
         .sim
@@ -423,6 +547,30 @@ fn typing_calls_no_service_and_method_switches_sections(cx: &mut TestAppContext)
         .sim
         .try_find(cx, text_id(ProfileField::RuntimePrefixPath))
         .is_none());
+}
+
+#[gpui::test]
+fn typing_a_new_profile_name_calls_no_service(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.open(cx, OpenTarget::New);
+    h.settle(cx, settled);
+    let before = h.calls.get();
+    // The Profile Name input is editable until the first save; its rows come
+    // from the context, never a service.
+    replace_text(&h, cx, ProfileField::ProfileName, "Native New");
+    cx.run_until_parked();
+    assert_eq!(
+        h.calls.get(),
+        before,
+        "typing a name must not call a service"
+    );
+    h.send(cx, I::Blur(ProfileField::ProfileName));
+    cx.run_until_parked();
+    assert_eq!(h.calls.get(), before, "blurring a name asks nothing");
+    h.view.read_with(cx, |view, _| {
+        assert_eq!(view.editor().draft().identity.name, "Native New");
+        assert!(view.editor().is_editable(ProfileField::ProfileName));
+    });
 }
 
 #[gpui::test]

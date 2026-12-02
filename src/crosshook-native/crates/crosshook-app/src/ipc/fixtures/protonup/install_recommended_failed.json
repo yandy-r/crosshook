@@ -1,0 +1,5 @@
+{
+  "success": false,
+  "error_kind": "network_error",
+  "error_message": "offline mode is enabled"
+}

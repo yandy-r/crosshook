@@ -792,6 +792,7 @@ save effect.
   raises `EditorSignal::Focus` plus an assertive `EditorSignal::Announce`.
 - **No call per keystroke.** Edits never return effects. Proton discovery
   reruns on load, on Reload, and when the derived Steam root changes on blur.
+  The hints below follow the same rule.
 - **Saving.** `EditorEffect::Save` carries the trimmed name, the base and the
   draft. With the `app` feature, `apply_draft(base, draft)` writes only the
   fields that differ from the base's own draft, so values the editor does not
@@ -818,6 +819,51 @@ save effect.
   `can_fetch_art` (valid, nonzero art app id) and `art_api_key_hint`.
   `EditorContext` carries `offline_mode` and `has_steamgriddb_api_key`
   (a presence flag; the key itself never crosses).
+- **Hints** (`hints`, YAN-2690). Three advisory lookups with the discipline
+  of the other helpers: never per keystroke, memoized by what they read,
+  stale answers dropped by `RequestId`, and requested when a profile or the
+  context loads, on commit-style edits (method, runner, auto-populate apply,
+  a picked prefix) and when the field they read loses focus.
+  - *umu coverage*: the app id is Classic `resolveUmuAppId` (trimmed
+    `runtime.umu_game_id`, else `steam.app_id`, else `runtime.steam_app_id`;
+    `umu_game_id` is loaded draft context, not a field) and the runner the
+    per-profile override else the context default. `EditorEffect::CheckUmuCoverage`
+    is asked once per `(runner, app id)`; `umu_coverage_note` shows only for
+    `proton_run` + `umu` + `CsvCoverage::Missing`, with Classic's exact
+    tooltip and hint (`UMU_COVERAGE_TOOLTIP`, `UMU_COVERAGE_HINT`). A failed
+    check is `Unknown` and hides.
+  - *game metadata*: the app id is Classic `resolveArtAppId` (trimmed
+    `steam.app_id`, else `runtime.steam_app_id`), kept only as ASCII digits
+    (`normalize_app_id`). `EditorEffect::FetchGameMetadata` is asked once per
+    app id; loading again for the same id keeps its details on screen
+    (`loading_lookup`). `game_metadata_bar` hides `Idle`/`Unavailable` and
+    any state without a name, genres or staleness (so a loading lookup shows
+    only retained details, never an empty bar) and always shows `Stale` with
+    the `Cached` chip (`METADATA_CACHED_LABEL`).
+  - *runtime suggestion*: a saved profile with a nonblank game name, under
+    the effective Steam root (`effective_steam_client_install_path`: the
+    context default, else derived from the Steam prefix path), is asked with
+    `EditorEffect::LoadProtonSuggestion`; the bridge matches the name to a
+    community profile and its Proton version to the installs. Editing the
+    game name or the root resets suggestion, dismissal and error without a
+    call; blur asks again. `runtime_suggestion_banner` shows only a
+    `Missing` suggestion that was not dismissed, with the exact Classic
+    title, body and actions; `InstallSuggestedProton` emits
+    `EditorEffect::InstallProtonVersion` (disabled while installing, without
+    a recommended version or Steam root). An install error stays in the
+    banner and is announced while the banner is visible; a success dismisses
+    it and forces the Proton install list to reload. The dismissed state
+    never changes on an answer (a banner dismissed during the install stays
+    hidden and silent if it fails, as in Classic), and an install that
+    outlives a reset never dismisses a newer suggestion.
+  - `hints_in_flight` is the settled condition for hosts: an unknown coverage
+    or absent suggestion looks the same pending or settled.
+  - The same text-suggestion widget serves the Profile Name
+    (`profile_name_suggestions`: `EditorContext::profile_names`, verbatim) and
+    the prefix dependency input (`prefix_dependency_suggestions`:
+    `KNOWN_PREFIX_DEPENDENCIES`).
+  - With the `app` feature, core's `SteamMetadataLookupResult` and
+    `ProtonUpSuggestion` convert into the view-model types one to one.
 - **Parity.** `empty_profile()` normalizes to the same profile as Classic's
   `createEmptyProfile()`, and the Steam App ID rule is property-tested against
   core's `validate_steam_app_id`.

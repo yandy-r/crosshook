@@ -117,7 +117,10 @@ pub enum ProtonUpMatchStatus {
 }
 
 /// Suggestion result comparing community requirement to installed runtimes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// [`Default`](ProtonUpSuggestion::default) is `Unknown` with no fields: the
+/// shape of "nothing to recommend".
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProtonUpSuggestion {
     pub status: ProtonUpMatchStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]

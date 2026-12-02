@@ -485,6 +485,19 @@ fn embedded_rename_matches_classic_and_undo_restores_the_original(cx: &mut TestA
         view.focused(cx).map(|id| id.as_str().to_owned()).as_deref()
             == Some("profile-workspace.rename")
     });
+    // The explicit open is the only load of the new name: the workspace's
+    // own bus echo has been consumed without a second reload.
+    h.settle(cx, |view, _| !view.rename_echo_pending_for_test());
+    h.view.read_with(cx, |view, cx| {
+        let loads = view
+            .editor()
+            .read(cx)
+            .opened_profiles_for_test()
+            .iter()
+            .filter(|name| name.as_str() == "Renamed Game")
+            .count();
+        assert_eq!(loads, 1, "the rename echo must not reload the profile");
+    });
 
     let other_ran = Rc::new(std::cell::Cell::new(false));
     let recorded = other_ran.clone();
@@ -522,6 +535,42 @@ fn embedded_rename_matches_classic_and_undo_restores_the_original(cx: &mut TestA
     assert!(h.dir().join(format!("{PROFILE}.toml")).exists());
     assert!(!h.dir().join("Renamed Game.toml").exists());
     assert_eq!(favorites(h.app()), vec![PROFILE.to_owned()]);
+}
+
+#[gpui::test]
+fn an_outside_rename_still_reloads_the_open_profile(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+
+    // A direct ProfileWriter rename is another client's command path: the
+    // workspace did not arm an own-rename note and must hear this event.
+    let app = h.app().clone();
+    block_on(h.app(), async move {
+        app.services()
+            .profiles
+            .rename(PROFILE.to_owned(), "Outside Renamed".to_owned())
+            .await
+    })
+    .unwrap();
+
+    h.settle(cx, |view, cx| {
+        let editor = view.editor().read(cx);
+        editor.editor().load_state() == &LoadState::Ready
+            && editor.editor().saved_name() == Some("Outside Renamed")
+    });
+    h.view.read_with(cx, |view, cx| {
+        assert!(!view.rename_echo_pending_for_test());
+        let loads = view
+            .editor()
+            .read(cx)
+            .opened_profiles_for_test()
+            .iter()
+            .filter(|name| name.as_str() == "Outside Renamed")
+            .count();
+        assert_eq!(loads, 1, "the outside rename must reach autosave");
+    });
+    assert!(!h.dir().join(format!("{PROFILE}.toml")).exists());
+    assert!(h.dir().join("Outside Renamed.toml").exists());
 }
 
 #[gpui::test]

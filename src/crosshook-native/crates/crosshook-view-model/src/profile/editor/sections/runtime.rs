@@ -75,6 +75,11 @@ pub struct RuntimeDraft {
     pub umu_preference: Option<UmuPreference>,
     /// `runtime.proton_path`.
     pub runtime_proton_path: String,
+    /// `runtime.umu_game_id`: the umu `GAMEID` override, as loaded. Not an
+    /// editable field (no [`ProfileField`]); the editor only reads it to
+    /// resolve the umu app id ([`RuntimeDraft::umu_app_id`]) and writes it
+    /// back unchanged.
+    pub umu_game_id: String,
 }
 
 impl Default for RuntimeDraft {
@@ -93,6 +98,7 @@ impl Default for RuntimeDraft {
             working_directory: String::new(),
             umu_preference: None,
             runtime_proton_path: String::new(),
+            umu_game_id: String::new(),
         }
     }
 }
@@ -151,6 +157,33 @@ impl RuntimeDraft {
                 "" => self.runtime_steam_app_id.trim(),
                 id => id,
             },
+        }
+    }
+
+    /// The app id the umu coverage check looks up (Classic
+    /// `resolveUmuAppId`): the trimmed `runtime.umu_game_id`, else
+    /// `steam.app_id`, else `runtime.steam_app_id`; empty when all are.
+    pub fn umu_app_id(&self) -> &str {
+        [
+            self.umu_game_id.as_str(),
+            &self.steam_app_id,
+            &self.runtime_steam_app_id,
+        ]
+        .into_iter()
+        .map(str::trim)
+        .find(|id| !id.is_empty())
+        .unwrap_or("")
+    }
+
+    /// The raw app id of the game metadata lookup (Classic `resolveArtAppId`):
+    /// the trimmed `steam.app_id`, else `runtime.steam_app_id`. Unlike
+    /// [`Self::art_app_id`] it does not depend on the method; the metadata
+    /// lookup keeps it only when it is ASCII digits
+    /// ([`super::super::normalize_app_id`]).
+    pub fn metadata_app_id(&self) -> &str {
+        match self.steam_app_id.trim() {
+            "" => self.runtime_steam_app_id.trim(),
+            id => id,
         }
     }
 }

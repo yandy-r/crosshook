@@ -39,6 +39,13 @@ impl ProfileEditorView {
             .clone()
             .map(|toolbar| toolbar(self.is_actionable(), focus, window, cx));
         let header = self.header(&theme, focus, window, cx);
+        // The advisory extras sit between the header and the form-error
+        // banner, in standalone and embedded hosts alike.
+        let extras = self
+            .game_metadata_bar(&theme)
+            .into_iter()
+            .chain(self.runtime_suggestion_banner(&theme, focus, window, cx))
+            .collect::<Vec<_>>();
         let banner = self.banner(&theme);
         let show_form =
             self.editor.is_open() && (standalone || self.editor.load_state() == &LoadState::Ready);
@@ -60,6 +67,7 @@ impl ProfileEditorView {
             .text_color(theme.color(ColorToken::Text))
             .children(toolbar)
             .child(header)
+            .children(extras)
             .children(banner)
             .when_some(body, |root, (tabs, section, footer)| {
                 let body = div().id(format!("{ID_PREFIX}.body")).child(section);

@@ -1,6 +1,6 @@
 //! The editor's form value ([`ProfileDraft`]) and the data the backend
 //! supplies around it (detected Proton installs, the trainer type catalog,
-//! the global umu default).
+//! the global umu default, the existing profile names).
 
 use super::fields::{ProfileField, ALL_FIELDS};
 use super::sections::{IdentityDraft, MediaDraft, RuntimeDraft, TrainerDraft, UmuPreference};
@@ -201,4 +201,8 @@ pub struct EditorContext {
     /// A SteamGridDB API key is configured. Only its presence crosses into
     /// the view-model; the key itself never does.
     pub has_steamgriddb_api_key: bool,
+    /// Names of the existing profiles, verbatim and in the backend's order,
+    /// for the Profile Name suggestions (Classic's `datalist`). Loaded once
+    /// with the rest of the context; empty when none could be listed.
+    pub profile_names: Vec<String>,
 }

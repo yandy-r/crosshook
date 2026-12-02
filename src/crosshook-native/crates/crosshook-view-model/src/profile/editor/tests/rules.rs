@@ -127,6 +127,51 @@ fn trainer_type_catalog_falls_back_with_classic_message() {
 }
 
 #[test]
+fn text_suggestions_come_verbatim_from_the_context_and_the_known_verbs() {
+    let mut editor = Editor::default();
+    assert!(
+        editor.profile_name_suggestions().is_empty(),
+        "nothing until the context loads"
+    );
+    assert_eq!(
+        editor.prefix_dependency_suggestions(),
+        validation::KNOWN_PREFIX_DEPENDENCIES
+    );
+    assert_eq!(validation::KNOWN_PREFIX_DEPENDENCIES[0], "dotnet48");
+    editor.reduce(Intent::ContextLoaded(Ok(context())));
+    assert_eq!(
+        editor.profile_name_suggestions(),
+        ["Alpha", "Beta", "gamma"],
+        "verbatim, in the context's order, neither sorted nor filtered"
+    );
+    // Typing changes nothing about them and asks nothing.
+    editor.reduce(Intent::Open(OpenTarget::New));
+    editor.reduce(Intent::Loaded {
+        request: rid(1),
+        result: loaded(None, ProfileDraft::default()),
+    });
+    assert!(editor
+        .reduce(text(ProfileField::ProfileName, "alp"))
+        .is_empty());
+    assert_eq!(
+        editor.profile_name_suggestions(),
+        ["Alpha", "Beta", "gamma"]
+    );
+    assert!(!editor.hints_in_flight());
+    // A context that failed to load lists nothing.
+    let mut editor = Editor::default();
+    editor.reduce(Intent::ContextLoaded(Err(ServiceError::new(
+        ServiceErrorKind::Unavailable,
+        "profiles unavailable.",
+    ))));
+    assert!(editor.profile_name_suggestions().is_empty());
+    assert_eq!(
+        editor.prefix_dependency_suggestions(),
+        validation::KNOWN_PREFIX_DEPENDENCIES
+    );
+}
+
+#[test]
 fn paths_derive_like_classic_helpers() {
     assert_eq!(parent_directory(" C:\\Games\\a.exe "), "C:/Games");
     assert_eq!(parent_directory("/a.exe"), "");
