@@ -259,7 +259,7 @@
   white-space: pre;
   overflow-x: auto;
   overflow-y: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .crosshook-hero-detail__command-figure {
@@ -851,12 +851,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.crosshook-hero-detail__profiles-editor {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .crosshook-hero-detail__profiles-editor-stack {
