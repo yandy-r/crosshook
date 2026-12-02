@@ -11,7 +11,7 @@ use crosshook_widgets::focus::{A11y, Role};
 use crosshook_widgets::overlay::{DialogRole, ModalSpec, Overlays};
 use crosshook_widgets::theme::styles::{button, text, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, App, ClipboardItem, IntoElement as _, ParentElement as _, Styled as _};
+use gpui::{div, App, ClipboardItem, IntoElement as _, ParentElement as _, Styled as _, Window};
 
 use crate::crash::CrashNotice;
 
@@ -29,11 +29,13 @@ pub const DISMISS: &str = "dismiss";
 const WIDTH: f32 = 520.0;
 
 /// Opens the notice on `overlays`. Returns whether it opened (the stack can
-/// be full).
+/// be full). `on_closed` runs when it closes any way (Dismiss, Escape, the overlay stack), after
+/// the focus layer has left it; it never runs when the notice did not open.
 pub fn open(
     overlays: &Overlays,
     notice: CrashNotice,
     on_dismiss: impl Fn(&CrashNotice, &mut App) + 'static,
+    on_closed: impl Fn(&mut Window, &mut App) + 'static,
     cx: &mut App,
 ) -> bool {
     let notice = Rc::new(notice);
@@ -43,6 +45,7 @@ pub fn open(
         .role(DialogRole::AlertDialog)
         .width(WIDTH)
         .initial_focus(DISMISS)
+        .on_dismiss(move |_, _, window, cx| on_closed(window, cx))
         .description(body(&notice));
     overlays
         .open_modal(
@@ -159,6 +162,7 @@ mod tests {
             settings: None,
             proton_manager: None,
             install: None,
+            onboarding: None,
             instance_unguarded: false,
             controller_mode: false,
             pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
@@ -174,6 +178,21 @@ mod tests {
         &'a mut VisualTestContext,
         Rc<RefCell<Vec<PathBuf>>>,
     ) {
+        let (view, cx, dismissed, _) = open_notice_counting(cx, report);
+        (view, cx, dismissed)
+    }
+
+    /// Like [`open_notice`], also returning how many times `on_closed` ran.
+    #[allow(clippy::type_complexity)]
+    fn open_notice_counting<'a>(
+        cx: &'a mut TestAppContext,
+        report: Option<&str>,
+    ) -> (
+        Entity<Shell>,
+        &'a mut VisualTestContext,
+        Rc<RefCell<Vec<PathBuf>>>,
+        Rc<std::cell::Cell<u32>>,
+    ) {
         cx.update(|cx| {
             Theme::set_global(Theme::default(), cx);
             crosshook_widgets::focus::bind_keys(cx);
@@ -184,6 +203,8 @@ mod tests {
         cx.simulate_resize(size(px(1280.0), px(800.0)));
         let dismissed = Rc::new(RefCell::new(Vec::new()));
         let log = dismissed.clone();
+        let closed = Rc::new(std::cell::Cell::new(0));
+        let counted = closed.clone();
         let notice = CrashNotice {
             report: report.map(str::to_owned),
             log_path: PathBuf::from("/logs/crashes/crash-1.log"),
@@ -194,12 +215,13 @@ mod tests {
                 &overlays,
                 notice,
                 move |notice, _| log.borrow_mut().push(notice.log_path.clone()),
+                move |_, _| counted.set(counted.get() + 1),
                 cx,
             )
         });
         assert!(opened);
         cx.run_until_parked();
-        (view, cx, dismissed)
+        (view, cx, dismissed, closed)
     }
 
     fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
@@ -241,6 +263,23 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(depth(&view, cx), 0);
         assert!(dismissed.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn dismiss_reports_the_close_once(cx: &mut TestAppContext) {
+        let (view, cx, _, closed) = open_notice_counting(cx, Some("report"));
+        assert_eq!(closed.get(), 0, "open is not closed");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!((depth(&view, cx), closed.get()), (0, 1));
+    }
+
+    #[gpui::test]
+    fn escape_reports_the_close_once(cx: &mut TestAppContext) {
+        let (view, cx, _, closed) = open_notice_counting(cx, None);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!((depth(&view, cx), closed.get()), (0, 1));
     }
 
     #[gpui::test]

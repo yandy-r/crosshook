@@ -52,6 +52,8 @@ use crate::platform::links::{ExternalLinks, LinkOpenError};
 
 /// Section navigation callback (the shell records it in history).
 pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
+/// Opens the onboarding wizard in create mode (Run setup wizard).
+pub type SetupWizardFn = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Restart-now callback (the bridge shuts down and re-execs).
 pub type RestartFn = Rc<dyn Fn(&mut App)>;
 /// Live appearance callback: raw choices + scale + resolved controller.
@@ -96,6 +98,9 @@ pub struct SettingsHost {
     pub links: Rc<dyn ExternalLinks>,
     /// Records a section selection in shell history. Filled by the shell.
     pub on_section: Option<SectionFn>,
+    /// Opens the setup wizard from General. Filled by the shell; without it the row is not
+    /// drawn.
+    pub setup_wizard: Option<SetupWizardFn>,
     /// Restarts the app.
     pub restart: Option<RestartFn>,
     /// Applies live appearance choices through the session.
@@ -148,6 +153,7 @@ pub struct SettingsScreen {
     links: Rc<dyn ExternalLinks>,
     overlays: Overlays,
     on_section: Option<SectionFn>,
+    setup_wizard: Option<SetupWizardFn>,
     restart: Option<RestartFn>,
     on_appearance: Option<AppearanceFn>,
     controller_auto_active: bool,
@@ -199,6 +205,7 @@ impl SettingsScreen {
             links: host.links,
             overlays,
             on_section: host.on_section,
+            setup_wizard: host.setup_wizard,
             restart: host.restart,
             on_appearance: host.on_appearance,
             controller_auto_active: host.controller_auto_active,

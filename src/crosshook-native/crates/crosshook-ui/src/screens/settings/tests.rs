@@ -1,6 +1,6 @@
 //! Storage Health and Diagnostic Export through the shell, driven like a
 //! keyboard or controller user: scan → select → confirm → result → history,
-//! and export → Open folder / Copy path.
+//! and export → Open folder / Copy path; and General's Run setup wizard row.
 
 use std::cell::RefCell;
 use std::future::ready;
@@ -202,6 +202,14 @@ fn open(
     cx: &mut TestAppContext,
     section: SettingsSection,
 ) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
+    open_with(cx, section, None)
+}
+
+fn open_with(
+    cx: &mut TestAppContext,
+    section: SettingsSection,
+    setup_wizard: Option<super::SetupWizardFn>,
+) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
     let log: Shared = Rc::default();
     let opened = log.clone();
     let settings = SettingsHost {
@@ -209,6 +217,7 @@ fn open(
         dialogs: Rc::new(FakeDialogs(log.clone())),
         links: Rc::new(NoLinks),
         on_section: None,
+        setup_wizard,
         restart: None,
         on_appearance: None,
         controller_auto_active: false,
@@ -242,6 +251,7 @@ fn open(
         proton_manager: None,
         settings: Some(settings),
         install: None,
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
@@ -403,4 +413,30 @@ fn a_cancelled_save_dialog_exports_nothing(cx: &mut TestAppContext) {
     assert!(log.borrow().exports.is_empty());
     let phase = page(&view, cx).read_with(cx, |s, _| s.diagnostics_model().phase());
     assert_eq!(phase, ExportPhase::Idle);
+}
+
+#[gpui::test]
+fn general_runs_the_setup_wizard_only_when_the_shell_can_open_it(cx: &mut TestAppContext) {
+    use super::general::SETUP_WIZARD_ID;
+
+    let (view, cx, _) = open(cx, SettingsSection::General);
+    let drawn = view.update_in(cx, |shell, window, cx| {
+        shell.focus_control(&FocusId::from(SETUP_WIZARD_ID), window, cx)
+    });
+    assert!(!drawn, "no callback, no row");
+}
+
+#[gpui::test]
+fn the_setup_wizard_button_calls_the_shell_callback(cx: &mut TestAppContext) {
+    use super::general::SETUP_WIZARD_ID;
+
+    let runs = Rc::new(std::cell::Cell::new(0));
+    let counted = runs.clone();
+    let (view, cx, _) = open_with(
+        cx,
+        SettingsSection::General,
+        Some(Rc::new(move |_, _| counted.set(counted.get() + 1))),
+    );
+    press(&view, cx, SETUP_WIZARD_ID);
+    assert_eq!(runs.get(), 1, "Enter on the button opens the wizard once");
 }

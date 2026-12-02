@@ -17,9 +17,11 @@
 //! - Hero Detail (`crate::screens::hero`) opens through [`LibraryHost::open_detail`], which
 //!   the shell fills. Every Launch entry (the card button, the context menu and the
 //!   inspector) opens its launch-options tab, as Classic's `handleLaunch` does: a game starts
-//!   only from Hero Detail's Launch Game button. The Add game wizard (M3-07), Steam import
-//!   and the command palette (M4-10) are later issues: their controls are disabled with a
-//!   tooltip.
+//!   only from Hero Detail's Launch Game button.
+//! - Add game (toolbar and empty library) opens the onboarding wizard in create mode through
+//!   [`LibraryHost::add_game`], which the shell fills; a profile it creates becomes the selection
+//!   ([`LibraryScreen::select_created`], Classic `handleAddGameComplete`). Steam import (and
+//!   the command palette, M4-10) are later issues: their controls are disabled with a tooltip.
 
 mod actions;
 mod card;
@@ -42,7 +44,7 @@ use crate::screens::profiles::workspace::ProfileWorkspaceView;
 use crosshook_view_model::library::selection::Selection;
 
 use crosshook_view_model::library::{
-    LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
+    LibraryFilter, LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
 };
 use crosshook_view_model::navigation::history::Viewport;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
@@ -66,6 +68,8 @@ use crate::media::{CoverArt, CoverSource};
 pub type EventsFn = Rc<dyn Fn(&mut Context<LibraryScreen>) -> Task<()>>;
 /// Opens Hero Detail for a profile on a tab.
 pub type OpenDetailFn = Rc<dyn Fn(&str, DetailTab, &mut Window, &mut App)>;
+/// Opens the onboarding wizard in create mode (Add game).
+pub type AddGameFn = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Creates the profile workspace on first use, with the shell’s overlays.
 pub type CrudFactory = Rc<dyn Fn(Overlays, &mut Window, &mut App) -> Entity<ProfileWorkspaceView>>;
 
@@ -99,6 +103,9 @@ pub struct LibraryHost {
     pub favorites_available: bool,
     /// Opens Hero Detail. A host without it can show a toast.
     pub open_detail: Option<OpenDetailFn>,
+    /// Opens the onboarding wizard to add a game. Filled by the shell; without it the Add
+    /// game controls stay disabled.
+    pub add_game: Option<AddGameFn>,
     pub crud: Option<CrudFactory>,
     pub selection: Option<Rc<dyn EffectRunner<Selection>>>,
     /// Collection membership for the card menu's Add to collection. `None` disables it.
@@ -111,6 +118,7 @@ pub struct LibraryScreen {
     vm: LibraryViewModel,
     runner: Rc<dyn EffectRunner<LibraryViewModel>>,
     open_detail: Option<OpenDetailFn>,
+    add_game: Option<AddGameFn>,
     crud: Option<CrudFactory>,
     workspace: Option<Entity<ProfileWorkspaceView>>,
     collections: Option<Rc<dyn CollectionsPort>>,
@@ -153,6 +161,7 @@ impl LibraryScreen {
             vm: LibraryViewModel::default(),
             runner: host.runner,
             open_detail: host.open_detail,
+            add_game: host.add_game,
             crud: host.crud,
             workspace: None,
             collections: host.collections,
@@ -213,6 +222,36 @@ impl LibraryScreen {
             &runner,
             cx,
         );
+    }
+
+    /// Selects the profile the wizard just created (Classic `handleAddGameComplete`) and reloads
+    /// the list, so the card is there to be selected (the selection is a name; it shows once the
+    /// card exists, as after a rename). The search and filter are cleared first, so a search,
+    /// Favorites or Currently Running cannot hide the new card. The grid or list scrolls to it on
+    /// its own: the render puts its cursor on the selected card, and moving the cursor scrolls it
+    /// into view.
+    pub(crate) fn select_created(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_every_card(window, cx);
+        self.send(LibraryIntent::Select(Some(name)), cx);
+        self.send(LibraryIntent::Refresh, cx);
+    }
+
+    /// Clears the search box and resets the filter to All. Setting the box's text emits no
+    /// change event, so the query is sent too.
+    fn show_every_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.vm.query().is_empty() {
+            self.search
+                .update(cx, |search, cx| search.set_value("", window, cx));
+            self.send(LibraryIntent::SetQuery(String::new()), cx);
+        }
+        if self.vm.filter() != LibraryFilter::All {
+            self.send(LibraryIntent::SetFilter(LibraryFilter::All), cx);
+        }
     }
 
     /// The view-model, for tests and later panes (inspector, Hero Detail).

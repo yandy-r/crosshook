@@ -22,6 +22,7 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
 mod a11y;
+mod add_game;
 mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
@@ -205,6 +206,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         open_detail: Some(Rc::new(move |name, tab, _, _| {
             opened.borrow_mut().push((name.to_owned(), tab));
         })),
+        add_game: None,
         crud: None,
         selection: None,
         collections: None,
@@ -228,6 +230,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         settings: None,
         proton_manager: None,
         install: None,
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

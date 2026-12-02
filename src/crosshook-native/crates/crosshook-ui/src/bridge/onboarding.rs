@@ -14,6 +14,10 @@
 //! the screen handles both and they never reach this runner (like the hero's
 //! `Launch`).
 //!
+//! [`onboarding_host`] builds the shell's `OnboardingHost` from the session: this runner, the
+//! profile editor's runner, the clipboard, the allow-listed links, and the one-shot first-run
+//! read of the startup report (the first consumer of `Session::startup_snapshot`).
+//!
 //! Time labels: the wizard shows when a probe finished, as the locale's date
 //! and time in the local time zone (not a bare time of day). The production
 //! port stamps a live snapshot's `checked_at` inside its `run_on` work, and
@@ -21,6 +25,7 @@
 //! locale lookup runs on the UI thread. Both use [`crate::format`] (`stamp`).
 
 mod app;
+mod host;
 mod stamp;
 #[cfg(test)]
 mod tests;
@@ -36,6 +41,7 @@ use super::call::LocalFuture;
 use super::effects::EffectRunner;
 
 pub use app::AppOnboarding;
+pub use host::onboarding_host;
 
 /// The service calls the onboarding wizard needs. Every future resolves off
 /// the foreground thread's critical path. Snapshots come back with their

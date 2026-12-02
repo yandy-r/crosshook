@@ -214,6 +214,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             chooser: Rc::new(Chooser),
             clipboard: clipboard.clone(),
         }),
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

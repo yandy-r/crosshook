@@ -22,6 +22,8 @@ pub use simulator::Simulator;
 mod fixture_editor;
 #[cfg(feature = "test-support")]
 pub use fixture_editor::{fixture_editor, fixture_profile, FIXTURE_PROFILE};
+mod isolated_editor;
+pub use isolated_editor::isolated_editor_runner;
 
 struct Initialized;
 impl Global for Initialized {}
@@ -72,6 +74,7 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         // The fixture owns its instance lock.
         proton_manager: None,
         install: None,
+        onboarding: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

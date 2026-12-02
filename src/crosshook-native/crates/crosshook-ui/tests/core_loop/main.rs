@@ -9,6 +9,8 @@
 //! - `launch`: launch, logs, exit, the diagnostic and preview modals, reset.
 //! - `exchange`: Mark Known-Good from the Hero Detail header.
 //! - `focus`: focus stays on Launch Game while the game runs.
+//! - `onboarding`: the setup wizard's entry points (YAN-870): first run, Library Add game
+//!   through a real save, and Settings > General.
 //!
 //! Every flow that saves compares the profile TOML and metadata with a Classic
 //! twin fixture (see `support`). Creating a profile and the export and import
@@ -29,4 +31,5 @@ mod focus;
 mod hero;
 mod launch;
 mod library;
+mod onboarding;
 mod support;

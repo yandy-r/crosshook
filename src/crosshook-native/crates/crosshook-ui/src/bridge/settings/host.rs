@@ -1,5 +1,5 @@
 //! [`settings_host`]: the Settings page's [`SettingsHost`] over the
-//! bootstrapped app. Shell callbacks (`on_section`, `restart`,
+//! bootstrapped app. Shell callbacks (`on_section`, `setup_wizard`, `restart`,
 //! `on_controller`) start `None`; the shell fills them, like Hero
 //! Detail's `open_detail`.
 
@@ -27,6 +27,7 @@ pub fn settings_host(session: &Session) -> SettingsHost {
         dialogs: file_dialogs(session),
         links: external_links(session),
         on_section: None,
+        setup_wizard: None,
         restart: Some(Rc::new(move |cx| {
             // Flush the debounce first: a renderer/profiles edit made
             // moments ago must persist before the re-exec (Codex P2).
