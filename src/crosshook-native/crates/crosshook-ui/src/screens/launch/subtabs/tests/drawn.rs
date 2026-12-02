@@ -1,0 +1,232 @@
+//! The drawn sub-tabs: the strip per launch method, the bodies, the chip and
+//! the accessibility tree (strip name, badge and button roles).
+
+use accesskit_consumer::{Node, Tree};
+use crosshook_view_model::launch::options::{
+    launch_autosave_status, LaunchSubTab, OfflineCheck, OfflineSeverity, TRAINER_HASH_MISMATCH,
+};
+use crosshook_view_model::launch::preview::Severity;
+use crosshook_view_model::launch::warnings::LaunchWarning;
+use crosshook_view_model::launch::LaunchMethod;
+use crosshook_view_model::profile::autosave::AutosaveTone;
+use crosshook_widgets::a11y::snapshot;
+use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::form::KeyValueRow;
+use gpui::{
+    div, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, Window,
+};
+
+use super::super::{LaunchSubTabs, TABS_LABEL};
+use super::{edit_rows, profile, record, report, tabs_with, Fake};
+use crate::testing::Simulator;
+
+/// Draws the sub-tabs as Hero Detail will: inside a focus layer.
+struct Harness {
+    focus: FocusLayer,
+    tabs: Entity<LaunchSubTabs>,
+}
+
+impl Render for Harness {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let body = LaunchSubTabs::build(&self.tabs, &mut self.focus, window, cx);
+        let root = div().size_full().child(body);
+        self.focus.install(root, |h: &mut Harness| &mut h.focus, cx)
+    }
+}
+
+fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<LaunchSubTabs>) {
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    let tabs = tabs_with(fake, cx);
+    let host = tabs.clone();
+    let (sim, _view) = crate::testing::open(cx, move |_, cx| {
+        cx.new(|cx| Harness {
+            focus: FocusLayer::new("launch", cx),
+            tabs: host,
+        })
+    })
+    .expect("window");
+    (sim, tabs)
+}
+
+fn drawn_tabs(sim: &Simulator, cx: &mut TestAppContext) -> usize {
+    (0..8)
+        .take_while(|index| {
+            let selector: &'static str =
+                Box::leak(format!("tab:launch.tab.{index}").into_boxed_str());
+            sim.drawn(cx, selector).is_some()
+        })
+        .count()
+}
+
+/// `(role, name)` of every node in the last frame's accessibility tree.
+fn nodes(sim: &Simulator, cx: &mut TestAppContext) -> Vec<(gpui::accesskit::Role, String)> {
+    let (update, _) = cx
+        .update_window(sim.window(), |_, _, cx| snapshot::tree(cx))
+        .expect("window");
+    let tree = Tree::new(update, true);
+    fn walk(node: Node<'_>, out: &mut Vec<(gpui::accesskit::Role, String)>) {
+        out.push((node.role(), node.label().unwrap_or_default()));
+        for child in node.children() {
+            walk(child, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree.state().root(), &mut out);
+    out
+}
+
+fn has(nodes: &[(gpui::accesskit::Role, String)], role: gpui::accesskit::Role, name: &str) -> bool {
+    nodes.iter().any(|(r, n)| *r == role && n == name)
+}
+
+#[gpui::test]
+fn the_strip_draws_each_methods_tabs(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let (sim, tabs) = open(&fake, cx);
+    for (method, count) in [
+        (LaunchMethod::Native, 2),
+        (LaunchMethod::ProtonRun, 6),
+        (LaunchMethod::SteamApplaunch, 7),
+    ] {
+        tabs.update(cx, |t, cx| t.sync_profile(profile("alpha", method, ""), cx));
+        cx.run_until_parked();
+        sim.render(cx);
+        assert_eq!(drawn_tabs(&sim, cx), count, "{method:?}");
+    }
+    let nodes = nodes(&sim, cx);
+    assert!(
+        has(&nodes, gpui::accesskit::Role::TabList, TABS_LABEL),
+        "{nodes:?}"
+    );
+    assert!(has(&nodes, gpui::accesskit::Role::Tab, "Steam Options"));
+}
+
+#[gpui::test]
+fn the_bodies_follow_the_selection(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    fake.0
+        .borrow_mut()
+        .records
+        .insert("alpha".into(), record(&[("DXVK_HUD", "1")]));
+    fake.0.borrow_mut().report = Some(report(100, &[]));
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(
+            profile("alpha", LaunchMethod::ProtonRun, "/games/trainer.exe"),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    sim.render(cx);
+    // A ready report causes no switch: the first tab's placeholder shows.
+    assert!(sim.drawn(cx, "section:Launch Optimizations").is_some());
+
+    tabs.update(cx, |t, cx| t.select(LaunchSubTab::Environment, cx));
+    sim.render(cx);
+    assert!(sim
+        .drawn(cx, "section:Custom Environment Variables")
+        .is_some());
+    assert!(sim
+        .drawn(
+            cx,
+            "Custom variables override built-in launch optimization variables when keys conflict."
+        )
+        .is_some());
+    let nodes = nodes(&sim, cx);
+    assert!(
+        has(&nodes, gpui::accesskit::Role::TextInput, "Key"),
+        "{nodes:?}"
+    );
+    assert!(has(
+        &nodes,
+        gpui::accesskit::Role::Button,
+        "Remove this environment variable row"
+    ));
+    assert!(has(&nodes, gpui::accesskit::Role::Button, "Add variable"));
+}
+
+#[gpui::test]
+fn the_offline_body_draws_the_badge_checks_and_warning_actions(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let mut ready = report(72, &[]);
+    ready.checks = vec![OfflineCheck {
+        field: "trainer.path".into(),
+        path: Some("/games/trainer.exe".into()),
+        message: "Trainer file found".into(),
+        severity: OfflineSeverity::Info,
+        remediation: None,
+    }];
+    fake.0.borrow_mut().report = Some(ready);
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(
+            profile("alpha", LaunchMethod::ProtonRun, "/games/trainer.exe"),
+            cx,
+        );
+        t.select(LaunchSubTab::Offline, cx);
+        t.on_launch_warnings(
+            &[LaunchWarning {
+                message: "The trainer changed since its hash was stored.".into(),
+                help: "Update the stored hash if you replaced the trainer.".into(),
+                severity: Severity::Warning,
+                code: Some(TRAINER_HASH_MISMATCH.into()),
+            }],
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    sim.render(cx);
+    let badge = sim.find(cx, "launch.options.offline.badge");
+    assert_eq!(badge.role(), Some(gpui::Role::Status));
+    assert!(sim.drawn(cx, "trainer.path: Trainer file found").is_some());
+    assert!(sim.drawn(cx, "Checked 2026-12-02T12:00:00Z").is_some());
+    let nodes = nodes(&sim, cx);
+    assert!(
+        has(&nodes, gpui::accesskit::Role::Button, "Update stored hash"),
+        "{nodes:?}"
+    );
+    let list = sim.find(cx, "launch.options.offline.warnings");
+    assert_eq!(list.role(), Some(gpui::Role::List));
+    assert_eq!(list.label(), Some("Launch path warnings"));
+}
+
+#[gpui::test]
+fn the_chip_reports_saved_and_failed_writes(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::Native, ""), cx);
+    });
+    cx.run_until_parked();
+    let chip = |cx: &mut TestAppContext| {
+        tabs.read_with(cx, |t, cx| {
+            launch_autosave_status(t.environment().read(cx).autosave_status(), None)
+        })
+    };
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "1")], Some(0), cx);
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    sim.render(cx);
+    let saved = chip(cx);
+    assert_eq!(
+        (saved.tone, saved.label),
+        (AutosaveTone::Success, "Saved automatically")
+    );
+    assert!(sim.drawn(cx, "launch.options.autosave").is_some());
+
+    fake.0.borrow_mut().fail = true;
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "2")], Some(0), cx);
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    sim.render(cx);
+    let failed = chip(cx);
+    assert_eq!(failed.tone, AutosaveTone::Error);
+    let nodes = nodes(&sim, cx);
+    assert!(
+        has(&nodes, gpui::accesskit::Role::Button, "Retry"),
+        "{nodes:?}"
+    );
+}

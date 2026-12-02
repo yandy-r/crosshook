@@ -104,11 +104,6 @@ pub(super) fn open(tab: &mut EnvironmentTab, cx: &mut Context<EnvironmentTab>) {
     tab.conflict_modal = opened;
 }
 
-/// The chip's Resolve: shows the dialog again.
-pub(super) fn reopen(tab: &mut EnvironmentTab, cx: &mut Context<EnvironmentTab>) {
-    open(tab, cx);
-}
-
 /// Closes the dialog, if showing; the conflict stays as it is.
 pub(super) fn close(tab: &mut EnvironmentTab, cx: &mut Context<EnvironmentTab>) {
     if let (Some(overlays), Some(id)) = (tab.overlays.clone(), tab.conflict_modal.take()) {

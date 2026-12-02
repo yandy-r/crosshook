@@ -7,7 +7,9 @@ use super::models::{
     ProtonDbLaunchOptionSuggestion, ProtonDbRecommendationGroup,
 };
 
-pub(super) const RESERVED_ENV_KEYS: &[&str] = &[
+/// Environment keys a profile or suggestion may never set (compared after
+/// trimming, case-insensitively).
+pub const RESERVED_ENV_KEYS: &[&str] = &[
     "WINEPREFIX",
     "STEAM_COMPAT_DATA_PATH",
     "STEAM_COMPAT_CLIENT_INSTALL_PATH",
@@ -21,7 +23,8 @@ pub(super) const RESERVED_ENV_KEYS: &[&str] = &[
     "NODE_OPTIONS",
     "PYTHONPATH",
 ];
-pub(super) const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
+/// Key prefixes reserved the same way as [`RESERVED_ENV_KEYS`].
+pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
 const MAX_ENV_GROUPS: usize = 3;
 const MAX_LAUNCH_GROUPS: usize = 3;
 const MAX_NOTE_GROUPS: usize = 4;

@@ -7,9 +7,10 @@
 //! deferred to part 2 of YAN-885.
 
 use crosshook_view_model::launch::options::{EnvRowError, EnvVarRow};
-use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::focus::{FocusId, FocusLayer, Zone};
 use crosshook_widgets::form::{CellErrors, KeyValueBlur, KeyValueRow, KeyValueTable};
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
+use crosshook_widgets::text::one_line;
+use crosshook_widgets::theme::styles::{ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -17,11 +18,15 @@ use gpui::{
 };
 
 use super::EnvironmentTab;
-use crate::screens::launch::subtabs::section::{alert_line, status_line, text_line, Section};
+use crate::screens::launch::subtabs::section::{
+    alert_line, button, status_line, text_line, Section,
+};
 
 /// Focus id prefix of the Environment tab's controls; the table is
 /// `launch.options.environment.vars` (its cells `…vars.<row>.key` / `.value`).
 pub const PREFIX: &str = "launch.options.environment";
+/// Longest error line drawn.
+const LINE_MAX: usize = 240;
 const TABLE_ID: &str = "launch.options.environment.vars";
 
 /// Classic's help text above the table.
@@ -35,21 +40,28 @@ pub(crate) fn table_rows(rows: &[EnvVarRow]) -> Vec<KeyValueRow> {
         .collect()
 }
 
-/// Classic's `aria-invalid` and its one alert per row: every row error marks
-/// the key input, except a NUL in the value, which marks the value input.
-pub(crate) fn cell_errors(errors: &[Option<EnvRowError>]) -> Vec<CellErrors> {
-    errors
-        .iter()
-        .map(|error| match error {
-            None => CellErrors::default(),
-            Some(EnvRowError::ValueNul) => CellErrors {
-                key: None,
-                value: Some(EnvRowError::ValueNul.message().to_owned().into()),
-            },
-            Some(error) => CellErrors {
-                key: Some(error.message().to_owned().into()),
-                value: None,
-            },
+/// Classic's `aria-invalid` and its one alert per row: a row's error marks
+/// the value input when the value holds a NUL, else the key input (Classic
+/// decides by the value, whichever error's message is shown).
+pub(crate) fn cell_errors(rows: &[EnvVarRow], errors: &[Option<EnvRowError>]) -> Vec<CellErrors> {
+    rows.iter()
+        .zip(errors)
+        .map(|(row, error)| {
+            let Some(error) = error else {
+                return CellErrors::default();
+            };
+            let message = Some(error.message().to_owned().into());
+            if row.value.contains('\0') {
+                CellErrors {
+                    key: None,
+                    value: message,
+                }
+            } else {
+                CellErrors {
+                    key: message,
+                    value: None,
+                }
+            }
         })
         .collect()
 }
@@ -67,7 +79,10 @@ pub(crate) fn build(
     let (rows, errors, has_draft, loading, load_error, conflict, has_overlays) = {
         let state = tab.read(cx);
         let (rows, errors) = match state.draft() {
-            Some(draft) => (table_rows(&draft.rows), cell_errors(&draft.row_errors())),
+            Some(draft) => (
+                table_rows(&draft.rows),
+                cell_errors(&draft.rows, &draft.row_errors()),
+            ),
             None => (Vec::new(), Vec::new()),
         };
         (
@@ -92,7 +107,10 @@ pub(crate) fn build(
         section = section.body(alert_line(
             theme,
             "launch.options.environment.error",
-            &format!("Custom environment variables could not be loaded: {error}"),
+            &one_line(
+                &format!("Custom environment variables could not be loaded: {error}"),
+                LINE_MAX,
+            ),
         ));
     }
     if has_draft {
@@ -107,34 +125,32 @@ pub(crate) fn build(
             );
         }
         // Classic always offers "Add variable", also under the empty message.
-        {
-            let on_change = {
-                let weak = weak.clone();
-                move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
-                    weak.update(cx, |tab, cx| tab.rows_changed(rows, cx)).ok();
-                }
-            };
-            let on_blur = {
-                let weak = weak.clone();
-                move |blur: KeyValueBlur, _: &mut Window, cx: &mut App| {
-                    weak.update(cx, |tab, cx| tab.cell_blurred(blur, cx)).ok();
-                }
-            };
-            section = section.body(
-                KeyValueTable::new(TABLE_ID, &table, &rows)
-                    .label("Custom environment variables")
-                    .key_placeholder("DXVK_HUD")
-                    .value_placeholder("1")
-                    .key_label("Key")
-                    .value_label("Value")
-                    .remove_label("Remove this environment variable row")
-                    .cell_errors(errors)
-                    .on_change(on_change)
-                    .on_blur(on_blur)
-                    .zone(Zone::Content)
-                    .build(focus, window, cx),
-            );
-        }
+        let on_change = {
+            let weak = weak.clone();
+            move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
+                weak.update(cx, |tab, cx| tab.rows_changed(rows, cx)).ok();
+            }
+        };
+        let on_blur = {
+            let weak = weak.clone();
+            move |blur: KeyValueBlur, _: &mut Window, cx: &mut App| {
+                weak.update(cx, |tab, cx| tab.cell_blurred(blur, cx)).ok();
+            }
+        };
+        section = section.body(
+            KeyValueTable::new(TABLE_ID, &table, &rows)
+                .label("Custom environment variables")
+                .key_placeholder("DXVK_HUD")
+                .value_placeholder("1")
+                .key_label("Key")
+                .value_label("Value")
+                .remove_label("Remove this environment variable row")
+                .cell_errors(errors)
+                .on_change(on_change)
+                .on_blur(on_blur)
+                .zone(Zone::Content)
+                .build(focus, window, cx),
+        );
     } else if loading {
         section = section.body(status_line(
             theme,
@@ -163,6 +179,7 @@ fn inline_conflict(
             FocusId::new(format!("{PREFIX}.conflict.keep")),
             "Keep my changes",
             ButtonVariant::Primary,
+            true,
             move |_, cx| {
                 weak.update(cx, |tab, cx| tab.resolve_conflict(true, cx))
                     .ok();
@@ -179,6 +196,7 @@ fn inline_conflict(
             FocusId::new(format!("{PREFIX}.conflict.reload")),
             "Reload from disk",
             ButtonVariant::Secondary,
+            true,
             move |_, cx| {
                 weak.update(cx, |tab, cx| tab.resolve_conflict(false, cx))
                     .ok();
@@ -208,30 +226,4 @@ fn inline_conflict(
                 .child(reload),
         )
         .into_any_element()
-}
-
-/// A compact button registered with the focus layer.
-fn button(
-    theme: &Theme,
-    id: FocusId,
-    label: &str,
-    variant: ButtonVariant,
-    on_activate: impl Fn(&mut Window, &mut App) + 'static,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
-        .flex()
-        .items_center()
-        .child(label.to_owned());
-    Focusable::new(
-        id,
-        Zone::Content,
-        A11y::new(Role::Button, label.to_owned()),
-        face,
-    )
-    .on_activate(on_activate)
-    .build(focus, window, cx)
 }

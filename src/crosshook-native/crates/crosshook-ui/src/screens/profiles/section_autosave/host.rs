@@ -286,6 +286,17 @@ pub trait SectionAutosaveHost: Sized + 'static {
         self.section_settled(ok, cx);
     }
 
+    /// The view shows no profile any more: the runner forgets its machine, timer and
+    /// writes (a running write still lands on disk; its result is dropped), and waiters
+    /// are told the writes did not settle. Flush first to write pending edits.
+    fn section_discard(&mut self, cx: &mut Context<Self>) {
+        let waiters = self.autosave().discard();
+        for waiter in waiters {
+            waiter(false, cx);
+        }
+        self.set_section_conflict(false, cx);
+    }
+
     /// The view is about to show another profile: no conflict of the previous one
     /// applies. (The load that follows feeds [`Self::section_loaded`], which resets the
     /// machine.)

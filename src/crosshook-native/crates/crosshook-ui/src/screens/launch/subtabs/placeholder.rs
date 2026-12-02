@@ -24,7 +24,7 @@ pub fn body_owner(tab: LaunchSubTab) -> Option<&'static str> {
 }
 
 /// Classic's section header of `tab`'s body: its eyebrow and title.
-pub fn section_title(tab: LaunchSubTab) -> (&'static str, &'static str) {
+fn section_title(tab: LaunchSubTab) -> (&'static str, &'static str) {
     match tab {
         LaunchSubTab::Gamescope => ("Gamescope", "Gamescope Configuration"),
         LaunchSubTab::MangoHud => ("MangoHud", "MangoHud Configuration"),
@@ -58,7 +58,7 @@ fn summary(tab: LaunchSubTab) -> &'static str {
     }
 }
 
-/// Builds the card for `tab`, whose body `owner` ports.
+/// Builds the card for `tab`, naming the issue that ports its body.
 pub(super) fn build(
     tab: LaunchSubTab,
     chip: Option<gpui::AnyElement>,

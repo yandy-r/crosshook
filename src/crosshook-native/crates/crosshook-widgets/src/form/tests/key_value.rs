@@ -250,6 +250,7 @@ fn the_row_alert_shows_the_key_cells_error_before_the_value_cells() {
 
 #[gpui::test]
 fn caller_errors_replace_the_tables_own_validation(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Recorder::default()));
     // Row 0 is one the table would flag (a value without a name) that the caller calls valid;
     // the caller flags row 1's value cell and both cells of row 2.
     let (view, cx) = table_with(
@@ -288,6 +289,14 @@ fn caller_errors_replace_the_tables_own_validation(cx: &mut TestAppContext) {
         assert!(!drawn(cx, leak(format!("kv-error:t:{index}"))));
         assert!(!drawn(cx, leak(format!("kv-invalid:t:{index}.key"))));
         assert!(!drawn(cx, leak(format!("kv-invalid:t:{index}.value"))));
+    }
+    // Every row is still drawn: the list never decides the row count.
+    let nodes = recorded(cx);
+    for index in 0..3 {
+        assert!(
+            name_of(&nodes, &format!("t.{index}.key.kit")).is_some(),
+            "row {index} drawn"
+        );
     }
 
     // Without caller errors the table's own validation is back: the name cell is

@@ -12,10 +12,10 @@ use crosshook_view_model::launch::options::{
 };
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::warnings::LaunchWarning;
-use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole, Tone};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, IconSize, TextRole, Tone};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
@@ -24,7 +24,7 @@ use gpui::{
 
 use super::OfflineTab;
 use crate::screens::launch::subtabs::section::{
-    list, list_item, observed, status_line, text_line, Section,
+    button, list, list_item, observed, status_line, text_line, Section,
 };
 
 /// Focus id prefix of the Offline tab's controls; the section is
@@ -117,7 +117,7 @@ pub(crate) fn build(
             section = section.body(text_line(
                 theme,
                 TextRole::Muted,
-                &format!("Checked {}", report.checked_at),
+                &one_line(&format!("Checked {}", report.checked_at), LINE_MAX),
             ));
         }
     }
@@ -370,6 +370,7 @@ fn warning_item(
                         } else {
                             "Update stored hash"
                         },
+                        ButtonVariant::Secondary,
                         !busy,
                         move |_, cx| {
                             weak.update(cx, super::OfflineTab::update_stored_hash).ok();
@@ -391,6 +392,7 @@ fn warning_item(
                         theme,
                         id(format!("warning.{index}.dismiss")),
                         "Dismiss",
+                        ButtonVariant::Secondary,
                         true,
                         move |_, cx| {
                             weak.update(cx, super::OfflineTab::dismiss_community_warning)
@@ -409,32 +411,4 @@ fn warning_item(
         format!("{PREFIX}.warning.{index}"),
         vec![item.into_any_element()],
     )
-}
-
-/// A secondary compact button registered with the focus layer.
-fn button(
-    theme: &Theme,
-    id: FocusId,
-    label: &str,
-    enabled: bool,
-    on_activate: impl Fn(&mut Window, &mut App) + 'static,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div())
-        .flex()
-        .items_center()
-        .when(!enabled, |face| face.opacity(0.5))
-        .child(label.to_owned());
-    Focusable::new(
-        id,
-        Zone::Content,
-        A11y::new(Role::Button, label.to_owned()),
-        face,
-    )
-    .disabled(!enabled)
-    .on_activate(on_activate)
-    .build(focus, window, cx)
 }

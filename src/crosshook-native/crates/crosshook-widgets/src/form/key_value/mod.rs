@@ -189,7 +189,10 @@ impl KeyValueTable {
     /// ([`Self::cell_errors`]), else [`row_errors`], whose error always marks the name input.
     fn errors(&self) -> Vec<CellErrors> {
         match &self.cell_errors {
-            Some(errors) => errors.clone(),
+            // One entry per row: rows past the end are valid, extra entries ignored.
+            Some(errors) => (0..self.rows.len())
+                .map(|index| errors.get(index).cloned().unwrap_or_default())
+                .collect(),
             None => row_errors(&self.rows)
                 .into_iter()
                 .map(|error| CellErrors {

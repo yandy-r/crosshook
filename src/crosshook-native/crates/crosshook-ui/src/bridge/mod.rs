@@ -96,9 +96,11 @@ pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,
     InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use launch_options::environment_test_load;
 pub use launch_options::{
-    apply_env_vars, environment_revision, environment_test_load, AppLaunchOptions, EnvironmentLoad,
-    EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort,
+    apply_env_vars, environment_revision, AppLaunchOptions, EnvironmentLoad, EnvironmentSaveJob,
+    EnvironmentSaveOutcome, LaunchOptionsPort,
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};

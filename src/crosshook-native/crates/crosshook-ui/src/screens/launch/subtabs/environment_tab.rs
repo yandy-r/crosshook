@@ -208,6 +208,8 @@ impl EnvironmentTab {
         {
             return;
         }
+        // A valid edit typed but not yet blurred counts as unsaved too.
+        self.report(cx);
         if self.profile.is_some() && (self.autosave.has_unsaved() || self.autosave.is_saving()) {
             self.section_flush(cx);
             self.pending_switch = Some((profile, method));
@@ -218,7 +220,14 @@ impl EnvironmentTab {
     }
 
     /// Clears the tab: no profile, no draft, and a landing write adopts nothing.
+    /// Pending valid edits are written first; the runner then forgets the
+    /// profile, so showing it again starts clean.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
+        if self.profile.is_some() {
+            self.report(cx);
+            self.section_flush(cx);
+        }
+        self.section_discard(cx);
         self.load_generation += 1;
         self.profile = None;
         self.base = None;
@@ -229,7 +238,6 @@ impl EnvironmentTab {
         self.load_error = None;
         self.reload_answers_machine = false;
         self.pending_switch = None;
-        self.section_reset(cx);
         conflict::close(self, cx);
         cx.notify();
     }
@@ -296,11 +304,19 @@ impl EnvironmentTab {
             || self.autosave.conflict()
             || self.autosave.is_saving()
             || self.autosave.has_unsaved()
+            || self.has_unreported_edits()
         {
             return;
         }
         self.reload_answers_machine = false;
         self.begin_load(cx);
+    }
+
+    /// Whether the draft holds typed edits not yet reported to the autosave.
+    fn has_unreported_edits(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| draft.to_env_vars() != self.pending.clone().unwrap_or_default())
     }
 
     /// A revision-bearing profile change from the event bus, for the machine.
@@ -430,12 +446,17 @@ impl EnvironmentTab {
     ) {
         let written = self.take_write(id);
         match outcome {
-            EnvironmentSaveOutcome::Committed { loaded, revision } => self.section_committed(
-                id,
-                revision,
-                |tab, _| tab.adopt_committed(*loaded, written),
-                cx,
-            ),
+            EnvironmentSaveOutcome::Committed { loaded, revision } => {
+                // A load started before this write would land an older record.
+                self.load_generation += 1;
+                self.loading = false;
+                self.section_committed(
+                    id,
+                    revision,
+                    |tab, _| tab.adopt_committed(*loaded, written),
+                    cx,
+                );
+            }
             EnvironmentSaveOutcome::ChangedOnDisk { revision } => {
                 self.section_changed_on_disk(id, revision, cx);
             }
@@ -447,12 +468,15 @@ impl EnvironmentTab {
 
     /// Writes pending edits now (leaving the tab, the Classic handoff).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
+        // A valid edit typed but not yet blurred is written too.
+        self.report(cx);
         self.section_flush(cx);
     }
 
     /// Flushes, then runs `then` once the writes settle (committed or
     /// definitively failed). Runs at once when nothing is pending.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut App)>, cx: &mut Context<Self>) {
+        self.report(cx);
         self.section_settle_then(then, cx);
     }
 
@@ -468,7 +492,7 @@ impl EnvironmentTab {
 
     /// The chip's Resolve: shows the conflict prompt again.
     pub fn show_conflict(&mut self, cx: &mut Context<Self>) {
-        conflict::reopen(self, cx);
+        conflict::open(self, cx);
     }
 }
 
@@ -494,6 +518,16 @@ impl SectionAutosaveHost for EnvironmentTab {
     /// `ProfileWriter` with the revision check.
     fn save_section(&mut self, save: SectionSave, cx: &mut Context<Self>) {
         let (Some(base), Some(record)) = (self.base.clone(), self.pending.clone()) else {
+            // Nothing to write (the tab was cleared): report it, so the runner
+            // never keeps the write in flight.
+            self.section_failed(
+                save.id,
+                crosshook_view_model::ServiceError::new(
+                    crosshook_view_model::ServiceErrorKind::Cancelled,
+                    "no environment variables are loaded",
+                ),
+                cx,
+            );
             return;
         };
         let SectionSave {

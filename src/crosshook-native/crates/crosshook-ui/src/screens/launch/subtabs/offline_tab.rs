@@ -169,4 +169,11 @@ impl OfflineTab {
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.apply(OfflineIntent::Clear, cx);
     }
+
+    /// No profile is shown: everything clears and the profile is forgotten,
+    /// so showing the same profile again re-runs its readiness check.
+    pub fn unload(&mut self, cx: &mut Context<Self>) {
+        self.synced = (String::new(), String::new(), LaunchMethod::Native);
+        self.apply(OfflineIntent::Clear, cx);
+    }
 }

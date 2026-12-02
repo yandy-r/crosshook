@@ -50,6 +50,18 @@ fn corpus() -> Vec<String> {
 }
 
 #[test]
+fn reserved_key_lists_match_core() {
+    assert_eq!(
+        RESERVED_ENV_KEYS,
+        crosshook_core::protondb::RESERVED_ENV_KEYS
+    );
+    assert_eq!(
+        BLOCKED_ENV_KEY_PREFIXES,
+        crosshook_core::protondb::BLOCKED_ENV_KEY_PREFIXES
+    );
+}
+
+#[test]
 fn reserved_key_mirror_agrees_with_core_over_the_corpus() {
     let corpus = corpus();
     assert!(

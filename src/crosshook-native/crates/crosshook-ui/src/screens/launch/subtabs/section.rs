@@ -6,34 +6,16 @@
 //! a region named after its title, status lines are `Status` nodes, errors are
 //! `Alert` nodes, and text lines carry their text as the debug selector.
 
-use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
+use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, AnyElement, InteractiveElement as _, IntoElement, ParentElement as _, Stateful,
-    StatefulInteractiveElement as _, Styled as _,
+    div, AnyElement, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
+use gpui::{prelude::FluentBuilder as _, App};
 
-/// Makes an identified element observable by headless tests, so its role and
-/// accessible name can be queried (as the profile editor's status lines are).
-pub(super) fn observed(element: Stateful<gpui::Div>) -> AnyElement {
-    #[cfg(any(test, feature = "test-support"))]
-    let element = {
-        use gpui_kit::TestSupportExt as _;
-        element.test_support()
-    };
-    element.into_any_element()
-}
-
-/// A text whose debug selector is the text itself, so a headless test can
-/// assert that this exact text was painted (the selector is only read in test
-/// builds).
-pub(super) fn text_line(theme: &Theme, role: TextRole, text: &str) -> gpui::Div {
-    let selector = text.to_owned();
-    styles::text(theme, role)
-        .apply(div())
-        .debug_selector(move || selector.clone())
-        .child(text.to_owned())
-}
+pub(super) use crate::screens::observe::{observed, text_line};
 
 /// A visually hidden heading (Classic `.crosshook-visually-hidden`): no room on
 /// screen, but a `Heading` node with its name for screen readers.
@@ -189,4 +171,35 @@ impl Section {
             .children(body);
         observed(card)
     }
+}
+
+/// A compact button registered with the focus layer in [`Zone::Content`],
+/// dimmed and inert while `enabled` is false.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn button(
+    theme: &Theme,
+    id: FocusId,
+    label: &str,
+    variant: ButtonVariant,
+    enabled: bool,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let face = styles::button(theme, variant, ButtonSize::Compact)
+        .apply(div())
+        .flex()
+        .items_center()
+        .when(!enabled, |face| face.opacity(0.5))
+        .child(label.to_owned());
+    Focusable::new(
+        id,
+        Zone::Content,
+        A11y::new(Role::Button, label.to_owned()),
+        face,
+    )
+    .disabled(!enabled)
+    .on_activate(on_activate)
+    .build(focus, window, cx)
 }

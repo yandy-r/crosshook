@@ -23,7 +23,7 @@ use crate::ViewModel;
 pub enum LaunchSubTab {
     /// Launch optimizations (`Launch Optimizations`); body ported by M3-02.
     Optimizations,
-    /// Curated and custom command arguments; body ported by M3-01.
+    /// Curated and custom command arguments; body ported by part 2 of YAN-885.
     CommandArguments,
     /// Custom environment variables and ProtonDB suggestions.
     Environment,

@@ -63,6 +63,7 @@ struct InFlightWrite {
 /// The autosave runner of a [`SectionAutosaveHost`]. See the module docs.
 pub struct SectionAutosave {
     machine: ProfileAutosave,
+    policy: AutosavePolicy,
     epoch: Instant,
     timer: Option<Task<()>>,
     in_flight: Vec<InFlightWrite>,
@@ -81,7 +82,8 @@ impl SectionAutosave {
     /// An idle runner with `policy` (Classic's timings are [`AutosavePolicy::default`]).
     pub fn new(policy: AutosavePolicy, cx: &App) -> Self {
         Self {
-            machine: ProfileAutosave::with_policy(AutosaveScope::default(), None, policy),
+            machine: ProfileAutosave::with_policy(AutosaveScope::default(), None, policy.clone()),
+            policy,
             epoch: cx.background_executor().now(),
             timer: None,
             in_flight: Vec::new(),
@@ -158,6 +160,21 @@ impl SectionAutosave {
             expected: self.machine.base_revision().cloned(),
             keep_mine,
         }
+    }
+
+    /// Forgets everything: a fresh machine, no timer, no writes tracked (a write still
+    /// running lands on disk, but its result is dropped). Returns the settle waiters, which
+    /// the host resolves as not settled.
+    fn discard(&mut self) -> Vec<Rc<dyn Fn(bool, &mut App)>> {
+        self.machine =
+            ProfileAutosave::with_policy(AutosaveScope::default(), None, self.policy.clone());
+        self.timer = None;
+        self.in_flight.clear();
+        self.keep_mine = false;
+        self.conflict = false;
+        self.pending_reload = None;
+        self.deferred.clear();
+        std::mem::take(&mut self.waiters)
     }
 
     fn take_write(&mut self, id: SaveId) -> Option<InFlightWrite> {

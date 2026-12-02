@@ -73,7 +73,6 @@ use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Tab, TabStrip};
 use crosshook_widgets::overlay::{Announcer, Overlays, Politeness};
-use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
@@ -99,9 +98,6 @@ pub const CHIP_PREFIX: &str = "launch.options";
 pub const TABS_LABEL: &str = "Launch configuration sections";
 /// The visually hidden heading above the strip.
 pub const HEADING: &str = "Launch configuration";
-
-/// Longest error detail the chip announcement speaks.
-const DETAIL_MAX: usize = 120;
 
 /// What the launch options sub-tabs need from the host.
 #[derive(Clone)]
@@ -202,18 +198,25 @@ impl LaunchSubTabs {
             self.clear(cx);
             return;
         };
-        let name = profile.name.trim().to_owned();
-        let method = profile.method;
-        let path = profile.trainer_host_path.trim().to_owned();
+        let next = LaunchProfile {
+            name: profile.name.trim().to_owned(),
+            method: profile.method,
+            trainer_host_path: profile.trainer_host_path.trim().to_owned(),
+        };
+        // Called every frame: nothing to do (and no redraw) while nothing changed.
+        if self.profile.as_ref() == Some(&next) {
+            return;
+        }
         let same = self
             .profile
             .as_ref()
-            .is_some_and(|shown| shown.name == name);
-        self.profile = Some(LaunchProfile {
-            name: name.clone(),
+            .is_some_and(|shown| shown.name == next.name);
+        let LaunchProfile {
+            name,
             method,
-            trainer_host_path: path.clone(),
-        });
+            trainer_host_path: path,
+        } = next.clone();
+        self.profile = Some(next);
         if !same {
             // Another profile: the first visible tab, with the guard reset.
             self.strip = Some(LaunchSubTabState::new(method));
@@ -232,12 +235,15 @@ impl LaunchSubTabs {
 
     /// Clears the sub-tabs: no strip, no bodies, nothing in flight lands.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
+        if self.profile.is_none() && self.strip.is_none() {
+            return;
+        }
         self.profile = None;
         self.strip = None;
         self.offline_concern = false;
         self.environment
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
-        self.offline.update(cx, offline_tab::OfflineTab::clear);
+        self.offline.update(cx, offline_tab::OfflineTab::unload);
         cx.notify();
     }
 
@@ -270,7 +276,7 @@ impl LaunchSubTabs {
         if status.tone == AutosaveTone::Idle {
             self.announced = None;
         } else {
-            let message = chip_message(&status);
+            let message = AutosaveChip::message(&status);
             if self.announced.as_deref() != Some(message.as_str()) {
                 if let Some(announcer) = self.host.announcer.as_ref() {
                     announcer.announce(&message, Politeness::Polite, cx);
@@ -424,16 +430,5 @@ impl LaunchSubTabs {
                     .child(body),
             )
             .into_any_element()
-    }
-}
-
-/// What the chip says and the announcer speaks: the label, with the detail
-/// after it for a failure.
-fn chip_message(status: &AutosaveStatus) -> String {
-    match (&status.detail, status.tone) {
-        (Some(detail), AutosaveTone::Error) => {
-            format!("{}: {}", status.label, one_line(detail, DETAIL_MAX))
-        }
-        _ => status.label.to_owned(),
     }
 }

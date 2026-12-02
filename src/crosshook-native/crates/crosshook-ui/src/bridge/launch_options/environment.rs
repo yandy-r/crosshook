@@ -90,6 +90,7 @@ pub(super) async fn load(
     Ok(environment_load(load_for_edit(app, name).await?))
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// An environment load for UI tests whose fake port has no store: `env_vars`
 /// on a default profile, with that profile's revision.
 #[must_use]

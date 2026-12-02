@@ -67,6 +67,17 @@ impl AutosaveChip {
         FocusId::new(format!("{prefix}.autosave.action"))
     }
 
+    /// What the chip says (and an announcer speaks): the label, with the
+    /// detail after it for a failure.
+    pub fn message(status: &AutosaveStatus) -> String {
+        match &status.detail {
+            Some(detail) if status.tone == AutosaveTone::Error => {
+                format!("{}: {}", status.label, one_line(detail, DETAIL_MAX))
+            }
+            _ => status.label.to_owned(),
+        }
+    }
+
     /// The chip and its action, or `None` while idle. Registers the action with `focus`.
     pub fn build(
         self,
@@ -98,12 +109,7 @@ impl AutosaveChip {
         if let Some(detail) = &status.detail {
             chip = chip.aria_description(detail.clone());
         }
-        let label = match &status.detail {
-            Some(detail) if status.tone == AutosaveTone::Error => {
-                format!("{}: {}", status.label, one_line(detail, DETAIL_MAX))
-            }
-            _ => status.label.to_owned(),
-        };
+        let label = Self::message(&status);
         let action = match (status.tone, conflict) {
             (AutosaveTone::Error, _) => Some(("Retry", on_retry)),
             (AutosaveTone::Warning, true) => Some(("Resolve", on_resolve)),

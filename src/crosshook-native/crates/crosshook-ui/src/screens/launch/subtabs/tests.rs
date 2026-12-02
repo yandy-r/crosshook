@@ -11,34 +11,34 @@ use crosshook_view_model::launch::options::{
 };
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
-use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::KeyValueRow;
-use gpui::{
-    div, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, Window,
-};
+use gpui::{AppContext as _, Entity, TestAppContext};
 
 use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
+
+mod drawn;
 use crate::bridge::{
     environment_test_load, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
     LaunchOptionsPort, LocalFuture,
 };
 
 #[derive(Default)]
-struct Backend {
+pub(super) struct Backend {
     /// The record each profile loads.
-    records: BTreeMap<String, EnvVarRecord>,
+    pub records: BTreeMap<String, EnvVarRecord>,
     /// Every committed write: profile and record.
-    saves: Vec<(String, EnvVarRecord)>,
+    pub saves: Vec<(String, EnvVarRecord)>,
     /// The next write fails.
-    fail: bool,
+    pub fail: bool,
+    /// Every write without keep-mine finds the file changed on disk.
+    pub changed: bool,
     /// The readiness report every check returns.
-    report: Option<OfflineReport>,
-    readiness_checks: Vec<String>,
+    pub report: Option<OfflineReport>,
+    pub readiness_checks: Vec<String>,
 }
 
 #[derive(Clone, Default)]
-struct Fake(Rc<RefCell<Backend>>);
+pub(super) struct Fake(pub Rc<RefCell<Backend>>);
 
 impl LaunchOptionsPort for Fake {
     fn offline_readiness(&self, name: String) -> LocalFuture<Result<OfflineReport, ServiceError>> {
@@ -79,6 +79,13 @@ impl LaunchOptionsPort for Fake {
     }
 
     fn save_environment(&self, job: EnvironmentSaveJob) -> LocalFuture<EnvironmentSaveOutcome> {
+        if self.0.borrow().changed && !job.keep_mine {
+            return Box::pin(ready(EnvironmentSaveOutcome::ChangedOnDisk {
+                revision: crosshook_view_model::profile::autosave::RevisionHash::new(
+                    "disk".to_owned(),
+                ),
+            }));
+        }
         if std::mem::take(&mut self.0.borrow_mut().fail) {
             return Box::pin(ready(EnvironmentSaveOutcome::Failed(ServiceError::new(
                 ServiceErrorKind::Internal,
@@ -96,14 +103,14 @@ impl LaunchOptionsPort for Fake {
     }
 }
 
-fn record(pairs: &[(&str, &str)]) -> EnvVarRecord {
+pub(super) fn record(pairs: &[(&str, &str)]) -> EnvVarRecord {
     pairs
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect()
 }
 
-fn report(score: u8, blocking: &[&str]) -> OfflineReport {
+pub(super) fn report(score: u8, blocking: &[&str]) -> OfflineReport {
     OfflineReport {
         profile_name: String::new(),
         score,
@@ -115,7 +122,7 @@ fn report(score: u8, blocking: &[&str]) -> OfflineReport {
     }
 }
 
-fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option<LaunchProfile> {
+pub(super) fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option<LaunchProfile> {
     Some(LaunchProfile {
         name: name.into(),
         method,
@@ -123,7 +130,7 @@ fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option<LaunchProf
     })
 }
 
-fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSubTabs> {
+pub(super) fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSubTabs> {
     let host = LaunchOptionsHost {
         port: Rc::new(fake.clone()),
         announcer: None,
@@ -133,7 +140,7 @@ fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSubTabs> {
 }
 
 /// Edits the Environment draft as the table would report it and blurs row `index`.
-fn edit_rows(
+pub(super) fn edit_rows(
     tabs: &Entity<LaunchSubTabs>,
     rows: Vec<KeyValueRow>,
     blur: Option<usize>,
@@ -156,7 +163,10 @@ fn edit_rows(
     });
 }
 
-fn env_record(tabs: &Entity<LaunchSubTabs>, cx: &mut TestAppContext) -> Option<EnvVarRecord> {
+pub(super) fn env_record(
+    tabs: &Entity<LaunchSubTabs>,
+    cx: &mut TestAppContext,
+) -> Option<EnvVarRecord> {
     tabs.read_with(cx, |tabs, cx| tabs.environment().read(cx).record().cloned())
 }
 
@@ -345,46 +355,8 @@ fn an_offline_concern_switches_to_the_offline_tab_once(cx: &mut TestAppContext) 
         tabs.read_with(cx, |t, _| t.selected()),
         Some(LaunchSubTab::Environment)
     );
-    // Without a trainer no check runs (Classic gates it on the trainer path).
-    tabs.update(cx, |t, cx| {
-        t.sync_profile(profile("beta", LaunchMethod::ProtonRun, ""), cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(fake.0.borrow().readiness_checks.len(), 2);
-}
-
-/// Draws the sub-tabs as Hero Detail will: inside a focus layer.
-struct Harness {
-    focus: FocusLayer,
-    tabs: Entity<LaunchSubTabs>,
-}
-
-impl Render for Harness {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.focus.begin_frame(window, cx);
-        let body = LaunchSubTabs::build(&self.tabs, &mut self.focus, window, cx);
-        let root = div().size_full().child(body);
-        self.focus.install(root, |h: &mut Harness| &mut h.focus, cx)
-    }
-}
-
-#[gpui::test]
-fn the_drawn_strip_and_bodies_follow_the_selection(cx: &mut TestAppContext) {
-    let fake = Fake::default();
-    fake.0
-        .borrow_mut()
-        .records
-        .insert("alpha".into(), record(&[("DXVK_HUD", "1")]));
-    fake.0.borrow_mut().report = Some(report(100, &[]));
-    let tabs = tabs_with(&fake, cx);
-    let host = tabs.clone();
-    let (sim, _view) = crate::testing::open(cx, move |_, cx| {
-        cx.new(|cx| Harness {
-            focus: FocusLayer::new("launch", cx),
-            tabs: host,
-        })
-    })
-    .expect("window");
+    // Hiding the profile and showing it again re-runs the check.
+    tabs.update(cx, |t, cx| t.sync_profile(None, cx));
     tabs.update(cx, |t, cx| {
         t.sync_profile(
             profile("alpha", LaunchMethod::ProtonRun, "/games/trainer.exe"),
@@ -392,29 +364,104 @@ fn the_drawn_strip_and_bodies_follow_the_selection(cx: &mut TestAppContext) {
         );
     });
     cx.run_until_parked();
-    sim.render(cx);
-    // Proton: six tabs, the first selected; a ready report causes no switch.
-    for index in 0..6 {
-        let selector: &'static str = Box::leak(format!("tab:launch.tab.{index}").into_boxed_str());
-        assert!(sim.drawn(cx, selector).is_some(), "{selector}");
+    assert_eq!(fake.0.borrow().readiness_checks.len(), 3);
+    // Without a trainer no check runs (Classic gates it on the trainer path).
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("beta", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(fake.0.borrow().readiness_checks.len(), 3);
+}
+
+#[gpui::test]
+fn clearing_mid_write_then_showing_the_profile_again_starts_clean(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    // Typed, never blurred: clearing still writes it, then forgets the profile.
+    edit_rows(&tabs, vec![KeyValueRow::new("DXVK_HUD", "1")], None, cx);
+    tabs.update(cx, |t, cx| t.sync_profile(None, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves,
+        [("alpha".to_owned(), record(&[("DXVK_HUD", "1")]))]
+    );
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    let (conflict, unsaved) = tabs.read_with(cx, |t, cx| {
+        (t.environment().read(cx).conflict(), t.has_unsaved(cx))
+    });
+    assert!(!conflict && !unsaved);
+    assert_eq!(env_record(&tabs, cx), Some(record(&[("DXVK_HUD", "1")])));
+}
+
+#[gpui::test]
+fn a_typed_edit_without_a_blur_is_written_by_flush(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("WINEDEBUG", "-all")], None, cx);
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves,
+        [("alpha".to_owned(), record(&[("WINEDEBUG", "-all")]))]
+    );
+}
+
+#[gpui::test]
+fn a_file_changed_on_disk_raises_a_conflict_that_keep_mine_resolves(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    fake.0.borrow_mut().changed = true;
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("MINE", "1")], Some(0), cx);
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    assert!(fake.0.borrow().saves.is_empty());
+    assert!(tabs.read_with(cx, |t, cx| t.environment().read(cx).conflict()));
+    tabs.update(cx, |t, cx| {
+        t.environment()
+            .update(cx, |env, cx| env.resolve_conflict(true, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves,
+        [("alpha".to_owned(), record(&[("MINE", "1")]))]
+    );
+    assert!(!tabs.read_with(cx, |t, cx| t.environment().read(cx).conflict()));
+}
+
+#[gpui::test]
+fn syncing_the_same_profile_again_does_not_redraw(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    let notified = Rc::new(std::cell::Cell::new(0));
+    let count = notified.clone();
+    let _subscription = cx.update(|cx| cx.observe(&tabs, move |_, _| count.set(count.get() + 1)));
+    for _ in 0..3 {
+        tabs.update(cx, |t, cx| {
+            t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+        });
     }
-    assert!(sim.drawn(cx, "tab:launch.tab.6").is_none());
-    assert!(sim.drawn(cx, "section:Launch Optimizations").is_some());
-
-    tabs.update(cx, |t, cx| t.select(LaunchSubTab::Environment, cx));
-    sim.render(cx);
-    assert!(sim
-        .drawn(cx, "section:Custom Environment Variables")
-        .is_some());
-    assert!(sim
-        .drawn(
-            cx,
-            "Custom variables override built-in launch optimization variables when keys conflict."
-        )
-        .is_some());
-
-    tabs.update(cx, |t, cx| t.select(LaunchSubTab::Offline, cx));
-    sim.render(cx);
-    assert!(sim.drawn(cx, "section:Offline Readiness").is_some());
-    assert!(sim.drawn(cx, "launch.options.offline.badge").is_some());
+    cx.run_until_parked();
+    assert_eq!(notified.get(), 0);
 }

@@ -30,9 +30,11 @@ use crosshook_view_model::ServiceError;
 use super::call::LocalFuture;
 
 pub use app::AppLaunchOptions;
+#[cfg(any(test, feature = "test-support"))]
+pub use environment::environment_test_load;
 pub use environment::{
-    apply_env_vars, environment_revision, environment_test_load, EnvironmentLoad,
-    EnvironmentSaveJob, EnvironmentSaveOutcome,
+    apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
+    EnvironmentSaveOutcome,
 };
 
 /// The service calls the Offline and Environment sub-tabs need. Every future
