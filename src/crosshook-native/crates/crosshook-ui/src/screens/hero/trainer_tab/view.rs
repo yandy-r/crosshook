@@ -2,15 +2,17 @@
 //! summary, the hook list, and the injection configuration, drawn with
 //! the profile editor's form primitives.
 
+mod hooks;
+
 use crosshook_view_model::hero::{
-    InjectionFallback, InjectionMethod, InjectionStage, LoadedDllHook, TrainerDraft,
+    InjectionFallback, InjectionMethod, InjectionStage, TrainerDraft,
 };
 use crosshook_view_model::profile::editor::{TrainerLoadingMode, TrainerTypeOption};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{
     Field, Select, SelectOption, SelectState, TextInput, TextInputState,
 };
-use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
+use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window,
@@ -18,7 +20,10 @@ use gpui::{
 
 use super::super::header::chip;
 use super::super::{button, muted, section};
+use super::super::{HeroContext, HeroScreen};
 use super::TrainerTab;
+use crosshook_view_model::launch::LaunchMethod;
+use crosshook_widgets::r#virtual::LogView;
 
 pub(super) fn fid(suffix: &str) -> FocusId {
     FocusId::from(format!("{}.{suffix}", super::PREFIX))
@@ -169,326 +174,6 @@ pub(super) fn trainer_section(
         ));
     }
     card.into_any_element()
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn hooks_section(
-    draft: &TrainerDraft,
-    editable: bool,
-    tone: Tone,
-    label: &str,
-    detail: Option<&str>,
-    open_hook: Option<&str>,
-    hook_name_state: &Option<Entity<TextInputState>>,
-    hook_path_state: &Option<Entity<TextInputState>>,
-    weak: &gpui::WeakEntity<TrainerTab>,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let mut card = section(theme, "Loaded DLL hooks").child(
-        div()
-            .flex()
-            .items_center()
-            .gap(theme.spacing(8.0))
-            .child(chip(theme, tone, label.to_owned()))
-            .child(chip(
-                theme,
-                Tone::Neutral,
-                draft.injection.loaded_hooks.len().to_string(),
-            )),
-    );
-    if let Some(detail) = detail {
-        card = card.child(muted(theme, detail.to_owned()));
-    }
-    if draft.injection.loaded_hooks.is_empty() {
-        card = card.child(muted(theme, "No loaded DLL hooks declared."));
-    }
-    for (index, hook) in draft.injection.loaded_hooks.iter().enumerate() {
-        card = card.child(hook_row(
-            hook,
-            index,
-            editable,
-            open_hook == Some(hook.id.as_str()),
-            hook_name_state,
-            hook_path_state,
-            weak,
-            theme,
-            focus,
-            window,
-            cx,
-        ));
-    }
-    let attach = {
-        let weak = weak.clone();
-        button(
-            theme,
-            fid("hooks.attach"),
-            "+ Attach DLL",
-            None,
-            ButtonVariant::Secondary,
-            move |_, cx| {
-                weak.update(cx, |tab, cx| {
-                    tab.hook_counter += 1;
-                    let id = format!("loaded-dll-hook-{}", tab.hook_counter);
-                    // Skip ids already in use after a reload.
-                    if let Some(draft) = &mut tab.draft {
-                        let mut id = id;
-                        while draft
-                            .injection
-                            .loaded_hooks
-                            .iter()
-                            .any(|hook| hook.id == id)
-                        {
-                            tab.hook_counter += 1;
-                            id = format!("loaded-dll-hook-{}", tab.hook_counter);
-                        }
-                        draft.injection.loaded_hooks.push(LoadedDllHook {
-                            id,
-                            name: "Loaded DLL hook".into(),
-                            path: String::new(),
-                            enabled: true,
-                        });
-                    }
-                    tab.edited(cx);
-                })
-                .ok();
-            },
-        )
-    };
-    if editable {
-        card = card.child(div().flex().child(attach.build(focus, window, cx)));
-    }
-    card.into_any_element()
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn hook_row(
-    hook: &LoadedDllHook,
-    index: usize,
-    editable: bool,
-    open: bool,
-    hook_name_state: &Option<Entity<TextInputState>>,
-    hook_path_state: &Option<Entity<TextInputState>>,
-    weak: &gpui::WeakEntity<TrainerTab>,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    if hook.is_invalid() {
-        let weak2 = weak.clone();
-        let id = hook.id.clone();
-        let remove = button(
-            theme,
-            fid(&format!("hook.{index}.remove")),
-            "Remove",
-            None,
-            ButtonVariant::Secondary,
-            move |_, cx| {
-                let id = id.clone();
-                weak2
-                    .update(cx, |tab, cx| {
-                        if let Some(draft) = &mut tab.draft {
-                            draft.injection.loaded_hooks.retain(|h| h.id != id);
-                        }
-                        if tab.open_hook.as_deref() == Some(id.as_str()) {
-                            tab.open_hook = None;
-                        }
-                        tab.edited(cx);
-                    })
-                    .ok();
-            },
-        );
-        return div()
-            .flex()
-            .flex_col()
-            .gap(theme.spacing(4.0))
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .child("Invalid DLL hook"),
-            )
-            .child(muted(
-                theme,
-                "Remove this row and attach the DLL hook again.",
-            ))
-            .child(div().flex().child(remove.build(focus, window, cx)))
-            .into_any_element();
-    }
-    let toggle_control = toggle(
-        theme,
-        fid(&format!("hook.{index}.toggle")),
-        if hook.enabled { "Enabled" } else { "Disabled" },
-        hook.enabled,
-        editable,
-        {
-            let weak = weak.clone();
-            let id = hook.id.clone();
-            move |_, cx| {
-                let id = id.clone();
-                weak.update(cx, |tab, cx| {
-                    if let Some(draft) = &mut tab.draft {
-                        if let Some(hook) =
-                            draft.injection.loaded_hooks.iter_mut().find(|h| h.id == id)
-                        {
-                            hook.enabled = !hook.enabled;
-                        }
-                    }
-                    tab.edited(cx);
-                })
-                .ok();
-            }
-        },
-        focus,
-        window,
-        cx,
-    );
-    let mut row = div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(4.0))
-        .child(toggle_control)
-        .child(
-            styles::text(theme, TextRole::Body)
-                .apply(div())
-                .child(hook.name.clone()),
-        )
-        .child(muted(
-            theme,
-            if hook.path.trim().is_empty() {
-                "No DLL path set".to_owned()
-            } else {
-                hook.path.clone()
-            },
-        ));
-    if hook.has_dll_hint() {
-        row = row.child(muted(theme, "Expected a DLL path ending in .dll."));
-    }
-    let edit = {
-        let weak = weak.clone();
-        let id = hook.id.clone();
-        button(
-            theme,
-            fid(&format!("hook.{index}.edit")),
-            format!("Edit {}", hook.name),
-            None,
-            ButtonVariant::Secondary,
-            move |_, cx| {
-                let id = id.clone();
-                weak.update(cx, |tab, cx| {
-                    tab.open_hook = if tab.open_hook.as_deref() == Some(id.as_str()) {
-                        None
-                    } else {
-                        Some(id)
-                    };
-                    cx.notify();
-                })
-                .ok();
-            },
-        )
-    };
-    row = row.child(div().flex().child(edit.build(focus, window, cx)));
-    if open {
-        if let (Some(name_state), Some(path_state)) = (hook_name_state, hook_path_state) {
-            let name_field = {
-                let weak = weak.clone();
-                let id = hook.id.clone();
-                Field::new(
-                    fid(&format!("hook.{index}.name")).as_str().to_owned(),
-                    "Name",
-                )
-                .child(
-                    TextInput::new(
-                        fid(&format!("hook.{index}.name")).as_str().to_owned(),
-                        name_state,
-                        hook.name.clone(),
-                    )
-                    .label("Name")
-                    .disabled(!editable)
-                    .on_change(move |value, _, cx| {
-                        let id = id.clone();
-                        weak.update(cx, |tab, cx| {
-                            if let Some(draft) = &mut tab.draft {
-                                if let Some(hook) =
-                                    draft.injection.loaded_hooks.iter_mut().find(|h| h.id == id)
-                                {
-                                    hook.name = value;
-                                }
-                            }
-                            tab.edited(cx);
-                        })
-                        .ok();
-                    })
-                    .build(focus, window, cx),
-                )
-                .into_any_element()
-            };
-            let path_field = {
-                let weak = weak.clone();
-                let id = hook.id.clone();
-                Field::new(
-                    fid(&format!("hook.{index}.path")).as_str().to_owned(),
-                    "DLL path",
-                )
-                .child(
-                    TextInput::new(
-                        fid(&format!("hook.{index}.path")).as_str().to_owned(),
-                        path_state,
-                        hook.path.clone(),
-                    )
-                    .label("DLL path")
-                    .placeholder("/path/to/hook.dll")
-                    .disabled(!editable)
-                    .on_change(move |value, _, cx| {
-                        let id = id.clone();
-                        weak.update(cx, |tab, cx| {
-                            if let Some(draft) = &mut tab.draft {
-                                if let Some(hook) =
-                                    draft.injection.loaded_hooks.iter_mut().find(|h| h.id == id)
-                                {
-                                    hook.path = value;
-                                }
-                            }
-                            tab.edited(cx);
-                        })
-                        .ok();
-                    })
-                    .build(focus, window, cx),
-                )
-                .into_any_element()
-            };
-            let remove = {
-                let weak = weak.clone();
-                let id = hook.id.clone();
-                button(
-                    theme,
-                    fid(&format!("hook.{index}.remove-open")),
-                    "Remove",
-                    None,
-                    ButtonVariant::Secondary,
-                    move |_, cx| {
-                        let id = id.clone();
-                        weak.update(cx, |tab, cx| {
-                            if let Some(draft) = &mut tab.draft {
-                                draft.injection.loaded_hooks.retain(|h| h.id != id);
-                            }
-                            tab.open_hook = None;
-                            tab.edited(cx);
-                        })
-                        .ok();
-                    },
-                )
-            };
-            row = row.child(name_field).child(path_field);
-            if hook.has_dll_hint() {
-                row = row.child(muted(theme, "DLL hook paths usually end in .dll."));
-            }
-            row = row.child(div().flex().child(remove.build(focus, window, cx)));
-        }
-    }
-    row.into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -668,4 +353,184 @@ pub(super) fn toggle(
     .disabled(!enabled)
     .on_activate(on_activate)
     .build(focus, window, cx)
+}
+
+/// Builds the Trainer tab for the hero's active profile.
+pub(crate) fn build(
+    trainer: &Entity<TrainerTab>,
+    screen: &Entity<HeroScreen>,
+    _ctx: &HeroContext,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let (active, method) = {
+        let vm = &screen.read(cx).vm;
+        (
+            vm.active_profile().unwrap_or_default().to_owned(),
+            vm.profile()
+                .and_then(|load| load.ready())
+                .and_then(|profile| profile.method)
+                .unwrap_or(LaunchMethod::ProtonRun),
+        )
+    };
+    trainer.update(cx, |tab, cx| {
+        tab.ensure_states(window, cx);
+        if !active.is_empty() {
+            tab.sync_profile(&active, method, cx);
+        }
+    });
+    let weak = trainer.downgrade();
+    let snapshot = trainer.read(cx);
+    let draft = snapshot.draft.clone();
+    let editable = snapshot.port.is_some() && draft.is_some();
+    let (tone, label, detail) = snapshot.chip();
+    let conflict = snapshot.conflict;
+    let loading = snapshot.loading;
+    let load_error = snapshot.load_error.clone();
+    let tail_len = snapshot.tail.len();
+    let log = snapshot.log.clone();
+    let clipboard = snapshot.clipboard.clone();
+    let types = snapshot.trainer_types.clone();
+    let open_hook = snapshot.open_hook.clone();
+    let path_state = snapshot.path_input.clone();
+    let hook_name_state = snapshot.hook_name_input.clone();
+    let hook_path_state = snapshot.hook_path_input.clone();
+    let timeout_state = snapshot.timeout_input.clone();
+    let type_select = snapshot.type_select.clone();
+    let loading_select = snapshot.loading_select.clone();
+    let method_select = snapshot.method_select.clone();
+    let stage_select = snapshot.stage_select.clone();
+    let fallback_select = snapshot.fallback_select.clone();
+
+    let mut page = div().flex().flex_col().gap(theme.spacing(16.0));
+    if snapshot.pending_switch.is_some() {
+        page = page.child(muted(
+            theme,
+            "Saving trainer settings before switching profiles…",
+        ));
+    }
+    if !editable && draft.is_none() && !loading {
+        page = page.child(muted(
+            theme,
+            "Trainer settings are read-only here. Edit in Profiles tab.",
+        ));
+    }
+    if let Some(error) = &load_error {
+        page = page.child(muted(
+            theme,
+            format!("Trainer settings could not be loaded: {error}"),
+        ));
+    }
+    if loading && draft.is_none() {
+        page = page.child(muted(theme, "Loading trainer settings…"));
+    }
+    if conflict {
+        let keep = {
+            let weak = weak.clone();
+            button(
+                theme,
+                fid("conflict.keep"),
+                "Keep my changes",
+                None,
+                ButtonVariant::Primary,
+                move |_, cx| {
+                    weak.update(cx, |tab, cx| tab.resolve_conflict(true, cx))
+                        .ok();
+                },
+            )
+        };
+        let reload = {
+            let weak = weak.clone();
+            button(
+                theme,
+                fid("conflict.reload"),
+                "Reload from disk",
+                None,
+                ButtonVariant::Secondary,
+                move |_, cx| {
+                    weak.update(cx, |tab, cx| tab.resolve_conflict(false, cx))
+                        .ok();
+                },
+            )
+        };
+        page = page.child(
+            section(theme, "Profile changed on disk")
+                .child(muted(theme, "This profile changed outside CrossHook while you edited it. Keep your changes or reload the file."))
+                .child(div().flex().gap(theme.spacing(8.0)).child(keep.build(focus, window, cx)).child(reload.build(focus, window, cx))),
+        );
+    }
+
+    if let Some(draft) = &draft {
+        page = page.child(trainer_section(
+            draft,
+            &types,
+            editable,
+            &path_state,
+            &type_select,
+            &loading_select,
+            &weak,
+            theme,
+            focus,
+            window,
+            cx,
+        ));
+        page = page.child(hooks::hooks_section(
+            draft,
+            editable,
+            tone,
+            &label,
+            detail.as_deref(),
+            open_hook.as_deref(),
+            &hook_name_state,
+            &hook_path_state,
+            &weak,
+            theme,
+            focus,
+            window,
+            cx,
+        ));
+        page = page.child(injection_section(
+            draft,
+            editable,
+            &method_select,
+            &stage_select,
+            &fallback_select,
+            &timeout_state,
+            &weak,
+            theme,
+            focus,
+            window,
+            cx,
+        ));
+    }
+
+    // Injection log tail: selectable, copyable, capped at 200 rows.
+    let mut tail_card = section(theme, "Recent injection log")
+        .child(muted(
+            theme,
+            "Runtime-only trainer lifecycle events for the selected profile.",
+        ))
+        .child(chip(theme, Tone::Neutral, tail_len.to_string()));
+    if tail_len == 0 {
+        tail_card = tail_card.child(muted(
+            theme,
+            "No trainer or injection events recorded for this profile in this session.",
+        ));
+    } else {
+        let weak_log = weak.clone();
+        let mut view = LogView::new(fid("log"), "Recent injection log", &log);
+        if let Some(clipboard) = clipboard {
+            view = view.on_copy(move |text, _, cx| clipboard.write_text(&text, cx));
+            let _ = weak_log;
+        }
+        tail_card = tail_card.child(
+            div()
+                .h(theme.scaled(220.0))
+                .child(view.build(focus, window, cx)),
+        );
+    }
+    page = page.child(tail_card);
+    page.into_any_element()
 }

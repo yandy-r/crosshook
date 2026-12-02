@@ -282,11 +282,27 @@ impl HeroScreen {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
                 HeroEffect::OpenInClassic { tab, profile } => {
-                    // Flush pending trainer edits before the handoff exits
-                    // the native UI (the write runs on the app runtime
-                    // while Classic starts).
-                    self.trainer.update(cx, trainer_tab::TrainerTab::flush);
-                    cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                    // Hand off only once pending trainer writes settle
+                    // (committed or failed), so quitting the native UI
+                    // cannot cancel a save in flight. With nothing pending
+                    // the event goes out directly.
+                    if !self.trainer.read(cx).has_unsaved() {
+                        cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                        continue;
+                    }
+                    let weak = cx.weak_entity();
+                    self.trainer.update(cx, |trainer, cx| {
+                        trainer.settle_then(
+                            std::rc::Rc::new(move |_settled, cx| {
+                                let profile = profile.clone();
+                                weak.update(cx, move |_screen, cx| {
+                                    cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                                })
+                                .ok();
+                            }),
+                            cx,
+                        );
+                    });
                 }
                 load => {
                     call(cx, self.runner.run(load), |screen, answer, cx| {

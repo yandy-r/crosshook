@@ -133,9 +133,14 @@ fn write_trainer(profile: &mut GameProfile, draft: &TrainerDraft) {
     profile.trainer.path.clone_from(&draft.trainer_path);
     profile.trainer.trainer_type.clone_from(&draft.trainer_type);
     profile.trainer.loading_mode = core_loading_mode(draft.loading_mode);
-    let mut gamescope = profile.launch.resolved_trainer_gamescope();
-    gamescope.enabled = draft.gamescope_enabled;
-    profile.launch.trainer_gamescope = gamescope;
+    // Only an actual change materializes a trainer-owned gamescope copy;
+    // an untouched inherited (game-derived) config stays inherited.
+    let inherited = profile.launch.resolved_trainer_gamescope();
+    if draft.gamescope_enabled != inherited.enabled {
+        let mut gamescope = inherited;
+        gamescope.enabled = draft.gamescope_enabled;
+        profile.launch.trainer_gamescope = gamescope;
+    }
     write_injection(profile, draft);
 }
 
@@ -159,24 +164,76 @@ fn apply_changed(
         gamescope.enabled = draft.gamescope_enabled;
         profile.launch.trainer_gamescope = gamescope;
     }
-    if draft.injection != original.injection {
-        // Start from the target's injection so its extras survive, then
-        // overwrite the edited configuration.
-        profile.injection = target.injection.clone();
-        write_injection(profile, draft);
+    // Injection merges field by field: only locally changed fields
+    // overwrite the target, so an outside edit to an unedited field (a
+    // method, a hook) survives "Keep my changes".
+    let (before, after) = (&original.injection, &draft.injection);
+    if after.loaded_hooks != before.loaded_hooks {
+        write_hooks(profile, &after.loaded_hooks);
+    }
+    if after.method != before.method {
+        profile.injection.method = core_method(after.method);
+    }
+    if after.stage != before.stage {
+        profile.injection.stage = core_stage(after.stage);
+    }
+    if after.timeout_ms != before.timeout_ms {
+        profile.injection.timeout_ms = after.timeout_ms;
+    }
+    if after.fallback != before.fallback {
+        profile.injection.fallback = core_fallback(after.fallback);
+    }
+    if after != before {
+        refresh_mirrors(profile);
     }
 }
 
-fn write_injection(profile: &mut GameProfile, draft: &TrainerDraft) {
+fn core_method(
+    method: crosshook_view_model::hero::InjectionMethod,
+) -> crosshook_core::profile::InjectionMethod {
+    use crosshook_core::profile::InjectionMethod as Core;
+    use crosshook_view_model::hero::InjectionMethod as View;
+    match method {
+        View::Disabled => Core::Disabled,
+        View::LoadLibrary => Core::LoadLibrary,
+        View::ManualMap => Core::ManualMap,
+    }
+}
+
+fn core_stage(
+    stage: crosshook_view_model::hero::InjectionStage,
+) -> crosshook_core::profile::InjectionStage {
+    use crosshook_core::profile::InjectionStage as Core;
+    use crosshook_view_model::hero::InjectionStage as View;
+    match stage {
+        View::TrainerLaunch => Core::TrainerLaunch,
+        View::GameProcessReady => Core::GameProcessReady,
+        View::Manual => Core::Manual,
+    }
+}
+
+fn core_fallback(
+    fallback: crosshook_view_model::hero::InjectionFallback,
+) -> crosshook_core::profile::InjectionFallback {
+    use crosshook_core::profile::InjectionFallback as Core;
+    use crosshook_view_model::hero::InjectionFallback as View;
+    match fallback {
+        View::WarnAndContinue => Core::WarnAndContinue,
+        View::DisableHook => Core::DisableHook,
+        View::AbortLaunch => Core::AbortLaunch,
+    }
+}
+
+/// Writes `hooks` as the profile's canonical hooks, keeping each kept
+/// hook's unknown TOML keys by id, and refreshes the legacy mirrors.
+fn write_hooks(profile: &mut GameProfile, hooks: &[crosshook_view_model::hero::LoadedDllHook]) {
     let extras: std::collections::HashMap<String, _> = profile
         .injection
         .loaded_hooks
         .iter()
         .map(|hook| (hook.id.clone(), hook.extra.clone()))
         .collect();
-    profile.injection.loaded_hooks = draft
-        .injection
-        .loaded_hooks
+    profile.injection.loaded_hooks = hooks
         .iter()
         .map(|hook| crosshook_core::profile::LoadedDllHook {
             id: hook.id.clone(),
@@ -186,45 +243,32 @@ fn write_injection(profile: &mut GameProfile, draft: &TrainerDraft) {
             extra: extras.get(&hook.id).cloned().unwrap_or_default(),
         })
         .collect();
-    profile.injection.method = match draft.injection.method {
-        crosshook_view_model::hero::InjectionMethod::Disabled => {
-            crosshook_core::profile::InjectionMethod::Disabled
-        }
-        crosshook_view_model::hero::InjectionMethod::LoadLibrary => {
-            crosshook_core::profile::InjectionMethod::LoadLibrary
-        }
-        crosshook_view_model::hero::InjectionMethod::ManualMap => {
-            crosshook_core::profile::InjectionMethod::ManualMap
-        }
-    };
-    profile.injection.stage = match draft.injection.stage {
-        crosshook_view_model::hero::InjectionStage::TrainerLaunch => {
-            crosshook_core::profile::InjectionStage::TrainerLaunch
-        }
-        crosshook_view_model::hero::InjectionStage::GameProcessReady => {
-            crosshook_core::profile::InjectionStage::GameProcessReady
-        }
-        crosshook_view_model::hero::InjectionStage::Manual => {
-            crosshook_core::profile::InjectionStage::Manual
-        }
-    };
+    refresh_mirrors(profile);
+}
+
+/// Refreshes `dll_paths`/`inject_on_launch` from the canonical hooks.
+fn refresh_mirrors(profile: &mut GameProfile) {
+    profile.injection.dll_paths = profile
+        .injection
+        .loaded_hooks
+        .iter()
+        .map(|hook| hook.path.clone())
+        .collect();
+    profile.injection.inject_on_launch = profile
+        .injection
+        .loaded_hooks
+        .iter()
+        .map(|hook| hook.enabled)
+        .collect();
+}
+
+fn write_injection(profile: &mut GameProfile, draft: &TrainerDraft) {
+    write_hooks(profile, &draft.injection.loaded_hooks);
+    profile.injection.method = core_method(draft.injection.method);
+    profile.injection.stage = core_stage(draft.injection.stage);
     profile.injection.timeout_ms = draft.injection.timeout_ms;
-    profile.injection.fallback = match draft.injection.fallback {
-        crosshook_view_model::hero::InjectionFallback::WarnAndContinue => {
-            crosshook_core::profile::InjectionFallback::WarnAndContinue
-        }
-        crosshook_view_model::hero::InjectionFallback::DisableHook => {
-            crosshook_core::profile::InjectionFallback::DisableHook
-        }
-        crosshook_view_model::hero::InjectionFallback::AbortLaunch => {
-            crosshook_core::profile::InjectionFallback::AbortLaunch
-        }
-    };
-    // Refresh the legacy mirrors from the canonical hooks, as the writer's
-    // normalization will; the revision hashes the normalized form either way.
-    let (paths, flags) = draft.injection.legacy_mirrors();
-    profile.injection.dll_paths = paths;
-    profile.injection.inject_on_launch = flags;
+    profile.injection.fallback = core_fallback(draft.injection.fallback);
+    refresh_mirrors(profile);
 }
 
 fn core_loading_mode(
@@ -311,6 +355,10 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
     } else {
         unreachable!("a failed read returned above unless keeping local changes")
     };
+    // Keep the exact profile handed to the writer: when the re-read
+    // fails, the fallback must adopt what was written (a keep-mine merge
+    // can differ from the old base), not the stale base.
+    let written_profile = profile.clone();
     if let Err(error) = app.services().profiles.save(name.clone(), profile).await {
         return TrainerSaveOutcome::Failed(error.into());
     }
@@ -328,11 +376,11 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
         }
         Err(error) => {
             tracing::warn!(%error, "profile re-read after trainer autosave failed");
-            let revision = trainer_draft_revision(&base, &draft);
+            let revision = revision_of(written_profile.clone());
             TrainerSaveOutcome::Committed {
                 loaded: Box::new(TrainerLoad {
-                    base: ProfileBase(apply_trainer_draft(&base.0, &draft)),
-                    draft,
+                    draft: trainer_draft_of(&written_profile),
+                    base: ProfileBase(written_profile),
                     revision: revision.clone(),
                 }),
                 revision,
@@ -437,6 +485,47 @@ mod tests {
         );
         assert_eq!(merged.trainer.trainer_type, "aurora");
         assert_eq!(merged.injection.timeout_ms, 2500);
+    }
+
+    #[test]
+    fn keep_mine_keeps_outside_injection_edits_to_unedited_fields() {
+        let base = profile();
+        let mut disk = base.clone();
+        disk.injection.method = crosshook_core::profile::InjectionMethod::ManualMap;
+        let mut draft = trainer_draft_of(&base);
+        draft.injection.timeout_ms = 2500;
+        let merged = apply_trainer_draft_onto(&disk, &base, &draft);
+        assert_eq!(
+            merged.injection.method,
+            crosshook_core::profile::InjectionMethod::ManualMap,
+            "unedited injection field keeps the outside value"
+        );
+        assert_eq!(merged.injection.timeout_ms, 2500);
+        assert_eq!(merged.injection.loaded_hooks.len(), 1);
+    }
+
+    #[test]
+    fn an_untouched_inherited_gamescope_is_not_materialized() {
+        let mut base = profile();
+        base.launch.gamescope.enabled = true;
+        base.launch.gamescope.internal_width = Some(1920);
+        // No trainer override: the shown config is game-derived.
+        let draft = trainer_draft_of(&base);
+        assert!(draft.gamescope_enabled && draft.gamescope_from_game);
+        let saved = apply_trainer_draft(&base, &draft);
+        assert_eq!(
+            saved.launch.trainer_gamescope.internal_width, None,
+            "an untouched save keeps the trainer config inherited"
+        );
+        let mut toggled = draft.clone();
+        toggled.gamescope_enabled = false;
+        let saved = apply_trainer_draft(&base, &toggled);
+        assert_eq!(
+            saved.launch.trainer_gamescope.internal_width,
+            Some(1920),
+            "toggling materializes the shown config as the trainer override"
+        );
+        assert!(!saved.launch.trainer_gamescope.enabled);
     }
 
     #[test]

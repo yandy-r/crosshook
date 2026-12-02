@@ -24,6 +24,11 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::bridge::{
+    call, trainer_draft_revision, ProfileBase, SessionUpdate, TrainerLoad, TrainerPort,
+    TrainerSaveJob, TrainerSaveOutcome,
+};
+use crate::platform::clipboard::Clipboard;
 use crosshook_view_model::hero::{TailScope, TrainerDraft, TrainerTail, MAX_TAIL_ROWS};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::library::SessionKind;
@@ -33,25 +38,14 @@ use crosshook_view_model::profile::autosave::{
 };
 use crosshook_view_model::profile::editor::TrainerTypeOption;
 use crosshook_view_model::ServiceError;
-use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::form::{SelectState, TextInputState};
-use crosshook_widgets::r#virtual::{LogChunk, LogRing, LogView, LogViewState};
-use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
-use crosshook_widgets::theme::Theme;
-use gpui::{
-    div, AnyElement, App, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
-    Styled as _, Task, Window,
-};
-
-use super::header::chip;
-use super::{button, muted, section, HeroContext, HeroScreen};
-use crate::bridge::{
-    call, trainer_draft_revision, ProfileBase, SessionUpdate, TrainerLoad, TrainerPort,
-    TrainerSaveJob, TrainerSaveOutcome,
-};
-use crate::platform::clipboard::Clipboard;
+use crosshook_widgets::r#virtual::{LogChunk, LogRing, LogViewState};
+use crosshook_widgets::theme::styles::Tone;
+use gpui::{App, AppContext as _, Context, Entity, Task, Window};
 
 mod view;
+
+pub(super) use view::build;
 
 /// Focus id prefix of the Trainer tab's controls.
 pub const PREFIX: &str = "hero.trainer";
@@ -87,6 +81,14 @@ pub struct TrainerTab {
     load_generation: u64,
     loading: bool,
     load_error: Option<String>,
+    /// Draft shown when the in-flight load started; an edit made during
+    /// the load survives its adoption.
+    load_snapshot: Option<TrainerDraft>,
+    /// A profile switch waiting for the outgoing profile's writes to
+    /// settle; the outgoing draft stays until then.
+    pending_switch: Option<(String, LaunchMethod)>,
+    /// Handoff waiters woken once writes settle (committed or failed).
+    settle_waiters: Vec<Rc<dyn Fn(bool, &mut gpui::App)>>,
     tail: TrainerTail,
     tail_profile: String,
     trainer_session: Option<String>,
@@ -129,6 +131,9 @@ impl TrainerTab {
             load_generation: 0,
             loading: false,
             load_error: None,
+            load_snapshot: None,
+            pending_switch: None,
+            settle_waiters: Vec::new(),
             tail: TrainerTail::new(),
             tail_profile: String::new(),
             trainer_session: None,
@@ -199,15 +204,41 @@ impl TrainerTab {
         AutosaveInstant::from_millis(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
     }
 
-    /// Shows `profile` (the hero's active profile): flushes the previous
-    /// profile's pending edits, then loads its trainer draft. A reload of
-    /// the same profile keeps unsaved edits (the hero summary reload must
-    /// not overwrite them).
+    /// Shows `profile` (the hero's active profile). While the outgoing
+    /// profile still has unsaved edits or a running write, the switch is
+    /// deferred (its draft stays, flushed) until those writes settle, so
+    /// no edit is abandoned; a failed write cancels the switch.
     pub fn sync_profile(&mut self, profile: &str, method: LaunchMethod, cx: &mut Context<Self>) {
         let profile = profile.trim().to_owned();
         if profile.is_empty() {
             return;
         }
+        if self.profile.as_deref() == Some(profile.as_str()) {
+            // Returning to the shown profile cancels a deferred switch.
+            self.pending_switch = None;
+            return;
+        }
+        if self
+            .pending_switch
+            .as_ref()
+            .is_some_and(|(pending, _)| pending == &profile)
+        {
+            return;
+        }
+        if self.profile.is_some() && (self.machine.is_dirty() || !self.in_flight.is_empty()) {
+            let effects = self.machine.apply(AutosaveEvent::Flush, self.now(cx));
+            self.apply_effects(effects, cx);
+            self.pending_switch = Some((profile, method));
+            cx.notify();
+            return;
+        }
+        self.switch_to(profile, method, cx);
+    }
+
+    /// Switches the tab to `profile` now: the outgoing draft is dropped
+    /// (its writes have settled), so a failed load cannot leave the old
+    /// profile's settings editable under the new name.
+    fn switch_to(&mut self, profile: String, method: LaunchMethod, cx: &mut Context<Self>) {
         if self.tail_profile != profile {
             self.tail.clear();
             self.log = LogViewState::new(LogRing::new(
@@ -218,16 +249,13 @@ impl TrainerTab {
             self.trainer_session = None;
             self.open_hook = None;
         }
-        if self.profile.as_deref() == Some(profile.as_str()) {
-            return;
-        }
-        // Write the previous profile's edits before leaving it.
-        if self.profile.is_some() && self.machine.is_dirty() {
-            let effects = self.machine.apply(AutosaveEvent::Flush, self.now(cx));
-            self.apply_effects(effects, cx);
-        }
-        self.profile = Some(profile.clone());
+        self.profile = Some(profile);
         self.conflict = false;
+        self.base = None;
+        self.draft = None;
+        self.seen_name = None;
+        self.seen_draft = None;
+        self.load_snapshot = None;
         self.begin_load(method, cx);
         if self.trainer_types.is_empty() {
             if let Some(port) = self.port.clone() {
@@ -254,6 +282,7 @@ impl TrainerTab {
         let generation = self.load_generation;
         self.loading = true;
         self.load_error = None;
+        self.load_snapshot = self.draft.clone();
         call(cx, port.load(profile), move |tab: &mut Self, result, cx| {
             if tab.load_generation != generation {
                 return;
@@ -293,11 +322,22 @@ impl TrainerTab {
             draft,
             revision,
         } = load;
+        // An edit made while this load ran is kept: only the base moves
+        // to the disk snapshot, and the kept draft stays dirty against it
+        // (the machine then saves it or raises its conflict with the
+        // values intact, instead of discarding them here).
+        let edited_during_load = match (&self.load_snapshot, &self.draft) {
+            (Some(snapshot), Some(current)) => current != snapshot,
+            _ => false,
+        };
+        self.load_snapshot = None;
         self.base = Some(base);
-        self.draft = Some(draft);
+        if !edited_during_load {
+            self.draft = Some(draft);
+        }
         self.load_error = None;
         let scope = AutosaveScope::saved(self.profile.clone().unwrap_or_default(), method);
-        let effects = self.machine.apply(
+        let mut effects = self.machine.apply(
             AutosaveEvent::Loaded {
                 scope,
                 revision,
@@ -305,6 +345,18 @@ impl TrainerTab {
             },
             self.now(cx),
         );
+        if edited_during_load {
+            if let (Some(base), Some(draft)) = (&self.base, &self.draft) {
+                let revision = trainer_draft_revision(base, draft);
+                effects.extend(self.machine.apply(
+                    AutosaveEvent::Edit {
+                        section: AutosaveSection::Trainer,
+                        revision,
+                    },
+                    self.now(cx),
+                ));
+            }
+        }
         self.seen_name = self.profile.clone();
         self.seen_draft = self.draft.clone();
         self.apply_effects(effects, cx);
@@ -476,7 +528,49 @@ impl TrainerTab {
                 self.apply_effects(effects, cx);
             }
         }
+        self.settle_check(cx);
         cx.notify();
+    }
+
+    /// Runs deferred work once no write is running: a pending profile
+    /// switch (only on success; a failure keeps the outgoing profile and
+    /// its edits) and the handoff waiters (with the outcome).
+    fn settle_check(&mut self, cx: &mut Context<Self>) {
+        if !self.in_flight.is_empty() {
+            return;
+        }
+        let failed = self.conflict
+            || self.machine.status().tone
+                == crosshook_view_model::profile::autosave::AutosaveTone::Error;
+        if self.machine.is_dirty() && !failed {
+            return;
+        }
+        let ok = !self.machine.is_dirty();
+        let waiters = std::mem::take(&mut self.settle_waiters);
+        for waiter in waiters {
+            waiter(ok, &mut *cx);
+        }
+        if ok {
+            if let Some((profile, method)) = self.pending_switch.take() {
+                self.switch_to(profile, method, cx);
+            }
+        } else {
+            // Stay on the outgoing profile; its edits remain for Retry.
+            self.pending_switch = None;
+        }
+    }
+
+    /// Flushes, then runs `then` once the writes settle (committed or
+    /// definitively failed). Runs at once when nothing is pending. The
+    /// Classic handoff waits on this so quitting cannot cancel a save.
+    pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut gpui::App)>, cx: &mut Context<Self>) {
+        if self.in_flight.is_empty() && !self.machine.is_dirty() {
+            then(true, &mut *cx);
+            return;
+        }
+        self.settle_waiters.push(then);
+        self.flush(cx);
+        self.settle_check(cx);
     }
 
     /// Writes pending edits now (profile switch, Classic handoff).
@@ -601,437 +695,5 @@ impl TrainerTab {
     }
 }
 
-fn fid(suffix: &str) -> FocusId {
-    FocusId::from(format!("{PREFIX}.{suffix}"))
-}
-
-/// Builds the Trainer tab for the hero's active profile.
-pub(super) fn build(
-    trainer: &Entity<TrainerTab>,
-    screen: &Entity<HeroScreen>,
-    _ctx: &HeroContext,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let (active, method) = {
-        let vm = &screen.read(cx).vm;
-        (
-            vm.active_profile().unwrap_or_default().to_owned(),
-            vm.profile()
-                .and_then(|load| load.ready())
-                .and_then(|profile| profile.method)
-                .unwrap_or(LaunchMethod::ProtonRun),
-        )
-    };
-    trainer.update(cx, |tab, cx| {
-        tab.ensure_states(window, cx);
-        if !active.is_empty() {
-            tab.sync_profile(&active, method, cx);
-        }
-    });
-    let weak = trainer.downgrade();
-    let snapshot = trainer.read(cx);
-    let draft = snapshot.draft.clone();
-    let editable = snapshot.port.is_some() && draft.is_some();
-    let (tone, label, detail) = snapshot.chip();
-    let conflict = snapshot.conflict;
-    let loading = snapshot.loading;
-    let load_error = snapshot.load_error.clone();
-    let tail_len = snapshot.tail.len();
-    let log = snapshot.log.clone();
-    let clipboard = snapshot.clipboard.clone();
-    let types = snapshot.trainer_types.clone();
-    let open_hook = snapshot.open_hook.clone();
-    let path_state = snapshot.path_input.clone();
-    let hook_name_state = snapshot.hook_name_input.clone();
-    let hook_path_state = snapshot.hook_path_input.clone();
-    let timeout_state = snapshot.timeout_input.clone();
-    let type_select = snapshot.type_select.clone();
-    let loading_select = snapshot.loading_select.clone();
-    let method_select = snapshot.method_select.clone();
-    let stage_select = snapshot.stage_select.clone();
-    let fallback_select = snapshot.fallback_select.clone();
-
-    let mut page = div().flex().flex_col().gap(theme.spacing(16.0));
-    if !editable && draft.is_none() && !loading {
-        page = page.child(muted(
-            theme,
-            "Trainer settings are read-only here. Edit in Profiles tab.",
-        ));
-    }
-    if let Some(error) = &load_error {
-        page = page.child(muted(
-            theme,
-            format!("Trainer settings could not be loaded: {error}"),
-        ));
-    }
-    if loading && draft.is_none() {
-        page = page.child(muted(theme, "Loading trainer settings…"));
-    }
-    if conflict {
-        let keep = {
-            let weak = weak.clone();
-            button(
-                theme,
-                fid("conflict.keep"),
-                "Keep my changes",
-                None,
-                ButtonVariant::Primary,
-                move |_, cx| {
-                    weak.update(cx, |tab, cx| tab.resolve_conflict(true, cx))
-                        .ok();
-                },
-            )
-        };
-        let reload = {
-            let weak = weak.clone();
-            button(
-                theme,
-                fid("conflict.reload"),
-                "Reload from disk",
-                None,
-                ButtonVariant::Secondary,
-                move |_, cx| {
-                    weak.update(cx, |tab, cx| tab.resolve_conflict(false, cx))
-                        .ok();
-                },
-            )
-        };
-        page = page.child(
-            section(theme, "Profile changed on disk")
-                .child(muted(theme, "This profile changed outside CrossHook while you edited it. Keep your changes or reload the file."))
-                .child(div().flex().gap(theme.spacing(8.0)).child(keep.build(focus, window, cx)).child(reload.build(focus, window, cx))),
-        );
-    }
-
-    if let Some(draft) = &draft {
-        page = page.child(view::trainer_section(
-            draft,
-            &types,
-            editable,
-            &path_state,
-            &type_select,
-            &loading_select,
-            &weak,
-            theme,
-            focus,
-            window,
-            cx,
-        ));
-        page = page.child(view::hooks_section(
-            draft,
-            editable,
-            tone,
-            &label,
-            detail.as_deref(),
-            open_hook.as_deref(),
-            &hook_name_state,
-            &hook_path_state,
-            &weak,
-            theme,
-            focus,
-            window,
-            cx,
-        ));
-        page = page.child(view::injection_section(
-            draft,
-            editable,
-            &method_select,
-            &stage_select,
-            &fallback_select,
-            &timeout_state,
-            &weak,
-            theme,
-            focus,
-            window,
-            cx,
-        ));
-    }
-
-    // Injection log tail: selectable, copyable, capped at 200 rows.
-    let mut tail_card = section(theme, "Recent injection log")
-        .child(muted(
-            theme,
-            "Runtime-only trainer lifecycle events for the selected profile.",
-        ))
-        .child(chip(theme, Tone::Neutral, tail_len.to_string()));
-    if tail_len == 0 {
-        tail_card = tail_card.child(muted(
-            theme,
-            "No trainer or injection events recorded for this profile in this session.",
-        ));
-    } else {
-        let weak_log = weak.clone();
-        let mut view = LogView::new(fid("log"), "Recent injection log", &log);
-        if let Some(clipboard) = clipboard {
-            view = view.on_copy(move |text, _, cx| clipboard.write_text(&text, cx));
-            let _ = weak_log;
-        }
-        tail_card = tail_card.child(
-            div()
-                .h(theme.scaled(220.0))
-                .child(view.build(focus, window, cx)),
-        );
-    }
-    page = page.child(tail_card);
-    page.into_any_element()
-}
-
-#[allow(clippy::too_many_arguments)]
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-    use std::future::ready;
-
-    use crosshook_view_model::hero::{InjectionLevel, InjectionRow, InjectionSource};
-    use gpui::{AppContext as _, TestAppContext};
-
-    use super::*;
-    use crate::bridge::{trainer_test_load, InjectionSeverity, LocalFuture, TrainerSaveOutcome};
-
-    #[derive(Default)]
-    struct Backend {
-        saves: Vec<(String, TrainerDraft)>,
-        fail: bool,
-        load_draft: TrainerDraft,
-    }
-
-    #[derive(Clone, Default)]
-    struct Fake(Rc<RefCell<Backend>>);
-
-    impl TrainerPort for Fake {
-        fn load(&self, _name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>> {
-            let draft = self.0.borrow().load_draft.clone();
-            Box::pin(ready(Ok(trainer_test_load(draft))))
-        }
-
-        fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome> {
-            if self.0.borrow().fail {
-                return Box::pin(ready(TrainerSaveOutcome::Failed(ServiceError::new(
-                    crosshook_view_model::ServiceErrorKind::Internal,
-                    "Disk is full.",
-                ))));
-            }
-            self.0
-                .borrow_mut()
-                .saves
-                .push((job.name.clone(), job.draft.clone()));
-            let loaded = trainer_test_load(job.draft);
-            let revision = crate::bridge::trainer_loaded_revision(&loaded.base);
-            Box::pin(ready(TrainerSaveOutcome::Committed {
-                loaded: Box::new(loaded),
-                revision,
-            }))
-        }
-
-        fn trainer_types(&self) -> LocalFuture<Result<Vec<TrainerTypeOption>, ServiceError>> {
-            Box::pin(ready(Ok(vec![TrainerTypeOption {
-                id: "unknown".into(),
-                display_name: "Unknown".into(),
-                requires_network: false,
-            }])))
-        }
-    }
-
-    fn injection(profile: &str, message: &str) -> SessionUpdate {
-        SessionUpdate::Injection {
-            severity: InjectionSeverity::Info,
-            message: message.into(),
-            profile_name: profile.into(),
-            timestamp: "2026-06-05T12:00:00.000Z".into(),
-            source: InjectionSource::Trainer,
-            session_kind: SessionKind::Trainer,
-            hook_name: None,
-            unsupported_runtime: false,
-        }
-    }
-
-    fn tab_with(fake: Fake, cx: &mut TestAppContext) -> Entity<TrainerTab> {
-        cx.update(|cx| cx.new(|cx| TrainerTab::new(Some(Rc::new(fake)), None, cx)))
-    }
-
-    #[gpui::test]
-    fn injection_rows_scope_to_the_trainer_session_and_cap_at_200(cx: &mut TestAppContext) {
-        let tab = tab_with(Fake::default(), cx);
-        tab.update(cx, |tab, cx| {
-            tab.sync_profile("Synthetic Quest", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        // Two trainer sessions and one game-kind row for the same profile.
-        tab.update(cx, |tab, cx| {
-            tab.on_session_update("trainer-1", &injection("Synthetic Quest", "own row"), cx);
-            tab.on_session_update(
-                "trainer-2",
-                &injection("Synthetic Quest", "other session"),
-                cx,
-            );
-            let mut game = injection("Synthetic Quest", "game row");
-            if let SessionUpdate::Injection { session_kind, .. } = &mut game {
-                *session_kind = SessionKind::Game;
-            }
-            tab.on_session_update("game-1", &game, cx);
-            tab.on_session_update("trainer-1", &injection("Other Quest", "wrong profile"), cx);
-        });
-        assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), 1);
-        tab.update(cx, |tab, _| tab.log.flush());
-        assert!(tab
-            .read_with(cx, |tab, _| tab.log().shown_text())
-            .contains("own row"));
-        // The noted session ends; its rows stay and the next session joins.
-        tab.update(cx, |tab, cx| {
-            tab.on_session_update(
-                "trainer-1",
-                &SessionUpdate::Exited {
-                    code: Some(0),
-                    signal: None,
-                },
-                cx,
-            );
-            for index in 0..205 {
-                tab.on_session_update(
-                    "trainer-2",
-                    &injection("Synthetic Quest", &format!("row {index}")),
-                    cx,
-                );
-            }
-        });
-        assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), MAX_TAIL_ROWS);
-        tab.update(cx, |tab, _| tab.log.flush());
-        let text = tab.read_with(cx, |tab, _| tab.log().shown_text());
-        assert!(text.contains("row 204"));
-        assert!(!text.contains("row 0\n") && !text.contains("other session"));
-        let _ = InjectionLevel::Info;
-        let _ = InjectionRow {
-            id: 0,
-            timestamp: String::new(),
-            profile_name: String::new(),
-            session_id: String::new(),
-            session_kind: SessionKind::Trainer,
-            level: InjectionLevel::Info,
-            source: InjectionSource::Trainer,
-            message: String::new(),
-            hook_name: None,
-            unsupported_runtime: false,
-        };
-    }
-
-    #[gpui::test]
-    fn trainer_edits_autosave_on_flush_and_failures_keep_the_draft(cx: &mut TestAppContext) {
-        let fake = Fake::default();
-        let tab = tab_with(fake.clone(), cx);
-        tab.update(cx, |tab, cx| {
-            tab.sync_profile("Synthetic Quest", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        tab.update(cx, |tab, cx| {
-            tab.draft.as_mut().unwrap().injection.timeout_ms = 2500;
-            tab.edited(cx);
-            assert!(tab.has_unsaved(), "the edit waits for the debounce/flush");
-            tab.flush(cx);
-        });
-        cx.run_until_parked();
-        assert_eq!(fake.0.borrow().saves.len(), 1);
-        assert_eq!(fake.0.borrow().saves[0].1.injection.timeout_ms, 2500);
-        assert!(!tab.read_with(cx, |tab, _| tab.has_unsaved()));
-
-        fake.0.borrow_mut().fail = true;
-        tab.update(cx, |tab, cx| {
-            tab.draft.as_mut().unwrap().injection.timeout_ms = 1200;
-            tab.edited(cx);
-            tab.flush(cx);
-        });
-        cx.run_until_parked();
-        // The failed write keeps the edited draft and reports the error.
-        assert_eq!(
-            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
-            1200
-        );
-        assert!(tab.read_with(cx, |tab, _| tab.has_unsaved()));
-    }
-
-    #[gpui::test]
-    fn a_save_finishing_after_a_profile_switch_never_adopts_the_old_base(cx: &mut TestAppContext) {
-        let fake = Fake::default();
-        let tab = tab_with(fake.clone(), cx);
-        tab.update(cx, |tab, cx| {
-            tab.sync_profile("Alpha", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        // Start Alpha's write, then switch to Beta before it lands.
-        tab.update(cx, |tab, cx| {
-            tab.draft.as_mut().unwrap().injection.timeout_ms = 2500;
-            tab.edited(cx);
-            tab.flush(cx);
-            tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        // Beta shows its own draft, and its next save is under Beta's name.
-        assert_eq!(
-            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
-            0
-        );
-        tab.update(cx, |tab, cx| {
-            tab.draft.as_mut().unwrap().injection.timeout_ms = 7;
-            tab.edited(cx);
-            tab.flush(cx);
-        });
-        cx.run_until_parked();
-        let saves = &fake.0.borrow().saves;
-        assert_eq!(saves.last().unwrap().0, "Beta");
-        assert_eq!(saves.last().unwrap().1.injection.timeout_ms, 7);
-    }
-
-    #[gpui::test]
-    fn refresh_refetches_a_clean_draft_and_preserves_a_dirty_one(cx: &mut TestAppContext) {
-        let fake = Fake::default();
-        let tab = tab_with(fake.clone(), cx);
-        tab.update(cx, |tab, cx| {
-            tab.sync_profile("Synthetic Quest", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        fake.0.borrow_mut().load_draft.injection.timeout_ms = 999;
-        tab.update(cx, |tab, cx| {
-            tab.refresh_if_clean(LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        assert_eq!(
-            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
-            999
-        );
-        // A dirty draft is not overwritten by a refresh.
-        tab.update(cx, |tab, cx| {
-            tab.draft.as_mut().unwrap().injection.timeout_ms = 42;
-            tab.edited(cx);
-        });
-        fake.0.borrow_mut().load_draft.injection.timeout_ms = 555;
-        tab.update(cx, |tab, cx| {
-            tab.refresh_if_clean(LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        assert_eq!(
-            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
-            42
-        );
-    }
-
-    #[gpui::test]
-    fn a_foreign_profile_row_does_not_claim_the_tail_session(cx: &mut TestAppContext) {
-        let tab = tab_with(Fake::default(), cx);
-        tab.update(cx, |tab, cx| {
-            tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
-        });
-        cx.run_until_parked();
-        tab.update(cx, |tab, cx| {
-            // Still-running trainer A emits for its own profile first.
-            tab.on_session_update("trainer-a", &injection("Alpha", "foreign row"), cx);
-            tab.on_session_update("trainer-b", &injection("Beta", "own row"), cx);
-        });
-        assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), 1);
-        tab.update(cx, |tab, _| tab.log.flush());
-        assert!(tab
-            .read_with(cx, |tab, _| tab.log().shown_text())
-            .contains("own row"));
-    }
-}
+mod tests;
