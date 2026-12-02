@@ -31,7 +31,7 @@ mod notifications;
 mod tests;
 
 use std::cell::OnceCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use gpui::{App, Context, SharedString, Subscription, Task, Window};
@@ -171,6 +171,9 @@ pub(crate) struct OverlayHost {
     on_toast_closed: Option<ToastClosedFn>,
     on_menu_closed: Option<DismissFn>,
     effects: VecDeque<Effect>,
+    /// The modals with an `on_dismiss_request` call queued and not yet run, so a second Escape
+    /// before it runs does not queue another.
+    pending_dismiss_requests: HashSet<OverlayId>,
     /// The focus scopes the root view has applied: opens minus closes.
     applied_depth: usize,
     toast_timer: Option<Task<()>>,
@@ -196,6 +199,7 @@ impl OverlayHost {
             on_toast_closed: None,
             on_menu_closed: None,
             effects: VecDeque::new(),
+            pending_dismiss_requests: HashSet::new(),
             applied_depth: 0,
             toast_timer: None,
             tooltip_timer: None,

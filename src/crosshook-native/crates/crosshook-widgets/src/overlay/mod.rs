@@ -37,6 +37,10 @@
 //!
 //! - **Top-only dismissal.** Escape, the gamepad's B and an outside click close only the topmost
 //!   overlay. A lower overlay never reacts while another is above it.
+//! - **Owner-handled dismissal.** A modal opened with [`ModalSpec::on_dismiss_request`] does not
+//!   close on Escape, the gamepad's B or an outside click its policy honours: the hook runs
+//!   (deferred) and the owner closes the modal or changes its content. Programmatic, action and
+//!   cancel dismissals still close it.
 //! - **Fail closed.** Every confirm resolves to a `bool`, and every path except an armed
 //!   affirmative button resolves `false`: Escape, B, Cancel, a full stack, a dropped host and a
 //!   closed window. An outside click does nothing on a confirm. Every confirm opens focused on
@@ -89,4 +93,6 @@ pub use triggers::tooltip::Tooltip;
 pub use view::dialog::{AlertSpec, ConfirmSpec, CONFIRM_ARM_DELAY};
 pub use view::menu::SelectFn;
 pub use view::menu_item::{MenuItem, MAX_MENU_ITEMS};
-pub use view::modal::{ContentFn, DismissFn, ModalCx, ModalSpec, BACKDROP, DEFAULT_MODAL_LABEL};
+pub use view::modal::{
+    ContentFn, DismissFn, DismissRequestFn, ModalCx, ModalSpec, BACKDROP, DEFAULT_MODAL_LABEL,
+};

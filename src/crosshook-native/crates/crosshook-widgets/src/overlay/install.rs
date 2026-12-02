@@ -18,7 +18,7 @@ use super::host::{Effect, Layer, LayerContent, Overlays, Snapshot};
 use super::keys::{DismissOverlay, DismissOverlayBack};
 use super::model::{DismissReason, OverlayId};
 use super::view::menu::{render_menu, render_popover, SelectFn};
-use super::view::modal::{render_modal, ModalCx, RequestCloseFn};
+use super::view::modal::{render_modal, DismissRequestFn, ModalCx};
 use super::view::toast::{render_toasts, ToastCallbacks};
 use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
@@ -279,7 +279,7 @@ impl Overlays {
 
     /// The callback a menu or popover reports its closing through: a user dismissal closes it only
     /// when its policy honours the reason.
-    fn close_fn(&self, id: OverlayId) -> RequestCloseFn {
+    fn close_fn(&self, id: OverlayId) -> DismissRequestFn {
         let overlays = self.clone();
         Rc::new(move |reason: DismissReason, _: &mut Window, cx: &mut App| {
             overlays.0.update(cx, |host, cx| {

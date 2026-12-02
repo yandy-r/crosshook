@@ -68,6 +68,24 @@ impl<T> From<&JobState<T>> for StartupPhase {
     }
 }
 
+/// Whether the first-run wizard should offer itself (`StartupReport::onboarding`,
+/// recomputed from settings and the profile list on every read).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OnboardingPrompt {
+    /// Onboarding has not been dismissed (`onboarding_completed` is unset).
+    pub show: bool,
+    /// At least one profile exists.
+    pub has_profiles: bool,
+}
+
+impl OnboardingPrompt {
+    /// Whether to open the wizard on start: not dismissed and no profile yet
+    /// (Classic `AppShell.tsx`).
+    pub fn should_open(&self) -> bool {
+        self.show && !self.has_profiles
+    }
+}
+
 /// What the native UI reads from the startup report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartupSnapshot {
@@ -78,6 +96,8 @@ pub struct StartupSnapshot {
     /// Neither the instance lock nor the session-bus name guards this
     /// process, so a second CrossHook could start beside it (YAN-1939).
     pub instance_unguarded: bool,
+    /// Whether the onboarding wizard is due.
+    pub onboarding: OnboardingPrompt,
 }
 
 impl StartupSnapshot {
@@ -96,6 +116,10 @@ impl From<&StartupReport> for StartupSnapshot {
             auto_load_profile: report.auto_load_profile.clone(),
             jobs: job_phases(&report.jobs),
             instance_unguarded: report.degraded.instance_unguarded,
+            onboarding: OnboardingPrompt {
+                show: report.onboarding.show,
+                has_profiles: report.onboarding.has_profiles,
+            },
         }
     }
 }
@@ -148,43 +172,56 @@ mod tests {
         );
     }
 
-    #[test]
-    fn snapshot_keeps_the_instance_unguarded_flag() {
+    fn report(instance_unguarded: bool, show: bool, has_profiles: bool) -> StartupReport {
         use crosshook_app::bootstrap::{
             DegradedStores, FlatpakMode, FlatpakStartup, OnboardingStartup, StartupJobs as AppJobs,
-            StartupReport,
         };
         use crosshook_core::metadata::MetadataStatus;
 
+        StartupReport {
+            auto_load_profile: None,
+            start_route: None,
+            onboarding: OnboardingStartup { show, has_profiles },
+            flatpak: FlatpakStartup {
+                mode: FlatpakMode::Native,
+                migration: None,
+            },
+            degraded: DegradedStores {
+                metadata: MetadataStatus::Ok,
+                metadata_error: None,
+                settings_unreadable: false,
+                logging_unavailable: false,
+                instance_unguarded,
+            },
+            jobs: AppJobs {
+                health: JobState::Pending,
+                offline_readiness: JobState::Pending,
+                version_scan: JobState::Pending,
+                umu_refresh: JobState::Pending,
+                background_portal: JobState::Pending,
+            },
+        }
+    }
+
+    #[test]
+    fn snapshot_keeps_the_instance_unguarded_flag() {
         for unguarded in [true, false] {
-            let report = StartupReport {
-                auto_load_profile: None,
-                start_route: None,
-                onboarding: OnboardingStartup {
-                    show: false,
-                    has_profiles: false,
-                },
-                flatpak: FlatpakStartup {
-                    mode: FlatpakMode::Native,
-                    migration: None,
-                },
-                degraded: DegradedStores {
-                    metadata: MetadataStatus::Ok,
-                    metadata_error: None,
-                    settings_unreadable: false,
-                    logging_unavailable: false,
-                    instance_unguarded: unguarded,
-                },
-                jobs: AppJobs {
-                    health: JobState::Pending,
-                    offline_readiness: JobState::Pending,
-                    version_scan: JobState::Pending,
-                    umu_refresh: JobState::Pending,
-                    background_portal: JobState::Pending,
-                },
-            };
-            let snapshot = StartupSnapshot::from(&report);
+            let snapshot = StartupSnapshot::from(&report(unguarded, false, false));
             assert_eq!(snapshot.instance_unguarded, unguarded);
+        }
+    }
+
+    #[test]
+    fn the_snapshot_projects_the_onboarding_prompt() {
+        for (show, has_profiles, opens) in [
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+            (false, true, false),
+        ] {
+            let prompt = StartupSnapshot::from(&report(false, show, has_profiles)).onboarding;
+            assert_eq!(prompt, OnboardingPrompt { show, has_profiles });
+            assert_eq!(prompt.should_open(), opens);
         }
     }
 
@@ -202,6 +239,10 @@ mod tests {
                 auto_load_profile: None,
                 jobs: vec![(job, StartupPhase::Running)],
                 instance_unguarded: false,
+                onboarding: OnboardingPrompt {
+                    show: false,
+                    has_profiles: false,
+                },
             };
             assert_eq!(snapshot.phase(job), Some(&StartupPhase::Running));
         }

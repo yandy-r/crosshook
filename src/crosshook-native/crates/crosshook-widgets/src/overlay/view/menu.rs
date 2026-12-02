@@ -23,7 +23,7 @@ use crate::overlay::model::DismissReason;
 use crate::overlay::motion;
 use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::positioned::{room, Positioned};
-use crate::overlay::view::modal::{ContentFn, ModalCx, RequestCloseFn};
+use crate::overlay::view::modal::{ContentFn, DismissRequestFn, ModalCx};
 use crate::theme::styles::{icon, surface, text, IconSize, SurfaceKind, TextRole};
 use crate::theme::{ColorToken, Theme};
 
@@ -141,7 +141,7 @@ pub(crate) fn render_menu(
     label: SharedString,
     menu_view: &MenuView,
     on_select: SelectFn,
-    on_close: RequestCloseFn,
+    on_close: DismissRequestFn,
     is_top: bool,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -234,7 +234,7 @@ pub(crate) fn render_popover(
     anchor: AnchorTarget,
     placement: Placement,
     content: &ContentFn,
-    on_close: RequestCloseFn,
+    on_close: DismissRequestFn,
     is_top: bool,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -269,7 +269,7 @@ pub(crate) fn render_popover(
 /// the control that was clicked still receives the press and its focus.
 fn light_dismiss(
     surface: gpui::Stateful<gpui::Div>,
-    on_close: RequestCloseFn,
+    on_close: DismissRequestFn,
 ) -> gpui::Stateful<gpui::Div> {
     surface.on_mouse_down_out(move |_, window, cx| {
         on_close(DismissReason::OutsideClick, window, cx);

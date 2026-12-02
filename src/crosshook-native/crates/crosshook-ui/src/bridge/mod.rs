@@ -44,6 +44,7 @@ mod keyed;
 mod launch;
 pub mod layout_prefs;
 mod library;
+mod onboarding;
 mod pane_prefs;
 mod portal_parent;
 mod portals;
@@ -95,6 +96,7 @@ pub use launch::{
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use onboarding::{AppOnboarding, OnboardingEffects, OnboardingPort};
 pub use pane_prefs::{PaneState, PaneWriter};
 pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};
 pub use profile_actions::{
@@ -115,7 +117,7 @@ pub use proton_manager::{
     progress_subscription, proton_manager_host, AppProtonManager, ProgressFeed, ProgressFeeds,
     ProtonDefaults, ProtonManagerEffects, ProtonManagerPort,
 };
-pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
+pub use startup_report::{OnboardingPrompt, StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,
     LogUpdate, SessionStream, SessionUpdate,

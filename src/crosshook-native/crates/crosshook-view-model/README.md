@@ -13,7 +13,7 @@ two worked screens (`library`, `settings`), the launch view-models
 (`launch`: dependency gate, pipeline and its detail panel), the Hero
 Detail model (`hero`), the profile autosave state machine (`profile::autosave`),
 the profile editor (`profile::editor`), its pure backdrop contrast
-(`profile::backdrop`), and the `testing` harness.
+(`profile::backdrop`), the onboarding wizard (`onboarding`), and the `testing` harness.
 
 ## Rules
 
@@ -735,8 +735,8 @@ assert equal output, so CI needs no Node.
   reference model. Strategies stay in `#[cfg(test)]` files; regressions are
   kept in `proptest-regressions/`.
 - Tests in `src/error/tests.rs`, `src/library/app/tests.rs`,
-  `src/launch/app/tests.rs`, and `src/profile/autosave/app/tests.rs` need the
-  `app` feature, so run both feature sets:
+  `src/launch/app/tests.rs`, `src/profile/autosave/app/tests.rs` and
+  `src/onboarding/app_tests.rs` need the `app` feature, so run both feature sets:
 
 ```bash
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-view-model
@@ -771,7 +771,8 @@ Workspace clippy and tests build default features only; CI adds the
   `crosshook-core` and the conversions (`From<&AppError>`/`From<AppError>` for
   `ServiceError`, `ProfileCard::from_summary`, `From` for `SessionId`,
   `SessionKind` and `RunningSession`, `running_snapshot`, `session_event`, and
-  the launch conversions listed in § _Launch and Hero Detail_).
+  the launch conversions listed in § _Launch and Hero Detail_, and the
+  onboarding readiness conversions listed in § _Onboarding wizard_).
   It is off because both crates depend on tokio, which would put tokio back in
   the tree. There is no self dev-dependency with features for the same reason.
   A bridge crate (which already depends on `crosshook-app`) enables it.
@@ -908,3 +909,41 @@ assert!(kept.body_ratio >= 4.5 && kept.large_ratio >= 3.0);
 let high = backdrop_contrast(Rgb::WHITE, grey(18), grey(238), grey(170), true);
 assert_eq!((high.alpha, high.composite), (1.0, grey(18)));
 ```
+
+## Onboarding wizard
+
+`onboarding::OnboardingWizard` is the state machine behind the first-run
+wizard (YAN-870). It owns the stage, the readiness result and the save flow;
+the draft lives in the profile editor, and the stage bodies reuse its
+sections (`OnboardingStage::editor_section`). Pure parts, all ports of the
+Classic `components/wizard/*` helpers:
+
+- `OnboardingStage`: order, native skip of the trainer both ways, titles,
+  `Step N of M` eyebrow (4 steps for `native`, 5 otherwise), footer labels.
+- `required_fields(&ProfileDraft, LaunchMethod)`: the review's required rows
+  with Classic ids and labels, `first_missing`, `all_satisfied`.
+- `apply_seed(&mut ProfileDraft, &ProfileCreateSeed)`: fills a new draft from
+  the game the wizard opened from (app id only if 1 to 12 digits).
+- `readiness`: plain snapshot types, severity badges, host tool grouping
+  (runtime, performance, overlay, compatibility, prefix tools, then A to Z),
+  OK/Missing/Optional badges, the summary sentence and the pre-run hint.
+
+Effects: `LoadCachedSnapshot` and `CheckReadiness` (both emitted on `Open`:
+the review shows the cached snapshot while the probe runs), `SaveDraft`,
+`DismissOnboarding` and `Close { created }`. A stale probe answer is dropped
+by `RequestId` (a superseded probe is not cancelled); a failed probe keeps
+the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
+fields satisfied) and does nothing otherwise. Skip and a successful save both
+dismiss onboarding and close, even if the dismiss fails (Classic left Skip
+open without a message); there is no completed stage. Catalog text is
+untrusted: the `app` conversions (`From` for `CheckSeverity`,
+`ReadinessCheck`, `HostToolRow`, `UmuGuidance`, `DeckCaveats` and
+`ReadinessSnapshot`, from a live result or the cached snapshot) keep only a
+well-formed `https://` docs URL (non-empty host, no userinfo, no whitespace,
+control or non-ASCII character), drop an install command with a control,
+line-separator, bidi or format character, keep alternatives as prose, and
+replace control characters in check messages and remediations with spaces.
+Views still render every catalog text through the widgets sanitizer. Nag
+dismissals are M3-12's. All state is
+runtime-only; `dismiss_onboarding` writes `onboarding_completed` to
+`settings.toml` through the bridge.
