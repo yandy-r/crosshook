@@ -27,6 +27,11 @@
 //!   without probing.
 //! - After the handoff, a cancel (the user reset) or a closed cancel channel
 //!   deregisters at once.
+//! - Once the watch owns the session, it also owns the linked-trainer
+//!   cascade: every ending after a handoff sends `LinkedSessionExit` to the
+//!   game's trainers before deregistering, as a `proton_run` game's
+//!   finalizer does. The helper's own exit is not the game's exit, so the
+//!   finalizer leaves the cascade to the watch when it hands off.
 //!
 //! The watcher never signals or kills anything: it only probes by executable
 //! name (same name-based match as the old UI poll, so a same-named process
@@ -44,6 +49,7 @@ use crosshook_core::launch::{
 use tokio::sync::{broadcast, oneshot};
 use tokio::time::Instant;
 
+use super::finalizer::cascade_linked_children;
 use super::run_blocking;
 use crate::services::BoxFuture;
 
@@ -167,7 +173,8 @@ pub(super) async fn watch_steam_game(
         }
     };
 
-    // Phase 2: the helper exited and the watcher owns deregistration.
+    // Phase 2: the helper exited and the watcher owns the cascade and
+    // deregistration.
     if !cancelled {
         tokio::select! {
             () = wait_for_game_exit(&watch, appear_timeout) => {}
@@ -178,6 +185,7 @@ pub(super) async fn watch_steam_game(
             }
         }
     }
+    cascade_linked_children(&watch.registry, watch.session_id);
     let removed = watch
         .registry
         .deregister_with_exit(watch.session_id, None, None);

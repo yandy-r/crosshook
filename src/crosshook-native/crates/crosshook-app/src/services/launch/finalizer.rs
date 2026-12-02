@@ -5,8 +5,10 @@
 //! (with the child's exit code and signal), and unregisters the portal. A
 //! Steam game session whose helper exited successfully or was killed by a
 //! signal hands its deregister step to the Steam game watch instead, because
-//! the game may outlive the helper child; a helper with a non-zero exit code
-//! or no status deregisters here with its real status. If the session task
+//! the game may outlive the helper child, together with the linked-trainer
+//! cascade (the helper's exit is not the game's exit); a helper with a
+//! non-zero exit code or no status cascades and deregisters here with its
+//! real status. If the session task
 //! panics or is dropped first, [`Drop`] still runs the teardown steps that
 //! had not finished (`Exited`, cascade, hooks, deregister without an exit
 //! status, portal). Earlier steps are not replayed, and `Exited` is
@@ -16,6 +18,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::panic::AssertUnwindSafe;
 use std::process::ExitStatus;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crosshook_core::launch::diagnostics::{FailureMode, MAX_LOG_TAIL_BYTES};
 use crosshook_core::launch::{
@@ -81,9 +84,12 @@ impl SessionGuard {
         }
         self.publish_trainer_wrap_up(&report);
         self.publish_exited(exit_code, signal);
-        self.cascade();
+        let appear_window = self.steam_appear_window(exit_code, signal);
+        if appear_window.is_none() {
+            self.cascade();
+        }
         self.run_hooks().await;
-        self.deregister(exit_code, signal);
+        self.deregister(appear_window, exit_code, signal);
         self.unregister_portal().await;
     }
 
@@ -258,31 +264,48 @@ impl SessionGuard {
         }
     }
 
+    /// The appear window to hand the deregister step (and the cascade) to the
+    /// Steam game watch with, or `None` when this guard finishes the session
+    /// itself: [`APPEAR_TIMEOUT`] when the helper exited successfully (code 0,
+    /// no signal), and the short [`SIGNALLED_APPEAR_TIMEOUT`] when a signal
+    /// killed it, because a signal after its `steam -applaunch` line leaves
+    /// the game starting. A helper with a non-zero exit code, or one that
+    /// could not be waited on, never started the game. Sessions without a
+    /// watch never hand off.
+    fn steam_appear_window(&self, code: Option<i32>, signal: Option<i32>) -> Option<Duration> {
+        self.ctx.deregister_handoff.as_ref()?;
+        match (code, signal) {
+            (_, Some(_)) => Some(SIGNALLED_APPEAR_TIMEOUT),
+            (Some(0), None) => Some(APPEAR_TIMEOUT),
+            _ => None,
+        }
+    }
+
     /// Removes the session with its exit status, or passes the step to the
-    /// Steam game watch with an appear window: [`APPEAR_TIMEOUT`] when the
-    /// helper exited successfully (code 0, no signal), and the short
-    /// [`SIGNALLED_APPEAR_TIMEOUT`] when a signal killed it, because a signal
-    /// after its `steam -applaunch` line leaves the game starting. A helper
-    /// with a non-zero exit code, or one that could not be waited on, never
-    /// started the game, so it deregisters here with its real status;
-    /// dropping the handoff sender ends the watch. A refused handoff (the
-    /// watch already finished) also falls back to deregistering here.
-    fn deregister(&mut self, code: Option<i32>, signal: Option<i32>) {
+    /// Steam game watch with `appear_window` (see
+    /// [`Self::steam_appear_window`]). Without a window the handoff sender is
+    /// dropped, which ends the watch. A refused handoff (the watch already
+    /// finished) falls back to cascading and deregistering here, so a linked
+    /// trainer is never orphaned.
+    fn deregister(
+        &mut self,
+        appear_window: Option<Duration>,
+        code: Option<i32>,
+        signal: Option<i32>,
+    ) {
         if self.deregistered {
             return;
         }
         self.deregistered = true;
         let handoff = self.ctx.deregister_handoff.take();
-        let appear_timeout = match (code, signal) {
-            (_, Some(_)) => Some(SIGNALLED_APPEAR_TIMEOUT),
-            (Some(0), None) => Some(APPEAR_TIMEOUT),
-            _ => None,
-        };
-        if let (Some(handoff), Some(appear_timeout)) = (handoff, appear_timeout) {
-            if handoff.send(appear_timeout).is_ok() {
+        if let (Some(handoff), Some(appear_window)) = (handoff, appear_window) {
+            if handoff.send(appear_window).is_ok() {
+                // The watch cascades when the game itself ends.
+                self.cascaded = true;
                 return;
             }
         }
+        self.cascade();
         self.ctx
             .registry
             .deregister_with_exit(self.ctx.session_id, code, signal);
@@ -380,9 +403,12 @@ fn log_hook_warnings(hooks: &[LaunchHook], context: &LaunchHookExecutionContext)
 }
 
 /// Signals a game session's linked trainers with `LinkedSessionExit`. Shared
-/// by the normal finish path and the drop path so the cascade can only ever
-/// run once, from one implementation.
-fn cascade_linked_children(registry: &Arc<LaunchSessionRegistry>, session_id: SessionId) {
+/// by the normal finish path, the drop path and the Steam game watch, so
+/// every game ending cascades through one implementation.
+pub(super) fn cascade_linked_children(
+    registry: &Arc<LaunchSessionRegistry>,
+    session_id: SessionId,
+) {
     let signalled = registry.cancel_linked_children(session_id, TeardownReason::LinkedSessionExit);
     if signalled > 0 {
         tracing::info!(

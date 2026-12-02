@@ -26,14 +26,14 @@ use crate::events::AppEvent;
 
 /// Probe answering from a script, repeating the last answer when it runs out.
 #[derive(Clone)]
-struct ScriptedProbe {
+pub(super) struct ScriptedProbe {
     answers: Arc<Mutex<VecDeque<Option<bool>>>>,
     calls: Arc<AtomicUsize>,
 }
 
 impl ScriptedProbe {
     /// Every answer known (`Some`).
-    fn new(answers: &[bool]) -> Self {
+    pub(super) fn new(answers: &[bool]) -> Self {
         let answers: Vec<_> = answers.iter().copied().map(Some).collect();
         Self::with_unknowns(&answers)
     }
@@ -66,16 +66,16 @@ impl ScriptedProbe {
     }
 }
 
-struct Running {
-    registry: Arc<LaunchSessionRegistry>,
-    id: SessionId,
-    outcome: WatchdogOutcome,
+pub(super) struct Running {
+    pub(super) registry: Arc<LaunchSessionRegistry>,
+    pub(super) id: SessionId,
+    pub(super) outcome: WatchdogOutcome,
     handoff: Option<oneshot::Sender<Duration>>,
-    task: JoinHandle<()>,
+    pub(super) task: JoinHandle<()>,
 }
 
 impl Running {
-    fn registered(&self) -> bool {
+    pub(super) fn registered(&self) -> bool {
         self.registry
             .snapshot()
             .0
@@ -83,16 +83,16 @@ impl Running {
             .any(|info| info.session_id == self.id)
     }
 
-    fn hand_off(&mut self) {
+    pub(super) fn hand_off(&mut self) {
         self.hand_off_with(APPEAR_TIMEOUT);
     }
 
-    fn hand_off_with(&mut self, appear_timeout: Duration) {
+    pub(super) fn hand_off_with(&mut self, appear_timeout: Duration) {
         self.handoff.take().unwrap().send(appear_timeout).unwrap();
     }
 }
 
-fn start_watch(probe: &ScriptedProbe) -> Running {
+pub(super) fn start_watch(probe: &ScriptedProbe) -> Running {
     let registry = Arc::new(LaunchSessionRegistry::new());
     let (id, cancel_rx): (SessionId, broadcast::Receiver<TeardownReason>) =
         registry.register(SessionKind::Game, "steam-profile");
@@ -116,13 +116,13 @@ fn start_watch(probe: &ScriptedProbe) -> Running {
 }
 
 /// Lets the watcher run until it parks on a timer or a channel.
-async fn settle() {
+pub(super) async fn settle() {
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
 }
 
-async fn advance(by: Duration) {
+pub(super) async fn advance(by: Duration) {
     tokio::time::advance(by).await;
     settle().await;
 }
@@ -350,7 +350,9 @@ async fn exit_within(
 
 /// A Steam game guard on the service registry (bus observer attached) whose
 /// deregister step may be handed off on the returned receiver.
-fn steam_guard(harness: &Harness) -> (SessionGuard, SessionId, oneshot::Receiver<Duration>) {
+pub(super) fn steam_guard(
+    harness: &Harness,
+) -> (SessionGuard, SessionId, oneshot::Receiver<Duration>) {
     let registry = Arc::clone(harness.service.registry());
     let (id, _cancel) = registry.register(SessionKind::Game, "finalizer-profile");
     let (handoff, handoff_rx) = oneshot::channel();

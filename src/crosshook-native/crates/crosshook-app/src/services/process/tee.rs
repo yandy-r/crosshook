@@ -33,15 +33,9 @@ pub(crate) struct PipeTee {
 }
 
 impl PipeTee {
-    /// Waits out the tee: readers to EOF, writer drained and flushed. Failures
-    /// are logged; the tee must never make a run fail.
-    pub(crate) async fn finish(self) {
-        join_readers(self.readers).await;
-        join_writer(self.writer).await;
-    }
-
-    /// Like [`finish`](Self::finish), but the readers get at most `grace`
-    /// to reach EOF and are abandoned at once when `cancel` fires.
+    /// Waits for the readers to reach EOF and the writer to flush, but the
+    /// readers get at most `grace` and are abandoned at once when `cancel`
+    /// fires. Failures are logged; the tee must never make a run fail.
     ///
     /// A descendant that outlives the supervised group (or left it) can hold
     /// the pipes open forever, so EOF is not guaranteed after the leader
@@ -65,6 +59,42 @@ impl PipeTee {
         // writer ends after the chunks already queued.
         join_writer(self.writer).await;
         drained
+    }
+}
+
+impl PipeTee {
+    /// Waits up to `grace` for the readers to reach EOF and the writer to
+    /// flush; past that, leaves the tee running in the background and
+    /// returns `false`.
+    ///
+    /// For sessions whose descendants may keep the pipes open after the
+    /// child exits without being part of what the session waits for (a
+    /// Proton game's `wineserver`, kept alive by a trainer in the same
+    /// prefix). Unlike [`finish_within`](Self::finish_within) nothing is
+    /// aborted: the read ends stay open and keep draining into the log until
+    /// the holder exits, so the holder never blocks on a full pipe or gets
+    /// `SIGPIPE`. The detached tasks hold only the pipe ends and the log
+    /// handle, and end at EOF.
+    pub(crate) async fn finish_or_detach(self, grace: Duration) -> bool {
+        let Self { readers, writer } = self;
+        let mut drain = tokio::spawn(async move {
+            join_readers(readers).await;
+            join_writer(writer).await;
+        });
+        tokio::select! {
+            biased;
+            joined = &mut drain => {
+                if let Err(error) = joined {
+                    tracing::warn!(%error, "process log tee task failed");
+                }
+                true
+            }
+            () = tokio::time::sleep(grace) => {
+                // Dropping the handle detaches the drain; it is not aborted.
+                drop(drain);
+                false
+            }
+        }
     }
 }
 
