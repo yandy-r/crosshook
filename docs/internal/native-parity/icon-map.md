@@ -88,6 +88,7 @@ Classic draws these with browser chrome or text; the native shell (`crates/cross
 | `.crosshook-optional-section__summary` disclosure (CSS)                                     | `▶`, rotated when open | `Icon::ChevronRight`                                        |
 | `DiscoveryResultCard` expand / collapse                                                     | `▼`, `▲`               | `Icon::ChevronDown`, `Icon::ChevronUp`                      |
 | `HeroProfileCardList` selected profile                                                      | `✓`                    | `Icon::Check`                                               |
+| `LaunchPipeline` node status (`STATUS_ICON`)                                                | `✓`, `✗`, `●`, `—`     | `Icon::Check`, `Icon::X`, `Icon::Dot`, `Icon::Minus`        |
 
 Not icons, so not mapped: `…` (truncation), `→` inside prose ("Properties → General"), `×` in dimensions ("460×215"), `—` list prefixes.
 

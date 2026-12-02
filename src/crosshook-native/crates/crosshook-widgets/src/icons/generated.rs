@@ -45,6 +45,8 @@ pub enum Icon {
     CircleX,
     /// `assets/icons/lucide/compass.svg`
     Compass,
+    /// `assets/icons/lucide/dot.svg`
+    Dot,
     /// `assets/icons/lucide/download.svg`
     Download,
     /// `assets/icons/lucide/external-link.svg`
@@ -65,6 +67,8 @@ pub enum Icon {
     LayoutGrid,
     /// `assets/icons/lucide/list.svg`
     List,
+    /// `assets/icons/lucide/minus.svg`
+    Minus,
     /// `assets/icons/lucide/panel-left-close.svg`
     PanelLeftClose,
     /// `assets/icons/lucide/panel-left-open.svg`
@@ -167,6 +171,7 @@ impl Icon {
         Icon::CircleCheck,
         Icon::CircleX,
         Icon::Compass,
+        Icon::Dot,
         Icon::Download,
         Icon::ExternalLink,
         Icon::Globe,
@@ -177,6 +182,7 @@ impl Icon {
         Icon::Info,
         Icon::LayoutGrid,
         Icon::List,
+        Icon::Minus,
         Icon::PanelLeftClose,
         Icon::PanelLeftOpen,
         Icon::Pencil,
@@ -241,6 +247,7 @@ impl Icon {
             Icon::CircleCheck => "crosshook/icons/lucide/circle-check.svg",
             Icon::CircleX => "crosshook/icons/lucide/circle-x.svg",
             Icon::Compass => "crosshook/icons/lucide/compass.svg",
+            Icon::Dot => "crosshook/icons/lucide/dot.svg",
             Icon::Download => "crosshook/icons/lucide/download.svg",
             Icon::ExternalLink => "crosshook/icons/lucide/external-link.svg",
             Icon::Globe => "crosshook/icons/lucide/globe.svg",
@@ -251,6 +258,7 @@ impl Icon {
             Icon::Info => "crosshook/icons/lucide/info.svg",
             Icon::LayoutGrid => "crosshook/icons/lucide/layout-grid.svg",
             Icon::List => "crosshook/icons/lucide/list.svg",
+            Icon::Minus => "crosshook/icons/lucide/minus.svg",
             Icon::PanelLeftClose => "crosshook/icons/lucide/panel-left-close.svg",
             Icon::PanelLeftOpen => "crosshook/icons/lucide/panel-left-open.svg",
             Icon::Pencil => "crosshook/icons/lucide/pencil.svg",
@@ -396,6 +404,10 @@ impl Icon {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/compass.svg"
             )),
+            Icon::Dot => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/dot.svg"
+            )),
             Icon::Download => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/download.svg"
@@ -435,6 +447,10 @@ impl Icon {
             Icon::List => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/list.svg"
+            )),
+            Icon::Minus => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/lucide/minus.svg"
             )),
             Icon::PanelLeftClose => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),

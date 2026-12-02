@@ -8,7 +8,9 @@ use std::rc::Rc;
 
 use crosshook_ui::bridge::{HeroPort, LocalFuture};
 use crosshook_ui::shell::{LayoutPrefs, Shell, ShellHost};
-use crosshook_view_model::hero::{HealthLevel, HeroHealth, HeroProfile, StoreMetadata};
+use crosshook_view_model::hero::{
+    HealthLevel, HeroHealth, HeroIntent, HeroProfile, HeroTab, StoreMetadata,
+};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::library::LibraryIntent;
 use crosshook_view_model::ServiceError;
@@ -22,13 +24,25 @@ use super::fake_launch;
 use super::library_rails::{self, Fixture};
 
 /// Opens the shell on Hero Detail's Overview tab for "alpha".
-///
-/// The Launch options tab is not snapshotted yet: its pipeline draws the
-/// status marks as text characters outside the embedded font, which come from
-/// a system font and differ between machines (YAN-2794).
 pub(super) fn open(
     cx: &mut HeadlessAppContext,
+    viewport: (u32, u32),
+) -> anyhow::Result<AnyWindowHandle> {
+    open_on_tab(cx, viewport, HeroTab::Overview)
+}
+
+/// Opens the shell on Hero Detail's Launch options tab for "alpha".
+pub(super) fn open_launch_options(
+    cx: &mut HeadlessAppContext,
+    viewport: (u32, u32),
+) -> anyhow::Result<AnyWindowHandle> {
+    open_on_tab(cx, viewport, HeroTab::LaunchOptions)
+}
+
+fn open_on_tab(
+    cx: &mut HeadlessAppContext,
     (width, height): (u32, u32),
+    tab: HeroTab,
 ) -> anyhow::Result<AnyWindowHandle> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -57,6 +71,19 @@ pub(super) fn open(
         window.press("enter", cx);
     })?;
     cx.run_until_parked();
+    if tab != HeroTab::Overview {
+        let hero = cx.update(|cx| {
+            shell
+                .read(cx)
+                .hero()
+                .expect("the Hero Detail screen")
+                .clone()
+        });
+        hero.update(cx, |screen, cx| {
+            screen.send(HeroIntent::SelectTab(tab), cx);
+        });
+        cx.run_until_parked();
+    }
     Ok(window)
 }
 
