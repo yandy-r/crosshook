@@ -1,9 +1,10 @@
 //! Toolkit-facing platform glue that needs no `crosshook-app` service:
-//! command-line parsing, the renderer override, the GPUI Kit theme mapping,
+//! the `malloc` tuning, command-line parsing, the renderer override, the GPUI Kit theme mapping,
 //! the focus keys for GPUI Kit widgets, the `log` → `tracing` bridge for
 //! gpui's own diagnostics, and the file-dialog, link and clipboard seams
 //! (their portal side is in `bridge`).
 
+pub mod allocator;
 pub mod cli;
 pub mod clipboard;
 pub mod dialogs;

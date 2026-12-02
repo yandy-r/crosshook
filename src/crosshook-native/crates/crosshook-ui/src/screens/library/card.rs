@@ -6,13 +6,15 @@ use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, IconSize};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    div, img, prelude::FluentBuilder as _, AnyElement, App, Div, ElementId, Entity, ImageSource,
-    InteractiveElement as _, IntoElement as _, MouseButton, ObjectFit, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window,
+    div, prelude::FluentBuilder as _, AnyElement, App, Div, ElementId, Entity,
+    InteractiveElement as _, IntoElement as _, MouseButton, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::{DetailTab, LibraryScreen};
-use crate::media::{cover_placeholder, CoverKey, CoverState, PlaceholderMotion, TextureSize};
+use crate::media::{
+    cover_placeholder, paint_cover, CoverArt, CoverKey, CoverState, PlaceholderMotion, TextureSize,
+};
 
 /// The name a card shows: the trimmed game name, else the profile name (Classic
 /// `gameName || name`). Hero's title follows the same rule, so route announcements match it.
@@ -55,6 +57,10 @@ pub(super) struct Tile {
     pub selected: bool,
     /// `None` when the profile has no art id: initials, no request.
     pub cover: Option<CoverState>,
+    /// The key `cover` was read under, and the cache holding it: painting a
+    /// ready cover frees its CPU-side pixels there.
+    pub cover_key: Option<CoverKey>,
+    pub covers: Entity<CoverArt>,
     pub favorites_available: bool,
 }
 
@@ -74,12 +80,17 @@ impl Tile {
                     .is_some_and(|picked| picked.name == card.name);
             (card, selected, s.vm.favorites_available(), s.covers.clone())
         };
-        let cover = cover_key(&card, size).map(|key| covers.update(cx, |c, _| c.state(&key)));
+        let key = cover_key(&card, size);
+        let cover = key
+            .as_ref()
+            .map(|key| covers.update(cx, |c, _| c.state(key)));
         Some(Self {
             index,
             card,
             selected,
             cover,
+            cover_key: key,
+            covers,
             favorites_available,
         })
     }
@@ -88,15 +99,14 @@ impl Tile {
 /// The cover area, filling its parent: the art, the loading placeholder, or the initials.
 pub(super) fn cover(theme: &Theme, tile: &Tile, cx: &App, initials_size: f32) -> AnyElement {
     let id = ElementId::NamedInteger("library.cover".into(), tile.index as u64);
-    match &tile.cover {
-        Some(CoverState::Ready(cover)) => img(ImageSource::Render(cover.image.clone()))
-            .size_full()
-            .object_fit(ObjectFit::Cover)
-            .into_any_element(),
-        Some(state @ CoverState::Loading) => {
+    match (&tile.cover, &tile.cover_key) {
+        (Some(CoverState::Ready(cover)), Some(key)) => {
+            paint_cover(tile.covers.clone(), key.clone(), cover.clone()).into_any_element()
+        }
+        (Some(state @ CoverState::Loading), _) => {
             cover_placeholder(id, PlaceholderMotion::for_state(state, theme, cx), theme)
         }
-        Some(CoverState::Missing) | None => div()
+        _ => div()
             .size_full()
             .flex()
             .items_center()

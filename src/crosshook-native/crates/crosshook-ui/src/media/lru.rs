@@ -46,6 +46,11 @@ impl<K: Eq + Hash + Clone, V> WeightedLru<K, V> {
         Some(&slot.value)
     }
 
+    /// The value under `key`, mutably, without changing its recency.
+    pub fn peek_mut(&mut self, key: &K) -> Option<&mut V> {
+        self.slots.get_mut(key).map(|slot| &mut slot.value)
+    }
+
     /// Whether `key` is present, without changing its recency.
     pub fn contains(&self, key: &K) -> bool {
         self.slots.contains_key(key)

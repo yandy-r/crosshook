@@ -1,5 +1,6 @@
-//! Forwards gpui's `log` records into CrossHook's `tracing` subscriber and
-//! remembers the GPU adapter gpui selected.
+//! Forwards gpui's `log` records into CrossHook's `tracing` subscriber,
+//! remembers the GPU adapter gpui selected and counts GPU device recoveries
+//! (each one empties gpui's sprite atlas).
 //!
 //! `crosshook-app` installs a `tracing` subscriber during `App::bootstrap`;
 //! gpui, wgpu and GPUI Kit log through the `log` facade, which nothing else
@@ -13,6 +14,7 @@
 //! CrossHook-owned text. The filter sits in [`LogBridge::enabled`], so a gilrs
 //! record is dropped before its arguments are ever formatted.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use crosshook_widgets::text::one_line;
@@ -20,10 +22,15 @@ use crosshook_widgets::text::one_line;
 /// gpui's adapter-selection line, e.g. `Selected GPU adapter: "…" (Vulkan)`.
 const ADAPTER_PREFIX: &str = "Selected GPU adapter:";
 
+/// gpui's line after it rebuilt a lost GPU device and emptied its atlas
+/// (`gpui_wgpu::wgpu_renderer`, gpui-pre 0.3.14).
+const GPU_RECOVERED: &str = "GPU recovery complete";
+
 /// Longest forwarded message; third-party text is flattened to one line.
 const MESSAGE_MAX: usize = 1000;
 
 static SELECTED_ADAPTER: Mutex<Option<String>> = Mutex::new(None);
+static GPU_RECOVERIES: AtomicU64 = AtomicU64::new(0);
 
 struct LogBridge;
 
@@ -45,6 +52,8 @@ impl log::Log for LogBridge {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
                 Some(adapter.trim().to_owned());
+        } else if message == GPU_RECOVERED {
+            GPU_RECOVERIES.fetch_add(1, Ordering::Relaxed);
         }
         let target = record.target();
         match record.level() {
@@ -87,6 +96,13 @@ pub fn selected_adapter() -> Option<String> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
+}
+
+/// How many times gpui has recovered a lost GPU device in this process. Each
+/// recovery empties the sprite atlas, so textures that keep no CPU-side
+/// pixels (released covers) must be reloaded.
+pub fn gpu_recoveries() -> u64 {
+    GPU_RECOVERIES.load(Ordering::Relaxed)
 }
 
 /// `adapter="…" backend=… software=… driver="…"` for the window's GPU.
@@ -171,6 +187,25 @@ mod tests {
             format_args!("Selected GPU adapter: \"Test GPU\" (Vulkan)"),
         ));
         assert_eq!(selected_adapter().as_deref(), Some("\"Test GPU\" (Vulkan)"));
+    }
+
+    #[test]
+    fn counts_gpu_recoveries() {
+        let bridge = LogBridge;
+        let before = gpu_recoveries();
+        bridge.log(&record(
+            log::Level::Info,
+            "gpui_wgpu::wgpu_renderer",
+            format_args!("{GPU_RECOVERED}"),
+        ));
+        assert!(gpu_recoveries() > before);
+        let after = gpu_recoveries();
+        bridge.log(&record(
+            log::Level::Info,
+            "naga::front",
+            format_args!("{GPU_RECOVERED}"),
+        ));
+        assert_eq!(gpu_recoveries(), after, "only gpui's renderer counts");
     }
 
     #[test]

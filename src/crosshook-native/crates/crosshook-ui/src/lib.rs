@@ -35,6 +35,8 @@ const EXIT_FATAL: u8 = 1;
 
 /// The `crosshook-ui` entry point: Phase A → Phase B → gpui event loop.
 pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
+    // Before any thread or large allocation exists (YAN-2795).
+    platform::allocator::tune();
     let cli = match CliArgs::parse(args) {
         Ok(cli) => cli,
         Err(error) => {

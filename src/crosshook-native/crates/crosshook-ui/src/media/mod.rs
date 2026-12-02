@@ -16,6 +16,7 @@ mod cover_art;
 mod decode;
 mod image_cache;
 pub(crate) mod lru;
+mod paint;
 mod placeholder;
 
 pub use colour::Rgb;
@@ -23,4 +24,5 @@ pub use cover::{ContentHash, Cover, CoverFailure, CoverKey, TextureSize, MAX_TEX
 pub use cover_art::{CoverArt, CoverSource};
 pub use decode::{decode_cover, ColourCache, DecodeError, MAX_ENCODED_BYTES};
 pub use image_cache::{with_prefetch, CoverState, DEFAULT_TEXTURE_BUDGET};
+pub use paint::paint_cover;
 pub use placeholder::{cover_placeholder, PlaceholderMotion};
