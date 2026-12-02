@@ -184,7 +184,6 @@ fn shell_host() -> (ShellHost, Harness) {
         covers: Rc::new(NoArt::default()),
         favorites_available: true,
         open_detail: None,
-        launch: None,
         crud: None,
         selection: None,
     };

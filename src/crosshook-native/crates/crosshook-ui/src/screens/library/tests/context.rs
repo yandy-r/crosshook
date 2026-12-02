@@ -81,11 +81,77 @@ fn menu_triggers_restore_grid_focus_and_actions_target_the_opening_profile(
 
     send(&view, cx, LibraryIntent::SetViewMode(LibraryViewMode::List));
     focus(&view, cx, super::super::list::LIST_ID);
+    // Classic `handleLaunch`: Launch is the first item and opens Hero Detail's launch tab.
     cx.simulate_keystrokes("shift-f10 home enter");
     cx.run_until_parked();
     assert_eq!(
         *harness.details.borrow(),
-        [("alpha".into(), DetailTab::Overview)]
+        [("alpha".into(), DetailTab::LaunchOptions)]
+    );
+    cx.simulate_keystrokes("shift-f10 home down enter");
+    cx.run_until_parked();
+    assert_eq!(
+        *harness.details.borrow(),
+        [
+            ("alpha".into(), DetailTab::LaunchOptions),
+            ("alpha".into(), DetailTab::Overview)
+        ]
+    );
+}
+
+/// Classic's card, menu and inspector Launch all call `handleLaunch`, which only opens Hero
+/// Detail's launch-options tab; nothing starts until Launch Game is pressed there (YAN-2791).
+#[gpui::test]
+fn menu_launch_opens_the_launch_options_tab_even_for_a_running_profile(cx: &mut TestAppContext) {
+    let (view, cx, harness) = open(cx, library_backend(), true);
+    cx.simulate_resize(size(px(1920.), px(1080.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    focus(&view, cx, super::super::grid::GRID_ID);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    harness
+        .events
+        .send(UiEvent::Session(SessionEvent::Started {
+            session_id: SessionId::new("s1"),
+            profile_name: Some("beta".into()),
+            kind: SessionKind::Game,
+            seq: 1,
+        }))
+        .expect("send");
+    cx.run_until_parked();
+
+    // Launch stays the first item and is enabled: the launch tab is where a running game
+    // is explained, as for the card's Launch button.
+    cx.simulate_keystrokes("shift-f10 home enter");
+    cx.run_until_parked();
+    assert_eq!(
+        *harness.details.borrow(),
+        [("beta".into(), DetailTab::LaunchOptions)],
+        "the menu's Launch opens the launch options tab instead of starting the game"
+    );
+    assert_eq!(
+        view.read_with(cx, |shell, cx| shell.overlays().depth(cx)),
+        0,
+        "the menu closed and no gate or dialog opened"
+    );
+}
+
+#[gpui::test]
+fn inspector_launch_opens_the_launch_options_tab(cx: &mut TestAppContext) {
+    let (view, cx, harness) = open(cx, library_backend(), true);
+    focus(&view, cx, super::super::grid::GRID_ID);
+    // The cursor selects the card the inspector shows.
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+
+    focus(&view, cx, "library.inspector.launch");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        *harness.details.borrow(),
+        [("beta".into(), DetailTab::LaunchOptions)],
+        "the inspector's Launch opens the launch options tab instead of starting the game"
     );
 }
 

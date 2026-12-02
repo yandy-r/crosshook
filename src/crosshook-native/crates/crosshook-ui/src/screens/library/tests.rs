@@ -194,7 +194,6 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         open_detail: Some(Rc::new(move |name, tab, _, _| {
             opened.borrow_mut().push((name.to_owned(), tab));
         })),
-        launch: None,
         crud: None,
         selection: None,
     };

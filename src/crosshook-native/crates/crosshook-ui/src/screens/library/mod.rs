@@ -15,9 +15,11 @@
 //!   one [`CoverArt`] cache, never one request per card.
 //! - Currently Playing comes from session events plus one snapshot at mount.
 //! - Hero Detail (`crate::screens::hero`) opens through [`LibraryHost::open_detail`], which
-//!   the shell fills. The context menu and inspector (M2-02), the Add game wizard (M3-07),
-//!   Steam import and the command palette (M4-10) are later issues: their controls are
-//!   disabled with a tooltip.
+//!   the shell fills. Every Launch entry (the card button, the context menu and the
+//!   inspector) opens its launch-options tab, as Classic's `handleLaunch` does: a game starts
+//!   only from Hero Detail's Launch Game button. The Add game wizard (M3-07), Steam import
+//!   and the command palette (M4-10) are later issues: their controls are disabled with a
+//!   tooltip.
 
 mod actions;
 mod card;
@@ -60,8 +62,6 @@ use crate::media::{CoverArt, CoverSource};
 pub type EventsFn = Rc<dyn Fn(&mut Context<LibraryScreen>) -> Task<()>>;
 /// Opens Hero Detail for a profile on a tab.
 pub type OpenDetailFn = Rc<dyn Fn(&str, DetailTab, &mut Window, &mut App)>;
-/// Launches the selected saved profile through the shell’s launch flow.
-pub type LaunchFn = Rc<dyn Fn(&str, &mut App)>;
 /// Creates the profile workspace on first use, with the shell’s overlays.
 pub type CrudFactory = Rc<dyn Fn(Overlays, &mut Window, &mut App) -> Entity<ProfileWorkspaceView>>;
 
@@ -70,7 +70,8 @@ pub type CrudFactory = Rc<dyn Fn(Overlays, &mut Window, &mut App) -> Entity<Prof
 pub enum DetailTab {
     /// Enter, double click, the details button.
     Overview,
-    /// The Launch button.
+    /// The card, menu and inspector Launch buttons: Hero Detail's Launch Game button is
+    /// where a game starts.
     LaunchOptions,
     /// The Edit button.
     Profiles,
@@ -94,7 +95,6 @@ pub struct LibraryHost {
     pub favorites_available: bool,
     /// Opens Hero Detail. A host without it can show a toast.
     pub open_detail: Option<OpenDetailFn>,
-    pub launch: Option<LaunchFn>,
     pub crud: Option<CrudFactory>,
     pub selection: Option<Rc<dyn EffectRunner<Selection>>>,
 }
@@ -105,7 +105,6 @@ pub struct LibraryScreen {
     vm: LibraryViewModel,
     runner: Rc<dyn EffectRunner<LibraryViewModel>>,
     open_detail: Option<OpenDetailFn>,
-    launch: Option<LaunchFn>,
     crud: Option<CrudFactory>,
     workspace: Option<Entity<ProfileWorkspaceView>>,
     rails: rails::Rails,
@@ -146,7 +145,6 @@ impl LibraryScreen {
             vm: LibraryViewModel::default(),
             runner: host.runner,
             open_detail: host.open_detail,
-            launch: host.launch,
             crud: host.crud,
             workspace: None,
             rails: rails::Rails::new(host.selection),
