@@ -64,7 +64,7 @@ PRESENT_POLL_STEP_S = 0.05
 # Flatpak receives these only through --env; the host `flatpak`/bwrap must never preload the shim.
 FLATPAK_ONLY_ENV = ("LD_PRELOAD", "CROSSHOOK_BENCH_PRESENT_DIR", ENV_SCENARIO,
                     "CROSSHOOK_BENCH_LOG", "CROSSHOOK_BENCH_LOG_RATE")
-MIN_INTERVALS = 30  # per scenario, pooled; the library grid presents ~9 fps on E1, so 6 s of scroll yields ~50
+MIN_INTERVALS = 30  # per scenario, pooled; the Classic library grid presents ~9 fps on E1, so 6 s of scroll yields ~50
 MIN_ITERATION_INTERVALS = 5  # per iteration: a pooled count must not hide an iteration that barely presented
 MAX_DISCARD_RATE = 0.05
 

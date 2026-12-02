@@ -179,6 +179,14 @@ class RunnerGateTests(unittest.TestCase):
                     self.gate(metric, scenario, fixtures=False)
                 self.gate(metric, scenario, fixtures=True)
 
+    def test_library_scenarios_refuse_a_non_native_variant(self):
+        args = bench.arguments(["--variant", "B", "--env", "E1", "--collect", "presentation", "--metric", "G4",
+                                "--scenario", "library_grid", "--fixtures", "/fixtures"])
+        with patch.object(bench.shutil, "which", return_value="/usr/bin/gdbus"), \
+                patch.object(bench, "require_no_instance"):
+            with self.assertRaisesRegex(CaptureError, r"^NATIVE_ONLY: library_grid"):
+                bench._require_gates(args, ["G4"])
+
 
 if __name__ == "__main__":
     unittest.main()
