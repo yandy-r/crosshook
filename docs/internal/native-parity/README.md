@@ -32,7 +32,7 @@ The create, edit and autosave flows of the profile workspace, and export, import
 
 Add scenarios to the [snapshot test](../../../src/crosshook-native/crates/crosshook-ui/tests/snapshots.rs). Use the same view and fixture as the behavior tests, a fixed viewport and deterministic input. Freeze any time-dependent values and register the embedded fonts. The test uses gpui's offscreen renderer with Mesa's lavapipe Vulkan driver. Install `mesa-vulkan-drivers` on Ubuntu, or point `CROSSHOOK_LAVAPIPE_ICD` at its ICD manifest. The reference environment is the Ubuntu 24.04 x86-64 runner.
 
-The core-loop screens have baselines at the Steam Deck (1280x800) and desk (1920x1080) widths, and at the ultrawide width of the context rail (3440x1440): the Library (`tests/support/library_rails.rs`), Hero Detail on its Overview and Launch options tabs (`tests/support/hero_shell.rs`) and the profile editor over `testing::fixture_editor`. Nothing in them comes from a store or the host, so their pixels are stable.
+The core-loop screens have baselines at the Steam Deck (1280x800) and desk (1920x1080) widths, and at the ultrawide width of the context rail (3440x1440): the Library (`tests/support/library_rails.rs`), Hero Detail (`tests/support/hero_shell.rs`) and the profile editor over `testing::fixture_editor`. Nothing in them comes from a store or the host, so their pixels are stable. Text that the embedded fonts lack falls back to a system font and differs between machines, so keep such characters out of a snapshotted screen (the Launch options tab waits on YAN-2794 for that reason).
 
 ```sh
 cd src/crosshook-native
