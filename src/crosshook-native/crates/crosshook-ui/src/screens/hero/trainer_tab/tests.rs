@@ -277,9 +277,10 @@ fn an_edit_made_while_a_refresh_loads_survives_its_adoption(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     fake.0.borrow_mut().load_draft.injection.timeout_ms = 999;
+    fake.0.borrow_mut().load_draft.trainer_path = "/external.exe".into();
     tab.update(cx, |tab, cx| {
         tab.refresh_if_clean(LaunchMethod::ProtonRun, cx);
-        // Edit before the refresh lands.
+        // Edit only the timeout before the refresh lands.
         tab.draft.as_mut().unwrap().injection.timeout_ms = 42;
         tab.edited(cx);
     });
@@ -288,6 +289,11 @@ fn an_edit_made_while_a_refresh_loads_survives_its_adoption(cx: &mut TestAppCont
         tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
         42,
         "the in-flight edit is kept, not replaced by the disk snapshot"
+    );
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.draft().unwrap().trainer_path.clone()),
+        "/external.exe",
+        "unedited fields take the outside values, keeping the merge baseline honest"
     );
     assert!(tab.read_with(cx, |tab, _| tab.has_unsaved()));
 }

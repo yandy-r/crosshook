@@ -322,17 +322,24 @@ impl TrainerTab {
             draft,
             revision,
         } = load;
-        // An edit made while this load ran is kept: only the base moves
-        // to the disk snapshot, and the kept draft stays dirty against it
-        // (the machine then saves it or raises its conflict with the
-        // values intact, instead of discarding them here).
+        // An edit made while this load ran is kept by replaying only
+        // the fields changed against the load-time snapshot onto the
+        // loaded draft: unedited fields take the disk values, so a later
+        // "Keep my changes" cannot mistake them for local edits and
+        // overwrite an outside change.
         let edited_during_load = match (&self.load_snapshot, &self.draft) {
             (Some(snapshot), Some(current)) => current != snapshot,
             _ => false,
         };
-        self.load_snapshot = None;
+        let snapshot = self.load_snapshot.take();
         self.base = Some(base);
-        if !edited_during_load {
+        if edited_during_load {
+            if let (Some(snapshot), Some(current)) = (snapshot, self.draft.clone()) {
+                self.draft = Some(replay_changes(&snapshot, &current, draft));
+            } else {
+                self.draft = Some(draft);
+            }
+        } else {
             self.draft = Some(draft);
         }
         self.load_error = None;
@@ -489,8 +496,14 @@ impl TrainerTab {
                     },
                     self.now(cx),
                 );
-                self.conflict = false;
                 self.apply_effects(effects, cx);
+                // A success can land while the machine holds a conflict
+                // (a refresh adopted mid-save): the controls follow the
+                // machine, never a blanket clear.
+                self.conflict = matches!(
+                    self.machine.state(),
+                    crosshook_view_model::profile::autosave::AutosaveState::Conflict { .. }
+                );
             }
             TrainerSaveOutcome::ChangedOnDisk { revision } => {
                 let name = job.map(|job| job.name).unwrap_or_default();
@@ -693,6 +706,49 @@ impl TrainerTab {
             T::Idle => (Tone::Neutral, "Trainer settings saved".into(), None),
         }
     }
+}
+
+/// `loaded` with only the fields `edited` changed against `snapshot`
+/// applied: the merge baseline for edits made while a load ran.
+fn replay_changes(
+    snapshot: &TrainerDraft,
+    edited: &TrainerDraft,
+    loaded: TrainerDraft,
+) -> TrainerDraft {
+    let mut merged = loaded;
+    if edited.trainer_path != snapshot.trainer_path {
+        merged.trainer_path.clone_from(&edited.trainer_path);
+    }
+    if edited.trainer_type != snapshot.trainer_type {
+        merged.trainer_type.clone_from(&edited.trainer_type);
+    }
+    if edited.loading_mode != snapshot.loading_mode {
+        merged.loading_mode = edited.loading_mode;
+    }
+    if edited.gamescope_enabled != snapshot.gamescope_enabled {
+        merged.gamescope_enabled = edited.gamescope_enabled;
+        merged.gamescope_from_game = edited.gamescope_from_game;
+    }
+    let (before, after) = (&snapshot.injection, &edited.injection);
+    if after.loaded_hooks != before.loaded_hooks {
+        merged
+            .injection
+            .loaded_hooks
+            .clone_from(&after.loaded_hooks);
+    }
+    if after.method != before.method {
+        merged.injection.method = after.method;
+    }
+    if after.stage != before.stage {
+        merged.injection.stage = after.stage;
+    }
+    if after.timeout_ms != before.timeout_ms {
+        merged.injection.timeout_ms = after.timeout_ms;
+    }
+    if after.fallback != before.fallback {
+        merged.injection.fallback = after.fallback;
+    }
+    merged
 }
 
 #[cfg(test)]
