@@ -201,12 +201,6 @@ impl Shell {
                 contract.default_zone,
                 FocusId::from(contract.default_focus),
             );
-            // The sidebar lands on its first entry, never on the skip link registered before it.
-            focus.register_default(
-                route.key(),
-                Zone::Sidebar,
-                FocusId::from(chrome::nav_id(Route::HOME)),
-            );
         }
         let mut shell = Self {
             focus,

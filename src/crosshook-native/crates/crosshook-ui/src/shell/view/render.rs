@@ -63,6 +63,9 @@ impl Render for Shell {
             regions.body = body;
         }
         self.legend = legend.map(|(_, context)| context);
+        if let Some(context) = self.legend {
+            self.recheck_legend(context, window);
+        }
         self.drawn = Some((regions, scale));
         if let Some(screen) = &self.library {
             let inspector = library.is_some() && regions.inspector.is_some();

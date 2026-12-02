@@ -98,7 +98,7 @@ pub struct Focusable {
     a11y: A11y,
     disabled: bool,
     tab_stop: bool,
-    remembered: bool,
+    tab_only: bool,
     external: Option<FocusHandle>,
     on_activate: Option<ActivateFn>,
     on_step: Option<StepFn>,
@@ -119,7 +119,7 @@ impl Focusable {
             a11y,
             disabled: false,
             tab_stop: true,
-            remembered: true,
+            tab_only: false,
             external: None,
             on_activate: None,
             on_step: None,
@@ -145,10 +145,11 @@ impl Focusable {
         self
     }
 
-    /// Whether focusing this control makes it its zone's remembered item (default `true`).
-    /// `false` keeps F6 and the zone cycle from ever returning to it (a skip link).
-    pub fn remembered(mut self, remembered: bool) -> Self {
-        self.remembered = remembered;
+    /// Makes the control reachable only by Tab, Shift+Tab and direct focus: arrows, Home/End,
+    /// zone landing and focus repair skip it, and it is never remembered (see
+    /// [`super::FocusItem::tab_only`]). For a one-shot control such as a skip link.
+    pub fn tab_only(mut self) -> Self {
+        self.tab_only = true;
         self
     }
 
@@ -241,7 +242,7 @@ impl Focusable {
             disabled: self.disabled,
             layer: self.layer,
             tab_stop: self.tab_stop,
-            remembered: self.remembered,
+            tab_only: self.tab_only,
             a11y: self.a11y.clone(),
         };
         let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));

@@ -65,3 +65,14 @@ fn zone_cycling_into_the_sidebar_skips_the_link(cx: &mut TestAppContext) {
     assert_eq!(zone(&view, cx), Zone::Sidebar);
     assert_eq!(focused(&view, cx), Some(nav_id(Route::Library)));
 }
+
+#[gpui::test]
+fn arrows_and_home_in_the_sidebar_never_land_on_the_skip_link(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, DESK);
+    focus(&view, cx, nav_id(Route::Library));
+    for key in ["up", "home", "left"] {
+        cx.simulate_keystrokes(key);
+        assert_ne!(focused(&view, cx).as_deref(), Some(SKIP_LINK_ID), "{key}");
+        focus(&view, cx, nav_id(Route::Library));
+    }
+}

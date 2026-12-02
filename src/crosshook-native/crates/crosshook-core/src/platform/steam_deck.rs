@@ -67,8 +67,11 @@ pub(crate) fn is_steam_deck_from_sources(
     false
 }
 
-/// The Steam Deck's native panel, in physical pixels: the upper bound of the window-size
-/// fallback in [`classify_handheld`].
+/// The Steam Deck's screen in logical pixels (its panel at scale 1): the upper bound of the
+/// display-size fallback in [`classify_handheld`]. Logical, like Classic's CSS viewport query
+/// `(max-width: 1280px) and (max-height: 800px)`, so a HiDPI screen whose logical size fits
+/// also matches; the Steam-launch requirement narrows that, and `[ui].controller_mode = "off"`
+/// overrides it.
 pub const DECK_PANEL: (u32, u32) = (1280, 800);
 
 /// The host signals Deck detection reads, gathered once ([`HandheldEnv::detect`]) so the
@@ -158,7 +161,7 @@ impl Handheld {
 
 /// Classifies `env`, with the display-size heuristic as a fallback only: the Deck flags and
 /// os-release win, then a gamescope session, and only then a Steam-launched session on a
-/// display (`width`, `height` in physical pixels, either orientation) no larger than
+/// display (`width`, `height` in logical pixels, either orientation) no larger than
 /// [`DECK_PANEL`]. `display` is `None` before a display is known. Pure.
 pub fn classify_handheld(env: HandheldEnv, display: Option<(u32, u32)>) -> Handheld {
     let signal = if env.steam_deck {

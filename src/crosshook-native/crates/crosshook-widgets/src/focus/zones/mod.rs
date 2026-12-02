@@ -150,12 +150,17 @@ impl FocusZones {
         items.iter().filter(move |item| in_scope(scope, item))
     }
 
+    /// The reachable items that spatial and zone navigation may pick: all but the Tab-only ones.
+    fn navigable<'a>(&self, items: &'a [FocusItem]) -> impl Iterator<Item = &'a FocusItem> + 'a {
+        self.reachable(items).filter(|item| !item.tab_only)
+    }
+
     fn in_zone<'a>(
         &self,
         items: &'a [FocusItem],
         zone: Zone,
     ) -> impl Iterator<Item = &'a FocusItem> + 'a {
-        self.reachable(items).filter(move |item| item.zone == zone)
+        self.navigable(items).filter(move |item| item.zone == zone)
     }
 
     fn current<'a>(&self, items: &'a [FocusItem]) -> Option<&'a FocusItem> {
@@ -164,7 +169,7 @@ impl FocusZones {
     }
 
     fn set(&mut self, item: &FocusItem) -> FocusId {
-        if !item.zone.is_modal() && item.remembered {
+        if !item.zone.is_modal() && !item.tab_only {
             let key = self.memory_key(item.zone);
             self.memory.insert(key, item.id.clone());
         }
@@ -201,7 +206,7 @@ impl FocusZones {
         }
         let target = self
             .landing(items, self.zone_hint)
-            .or_else(|| self.reachable(items).next())
+            .or_else(|| self.navigable(items).next())
             .cloned();
         match target {
             Some(item) => Some(self.set(&item)),
@@ -298,7 +303,7 @@ impl FocusZones {
             })
             .collect();
         let candidates = self
-            .reachable(items)
+            .navigable(items)
             .filter(|item| across.contains(&item.zone));
         let best = self.best_from(candidates, current, current.rect, dir)?;
         let remembered = self

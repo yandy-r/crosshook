@@ -76,7 +76,8 @@ handoff, which `app.rs` fills from the bridge.
   content" is the first Tab stop: an empty sidebar-zone focusable drawn as the
   root's first child (registration follows the element tree), shown as a pill
   painted above the regions only while focused, and never a zone's remembered
-  item (`Focusable::remembered(false)`). Activating it runs
+  item: it is Tab-only (`Focusable::tab_only`), so arrows, the D-pad,
+  Home/End, F6 and the bumpers never land on it. Activating it runs
   `Shell::skip_to_content`. In controller mode a legend strip comes off the
   bottom of the page body and is drawn above the overlays: A/B only while a
   dialog or overlay is open, Y only when the focused control has a context menu

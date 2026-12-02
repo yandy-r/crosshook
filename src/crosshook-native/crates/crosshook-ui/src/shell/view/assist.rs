@@ -4,9 +4,10 @@
 //! - The skip link is a sidebar-zone link drawn as the root's first child, so it registers
 //!   before every other control and is the first Tab stop (registration follows the element
 //!   tree). The focusable itself is an empty zero-size element; while it is focused a pill
-//!   painted above the regions shows it (Classic's `.crosshook-skip-link`). Activating it runs
-//!   [`Shell::skip_to_content`]. Each route declares its own sidebar entry as the sidebar's
-//!   default focus, so F6 and LB never land on the link.
+//!   painted above the regions shows it (Classic's `.crosshook-skip-link`). It is Tab-only
+//!   (`Focusable::tab_only`): arrows, the D-pad, Home/End, F6 and the bumpers never land on it,
+//!   and it is never a zone's remembered item. Activating it runs
+//!   [`Shell::skip_to_content`].
 //! - The legend lists what the controller does in the current context
 //!   ([`prompt_legend`]): A/B only while a modal or overlay is open, Y only when the focused
 //!   control has a context menu. It is drawn above the overlays, in a strip the body gives up,
@@ -45,7 +46,7 @@ pub(super) fn skip_link(shell: &Shell) -> Focusable {
         A11y::new(Role::Link, SKIP_LINK_LABEL),
         div(),
     )
-    .remembered(false)
+    .tab_only()
     .on_activate(move |window, cx| {
         me.update(cx, |shell, cx| shell.skip_to_content(window, cx))
             .ok();
@@ -137,13 +138,26 @@ impl Shell {
         self.host.controller_mode || self.gamepad.is_some()
     }
 
+    /// After the frame that drew `context` is presented, redraws once if the focused control's
+    /// context menu changed meanwhile (a route switch or a newly drawn control took focus).
+    /// Bounded: the redraw draws the current value, and the check after it finds no change.
+    pub(super) fn recheck_legend(&self, context: PromptContext, window: &Window) {
+        let me = self.me.clone();
+        window.on_next_frame(move |window, cx| {
+            if window.is_action_available(&OpenContextMenu, cx) != context.context_menu {
+                me.update(cx, |_, cx| cx.notify()).ok();
+            }
+        });
+    }
+
     /// Whether the skip link is drawn: it is the focused control.
     pub fn skip_link_visible(&self) -> bool {
         self.focus.zones().focused() == Some(&FocusId::from(SKIP_LINK_ID))
     }
 
     /// What the legend depends on now. The context-menu check reads gpui's last rendered
-    /// dispatch path, which every focus move redraws.
+    /// dispatch tree, so a control drawn for the first time this frame is rechecked once the
+    /// frame is presented ([`Shell::recheck_legend`]).
     pub(super) fn prompt_context(&self, window: &Window, cx: &App) -> PromptContext {
         PromptContext {
             modal: self.focus.zones().modal().is_some() || self.overlays.depth(cx) > 0,
