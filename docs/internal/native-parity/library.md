@@ -98,12 +98,13 @@ E2 (Steam Deck, ≤ 40 ms) is not measured yet; it stays with [YAN-2493](https:/
 
 Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified three times per PR by `.github/workflows/native-ui-snapshots.yml` on lavapipe (the PR workflow also diffs against the base commit).
 
-| Scenario                          | Fixture state and viewport                       | Approved hash (SHA-256)                                            |
-| --------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
-| `library-1280x800`                | three fixture cards, one selected, narrow (deck) | `d6aecfef23cfd5ab8fe2c8e7bf2169a9d4b30807effc8304fb95a26f09273434` |
-| `library-1920x1080`               | the inspector rail, desk                         | `6b08debffef5194eb697ca53ffcd339146258056b4e5b0a6f8378ea719b6c702` |
-| `library-3440x1440`               | the context rail, ultrawide                      | `3557d0fe2bbb88ea440cd34c45280750b88107e774aeef7988c970048f84b215` |
-| `library` (960x600)               | the example page of `tests/support`              | `3fbc64284614cd88bb5a11afc266a0f7f7538fe79b877516a39efd4d5e6dc2a2` |
-| `library-high-contrast` (960x600) | the example page, high contrast                  | `62796bc0283443becee86ca50494fa34bb5fe545a0ae57f540beb29b5332db5f` |
+| Scenario                          | Fixture state and viewport                           | Approved hash (SHA-256)                                            |
+| --------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `library-1280x800`                | three fixture cards, one selected, narrow (deck)     | `d6aecfef23cfd5ab8fe2c8e7bf2169a9d4b30807effc8304fb95a26f09273434` |
+| `library-1920x1080`               | the inspector rail, desk                             | `6b08debffef5194eb697ca53ffcd339146258056b4e5b0a6f8378ea719b6c702` |
+| `library-3440x1440`               | the context rail, ultrawide                          | `3557d0fe2bbb88ea440cd34c45280750b88107e774aeef7988c970048f84b215` |
+| `library-list-1280x800`           | the same three cards in the list view, narrow (deck) | `5f94e65a9a981bc5119a1fc6a199ac0e25bb4328e9e214331a1dd085e598655b` |
+| `library` (960x600)               | the example page of `tests/support`                  | `3fbc64284614cd88bb5a11afc266a0f7f7538fe79b877516a39efd4d5e6dc2a2` |
+| `library-high-contrast` (960x600) | the example page, high contrast                      | `62796bc0283443becee86ca50494fa34bb5fe545a0ae57f540beb29b5332db5f` |
 
 - [x] Reviewed before approval; unchanged by the M2-09 work (the same hashes reproduce on Ubuntu 24.04 with lavapipe).
