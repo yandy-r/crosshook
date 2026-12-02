@@ -234,6 +234,17 @@ fn only_an_https_docs_url_is_kept() {
         ("https://exämple.test/", false),
         ("https://example.test/\u{202E}gpj", false),
         ("https://example.test/docs?a=b@c", true),
+        ("https://example.test:/docs", true),
+        ("https://example.test:65535/docs", true),
+        ("https://example.test:bad/docs", false),
+        ("https://example.test:70000/docs", false),
+        ("https://example.test:123456/docs", false),
+        ("https://a:b:443/docs", false),
+        ("https://[::1]:8443/docs", true),
+        ("https://[::1]x/docs", false),
+        ("https://[]/docs", false),
+        ("https://[::1/docs", false),
+        ("https://[evil.example]/docs", false),
     ] {
         let row = HostToolRow::from(&tool(None, url));
         assert_eq!(row.docs_url.is_some(), kept, "{url:?}");
@@ -290,6 +301,11 @@ fn a_command_with_an_unsafe_character_is_dropped_but_alternatives_stay() {
         "zw\u{200B}x",
         "lrm\u{200E}x",
         "bom\u{FEFF}x",
+        "alm\u{061C}x",
+        "sudo pacman -S game\u{2060}scope",
+        "shy\u{00AD}x",
+        "vs\u{FE0F}x",
+        "tag\u{E0041}x",
     ] {
         let row = HostToolRow::from(&tool(
             Some(HostToolInstallCommand {
@@ -325,11 +341,11 @@ fn a_check_message_and_remediation_have_unsafe_characters_replaced() {
     let check = ReadinessCheck::from(&HealthIssue {
         field: "umu_run".into(),
         path: String::new(),
-        message: "umu-run\nis missing\u{202E}".into(),
+        message: "umu-run\nis missing\u{202E}\u{061C}\u{2060}".into(),
         remediation: "Install it: pipx install umu-launcher\nrm -rf ~".into(),
         severity: HealthIssueSeverity::Warning,
     });
-    assert_eq!(check.message, "umu-run is missing ");
+    assert_eq!(check.message, "umu-run is missing   ");
     assert_eq!(
         check.remediation.as_deref(),
         Some("Install it: pipx install umu-launcher rm -rf ~")

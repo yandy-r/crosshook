@@ -26,10 +26,10 @@ fn non_blank(text: &str) -> Option<String> {
 /// The catalog can come from a user override file, so its text is untrusted.
 /// A documentation URL is kept only when it is a well-formed `https://` URL
 /// (scheme in any case): every character is printable ASCII with no
-/// whitespace or backslash, and the authority has a non-empty host and no
+/// backslash, and the authority ([`valid_authority`]) has a host, no
 /// userinfo (`https://github.com@evil.example/` would really open
-/// `evil.example`). A view therefore never offers a `file://`, `http://` or
-/// disguised link.
+/// `evil.example`) and at most a valid port. A view therefore never offers a
+/// `file://`, `http://` or disguised link.
 fn https_url(url: &str) -> Option<String> {
     let url = url.trim();
     let rest = url
@@ -38,26 +38,83 @@ fn https_url(url: &str) -> Option<String> {
         .and_then(|_| url.get(HTTPS_SCHEME.len()..))?;
     let printable = url.chars().all(|c| c.is_ascii_graphic() && c != '\\');
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority
-        .rsplit_once(':')
-        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-        .map_or(authority, |(host, _)| host);
-    (printable && !authority.contains('@') && !host.is_empty()).then(|| url.to_owned())
+    (printable && valid_authority(authority)).then(|| url.to_owned())
+}
+
+/// `host[:port]` with no userinfo: the host is a non-empty name without
+/// `:`, `[` or `]`, or a bracketed IPv6 literal (hex digits, `:` and `.`);
+/// the port, when present, is empty or a number from 0 to 65535.
+fn valid_authority(authority: &str) -> bool {
+    let (host_ok, port) = match authority.strip_prefix('[') {
+        Some(bracketed) => {
+            let Some((host, after)) = bracketed.split_once(']') else {
+                return false;
+            };
+            let port = match after {
+                "" => None,
+                after => match after.strip_prefix(':') {
+                    Some(port) => Some(port),
+                    None => return false,
+                },
+            };
+            let ipv6 = !host.is_empty()
+                && host
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.');
+            (ipv6, port)
+        }
+        None => {
+            let (host, port) = match authority.rsplit_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (authority, None),
+            };
+            let name = !host.is_empty() && !host.contains([':', '[', ']', '@']);
+            (name, port)
+        }
+    };
+    let port_ok = port.is_none_or(|port| {
+        port.is_empty()
+            || (port.len() <= 5
+                && port.chars().all(|c| c.is_ascii_digit())
+                && port
+                    .parse::<u32>()
+                    .is_ok_and(|port| port <= u32::from(u16::MAX)))
+    });
+    host_ok && port_ok
 }
 
 /// A character that must never reach a shell or a single-line label: a
-/// control character, a line or paragraph separator, or an invisible bidi or
-/// format character (zero-width, direction marks and overrides, isolates,
-/// the byte-order mark) that can make a command read differently from what
-/// it runs. The widgets sanitizer flattens the same set.
+/// control character, a line or paragraph separator, or an invisible
+/// default-ignorable or format character (zero-width, direction marks and
+/// overrides, isolates, the Arabic letter mark, word joiners, variation
+/// selectors, tags, the byte-order mark) that can make a command read
+/// differently from what it runs. It is the default-ignorable and format set
+/// the widgets sanitizer flattens.
 fn is_unsafe_char(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
-            '\u{200B}'..='\u{200F}'
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{061C}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{08E2}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{200B}'..='\u{200F}'
                 | '\u{2028}'..='\u{202E}'
-                | '\u{2066}'..='\u{2069}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
                 | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF0}'..='\u{FFFB}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E0FFF}'
         )
 }
 
