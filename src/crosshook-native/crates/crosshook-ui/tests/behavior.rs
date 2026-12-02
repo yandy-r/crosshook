@@ -234,7 +234,7 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
                 )
                 .unwrap(),
             )
-            .unwrap()
+            .unwrap();
     };
     seed_cache();
 
