@@ -43,6 +43,7 @@ impl EffectRunner<DiagnosticsModel> for DiagnosticsEffects {
                     let result = work.await.map(|bundle| ExportDone {
                         path: bundle.path,
                         display: bundle.display,
+                        summary: bundle.summary,
                     });
                     Some(DiagnosticsIntent::Exported(result))
                 })

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crosshook_app::crash_log::redact_home_paths;
 use crosshook_app::presenter::sanitize_display_path_with_home;
+use crosshook_app::services::storage::NOT_IN_FRESH_SCAN;
 use crosshook_app::services::{PrefixStorageHistoryResponse, ScanCancel, StorageService};
 use crosshook_core::storage::{
     PrefixCleanupResult, PrefixCleanupTarget, PrefixCleanupTargetKind, PrefixStorageScanResult,
@@ -26,15 +27,15 @@ use super::super::call::LocalFuture;
 use super::super::effects::EffectRunner;
 use super::super::Session;
 
-/// The service's reason for a target a fresh scan no longer reports.
-const NOT_IN_FRESH_SCAN: &str = "not present in a fresh storage scan";
 /// What the page shows for it.
 pub const CHANGED_SINCE_SCAN: &str = "changed since scan";
 
 /// The running scan's cancel handle, and whether cancel was asked before
-/// the scan job had started.
+/// the scan job had started. `generation` names the latest scan, so an
+/// older scan's tail never touches a newer scan's handle.
 #[derive(Default)]
 struct CancelSlot {
+    generation: u64,
     cancel: Option<ScanCancel>,
     requested: bool,
 }
@@ -77,18 +78,29 @@ impl EffectRunner<PrefixStorageModel> for StorageEffects {
             StorageEffect::Scan => {
                 let service = self.service();
                 let slot = self.slot.clone();
-                lock(&slot).requested = false;
+                let generation = {
+                    let mut slot = lock(&slot);
+                    slot.generation += 1;
+                    slot.requested = false;
+                    slot.cancel = None;
+                    slot.generation
+                };
                 let work = self.session.run(async move {
                     let (cancel, scan) = service.start_cancellable_scan()?;
                     {
                         let mut slot = lock(&slot);
-                        if slot.requested {
-                            cancel.cancel();
+                        if slot.generation == generation {
+                            if slot.requested {
+                                cancel.cancel();
+                            }
+                            slot.cancel = Some(cancel);
                         }
-                        slot.cancel = Some(cancel);
                     }
                     let result = scan.await;
-                    lock(&slot).cancel = None;
+                    let mut slot = lock(&slot);
+                    if slot.generation == generation {
+                        slot.cancel = None;
+                    }
                     result
                 });
                 Box::pin(async move {

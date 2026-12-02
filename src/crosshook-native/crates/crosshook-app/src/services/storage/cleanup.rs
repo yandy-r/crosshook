@@ -13,6 +13,9 @@ use super::StorageService;
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
+/// The skip reason of a requested target a fresh scan does not report.
+pub const NOT_IN_FRESH_SCAN: &str = "not present in a fresh storage scan";
+
 impl StorageService {
     /// Reloads the inventory and authorizes exact fresh-scan tuples before cleanup.
     pub async fn cleanup(
@@ -61,7 +64,7 @@ impl StorageService {
                     } else {
                         rejected.push(PrefixCleanupSkipped {
                             target,
-                            reason: "not present in a fresh storage scan".into(),
+                            reason: NOT_IN_FRESH_SCAN.into(),
                         });
                     }
                 }

@@ -21,6 +21,7 @@ use crosshook_view_model::settings::prefix_storage::{
 };
 use crosshook_view_model::settings::SettingsSection;
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::overlay::ToastSpec;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -90,6 +91,11 @@ impl SettingsScreen {
             });
         if opened.is_none() {
             // The overlay stack is full: nothing was shown, so nothing is confirmed.
+            self.overlays.toast(
+                ToastSpec::error("Could not open the confirmation")
+                    .body("Close the open dialogs and try again. Nothing was deleted."),
+                cx,
+            );
             cx.defer(move |cx| {
                 me.update(cx, |view, cx| {
                     view.storage_send(StorageIntent::AnswerCleanup(false), cx);
@@ -135,7 +141,7 @@ impl SettingsScreen {
             theme,
             "Scans are local-only. Cleanup is always manual, confirmation-gated, and limited to CrossHook-managed prefix paths.",
         )];
-        if !self.storage_vm.records_history() {
+        if self.storage_vm.history_unavailable() {
             rows.push(warning(
                 theme,
                 "Cleanup history is unavailable (metadata database offline). Scanning and cleanup still work, but cleanups are not recorded.",
@@ -148,30 +154,36 @@ impl SettingsScreen {
         if let Some(notice) = self.storage_vm.notice() {
             rows.push(muted(theme, notice.to_owned()));
         }
-        match self.storage_vm.scan().cloned() {
-            Some(scan) => {
-                rows.push(summary_line(
+        let scan_facts = self.storage_vm.scan().map(|scan| {
+            (
+                summary_line(
                     theme,
                     &self.locale,
-                    &scan,
+                    scan,
                     self.storage_vm.reclaimable_bytes(),
-                ));
-                if scan.inventory_incomplete {
+                ),
+                scan.inventory_incomplete,
+            )
+        });
+        let outcome = self
+            .storage_vm
+            .outcome()
+            .map(|outcome| outcome_block(theme, outcome));
+        match scan_facts {
+            Some((summary, incomplete)) => {
+                rows.push(summary);
+                if incomplete {
                     rows.push(warning(
                         theme,
                         "Some profiles could not be read, so orphan detection may be incomplete.",
                     ));
                 }
                 rows.push(self.targets_block(theme, focus, window, cx));
-                if let Some(outcome) = self.storage_vm.outcome().cloned() {
-                    rows.push(outcome_block(theme, &outcome));
-                }
+                rows.extend(outcome);
                 rows.push(self.prefixes_block(theme, focus, window, cx));
             }
             None => {
-                if let Some(outcome) = self.storage_vm.outcome().cloned() {
-                    rows.push(outcome_block(theme, &outcome));
-                }
+                rows.extend(outcome);
                 rows.push(muted(
                     theme,
                     "Run a scan to view prefix sizes and cleanup targets.",
@@ -248,7 +260,7 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let targets: Vec<_> = self.storage_vm.targets().into_iter().cloned().collect();
+        let targets = self.storage_vm.targets().to_vec();
         let mut block = div().flex().flex_col().gap(theme.spacing(6.0)).child(
             styles::text(theme, TextRole::Eyebrow)
                 .apply(div())
@@ -275,7 +287,11 @@ impl SettingsScreen {
             .gap(theme.spacing(8.0))
             .child(self.screen_button(
                 SELECT_ALL_ID.to_owned(),
-                "Select all".to_owned(),
+                if targets.len() > MAX_CLEANUP_TARGETS {
+                    format!("Select largest {MAX_CLEANUP_TARGETS}")
+                } else {
+                    "Select all".to_owned()
+                },
                 ButtonVariant::Ghost,
                 !busy,
                 |view, cx| view.storage_send(StorageIntent::SelectAll, cx),
@@ -312,12 +328,15 @@ impl SettingsScreen {
         }
         for (index, target) in targets.iter().enumerate() {
             let checked = self.storage_vm.is_selected(&target.target_path);
-            let text = format!(
+            let mut text = format!(
                 "{} — {}, {}",
                 target.display,
                 target.kind.label(),
                 bytes(target.bytes)
             );
+            if self.storage_vm.is_covered(target) {
+                text.push_str(" (deleted with its orphan prefix)");
+            }
             let face = div()
                 .flex()
                 .items_center()

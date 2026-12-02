@@ -138,6 +138,7 @@ impl EffectRunner<DiagnosticsModel> for FakeExport {
                 Some(DiagnosticsIntent::Exported(Ok(ExportDone {
                     display: path.display().to_string().replace("/home/u", "~"),
                     path,
+                    summary: "1 profiles, 2 log files, 0 Proton installs".into(),
                 })))
             }
             _ => None,
@@ -211,6 +212,7 @@ fn open(
         restart: None,
         on_appearance: None,
         controller_auto_active: false,
+        runtime_services: None,
         storage: Some(Rc::new(FakeStorage(log.clone()))),
         diagnostics: Some(DiagnosticsHost {
             runner: Rc::new(FakeExport(log.clone())),

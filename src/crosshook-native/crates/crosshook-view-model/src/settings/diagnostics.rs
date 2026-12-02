@@ -19,6 +19,8 @@ pub struct ExportDone {
     pub path: PathBuf,
     /// The path with the home directory redacted, for display.
     pub display: String,
+    /// What the bundle holds, e.g. "4 profiles, 12 logs, 3 Proton installs".
+    pub summary: String,
 }
 
 /// User actions and service answers.
@@ -196,6 +198,7 @@ mod tests {
         ExportDone {
             path: "/home/u/out/b.tar.gz".into(),
             display: "~/out/b.tar.gz".into(),
+            summary: "1 profile".into(),
         }
     }
 

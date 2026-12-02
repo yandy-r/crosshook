@@ -224,6 +224,9 @@ impl SettingsScreen {
             face,
         )
         .disabled(!enabled)
+        // These buttons disable themselves when pressed (Scan, Remove,
+        // Export): keep controller focus on them instead of jumping away.
+        .keep_focus_while_disabled()
         .on_activate(move |_, cx| {
             view.update(cx, |view, cx| on(view, cx)).ok();
         })

@@ -23,6 +23,8 @@ pub const SORT_ID: &str = "settings.storage.sort";
 pub const LIST_ID: &str = "settings.storage.prefixes";
 /// Row height before scaling.
 pub const ROW_HEIGHT: f32 = 64.0;
+/// Profile names shown per row before "+N more".
+const PROFILES_SHOWN: usize = 3;
 /// Most rows shown before the list scrolls.
 const VISIBLE_ROWS: usize = 6;
 
@@ -34,13 +36,7 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let rows: Rc<Vec<PrefixRow>> = Rc::new(
-            self.storage_vm
-                .sorted_prefixes()
-                .into_iter()
-                .cloned()
-                .collect(),
-        );
+        let rows: Rc<Vec<PrefixRow>> = self.storage_vm.sorted_prefixes();
         let sort = self.screen_button(
             SORT_ID.to_owned(),
             self.storage_vm.size_order().label().to_owned(),
@@ -97,10 +93,14 @@ impl SettingsScreen {
 }
 
 fn item(theme: &Theme, row: &PrefixRow, ctx: &ItemContext) -> AnyElement {
-    let profiles = if row.profiles.is_empty() {
-        "No profile references".to_owned()
-    } else {
-        format!("Profiles: {}", row.profiles.join(", "))
+    let profiles = match row.profiles.len() {
+        0 => "No profile references".to_owned(),
+        1..=PROFILES_SHOWN => format!("Profiles: {}", row.profiles.join(", ")),
+        n => format!(
+            "Profiles: {} +{} more",
+            row.profiles[..PROFILES_SHOWN].join(", "),
+            n - PROFILES_SHOWN
+        ),
     };
     let mut title = div().flex().items_center().gap(theme.spacing(8.0)).child(
         styles::text(theme, TextRole::Mono)
@@ -118,6 +118,7 @@ fn item(theme: &Theme, row: &PrefixRow, ctx: &ItemContext) -> AnyElement {
     }
     div()
         .size_full()
+        .overflow_hidden()
         .flex()
         .flex_col()
         .justify_center()
@@ -127,6 +128,9 @@ fn item(theme: &Theme, row: &PrefixRow, ctx: &ItemContext) -> AnyElement {
         .child(
             styles::text(theme, TextRole::Caption)
                 .apply(div())
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_ellipsis()
                 .child(SharedString::from(format!(
                     "Total {} | Staged {} | Stale {} · {profiles}",
                     bytes(row.total_bytes),

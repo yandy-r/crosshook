@@ -20,6 +20,19 @@ pub fn scan_prefix_storage(
     stale_days: u64,
     inventory_incomplete: bool,
 ) -> Result<PrefixStorageScanResult, String> {
+    scan_prefix_storage_until(references, stale_days, inventory_incomplete, || false)
+        .and_then(|result| result.ok_or_else(|| "prefix storage scan stopped".to_owned()))
+}
+
+/// [`scan_prefix_storage`] that checks `should_stop` before each prefix's
+/// size walk and returns `Ok(None)` once it is true, so a cancelled scan
+/// stops within one prefix instead of walking every directory.
+pub fn scan_prefix_storage_until(
+    references: &[PrefixReference],
+    stale_days: u64,
+    inventory_incomplete: bool,
+    should_stop: impl Fn() -> bool,
+) -> Result<Option<PrefixStorageScanResult>, String> {
     let now = SystemTime::now();
     let stale_threshold = now
         .checked_sub(Duration::from_secs(stale_days.saturating_mul(24 * 60 * 60)))
@@ -37,6 +50,9 @@ pub fn scan_prefix_storage(
     let mut stale_targets = Vec::new();
 
     for resolved_prefix_path in all_prefixes {
+        if should_stop() {
+            return Ok(None);
+        }
         let prefix_path = PathBuf::from(&resolved_prefix_path);
         if !prefix_path.is_dir() || !prefix_path.join(DRIVE_C_RELATIVE).is_dir() {
             continue;
@@ -83,11 +99,11 @@ pub fn scan_prefix_storage(
     orphan_targets.sort_by(|left, right| left.target_path.cmp(&right.target_path));
     stale_targets.sort_by(|left, right| left.target_path.cmp(&right.target_path));
 
-    Ok(PrefixStorageScanResult {
+    Ok(Some(PrefixStorageScanResult {
         scanned_at: Utc::now().to_rfc3339(),
         prefixes: entries,
         orphan_targets,
         stale_staged_targets: stale_targets,
         inventory_incomplete,
-    })
+    }))
 }

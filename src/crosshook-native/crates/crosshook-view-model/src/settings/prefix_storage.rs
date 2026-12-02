@@ -19,6 +19,7 @@ pub use types::{
 };
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use crate::error::{ServiceError, ServiceErrorKind};
 use crate::ViewModel;
@@ -40,7 +41,7 @@ pub enum StorageIntent {
     Scanned(Result<StorageScan, ServiceError>),
     /// Toggles one target (by `target_path`) in the selection.
     ToggleTarget(String),
-    /// Selects every target of the last scan.
+    /// Selects the largest targets, up to [`MAX_CLEANUP_TARGETS`].
     SelectAll,
     /// Clears the selection.
     ClearSelection,
@@ -96,6 +97,9 @@ pub struct PrefixStorageModel {
     error: Option<String>,
     notice: Option<String>,
     history: History,
+    /// The scan's prefixes in [`Self::size_order`], computed once per scan
+    /// or order change so drawing never re-sorts or deep-copies them.
+    sorted: Rc<Vec<PrefixRow>>,
 }
 
 impl PrefixStorageModel {
@@ -125,17 +129,8 @@ impl PrefixStorageModel {
     }
 
     /// The scanned prefixes, ordered by total size ([`Self::size_order`]).
-    pub fn sorted_prefixes(&self) -> Vec<&PrefixRow> {
-        let mut rows: Vec<&PrefixRow> = self
-            .scan
-            .as_ref()
-            .map(|scan| scan.prefixes.iter().collect())
-            .unwrap_or_default();
-        rows.sort_by(|a, b| match self.order {
-            SizeOrder::LargestFirst => b.total_bytes.cmp(&a.total_bytes),
-            SizeOrder::SmallestFirst => a.total_bytes.cmp(&b.total_bytes),
-        });
-        rows
+    pub fn sorted_prefixes(&self) -> Rc<Vec<PrefixRow>> {
+        self.sorted.clone()
     }
 
     /// The prefix table's size order.
@@ -144,19 +139,40 @@ impl PrefixStorageModel {
     }
 
     /// The cleanup targets of the last scan, largest first.
-    pub fn targets(&self) -> Vec<&CleanupTarget> {
-        let mut targets: Vec<&CleanupTarget> = self
-            .scan
+    pub fn targets(&self) -> &[CleanupTarget] {
+        self.scan
             .as_ref()
-            .map(|scan| scan.targets.iter().collect())
-            .unwrap_or_default();
-        targets.sort_by_key(|target| std::cmp::Reverse(target.bytes));
-        targets
+            .map_or(&[], |scan| scan.targets.as_slice())
     }
 
-    /// Bytes every target of the last scan would free.
+    /// Whether `target` is a stale staged trainer inside a prefix that is
+    /// itself an orphan target: deleting the orphan deletes it too.
+    pub fn is_nested_in_orphan(&self, target: &CleanupTarget) -> bool {
+        target.kind == CleanupKind::StaleStagedTrainer
+            && self.targets().iter().any(|other| {
+                other.kind == CleanupKind::OrphanPrefix && other.prefix_path == target.prefix_path
+            })
+    }
+
+    /// Whether `target` is deleted anyway by a selected orphan prefix, so
+    /// it is neither listed nor counted on its own.
+    pub fn is_covered(&self, target: &CleanupTarget) -> bool {
+        target.kind == CleanupKind::StaleStagedTrainer
+            && self.targets().iter().any(|other| {
+                other.kind == CleanupKind::OrphanPrefix
+                    && other.prefix_path == target.prefix_path
+                    && self.selected.contains(&other.target_path)
+            })
+    }
+
+    /// Bytes every target of the last scan would free (an orphan's nested
+    /// stale trainers are part of its size, counted once).
     pub fn reclaimable_bytes(&self) -> u64 {
-        self.targets().iter().map(|target| target.bytes).sum()
+        self.targets()
+            .iter()
+            .filter(|target| !self.is_nested_in_orphan(target))
+            .map(|target| target.bytes)
+            .sum()
     }
 
     /// Whether `target_path` is selected.
@@ -164,11 +180,13 @@ impl PrefixStorageModel {
         self.selected.contains(target_path)
     }
 
-    /// The selected targets, largest first.
+    /// The selected targets, largest first, without those a selected
+    /// orphan prefix already covers.
     pub fn selected_targets(&self) -> Vec<&CleanupTarget> {
         self.targets()
-            .into_iter()
+            .iter()
             .filter(|target| self.selected.contains(&target.target_path))
+            .filter(|target| !self.is_covered(target))
             .collect()
     }
 
@@ -219,14 +237,50 @@ impl PrefixStorageModel {
         &self.history
     }
 
-    /// Whether cleanups are recorded: `false` when the metadata database
-    /// is unavailable (cleanup still works, unrecorded).
+    /// Whether cleanups are known to be recorded: only once the history
+    /// was read from the metadata database.
     pub fn records_history(&self) -> bool {
-        !matches!(self.history, History::Unavailable)
+        matches!(self.history, History::Rows(_))
+    }
+
+    /// Whether the metadata database is unavailable (cleanup still works,
+    /// unrecorded).
+    pub fn history_unavailable(&self) -> bool {
+        matches!(self.history, History::Unavailable)
+    }
+
+    fn resort(&mut self) {
+        let mut rows = self
+            .scan
+            .as_ref()
+            .map(|scan| scan.prefixes.clone())
+            .unwrap_or_default();
+        match self.order {
+            SizeOrder::LargestFirst => rows.sort_by_key(|row| std::cmp::Reverse(row.total_bytes)),
+            SizeOrder::SmallestFirst => rows.sort_by_key(|row| row.total_bytes),
+        }
+        self.sorted = Rc::new(rows);
+    }
+
+    /// Selects targets largest first, up to [`MAX_CLEANUP_TARGETS`] that a
+    /// cleanup would list (covered stale trainers do not count).
+    fn select_largest(&mut self) {
+        self.selected.clear();
+        let paths: Vec<String> = self
+            .targets()
+            .iter()
+            .map(|target| target.target_path.clone())
+            .collect();
+        for path in paths {
+            if self.selected_targets().len() >= MAX_CLEANUP_TARGETS {
+                break;
+            }
+            self.selected.insert(path);
+        }
     }
 
     fn start_scan(&mut self) -> Vec<StorageEffect> {
-        if self.is_busy() {
+        if self.is_busy() || self.confirm.is_some() {
             return Vec::new();
         }
         self.phase = ScanPhase::Scanning;
@@ -241,7 +295,9 @@ impl PrefixStorageModel {
         }
         self.phase = ScanPhase::Idle;
         match result {
-            Ok(scan) => {
+            Ok(mut scan) => {
+                scan.targets
+                    .sort_by_key(|target| std::cmp::Reverse(target.bytes));
                 let present: BTreeSet<&str> = scan
                     .targets
                     .iter()
@@ -249,6 +305,7 @@ impl PrefixStorageModel {
                     .collect();
                 self.selected.retain(|path| present.contains(path.as_str()));
                 self.scan = Some(scan);
+                self.resort();
             }
             Err(error) if error.kind == ServiceErrorKind::Cancelled => {
                 self.notice = Some("Scan cancelled.".to_owned());
@@ -299,6 +356,9 @@ impl PrefixStorageModel {
             Ok(outcome) => {
                 self.outcome = Some(outcome);
                 self.selected.clear();
+                // The old scan lists deleted paths: drop it until the rescan.
+                self.scan = None;
+                self.resort();
                 // Classic rescans after a cleanup; the history gains rows.
                 self.phase = ScanPhase::Scanning;
                 vec![StorageEffect::Scan, StorageEffect::LoadHistory]
@@ -345,11 +405,7 @@ impl ViewModel for PrefixStorageModel {
                 Vec::new()
             }
             StorageIntent::SelectAll => {
-                self.selected = self
-                    .targets()
-                    .iter()
-                    .map(|target| target.target_path.clone())
-                    .collect();
+                self.select_largest();
                 Vec::new()
             }
             StorageIntent::ClearSelection => {
@@ -358,6 +414,7 @@ impl ViewModel for PrefixStorageModel {
             }
             StorageIntent::ToggleSizeOrder => {
                 self.order = self.order.flipped();
+                self.resort();
                 Vec::new()
             }
             StorageIntent::RequestCleanup => self.request_cleanup(),

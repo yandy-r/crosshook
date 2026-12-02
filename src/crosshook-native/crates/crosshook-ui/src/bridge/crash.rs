@@ -128,6 +128,8 @@ pub struct ExportedBundle {
     pub path: PathBuf,
     /// The path with the home directory redacted.
     pub display: String,
+    /// Counts of what the bundle holds, as one line.
+    pub summary: String,
 }
 
 /// Exports a diagnostic bundle with the native UI sections (renderer and
@@ -155,7 +157,7 @@ pub fn export_diagnostics(
         let export = handle.spawn(async move {
             let host = tokio::task::spawn_blocking(move || host_summary(scale_factor))
                 .await
-                .unwrap_or_default();
+                .unwrap_or_else(|_| "host facts unavailable: the probe stopped\n".to_owned());
             attachments.push(DiagnosticAttachment {
                 name: "native.txt".to_owned(),
                 contents: host.into_bytes(),
@@ -175,12 +177,22 @@ pub fn export_diagnostics(
         });
         match export.await {
             Ok(Ok(export)) => Ok(ExportedBundle {
+                summary: format!(
+                    "{} profiles, {} log files, {} Proton installs",
+                    export.summary.profile_count,
+                    export.summary.log_file_count,
+                    export.summary.proton_install_count
+                ),
                 path: export.archive_path,
                 display: export.display_path,
             }),
             Ok(Err(error)) => Err(ServiceError::from(error)),
-            Err(_) => Err(ServiceError::new(
+            Err(error) if error.is_cancelled() => Err(ServiceError::new(
                 ServiceErrorKind::Cancelled,
+                "the diagnostics export was cancelled",
+            )),
+            Err(_) => Err(ServiceError::new(
+                ServiceErrorKind::Internal,
                 "the diagnostics export stopped unexpectedly",
             )),
         }

@@ -208,9 +208,12 @@ impl DiagnosticsService {
             &self.profile_store.base_path,
             &self.settings_store.base_path,
         ]);
-        let target = check_export_target(&roots, &file.path, "gz")?;
+        // Fail fast before the (slow) build, then check again right before
+        // publishing so a folder swapped meanwhile is still refused.
+        check_export_target(&roots, &file.path, "gz")?;
         let (bytes, summary) =
             build_diagnostic_bundle(&self.profile_store, &self.settings_store, options)?;
+        let target = check_export_target(&roots, &file.path, "gz")?;
         write_export(&target, &bytes, file.replace)?;
         Ok((target, summary))
     }

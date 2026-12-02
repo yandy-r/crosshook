@@ -9,7 +9,7 @@ use std::time::Duration;
 use crosshook_core::metadata::{MetadataStore, PrefixStorageSnapshotRow};
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::storage::{
-    collect_profile_prefix_references, scan_prefix_storage, PrefixStorageScanResult,
+    collect_profile_prefix_references, scan_prefix_storage_until, PrefixStorageScanResult,
     ProfilePrefixReferences, DEFAULT_STALE_STAGED_TRAINER_DAYS,
 };
 
@@ -127,8 +127,10 @@ impl StorageService {
 
     /// Starts a scan and returns a [`ScanCancel`] for it with the future that
     /// waits (up to five minutes) and takes its result, like [`Self::scan`].
-    /// Cancelling ends the job and resolves the future to `Cancelled`; the
-    /// exclusive job key is held until the blocking work observes it.
+    /// Cancelling resolves the future to `Cancelled` once the blocking work
+    /// observes it: before the next prefix's size walk or snapshot write, so
+    /// within one prefix. The exclusive job key is held until then, and a
+    /// cancelled scan records no snapshot after the cancel.
     pub fn start_cancellable_scan(
         &self,
     ) -> Result<
@@ -207,14 +209,20 @@ fn scan(
     if ctx.is_cancelled() {
         return Err(AppError::cancelled());
     }
-    let result = scan_prefix_storage(
+    let result = scan_prefix_storage_until(
         &references,
         DEFAULT_STALE_STAGED_TRAINER_DAYS,
         profiles_load_failed,
+        || ctx.is_cancelled(),
     )
-    .map_err(|error| AppError::new(AppErrorKind::Internal, error))?;
+    .map_err(|error| AppError::new(AppErrorKind::Internal, error))?
+    .ok_or_else(AppError::cancelled)?;
     let total = result.prefixes.len() as u64;
     for (index, entry) in result.prefixes.iter().enumerate() {
+        // A cancelled scan's result is discarded: record none of it.
+        if ctx.is_cancelled() {
+            return Err(AppError::cancelled());
+        }
         let row = PrefixStorageSnapshotRow {
             id: format!("{}-{}", entry.resolved_prefix_path, result.scanned_at),
             resolved_prefix_path: entry.resolved_prefix_path.clone(),
