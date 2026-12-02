@@ -12,7 +12,8 @@ Usage: ./scripts/lint.sh [--fix] [--staged] [--unstaged] [--modified]
                          [--rust] [--ts] [--shell] [--deny] [--app-deps]
                          [--ui-layering] [--host-gateway]
                          [--legacy-palette] [--schema-version] [--startup-path]
-                         [--async-commands] [--agent-rules] [--widget-icons] [--theme-tokens] [--all]
+                         [--async-commands] [--agent-rules] [--widget-icons] [--theme-tokens]
+                         [--release] [--all]
 
 Run linters across the full stack.
 
@@ -38,6 +39,8 @@ Run linters across the full stack.
   --secrets-policy   1Password secrets policy check only (always full-tree scan)
   --widget-icons     crosshook-widgets Icon enum and Lucide selection up-to-date check only
   --theme-tokens     crosshook-widgets theme tokens vs variables.css parity check only
+  --release          Release pipeline only (AppStream metainfo, release scripts; needs
+                     appstreamcli and git-cliff; always full)
   --all              All checks (default)
 EOF
 }
@@ -60,6 +63,7 @@ RUN_AGENT_RULES=0
 RUN_SECRETS_POLICY=0
 RUN_WIDGET_ICONS=0
 RUN_THEME_TOKENS=0
+RUN_RELEASE=0
 EXIT_CODE=0
 
 while [[ $# -gt 0 ]]; do
@@ -83,7 +87,8 @@ while [[ $# -gt 0 ]]; do
     --secrets-policy) RUN_SECRETS_POLICY=1; shift ;;
     --widget-icons) RUN_WIDGET_ICONS=1; shift ;;
     --theme-tokens) RUN_THEME_TOKENS=1; shift ;;
-    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_DENY=1; RUN_APP_DEPS=1; RUN_UI_LAYERING=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; shift ;;
+    --release) RUN_RELEASE=1; shift ;;
+    --all) RUN_RUST=1; RUN_TS=1; RUN_SHELL=1; RUN_DENY=1; RUN_APP_DEPS=1; RUN_UI_LAYERING=1; RUN_HOST_GATEWAY=1; RUN_LEGACY_PALETTE=1; RUN_SCHEMA_VERSION=1; RUN_STARTUP_PATH=1; RUN_ASYNC_COMMANDS=1; RUN_AGENT_RULES=1; RUN_SECRETS_POLICY=1; RUN_WIDGET_ICONS=1; RUN_THEME_TOKENS=1; RUN_RELEASE=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -101,7 +106,7 @@ fi
 SCOPED=$(( SCOPE_STAGED || SCOPE_UNSTAGED ))
 
 # Default to all if nothing specified
-if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_DENY && !RUN_APP_DEPS && !RUN_UI_LAYERING && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS )); then
+if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_DENY && !RUN_APP_DEPS && !RUN_UI_LAYERING && !RUN_HOST_GATEWAY && !RUN_LEGACY_PALETTE && !RUN_SCHEMA_VERSION && !RUN_STARTUP_PATH && !RUN_ASYNC_COMMANDS && !RUN_AGENT_RULES && !RUN_SECRETS_POLICY && !RUN_WIDGET_ICONS && !RUN_THEME_TOKENS && !RUN_RELEASE )); then
   RUN_RUST=1
   RUN_TS=1
   RUN_SHELL=1
@@ -117,6 +122,7 @@ if (( !RUN_RUST && !RUN_TS && !RUN_SHELL && !RUN_DENY && !RUN_APP_DEPS && !RUN_U
   RUN_SECRETS_POLICY=1
   RUN_WIDGET_ICONS=1
   RUN_THEME_TOKENS=1
+  RUN_RELEASE=1
 fi
 
 # Clippy for the theme gallery debug feature (`crosshook-ui --gallery`), which the default
@@ -347,6 +353,19 @@ if (( RUN_AGENT_RULES )); then
     echo "note: scope flags do not narrow agent-rules; running full-tree check."
   fi
   "$ROOT_DIR/scripts/check-agent-rules-sync.sh" || EXIT_CODE=1
+fi
+
+if (( RUN_RELEASE )); then
+  echo "=== Release pipeline ==="
+  if command -v appstreamcli >/dev/null 2>&1; then
+    appstreamcli validate --no-net "$ROOT_DIR/packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml" || EXIT_CODE=1
+  else
+    echo "error: appstreamcli is required (package appstream); the metainfo was not validated." >&2
+    EXIT_CODE=1
+  fi
+  python3 "$ROOT_DIR/scripts/appstream-releases.py" check || EXIT_CODE=1
+  (cd "$ROOT_DIR" && python3 -m unittest scripts/test_appstream_releases.py) || EXIT_CODE=1
+  "$ROOT_DIR/scripts/tests/release-pipeline/run.sh" || EXIT_CODE=1
 fi
 
 if (( RUN_SECRETS_POLICY )); then

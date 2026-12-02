@@ -30,6 +30,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Fails fast on a tag outside vX.Y.Z / vX.Y.Z-alpha.N, or when any of the 8 Cargo
+      # manifests (workspace and members, inherited versions included) does not match it.
+      - name: Verify native version matches release tag
+        run: ./scripts/check-release-versions.sh "${GITHUB_REF_NAME}"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -61,45 +66,6 @@ jobs:
       - name: Install native frontend dependencies
         working-directory: src/crosshook-native
         run: npm ci
-
-      - name: Verify native version matches release tag
-        run: |
-          set -euo pipefail
-          tag_version="${GITHUB_REF_NAME#v}"
-          manifests=(
-            "src/crosshook-native/Cargo.toml"
-            "src/crosshook-native/crates/crosshook-core/Cargo.toml"
-            "src/crosshook-native/crates/crosshook-cli/Cargo.toml"
-            "src/crosshook-native/src-tauri/Cargo.toml"
-          )
-
-          read_version() {
-            local manifest="$1"
-            awk '
-              $0 == "[workspace.package]" { in_workspace=1; next }
-              $0 == "[package]" { in_package=1; next }
-              /^\[/ { in_workspace=0; in_package=0 }
-              (in_workspace || in_package) && $1 == "version" {
-                gsub(/"/, "", $3)
-                print $3
-                exit
-              }
-            ' "$manifest"
-          }
-
-          for manifest in "${manifests[@]}"; do
-            manifest_version="$(read_version "$manifest")"
-
-            [[ -n "$manifest_version" ]] || {
-              echo "Failed to read version from $manifest" >&2
-              exit 1
-            }
-
-            [[ "$manifest_version" == "$tag_version" ]] || {
-              echo "Release tag version ($tag_version) does not match $manifest version ($manifest_version)" >&2
-              exit 1
-            }
-          done
 
       - name: Run crosshook-core tests
         env:
@@ -274,6 +240,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Pre-release notes are rendered from the commits since the previous release tag;
+      # final releases read their CHANGELOG.md section.
+      - name: Install git-cliff
+        uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff
+
       - name: Download flatpak release asset
         uses: actions/download-artifact@v4
         with:
@@ -292,12 +265,16 @@ jobs:
       - name: Validate release body
         run: ./scripts/validate-release-notes.sh "${GITHUB_REF_NAME}"
 
+      # A tag with a dash (v0.7.0-alpha.1, -beta.1, -rc.1) is a GitHub pre-release and
+      # never the "latest" release; the Flatpak bundle is attached either way.
       - name: Upload release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           body_path: release-body.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
             dist/CrossHook_${{ env.RELEASE_VERSION }}_amd64.flatpak
           fail_on_unmatched_files: true

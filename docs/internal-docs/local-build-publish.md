@@ -132,11 +132,14 @@ Tagged releases publish a single Flatpak bundle named
 ## Prepare A Release
 
 Use the repo-local release prep script to generate `CHANGELOG.md`, commit it,
-create the annotated release tag, and optionally push in the correct order.
+create the annotated release tag, and optionally push in the correct order. The same
+script cuts a pre-release (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`), which publishes as a GitHub
+pre-release and leaves `CHANGELOG.md` alone.
 
 Prerequisites:
 
 - `git-cliff` installed locally, for example with `cargo install git-cliff --locked`
+- `python3` (writes the AppStream `<release>` entry)
 - A clean git worktree
 
 Examples:
@@ -144,18 +147,30 @@ Examples:
 ```bash
 ./scripts/prepare-release.sh --version 0.2.0
 ./scripts/prepare-release.sh --tag v0.2.0 --push
+./scripts/prepare-release.sh --tag v0.7.0-alpha.1 --push
 ```
 
 The script sequence is:
 
-1. Update the native workspace version to `X.Y.Z`
-2. Regenerate `CHANGELOG.md` from git history using `.git-cliff.toml`
-3. Validate the tagged release-notes section with `./scripts/validate-release-notes.sh`
-4. Commit the release metadata update as `chore(release): prepare vX.Y.Z`
-5. Create the annotated tag `vX.Y.Z`
-6. If `--push` is used, push the branch to `origin` first, then push the tag to `origin`
+1. Update the version in the 8 native Cargo manifests (the workspace and every member; a
+   member with `version.workspace = true` inherits it) and check that all 8 resolve to it
+   (`scripts/check-release-versions.sh`, also run by the workflow before the build)
+2. Prepare the notes:
+   - `vX.Y.Z`: regenerate `CHANGELOG.md` from git history using `.git-cliff.toml`. Pre-release
+     tags are ignored there, so this section also carries the pre-release commits.
+   - A pre-release: render the notes with git-cliff from the commits since the previous release
+     tag (`scripts/render-release-notes.sh`); `CHANGELOG.md` stays as it is.
+3. Add the `<release>` entry to `packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml` with
+   `scripts/appstream-releases.py` (`type="stable"` or `type="development"`), placed in the
+   order `appstreamcli validate` requires
+4. Validate the notes and the metainfo entry with `./scripts/validate-release-notes.sh`. A
+   failed run restores every file it rewrote, so the tree is clean for the next attempt.
+5. Commit the release metadata update as `chore(release): prepare vX.Y.Z`
+6. Create the annotated tag `vX.Y.Z`
+7. If `--push` is used, push the branch to `origin` first, then push the tag to `origin`
    (override with `--release-remotes` or `--release-remote`)
 
-For release publishing, `CHANGELOG.md` is the single source of truth. The
-workflow uses `scripts/render-release-notes.sh` to extract the tagged section
-and publish it as the release notes body.
+For release publishing, `CHANGELOG.md` is the single source of truth of the final releases. The
+workflow uses `scripts/render-release-notes.sh` to extract the tagged section (or to render a
+pre-release's notes from the previous tag to the new one) and publish it as the release notes
+body. `scripts/tests/release-pipeline/run.sh` replays the whole flow on a scratch repository.
