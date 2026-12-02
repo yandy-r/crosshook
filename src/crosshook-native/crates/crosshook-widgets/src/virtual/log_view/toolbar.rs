@@ -1,7 +1,8 @@
 //! The log console's filter, copy and follow-tail controls.
 
 use gpui::{
-    div, AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
+    div, AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::super::ring::{LevelFilter, LogLevel};
@@ -34,6 +35,14 @@ impl LogView {
             .items_center()
             .gap(theme.spacing(6.0))
             .pb(theme.spacing(6.0));
+        // One named radio group, the active level checked (M2-14, YAN-2807).
+        let mut levels = div()
+            .id(format!("{id}.filter"))
+            .role(gpui::Role::RadioGroup)
+            .aria_label("Log level")
+            .flex()
+            .items_center()
+            .gap(theme.spacing(6.0));
         for (index, (label, filter)) in FILTERS.into_iter().enumerate() {
             let variant = if filter == current {
                 ButtonVariant::Secondary
@@ -41,10 +50,12 @@ impl LogView {
                 ButtonVariant::Ghost
             };
             let state = self.state.clone();
-            bar = bar.child(
+            levels = levels.child(
                 tool_button(theme, variant, label)
                     .id(format!("{id}.filter.{index}"), self.zone)
-                    .a11y(A11y::new(Role::Radio, format!("Show {label}")))
+                    .a11y(
+                        A11y::new(Role::Radio, format!("Show {label}")).checked(filter == current),
+                    )
                     .on_activate(move |window, _| {
                         state.set_filter(filter);
                         window.refresh();
@@ -52,6 +63,9 @@ impl LogView {
                     .build(focus, window, cx),
             );
         }
+        #[cfg(any(test, feature = "test-support"))]
+        crate::a11y::snapshot::record_element(format!("{id}.filter"), None, &levels, false, cx);
+        bar = bar.child(levels);
         let state = self.state.clone();
         let copy_to = self.on_copy.clone();
         bar = bar.child(

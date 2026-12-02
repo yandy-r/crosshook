@@ -183,3 +183,28 @@ fn the_header_known_good_waits_for_a_running_autosave(cx: &mut TestAppContext) {
     backend.answer("in flight", true, cx);
     assert_eq!(KNOWN_GOOD.with_borrow(Clone::clone), ["alpha"]);
 }
+
+/// YAN-2805: cancelling Delete Profile from Hero's Profiles tab returns focus to Delete, also
+/// when the launcher check keeps Delete disabled (busy) for some frames before the dialog opens.
+#[gpui::test]
+fn cancelling_delete_returns_focus_to_the_hero_delete_button(cx: &mut TestAppContext) {
+    const DELETE: &str = "profile-workspace.delete";
+    let (shell, _, backend, cx) = open_editor_with(cx, |_, _| {}, |_| {});
+    let depth = |cx: &mut VisualTestContext| shell.read_with(cx, |s, cx| s.overlays().depth(cx));
+    for key in ["escape", "enter"] {
+        focus(&shell, cx, DELETE);
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        // The workspace is busy while it checks for an exported launcher.
+        cx.update(|window, _| window.refresh());
+        settle(cx);
+        assert_eq!(focused(&shell, cx).as_deref(), Some(DELETE), "busy Delete");
+        backend.answer_launcher(cx);
+        assert_eq!(depth(cx), 1, "Delete Profile is open");
+        // Escape dismisses; Enter presses Cancel, which the confirmation focuses first.
+        cx.simulate_keystrokes(key);
+        settle(cx);
+        assert_eq!(depth(cx), 0);
+        assert_eq!(focused(&shell, cx).as_deref(), Some(DELETE), "after {key}");
+    }
+}

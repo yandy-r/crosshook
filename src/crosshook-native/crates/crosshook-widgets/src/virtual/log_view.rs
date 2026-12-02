@@ -2,19 +2,21 @@
 //! selection and copy, a level filter and the theme's monospace font.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use gpui::{
-    canvas, div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
+    div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::keys::{CopyLines, SelectAllLines, LOG_CONTEXT};
 use super::list::{ItemContext, Layout, VirtualList, VirtualListState};
 use super::ring::{cut_line, LevelFilter, LineKind, LogChunk, LogLevel, LogLine, LogRing};
-use crate::a11y::{LogA11y, LogRow};
+use crate::a11y::MAX_ROW_CHARS;
 use crate::focus::{FocusId, FocusLayer, Zone};
+use crate::text::one_line;
 use crate::theme::styles::{text, TextRole};
 use crate::theme::{ColorToken, Theme};
 
@@ -44,8 +46,6 @@ struct LogInner {
 pub struct LogViewState {
     inner: Rc<RefCell<LogInner>>,
     list: VirtualListState,
-    /// Visible row rectangles by shown index, filled during prepaint for AccessKit Component.
-    row_bounds: Rc<RefCell<HashMap<usize, gpui::accesskit::Rect>>>,
 }
 
 impl Default for LogViewState {
@@ -69,7 +69,6 @@ impl LogViewState {
                 selection: None,
             })),
             list: VirtualListState::new(Layout::Rows { height: px(20.) }, count),
-            row_bounds: Rc::default(),
         };
         if count > 0 {
             state.list.scroll_to_end();
@@ -316,13 +315,18 @@ impl LogView {
             }
         }
         state.flush();
-        state.row_bounds.borrow_mut().clear();
 
         let toolbar = self.toolbar(&theme, focus, window, cx);
         let colors = LevelColors::from_theme(&theme);
         let selected_bg = theme.color(ColorToken::AccentSoft);
         let render_state = state.clone();
-        let render = move |ctx: ItemContext, window: &mut Window, _: &mut App| {
+        let lines_id = format!("{}.lines", self.id.as_str());
+        #[cfg(any(test, feature = "test-support"))]
+        let record_parent = lines_id.clone();
+        // Each drawn line is an item of the focused list, and the cursor line is its active
+        // descendant, so a screen reader reads the line the arrows move to (M2-14, YAN-2803).
+        // gpui gives every row node its drawn bounds.
+        let render = move |ctx: ItemContext, _: &mut Window, _cx: &mut App| {
             let inner = render_state.inner.borrow();
             let Some(line) = inner.ring.shown(ctx.index) else {
                 return div().into_any_element();
@@ -331,9 +335,20 @@ impl LogView {
                 .selection
                 .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&line.seq));
             let seq = line.seq;
-            let content = mono
+            let total = inner.ring.shown_len();
+            let row = mono
                 .apply(div())
+                .id(ElementId::NamedInteger("log-line".into(), seq))
                 .debug_selector(move || format!("log-row:{seq}"))
+                .role(gpui::Role::ListItem)
+                .aria_label(one_line(&line.text, MAX_ROW_CHARS))
+                .aria_position_in_set(ctx.index + 1)
+                .aria_size_of_set(total.max(ctx.index + 1))
+                .aria_selected(selected)
+                .when(
+                    ctx.focused,
+                    gpui::StatefulInteractiveElement::aria_active_descendant,
+                )
                 .size_full()
                 .px(px(6.))
                 .whitespace_nowrap()
@@ -341,39 +356,21 @@ impl LogView {
                 .text_color(colors.of(line))
                 .when(selected, |el| el.bg(selected_bg))
                 .child(line.text.clone());
-            if window.is_a11y_active() || cfg!(any(test, feature = "test-support")) {
-                let row_bounds = render_state.row_bounds.clone();
-                content
-                    .child(
-                        canvas(
-                            move |bounds, window, _| {
-                                row_bounds.borrow_mut().insert(
-                                    ctx.index,
-                                    crate::a11y::rect_from_bounds(bounds, window.scale_factor()),
-                                );
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
-                    .into_any_element()
-            } else {
-                content.into_any_element()
-            }
+            #[cfg(any(test, feature = "test-support"))]
+            crate::a11y::snapshot::record_element(
+                format!("{record_parent}.line.{seq}"),
+                Some(record_parent.clone()),
+                &row,
+                ctx.focused,
+                _cx,
+            );
+            row.into_any_element()
         };
         let cursor_state = state.clone();
-        let lines = VirtualList::new(
-            format!("{}.lines", self.id.as_str()),
-            self.label.clone(),
-            &state.list,
-            render,
-        )
-        .zone(self.zone)
-        .on_cursor(move |index, extend, _, _| cursor_state.cursor_moved(index, extend))
-        .build(focus, window, cx);
+        let lines = VirtualList::new(lines_id, self.label.clone(), &state.list, render)
+            .zone(self.zone)
+            .on_cursor(move |index, extend, _, _| cursor_state.cursor_moved(index, extend))
+            .build(focus, window, cx);
 
         let copy_state = state.clone();
         let copy_to = self.on_copy.clone();
@@ -394,22 +391,7 @@ impl LogView {
                 window.refresh();
             })
             .child(toolbar)
-            .child(
-                {
-                    // The rows are read when the node is written, after the list's prepaint
-                    // has set this frame's visible range.
-                    let log_state = state.clone();
-                    let label = self.label.clone();
-                    LogA11y::apply_deferred(
-                        div().id(format!("{}.log", self.id.as_str())),
-                        self.label.clone(),
-                        move || log_a11y(&log_state, label),
-                    )
-                }
-                .flex_1()
-                .min_h_0()
-                .child(lines),
-            )
+            .child(div().flex_1().min_h_0().child(lines))
             .into_any_element()
     }
 }
@@ -444,28 +426,4 @@ impl LevelColors {
             LogLevel::Debug | LogLevel::Trace => self.quiet,
         }
     }
-}
-
-/// The log's accessible rows: a line per item the list drew this frame (M1-51).
-pub(super) fn log_a11y(state: &LogViewState, label: SharedString) -> LogA11y {
-    let range = state.list.visible_range();
-    let (rows, total) = state.read(|ring| {
-        let rows: Vec<_> = range
-            .filter_map(|index| {
-                ring.shown(index).map(|line| LogRow {
-                    key: line.seq,
-                    index,
-                    text: line.text.clone(),
-                })
-            })
-            .collect();
-        let total = ring.shown_len();
-        (rows, total)
-    });
-    let measured = state.row_bounds.borrow();
-    let bounds: Vec<_> = rows
-        .iter()
-        .filter_map(|row| measured.get(&row.index).map(|bounds| (row.key, *bounds)))
-        .collect();
-    LogA11y::new(label, rows, total).with_row_bounds(bounds)
 }

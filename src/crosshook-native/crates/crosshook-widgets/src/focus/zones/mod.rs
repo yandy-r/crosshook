@@ -84,6 +84,12 @@ impl FocusZones {
         self.focused.as_ref()
     }
 
+    /// Whether `id` is focused or is what an open modal scope restores when it closes.
+    pub fn holds(&self, id: &FocusId) -> bool {
+        self.focused.as_ref() == Some(id)
+            || self.modals.iter().any(|m| m.restore.as_ref() == Some(id))
+    }
+
     /// The zone focus is in (or lands in on the next [`FocusZones::sync`]).
     pub fn zone(&self) -> Zone {
         self.zone_hint

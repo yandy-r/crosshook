@@ -321,6 +321,9 @@ fn actions_bar(
             face,
         )
         .disabled(!enabled)
+        // Busy disables the bar while an action runs; the pressed button keeps focus, and a
+        // cancelled dialog returns to it (YAN-2805).
+        .keep_focus_while_disabled()
         .on_activate(move |_, cx| {
             view.update(cx, run).ok();
         })

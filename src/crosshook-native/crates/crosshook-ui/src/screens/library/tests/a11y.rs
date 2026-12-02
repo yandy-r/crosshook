@@ -142,3 +142,36 @@ fn the_favorite_button_is_disabled_without_a_metadata_store(cx: &mut TestAppCont
         assert_eq!(favorite.is_disabled(), !available, "available: {available}");
     }
 }
+
+/// The search field is one entry named "Search games" carrying what was typed (M2-14, YAN-2804):
+/// the focus wrapper adds no second entry around Kit's input.
+#[gpui::test]
+fn the_search_field_is_one_named_entry_with_its_text(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    let (view, cx, _) = open(cx, library_backend(), true);
+    focus(&view, cx, super::super::toolbar::SEARCH_ID);
+    cx.simulate_input("alp");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        snapshot::clear(cx);
+        window.refresh();
+    });
+    cx.run_until_parked();
+    let (update, _) = cx.update(|_, cx| snapshot::tree(cx));
+    let tree = Tree::new(update, true);
+    let state = tree.state();
+    fn entries(node: Node<'_>, out: &mut Vec<(Option<String>, Option<String>)>) {
+        if node.role() == accesskit::Role::TextInput {
+            out.push((node.label(), node.value()));
+        }
+        for child in node.children() {
+            entries(child, out);
+        }
+    }
+    let mut found = Vec::new();
+    entries(state.root(), &mut found);
+    assert_eq!(
+        found,
+        [(Some("Search games".to_owned()), Some("alp".to_owned()))]
+    );
+}
