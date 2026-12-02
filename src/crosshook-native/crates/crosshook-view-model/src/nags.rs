@@ -292,12 +292,13 @@ pub struct NagRegistry {
     request: u64,
     platform_request: u64,
     /// The live-refresh counter when the current probe was requested: a live
-    /// answer with a higher id was read after the probe started, so it is
-    /// newer than the probe's snapshot of the same facts.
+    /// answer with a higher id was requested after the probe, so it wins over
+    /// the probe's snapshot of the same facts (ordered by request, not by when
+    /// each read ran; the next refresh corrects any overlap).
     probe_marker: u64,
     /// The marker of the probe whose answer is shown: a live answer requested
-    /// at or before it is older than those facts and is dropped, whenever it
-    /// arrives.
+    /// at or before it is ordered before those facts and is dropped, whenever
+    /// it arrives.
     loaded_marker: u64,
     /// The newest live observation (its request id), kept even before the
     /// first probe answers so a refresh that lands meanwhile is not lost.
@@ -470,9 +471,8 @@ impl ViewModel for NagRegistry {
             }
             Intent::Loaded(id, result) if id == self.request => match result {
                 Ok(mut inputs) => {
-                    // The probe snapshots the live facts before its last
-                    // reads; a refresh requested after it started (a higher
-                    // id than the marker) saw them later and wins.
+                    // Ordered by request: a refresh requested after this probe
+                    // (a higher id than the marker) wins over its snapshot.
                     if let Some((live_id, live)) = self.live {
                         if live_id > self.probe_marker {
                             Self::apply_live(&mut inputs, live);
