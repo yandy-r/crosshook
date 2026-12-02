@@ -6,6 +6,8 @@
 //! command is never built without the profile's Proton Wine.
 
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use crate::platform::{
@@ -16,6 +18,44 @@ use crate::prefix_deps::PrefixDepsError;
 
 /// Wine binary directories of a Proton build, newest layout first.
 const PROTON_WINE_BIN_DIRS: [&str; 2] = ["files/bin", "dist/bin"];
+
+/// Fonts directories Proton records in `config_info`, newest layout first.
+const PROTON_FONTS_DIRS: [&str; 2] = ["files/share/fonts", "dist/share/fonts"];
+
+/// `config_info` is a few short lines; anything larger is not Proton's.
+const CONFIG_INFO_MAX_BYTES: u64 = 64 * 1024;
+
+/// The Proton build that last set up the prefix at `prefix_path` (a
+/// compat-data root or its `pfx`), from the `config_info` file Proton writes
+/// next to `pfx` (line 1 is the version, line 2 the build's fonts dir).
+///
+/// That build's Wine matches the prefix's `.update-timestamp`, so running it
+/// never "updates" the prefix. `None` when there is no readable, well-formed
+/// `config_info`; the build itself is checked later by [`ProtonWine::resolve`].
+pub fn proton_path_from_compat_data(prefix_path: &Path) -> Option<String> {
+    let root = if prefix_path.file_name().is_some_and(|name| name == "pfx") {
+        prefix_path.parent()?
+    } else {
+        prefix_path
+    };
+    let mut text = String::new();
+    File::open(root.join("config_info"))
+        .ok()?
+        .take(CONFIG_INFO_MAX_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    let fonts = Path::new(text.lines().nth(1)?.trim());
+    if !fonts.is_absolute() {
+        return None;
+    }
+    PROTON_FONTS_DIRS.iter().find_map(|dir| {
+        let mut build = fonts;
+        for _ in Path::new(dir).components() {
+            build = build.parent()?;
+        }
+        (build.join(dir) == fonts).then(|| build.to_string_lossy().into_owned())
+    })
+}
 
 /// Host paths of a Proton build's `wine`, `wineserver` and their `bin` dir.
 #[derive(Debug, Clone, PartialEq, Eq)]

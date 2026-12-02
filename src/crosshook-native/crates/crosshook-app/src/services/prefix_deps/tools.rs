@@ -30,6 +30,11 @@ pub struct ToolContext<'a> {
     pub proton_path: Option<&'a str>,
     /// Prefix the check or install targets, as requested.
     pub prefix_path: &'a str,
+    /// The same prefix canonicalized (symlinks resolved), when it resolves.
+    pub canonical_prefix_path: Option<&'a str>,
+    /// The profile launches through Steam, so Steam's Proton for its App ID
+    /// is the profile's Proton.
+    pub steam_launch: bool,
 }
 
 /// Why no tool could be selected.
@@ -49,10 +54,13 @@ pub enum ToolSelectionError {
 
 /// Selects the tool for `detection` and the profile in `context`.
 ///
-/// protontricks always works on Steam's `compatdata/<App ID>/pfx`, so it runs
-/// only when the target prefix is that prefix for the profile's valid nonzero
-/// App ID. It is then preferred over winetricks found on PATH
-/// (`protontricks_on_path`); a settings override of winetricks is honoured.
+/// protontricks always works on Steam's `compatdata/<App ID>/pfx` with the
+/// Proton Steam picked for that App ID, so it runs only when the target
+/// prefix (as requested or canonicalized) is that prefix for the profile's
+/// valid nonzero App ID. For a Steam-launched profile it is then preferred
+/// over winetricks found on PATH (`protontricks_on_path`); a settings
+/// override of winetricks is honoured, and a Proton-run profile keeps
+/// winetricks with its own Proton build.
 /// winetricks needs the profile's Proton build: it is never left to the
 /// host's system Wine on a Proton prefix. When protontricks cannot run,
 /// winetricks on PATH (`winetricks_on_path`) is the fallback. Each lookup
@@ -83,9 +91,11 @@ pub fn resolve_tool(
         }
     });
     let app_id = context.steam_app_id.and_then(parse_nonzero_steam_app_id);
-    let steam_prefix_app_id = app_id
-        .as_deref()
-        .filter(|app_id| is_steam_compatdata_prefix(context.prefix_path, app_id));
+    let steam_prefix_app_id = app_id.as_deref().filter(|app_id| {
+        std::iter::once(context.prefix_path)
+            .chain(context.canonical_prefix_path)
+            .any(|prefix| is_steam_compatdata_prefix(prefix, app_id))
+    });
     match tool {
         PrefixDepsTool::Protontricks => {
             if let Some(app_id) = steam_prefix_app_id {
@@ -99,7 +109,8 @@ pub fn resolve_tool(
             winetricks_with_proton(winetricks, context.proton_path)
         }
         PrefixDepsTool::Winetricks => {
-            if let Some(app_id) = steam_prefix_app_id.filter(|_| !is_settings_override(detection)) {
+            let prefer_protontricks = context.steam_launch && !is_settings_override(detection);
+            if let Some(app_id) = steam_prefix_app_id.filter(|_| prefer_protontricks) {
                 if let Some(protontricks_path) = protontricks_on_path() {
                     return Ok(protontricks(protontricks_path, app_id));
                 }

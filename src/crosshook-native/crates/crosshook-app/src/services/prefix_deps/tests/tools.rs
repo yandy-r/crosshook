@@ -30,12 +30,14 @@ fn winetricks() -> crosshook_core::prefix_deps::BinaryDetectionResult {
     found
 }
 
-/// Context of a Steam profile whose prefix is `prefix`.
+/// Context of a Steam-launched profile whose prefix is `prefix`.
 fn steam<'a>(app_id: Option<&'a str>, prefix: &'a str) -> ToolContext<'a> {
     ToolContext {
         steam_app_id: app_id,
         proton_path: Some(PROTON),
         prefix_path: prefix,
+        canonical_prefix_path: None,
+        steam_launch: true,
     }
 }
 
@@ -204,6 +206,29 @@ fn s6_steam_prefix_prefers_protontricks_over_detected_winetricks() {
     );
 }
 
+// A Proton-run profile on a compatdata/<App ID> prefix keeps winetricks with
+// its own Proton build: protontricks would use Steam's Proton for the App ID.
+#[test]
+fn s6b_proton_run_profile_keeps_winetricks_on_a_steam_prefix() {
+    let context = ToolContext {
+        steam_launch: false,
+        ..steam(Some("570"), STEAM_PREFIX)
+    };
+    let resolved = resolve_tool(&winetricks(), &context, no_lookup, no_lookup).unwrap();
+    assert_eq!(resolved, winetricks_tool("/opt/tools/winetricks"));
+}
+
+// A symlinked prefix is matched by its canonical path.
+#[test]
+fn s6c_canonical_prefix_path_matches_the_steam_prefix() {
+    let context = ToolContext {
+        canonical_prefix_path: Some("/games/steamapps/compatdata/570/pfx"),
+        ..steam(Some("570"), "/home/me/Games/Example")
+    };
+    let resolved = resolve_tool(&protontricks(), &context, no_lookup, no_lookup).unwrap();
+    assert_eq!(resolved.tool, PrefixDepsTool::Protontricks);
+}
+
 #[test]
 fn s7_a_winetricks_settings_override_is_honoured_on_a_steam_prefix() {
     let mut overridden = winetricks();
@@ -223,9 +248,9 @@ fn s7_a_winetricks_settings_override_is_honoured_on_a_steam_prefix() {
 fn s8_winetricks_without_a_proton_build_is_refused() {
     for proton in [None, Some(""), Some("  ")] {
         let context = ToolContext {
-            steam_app_id: None,
             proton_path: proton,
             prefix_path: "/games/custom-prefix",
+            ..ToolContext::default()
         };
         assert_eq!(
             resolve_tool(&winetricks(), &context, no_lookup, no_lookup),

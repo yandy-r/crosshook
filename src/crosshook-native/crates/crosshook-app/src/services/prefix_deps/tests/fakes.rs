@@ -262,11 +262,11 @@ impl ToolProbe for FakeProbe {
     }
 }
 
-/// Locator answering every profile with the same Proton path.
+/// Locator answering every row with the same Proton path.
 pub(crate) struct FixedProtonLocator(pub Option<String>);
 
 impl ProtonLocator for FixedProtonLocator {
-    fn proton_for_profile(&self, _profile_id: Option<&str>) -> Option<String> {
+    fn proton_for(&self, _canonical_prefix: &Path, _profile_id: Option<&str>) -> Option<String> {
         self.0.clone()
     }
 }

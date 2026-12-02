@@ -41,6 +41,29 @@ describe('usePrefixDeps', () => {
     await waitFor(() => expect(callCommandMock).toHaveBeenCalledTimes(4));
   });
 
+  it('keeps a failed check error through the reload and clears it when an install starts', async () => {
+    callCommandMock.mockImplementation(async (name) => {
+      if (name === 'get_dependency_status') return [];
+      if (name === 'get_prefix_version_repair_status') return CLEAN_REPAIR_STATUS;
+      if (name === 'check_prefix_dependencies') throw new Error('no Proton build');
+      if (name === 'install_prefix_dependency') return undefined;
+      throw new Error(`unexpected command: ${name}`);
+    });
+    const { result } = renderHook(() => usePrefixDeps('Ghost', '/prefix'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.checkDeps(['dotnet48']);
+      await result.current.reload();
+    });
+    expect(result.current.error).toContain('no Proton build');
+
+    await act(async () => {
+      await result.current.installDep(['dotnet48']);
+    });
+    expect(result.current.error).toBeNull();
+  });
+
   it('repairs the prefix and refreshes both statuses', async () => {
     let repairRequired = true;
     callCommandMock.mockImplementation(async (name) => {

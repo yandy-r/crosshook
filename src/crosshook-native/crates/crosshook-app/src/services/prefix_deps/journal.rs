@@ -153,7 +153,7 @@ impl PrefixVersionJournal {
     }
 
     /// Replaces the locator that gives a replayed winetricks restore its
-    /// profile's Proton build (default: none, so such a restore fails closed
+    /// Proton build (default: none, so such a restore fails closed
     /// rather than run the host's system Wine).
     pub(crate) fn with_proton_locator(mut self, proton: Arc<dyn ProtonLocator>) -> Self {
         self.proton = proton;
@@ -374,7 +374,9 @@ impl PrefixVersionJournal {
             return Err(RecoveryResult::SkippedInUse);
         }
         if entry.plan.tool_type == PrefixDepsTool::Winetricks {
-            entry.plan.proton_path = self.proton.proton_for_profile(profile_id.as_deref());
+            entry.plan.proton_path = self
+                .proton
+                .proton_for(Path::new(canonical), profile_id.as_deref());
         }
         Ok(entry.plan)
     }

@@ -103,7 +103,8 @@ pub enum PrefixDepsError {
 }
 
 /// Text of [`PrefixDepsError::ProtonRequired`].
-pub const MSG_PROTON_REQUIRED: &str = "winetricks must run with this profile's Proton build, never the system Wine: set the profile's Proton path, or use protontricks for a Steam profile with an App ID";
+pub const MSG_PROTON_REQUIRED: &str =
+    "winetricks must run with this profile's Proton build, never the system Wine: set the profile's Proton path";
 /// Text of [`PrefixDepsError::ProtonWineNotFound`].
 pub const MSG_PROTON_WINE_NOT_FOUND: &str = "the profile's Proton build has no wine and wineserver binaries (files/bin or dist/bin); check the profile's Proton path";
 

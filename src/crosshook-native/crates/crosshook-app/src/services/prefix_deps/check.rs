@@ -2,8 +2,10 @@
 //! no prefix key: it never mutates the prefix.
 
 use chrono::Utc;
-use crosshook_core::prefix_deps::runner::check_installed;
+use crosshook_core::launch::METHOD_STEAM_APPLAUNCH;
+use crosshook_core::prefix_deps::runner::{check_installed, normalize_prefix_path};
 use crosshook_core::prefix_deps::{BinaryDetectionResult, DependencyState, PrefixDependencyStatus};
+use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::settings::AppSettingsData;
 
 use super::messages::{deps_error, tool_error};
@@ -130,10 +132,15 @@ impl PrefixDepsService {
             .map(|profile| profile.effective_profile());
         let steam_app_id = effective.as_ref().and_then(profile_steam_app_id);
         let proton_path = effective.as_ref().and_then(profile_proton_path);
+        let canonical_prefix_path = normalize_prefix_path(prefix_path).ok();
         let context = ToolContext {
             steam_app_id: steam_app_id.as_deref(),
             proton_path: proton_path.as_deref(),
             prefix_path,
+            canonical_prefix_path: canonical_prefix_path.as_deref(),
+            steam_launch: effective
+                .as_ref()
+                .is_some_and(|profile| resolve_launch_method(profile) == METHOD_STEAM_APPLAUNCH),
         };
         resolve_tool(
             &detection,

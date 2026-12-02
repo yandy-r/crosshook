@@ -4,11 +4,13 @@
 use std::path::Path;
 
 use crosshook_core::metadata::{MetadataStore, MetadataStoreError, PrefixVersionRestoreJournalRow};
-use crosshook_core::platform::is_flatpak;
+use crosshook_core::platform::{is_flatpak, normalized_path_is_dir_on_host};
 use crosshook_core::prefix_deps::detection::{
     detect_binary, resolve_protontricks_path, resolve_winetricks_path,
 };
-use crosshook_core::prefix_deps::runner::restore_prefix_windows_version;
+use crosshook_core::prefix_deps::runner::{
+    proton_path_from_compat_data, restore_prefix_windows_version,
+};
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
 };
@@ -59,33 +61,36 @@ pub(crate) trait PrefixInUse: Send + Sync + 'static {
     fn in_use(&self, canonical_prefix: &Path) -> bool;
 }
 
-/// The Proton build a journal row's profile runs with, for replaying a
-/// winetricks restore (the journal keeps only the profile id).
+/// The Proton build a replayed winetricks restore runs with (the journal
+/// keeps no Proton path).
 pub(crate) trait ProtonLocator: Send + Sync + 'static {
-    /// The profile's Proton path; `None` when the profile is gone or has none.
-    fn proton_for_profile(&self, profile_id: Option<&str>) -> Option<String>;
+    /// The build for the row's canonical `pfx` and profile; `None` when
+    /// neither names one.
+    fn proton_for(&self, canonical_prefix: &Path, profile_id: Option<&str>) -> Option<String>;
 }
 
-/// Locator that knows no profile (tests and stores without profiles).
+/// Locator that knows no build (the journal default: such a restore fails
+/// closed rather than run the host's system Wine).
 pub(crate) struct NoProtonLocator;
 
 impl ProtonLocator for NoProtonLocator {
-    fn proton_for_profile(&self, _profile_id: Option<&str>) -> Option<String> {
+    fn proton_for(&self, _canonical_prefix: &Path, _profile_id: Option<&str>) -> Option<String> {
         None
     }
 }
 
-/// Finds the row's profile by its metadata id (or, for an unindexed profile,
-/// by name, the id the check falls back to) and reads its Proton build.
-/// Blocking.
-pub(crate) struct ProfileProtonLocator {
+/// The prefix's own Proton build first (Proton's `config_info` next to
+/// `pfx`: its Wine matches the prefix, so the restore never "updates" it, and
+/// it survives a deleted profile or a row from before Proton paths were
+/// used), then the profile's, found by metadata id (or, for an unindexed
+/// profile, by name, the id the check falls back to). Blocking.
+pub(crate) struct ProtonBuildLocator {
     pub(crate) profiles: ProfileStore,
     pub(crate) metadata: MetadataStore,
 }
 
-impl ProtonLocator for ProfileProtonLocator {
-    fn proton_for_profile(&self, profile_id: Option<&str>) -> Option<String> {
-        let profile_id = profile_id?;
+impl ProtonBuildLocator {
+    fn profile_proton(&self, profile_id: &str) -> Option<String> {
         let name = self.profiles.list().ok()?.into_iter().find(|name| {
             name == profile_id
                 || self
@@ -97,6 +102,14 @@ impl ProtonLocator for ProfileProtonLocator {
         })?;
         let profile = self.profiles.load(&name).ok()?;
         profile_proton_path(&profile.effective_profile())
+    }
+}
+
+impl ProtonLocator for ProtonBuildLocator {
+    fn proton_for(&self, canonical_prefix: &Path, profile_id: Option<&str>) -> Option<String> {
+        proton_path_from_compat_data(canonical_prefix)
+            .filter(|build| normalized_path_is_dir_on_host(build))
+            .or_else(|| profile_id.and_then(|id| self.profile_proton(id)))
     }
 }
 

@@ -173,6 +173,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
 
   const installDep = useCallback(
     async (packages: string[]) => {
+      setCheckError(null);
       try {
         await callCommand('install_prefix_dependency', {
           profileName,
@@ -191,6 +192,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
 
   const repairPrefixVersion = useCallback(async () => {
     setRepairing(true);
+    setCheckError(null);
     try {
       const result = await callCommand<PrefixVersionRepairStatus>('repair_prefix_windows_version', {
         profileName,

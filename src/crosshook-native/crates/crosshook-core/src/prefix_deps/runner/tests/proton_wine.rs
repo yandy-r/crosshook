@@ -15,7 +15,8 @@ use crate::prefix_deps::runner::command::{
 };
 use crate::prefix_deps::runner::proton_wine::ProtonWine;
 use crate::prefix_deps::runner::{
-    check_installed, prepare_install_packages, restore_prefix_windows_version,
+    check_installed, prepare_install_packages, proton_path_from_compat_data,
+    restore_prefix_windows_version,
 };
 use crate::prefix_deps::{
     PrefixDepsError, PrefixDepsTool, PrefixVersionRestorePlan, PrefixVersionRestoreState,
@@ -339,4 +340,57 @@ fn install_restore_plan_carries_the_proton_build() {
             .and_then(|plan| plan.proton_path.as_deref()),
         Some(proton.as_str())
     );
+}
+
+#[test]
+fn compat_data_config_info_names_the_build_that_set_up_the_prefix() {
+    let tmp = tempdir().unwrap();
+    let build = tmp.path().join("Proton - Experimental");
+    let compat = tmp.path().join("compatdata/287700");
+    fs::create_dir_all(compat.join("pfx")).unwrap();
+    fs::write(
+        compat.join("config_info"),
+        format!(
+            "11.0-100\n{0}/files/share/fonts/\n{0}/files/lib/\n",
+            build.display()
+        ),
+    )
+    .unwrap();
+
+    let expected = Some(build.to_string_lossy().into_owned());
+    assert_eq!(proton_path_from_compat_data(&compat), expected);
+    assert_eq!(proton_path_from_compat_data(&compat.join("pfx")), expected);
+
+    fs::write(
+        compat.join("config_info"),
+        format!("4.11-13\n{}/dist/share/fonts/\n", build.display()),
+    )
+    .unwrap();
+    assert_eq!(
+        proton_path_from_compat_data(&compat),
+        expected,
+        "legacy dist layout"
+    );
+}
+
+#[test]
+fn malformed_or_missing_config_info_names_no_build() {
+    let tmp = tempdir().unwrap();
+    let compat = tmp.path().join("compat");
+    fs::create_dir_all(compat.join("pfx")).unwrap();
+    assert_eq!(
+        proton_path_from_compat_data(&compat),
+        None,
+        "no config_info"
+    );
+    for body in [
+        "",
+        "11.0-100\n",
+        "11.0-100\nrelative/files/share/fonts/\n",
+        "11.0-100\n/opt/proton/share/fonts/\n",
+        "11.0-100\n/files/share\n",
+    ] {
+        fs::write(compat.join("config_info"), body).unwrap();
+        assert_eq!(proton_path_from_compat_data(&compat), None, "{body:?}");
+    }
 }

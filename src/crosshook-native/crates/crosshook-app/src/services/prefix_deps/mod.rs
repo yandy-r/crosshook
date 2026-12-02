@@ -39,7 +39,7 @@ pub use types::{
 
 use journal::{PrefixVersionJournal, RecoveryResult};
 use seams::{
-    CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ProfileProtonLocator,
+    CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ProtonBuildLocator,
     ToolProbe,
 };
 #[cfg(test)]
@@ -134,7 +134,7 @@ impl PrefixDepsService {
             Arc::new(CoreRestorer),
             Arc::new(ProcPrefixInUse),
         )
-        .with_proton_locator(Arc::new(ProfileProtonLocator {
+        .with_proton_locator(Arc::new(ProtonBuildLocator {
             profiles: profiles.clone(),
             metadata: metadata.clone(),
         }));

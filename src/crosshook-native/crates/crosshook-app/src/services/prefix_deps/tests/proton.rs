@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::super::journal::{PrefixVersionJournal, RecoveryResult};
 use super::super::seams::{
-    MetadataJournalStore, NoProtonLocator, ProfileProtonLocator, ProtonLocator,
+    MetadataJournalStore, NoProtonLocator, ProtonBuildLocator, ProtonLocator,
 };
 use super::fakes::{FakeInUse, FakeProbe};
 use super::helpers::{pending_row, read_calls, set_mode, Harness, ToolScript, PROFILE};
@@ -209,24 +209,65 @@ async fn replayed_restore_without_a_proton_build_fails_closed() {
     assert_eq!(row.state, "failed");
 }
 
-#[test]
-fn profile_locator_finds_the_profile_by_metadata_id_or_name() {
-    let h = Harness::new();
-    let locator = ProfileProtonLocator {
+fn locator(h: &Harness) -> ProtonBuildLocator {
+    ProtonBuildLocator {
         profiles: h.profiles.clone(),
         metadata: h.metadata.clone(),
-    };
+    }
+}
+
+/// Writes Proton's `config_info` for the harness prefix, naming `build`.
+fn write_config_info(h: &Harness, build: &Path) {
+    fs::write(
+        h.prefix_root.join("config_info"),
+        format!("11.0-100\n{}/files/share/fonts/\n", build.display()),
+    )
+    .unwrap();
+}
+
+#[test]
+fn locator_falls_back_to_the_profile_by_metadata_id_or_name() {
+    let h = Harness::new();
+    let locator = locator(&h);
 
     assert_eq!(
-        locator.proton_for_profile(Some(&h.profile_id)),
+        locator.proton_for(h.pfx(), Some(&h.profile_id)),
         Some(h.proton.clone())
     );
     assert_eq!(
-        locator.proton_for_profile(Some(PROFILE)),
+        locator.proton_for(h.pfx(), Some(PROFILE)),
         Some(h.proton.clone())
     );
-    assert_eq!(locator.proton_for_profile(Some("unknown")), None);
-    assert_eq!(locator.proton_for_profile(None), None);
+    assert_eq!(locator.proton_for(h.pfx(), Some("unknown")), None);
+    assert_eq!(locator.proton_for(h.pfx(), None), None);
+}
+
+// A row from before this change (or of a deleted profile) still replays with
+// the build that set up the prefix, which never "updates" it.
+#[test]
+fn locator_prefers_the_prefixs_own_proton_build() {
+    let h = Harness::new();
+    let own = h.dir.path().join("Proton - Prefix Owner");
+    fs::create_dir_all(own.join("files/bin")).unwrap();
+    write_config_info(&h, &own);
+    let locator = locator(&h);
+
+    let expected = Some(own.to_string_lossy().into_owned());
+    assert_eq!(locator.proton_for(h.pfx(), Some(&h.profile_id)), expected);
+    assert_eq!(locator.proton_for(h.pfx(), None), expected);
+}
+
+#[test]
+fn locator_skips_a_build_that_is_gone() {
+    let h = Harness::new();
+    write_config_info(&h, &h.dir.path().join("Uninstalled Proton"));
+    let locator = locator(&h);
+
+    assert_eq!(
+        locator.proton_for(h.pfx(), Some(&h.profile_id)),
+        Some(h.proton.clone())
+    );
+    assert_eq!(locator.proton_for(h.pfx(), None), None);
 }
 
 #[tokio::test]
