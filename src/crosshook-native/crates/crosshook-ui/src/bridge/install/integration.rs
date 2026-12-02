@@ -1,3 +1,7 @@
+// Blocking fixture I/O is intentional on this worker test thread (the same
+// allowance as the other bridge fixture suites); no UI thread runs here.
+#![allow(clippy::disallowed_methods)]
+
 //! Real-service Run EXE/MSI checks over a fake `proton` shell script. No
 //! Windows runtime, display, sleeps or polling is involved.
 
@@ -54,7 +58,7 @@ fn run_instant(name: &str, code: i32) {
         Some(RunUpdate::Finished {
             completion: Some(done),
             ..
-        }) if done.code == Some(code) && done.signal == None
+        }) if done.code == Some(code) && done.signal.is_none()
     ));
     assert!(updates.iter().any(|update| matches!(
         update,
