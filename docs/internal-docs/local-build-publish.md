@@ -50,8 +50,12 @@ Build the production Classic binary used by Flatpak packaging and the host nativ
 ```
 
 The helper embeds the production frontend in `DIST_DIR/crosshook-native` and
-stages the host native UI as `DIST_DIR/crosshook-ui`. Pass `--only-tauri` for
-Classic or `--only-native` for the native UI. By default, outputs go to XDG locations.
+stages the host native UI as `DIST_DIR/crosshook-ui`. It also stages the
+runtime helper scripts (`steam-launch-helper.sh`, `steam-launch-trainer.sh`,
+`steam-host-trainer-runner.sh`) into `DIST_DIR` next to the binaries, mode
+0755, and fails if one is missing or fails the runtime helper trust check.
+Pass `--only-tauri` for Classic or `--only-native` for the native UI. By
+default, outputs go to XDG locations.
 Use `./scripts/build-release-binary.sh --print-paths` to inspect the resolved
 `DIST_DIR` and `CARGO_TARGET_DIR`.
 

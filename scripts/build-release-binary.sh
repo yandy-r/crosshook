@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/build-paths.sh
 source "$ROOT_DIR/scripts/lib/build-paths.sh"
+# shellcheck source=lib/runtime-helpers.sh
+source "$ROOT_DIR/scripts/lib/runtime-helpers.sh"
 
 NATIVE_DIR="$ROOT_DIR/src/crosshook-native"
 TARGET_TRIPLE="${TARGET_TRIPLE:-x86_64-unknown-linux-gnu}"
@@ -174,6 +176,11 @@ if (( BUILD_NATIVE_UI )); then
   stage_binary "$CARGO_TARGET_DIR/$TARGET_TRIPLE/release/crosshook-ui" crosshook-ui
 fi
 
+# The binaries resolve runtime helpers next to themselves (candidate 3 in
+# crosshook_core::runtime_helpers), so stage them into DIST_DIR; without them
+# a release host build cannot launch steam_applaunch games or trainers.
+staged_helpers="$(stage_runtime_helpers "$DIST_DIR")" || die "failed to stage runtime helpers into $DIST_DIR"
+
 if (( ${#BUILT[@]} == 1 )); then
   echo "Built release binary (stripped size):"
 else
@@ -182,3 +189,7 @@ fi
 for entry in "${BUILT[@]}"; do
   printf '  %s  %sB  %s\n' "${entry%%:*}" "$(numfmt --to=si --format='%.1f' "$(stripped_size "${entry#*:}")")" "${entry#*:}"
 done
+echo "Runtime helpers:"
+while IFS= read -r staged_helper; do
+  printf '  %s\n' "$staged_helper"
+done <<< "$staged_helpers"
