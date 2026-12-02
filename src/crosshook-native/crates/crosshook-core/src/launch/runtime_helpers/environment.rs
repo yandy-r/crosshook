@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 
-use crate::platform::{self, normalize_flatpak_host_path};
+use crate::platform::{self, normalize_flatpak_host_path, HostX11Display};
 
 use super::{
     path_resolution::{resolve_proton_paths, resolve_steam_client_install_path},
@@ -57,58 +57,73 @@ pub(super) fn resolve_host_dbus_session_bus_address() -> String {
     )
 }
 
-/// The `DISPLAY` a host child should get, or `None` to omit the key.
+/// The X11 display a host child should get, or `None` to omit `DISPLAY`.
 ///
-/// Outside Flatpak the process's own `DISPLAY` is the host value. Inside
-/// Flatpak the sandbox value is never a host display (unset on a Wayland
-/// session under `fallback-x11`, remapped to `:99` on an X11 session), so the
-/// host session's value from `host_lookup` is used, and nothing is passed
-/// when it cannot be resolved. An empty value is never returned.
-pub(crate) fn resolve_host_display_with<F>(
+/// Outside Flatpak the process's own `DISPLAY` is the host value (its
+/// `XAUTHORITY` is inherited, so none is added). Inside Flatpak the sandbox
+/// values are never the host's (no `DISPLAY` on a Wayland session under
+/// `fallback-x11`; `:99` and a sandbox-only `XAUTHORITY` on an X11 session),
+/// so the host session's values from `host_lookup` are used, and nothing is
+/// passed when they cannot be resolved. An empty `DISPLAY` is never returned.
+pub(crate) fn resolve_host_x11_display_with<F>(
     flatpak: bool,
     process_display: Option<&str>,
     host_lookup: F,
-) -> Option<String>
+) -> Option<HostX11Display>
 where
-    F: FnOnce() -> Option<String>,
+    F: FnOnce() -> Option<HostX11Display>,
 {
-    let display = if flatpak {
+    let resolved = if flatpak {
         host_lookup()
     } else {
-        process_display.map(str::to_string)
-    };
-    display
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
+        process_display.map(|display| HostX11Display {
+            display: display.to_string(),
+            xauthority: None,
+        })
+    }?;
+    let display = resolved.display.trim().to_string();
+    (!display.is_empty()).then(|| HostX11Display {
+        display,
+        xauthority: resolved
+            .xauthority
+            .map(|path| path.trim().to_string())
+            .filter(|path| !path.is_empty()),
+    })
 }
 
-/// [`resolve_host_display_with`] for the running process.
-pub(crate) fn resolve_host_display() -> Option<String> {
+/// [`resolve_host_x11_display_with`] for the running process.
+pub(crate) fn resolve_host_x11_display() -> Option<HostX11Display> {
     let process_display = env::var("DISPLAY").ok();
-    resolve_host_display_with(
+    resolve_host_x11_display_with(
         platform::is_flatpak(),
         process_display.as_deref(),
-        platform::flatpak_host_display,
+        platform::flatpak_host_x11_display,
     )
 }
 
 /// Host-style environment keys shared by Proton helpers and trainer/game launches.
 ///
-/// `DISPLAY` is present only when a host display is known
-/// ([`resolve_host_display`]); an empty `DISPLAY` is never passed.
+/// `DISPLAY` (and, under Flatpak, the host `XAUTHORITY`) is present only when
+/// a host display is known ([`resolve_host_x11_display`]); an empty `DISPLAY`
+/// is never passed.
 pub fn host_environment_map() -> BTreeMap<String, String> {
-    host_environment_map_with(resolve_host_display())
+    host_environment_map_with(resolve_host_x11_display())
 }
 
-pub(crate) fn host_environment_map_with(host_display: Option<String>) -> BTreeMap<String, String> {
+pub(crate) fn host_environment_map_with(
+    host_display: Option<HostX11Display>,
+) -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
     m.insert("HOME".to_string(), env_value("HOME", ""));
     m.insert("USER".to_string(), env_value("USER", ""));
     m.insert("LOGNAME".to_string(), env_value("LOGNAME", ""));
     m.insert("SHELL".to_string(), env_value("SHELL", DEFAULT_SHELL));
     m.insert("PATH".to_string(), env_value("PATH", DEFAULT_HOST_PATH));
-    if let Some(display) = host_display {
-        m.insert("DISPLAY".to_string(), display);
+    if let Some(host_display) = host_display {
+        m.insert("DISPLAY".to_string(), host_display.display);
+        if let Some(xauthority) = host_display.xauthority {
+            m.insert("XAUTHORITY".to_string(), xauthority);
+        }
     }
     m.insert(
         "WAYLAND_DISPLAY".to_string(),

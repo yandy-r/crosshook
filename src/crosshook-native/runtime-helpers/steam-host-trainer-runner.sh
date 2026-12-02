@@ -170,8 +170,8 @@ run_host_in_directory() {
     append_flatpak_spawn_env "LOGNAME" "${LOGNAME:-}"
     append_flatpak_spawn_env "SHELL" "${SHELL:-/bin/bash}"
     append_flatpak_spawn_env "PATH" "${PATH:-/usr/bin:/bin}"
-    # Never forward an empty DISPLAY (YAN-2833): the caller passes the host
-    # session's value when one is known.
+    # Never forward an empty DISPLAY or XAUTHORITY (YAN-2833): the caller
+    # passes the host session's values when they are known.
     if [[ -n "${DISPLAY:-}" ]]; then
       append_flatpak_spawn_env "DISPLAY" "${DISPLAY}"
     fi
@@ -179,7 +179,9 @@ run_host_in_directory() {
     append_flatpak_spawn_env "GAMESCOPE_WAYLAND_DISPLAY" "${GAMESCOPE_WAYLAND_DISPLAY:-}"
     append_flatpak_spawn_env "XDG_RUNTIME_DIR" "${XDG_RUNTIME_DIR:-}"
     append_flatpak_spawn_env "DBUS_SESSION_BUS_ADDRESS" "${DBUS_SESSION_BUS_ADDRESS:-}"
-    append_flatpak_spawn_env "XAUTHORITY" "${XAUTHORITY:-}"
+    if [[ -n "${XAUTHORITY:-}" ]]; then
+      append_flatpak_spawn_env "XAUTHORITY" "${XAUTHORITY}"
+    fi
     append_flatpak_spawn_env "XDG_SESSION_TYPE" "${XDG_SESSION_TYPE:-}"
     append_flatpak_spawn_env "XDG_CURRENT_DESKTOP" "${XDG_CURRENT_DESKTOP:-}"
     append_flatpak_spawn_env "STEAM_COMPAT_DATA_PATH" "${STEAM_COMPAT_DATA_PATH:-}"

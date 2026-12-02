@@ -4,7 +4,7 @@ use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
-    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_host_display,
+    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_host_x11_display,
     resolve_proton_paths, resolve_steam_client_install_path, DEFAULT_HOST_PATH,
     STEAM_APP_ID_ENV_KEYS,
 };
@@ -14,6 +14,10 @@ use crate::launch::script_runner::{
 };
 
 /// Collects host environment variables that will be passed through to the launch command.
+///
+/// `DISPLAY`/`XAUTHORITY` follow the launch builders' resolution
+/// ([`resolve_host_x11_display`]): the host session's values, and no entry at
+/// all when none is known (never an empty `DISPLAY`).
 pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
     const DEFAULT_SHELL: &str = "/bin/bash";
     let host_vars: &[(&str, &str)] = &[
@@ -22,26 +26,29 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
         ("LOGNAME", ""),
         ("SHELL", DEFAULT_SHELL),
         ("PATH", DEFAULT_HOST_PATH),
+    ];
+    let session_vars: &[(&str, &str)] = &[
         ("WAYLAND_DISPLAY", ""),
         ("XDG_RUNTIME_DIR", ""),
         ("DBUS_SESSION_BUS_ADDRESS", ""),
     ];
+    let host = |key: &str, value: String| PreviewEnvVar {
+        key: key.to_string(),
+        value,
+        source: EnvVarSource::Host,
+    };
 
     for (key, default) in host_vars {
-        env.push(PreviewEnvVar {
-            key: key.to_string(),
-            value: env_value(key, default),
-            source: EnvVarSource::Host,
-        });
+        env.push(host(key, env_value(key, default)));
     }
-    // Same resolution as the launch builders: the host session's DISPLAY, and
-    // no entry at all when none is known (never an empty value).
-    if let Some(display) = resolve_host_display() {
-        env.push(PreviewEnvVar {
-            key: "DISPLAY".to_string(),
-            value: display,
-            source: EnvVarSource::Host,
-        });
+    if let Some(host_display) = resolve_host_x11_display() {
+        env.push(host("DISPLAY", host_display.display));
+        if let Some(xauthority) = host_display.xauthority {
+            env.push(host("XAUTHORITY", xauthority));
+        }
+    }
+    for (key, default) in session_vars {
+        env.push(host(key, env_value(key, default)));
     }
 }
 

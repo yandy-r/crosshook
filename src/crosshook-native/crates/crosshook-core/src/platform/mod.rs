@@ -32,7 +32,7 @@ pub use gateway::{
     host_std_command_with_env_and_directory,
 };
 pub use gpu::has_nvidia_gpu;
-pub use host_display::flatpak_host_display;
+pub use host_display::{flatpak_host_x11_display, HostX11Display};
 pub use host_fs::{
     host_path_is_dir, host_path_is_file, host_read_dir_names, host_read_file_bytes_if_system_path,
     normalized_path_exists_on_host, normalized_path_is_dir, normalized_path_is_dir_on_host,
