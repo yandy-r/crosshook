@@ -141,31 +141,81 @@ impl SettingsPageModel {
     /// Applies an in-flight patch to a snapshot copy, giving the values
     /// the store will hold once pending saves land.
     fn apply_inflight(base: &mut SettingsSnapshot, patch: &SettingsPatch) {
-        if let Some(v) = patch.auto_load_last_profile { base.auto_load_last_profile = v; }
-        if let Some(v) = &patch.default_proton_path { base.default_proton_path = v.clone(); }
-        if let Some(v) = &patch.default_launch_method { base.default_launch_method = v.clone(); }
-        if let Some(v) = &patch.default_bundled_preset_id { base.default_bundled_preset_id = v.clone(); }
-        if let Some(v) = &patch.default_trainer_loading_mode { base.default_trainer_loading_mode = v.clone(); }
-        if let Some(v) = patch.runner { base.runner = v; }
-        if let Some(v) = patch.umu_lookup_enabled { base.umu_lookup_enabled = v; }
-        if let Some(v) = &patch.proton_provider { base.proton_provider = v.clone(); }
-        if let Some(v) = &patch.proton_install_root { base.proton_install_root = v.clone(); }
-        if let Some(v) = patch.proton_include_prereleases { base.proton_include_prereleases = v; }
-        if let Some(v) = patch.proton_auto_suggest { base.proton_auto_suggest = v; }
-        if let Some(v) = &patch.proton_binary_path { base.proton_binary_path = v.clone(); }
-        if let Some(v) = patch.ui_scale { base.ui_scale = v; }
-        if let Some(v) = patch.density { base.density = v; }
-        if let Some(v) = patch.renderer { base.renderer.persisted = v; }
-        if let Some(v) = patch.log_filter { base.log_filter = v; }
-        if let Some(v) = patch.console_collapsed_default { base.console_collapsed_default = v; }
-        if let Some(v) = patch.recent_files_limit { base.recent_files_limit = v; }
-        if let Some(v) = patch.contrast { base.contrast = v; }
-        if let Some(v) = patch.motion { base.motion = v; }
-        if let Some(v) = patch.controller { base.controller = v; }
-        if let Some(v) = &patch.protontricks_path { base.protontricks_path = v.clone(); }
-        if let Some(v) = patch.auto_install_prefix_deps { base.auto_install_prefix_deps = v; }
-        if let Some(v) = &patch.profiles_directory { base.profiles_directory = v.clone(); }
-        if let Some(v) = patch.config_history_max { base.config_history_max = v; }
+        if let Some(v) = patch.auto_load_last_profile {
+            base.auto_load_last_profile = v;
+        }
+        if let Some(v) = &patch.default_proton_path {
+            base.default_proton_path = v.clone();
+        }
+        if let Some(v) = &patch.default_launch_method {
+            base.default_launch_method = v.clone();
+        }
+        if let Some(v) = &patch.default_bundled_preset_id {
+            base.default_bundled_preset_id = v.clone();
+        }
+        if let Some(v) = &patch.default_trainer_loading_mode {
+            base.default_trainer_loading_mode = v.clone();
+        }
+        if let Some(v) = patch.runner {
+            base.runner = v;
+        }
+        if let Some(v) = patch.umu_lookup_enabled {
+            base.umu_lookup_enabled = v;
+        }
+        if let Some(v) = &patch.proton_provider {
+            base.proton_provider = v.clone();
+        }
+        if let Some(v) = &patch.proton_install_root {
+            base.proton_install_root = v.clone();
+        }
+        if let Some(v) = patch.proton_include_prereleases {
+            base.proton_include_prereleases = v;
+        }
+        if let Some(v) = patch.proton_auto_suggest {
+            base.proton_auto_suggest = v;
+        }
+        if let Some(v) = &patch.proton_binary_path {
+            base.proton_binary_path = v.clone();
+        }
+        if let Some(v) = patch.ui_scale {
+            base.ui_scale = v;
+        }
+        if let Some(v) = patch.density {
+            base.density = v;
+        }
+        if let Some(v) = patch.renderer {
+            base.renderer.persisted = v;
+        }
+        if let Some(v) = patch.log_filter {
+            base.log_filter = v;
+        }
+        if let Some(v) = patch.console_collapsed_default {
+            base.console_collapsed_default = v;
+        }
+        if let Some(v) = patch.recent_files_limit {
+            base.recent_files_limit = v;
+        }
+        if let Some(v) = patch.contrast {
+            base.contrast = v;
+        }
+        if let Some(v) = patch.motion {
+            base.motion = v;
+        }
+        if let Some(v) = patch.controller {
+            base.controller = v;
+        }
+        if let Some(v) = &patch.protontricks_path {
+            base.protontricks_path = v.clone();
+        }
+        if let Some(v) = patch.auto_install_prefix_deps {
+            base.auto_install_prefix_deps = v;
+        }
+        if let Some(v) = &patch.profiles_directory {
+            base.profiles_directory = v.clone();
+        }
+        if let Some(v) = patch.config_history_max {
+            base.config_history_max = v;
+        }
     }
 
     fn section_patch(&mut self, section: SettingsSection) -> Option<SettingsPatch> {

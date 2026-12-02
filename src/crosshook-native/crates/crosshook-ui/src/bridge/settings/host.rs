@@ -40,10 +40,7 @@ pub fn settings_host(session: &Session) -> SettingsHost {
                     crate::app::apply_theme(options, cx);
                 } else {
                     let theme = crosshook_widgets::theme::Theme::global(cx);
-                    crosshook_widgets::theme::Theme::set_global(
-                        theme.with_options(options),
-                        cx,
-                    );
+                    crosshook_widgets::theme::Theme::set_global(theme.with_options(options), cx);
                 }
                 cx.refresh_windows();
             },

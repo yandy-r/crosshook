@@ -102,7 +102,10 @@ impl Session {
         scale: f32,
         controller: bool,
     ) {
-        *self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = LivePrefs {
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = LivePrefs {
             contrast,
             motion,
             density,
@@ -113,17 +116,26 @@ impl Session {
 
     /// The current live preferences.
     pub fn live_prefs(&self) -> LivePrefs {
-        *self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Stores the portal appearance the listener just reported.
     pub fn store_portal(&self, portal: PortalAppearance) {
-        *self.portal.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = portal;
+        *self
+            .portal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = portal;
     }
 
     /// The latest portal appearance (`default` until the listener runs).
     pub fn current_portal(&self) -> PortalAppearance {
-        *self.portal.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self
+            .portal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Theme options from the live preferences and the latest portal
@@ -134,9 +146,7 @@ impl Session {
         ThemeOptions {
             contrast: resolve_contrast(live.contrast, portal.high_contrast),
             reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
-            controller_mode: live
-                .controller
-                .unwrap_or_else(|| self.controller().enabled),
+            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
             density: live.density,
             ui_scale: live.scale,
         }
@@ -154,9 +164,7 @@ impl Session {
         ThemeOptions {
             contrast: resolve_contrast(live.contrast, portal.high_contrast),
             reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
-            controller_mode: live
-                .controller
-                .unwrap_or_else(|| self.controller().enabled),
+            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
             density: live.density,
             ui_scale: live.scale,
         }
