@@ -46,6 +46,7 @@ mod library;
 mod pane_prefs;
 mod portal_parent;
 mod portals;
+mod prefix_deps;
 mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
@@ -90,6 +91,7 @@ pub use launch::{
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
 pub use pane_prefs::{PaneState, PaneWriter};
+pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};
 pub use profile_actions::{
     validate_profile_name, AppProfileActions, ProfileActionsPort, INVALID_NAME,
 };

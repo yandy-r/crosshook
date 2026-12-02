@@ -35,11 +35,17 @@ impl PrefixDepsService {
         for row in rows {
             let journal = self.journal.clone();
             let canonical = row.canonical.clone();
+            let recoveries = self.recoveries.clone();
+            let key = canonical.clone();
             let recovered = self
                 .run_keyed(
                     PREFIX_RECOVERY_JOB_KIND,
                     &canonical,
-                    move |cancel| async move { journal.recover_row(&row, &cancel).await },
+                    move |cancel| async move {
+                        let result = journal.recover_row(&row, &cancel).await;
+                        recoveries.record(&key, &result);
+                        result
+                    },
                 )
                 .await;
             let result = match recovered {
@@ -50,7 +56,6 @@ impl PrefixDepsService {
                     continue;
                 }
             };
-            self.recoveries.record(&canonical, &result);
             let cancelled = result == RecoveryResult::SkippedCancelled;
             results.push((canonical, result));
             if cancelled {

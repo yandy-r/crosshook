@@ -4,15 +4,45 @@
 use crosshook_view_model::launch::{GateEffect, GateIntent, GateState, LaunchAction, LaunchIntent};
 use crosshook_view_model::{ServiceError, ViewModel as _};
 use crosshook_widgets::overlay::{ModalId, ToastSpec};
-use crosshook_widgets::r#virtual::{LogChunk, LogViewState};
+use crosshook_widgets::r#virtual::LogViewState;
 use gpui::Context;
 
 use super::LaunchFlow;
 use crate::bridge::{
-    call, install_refusal, stream, InstallFeed, InstallRefusal, InstallUpdate, LogUpdate,
+    call, install_refusal, job_subscription, InstallFeed, InstallRefusal, InstallUpdate,
 };
 
+use crate::screens::prefix_deps::{install_confirm, log_chunk, repair_confirm};
+
 impl LaunchFlow {
+    pub(in crate::screens::launch) fn confirm_gate(
+        &mut self,
+        intent: GateIntent,
+        cx: &mut Context<Self>,
+    ) {
+        let state = self.gate.state().clone();
+        let spec = match (&intent, &state) {
+            (GateIntent::InstallDependencies, GateState::Missing { packages, .. }) => {
+                install_confirm(packages, "Install + Launch")
+            }
+            (
+                GateIntent::Repair,
+                GateState::RepairRequired {
+                    repairing: false, ..
+                },
+            ) => repair_confirm("Restore + Launch"),
+            _ => return,
+        };
+        let generation = self.target_generation;
+        let answer = self.overlays.confirm(spec, cx);
+        call(cx, answer, move |flow, accepted, cx| {
+            if accepted && flow.target_generation == generation && flow.gate.state() == &state {
+                flow.gate_intent(intent, cx);
+            }
+        })
+        .detach();
+    }
+
     pub fn gate_intent(&mut self, intent: GateIntent, cx: &mut Context<Self>) {
         let effects = self.gate.reduce(intent);
         for effect in effects {
@@ -69,13 +99,9 @@ impl LaunchFlow {
     fn install_started(&mut self, feed: InstallFeed, cx: &mut Context<Self>) {
         let log = LogViewState::default();
         self.install_log = Some(log.clone());
-        let task = stream(cx, feed, move |flow: &mut Self, update, cx| match update {
+        let task = job_subscription(cx, feed, move |flow: &mut Self, update, cx| match update {
             InstallUpdate::Log(update) => {
-                log.push(match update {
-                    LogUpdate::Lines(lines) => LogChunk::Lines(lines),
-                    LogUpdate::Dropped(n) => LogChunk::Dropped { n },
-                    LogUpdate::Truncated(bytes) => LogChunk::Truncated { bytes },
-                });
+                log.push(log_chunk(update));
                 cx.notify();
             }
             InstallUpdate::Completed(completion) => {

@@ -50,6 +50,15 @@ pub enum RestoreState {
     Failed,
 }
 
+/// Action offered when a Windows-version journal row needs attention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepairPrompt {
+    /// Restore an interrupted change.
+    Restore,
+    /// Retry a failed restore.
+    Retry,
+}
+
 /// Repair status of a prefix (core `PrefixVersionRepairStatus`, minus the
 /// recovery report the gate does not use).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -70,6 +79,19 @@ impl RepairStatus {
     #[must_use]
     pub fn is_busy(&self) -> bool {
         self.in_progress && self.required
+    }
+
+    /// The action for a journal row once the prefix is free.
+    #[must_use]
+    pub fn prompt(&self) -> Option<RepairPrompt> {
+        if self.in_progress || !self.required {
+            return None;
+        }
+        Some(if self.state == Some(RestoreState::Failed) {
+            RepairPrompt::Retry
+        } else {
+            RepairPrompt::Restore
+        })
     }
 
     pub(super) fn failed(message: String) -> Self {

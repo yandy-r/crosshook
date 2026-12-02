@@ -18,6 +18,7 @@ pub mod hero;
 pub mod launch;
 pub mod library;
 pub mod navigation;
+pub mod prefix_deps;
 pub mod profile;
 pub mod secret;
 pub mod settings;

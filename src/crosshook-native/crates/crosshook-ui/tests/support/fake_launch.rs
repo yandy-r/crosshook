@@ -42,6 +42,7 @@ pub fn launch_host(fake: &FakeLaunch, clipboard: Rc<MemoryClipboard>) -> ShellLa
         flow: LaunchHost {
             launch: port.clone(),
             gate: port,
+            prefix_deps: None,
             events: Rc::new(|_| Task::ready(())),
             clipboard: clipboard.clone(),
         },
