@@ -1,0 +1,101 @@
+# E1 Orca re-check on GNOME Wayland, 2026-12-02 (crosshook-ui, YAN-867 after #882)
+
+Orca 51.1, AT-SPI 2.62.1, GNOME Shell 51.1 / Mutter 51.1, headless Wayland session with its own
+private session bus and runtime dir, Arch Linux, `gpui-pre` 0.3.14. App: host release build of
+`crosshook-ui` at `6f0123a3` (`cargo build --release -p crosshook-ui`). Profiles: `hades-ii`
+(`proton_run`) and `native-tool` (`native`, a script that prints 40 lines, then exits 0).
+Run 1 used a 1360x900 virtual monitor; run 2 used 1920x1200, so the console is a drawer (the
+drawer needs a window at least 1440 px wide).
+
+Keys were sent through Mutter's RemoteDesktop API. Each line below is: the keys sent, the Orca
+speech added since the previous line (from `--debug-file`, SPEECH OUTPUT), and the AT-SPI node
+holding focus afterwards. Key-name echoes (tab, return, escape, arrows) are left out.
+
+Harness note: in this nested session Orca processes every injected key press twice (run 1: 308
+`ATSPI_KEY_PRESSED_EVENT:'Tab'` for 154 Tab presses; the 2026-12-01 log has 132 for 66). Key echo
+therefore repeats each typed letter ("X X"), while `object:text-changed:insert` fires once per
+character. The doubled echo in YAN-2785 came from this, not from the app.
+
+## Run 1 (1360x900)
+
+cold start            -> 'Screen reader on.' 'Main stage' 'Overview' 'CrossHook'      (no pipeline summary)
+Tab                   -> 'Skip to main content link'
+Tab                   -> 'Library page tab'                                          focus: page tab 'Library' [selected]
+Tab x12               -> each page tab, 'Favorites toggle button not pressed', 'Currently Playing toggle button not pressed', 'Collapse sidebar button'
+Tab                   -> 'Search games entry' 'Search games... entry'                  focus: entry 'Search games...'
+  tree:                  entry 'Search games' > entry 'Search games...' [focused]      (YAN-2785 still on this field)
+type hades            -> 'h' 'h' 'a' 'a' 'd' 'd' 'e' 'e' 's' 's'                       (key echo doubled by the harness)
+Tab x8                -> 'Recent toggle button pressed' … 'List view toggle button not pressed'
+Tab                   -> 'Hades II' 'not selected' 'Favorite Hades II toggle button not pressed' 'View details for Hades II button'
+                                                                                        focus: list item 'Hades II'
+Right                 -> 'Native Tool'                                                focus: list item 'Native Tool' [selected]
+Left                  -> 'Hades II'                                                   focus: list item 'Hades II' [selected]
+Down (one row)        -> 'Name toggle button not pressed'                              focus left the grid
+  tree:                  table 'Games'
+                           list item 'Hades II' [selected]
+                             toggle button 'Favorite Hades II'
+                             button 'View details for Hades II'
+                             button 'Launch Hades II'
+                             button 'Edit Hades II'
+                           list item 'Native Tool' (same four buttons)
+List view, Enter      -> 'pressed'
+Tab                   -> 'Games List with 2 items' 'Hades II' 'View details for Hades II button' 'Favorite Hades II toggle button not pressed'
+Down                  -> 'Native Tool'                                                focus: list item 'Native Tool' [selected]
+Up                    -> 'Hades II'
+Menu                  -> 'Hades II actions menu' 'Launch'                              focus: menu item 'Launch'
+  tree:                  menu 'Hades II actions' > Launch, Open details, Favorite, Add to collection…, Rename, Duplicate, Delete
+Down                  -> 'Open details'
+Escape                -> 'Games List with 2 items' 'Hades II' …                        focus: list item 'Hades II' [selected]
+Enter on Settings tab -> 'Settings'                                                    focus: page tab 'Settings' [selected]
+Enter on Library tab  -> 'Library'                                                     focus: page tab 'Library' [selected]
+Enter on 'Hades II'   -> 'Hades II' 'Overview page tab'                                (no pipeline summary)
+Escape                -> 'Library'                                                     focus: list item 'Hades II' [selected]
+Hero, Profiles tab
+  tree:                  page tab list ''  (Overview, Profiles, Launch options, Trainer, History, Compatibility)
+                         tool bar 'Profile actions' > Duplicate, Rename, Favorite, Export TOML…, Community Export…, Mark Known-Good, Import Legacy…, Delete
+                         page tab list 'Profile sections' > Identity, Runtime, Trainer, Media
+                         entry 'Profile Name'
+                         entry 'Game Name'
+                         entry 'Game Path'
+Tab to Game Name      -> 'Game Name entry Hades II'
+Tab                   -> 'Game Path entry /…/fixture/hades/Hades2.exe'
+End, type X           -> 'X' 'X' 'Saving profile...' 'Profile saved'                    one text-changed:insert
+BackSpace             -> 'backspace' 'backspace' 'Saving profile...' 'X' 'Profile saved'
+Enter on Delete       -> 'Delete Profile' 'alert Delete Profile' 'Delete profile ‘hades-ii’? This cannot be undone.' 'Cancel button'
+  tree:                  alert 'Delete Profile' [modal] > button 'Cancel' [focused], button 'Delete Profile'
+Escape                -> 'Go back button'                                              focus: button 'Go back'   (expected Delete)
+Enter on Delete, Enter on Cancel
+                      -> 'Go back button'                                              focus: button 'Go back'   (expected Delete)
+Library, 'Native Tool', Menu
+                      -> 'Native Tool actions menu' 'Launch'
+Enter                 -> 'Native Tool' 'Launch options page tab'                       (opens Hero's Launch options; no pipeline summary)
+Tab                   -> 'Launch Game button'
+Enter                 -> 'Game: Running. Trainer: Not configured. Launch: Not configured.' 'Go back button' 'Launch: Running.'
+                                                                                        focus: button 'Go back'
+(game exits)          -> 'Trainer: Not configured. Launch: Not configured.'
+
+## Run 2 (1920x1200, console drawer)
+
+cold start            -> 'Screen reader on.' 'Main stage' 'Overview' 'CrossHook'
+Show console, open Native Tool, Launch Game (set up over AT-SPI actions)
+                      -> 'Game: Running. Trainer: Not configured. Launch: Not configured.' 'Go back button' 'Launch: Running.'
+                         no log line was spoken while the game printed 40 lines
+  extents (WINDOW):      frame 'CrossHook' (-1, -1, -1, -1)
+                         log 'Game output' (280, 1015, 1624, 110), 7 children
+                           list 'Game output' (282, 1017, 1620, 106)
+                           label 'chatty line 20 of 40' (284, 1005, 1616, 16)
+                           label 'chatty line 21 of 40' (284, 1025, 1616, 16) …
+KP_8                  -> 'CrossHook'
+KP_9 x12              -> (nothing)
+  Orca debug log:        "[log: 'Game output'] not in (x:-1, y:-1, width:-1, height:-1). Treating as off screen."
+                         "FLAT REVIEW: 1 on-screen objects found for [frame: 'CrossHook']"
+Tab to the console    -> 'Hide console button' 'Show All not selected radio button' 'Show Info not selected radio button'
+                         'Show Warnings not selected radio button' 'Show Errors not selected radio button' 'Copy button'
+                         (All is the active filter)
+Tab                   -> 'Game output'                                                 focus: list 'Game output'
+Down, Down, End, Up   -> (nothing)                                                      the visible line cursor moves; focus stays on the list
+  tree:                  log 'Game output'
+                           list 'Game output' [focused]
+                           label 'chatty line 36 of 40' …                               (rows are siblings of the list)
+
+Host a11y bus IsEnabled before and after: b false. Everything started for the run was stopped.
