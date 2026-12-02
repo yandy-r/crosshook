@@ -141,6 +141,13 @@ impl Render for Shell {
                     })
                 }),
         };
+        if let Some(settings) = self.settings_page().cloned() {
+            let scroll = settings.read(cx).scroll_handle();
+            self.focus.track_scroll(&scroll, |id| {
+                let id = id.as_str();
+                id.starts_with("settings.") && !id.starts_with("settings.nav.")
+            });
+        }
         // Live controller choice from Settings: start or stop the reader.
         if let Some(settings) = self.settings_page().cloned() {
             let want = settings.read(cx).resolved_controller();

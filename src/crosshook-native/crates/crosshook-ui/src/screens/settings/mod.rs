@@ -225,6 +225,12 @@ impl SettingsScreen {
         }
     }
 
+    /// The section pane's scroll handle (the shell registers it with
+    /// the focus layer so keyboard/D-pad moves reveal the control).
+    pub fn scroll_handle(&self) -> ScrollHandle {
+        self.scroll.clone()
+    }
+
     /// The view-model (tests and the shell).
     pub fn view_model(&self) -> &SettingsPageModel {
         &self.vm
