@@ -8,7 +8,7 @@
 //! [`ProtonManagerEffect::Migration`](super::ProtonManagerEffect::Migration). Everything here is
 //! runtime-only.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ServiceError;
 
@@ -180,7 +180,12 @@ pub enum MigrationIntent {
     /// Scan again.
     Rescan,
     /// The scan answered.
-    Scanned(Result<MigrationScan, ServiceError>),
+    Scanned {
+        /// The `Scan` effect's token.
+        token: u64,
+        /// The rows, or why the scan failed.
+        result: Result<MigrationScan, ServiceError>,
+    },
     /// Select or clear a row.
     Toggle(RowKey),
     /// Select every safe row, or clear them all when they are all selected.
@@ -189,6 +194,8 @@ pub enum MigrationIntent {
     ApplyRow(RowKey),
     /// A single row's answer.
     RowApplied {
+        /// The `ApplyOne` effect's token.
+        token: u64,
         /// The row.
         key: RowKey,
         /// Its outcome.
@@ -197,20 +204,40 @@ pub enum MigrationIntent {
     /// Apply every selected row as one batch.
     ApplySelected,
     /// The batch answered.
-    BatchApplied(Result<BatchSummary, ServiceError>),
+    BatchApplied {
+        /// The `ApplyBatch` effect's token.
+        token: u64,
+        /// The summary, or why nothing was written.
+        result: Result<BatchSummary, ServiceError>,
+    },
     /// The review closed (Close, Escape or B).
     Close,
 }
 
-/// The review's service calls.
+/// The review's service calls. Each carries a token its answer echoes; an answer whose token
+/// is no longer awaited (the review closed, or a newer call replaced it) is ignored, since the
+/// calls themselves are not cancelled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MigrationEffect {
     /// Scan every profile (read-only).
-    Scan,
+    Scan {
+        /// Echoed by `Scanned`.
+        token: u64,
+    },
     /// Write one row.
-    ApplyOne(MigrationRequest),
+    ApplyOne {
+        /// Echoed by `RowApplied`.
+        token: u64,
+        /// The row.
+        request: MigrationRequest,
+    },
     /// Write these rows as one batch.
-    ApplyBatch(Vec<MigrationRequest>),
+    ApplyBatch {
+        /// Echoed by `BatchApplied`.
+        token: u64,
+        /// The rows.
+        requests: Vec<MigrationRequest>,
+    },
 }
 
 /// A result line shown above the rows.
@@ -234,10 +261,17 @@ pub enum ReviewNotice {
 pub struct MigrationReview {
     phase: ReviewPhase,
     selected: BTreeSet<RowKey>,
-    /// Rows being written one at a time.
-    applying_rows: BTreeSet<RowKey>,
-    /// A batch is being written.
-    applying_batch: bool,
+    /// Rows being written one at a time, with their call's token.
+    applying_rows: BTreeMap<RowKey, u64>,
+    /// The token of the batch being written.
+    batch_token: Option<u64>,
+    /// The token of the scan in flight.
+    scan_token: Option<u64>,
+    /// Safe rows were pre-selected by the first scan; later scans keep the user's choice,
+    /// including an empty one.
+    initialized: bool,
+    /// The last token issued; survives Close, so answers from an earlier session never match.
+    last_token: u64,
     notice: Option<ReviewNotice>,
 }
 
@@ -270,12 +304,12 @@ impl MigrationReview {
 
     /// Whether `key` (or the batch) is being written.
     pub fn is_applying(&self, key: &RowKey) -> bool {
-        self.applying_batch || self.applying_rows.contains(key)
+        self.batch_token.is_some() || self.applying_rows.contains_key(key)
     }
 
     /// Whether a batch is being written.
     pub fn batch_running(&self) -> bool {
-        self.applying_batch
+        self.batch_token.is_some()
     }
 
     /// The last result.
@@ -316,32 +350,29 @@ impl MigrationReview {
                 if self.is_open() {
                     return Vec::new();
                 }
-                *self = Self {
-                    phase: ReviewPhase::Scanning,
-                    ..Self::default()
-                };
-                vec![MigrationEffect::Scan]
+                self.reset();
+                self.scan()
             }
             MigrationIntent::Rescan => {
                 if !self.is_open() || self.busy() {
                     return Vec::new();
                 }
-                self.phase = ReviewPhase::Scanning;
-                vec![MigrationEffect::Scan]
+                self.scan()
             }
-            MigrationIntent::Scanned(result) => {
-                if self.phase != ReviewPhase::Scanning {
+            MigrationIntent::Scanned { token, result } => {
+                if self.scan_token != Some(token) {
                     return Vec::new();
                 }
+                self.scan_token = None;
                 match result {
                     Ok(scan) => {
                         // Safe rows start selected (Classic); a rescan keeps the user's choice
                         // for rows that are still listed.
-                        let fresh = self.selected.is_empty();
                         let listed: BTreeSet<RowKey> =
                             scan.suggestions.iter().map(Suggestion::key).collect();
                         self.selected.retain(|key| listed.contains(key));
-                        if fresh {
+                        if !self.initialized {
+                            self.initialized = true;
                             self.selected = scan
                                 .suggestions
                                 .iter()
@@ -357,7 +388,7 @@ impl MigrationReview {
             }
             MigrationIntent::Toggle(key) => {
                 if self.rows().iter().any(|row| row.key() == key)
-                    && !self.applying_batch
+                    && self.batch_token.is_none()
                     && !self.selected.remove(&key)
                 {
                     self.selected.insert(key);
@@ -365,7 +396,7 @@ impl MigrationReview {
                 Vec::new()
             }
             MigrationIntent::ToggleAllSafe => {
-                if self.applying_batch {
+                if self.batch_token.is_some() {
                     return Vec::new();
                 }
                 let safe = self.safe_keys();
@@ -385,13 +416,15 @@ impl MigrationReview {
                 let Some(request) = self.request(&key) else {
                     return Vec::new();
                 };
-                self.applying_rows.insert(key);
-                vec![MigrationEffect::ApplyOne(request)]
+                let token = self.issue();
+                self.applying_rows.insert(key, token);
+                vec![MigrationEffect::ApplyOne { token, request }]
             }
-            MigrationIntent::RowApplied { key, result } => {
-                if !self.applying_rows.remove(&key) {
+            MigrationIntent::RowApplied { token, key, result } => {
+                if self.applying_rows.get(&key) != Some(&token) {
                     return Vec::new();
                 }
+                self.applying_rows.remove(&key);
                 self.selected.remove(&key);
                 self.notice = Some(match result {
                     Ok(outcome) => ReviewNotice::RowDone {
@@ -415,14 +448,15 @@ impl MigrationReview {
                 if requests.is_empty() {
                     return Vec::new();
                 }
-                self.applying_batch = true;
-                vec![MigrationEffect::ApplyBatch(requests)]
+                let token = self.issue();
+                self.batch_token = Some(token);
+                vec![MigrationEffect::ApplyBatch { token, requests }]
             }
-            MigrationIntent::BatchApplied(result) => {
-                if !self.applying_batch {
+            MigrationIntent::BatchApplied { token, result } => {
+                if self.batch_token != Some(token) {
                     return Vec::new();
                 }
-                self.applying_batch = false;
+                self.batch_token = None;
                 self.notice = Some(match result {
                     Ok(summary) => {
                         self.selected.clear();
@@ -434,14 +468,36 @@ impl MigrationReview {
             }
             MigrationIntent::Close => {
                 // A write in flight still finishes in the service; its answer is ignored.
-                *self = Self::default();
+                self.reset();
+                self.phase = ReviewPhase::Closed;
                 Vec::new()
             }
         }
     }
 
     fn busy(&self) -> bool {
-        self.applying_batch || !self.applying_rows.is_empty()
+        self.batch_token.is_some() || !self.applying_rows.is_empty()
+    }
+
+    /// A fresh session that keeps the token counter.
+    fn reset(&mut self) {
+        let last_token = self.last_token;
+        *self = Self {
+            last_token,
+            ..Self::default()
+        };
+    }
+
+    fn issue(&mut self) -> u64 {
+        self.last_token += 1;
+        self.last_token
+    }
+
+    fn scan(&mut self) -> Vec<MigrationEffect> {
+        let token = self.issue();
+        self.phase = ReviewPhase::Scanning;
+        self.scan_token = Some(token);
+        vec![MigrationEffect::Scan { token }]
     }
 
     /// Rescans after a write so the list shows what is still stale.
@@ -449,7 +505,6 @@ impl MigrationReview {
         if !self.is_open() || self.busy() {
             return Vec::new();
         }
-        self.phase = ReviewPhase::Scanning;
-        vec![MigrationEffect::Scan]
+        self.scan()
     }
 }

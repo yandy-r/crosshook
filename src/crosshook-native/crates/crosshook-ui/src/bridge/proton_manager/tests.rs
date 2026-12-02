@@ -241,25 +241,34 @@ fn uninstall_effects_carry_the_path_and_the_answer_back() {
 }
 
 #[test]
-fn migration_effects_answer_with_their_row_key() {
+fn migration_effects_answer_with_their_token_and_row_key() {
     let (_, _, runner) = runner();
     let request = MigrationRequest {
         profile_name: "alpha".into(),
         field: ProtonField::SteamProton,
         new_path: "~/p".into(),
     };
+    let one = MigrationEffect::ApplyOne {
+        token: 4,
+        request: request.clone(),
+    };
     assert_eq!(
-        ready(runner.run(Effect::Migration(MigrationEffect::ApplyOne(
-            request.clone()
-        )))),
+        ready(runner.run(Effect::Migration(one))),
         Some(Intent::Migration(MigrationIntent::RowApplied {
+            token: 4,
             key: ("alpha".into(), ProtonField::SteamProton),
             result: Ok(RowOutcome::Failed("alpha".into())),
         }))
     );
-    let Some(Intent::Migration(MigrationIntent::BatchApplied(Ok(summary)))) = ready(runner.run(
-        Effect::Migration(MigrationEffect::ApplyBatch(vec![request])),
-    )) else {
+    let batch = MigrationEffect::ApplyBatch {
+        token: 5,
+        requests: vec![request],
+    };
+    let Some(Intent::Migration(MigrationIntent::BatchApplied {
+        token: 5,
+        result: Ok(summary),
+    })) = ready(runner.run(Effect::Migration(batch)))
+    else {
         panic!("batch answer");
     };
     assert_eq!(summary.applied, 1);

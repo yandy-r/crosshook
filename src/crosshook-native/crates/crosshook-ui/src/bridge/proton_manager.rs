@@ -289,14 +289,20 @@ impl<P: ProtonManagerPort> EffectRunner<ProtonManagerViewModel> for ProtonManage
             }),
             Effect::Migration(effect) => Box::pin(async move {
                 let answer = match effect {
-                    MigrationEffect::Scan => MigrationIntent::Scanned(port.migration_scan().await),
-                    MigrationEffect::ApplyOne(request) => {
+                    MigrationEffect::Scan { token } => MigrationIntent::Scanned {
+                        token,
+                        result: port.migration_scan().await,
+                    },
+                    MigrationEffect::ApplyOne { token, request } => {
                         let key = (request.profile_name.clone(), request.field);
                         let result = port.migration_apply(request).await;
-                        MigrationIntent::RowApplied { key, result }
+                        MigrationIntent::RowApplied { token, key, result }
                     }
-                    MigrationEffect::ApplyBatch(requests) => {
-                        MigrationIntent::BatchApplied(port.migration_apply_batch(requests).await)
+                    MigrationEffect::ApplyBatch { token, requests } => {
+                        MigrationIntent::BatchApplied {
+                            token,
+                            result: port.migration_apply_batch(requests).await,
+                        }
                     }
                 };
                 Some(Intent::Migration(answer))

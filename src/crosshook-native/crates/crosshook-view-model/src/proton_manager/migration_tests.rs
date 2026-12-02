@@ -54,11 +54,22 @@ fn request(name: &str) -> MigrationRequest {
     }
 }
 
+fn scanned(token: u64, scan: MigrationScan) -> ProtonManagerIntent {
+    m(MigrationIntent::Scanned {
+        token,
+        result: Ok(scan),
+    })
+}
+
+/// Open (scan token 1) and the scan's answer.
 fn reviewing() -> Script<ProtonManagerViewModel> {
     Script::new(ProtonManagerViewModel::default())
-        .step(m(MigrationIntent::Open), [fx(MigrationEffect::Scan)])
+        .step(
+            m(MigrationIntent::Open),
+            [fx(MigrationEffect::Scan { token: 1 })],
+        )
         .step(m(MigrationIntent::Open), [])
-        .step(m(MigrationIntent::Scanned(Ok(scan()))), [])
+        .step(scanned(1, scan()), [])
 }
 
 #[test]
@@ -104,25 +115,42 @@ fn select_all_toggles_only_the_safe_rows() {
 }
 
 #[test]
+fn an_explicitly_empty_selection_survives_a_rescan() {
+    reviewing()
+        .step(m(MigrationIntent::ToggleAllSafe), [])
+        .assert_state(|vm| assert_eq!(vm.migration().selected_count(), 0))
+        .step(
+            m(MigrationIntent::Rescan),
+            [fx(MigrationEffect::Scan { token: 2 })],
+        )
+        .step(scanned(2, scan()), [])
+        .assert_state(|vm| assert_eq!(vm.migration().selected_count(), 0, "not re-filled"))
+        .into_inner();
+}
+
+#[test]
 fn apply_selected_sends_one_batch_and_rescans_after() {
     reviewing()
         .step(m(MigrationIntent::Toggle(key("beta"))), [])
         .step(
             m(MigrationIntent::ApplySelected),
-            [fx(MigrationEffect::ApplyBatch(vec![
-                request("alpha"),
-                request("beta"),
-            ]))],
+            [fx(MigrationEffect::ApplyBatch {
+                token: 2,
+                requests: vec![request("alpha"), request("beta")],
+            })],
         )
         .step(m(MigrationIntent::ApplySelected), [])
         .step(m(MigrationIntent::Toggle(key("gamma"))), [])
         .step(
-            m(MigrationIntent::BatchApplied(Ok(BatchSummary {
-                applied: 1,
-                skipped: 0,
-                failed: vec![("beta".into(), "Replacement path no longer exists".into())],
-            }))),
-            [fx(MigrationEffect::Scan)],
+            m(MigrationIntent::BatchApplied {
+                token: 2,
+                result: Ok(BatchSummary {
+                    applied: 1,
+                    skipped: 0,
+                    failed: vec![("beta".into(), "Replacement path no longer exists".into())],
+                }),
+            }),
+            [fx(MigrationEffect::Scan { token: 3 })],
         )
         .assert_state(|vm| {
             let review = vm.migration();
@@ -130,6 +158,9 @@ fn apply_selected_sends_one_batch_and_rescans_after() {
             assert_eq!(review.phase(), &ReviewPhase::Scanning);
             assert!(!review.batch_running());
         })
+        // The rescan after a batch does not re-select the safe rows the batch wrote.
+        .step(scanned(3, scan()), [])
+        .assert_state(|vm| assert_eq!(vm.migration().selected_count(), 0))
         .into_inner();
 }
 
@@ -138,20 +169,24 @@ fn a_row_applies_on_its_own_and_its_failure_is_shown() {
     reviewing()
         .step(
             m(MigrationIntent::ApplyRow(key("gamma"))),
-            [fx(MigrationEffect::ApplyOne(request("gamma")))],
+            [fx(MigrationEffect::ApplyOne {
+                token: 2,
+                request: request("gamma"),
+            })],
         )
         .step(m(MigrationIntent::ApplyRow(key("gamma"))), [])
         // A batch waits for the row.
         .step(m(MigrationIntent::ApplySelected), [])
         .step(
             m(MigrationIntent::RowApplied {
+                token: 2,
                 key: key("gamma"),
                 result: Err(ServiceError::validation(
                     "new_path",
                     "Replacement path no longer exists",
                 )),
             }),
-            [fx(MigrationEffect::Scan)],
+            [fx(MigrationEffect::Scan { token: 3 })],
         )
         .assert_state(|vm| {
             assert_eq!(
@@ -161,7 +196,7 @@ fn a_row_applies_on_its_own_and_its_failure_is_shown() {
                 ))
             );
         })
-        .step(m(MigrationIntent::Scanned(Ok(scan()))), [])
+        .step(scanned(3, scan()), [])
         .assert_state(|vm| assert!(vm.migration().is_selected(&key("alpha")), "kept"))
         .into_inner();
 }
@@ -169,12 +204,15 @@ fn a_row_applies_on_its_own_and_its_failure_is_shown() {
 #[test]
 fn a_failed_scan_is_shown_and_close_resets_everything() {
     Script::new(ProtonManagerViewModel::default())
-        .step(m(MigrationIntent::Open), [fx(MigrationEffect::Scan)])
         .step(
-            m(MigrationIntent::Scanned(Err(ServiceError::new(
-                ServiceErrorKind::Internal,
-                "scan failed",
-            )))),
+            m(MigrationIntent::Open),
+            [fx(MigrationEffect::Scan { token: 1 })],
+        )
+        .step(
+            m(MigrationIntent::Scanned {
+                token: 1,
+                result: Err(ServiceError::new(ServiceErrorKind::Internal, "scan failed")),
+            }),
             [],
         )
         .assert_state(|vm| {
@@ -183,14 +221,46 @@ fn a_failed_scan_is_shown_and_close_resets_everything() {
                 &ReviewPhase::Failed("scan failed".into())
             );
         })
-        .step(m(MigrationIntent::Rescan), [fx(MigrationEffect::Scan)])
+        .step(
+            m(MigrationIntent::Rescan),
+            [fx(MigrationEffect::Scan { token: 2 })],
+        )
         .step(m(MigrationIntent::Close), [])
         // Late answers after Close change nothing.
-        .step(m(MigrationIntent::Scanned(Ok(scan()))), [])
+        .step(scanned(2, scan()), [])
         .step(
-            m(MigrationIntent::BatchApplied(Ok(BatchSummary::default()))),
+            m(MigrationIntent::BatchApplied {
+                token: 2,
+                result: Ok(BatchSummary::default()),
+            }),
             [],
         )
         .assert_state(|vm| assert!(!vm.migration().is_open()))
+        .into_inner();
+}
+
+#[test]
+fn a_scan_from_a_closed_session_never_fills_the_reopened_review() {
+    let stale_rows = MigrationScan {
+        suggestions: vec![row("old", 0.95, false)],
+        unmatched: Vec::new(),
+    };
+    Script::new(ProtonManagerViewModel::default())
+        .step(
+            m(MigrationIntent::Open),
+            [fx(MigrationEffect::Scan { token: 1 })],
+        )
+        .step(m(MigrationIntent::Close), [])
+        .step(
+            m(MigrationIntent::Open),
+            [fx(MigrationEffect::Scan { token: 2 })],
+        )
+        .step(scanned(1, stale_rows), [])
+        .assert_state(|vm| assert_eq!(vm.migration().phase(), &ReviewPhase::Scanning))
+        .step(scanned(2, scan()), [])
+        .assert_state(|vm| {
+            assert!(vm.migration().is_selected(&key("alpha")));
+            assert!(!vm.migration().is_selected(&key("old")));
+        })
         .into_inner();
 }
