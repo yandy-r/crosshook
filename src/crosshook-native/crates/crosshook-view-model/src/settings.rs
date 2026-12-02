@@ -13,6 +13,7 @@
 
 pub mod page;
 pub mod page_model;
+pub mod page_patch;
 pub mod page_vm;
 
 pub use page::{
