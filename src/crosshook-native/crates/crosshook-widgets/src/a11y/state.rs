@@ -182,6 +182,18 @@ impl NodeFlags {
     }
 }
 
+/// Marks `element`'s node disabled when `disabled` is set (gpui has no element setter for it).
+/// It takes the element's one `a11y_synthetic_children` slot when set.
+pub fn with_disabled<E: StatefulInteractiveElement>(element: E, disabled: bool) -> E {
+    with_flags(
+        element,
+        NodeFlags {
+            disabled,
+            modal: false,
+        },
+    )
+}
+
 /// Writes `flags` to `element`'s node. A no-op when there is nothing to write, so the common
 /// enabled control installs no closure. gpui keeps one `a11y_synthetic_children` closure per
 /// element, so never combine this with another one on the same element.

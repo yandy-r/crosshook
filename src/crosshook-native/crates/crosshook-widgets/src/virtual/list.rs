@@ -350,6 +350,14 @@ impl VirtualList {
             })
             .child(body)
             .child(probe);
+        #[cfg(any(test, feature = "test-support"))]
+        crate::a11y::snapshot::record_element(
+            self.id.as_str().to_owned(),
+            None,
+            &content,
+            has_focus,
+            cx,
+        );
 
         // The cursor item carries the visible ring; the list itself registers bounds only.
         let quiet = FocusRing {
@@ -362,6 +370,7 @@ impl VirtualList {
             A11y::new(Role::ListItem, self.label.to_string()),
             content,
         )
+        .presentational()
         .handle(handle)
         .ring(quiet)
         .fill()

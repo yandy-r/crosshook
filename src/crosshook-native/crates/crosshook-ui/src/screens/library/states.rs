@@ -11,8 +11,9 @@ use crosshook_widgets::r#virtual::{ActivateItem, ItemContext, VirtualList, Virtu
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    canvas, div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
+    IntoElement as _, MouseButton, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, Window,
 };
 
 use super::actions::{ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
@@ -134,13 +135,51 @@ fn items(
                 return div().into_any_element();
             };
             let rendered_name = tile.card.name.clone();
+            let item_label = card::display_name(&tile.card).to_owned();
+            let item_key = card::item_key(ctx.index);
+            let item_selected = tile.selected;
+            let item_count = screen.read(cx).vm.visible_len();
             let tiles = &screen.read(cx).tiles;
             let content = tiles.clone().draw(&screen, &theme, mode, tile, cx);
             let initial = state.cursor().is_none();
             let (screen, state, handle) = (screen.clone(), state.clone(), handle.clone());
+            let activate_screen = screen.clone();
+            let activate_name = rendered_name.clone();
             let mut item = div()
+                .id(gpui::ElementId::Name(item_key.clone().into()))
                 .relative()
                 .size_full()
+                .role(gpui::Role::ListItem)
+                .aria_label(item_label)
+                .aria_selected(item_selected)
+                .aria_position_in_set(ctx.index + 1)
+                .aria_size_of_set(item_count)
+                .when(
+                    ctx.focused,
+                    gpui::StatefulInteractiveElement::aria_active_descendant,
+                )
+                .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+                    let stale = {
+                        let view = activate_screen.read(cx);
+                        view.vm
+                            .visible_at(ctx.index)
+                            .is_none_or(|card| card.name != activate_name)
+                            || view.overlays.depth(cx) > 0
+                    };
+                    if stale {
+                        return;
+                    }
+                    activate_screen.update(cx, |screen, cx| {
+                        screen.send(LibraryIntent::Select(Some(activate_name.clone())), cx);
+                    });
+                    super::open_detail(
+                        &activate_screen,
+                        &activate_name,
+                        DetailTab::Overview,
+                        window,
+                        cx,
+                    );
+                })
                 .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                     // A queued pointer event belongs to the card the user saw.
                     let view = screen.read(cx);
@@ -181,6 +220,14 @@ fn items(
                     .size_full(),
                 );
             }
+            #[cfg(test)]
+            crosshook_widgets::a11y::snapshot::record_element(
+                item_key,
+                Some(id.to_owned()),
+                &item,
+                ctx.focused,
+                cx,
+            );
             item.into_any_element()
         }
     };

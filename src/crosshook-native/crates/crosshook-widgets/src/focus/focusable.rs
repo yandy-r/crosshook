@@ -107,6 +107,8 @@ pub struct Focusable {
     ring: Option<FocusRing>,
     fill: bool,
     aria: Option<AriaFn>,
+    /// The element is only a focus/ring adapter; its child owns the accessible node.
+    presentational: bool,
     child: AnyElement,
 }
 
@@ -128,6 +130,7 @@ impl Focusable {
             ring: None,
             fill: false,
             aria: None,
+            presentational: false,
             child: child.into_any_element(),
         }
     }
@@ -226,6 +229,13 @@ impl Focusable {
         self
     }
 
+    /// Keeps this adapter out of the accessibility tree. Use it when an external-handle child
+    /// already exposes the same role and name (a Kit text input or a virtual list's body).
+    pub fn presentational(mut self) -> Self {
+        self.presentational = true;
+        self
+    }
+
     /// Builds the element and registers the control with `layer` for this frame.
     pub fn build(self, layer: &mut FocusLayer, window: &Window, cx: &mut App) -> AnyElement {
         let owned = self.external.is_none();
@@ -261,14 +271,16 @@ impl Focusable {
         }
         .filter(|_| activates);
         let flags = NodeFlags {
-            disabled: self.disabled,
+            disabled: self.disabled && !self.presentational,
             modal: false,
         };
-        let element = describe(
-            div().id(gpui::ElementId::Name(self.id.shared())),
-            &self.a11y,
-        );
-        let element = match self.aria {
+        let element = div().id(gpui::ElementId::Name(self.id.shared()));
+        let element = if self.presentational {
+            element
+        } else {
+            describe(element, &self.a11y)
+        };
+        let element = match self.aria.filter(|_| !self.presentational) {
             Some(aria) => aria(element),
             None => element,
         };
@@ -324,8 +336,14 @@ impl Focusable {
             .child(self.child)
             .child(probe);
         let element = with_flags(element, flags);
-        #[cfg(test)]
-        crate::a11y::snapshot::record(&self.id, &element, flags, cx);
+        #[cfg(any(test, feature = "test-support"))]
+        crate::a11y::snapshot::record(
+            &self.id,
+            &element,
+            flags,
+            handle.contains_focused(window, cx),
+            cx,
+        );
         element.into_any_element()
     }
 }

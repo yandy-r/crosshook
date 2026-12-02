@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, AppContext as _, Entity, WeakEntity, Window};
+use gpui::{AnyElement, App, AppContext as _, Entity, SharedString, WeakEntity, Window};
 
 use super::{Ask, OverlayHost, ThenFn};
 use crate::focus::FocusLayer;
@@ -17,8 +17,9 @@ use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::view::dialog::{
     alert_content, confirm_content, AlertSpec, ConfirmSpec, ResultFn, CONFIRM_ARM_DELAY,
 };
+use crate::overlay::view::menu::MENU_LABEL;
 use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
-use crate::overlay::{MenuItem, MAX_MENU_ITEMS};
+use crate::overlay::{MenuItem, MAX_MENU_ITEMS, MAX_TITLE_CHARS};
 
 /// The handle to one window's overlays: modals, confirms and alerts, menus and popovers, toasts
 /// and tooltips. It is cheap to clone, so the root view holds one and passes it to child views.
@@ -193,12 +194,32 @@ impl Overlays {
         on_select: impl Fn(&str, &mut Window, &mut App) + 'static,
         cx: &mut App,
     ) -> Option<OverlayId> {
+        self.open_menu_named(anchor, MENU_LABEL, items, on_select, cx)
+    }
+
+    /// Opens a menu with an accessible name that identifies its target.
+    #[must_use = "`None` means nothing opened: a full stack, or no enabled item"]
+    pub fn open_menu_named(
+        &self,
+        anchor: AnchorTarget,
+        label: impl Into<SharedString>,
+        items: Vec<MenuItem>,
+        on_select: impl Fn(&str, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) -> Option<OverlayId> {
         // A menu with nothing to choose would hold no focus, so Tab could not close it.
         if items.len() > MAX_MENU_ITEMS || !items.iter().any(MenuItem::is_enabled) {
             return None;
         }
+        let label = label.into();
+        let label = crate::text::one_line(&label, MAX_TITLE_CHARS);
+        let label = if label.is_empty() {
+            SharedString::new_static(MENU_LABEL)
+        } else {
+            label.into()
+        };
         self.0.update(cx, |host, cx| {
-            host.open_menu(anchor, items, Rc::new(on_select), cx)
+            host.open_menu(anchor, label, items, Rc::new(on_select), cx)
         })
     }
 

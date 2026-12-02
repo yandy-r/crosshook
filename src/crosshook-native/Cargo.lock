@@ -1751,6 +1751,7 @@ dependencies = [
 name = "crosshook-ui"
 version = "0.6.1"
 dependencies = [
+ "accesskit_consumer",
  "anyhow",
  "ashpd",
  "chrono",
