@@ -578,6 +578,23 @@ fn a_short_window_keeps_the_sidebar_footer_and_scrolls_focus_into_view(cx: &mut 
 }
 
 #[gpui::test]
+fn a_short_window_scrolls_the_quick_filters_into_view(cx: &mut TestAppContext) {
+    use super::chrome::{CURRENTLY_PLAYING_ID, FAVORITES_ID};
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 600.0));
+    focus(&view, cx, TOGGLE_SIDEBAR_ID);
+    let toggle = focused_rect(&view, cx);
+    for id in [FAVORITES_ID, CURRENTLY_PLAYING_ID] {
+        layer_focus(&view, cx, id);
+        cx.run_until_parked();
+        let item = focused_rect(&view, cx);
+        assert!(
+            item.y >= 0.0 && item.y + item.height <= toggle.y,
+            "{id} not revealed above the footer: {item:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn a_fixed_sidebar_footer_does_not_scroll_the_navigation_list(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 600.0));
     layer_focus(&view, cx, nav_id(Route::Library));
