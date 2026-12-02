@@ -5,6 +5,10 @@ use std::cell::RefCell;
 use std::future::ready;
 use std::rc::Rc;
 
+use crosshook_view_model::proton_manager::migration::{
+    BatchSummary, MigrationRequest, MigrationScan, ProtonField, ReviewNotice, RowOutcome,
+    Suggestion,
+};
 use crosshook_view_model::proton_manager::{
     Banner, CatalogPage, CatalogVersion, ChecksumKind, InstallPhase, InstallProgress, InstallRoot,
     InstalledTool, ProviderInfo, RootKind, UninstallPlan, VersionKey,
@@ -15,7 +19,9 @@ use crosshook_widgets::theme::Theme;
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::{available, header, installed, status, ProtonManagerHost, ProtonManagerScreen};
+use super::{
+    available, header, installed, migration_review, status, ProtonManagerHost, ProtonManagerScreen,
+};
 use crate::bridge::{
     LocalFuture, ProgressFeed, ProgressFeeds, ProtonDefaults, ProtonManagerEffects,
     ProtonManagerPort,
@@ -35,6 +41,9 @@ struct Backend {
     installed: Vec<InstalledTool>,
     plans: Vec<String>,
     removals: Vec<String>,
+    scans: usize,
+    stale: Vec<Suggestion>,
+    migrated: Vec<Vec<MigrationRequest>>,
 }
 
 #[derive(Clone, Default)]
@@ -117,6 +126,40 @@ impl ProtonManagerPort for Fake {
         self.0.borrow_mut().plans.push(path);
         Box::pin(ready(Ok(UninstallPlan {
             conflicting_app_ids: vec!["620".into()],
+        })))
+    }
+    fn migration_scan(&self) -> LocalFuture<Result<MigrationScan, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.scans += 1;
+        Box::pin(ready(Ok(MigrationScan {
+            suggestions: backend.stale.clone(),
+            unmatched: Vec::new(),
+        })))
+    }
+    fn migration_apply(
+        &self,
+        request: MigrationRequest,
+    ) -> LocalFuture<Result<RowOutcome, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend
+            .stale
+            .retain(|s| s.profile_name != request.profile_name);
+        backend.migrated.push(vec![request]);
+        Box::pin(ready(Ok(RowOutcome::Applied)))
+    }
+    fn migration_apply_batch(
+        &self,
+        requests: Vec<MigrationRequest>,
+    ) -> LocalFuture<Result<BatchSummary, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend
+            .stale
+            .retain(|s| !requests.iter().any(|r| r.profile_name == s.profile_name));
+        let applied = requests.len();
+        backend.migrated.push(requests);
+        Box::pin(ready(Ok(BatchSummary {
+            applied,
+            ..BatchSummary::default()
         })))
     }
     fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>> {
@@ -411,4 +454,85 @@ fn an_armed_confirm_uninstalls_and_the_list_refreshes(cx: &mut TestAppContext) {
             conflicting: vec!["620".into()],
         }]
     );
+}
+
+fn stale(name: &str, confidence: f64) -> Suggestion {
+    Suggestion {
+        profile_name: name.into(),
+        field: ProtonField::SteamProton,
+        old_name: "GE-Proton9-4".into(),
+        new_name: "GE-Proton9-7".into(),
+        old_path: "~/old/proton".into(),
+        new_path: "~/new/proton".into(),
+        confidence,
+        crosses_major_version: false,
+    }
+}
+
+fn open_review(
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
+    let backend = Backend {
+        stale: vec![
+            stale("alpha", 0.95),
+            stale("beta", 0.95),
+            stale("gamma", 0.5),
+        ],
+        ..Backend::default()
+    };
+    let (view, cx, backend) = open_with(cx, backend);
+    focus(&view, cx, header::MIGRATION_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    (view, cx, backend)
+}
+
+fn modal_id(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) -> String {
+    let page = screen(view, cx);
+    let id = page.read_with(cx, |s, _| s.migration_modal.expect("modal open"));
+    format!("overlay.{}.{suffix}", id.get())
+}
+
+#[gpui::test]
+fn the_review_scans_and_applies_the_selected_rows_as_one_batch(cx: &mut TestAppContext) {
+    let (view, cx, backend) = open_review(cx);
+    assert_eq!(backend.borrow().scans, 1);
+    assert_eq!(depth(&view, cx), 1, "the review is a modal");
+    let history = view.read_with(cx, |shell, _| shell.history().back_len());
+    let apply = modal_id(&view, cx, migration_review::APPLY_SELECTED);
+    focus(&view, cx, apply);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let migrated: Vec<Vec<String>> = backend
+        .borrow()
+        .migrated
+        .iter()
+        .map(|batch| batch.iter().map(|r| r.profile_name.clone()).collect())
+        .collect();
+    assert_eq!(migrated, [["alpha", "beta"]], "safe rows only, one batch");
+    assert_eq!(backend.borrow().scans, 2, "the list refreshes");
+    let notice = screen(&view, cx).read_with(cx, |s, _| s.vm.migration().notice().cloned());
+    assert!(matches!(notice, Some(ReviewNotice::Batch(s)) if s.applied == 2));
+    assert_eq!(
+        view.read_with(cx, |shell, _| shell.history().back_len()),
+        history,
+        "the modal adds no history entry"
+    );
+}
+
+#[gpui::test]
+fn a_row_applies_alone_and_escape_closes_the_review(cx: &mut TestAppContext) {
+    let (view, cx, backend) = open_review(cx);
+    // gamma needs manual review: index 2 in scan order.
+    let apply = modal_id(&view, cx, &migration_review::row_suffix(2, "apply"));
+    focus(&view, cx, apply);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(backend.borrow().migrated.len(), 1);
+    assert_eq!(backend.borrow().migrated[0][0].profile_name, "gamma");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+    let open = screen(&view, cx).read_with(cx, |s, _| s.vm.migration().is_open());
+    assert!(!open);
 }

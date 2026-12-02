@@ -134,6 +134,12 @@ impl ViewModel for ProtonManagerViewModel {
                 }
                 Vec::new()
             }
+            Intent::Migration(intent) => self
+                .migration
+                .reduce(intent)
+                .into_iter()
+                .map(Effect::Migration)
+                .collect(),
             Intent::Uninstall(path) => self.request_uninstall(&path),
             Intent::UninstallPlanned { path, result } => self.uninstall_planned(&path, result),
             Intent::UninstallAnswered { path, confirmed } => {

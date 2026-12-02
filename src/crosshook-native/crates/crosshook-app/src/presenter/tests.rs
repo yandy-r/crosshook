@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use super::{
-    sanitize_display_path_with_home, sanitize_message_with_home, sanitize_with_home,
-    scrub_generic_home,
+    display_path_tilde_with_home, expand_display_tilde_with_home, sanitize_display_path_with_home,
+    sanitize_message_with_home, sanitize_with_home, scrub_generic_home,
 };
 
 #[test]
@@ -238,4 +238,27 @@ fn tilde_display_preserves_legacy_component_matching() {
     ] {
         assert_eq!(super::display_path_tilde_with_home(path, home), expected);
     }
+}
+
+#[test]
+fn expand_display_tilde_inverts_the_display_form_only() {
+    let home = Some("/home/user");
+    assert_eq!(
+        expand_display_tilde_with_home("~/.steam/root/compatibilitytools.d/GE", home),
+        "/home/user/.steam/root/compatibilitytools.d/GE"
+    );
+    assert_eq!(expand_display_tilde_with_home("~", home), "/home/user");
+    assert_eq!(expand_display_tilde_with_home("~/", home), "/home/user");
+    assert_eq!(
+        expand_display_tilde_with_home("/opt/proton", home),
+        "/opt/proton"
+    );
+    assert_eq!(expand_display_tilde_with_home("~other/x", home), "~other/x");
+    assert_eq!(expand_display_tilde_with_home("~/x", None), "~/x");
+    assert_eq!(expand_display_tilde_with_home("~/x", Some("")), "~/x");
+    let shown = display_path_tilde_with_home("/home/user/a b/c", home);
+    assert_eq!(
+        expand_display_tilde_with_home(&shown, home),
+        "/home/user/a b/c"
+    );
 }

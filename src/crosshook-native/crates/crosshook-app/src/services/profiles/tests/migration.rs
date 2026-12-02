@@ -331,3 +331,49 @@ async fn migration_does_not_rewrite_mangohud_companion() {
     assert_eq!(commit.output.outcome, MigrationOutcome::Applied);
     assert_eq!(fs::read(&companion).unwrap(), b"user-edited\n");
 }
+
+/// The scan returns `~/` display paths (A-4); applying one must use the real
+/// path under `$HOME`, single and batch.
+#[tokio::test]
+async fn display_tilde_replacement_paths_are_expanded_before_use() {
+    let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) else {
+        return;
+    };
+    let home = std::path::PathBuf::from(home);
+    let Ok(dir) = tempfile::Builder::new()
+        .prefix(".crosshook-migration-test-")
+        .tempdir_in(&home)
+    else {
+        return;
+    };
+    let real = proton_file(dir.path(), "GE-Proton9-7");
+    let shown = crate::presenter::display_path_tilde(&real);
+    assert!(shown.starts_with("~/"), "{shown}");
+
+    let harness = Harness::new(Metadata::Enabled);
+    seed(&harness, "Alpha", "/stale/GE-Proton9-4/proton");
+    seed(&harness, "Beta", "/stale/GE-Proton9-4/proton");
+    let commit = harness
+        .writer
+        .apply_proton_migration(request("Alpha", &shown))
+        .await
+        .unwrap();
+    assert_eq!(commit.output.outcome, MigrationOutcome::Applied);
+    assert_eq!(
+        harness.profiles.load("Alpha").unwrap().steam.proton_path,
+        real
+    );
+
+    let batch = harness
+        .writer
+        .apply_batch_migration(BatchMigrationRequest {
+            migrations: vec![request("Beta", &shown)],
+        })
+        .await
+        .unwrap();
+    assert_eq!(batch.output.applied_count, 1);
+    assert_eq!(
+        harness.profiles.load("Beta").unwrap().steam.proton_path,
+        real
+    );
+}

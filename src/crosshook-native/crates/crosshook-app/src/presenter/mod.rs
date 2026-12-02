@@ -24,6 +24,28 @@ fn display_path_tilde_with_home(path: &str, home: Option<&str>) -> String {
     }
 }
 
+/// Undoes [`display_path_tilde`]: a leading `~/` (or a bare `~`) becomes the
+/// current home directory. Any other path, and every path when `HOME` is
+/// unset or empty, is returned unchanged. Paths a display-sanitized response
+/// carried (for example migration suggestions) go through this before they
+/// are used on disk again.
+pub fn expand_display_tilde(path: &str) -> String {
+    expand_display_tilde_with_home(path, std::env::var("HOME").ok().as_deref())
+}
+
+fn expand_display_tilde_with_home(path: &str, home: Option<&str>) -> String {
+    let Some(home) = home.filter(|home| !home.is_empty()) else {
+        return path.to_string();
+    };
+    if path == "~" || path == "~/" {
+        return home.to_string();
+    }
+    match path.strip_prefix("~/") {
+        Some(rest) => Path::new(home).join(rest).display().to_string(),
+        None => path.to_string(),
+    }
+}
+
 /// Placeholder substituted for the redacted home directory.
 pub(crate) const HOME_PLACEHOLDER: &str = "$HOME";
 

@@ -4,16 +4,17 @@
 //! Only backend-resolved roots are listed and pickable; read-only roots are disabled. There is
 //! no free-form root: the service accepts only the roots it resolved.
 
+use crosshook_view_model::proton_manager::migration::MigrationIntent;
 use crosshook_view_model::proton_manager::ProtonManagerIntent;
 use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::theme::styles::{self, TextRole, Tone};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, IntoElement as _,
     ParentElement as _, Styled as _, Window,
 };
 
-use super::controls::{chip, pill};
+use super::controls::{button, chip, pill};
 use super::ProtonManagerScreen;
 
 /// Focus id of the "All providers" chip: the route's default focus.
@@ -28,6 +29,9 @@ pub fn provider_id(provider: &str) -> String {
 pub fn root_id(index: usize) -> String {
     format!("proton-manager.root.{index}")
 }
+
+/// Focus id of the "Fix profile Proton paths" button (opens the migration review).
+pub const MIGRATION_ID: &str = "proton-manager.migration";
 
 /// Root paths longer than this are shortened in the middle (Classic `truncatePath`).
 const PATH_CHARS: usize = 48;
@@ -162,10 +166,26 @@ pub(super) fn build(
         );
     }
 
+    let target = screen.clone();
+    let review = button(
+        theme,
+        MIGRATION_ID,
+        "Fix profile Proton paths…",
+        ButtonVariant::Secondary,
+        false,
+    )
+    .on_activate(move |_, cx| {
+        target.update(cx, |s, cx| {
+            s.send(ProtonManagerIntent::Migration(MigrationIntent::Open), cx);
+        });
+    })
+    .build(focus, window, cx);
+
     div()
         .flex()
         .flex_col()
         .gap(theme.spacing(12.0))
+        .child(div().flex().child(review))
         .when(!provider_chips.is_empty(), |el| {
             el.child(group(theme, "Provider", provider_chips))
         })
