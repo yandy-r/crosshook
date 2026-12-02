@@ -241,6 +241,7 @@ fn open(
         launch: None,
         proton_manager: None,
         settings: Some(settings),
+        install: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
