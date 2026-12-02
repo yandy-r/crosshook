@@ -302,6 +302,13 @@ impl NagRegistry {
     /// `method` runs through umu (`proton_run`), the Steam Deck nag, and the
     /// missing tools that are required or come with install guidance.
     /// Settings shows none.
+    ///
+    /// A nag whose key has an active persisted dismissal (a settings
+    /// timestamp or a SQLite row) shows on no surface, like one dismissed
+    /// this session. The service already removes the umu and Steam Deck
+    /// guidance; for tools it removes only the guidance and keeps the row,
+    /// so a required tool (shown without guidance) would otherwise come back
+    /// after a restart despite its 90-day dismissal.
     #[must_use]
     pub fn nags_for(&self, surface: Surface, method: Option<LaunchMethod>) -> Vec<Nag> {
         let Some(inputs) = &self.inputs else {
@@ -313,12 +320,18 @@ impl NagRegistry {
             Surface::Library | Surface::HostTools => true,
             Surface::Settings => false,
         };
-        if umu_applies && !self.hidden.contains(&NagId::UmuInstall) {
+        if umu_applies
+            && !self.hidden.contains(&NagId::UmuInstall)
+            && !inputs.persisted_dismissals.contains("umu_run")
+        {
             if let Some(guidance) = &inputs.readiness.umu {
                 nags.push(Nag::UmuInstall(guidance.clone()));
             }
         }
-        if surface != Surface::Settings && !self.hidden.contains(&NagId::SteamDeckCaveats) {
+        if surface != Surface::Settings
+            && !self.hidden.contains(&NagId::SteamDeckCaveats)
+            && !inputs.persisted_dismissals.contains("steam_deck_caveats")
+        {
             if let Some(caveats) = &inputs.readiness.deck_caveats {
                 nags.push(Nag::SteamDeckCaveats(caveats.clone()));
             }
@@ -332,7 +345,11 @@ impl NagRegistry {
                     .filter(|tool| {
                         surface == Surface::HostTools || tool.is_required || tool.guidance.is_some()
                     })
-                    .filter(|tool| !self.hidden.contains(&tool.id()))
+                    // Dismissed this session, or persisted (settings or SQLite).
+                    .filter(|tool| {
+                        !self.hidden.contains(&tool.id())
+                            && !inputs.persisted_dismissals.contains(&tool.tool_id)
+                    })
                     .cloned()
                     .map(Nag::Tool),
             );

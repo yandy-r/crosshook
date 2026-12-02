@@ -577,8 +577,10 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
   platform facts (`PlatformFacts`: Flatpak, Steam Deck, gamescope session,
   `unshare --net`, background protection) and the persisted dismissal keys.
   The service has already removed guidance dismissed in settings or SQLite,
-  exactly as it does for Classic, so the registry only layers the
-  session-only dismissals on top.
+  exactly as it does for Classic; the registry layers the session-only
+  dismissals on top and, for tools, the persisted keys too: the service strips
+  a dismissed tool's guidance but keeps its row, and a required tool shows
+  without guidance, so a 90-day dismissal must survive a restart.
 - **Surfaces** (`nags_for`): the Library shows the umu and Steam Deck nags;
   Host tools (YAN-791) every nag; the launch area the umu nag only for a
   `proton_run` profile (umu-run is the preferred Proton launcher), the Deck

@@ -536,3 +536,57 @@ fn platform_status_mirrors_the_inputs() {
     assert_eq!(vm.platform_status(), Some(status));
     assert_eq!(vm.checked_at(), Some("2026-12-02 10:00"));
 }
+
+#[test]
+fn a_persisted_tool_dismissal_keeps_a_required_reminder_hidden_after_a_restart() {
+    // A required tool the user dismissed earlier: the service removed its
+    // guidance but kept its row, and the bridge loaded the SQLite key.
+    let mut after_restart = everything(false, false);
+    after_restart.readiness.tools = vec![
+        tool("winetricks", true, false),
+        tool("mangohud", false, true),
+    ];
+    after_restart
+        .persisted_dismissals
+        .insert("winetricks".to_owned());
+    let mut vm = NagRegistry::default();
+    load(&mut vm, after_restart);
+    assert_eq!(
+        ids(&vm.nags_for(Surface::HostTools, None)),
+        [NagId::Tool("mangohud".to_owned())],
+        "a persisted dismissal is not a nag on Host tools"
+    );
+    assert_eq!(
+        ids(&vm.nags_for(Surface::Launch, Some(LaunchMethod::ProtonRun))),
+        [NagId::Tool("mangohud".to_owned())],
+        "nor in the launch area, even though the tool is required"
+    );
+    assert!(vm.can_reset(), "the dismissal can be restored");
+    // The reset restores it: the key is gone at once (a plain reminder until
+    // the probe brings the guidance back).
+    vm.reduce(Intent::ResetDismissals);
+    let [Effect::Load(id)] = vm.reduce(Intent::DismissalsReset(Ok(())))[..] else {
+        panic!("a probe after the reset");
+    };
+    assert_eq!(
+        ids(&vm.nags_for(Surface::Launch, Some(LaunchMethod::ProtonRun))),
+        [
+            NagId::Tool("winetricks".to_owned()),
+            NagId::Tool("mangohud".to_owned())
+        ],
+        "winetricks is restored by the reset, before the probe answers"
+    );
+    let mut restored = everything(false, false);
+    restored.readiness.tools = vec![
+        tool("winetricks", true, true),
+        tool("mangohud", false, true),
+    ];
+    vm.reduce(Intent::Loaded(id, Ok(restored)));
+    assert_eq!(
+        ids(&vm.nags_for(Surface::Launch, Some(LaunchMethod::ProtonRun))),
+        [
+            NagId::Tool("winetricks".to_owned()),
+            NagId::Tool("mangohud".to_owned())
+        ]
+    );
+}
