@@ -330,8 +330,10 @@ impl LogView {
             let selected = inner
                 .selection
                 .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&line.seq));
+            let seq = line.seq;
             let content = mono
                 .apply(div())
+                .debug_selector(move || format!("log-row:{seq}"))
                 .size_full()
                 .px(px(6.))
                 .whitespace_nowrap()

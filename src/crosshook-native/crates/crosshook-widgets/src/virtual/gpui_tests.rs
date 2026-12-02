@@ -531,7 +531,7 @@ fn the_log_rows_follow_the_drawn_lines(cx: &mut TestAppContext) {
     redraw(window, cx);
     redraw(window, cx);
 
-    let check = |log: &LogViewState| {
+    let check = |log: &LogViewState, visual: &mut VisualTestContext| {
         let range = log.list().visible_range();
         let a11y = super::log_view::log_a11y(log, "Launch log".into());
         assert_eq!(a11y.total, 1000);
@@ -540,19 +540,32 @@ fn the_log_rows_follow_the_drawn_lines(cx: &mut TestAppContext) {
         for row in &a11y.rows {
             assert_eq!(row.text.as_ref(), format!("line {}", row.index));
         }
-        for (_, node) in a11y.row_nodes() {
+        let scale = f64::from(visual.update(|window, _| window.scale_factor()));
+        for (key, node) in a11y.row_nodes() {
             let bounds = node
                 .bounds()
                 .expect("every visible log row has Component bounds");
             assert!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0, "{bounds:?}");
+            // The measured rectangle is the drawn row, not an offset below its text.
+            // `debug_bounds` takes a `&'static str`; a few leaked test strings are fine.
+            let selector: &'static str = Box::leak(format!("log-row:{key}").into_boxed_str());
+            let drawn = visual.debug_bounds(selector).expect("the row is drawn");
+            let origin = (
+                f64::from(drawn.origin.x.as_f32()) * scale,
+                f64::from(drawn.origin.y.as_f32()) * scale,
+            );
+            assert!(
+                (bounds.x0 - origin.0).abs() < 0.5 && (bounds.y0 - origin.1).abs() < 0.5,
+                "{bounds:?} vs {drawn:?}"
+            );
         }
         range
     };
-    let at_tail = check(&log);
+    let at_tail = check(&log, &mut visual);
     assert_eq!(at_tail.end, 1000);
 
     wheel(&mut visual, 200.);
     redraw(window, cx);
-    let scrolled = check(&log);
+    let scrolled = check(&log, &mut visual);
     assert_ne!(scrolled, at_tail);
 }
