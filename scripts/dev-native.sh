@@ -106,7 +106,7 @@ setup_tauri_dev_port() {
 # disables WebKitGTK's DMA-BUF renderer only when it detects an NVIDIA GPU, so
 # an exported WEBKIT_DISABLE_DMABUF_RENDERER is inherited unchanged here.
 run_tauri_dev() {
-  CARGO_TARGET_DIR="$CARGO_TARGET_DIR" npm exec tauri dev --config "$TAURI_DEV_MERGE_CFG"
+  CARGO_TARGET_DIR="$CARGO_TARGET_DIR" npm exec -- tauri dev --config "$TAURI_DEV_MERGE_CFG"
 }
 
 # crosshook-ui logs to its file only, so the filter and the file are printed here.
@@ -211,7 +211,7 @@ crosshook_build_paths_init || exit 1
 export CARGO_TARGET_DIR
 setup_tauri_dev_port
 
-echo "Starting CrossHook Native dev app..."
+echo "Starting CrossHook Classic dev app..."
 if [[ -v WEBKIT_DISABLE_DMABUF_RENDERER ]]; then
   echo "  WEBKIT_DISABLE_DMABUF_RENDERER=$WEBKIT_DISABLE_DMABUF_RENDERER (inherited from the environment; wins over the startup policy)"
 else
@@ -229,10 +229,8 @@ if [[ -n "${WAYLAND_DISPLAY:-}" || "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
   echo
   echo "Wayland launch failed. Retrying with X11 fallback..."
   echo "  GDK_BACKEND=x11"
-  exec env GDK_BACKEND=x11 CARGO_TARGET_DIR="$CARGO_TARGET_DIR" \
-    CROSSHOOK_TAURI_DEV_PORT="$CROSSHOOK_TAURI_DEV_PORT" \
-    CROSSHOOK_TAURI_HMR_PORT="$CROSSHOOK_TAURI_HMR_PORT" \
-    npm exec tauri dev --config "$TAURI_DEV_MERGE_CFG"
+  GDK_BACKEND=x11 run_tauri_dev
+  exit 0
 fi
 
 exit 1
