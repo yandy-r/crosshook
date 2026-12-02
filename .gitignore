@@ -70,4 +70,6 @@ graphify-out/
 /results/
 scripts/bench/**/*.so
 scripts/bench/**/__pycache__/
+# Python bytecode written by scripts/*.py and their unit tests (prepare-release.sh needs a clean tree)
+__pycache__/
 .ycc/artifacts/

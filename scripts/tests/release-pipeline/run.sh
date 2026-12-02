@@ -21,6 +21,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP_ID="dev.crosshook.CrossHook"
+# No bytecode caches in the scratch repository: prepare-release.sh needs a clean tree.
+export PYTHONDONTWRITEBYTECODE=1
 FAILURES=0
 W=""
 
