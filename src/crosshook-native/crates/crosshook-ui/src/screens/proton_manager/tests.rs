@@ -89,18 +89,22 @@ impl ProtonManagerPort for Fake {
             .borrow_mut()
             .catalog_loads
             .push((provider.clone(), force));
-        let versions = (0..300)
-            .map(|n| CatalogVersion {
-                key: VersionKey::new(provider.clone(), format!("{provider}-{n:03}")),
-                published_at: Some(format!("2025-01-01T00:{:02}:{:02}Z", n / 60, n % 60)),
-                asset_size: Some(500 << 20),
+        // Built when the future is polled, like the production port's off-thread work, so it is
+        // not charged to the UI update that dispatched the effect.
+        Box::pin(async move {
+            let versions = (0..300)
+                .map(|n| CatalogVersion {
+                    key: VersionKey::new(provider.clone(), format!("{provider}-{n:03}")),
+                    published_at: Some(format!("2025-01-01T00:{:02}:{:02}Z", n / 60, n % 60)),
+                    asset_size: Some(500 << 20),
+                })
+                .collect();
+            Ok(CatalogPage {
+                versions,
+                stale: false,
+                offline: false,
             })
-            .collect();
-        Box::pin(ready(Ok(CatalogPage {
-            versions,
-            stale: false,
-            offline: false,
-        })))
+        })
     }
     fn start_install(
         &self,
