@@ -4,13 +4,11 @@
 use std::path::Path;
 
 use crosshook_core::metadata::{MetadataStore, MetadataStoreError, PrefixVersionRestoreJournalRow};
-use crosshook_core::platform::{is_flatpak, normalized_path_is_dir_on_host};
+use crosshook_core::platform::is_flatpak;
 use crosshook_core::prefix_deps::detection::{
     detect_binary, resolve_protontricks_path, resolve_winetricks_path,
 };
-use crosshook_core::prefix_deps::runner::{
-    proton_path_from_compat_data, restore_prefix_windows_version,
-};
+use crosshook_core::prefix_deps::runner::{resolve_prefix_proton, restore_prefix_windows_version};
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
 };
@@ -107,9 +105,9 @@ impl ProtonBuildLocator {
 
 impl ProtonLocator for ProtonBuildLocator {
     fn proton_for(&self, canonical_prefix: &Path, profile_id: Option<&str>) -> Option<String> {
-        proton_path_from_compat_data(canonical_prefix)
-            .filter(|build| normalized_path_is_dir_on_host(build))
-            .or_else(|| profile_id.and_then(|id| self.profile_proton(id)))
+        resolve_prefix_proton(canonical_prefix, || {
+            profile_id.and_then(|id| self.profile_proton(id))
+        })
     }
 }
 

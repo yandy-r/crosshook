@@ -292,6 +292,19 @@ fn s9_protontricks_never_targets_a_foreign_prefix() {
     );
 }
 
+// The App ID is valid; the prefix is what protontricks cannot target.
+#[test]
+fn s9b_prefix_mismatch_is_reported_on_the_prefix_path() {
+    let error =
+        super::super::messages::tool_error(ToolSelectionError::ProtontricksPrefixMismatch, true);
+    assert_eq!(
+        error.kind(),
+        crate::AppErrorKind::Validation {
+            field: "prefix_path"
+        }
+    );
+}
+
 #[test]
 fn steam_compatdata_prefix_is_matched_lexically() {
     for (prefix, matches) in [

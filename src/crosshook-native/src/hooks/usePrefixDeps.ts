@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { isPrefixBusy, type PrefixDependencyStatus, type PrefixVersionRepairStatus } from '../types/prefix-deps';
@@ -43,6 +43,9 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
   // Error of the last Check Now, kept apart from `error` so the reload that
   // follows a check (which resets the load errors) cannot hide it.
   const [checkError, setCheckError] = useState<string | null>(null);
+  // Bumped on every profile or prefix switch, so a check that finishes after
+  // a switch cannot write its result or error into the new scope.
+  const scopeGeneration = useRef(0);
 
   // Resolves to the loaded repair status, or null when its lookup failed or
   // the load was superseded (`isActive` turned false).
@@ -98,6 +101,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
 
   useEffect(() => {
     let active = true;
+    scopeGeneration.current += 1;
     setCheckError(null);
     void load(() => active);
 
@@ -152,6 +156,8 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
 
   const checkDeps = useCallback(
     async (packages: string[]) => {
+      const generation = scopeGeneration.current;
+      const isCurrent = () => generation === scopeGeneration.current;
       setLoading(true);
       setCheckError(null);
       try {
@@ -160,12 +166,13 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
           prefixPath,
           packages,
         });
+        if (!isCurrent()) return;
         setDeps(result);
         setError(null);
       } catch (err) {
-        setCheckError(normalizeError(err));
+        if (isCurrent()) setCheckError(normalizeError(err));
       } finally {
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     },
     [profileName, prefixPath]

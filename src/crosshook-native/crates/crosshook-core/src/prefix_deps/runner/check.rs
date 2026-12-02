@@ -63,14 +63,28 @@ pub async fn check_installed(
     steam_app_id: Option<&str>,
     proton_path: Option<&str>,
 ) -> Result<Vec<String>, PrefixDepsError> {
-    let cmd = build_check_command_with(
-        binary_path,
-        prefix_path,
-        tool_type,
-        steam_app_id,
-        proton_path,
-        is_flatpak(),
-    )?;
+    // Building resolves the prefix and the Proton Wine with host file tests
+    // (`flatpak-spawn` under Flatpak), so it stays off the async workers.
+    let (binary_path, prefix_path) = (binary_path.to_string(), prefix_path.to_string());
+    let (steam_app_id, proton_path) = (
+        steam_app_id.map(str::to_string),
+        proton_path.map(str::to_string),
+    );
+    let cmd = tokio::task::spawn_blocking(move || {
+        build_check_command_with(
+            &binary_path,
+            &prefix_path,
+            tool_type,
+            steam_app_id.as_deref(),
+            proton_path.as_deref(),
+            is_flatpak(),
+        )
+    })
+    .await
+    .map_err(|error| PrefixDepsError::ProcessFailed {
+        exit_code: None,
+        stderr: format!("failed to prepare the check: {error}"),
+    })??;
     run_check(
         cmd,
         Limits {

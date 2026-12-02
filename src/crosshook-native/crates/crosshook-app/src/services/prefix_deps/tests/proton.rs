@@ -16,7 +16,9 @@ use super::super::seams::{
     MetadataJournalStore, NoProtonLocator, ProtonBuildLocator, ProtonLocator,
 };
 use super::fakes::{FakeInUse, FakeProbe};
-use super::helpers::{pending_row, read_calls, set_mode, Harness, ToolScript, PROFILE};
+use super::helpers::{
+    fake_proton, pending_row, read_calls, set_mode, Harness, ToolScript, PROFILE,
+};
 use super::install::{drain, packages, raw_prefix, PACKAGE};
 use crate::jobs::JobRegistry;
 use crate::AppErrorKind;
@@ -244,11 +246,17 @@ fn locator_falls_back_to_the_profile_by_metadata_id_or_name() {
 
 // A row from before this change (or of a deleted profile) still replays with
 // the build that set up the prefix, which never "updates" it.
+/// A complete Proton build (wine, wineserver) under `<harness>/<name>/`.
+fn owner_build(h: &Harness, name: &str) -> std::path::PathBuf {
+    let parent = h.dir.path().join(name);
+    let proton = fake_proton(&parent);
+    Path::new(&proton).parent().unwrap().to_path_buf()
+}
+
 #[test]
 fn locator_prefers_the_prefixs_own_proton_build() {
     let h = Harness::new();
-    let own = h.dir.path().join("Proton - Prefix Owner");
-    fs::create_dir_all(own.join("files/bin")).unwrap();
+    let own = owner_build(&h, "owner");
     write_config_info(&h, &own);
     let locator = locator(&h);
 
@@ -258,16 +266,44 @@ fn locator_prefers_the_prefixs_own_proton_build() {
 }
 
 #[test]
-fn locator_skips_a_build_that_is_gone() {
+fn locator_skips_a_build_that_is_gone_or_has_no_wine() {
     let h = Harness::new();
-    write_config_info(&h, &h.dir.path().join("Uninstalled Proton"));
-    let locator = locator(&h);
+    let incomplete = h.dir.path().join("Incomplete Proton");
+    fs::create_dir_all(incomplete.join("files/bin")).unwrap();
+    for build in [h.dir.path().join("Uninstalled Proton"), incomplete] {
+        write_config_info(&h, &build);
+        let locator = locator(&h);
+
+        assert_eq!(
+            locator.proton_for(h.pfx(), Some(&h.profile_id)),
+            Some(h.proton.clone())
+        );
+        assert_eq!(locator.proton_for(h.pfx(), None), None);
+    }
+}
+
+// A profile switched to another Proton build still checks a prefix with the
+// build that set it up: the other build's Wine would "update" the prefix.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn check_uses_the_prefixs_own_build_over_the_profiles() {
+    let h = Harness::new();
+    let own = owner_build(&h, "owner");
+    write_config_info(&h, &own);
+    let tool = env_recording_tool(h.dir.path(), "winetricks", None);
+    let service = h.service(JobRegistry::default(), &tool);
+
+    service
+        .check(PROFILE.to_string(), raw_prefix(&h), packages())
+        .await
+        .unwrap();
 
     assert_eq!(
-        locator.proton_for(h.pfx(), Some(&h.profile_id)),
-        Some(h.proton.clone())
+        recorded(h.dir.path()),
+        vec![format!(
+            "WINE={} list-installed",
+            own.join("files/bin/wine").display()
+        )]
     );
-    assert_eq!(locator.proton_for(h.pfx(), None), None);
 }
 
 #[tokio::test]

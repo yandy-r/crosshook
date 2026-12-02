@@ -64,6 +64,38 @@ describe('usePrefixDeps', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('drops a check that finishes after the profile switched', async () => {
+    let failCheck: (reason: Error) => void = () => {};
+    callCommandMock.mockImplementation(async (name) => {
+      if (name === 'get_dependency_status') return [];
+      if (name === 'get_prefix_version_repair_status') return CLEAN_REPAIR_STATUS;
+      if (name === 'check_prefix_dependencies') {
+        return new Promise((_, reject) => {
+          failCheck = reject;
+        });
+      }
+      throw new Error(`unexpected command: ${name}`);
+    });
+    const { result, rerender } = renderHook(({ profile }) => usePrefixDeps(profile, `/${profile}`), {
+      initialProps: { profile: 'Old' },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let check: Promise<void> = Promise.resolve();
+    act(() => {
+      check = result.current.checkDeps(['dotnet48']);
+    });
+    rerender({ profile: 'New' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      failCheck(new Error('stale failure'));
+      await check;
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.loading).toBe(false);
+  });
+
   it('repairs the prefix and refreshes both statuses', async () => {
     let repairRequired = true;
     callCommandMock.mockImplementation(async (name) => {

@@ -55,7 +55,7 @@ pub(crate) fn tool_error(error: ToolSelectionError, check: bool) -> AppError {
             AppError::validation("steam_app_id", MSG_APP_ID_REQUIRED)
         }
         ToolSelectionError::ProtontricksPrefixMismatch => {
-            AppError::validation("steam_app_id", MSG_PROTONTRICKS_PREFIX_MISMATCH)
+            AppError::validation("prefix_path", MSG_PROTONTRICKS_PREFIX_MISMATCH)
         }
         ToolSelectionError::ProtonRequired => {
             AppError::validation("proton_path", MSG_PROTON_REQUIRED)

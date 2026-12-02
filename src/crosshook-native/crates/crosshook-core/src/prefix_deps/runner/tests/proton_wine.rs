@@ -15,7 +15,7 @@ use crate::prefix_deps::runner::command::{
 };
 use crate::prefix_deps::runner::proton_wine::ProtonWine;
 use crate::prefix_deps::runner::{
-    check_installed, prepare_install_packages, proton_path_from_compat_data,
+    check_installed, prepare_install_packages, proton_path_from_compat_data, resolve_prefix_proton,
     restore_prefix_windows_version,
 };
 use crate::prefix_deps::{
@@ -178,6 +178,23 @@ fn protontricks_does_not_need_or_get_a_proton_wine() {
     let envs = envs(&command);
     assert!(!envs.contains_key("WINE"));
     assert!(!envs.contains_key("WINESERVER"));
+}
+
+// protontricks resolves its own Proton and Wine; the winetricks-only DLL
+// overrides are not forced on it.
+#[test]
+fn protontricks_check_gets_no_winetricks_dll_overrides() {
+    let tmp = tempdir().unwrap();
+    let prefix = prefix(tmp.path());
+
+    let (command, _) = build_prefix_dep_command_with(
+        spec(&prefix, PrefixDepsTool::Protontricks, None),
+        CommandPurpose::Check,
+        false,
+    )
+    .unwrap();
+
+    assert!(!envs(&command).contains_key("WINEDLLOVERRIDES"));
 }
 
 #[test]
@@ -393,4 +410,50 @@ fn malformed_or_missing_config_info_names_no_build() {
         fs::write(compat.join("config_info"), body).unwrap();
         assert_eq!(proton_path_from_compat_data(&compat), None, "{body:?}");
     }
+}
+
+fn write_config_info(compat: &Path, build: &Path) {
+    fs::create_dir_all(compat.join("pfx")).unwrap();
+    fs::write(
+        compat.join("config_info"),
+        format!("11.0-100\n{}/files/share/fonts/\n", build.display()),
+    )
+    .unwrap();
+}
+
+// A profile switched to another Proton build must not run that build's Wine
+// on a prefix the old build set up: it would "update" the prefix.
+#[test]
+fn prefix_proton_prefers_the_build_that_set_up_the_prefix() {
+    let tmp = tempdir().unwrap();
+    let owner = fake_proton(tmp.path());
+    let owner_dir = Path::new(&owner).parent().unwrap().to_path_buf();
+    let compat = tmp.path().join("compatdata/287700");
+    write_config_info(&compat, &owner_dir);
+
+    let resolved = resolve_prefix_proton(&compat.join("pfx"), || {
+        Some("/profile/Proton/proton".to_string())
+    });
+
+    assert_eq!(resolved, Some(owner_dir.to_string_lossy().into_owned()));
+}
+
+#[test]
+fn prefix_proton_falls_back_to_the_profile_when_the_owner_build_has_no_wine() {
+    let tmp = tempdir().unwrap();
+    let incomplete = tmp.path().join("Proton - Incomplete");
+    fs::create_dir_all(incomplete.join("files/bin")).unwrap();
+    let compat = tmp.path().join("compatdata/287700");
+    write_config_info(&compat, &incomplete);
+    let profile = || Some("/profile/Proton/proton".to_string());
+
+    assert_eq!(
+        resolve_prefix_proton(&compat, profile),
+        Some("/profile/Proton/proton".to_string())
+    );
+    assert_eq!(
+        resolve_prefix_proton(&tmp.path().join("no-config"), profile),
+        Some("/profile/Proton/proton".to_string())
+    );
+    assert_eq!(resolve_prefix_proton(&compat, || None), None);
 }

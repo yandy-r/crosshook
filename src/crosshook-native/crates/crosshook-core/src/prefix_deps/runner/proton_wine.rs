@@ -57,6 +57,19 @@ pub fn proton_path_from_compat_data(prefix_path: &Path) -> Option<String> {
     })
 }
 
+/// The Proton build winetricks runs with on `prefix_path`: the prefix's own
+/// build ([`proton_path_from_compat_data`]) when its Wine resolves, since that
+/// Wine never "updates" the prefix, else `fallback` (the profile's build).
+/// Blocking (host file tests under Flatpak).
+pub fn resolve_prefix_proton(
+    prefix_path: &Path,
+    fallback: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    proton_path_from_compat_data(prefix_path)
+        .filter(|build| ProtonWine::resolve(build).is_ok())
+        .or_else(fallback)
+}
+
 /// Host paths of a Proton build's `wine`, `wineserver` and their `bin` dir.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProtonWine {

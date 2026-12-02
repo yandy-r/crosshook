@@ -61,7 +61,7 @@ pub(super) fn build_prefix_dep_command_with(
         let proton_path = spec.proton_path.ok_or(PrefixDepsError::ProtonRequired)?;
         ProtonWine::resolve(proton_path)?.apply(&mut environment);
     }
-    if purpose == CommandPurpose::Check {
+    if purpose == CommandPurpose::Check && spec.tool == PrefixDepsTool::Winetricks {
         environment.insert(
             "WINEDLLOVERRIDES".to_string(),
             CHECK_DLL_OVERRIDES.to_string(),

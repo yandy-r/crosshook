@@ -1,9 +1,13 @@
 //! Tool detection and the read-only `list-installed` check. The check takes
 //! no prefix key: it never mutates the prefix.
 
+use std::path::Path;
+
 use chrono::Utc;
 use crosshook_core::launch::METHOD_STEAM_APPLAUNCH;
-use crosshook_core::prefix_deps::runner::{check_installed, normalize_prefix_path};
+use crosshook_core::prefix_deps::runner::{
+    check_installed, normalize_prefix_path, resolve_prefix_proton,
+};
 use crosshook_core::prefix_deps::{BinaryDetectionResult, DependencyState, PrefixDependencyStatus};
 use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::settings::AppSettingsData;
@@ -36,7 +40,8 @@ impl PrefixDepsService {
     /// # Errors
     /// `Unavailable` [`MSG_NO_TOOL_CHECK`](super::MSG_NO_TOOL_CHECK) without a
     /// tool, `Validation { field: "steam_app_id" }` when only protontricks is
-    /// available and cannot target the prefix, `Validation { field:
+    /// available and the profile has no App ID, `Validation { field:
+    /// "prefix_path" }` when it cannot target the prefix, `Validation { field:
     /// "proton_path" }` when winetricks has no usable Proton build of the
     /// profile, and the check's own failure (missing prefix, tool failure,
     /// timeout).
@@ -131,8 +136,13 @@ impl PrefixDepsService {
             .ok()
             .map(|profile| profile.effective_profile());
         let steam_app_id = effective.as_ref().and_then(profile_steam_app_id);
-        let proton_path = effective.as_ref().and_then(profile_proton_path);
         let canonical_prefix_path = normalize_prefix_path(prefix_path).ok();
+        // The prefix's own build first: the profile's Proton may be a
+        // different build, whose Wine would "update" the prefix.
+        let proton_path = resolve_prefix_proton(
+            Path::new(canonical_prefix_path.as_deref().unwrap_or(prefix_path)),
+            || effective.as_ref().and_then(profile_proton_path),
+        );
         let context = ToolContext {
             steam_app_id: steam_app_id.as_deref(),
             proton_path: proton_path.as_deref(),
