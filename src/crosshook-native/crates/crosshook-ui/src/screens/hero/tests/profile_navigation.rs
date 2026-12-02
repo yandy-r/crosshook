@@ -381,6 +381,15 @@ fn undoing_an_alternate_rename_keeps_the_newly_selected_editor(cx: &mut TestAppC
     cx.simulate_keystrokes("enter");
     settle(cx);
     assert_selected_profile(&shell, &editor, "alpha", cx);
+    click_undo(cx);
+    assert_eq!(
+        backend.1.borrow().profile_cards.as_ref().unwrap()[2].name,
+        "alpha-coop"
+    );
+    assert_selected_profile(&shell, &editor, "alpha", cx);
+}
+
+fn click_undo(cx: &mut VisualTestContext) {
     let undo_bounds = cx.update(|window, _| {
         gpui_base::test_support::snapshots(window)
             .into_iter()
@@ -390,9 +399,25 @@ fn undoing_an_alternate_rename_keeps_the_newly_selected_editor(cx: &mut TestAppC
     });
     cx.simulate_click(undo_bounds.center(), gpui::Modifiers::none());
     settle(cx);
+}
+
+#[gpui::test]
+fn returning_from_settings_reopens_the_profile_restored_by_undo(cx: &mut TestAppContext) {
+    let (shell, editor, _, cx) = open_editor(cx);
+    rename_profile(&shell, "renamed", cx);
+    assert_selected_profile(&shell, &editor, "renamed", cx);
+
+    shell.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Settings, window, cx);
+    });
+    settle(cx);
+    click_undo(cx);
     assert_eq!(
-        backend.1.borrow().profile_cards.as_ref().unwrap()[2].name,
-        "alpha-coop"
+        shell.read_with(cx, |shell, _| shell.route()),
+        Route::Settings
     );
+    shell.update_in(cx, Shell::go_back);
+    settle(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
     assert_selected_profile(&shell, &editor, "alpha", cx);
 }

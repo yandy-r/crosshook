@@ -177,6 +177,8 @@ impl Shell {
                 } else if !same_tab {
                     screen.send(HeroIntent::SelectTab(location.tab), cx);
                 }
+                // Rename Undo can change the active profile while Hero is hidden.
+                screen.sync_editor(cx);
                 screen
                     .scroll_handle()
                     .set_offset(point(px(0.0), px(viewport.scroll_y)));
