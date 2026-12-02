@@ -28,6 +28,10 @@ pub struct SettingsPageModel {
     /// while its save is debounced still emits the reverted value and
     /// the final draft wins (Codex P2).
     pub(super) inflight: BTreeMap<SettingsSection, SettingsPatch>,
+    /// Pending id a stale-failure recovery already created per section;
+    /// a second stale failure for the same pending save is ignored so
+    /// coalesced persistent failures terminate as `Failed` (Codex P2).
+    recovered: BTreeMap<SettingsSection, SaveId>,
     steam_key_error: Option<String>,
     steam_key_notice: Option<&'static str>,
     notice: Option<String>,
@@ -54,6 +58,7 @@ impl SettingsPageModel {
             save_seq: 0,
             pending: BTreeMap::new(),
             inflight: BTreeMap::new(),
+            recovered: BTreeMap::new(),
             steam_key_error: None,
             steam_key_notice: None,
             notice: None,
@@ -350,12 +355,15 @@ impl ViewModel for SettingsPageModel {
                     // covered by the newer write, but its failure must
                     // not lose the fields only it carried: re-emit every
                     // still-unconfirmed field (Codex P2).
-                    if result.is_err() {
+                    if result.is_err()
+                        && self.recovered.get(&section) != self.pending.get(&section)
+                    {
                         if let Some(patch) = self.inflight.get(&section).cloned() {
                             if !patch.is_empty() {
                                 self.save_seq += 1;
                                 let new_id = SaveId(self.save_seq);
                                 self.pending.insert(section, new_id);
+                                self.recovered.insert(section, new_id);
                                 self.saves.insert(section, SectionSave::Saving);
                                 return vec![PageEffect::SaveSection {
                                     section,
@@ -369,6 +377,7 @@ impl ViewModel for SettingsPageModel {
                 }
                 self.pending.remove(&section);
                 self.inflight.remove(&section);
+                self.recovered.remove(&section);
                 match result {
                     Ok(snapshot) => {
                         // Merge only this section's baseline from the reload:

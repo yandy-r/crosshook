@@ -43,7 +43,13 @@ impl SettingsWriter {
                                 insert(&mut pending, save);
                                 continue;
                             }
-                            None => break,
+                            // Shutdown: drain what is still debounced
+                            // instead of silently discarding the last
+                            // edit (the runtime grace covers the write).
+                            None => {
+                                write_all(&session, &mut pending).await;
+                                break;
+                            }
                         }
                     }
                     flush = flush_queue.recv() => {
@@ -53,7 +59,10 @@ impl SettingsWriter {
                                 let _ = ack.send(());
                                 continue;
                             }
-                            None => break,
+                            None => {
+                                write_all(&session, &mut pending).await;
+                                break;
+                            }
                         }
                     }
                     _ = &mut deadline, if !pending.is_empty() => false,

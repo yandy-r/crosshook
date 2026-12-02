@@ -263,6 +263,41 @@ fn a_key_typed_during_its_save_survives_the_success() {
 }
 
 #[test]
+fn coalesced_persistent_failures_terminate_as_failed() {
+    let mut vm = loaded_vm();
+    let first = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)));
+    let (section, first_id) = save_effect(&first);
+    let second = vm.reduce(PageIntent::Edit(SettingsEdit::DefaultProtonPath(
+        "/opt/proton".to_owned(),
+    )));
+    let (_, second_id) = save_effect(&second);
+    // The writer answers both waiters with the same failure: the stale
+    // one recovers once, the second stale answer must not loop.
+    let recovery = vm.reduce(PageIntent::SaveFinished {
+        section,
+        id: first_id,
+        result: Err(ServiceError::new(ServiceErrorKind::Io, "disk full")),
+    });
+    let (_, recovery_id) = save_effect(&recovery);
+    let looped = vm.reduce(PageIntent::SaveFinished {
+        section,
+        id: second_id,
+        result: Err(ServiceError::new(ServiceErrorKind::Io, "disk full")),
+    });
+    assert!(looped.is_empty(), "{looped:?}");
+    // The recovery's own failure lands as Failed with Retry available.
+    vm.reduce(PageIntent::SaveFinished {
+        section,
+        id: recovery_id,
+        result: Err(ServiceError::new(ServiceErrorKind::Io, "disk full")),
+    });
+    assert_eq!(
+        vm.save_state(section),
+        SectionSave::Failed("disk full".to_owned())
+    );
+}
+
+#[test]
 fn placeholders_and_advanced_emit_no_section_save() {
     let mut vm = loaded_vm();
     for section in [
