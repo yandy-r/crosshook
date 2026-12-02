@@ -432,6 +432,9 @@ impl FocusLayer {
         window: &mut Window,
         cx: &mut App,
     ) {
+        // Save the focus gpui holds now: a handler may focus its control and open a modal in
+        // the same event (a right click on a card), before any frame has synced the model.
+        self.follow_gpui_focus(window, cx);
         self.zones.open_modal_with(zone, layer, initial);
         self.park(window, cx);
     }
