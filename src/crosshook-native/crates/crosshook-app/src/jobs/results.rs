@@ -65,8 +65,9 @@ impl<T> TakeOnceResults<T> {
         Self::with_retention(unavailable, DEFAULT_RESULT_RETENTION)
     }
 
-    /// Creates an owner keeping the newest `retention` untaken results
-    /// (`0` keeps none, so only a waiter can take a result).
+    /// Creates an owner keeping the newest `retention` untaken results.
+    /// With `0`, `settle` discards every result before retrieval, so a
+    /// succeeded waiter receives the unavailable-result `Internal` error.
     pub fn with_retention(unavailable: &'static str, retention: usize) -> Self {
         Self {
             slots: Arc::new(Mutex::new(VecDeque::new())),

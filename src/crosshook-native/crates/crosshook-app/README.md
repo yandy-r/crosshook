@@ -476,10 +476,10 @@ import is already running`) and writes, spawns and publishes nothing. The
   callers must take theirs, and a dropped `LutrisImportRun` neither cancels
   the batch nor discards its result. The `import_profiles` waiter takes or
   discards its result automatically, including when dropped. Untaken results
-  are bounded by the same shared `jobs::TakeOnceResults` owner: a new batch
-  never evicts a kept result, and only the newest `DEFAULT_RESULT_RETENTION`
-  (16) untaken ones are kept, so a native run whose result is never taken
-  cannot grow the map. Job, progress, selection and results are runtime-only:
+  are bounded by the same shared `jobs::TakeOnceResults` owner: storing a new
+  result evicts the oldest untaken entries beyond the bound, and only the
+  newest `DEFAULT_RESULT_RETENTION` (16) untaken ones are kept, so a native run
+  whose result is never taken cannot grow the map. Job, progress, selection and results are runtime-only:
   no schema or settings change and no recent-path write.
 - **Tap validation.** `add_tap` normalizes and validates URL, branch and
   pinned commit before persisting (invalid input is a `Validation` error and
