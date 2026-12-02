@@ -57,7 +57,7 @@ pub use diagnostics::{
 pub use discovery::DiscoveryService;
 pub use health::HealthService;
 pub use host_tools::{CoreHostProbe, HostProbe, HostToolsService};
-pub use install::InstallService;
+pub use install::{InstallCompletion, InstallService};
 pub use launch::LaunchService;
 pub use launcher_export::LauncherExportService;
 pub use lutris::LutrisService;
