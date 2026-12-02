@@ -247,6 +247,7 @@ fn shell_host(session: &Session) -> ShellHost {
             });
         }),
         detail: Default::default(),
+        proton_manager: Some(bridge::proton_manager_host(session)),
         instance_unguarded: session.instance_unguarded(),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
