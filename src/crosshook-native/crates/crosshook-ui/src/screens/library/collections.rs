@@ -21,7 +21,8 @@ pub(super) const NEW_COLLECTION: &str = "collection:new";
 const CHOICE_PREFIX: &str = "collection:";
 
 /// The rows of the assignment menu.
-pub(super) fn menu_items(choices: &[CollectionChoice]) -> Vec<MenuItem> {
+/// `hidden` collections did not fit; a disabled row says so.
+pub(super) fn menu_items(choices: &[CollectionChoice], hidden: usize) -> Vec<MenuItem> {
     let mut items: Vec<MenuItem> = choices
         .iter()
         .map(|choice| {
@@ -33,6 +34,11 @@ pub(super) fn menu_items(choices: &[CollectionChoice]) -> Vec<MenuItem> {
             }
         })
         .collect();
+    if hidden > 0 {
+        items.push(
+            MenuItem::action("collection:hidden", format!("{hidden} more not shown")).disabled(),
+        );
+    }
     if !items.is_empty() {
         items.push(MenuItem::separator());
     }
@@ -61,11 +67,12 @@ pub(super) fn open(screen: &Entity<LibraryScreen>, name: &str, anchor: AnchorTar
                 return;
             }
             let choices = collection_choices(&all, &member_of);
+            let hidden = all.len() - choices.len();
             let weak = cx.weak_entity();
             let overlays = view.overlays.clone();
             let _ = overlays.open_menu(
                 anchor,
-                menu_items(&choices),
+                menu_items(&choices, hidden),
                 move |action, window, cx| {
                     if let Some(screen) = weak.upgrade() {
                         choose(&screen, &name, &choices, &all, action, window, cx);
@@ -103,17 +110,21 @@ fn choose(
         choice.id.clone(),
         &choice.name,
         !choice.member,
+        false,
         cx,
     );
 }
 
-/// Adds `name` to (or removes it from) the collection and toasts the outcome.
+/// Adds `name` to (or removes it from) the collection and toasts the outcome. `created` marks
+/// the add right after New collection…, so a failure says the collection exists.
+#[allow(clippy::too_many_arguments)] // A builder would only rename these.
 pub(super) fn set_member(
     screen: &Entity<LibraryScreen>,
     name: &str,
     collection_id: String,
     collection: &str,
     member: bool,
+    created: bool,
     cx: &mut App,
 ) {
     let Some(port) = screen.read(cx).collections.clone() else {
@@ -134,6 +145,12 @@ pub(super) fn set_member(
                     };
                     view.overlays.toast(ToastSpec::success(title), cx);
                 }
+                Err(error) if created => toast_failure(
+                    view,
+                    &format!("Created ‘{collection}’, but ‘{game}’ was not added"),
+                    &error.message,
+                    cx,
+                ),
                 Err(error) => toast_failure(view, "Collection not updated", &error.message, cx),
             },
         )
@@ -182,7 +199,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            rows(&menu_items(&choices)),
+            rows(&menu_items(&choices, 0)),
             [
                 ("Remove from RPGs".into(), true),
                 ("Add to Co-op".into(), false),
@@ -193,7 +210,22 @@ mod tests {
     }
 
     #[test]
+    fn collections_past_the_cap_are_counted_in_a_disabled_row() {
+        let choices = [CollectionChoice {
+            id: "a".into(),
+            name: "RPGs".into(),
+            member: false,
+        }];
+        let items = menu_items(&choices, 3);
+        assert_eq!(rows(&items)[1], ("3 more not shown".into(), false),);
+        assert!(matches!(items[1], MenuItem::Action { disabled: true, .. }));
+    }
+
+    #[test]
     fn without_collections_only_new_collection_is_offered() {
-        assert_eq!(rows(&menu_items(&[])), [("New collection…".into(), false)]);
+        assert_eq!(
+            rows(&menu_items(&[], 0)),
+            [("New collection…".into(), false)]
+        );
     }
 }

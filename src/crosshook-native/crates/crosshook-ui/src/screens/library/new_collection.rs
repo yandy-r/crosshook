@@ -11,7 +11,7 @@ use crosshook_view_model::library::collections::{
 };
 use crosshook_widgets::focus::Zone;
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
-use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec};
+use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec, ToastSpec};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::ButtonVariant;
 use crosshook_widgets::theme::Theme;
@@ -84,6 +84,8 @@ pub(super) fn open(
         )
     };
     if state.borrow().is_some() {
+        // The dialog was closed while its create runs; the result will toast.
+        overlays.toast(ToastSpec::info("A collection is still being created"), cx);
         return;
     }
     *state.borrow_mut() = Some(Dialog {
@@ -252,7 +254,7 @@ fn confirm(screen: &Entity<LibraryScreen>, cx: &mut App) {
                     }
                     let screen = cx.entity();
                     cx.defer(move |cx| {
-                        super::collections::set_member(&screen, &game, id, &name, true, cx);
+                        super::collections::set_member(&screen, &game, id, &name, true, true, cx);
                     });
                 }
                 Err(error) if shown => {
