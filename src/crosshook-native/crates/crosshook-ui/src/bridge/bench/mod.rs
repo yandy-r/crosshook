@@ -292,10 +292,35 @@ pub(crate) fn console_bounds(width: f32, height: f32, bounds: gpui::Bounds<gpui:
     );
 }
 
+/// The injected startup regression (`CROSSHOOK_BENCH_INJECT_STARTUP=1`).
+///
+/// It must stay far above the performance gate's rejection margin: the
+/// gate rejects a startup regression only when the injected median beats
+/// the run's own warm median by 10% (at most ~50 ms under the 500 ms warm
+/// budget), and the delay is applied on the Library-update path, so up to
+/// one software-rendered frame of it is absorbed by the compositor frame
+/// pipeline (the 50 ms dose landed as ~32 ms on both fast and slow
+/// runners, right at the margin). 200 ms keeps the negative control
+/// detectable on every runner without touching the gate thresholds.
+pub(crate) const INJECTED_STARTUP_DELAY: Duration = Duration::from_millis(200);
+
 pub(crate) fn startup_delay() -> Duration {
     if std::env::var("CROSSHOOK_BENCH_INJECT_STARTUP").as_deref() == Ok("1") {
-        Duration::from_millis(50)
+        INJECTED_STARTUP_DELAY
     } else {
         Duration::ZERO
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The negative control must clear the gate's worst-case margin (10%
+    /// of the 500 ms warm budget) even after one frame is absorbed; see
+    /// [`INJECTED_STARTUP_DELAY`].
+    #[test]
+    fn injected_startup_delay_clears_the_gate_margin() {
+        assert!(INJECTED_STARTUP_DELAY >= Duration::from_millis(200));
     }
 }
