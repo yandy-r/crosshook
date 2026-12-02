@@ -209,6 +209,12 @@ and sort always runs last.
   `LibraryNotice::ViewModeNotSaved`.
 - **Selection** (`Select`) is kept by name, so it survives search, filter and
   reloads; `selected()` is `None` once the profile is gone.
+- **Collection assignment** (`library::collections`, YAN-2722): pure
+  selectors for the card menu's Add to collection. `collection_choices` marks
+  the collections a game is in (store order, at most `MAX_COLLECTION_CHOICES`
+  rows; each row's `label()` is “Add to …” or “Remove from …”), and
+  `check_new_collection_name` trims a new name and refuses an empty one or one
+  another collection has (case-sensitive, like the `collections.name` column).
 - **Load state**: `load_state()` is `Loading` until the first load answers,
   `Failed` when that first load failed, then `Loaded`; `has_no_profiles()`
   tells the empty library from a search with no matches.

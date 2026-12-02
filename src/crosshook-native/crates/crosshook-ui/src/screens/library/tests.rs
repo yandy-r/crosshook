@@ -21,6 +21,7 @@ use crate::media::{Cover, CoverFailure, CoverKey, CoverSource, TextureSize};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
+mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
@@ -196,6 +197,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         })),
         crud: None,
         selection: None,
+        collections: None,
     };
     let host = ShellHost {
         prefs: LayoutPrefs {
