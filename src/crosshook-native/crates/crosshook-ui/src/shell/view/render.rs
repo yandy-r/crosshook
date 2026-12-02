@@ -151,7 +151,11 @@ impl Render for Shell {
         // Live controller choice from Settings: start or stop the reader
         // once the user picks a mode (startup resolution otherwise).
         if let Some(settings) = self.settings_page().cloned() {
-            if let Some(want) = settings.read(cx).controller_choice().filter(|want| *want != self.gamepad_on) {
+            if let Some(want) = settings
+                .read(cx)
+                .controller_choice()
+                .filter(|want| *want != self.gamepad_on)
+            {
                 self.gamepad_on = want;
                 if want {
                     self.start_gamepad(window, cx);

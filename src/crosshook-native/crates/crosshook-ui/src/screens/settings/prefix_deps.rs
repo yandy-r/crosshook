@@ -97,29 +97,27 @@ impl SettingsScreen {
             let overlays = overlays.clone();
             let pick = dialogs.pick(request.clone(), cx);
             let view = view.clone();
-            cx.spawn(async move |cx| {
-                match pick.await {
-                    crate::platform::dialogs::PickOutcome::Picked(paths) => {
-                        if let Some(path) = paths.into_iter().next() {
-                            let text = path.display().to_string();
-                            view.update(cx, |view, cx| {
-                                view.dispatch(PageIntent::ProtontricksPicked(text), cx);
-                            })
-                            .ok();
-                        }
+            cx.spawn(async move |cx| match pick.await {
+                crate::platform::dialogs::PickOutcome::Picked(paths) => {
+                    if let Some(path) = paths.into_iter().next() {
+                        let text = path.display().to_string();
+                        view.update(cx, |view, cx| {
+                            view.dispatch(PageIntent::ProtontricksPicked(text), cx);
+                        })
+                        .ok();
                     }
-                    crate::platform::dialogs::PickOutcome::Cancelled => {}
-                    _ => {
-                        cx.update(|cx| {
-                            overlays.toast(
-                                crosshook_widgets::overlay::ToastSpec::error(
-                                    "Cannot open the file picker",
-                                )
-                                .body("You can still type the path instead."),
-                                cx,
-                            );
-                        });
-                    }
+                }
+                crate::platform::dialogs::PickOutcome::Cancelled => {}
+                _ => {
+                    cx.update(|cx| {
+                        overlays.toast(
+                            crosshook_widgets::overlay::ToastSpec::error(
+                                "Cannot open the file picker",
+                            )
+                            .body("You can still type the path instead."),
+                            cx,
+                        );
+                    });
                 }
             })
             .detach();
