@@ -5,9 +5,8 @@ use std::collections::BTreeMap;
 
 use super::page::SettingsSection;
 use super::page_model::{
-    parse_history_limit, parse_recent_limit, parse_scale, PageEffect, PageIntent, SaveId,
-    SectionSave, SettingsDraft, SettingsEdit, SettingsPatch, SettingsSnapshot,
-    PAGE_HISTORY_LIMIT_MESSAGE, PAGE_RECENT_LIMIT_MESSAGE, PAGE_SCALE_MESSAGE,
+    PageEffect, PageIntent, SaveId, SectionSave, SettingsDraft, SettingsEdit, SettingsPatch,
+    SettingsSnapshot,
 };
 use crate::secret::Secret;
 use crate::ViewModel;
