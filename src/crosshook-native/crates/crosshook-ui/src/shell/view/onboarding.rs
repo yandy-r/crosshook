@@ -277,7 +277,7 @@ impl Shell {
             self.navigate_to(self.library_destination(cx), window, cx);
         }
         if let Some(library) = &self.library {
-            library.update(cx, |screen, cx| screen.select_created(name, cx));
+            library.update(cx, |screen, cx| screen.select_created(name, window, cx));
         }
     }
 }

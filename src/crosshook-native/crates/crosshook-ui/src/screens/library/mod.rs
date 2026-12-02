@@ -44,7 +44,7 @@ use crate::screens::profiles::workspace::ProfileWorkspaceView;
 use crosshook_view_model::library::selection::Selection;
 
 use crosshook_view_model::library::{
-    LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
+    LibraryFilter, LibraryIntent, LibraryNotice, LibraryViewMode, LibraryViewModel,
 };
 use crosshook_view_model::navigation::history::Viewport;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
@@ -226,11 +226,32 @@ impl LibraryScreen {
 
     /// Selects the profile the wizard just created (Classic `handleAddGameComplete`) and reloads
     /// the list, so the card is there to be selected (the selection is a name; it shows once the
-    /// card exists, as after a rename). The grid or list scrolls to it on its own: the render
-    /// puts its cursor on the selected card, and moving the cursor scrolls it into view.
-    pub(crate) fn select_created(&mut self, name: String, cx: &mut Context<Self>) {
+    /// card exists, as after a rename). The search and filter are cleared first, so a search,
+    /// Favorites or Currently Running cannot hide the new card. The grid or list scrolls to it on
+    /// its own: the render puts its cursor on the selected card, and moving the cursor scrolls it
+    /// into view.
+    pub(crate) fn select_created(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_every_card(window, cx);
         self.send(LibraryIntent::Select(Some(name)), cx);
         self.send(LibraryIntent::Refresh, cx);
+    }
+
+    /// Clears the search box and resets the filter to All. Setting the box's text emits no
+    /// change event, so the query is sent too.
+    fn show_every_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.vm.query().is_empty() {
+            self.search
+                .update(cx, |search, cx| search.set_value("", window, cx));
+            self.send(LibraryIntent::SetQuery(String::new()), cx);
+        }
+        if self.vm.filter() != LibraryFilter::All {
+            self.send(LibraryIntent::SetFilter(LibraryFilter::All), cx);
+        }
     }
 
     /// The view-model, for tests and later panes (inspector, Hero Detail).

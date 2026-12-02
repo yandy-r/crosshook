@@ -4,7 +4,7 @@
 use crosshook_view_model::library::{LibraryFilter, LibraryIntent, LibrarySort, LibraryViewMode};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
-use crosshook_widgets::overlay::Tooltip;
+use crosshook_widgets::overlay::{Overlays, Tooltip};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -15,7 +15,6 @@ use gpui::{
 use gpui_component::input::Input;
 
 use super::{AddGameFn, LibraryScreen};
-use crosshook_widgets::overlay::Overlays;
 
 /// The search field's accessible name.
 const SEARCH_LABEL: &str = "Search games";

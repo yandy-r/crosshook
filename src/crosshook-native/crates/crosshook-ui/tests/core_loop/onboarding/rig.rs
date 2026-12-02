@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::future::{poll_fn, ready};
 use std::rc::Rc;
 use std::task::{Poll, Waker};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crosshook_ui::bridge::{
     onboarding_host, AppOnboarding, EffectRunner, LocalFuture, OnboardingEffects,
@@ -22,6 +22,8 @@ use crosshook_widgets::overlay::{DialogRole, ModalSpec};
 use gpui::{
     div, AppContext as _, ElementId, Entity, IntoElement as _, ParentElement as _, TestAppContext,
 };
+
+use crate::support::window;
 
 pub(super) const VIEWPORT: (f32, f32) = (1280., 800.);
 pub(super) const PROFILES: [&str; 2] = ["bench-game-0000", "bench-game-0001"];
@@ -163,16 +165,12 @@ impl Rig {
         what: &str,
         done: impl Fn(&Self, &mut TestAppContext) -> bool,
     ) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            cx.run_until_parked();
-            self.sim.render(cx);
-            if done(self, cx) {
-                return;
-            }
-            assert!(Instant::now() < deadline, "never settled: {what}");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        window::render_until(
+            cx,
+            &self.sim,
+            |cx| done(self, cx),
+            |_| format!("never settled: {what}"),
+        );
     }
 
     /// Runs a few more frames, so anything that would still happen has.
@@ -243,14 +241,10 @@ impl Rig {
 
     /// The drawn widget with the accessible name `label`, if any.
     pub(super) fn widget(&self, cx: &mut TestAppContext, label: &str) -> Option<ElementId> {
-        let [window] = cx.windows().try_into().expect("one test window");
-        cx.update_window(window, |_, window, _| {
-            gpui_base::test_support::snapshots(window)
-                .into_iter()
-                .filter(|widget| widget.label() == Some(label))
-                .find_map(|widget| widget.path().last().cloned())
-        })
-        .unwrap()
+        window::widgets(cx, |shown| shown == label)
+            .into_iter()
+            .next()
+            .map(|(_, id)| id)
     }
 
     pub(super) fn click_label(&self, cx: &mut TestAppContext, label: &str) {
@@ -370,18 +364,7 @@ impl Rig {
     /// Whether a toast is on screen (its Dismiss control is an observed widget; the toast card
     /// itself is not).
     pub(super) fn toast_shown(&self, cx: &mut TestAppContext) -> bool {
-        let [window] = cx.windows().try_into().expect("one test window");
-        cx.update_window(window, |_, window, _| {
-            gpui_base::test_support::snapshots(window)
-                .iter()
-                .any(|widget| {
-                    widget
-                        .path()
-                        .iter()
-                        .any(|id| format!("{id:?}").starts_with("NamedInteger(\"toast\""))
-                })
-        })
-        .unwrap()
+        window::toast_shown(cx)
     }
 
     /// Asks the shell to open the wizard the way Add game and Run setup wizard do. Those buttons
@@ -396,14 +379,7 @@ impl Rig {
 
     /// The text of the drawn form field named `label`.
     pub(super) fn field_value(&self, cx: &mut TestAppContext, label: &str) -> Option<String> {
-        let [window] = cx.windows().try_into().expect("one test window");
-        cx.update_window(window, |_, window, _| {
-            gpui_base::test_support::snapshots(window)
-                .into_iter()
-                .filter(|widget| widget.label() == Some(label))
-                .find_map(|widget| widget.value().map(str::to_owned))
-        })
-        .unwrap()
+        window::field(cx, label).and_then(|widget| widget.value().map(str::to_owned))
     }
 
     /// Waits until the first-run read has answered and the frames after it have run.

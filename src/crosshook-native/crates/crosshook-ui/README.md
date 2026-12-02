@@ -282,8 +282,8 @@ mode from three places:
   `first_run` unset. Opening the wizard from anywhere ends the first run, so an answer that arrives
   after Add game opened it is ignored (no second modal, the draft is not reset).
 - **Library Add game** (the toolbar and the empty library): `LibraryHost::add_game`, filled by the
-  shell. A saved profile becomes the Library's selection (`LibraryScreen::select_created`); a skip
-  changes nothing. Import from Steam stays a disabled seam.
+  shell. A saved profile becomes the Library's selection (`LibraryScreen::select_created`), and a
+  search or filter that would hide it is cleared; a skip changes nothing. Import from Steam stays a disabled seam.
 - **Settings > General "Run setup wizard"**: `SettingsHost::setup_wizard`, filled by the shell; a
   saved profile takes the user to the Library with it selected. Hidden when the shell has no
   onboarding host.

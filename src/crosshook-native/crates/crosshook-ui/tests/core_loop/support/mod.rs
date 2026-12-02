@@ -15,6 +15,7 @@
 
 #[path = "../../support/fake_launch.rs"]
 mod fake_launch;
+pub mod window;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -364,14 +365,7 @@ impl Harness {
     /// The drawn dialog or form field named `label` (its accessible name),
     /// with its value.
     pub fn field(&self, cx: &mut TestAppContext, label: &str) -> gpui_kit::test::ElementSnapshot {
-        let [window] = cx.windows().try_into().expect("one test window");
-        cx.update_window(window, |_, window, _| {
-            gpui_base::test_support::snapshots(window)
-                .into_iter()
-                .find(|widget| widget.label() == Some(label) && widget.value().is_some())
-                .unwrap_or_else(|| panic!("no field named {label:?}"))
-        })
-        .unwrap()
+        window::field(cx, label).unwrap_or_else(|| panic!("no field named {label:?}"))
     }
 
     /// Runs frames until `done` holds on the drawn window (focus, observed
@@ -381,20 +375,12 @@ impl Harness {
         cx: &mut TestAppContext,
         done: impl Fn(&Self, &mut TestAppContext) -> bool,
     ) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            cx.run_until_parked();
-            self.sim.render(cx);
-            if done(self, cx) {
-                return;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "the window did not settle: focus {:?}",
-                self.focused_id(cx)
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        window::render_until(
+            cx,
+            &self.sim,
+            |cx| done(self, cx),
+            |cx| format!("the window did not settle: focus {:?}", self.focused_id(cx)),
+        );
     }
 
     /// `(path, id)` of every observed widget whose label satisfies `match_label`.
@@ -403,28 +389,13 @@ impl Harness {
         cx: &mut TestAppContext,
         match_label: impl Fn(&str) -> bool,
     ) -> Vec<(Vec<ElementId>, ElementId)> {
-        let [window] = cx.windows().try_into().expect("one test window");
-        cx.update_window(window, |_, window, _| {
-            gpui_base::test_support::snapshots(window)
-                .into_iter()
-                .filter(|widget| widget.label().is_some_and(&match_label))
-                .filter_map(|widget| {
-                    let path = widget.path().to_vec();
-                    let id = path.last().cloned()?;
-                    Some((path, id))
-                })
-                .collect()
-        })
-        .unwrap()
+        window::widgets(cx, match_label)
     }
 
     /// Whether a toast is on screen (its Dismiss control is an observed
     /// widget; the toast card itself is not).
     pub fn toast_shown(&self, cx: &mut TestAppContext) -> bool {
-        self.widgets(cx, |_| true).iter().any(|(path, _)| {
-            path.iter()
-                .any(|id| format!("{id:?}").starts_with("NamedInteger(\"toast\""))
-        })
+        window::toast_shown(cx)
     }
 
     /// The text last written to the shell's clipboard.

@@ -34,7 +34,7 @@ cd src/crosshook-native
 env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test core_loop
 ```
 
-The same target also holds `onboarding.rs`, the onboarding entry points: the production shell over a fixture app (first run on a store with no profiles, Add game and Settings through a real `ProfileWriter` save). The fixture's services run on their own runtime thread, so these tests wait with a bounded loop (`settle`) instead of one `run_until_parked`.
+The same target also holds `onboarding/`, the onboarding entry points: the production shell over a fixture app (first run on a store with no profiles, Add game and Settings through a real `ProfileWriter` save). The fixture's services run on their own runtime thread, so these tests wait with a bounded loop (`settle`) instead of one `run_until_parked`.
 
 The create, edit and autosave flows of the profile workspace, and export, import and known-good, run on the same fixture stores in the `profile_editor`, `profile_workspace`, `profile_exchange` and `hero_trainer` targets. CI runs the five fixture-store targets together in `.github/workflows/native-ui-snapshots.yml` under a 3-minute budget.
 

@@ -18,8 +18,8 @@ use crosshook_view_model::profile::editor::{
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
-/// A creating editor runner (as the onboarding wizard's host builds) whose saves reach `fixture`'s stores and whose advisory lookups need
-/// nothing from the host.
+/// A creating editor runner (as the onboarding wizard's host builds) whose saves reach
+/// `fixture`'s stores and whose advisory lookups need nothing from the host.
 pub fn isolated_editor_runner(fixture: &FixtureApp) -> Rc<dyn ProfileEditorRuntime> {
     ProfileEditorEffects::creating_runner(
         Isolated(AppProfileEditor::for_fixture(fixture)),

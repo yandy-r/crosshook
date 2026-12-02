@@ -9,7 +9,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::{card, focus, library_backend, open_host, screen, shell_host, visible, Backend};
 use crate::shell::Shell;
-use crosshook_view_model::library::LibraryViewMode;
+use crosshook_view_model::library::{LibraryFilter, LibraryIntent, LibraryViewMode};
 
 const TOOLBAR: &str = "library.add-game";
 const EMPTY: &str = "library.empty.add-game";
@@ -77,11 +77,52 @@ fn a_created_profile_is_loaded_and_selected(cx: &mut TestAppContext) {
         .borrow_mut()
         .cards
         .push(card("delta", "Delta Drift", ""));
-    library.update(cx, |screen, cx| screen.select_created("delta".into(), cx));
+    library.update_in(cx, |screen, window, cx| {
+        screen.select_created("delta".into(), window, cx);
+    });
     cx.run_until_parked();
     assert!(visible(&view, cx).contains(&"delta".to_owned()), "reloaded");
     let selected = library.read_with(cx, |s, _| s.view_model().selected().map(|c| c.name.clone()));
     assert_eq!(selected.as_deref(), Some("delta"));
+}
+
+/// A search or filter that would hide the new card is cleared, so the save shows its card.
+#[gpui::test]
+fn a_created_profile_clears_the_search_and_filter_that_would_hide_it(cx: &mut TestAppContext) {
+    let (host, harness) = shell_host(library_backend(), true);
+    let (view, cx) = open_host(cx, host);
+    let library = screen(&view, cx);
+    library.update_in(cx, |screen, window, cx| {
+        screen
+            .search
+            .update(cx, |search, cx| search.set_value("alpha", window, cx));
+        screen.send(LibraryIntent::SetQuery("alpha".into()), cx);
+        screen.send(LibraryIntent::SetFilter(LibraryFilter::Installed), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(visible(&view, cx), ["alpha"]);
+    // No Steam App ID and no "alpha" in its name: hidden by both the filter and the search.
+    harness
+        .backend
+        .borrow_mut()
+        .cards
+        .push(card("delta", "Delta Drift", ""));
+    library.update_in(cx, |screen, window, cx| {
+        screen.select_created("delta".into(), window, cx);
+    });
+    cx.run_until_parked();
+    assert!(visible(&view, cx).contains(&"delta".to_owned()), "shown");
+    library.read_with(cx, |screen, cx| {
+        assert_eq!(screen.view_model().query(), "");
+        assert_eq!(screen.view_model().filter(), LibraryFilter::All);
+        assert_eq!(
+            screen.search.read(cx).value().to_string(),
+            "",
+            "search box cleared"
+        );
+        let selected = screen.view_model().selected().map(|c| c.name.clone());
+        assert_eq!(selected.as_deref(), Some("delta"));
+    });
 }
 
 /// 80 cards (`game-00` ..), in the given mode.
@@ -117,8 +158,8 @@ fn a_created_profile_in_a_long_library_is_scrolled_into_view(cx: &mut TestAppCon
             .borrow_mut()
             .cards
             .push(card("zz-created", "zz-created", ""));
-        library.update(cx, |screen, cx| {
-            screen.select_created("zz-created".into(), cx);
+        library.update_in(cx, |screen, window, cx| {
+            screen.select_created("zz-created".into(), window, cx);
         });
         cx.run_until_parked();
         assert!(visible(&view, cx).contains(&"zz-created".to_owned()));
