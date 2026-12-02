@@ -460,26 +460,28 @@ installed: `cargo run -p crosshook-ui -- --crash-test`.
 
 ## Release profile
 
-The workspace `[profile.release]` uses `opt-level = "z"`, fat LTO, one codegen
-unit and stripped symbols. Size optimization applies to both shipped binaries,
-so the host Native build now uses the same optimization level as the GNOME SDK
-build. The SDK link additionally enables packed relative relocations on x86_64.
-Unwinding stays enabled: app services use `catch_unwind`, and the crash hook
-above captures a backtrace.
+The workspace `[profile.release]` uses fat LTO, one codegen unit and stripped
+symbols. Classic selects `opt-level = "z"` in `build-release-binary.sh` because
+it shares the Flatpak with Native Preview. The GNOME SDK Native build already
+selects `z` and additionally enables packed relative relocations on x86_64.
+Host Native keeps Cargo's default speed optimization for the headless startup
+regression gate. Unwinding stays enabled: app services use `catch_unwind`, and
+the crash hook above captures a backtrace.
 
-The same-revision A/B build for YAN-2796 at `42847e61` measured:
+The same-revision A/B experiment for YAN-2796 at `42847e61` measured:
 
-| Binary             | Default `opt-level = 3` | `opt-level = "z"` | Reduction |
-| ------------------ | ----------------------: | ----------------: | --------: |
-| `crosshook-native` |              30.541 MiB |        19.300 MiB |    36.8 % |
-| `crosshook-ui`     |              58.255 MiB |        36.410 MiB |    37.5 % |
+| Binary / policy     | Default `opt-level = 3` | `opt-level = "z"` | Reduction | Decision                |
+| ------------------- | ----------------------: | ----------------: | --------: | ----------------------- |
+| `crosshook-native`  |              30.541 MiB |        19.300 MiB |    36.8 % | keep `z`                |
+| host `crosshook-ui` |              58.255 MiB |        36.410 MiB |    37.5 % | keep speed optimization |
 
 The corresponding isolated Flatpak installation fell from 64.921 MiB (+34.203
 MiB over v0.6.1) to 53.681 MiB (+22.962 MiB), inside alpha.1's +30 MiB gate.
-The optimized pair built in 11m02s versus 21m26s for the separate baseline
-builds on the shared 32-thread headless host; these are observations, not a
-controlled CI benchmark. Full measurements, crate breakdown and raw `cargo
-bloat` output are in
+The Flatpak contains Classic and SDK Native, so host Native's profile does not
+change that installed-size result. Applying `z` globally made both
+`native-headless` warm-start attempts exceed the 10% regression limit, which is
+why it is not the final host Native policy. Full measurements, timing fields,
+crate breakdown, CI evidence and raw `cargo bloat` output are in
 [`docs/internal/perf/native-flatpak-size.md`](../../../../docs/internal/perf/native-flatpak-size.md).
 
 ## Theme

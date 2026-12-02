@@ -50,12 +50,11 @@ field_reassign_with_default = "allow"
 type_complexity = "allow"
 result_large_err = "allow"
 
-# Shipped binaries (crosshook-ui and the Tauri shell): size optimization, one
-# codegen unit, fat LTO and stripped symbols. Keep unwinding: production services
-# catch panics and the native crash hook captures backtraces. Measurements and
-# build-time cost are recorded in crates/crosshook-ui/README.md § Release profile.
+# Shipped binaries (crosshook-ui and the Tauri shell): one codegen unit, fat
+# LTO and stripped symbols. Classic and SDK Native select opt-level=z in their
+# build scripts; host Native keeps speed optimization for the startup regression
+# gate. Keep unwinding: services catch panics and Native captures backtraces.
 [profile.release]
-opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true

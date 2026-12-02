@@ -235,10 +235,10 @@ class ReleaseBinaryScriptTest(ScriptStubTestCase):
         super().setUp()
         out = "${CARGO_TARGET_DIR}/x86_64-unknown-linux-gnu/release"
         self.stub("cargo", f'''
-printf 'cargo %s\\n' "$*" >> "$DEPS_TEST_LOG"
+printf 'cargo %s | CARGO_PROFILE_RELEASE_OPT_LEVEL=%s\\n' "$*" "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-<unset>}}" >> "$DEPS_TEST_LOG"
 case "$*" in
-  "tauri build"*) mkdir -p "{out}"; printf x > "{out}/crosshook-native"; chmod +x "{out}/crosshook-native" ;;
-  *" -p crosshook-ui "*) mkdir -p "{out}"; printf x > "{out}/crosshook-ui"; chmod +x "{out}/crosshook-ui" ;;
+"tauri build"*) test "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-}}" = z || exit 91; mkdir -p "{out}"; printf x > "{out}/crosshook-native"; chmod +x "{out}/crosshook-native" ;;
+*" -p crosshook-ui "*) test "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-<unset>}}" != z || exit 92; mkdir -p "{out}"; printf x > "{out}/crosshook-ui"; chmod +x "{out}/crosshook-ui" ;;
 esac''')
         self.stub("npm", 'printf "npm %s\\n" "$*" >> "$DEPS_TEST_LOG"')
         self.stub("strip", ': > "$2"')
