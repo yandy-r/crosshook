@@ -15,6 +15,7 @@ pub mod error;
 pub mod file_dialog;
 pub mod form;
 pub mod hero;
+pub mod install;
 pub mod launch;
 pub mod library;
 pub mod navigation;

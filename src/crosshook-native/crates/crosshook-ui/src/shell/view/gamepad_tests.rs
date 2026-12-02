@@ -276,17 +276,21 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
     to_sidebar(&h, cx);
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Install));
-    // A is Enter: the sidebar entry opens Install, which keeps the sidebar selection focused.
+    // A is Enter: move to Health and open its still-unported page, which
+    // keeps the sidebar selection focused. Install's hostless fallback is
+    // covered by the dialog and trigger tests instead.
+    h.tap(PadControl::DPadDown, cx);
+    assert_focused(&h, cx, &nav_id(Route::Health));
     h.tap(PadControl::South, cx);
-    assert_eq!(route(&h, cx), Route::Install);
-    assert_focused(&h, cx, &nav_id(Route::Install));
-    // B returns to the content: Install's declared default, its Classic button.
+    assert_eq!(route(&h, cx), Route::Health);
+    assert_focused(&h, cx, &nav_id(Route::Health));
+    // B returns to the content: Health's declared default, its Classic button.
     h.tap(PadControl::East, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
     assert_focused(&h, cx, OPEN_CLASSIC_ID);
     assert_eq!(
         route(&h, cx),
-        Route::Install,
+        Route::Health,
         "B outside the content only moves focus"
     );
     // A hands off to Classic once; a pending handoff ignores further presses.
@@ -302,10 +306,11 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
 #[gpui::test]
 fn b_closes_only_the_top_overlay_before_touching_focus_or_history(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
-    // A first switch lands on Install's declared default once the route has drawn.
+    // A first switch lands on Install's hostless fallback: the native field
+    // is not drawn without a host, so Back is the first content control.
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
     assert!(open_dialog(&h, cx, "First"));
     assert!(open_dialog(&h, cx, "Second"));
     assert_eq!(depth(&h, cx), 2);
@@ -327,7 +332,7 @@ fn b_closes_only_the_top_overlay_before_touching_focus_or_history(cx: &mut TestA
         Route::Install,
         "history moves once every overlay is closed"
     );
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
     h.tap(PadControl::East, cx);
     assert_eq!(route(&h, cx), Route::Library);
 }

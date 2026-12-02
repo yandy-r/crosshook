@@ -39,6 +39,7 @@ mod gpui_tokio;
 pub mod handoff;
 mod hero;
 mod hero_trainer;
+mod install;
 mod keyed;
 mod launch;
 pub mod layout_prefs;
@@ -86,6 +87,7 @@ pub use hero_trainer::{
     apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,
     trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,
 };
+pub use install::{install_host, AppInstall, RunExecutablePort, RunFeed, RunUpdate, StartedRun};
 pub use keyed::Keyed;
 pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,

@@ -258,6 +258,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         }),
         settings: None,
         proton_manager: None,
+        install: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
