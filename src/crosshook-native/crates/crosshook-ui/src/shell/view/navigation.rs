@@ -201,6 +201,8 @@ impl Shell {
         self.switch_started = Some(Instant::now());
         self.handoff_error = None;
         self.focus.set_route(key, window, cx);
+        // A favorite rollback while Hero was hidden skipped its actions bar.
+        self.sync_hero_favorite(cx);
         cx.notify();
     }
 }

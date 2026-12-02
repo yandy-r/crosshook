@@ -197,7 +197,11 @@ impl Shell {
         let library = library_host.map(|library| {
             let overlays = overlays.clone();
             let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
-            cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+            cx.observe(&screen, |shell, _, cx| {
+                shell.sync_hero_favorite(cx);
+                cx.notify();
+            })
+            .detach();
             screen
         });
         let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
