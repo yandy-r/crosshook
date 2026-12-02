@@ -273,6 +273,38 @@ async fn services_new_builds_bundle_from_stores() {
     jobs.reap(&prefix_held_id).unwrap();
     assert!(!jobs.is_key_held(&prefix_key));
 
+    // The Lutris service starts its import batches on the same app registry:
+    // a held batch key conflicts for the service's registry.
+    let lutris_spec = || {
+        crate::jobs::JobSpec::new(crate::services::lutris::LUTRIS_IMPORT_JOB_KIND).with_key(
+            crate::jobs::JobKey::new(crate::services::lutris::LUTRIS_IMPORT_JOB_KEY),
+        )
+    };
+    let lutris_held = jobs
+        .start(lutris_spec(), |ctx| async move {
+            ctx.cancelled().await;
+            crate::jobs::Outcome::Cancelled
+        })
+        .unwrap();
+    let lutris_conflict = services
+        .lutris
+        .jobs()
+        .start(lutris_spec(), |_ctx| async {
+            crate::jobs::Outcome::Succeeded
+        })
+        .err()
+        .expect("the lutris service must share the app job registry");
+    assert_eq!(lutris_conflict.kind(), crate::AppErrorKind::Conflict);
+    let lutris_held_id = lutris_held.id().clone();
+    let mut lutris_events = lutris_held.into_events();
+    jobs.cancel(&lutris_held_id).unwrap();
+    while let Some(event) = lutris_events.recv().await {
+        if matches!(event.kind, crate::jobs::JobEventKind::Finished(_)) {
+            break;
+        }
+    }
+    jobs.reap(&lutris_held_id).unwrap();
+
     // The community service starts sync jobs on the same app registry.
     let observed = services
         .community

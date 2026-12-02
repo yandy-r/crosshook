@@ -1,7 +1,6 @@
 //! Community tap subscriptions, authorized imports and supervised synchronization.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crosshook_core::community::{CommunityTapStore, CommunityTapSyncResult, TapGitRunner};
 use crosshook_core::metadata::MetadataStore;
@@ -9,7 +8,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::SettingsStore;
 use tokio_util::sync::CancellationToken;
 
-use crate::jobs::{JobId, JobRegistry};
+use crate::jobs::{JobRegistry, TakeOnceResults};
 use crate::services::ProfileWriter;
 
 mod containment;
@@ -34,7 +33,8 @@ pub struct CommunityService {
     writer: ProfileWriter,
     jobs: JobRegistry,
     sync_lock: Arc<tokio::sync::Mutex<()>>,
-    sync_results: Arc<Mutex<HashMap<JobId, Vec<CommunityTapSyncResult>>>>,
+    /// Successful sync results by job id, until taken once.
+    sync_results: TakeOnceResults<Vec<CommunityTapSyncResult>>,
     runner_factory: RunnerFactory,
 }
 
@@ -56,7 +56,7 @@ impl CommunityService {
             writer,
             jobs,
             sync_lock: Arc::new(tokio::sync::Mutex::new(())),
-            sync_results: Arc::new(Mutex::new(HashMap::new())),
+            sync_results: TakeOnceResults::new(sync::SYNC_RESULT_UNAVAILABLE),
             runner_factory: runner::default_runner_factory(),
         }
     }

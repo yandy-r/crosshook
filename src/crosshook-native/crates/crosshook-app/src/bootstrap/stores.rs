@@ -89,7 +89,7 @@ pub struct Services {
     pub steam: SteamService,
     /// Community tap subscriptions, authorized imports and supervised sync.
     pub community: CommunityService,
-    /// Lutris library preview and import.
+    /// Lutris library preview and supervised import batches (take-once results).
     pub lutris: LutrisService,
     /// Steam library scan and bulk profile import.
     pub steam_library: SteamLibraryService,
@@ -117,10 +117,11 @@ impl Services {
     /// Builds the service bundle over `stores`; `events` is the app bus that
     /// services publish change notifications on, and `jobs` is the app job
     /// registry (cancelled on app shutdown) that supervises storage scan,
-    /// health batch, readiness and the prefix-keyed process jobs (install,
-    /// update, run-executable, prefix deps). `log_dir` is the private launch
-    /// log directory ([`open_log_dir`]) that the launch, install, update,
-    /// run-executable and prefix-deps services create their logs in.
+    /// health batch, readiness, Lutris import batches and the prefix-keyed
+    /// process jobs (install, update, run-executable, prefix deps). `log_dir`
+    /// is the private launch log directory ([`open_log_dir`]) that the
+    /// launch, install, update, run-executable and prefix-deps services create
+    /// their logs in.
     pub fn new(stores: &Stores, events: EventBus, jobs: JobRegistry, log_dir: LogDir) -> Self {
         let background = Arc::new(BackgroundGrantHolder::new());
         let steam = SteamService::new(stores.metadata.clone(), stores.settings.clone());
@@ -179,7 +180,7 @@ impl Services {
                 writer.clone(),
                 jobs.clone(),
             ),
-            lutris: LutrisService::new(stores.profiles.clone(), writer.clone()),
+            lutris: LutrisService::new(stores.profiles.clone(), writer.clone(), jobs.clone()),
             steam_library: SteamLibraryService::new(stores.profiles.clone(), writer),
             discovery: DiscoveryService::new(
                 stores.settings.clone(),

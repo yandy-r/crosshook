@@ -87,6 +87,30 @@ impl ProfileWriter {
         })
         .await
     }
+
+    /// Test seam for other services' tests: takes the writer lock on the
+    /// blocking pool, signals `held` once it is held and keeps it until
+    /// `release` yields (or its sender is dropped), so a commit started
+    /// meanwhile parks at the lock exactly as it would behind a real write.
+    /// Nothing is written or published.
+    #[cfg(test)]
+    pub(crate) async fn hold_write_lock(
+        &self,
+        release: std::sync::mpsc::Receiver<()>,
+        held: tokio::sync::oneshot::Sender<()>,
+    ) {
+        let writer = self.clone();
+        let _ = run_blocking(move || {
+            let _guard = writer
+                .write_lock
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let _ = held.send(());
+            let _ = release.recv();
+            Ok::<_, AppError>(())
+        })
+        .await;
+    }
 }
 
 /// Runs [`run_effects`]; a panic is logged and the remaining effects are

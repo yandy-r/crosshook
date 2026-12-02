@@ -8,7 +8,7 @@ use crate::bridge::{PortalFileChooser, Session};
 use crate::platform::clipboard::SystemClipboard;
 use crate::screens::install::InstallHost;
 
-use super::{AppInstall, AppInstallReview};
+use super::{AppInstall, AppInstallReview, AppLutris};
 
 /// Builds the production Install & Run host: the Run EXE/MSI, Install and
 /// Update ports share one window owner, the review saves through the profile
@@ -21,6 +21,7 @@ pub fn install_host(session: &Session, cx: &App) -> InstallHost {
         install: port.clone(),
         update: port,
         review: Rc::new(AppInstallReview::new(session)),
+        lutris: Some(Rc::new(AppLutris::new(session))),
         chooser: Rc::new(PortalFileChooser::new(session, cx)),
         clipboard: Rc::new(SystemClipboard),
         on_tab: None,

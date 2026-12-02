@@ -1,47 +1,44 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-
 use crosshook_core::community::CommunityTapSyncResult;
 
 use super::persist::{check_cancelled, finalize_sync_results};
 use super::{CommunityService, COMMUNITY_SYNC_JOB_KIND};
-use crate::jobs::{JobContext, JobEventKind, JobHandle, JobId, JobSpec, Outcome};
+use crate::jobs::{JobContext, JobHandle, JobId, JobSpec, Outcome, ResultClaim};
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
+/// Fixed text of the `Internal` error for an unavailable sync result slot.
+pub(super) const SYNC_RESULT_UNAVAILABLE: &str = "community sync result is unavailable";
+
 impl CommunityService {
     /// Starts a cancellable sync; simultaneous requests queue instead of conflicting.
+    /// `start_sync` callers take their result through [`Self::sync_result`].
     pub fn start_sync(&self) -> Result<JobHandle, AppError> {
         self.start_sync_inner().map(|(handle, _)| handle)
     }
 
-    fn start_sync_inner(&self) -> Result<(JobHandle, Arc<AtomicBool>), AppError> {
+    /// Starts a sync job and returns its handle with the claim its result is
+    /// settled against; a waiter holding the claim can abandon it.
+    fn start_sync_inner(&self) -> Result<(JobHandle, ResultClaim), AppError> {
         let service = self.clone();
-        let abandoned = Arc::new(AtomicBool::new(false));
-        let job_abandoned = abandoned.clone();
+        let claim = self.sync_results.claim();
+        let job_claim = claim.clone();
         let handle = self.jobs.start(
             JobSpec::new(COMMUNITY_SYNC_JOB_KIND),
             move |ctx| async move {
                 match service.run_sync(&ctx).await {
                     Ok(result) => {
-                        let mut results = match service.sync_results.lock() {
-                            Ok(results) => results,
-                            Err(_) => return Outcome::Failed(result_slot_error()),
-                        };
+                        // A cancel requested while the work ran wins: nothing is stored.
                         if ctx.is_cancelled() {
                             return Outcome::Cancelled;
                         }
-                        if !job_abandoned.load(Ordering::Acquire) {
-                            results.insert(ctx.id().clone(), result);
-                        }
-                        Outcome::Succeeded
+                        service.sync_results.settle(ctx.id(), result, &job_claim)
                     }
                     Err(error) if error.kind() == AppErrorKind::Cancelled => Outcome::Cancelled,
                     Err(error) => Outcome::Failed(error),
                 }
             },
         )?;
-        Ok((handle, abandoned))
+        Ok((handle, claim))
     }
 
     /// Waits for synchronization, takes its result and reaps the job on every outcome.
@@ -50,39 +47,19 @@ impl CommunityService {
     /// background to completion. Cancel explicitly through the [`JobHandle`]
     /// from [`Self::start_sync`] or the job registry.
     pub async fn sync(&self) -> Result<Vec<CommunityTapSyncResult>, AppError> {
-        let (handle, abandoned) = self.start_sync_inner()?;
+        let (handle, claim) = self.start_sync_inner()?;
         let id = handle.id().clone();
         let mut events = handle.into_events();
-        let _guard = SyncResultGuard {
-            service: self.clone(),
-            id: id.clone(),
-            abandoned,
-        };
-        while let Some(event) = events.recv().await {
-            if let JobEventKind::Finished(outcome) = event.kind {
-                return match outcome {
-                    Outcome::Succeeded => self.sync_result(&id)?.ok_or_else(result_slot_error),
-                    Outcome::Failed(error) => Err(error),
-                    Outcome::Cancelled => Err(AppError::cancelled()),
-                };
-            }
-        }
-        Err(AppError::cancelled())
+        self.sync_results
+            .waiter(self.jobs.clone(), id, claim)
+            .wait(&mut events)
+            .await
     }
 
     /// Takes a successful job's result once, even after its registry outcome is
     /// evicted; unknown ids without a result return `NotFound`.
     pub fn sync_result(&self, id: &JobId) -> Result<Option<Vec<CommunityTapSyncResult>>, AppError> {
-        if let Some(result) = self
-            .sync_results
-            .lock()
-            .map_err(|_| result_slot_error())?
-            .remove(id)
-        {
-            return Ok(Some(result));
-        }
-        self.jobs.outcome(id)?;
-        Ok(None)
+        self.sync_results.take(&self.jobs, id)
     }
 
     async fn run_sync(&self, ctx: &JobContext) -> Result<Vec<CommunityTapSyncResult>, AppError> {
@@ -111,51 +88,4 @@ impl CommunityService {
         let ctx = ctx.clone();
         run_blocking(move || finalize_sync_results(&metadata, results, &ctx)).await
     }
-}
-
-/// Reaps the sync job and discards its result when the [`CommunityService::sync`]
-/// waiter ends or is dropped. Dropping never cancels the job; it only abandons
-/// the result, so the sync completes in the background.
-struct SyncResultGuard {
-    service: CommunityService,
-    id: JobId,
-    abandoned: Arc<AtomicBool>,
-}
-
-impl Drop for SyncResultGuard {
-    fn drop(&mut self) {
-        self.abandoned.store(true, Ordering::Release);
-        if let Ok(mut results) = self.service.sync_results.lock() {
-            results.remove(&self.id);
-        }
-        let jobs = self.service.jobs.clone();
-        let id = self.id.clone();
-        match jobs.outcome(&id) {
-            Ok(Some(_)) => {
-                let _ = jobs.reap(&id);
-            }
-            Ok(None) => {
-                if let (Ok(mut events), Ok(runtime)) =
-                    (jobs.subscribe(&id), tokio::runtime::Handle::try_current())
-                {
-                    drop(runtime.spawn(async move {
-                        while let Some(event) = events.recv().await {
-                            if matches!(event.kind, JobEventKind::Finished(_)) {
-                                break;
-                            }
-                        }
-                        let _ = jobs.reap(&id);
-                    }));
-                }
-            }
-            Err(_) => {}
-        }
-    }
-}
-
-fn result_slot_error() -> AppError {
-    AppError::new(
-        AppErrorKind::Internal,
-        "community sync result is unavailable",
-    )
 }
