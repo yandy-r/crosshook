@@ -18,6 +18,7 @@ use crate::text::one_line;
 pub const MAX_ROW_CHARS: usize = 500;
 
 /// Converts a prepaint rectangle to the device-pixel window coordinates AccessKit expects.
+#[cfg(any(test, feature = "gallery"))]
 pub(crate) fn rect_from_bounds(bounds: gpui::Bounds<gpui::Pixels>, scale: f32) -> accesskit::Rect {
     let scale = f64::from(scale);
     accesskit::Rect {

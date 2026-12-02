@@ -34,6 +34,7 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::route::Route;
 use crate::shell::{Shell, ShellHost};
 
+mod a11y;
 #[cfg(feature = "test-support")]
 mod profile_actions;
 #[cfg(feature = "test-support")]

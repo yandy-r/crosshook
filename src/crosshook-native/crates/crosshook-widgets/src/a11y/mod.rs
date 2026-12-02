@@ -11,8 +11,10 @@
 //! - **Announcements.** One [`Announcer`] per window, with a polite and an assertive region, de-
 //!   duplication and rate limiting ([`live`]). Announcing never moves focus. The overlay host's
 //!   toasts and alerts speak through it (`Overlays::with_announcer`).
-//! - **Containers.** Modal dialogs are marked modal; a log view reports a `Role::Log` node with a
-//!   row per visible line ([`LogA11y`]); cards are `Role::ListItem` focusables with a position.
+//! - **Containers.** Modal dialogs are marked modal; a [`crate::r#virtual::LogView`] is a named
+//!   list whose drawn lines are its items, with the cursor line as the active descendant;
+//!   [`LogA11y`] describes a static log as a `Role::Log` node with a row per visible line; cards
+//!   are `Role::ListItem` focusables with a position.
 //!
 //! The tree is runtime-only and never persisted.
 
@@ -30,6 +32,7 @@ mod tests;
 
 pub use announcer::Announcer;
 pub use live::{LiveConfig, LiveMessage, Outcome};
+#[cfg(any(test, feature = "gallery"))]
 pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
 pub use state::{with_disabled, A11yState, Range};

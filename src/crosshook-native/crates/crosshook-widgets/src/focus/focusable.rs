@@ -97,6 +97,7 @@ pub struct Focusable {
     layer: u32,
     a11y: A11y,
     disabled: bool,
+    keep_focus_while_disabled: bool,
     tab_stop: bool,
     tab_only: bool,
     external: Option<FocusHandle>,
@@ -120,6 +121,7 @@ impl Focusable {
             layer: 0,
             a11y,
             disabled: false,
+            keep_focus_while_disabled: false,
             tab_stop: true,
             tab_only: false,
             external: None,
@@ -138,6 +140,17 @@ impl Focusable {
     /// A disabled control is drawn but never focused or activated.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A control that becomes disabled while it holds focus keeps it (the WAI-ARIA
+    /// `aria-disabled` pattern): a screen reader stays on it and reads it as unavailable, and
+    /// Tab moves on from it as usual. It still never activates, and focus never moves onto it
+    /// while disabled. "Holds" includes being what an open modal restores, so cancelling a
+    /// dialog the control opened returns to it even if the dialog's work disabled it meanwhile.
+    /// Use it for a button whose own press disables it (Launch Game, Delete).
+    pub fn keep_focus_while_disabled(mut self) -> Self {
+        self.keep_focus_while_disabled = true;
         self
     }
 
@@ -244,12 +257,18 @@ impl Focusable {
             None => layer.handle(&self.id, cx),
         };
         let registry = layer.registry();
-        let ring_on = !self.disabled && layer.ring_visible(&handle, window, cx);
+        let holds = self.disabled
+            && self.keep_focus_while_disabled
+            && owned
+            && layer.zones().holds(&self.id);
+        // Reachable for focus: enabled, or disabled while it holds focus.
+        let focusable = !self.disabled || holds;
+        let ring_on = focusable && layer.ring_visible(&handle, window, cx);
         let item = FocusItem {
             id: self.id.clone(),
             zone: self.zone,
             rect: Rect::default(),
-            disabled: self.disabled,
+            disabled: !focusable,
             layer: self.layer,
             tab_stop: self.tab_stop,
             tab_only: self.tab_only,
@@ -297,7 +316,7 @@ impl Focusable {
             } else {
                 gpui::transparent_black()
             })
-            .when(owned && enabled, |el| el.track_focus(&handle))
+            .when(owned && focusable, |el| el.track_focus(&handle))
             .when_some(context, gpui::InteractiveElement::key_context)
             .when_some(step, |el, step| {
                 let up = step.clone();

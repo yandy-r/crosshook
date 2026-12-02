@@ -288,6 +288,7 @@ fn header(
             .collect(),
         selected,
     )
+    .label("Console sessions")
     .zone(Zone::Content)
     .on_select(move |&tab, _, cx| {
         target.update(cx, |c, cx| c.send(ConsoleIntent::SelectTab(tab), cx));

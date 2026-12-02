@@ -521,51 +521,86 @@ fn table_headers_sort_and_the_cursor_keeps_its_row(cx: &mut TestAppContext) {
     );
 }
 
-/// The log's accessible rows are the lines the list drew, keyed by sequence number and placed in
-/// the whole log (M1-51); after a scroll they follow the new range.
+/// The focused log reads its cursor line (M2-14, YAN-2803): the drawn lines are items of the
+/// named list, placed in the whole log, and the cursor line is the active descendant, so each
+/// arrow move gives a screen reader the line it lands on.
 #[gpui::test]
-fn the_log_rows_follow_the_drawn_lines(cx: &mut TestAppContext) {
+fn the_focused_log_reads_the_line_its_cursor_moves_to(cx: &mut TestAppContext) {
+    use accesskit_consumer::Tree;
+    use gpui::accesskit::{Role as AkRole, Toggled};
+
+    use crate::a11y::snapshot::{self, Recorder};
+
+    cx.update(|cx| cx.set_global(Recorder::default()));
     let log = LogViewState::default();
-    let (window, _, mut visual) = open(cx, Widget::Log(log.clone()));
+    let (window, view, mut visual) = open(cx, Widget::Log(log.clone()));
     log.push(lines(0..1000));
     redraw(window, cx);
     redraw(window, cx);
+    for _ in 0..10 {
+        if focused(&view, cx).as_deref() == Some("log.lines") {
+            break;
+        }
+        keys(window, cx, "tab");
+    }
+    assert_eq!(focused(&view, cx).as_deref(), Some("log.lines"));
 
-    let check = |log: &LogViewState, visual: &mut VisualTestContext| {
-        let range = log.list().visible_range();
-        let a11y = super::log_view::log_a11y(log, "Launch log".into());
-        assert_eq!(a11y.total, 1000);
-        let indexes: Vec<usize> = a11y.rows.iter().map(|row| row.index).collect();
-        assert_eq!(indexes, range.clone().collect::<Vec<_>>());
-        for row in &a11y.rows {
-            assert_eq!(row.text.as_ref(), format!("line {}", row.index));
+    let spoken = |visual: &mut VisualTestContext| {
+        visual.update(|_, cx| snapshot::clear(cx));
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let (update, _) = visual.update(|_, cx| snapshot::tree(cx));
+        let tree = Tree::new(update, true);
+        let state = tree.state();
+        let list = state
+            .root()
+            .children()
+            .find(|node| node.role() == AkRole::List)
+            .expect("the log's list");
+        assert_eq!(list.label().as_deref(), Some("Launch log"));
+        let items: Vec<_> = list
+            .children()
+            .filter(|node| node.role() == AkRole::ListItem)
+            .collect();
+        assert!(!items.is_empty(), "the drawn lines are the list's items");
+        for item in &items {
+            let position = item.position_in_set().expect("a position");
+            assert_eq!(item.label(), Some(format!("line {}", position - 1)));
+            assert_eq!(item.size_of_set(), Some(1000));
         }
-        let scale = f64::from(visual.update(|window, _| window.scale_factor()));
-        for (key, node) in a11y.row_nodes() {
-            let bounds = node
-                .bounds()
-                .expect("every visible log row has Component bounds");
-            assert!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0, "{bounds:?}");
-            // The measured rectangle is the drawn row, not an offset below its text.
-            // `debug_bounds` takes a `&'static str`; a few leaked test strings are fine.
-            let selector: &'static str = Box::leak(format!("log-row:{key}").into_boxed_str());
-            let drawn = visual.debug_bounds(selector).expect("the row is drawn");
-            let origin = (
-                f64::from(drawn.origin.x.as_f32()) * scale,
-                f64::from(drawn.origin.y.as_f32()) * scale,
-            );
-            assert!(
-                (bounds.x0 - origin.0).abs() < 0.5 && (bounds.y0 - origin.1).abs() < 0.5,
-                "{bounds:?} vs {drawn:?}"
-            );
-        }
-        range
+        let radios: Vec<_> = state
+            .root()
+            .children()
+            .filter(|node| node.role() == AkRole::RadioButton)
+            .map(|node| (node.label().unwrap_or_default(), node.toggled()))
+            .collect();
+        assert_eq!(
+            radios,
+            [
+                ("Show All".to_owned(), Some(Toggled::True)),
+                ("Show Info".to_owned(), Some(Toggled::False)),
+                ("Show Warnings".to_owned(), Some(Toggled::False)),
+                ("Show Errors".to_owned(), Some(Toggled::False)),
+            ],
+            "the level filter reports the active level (YAN-2807)"
+        );
+        let group = state
+            .root()
+            .children()
+            .find(|node| node.role() == AkRole::RadioGroup)
+            .expect("the level filter group");
+        assert_eq!(group.label().as_deref(), Some("Log level"));
+        let focus = state.focus().expect("a focused node");
+        assert_eq!(focus.role(), AkRole::ListItem);
+        focus.label().expect("the focused line is named")
     };
-    let at_tail = check(&log, &mut visual);
-    assert_eq!(at_tail.end, 1000);
 
-    wheel(&mut visual, 200.);
-    redraw(window, cx);
-    let scrolled = check(&log, &mut visual);
-    assert_ne!(scrolled, at_tail);
+    let first = spoken(&mut visual);
+    keys(window, cx, "up");
+    let up = spoken(&mut visual);
+    assert_ne!(up, first, "Up moves to and reads another line");
+    keys(window, cx, "end");
+    assert_eq!(spoken(&mut visual), "line 999");
+    keys(window, cx, "home");
+    assert_eq!(spoken(&mut visual), "line 0");
 }

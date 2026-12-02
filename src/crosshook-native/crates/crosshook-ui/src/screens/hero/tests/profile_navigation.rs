@@ -34,6 +34,8 @@ impl EventSource for NoChanges {
 pub(super) struct Saves {
     pending: VecDeque<(SaveJob, oneshot::Sender<SaveOutcome>)>,
     profiles: HashMap<String, Box<LoadedProfile<ProfileBase>>>,
+    /// Exported-launcher checks the test answers with [`EditorBackend::answer_launcher`].
+    launcher_checks: VecDeque<oneshot::Sender<Result<bool, ServiceError>>>,
 }
 
 #[derive(Clone)]
@@ -125,7 +127,9 @@ impl ProfileActionsPort for EditorBackend {
     }
 
     fn has_launcher(&self, _: String) -> LocalFuture<Result<bool, ServiceError>> {
-        unreachable!("history should only autosave")
+        let (respond, result) = oneshot::channel();
+        self.0.borrow_mut().launcher_checks.push_back(respond);
+        Box::pin(async move { result.await.expect("test answers each launcher check") })
     }
 }
 
@@ -133,6 +137,18 @@ impl EditorBackend {
     /// The Library's backend this editor shares with the shell.
     pub(super) fn library(&self) -> &Rc<RefCell<Backend>> {
         &self.1
+    }
+
+    /// Answers the oldest exported-launcher check (none exported).
+    pub(super) fn answer_launcher(&self, cx: &mut VisualTestContext) {
+        let respond = self
+            .0
+            .borrow_mut()
+            .launcher_checks
+            .pop_front()
+            .expect("a pending launcher check");
+        respond.send(Ok(false)).expect("workspace is still alive");
+        settle(cx);
     }
 
     pub(super) fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {

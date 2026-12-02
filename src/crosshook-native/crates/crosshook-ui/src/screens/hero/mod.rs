@@ -73,6 +73,8 @@ actions!(
 pub const HERO_CONTEXT: &str = "CrosshookHero";
 /// Focus id prefix of the tab strip; tab `i` is `hero.tab.{i}`.
 pub const TABS_PREFIX: &str = "hero.tab";
+/// The tab list's accessible name (M2-14, YAN-2807).
+pub const TABS_LABEL: &str = "Game sections";
 
 /// Binds the Hero Detail keys.
 pub fn bind_keys(cx: &mut App) {
@@ -394,6 +396,7 @@ pub fn build(
         tabs.iter().map(|&t| Tab::new(t, t.label())).collect(),
         tab,
     )
+    .label(TABS_LABEL)
     .zone(Zone::Content)
     .on_select(move |&t, _, cx| {
         select.update(cx, |s, cx| s.send(HeroIntent::SelectTab(t), cx));
@@ -450,7 +453,6 @@ pub fn build(
                 .id("hero.tabs")
                 .debug_selector(|| "hero.tabs".into())
                 .flex_none()
-                .aria_label("Game detail sections")
                 .child(strip),
         )
         .child(

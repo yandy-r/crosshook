@@ -315,6 +315,8 @@ fn button(
         face,
     )
     .disabled(!enabled)
+    // Launch Game disables itself while the game runs; focus stays on it (YAN-2806).
+    .keep_focus_while_disabled()
     .on_activate(on_activate)
     .build(focus, window, cx)
 }

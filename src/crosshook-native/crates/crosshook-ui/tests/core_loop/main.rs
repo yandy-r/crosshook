@@ -8,6 +8,7 @@
 //!   edit and injection tail, and the Profiles tab.
 //! - `launch`: launch, logs, exit, the diagnostic and preview modals, reset.
 //! - `exchange`: Mark Known-Good from the Hero Detail header.
+//! - `focus`: focus stays on Launch Game while the game runs.
 //!
 //! Every flow that saves compares the profile TOML and metadata with a Classic
 //! twin fixture (see `support`). Creating a profile and the export and import
@@ -24,6 +25,7 @@
 #![allow(clippy::disallowed_methods)]
 
 mod exchange;
+mod focus;
 mod hero;
 mod launch;
 mod library;

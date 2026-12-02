@@ -16,6 +16,9 @@ use gpui_component::input::Input;
 
 use super::LibraryScreen;
 
+/// The search field's accessible name.
+const SEARCH_LABEL: &str = "Search games";
+
 /// Focus ids, also the element ids tests drive.
 pub const SEARCH_ID: &str = "library.search";
 pub const ADD_GAME_ID: &str = "library.add-game";
@@ -93,13 +96,30 @@ pub(super) fn build(
         .flex()
         .items_center()
         .w(theme.scaled(260.0))
-        .child(div().flex_1().child(Input::new(&search).appearance(false)));
+        .child(
+            div().flex_1().child(
+                Input::new(&search)
+                    .appearance(false)
+                    .aria_label(SEARCH_LABEL),
+            ),
+        );
+    #[cfg(test)]
+    crosshook_widgets::a11y::snapshot::record_text_input(
+        &SEARCH_ID.into(),
+        SEARCH_LABEL,
+        Some(search.read(cx).value().to_string()),
+        false,
+        handle.contains_focused(window, cx),
+        cx,
+    );
+    // The Kit input is the one entry node (M2-14, YAN-2804); this wrapper only adds the ring.
     let field = Focusable::new(
         SEARCH_ID,
         Zone::Content,
-        A11y::new(Role::TextInput, "Search games"),
+        A11y::new(Role::TextInput, SEARCH_LABEL),
         field,
     )
+    .presentational()
     .handle(handle)
     .build(focus, window, cx);
 
