@@ -66,7 +66,8 @@ def read_csv(path: Path) -> list[dict]:
 
 
 NATIVE_KEYS = ("G1", "G2", "G3", "G5-keystroke", "G5-dpad", "G5-route", "G7-cpu", "G7-wakeups",
-               "G8-frame", "G8-growth")
+               "G7-idle-activity", "G8-frame", "G8-growth")
+IDLE_SIGNALS = ("idle_periodic_present", "idle_sustained_wakeups")
 
 
 def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
@@ -112,6 +113,11 @@ def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
     wakeups = s.get("idle_wakeups_per_s") or []
     rows.append(row("G7-wakeups", median(wakeups), f"{src}: perf sched:sched_wakeup",
                     None if wakeups else "perf wakeup counter was skipped"))
+    signals = [bool(s[name]) for name in IDLE_SIGNALS if name in s]
+    complete = len(signals) == len(IDLE_SIGNALS)
+    rows.append(row("G7-idle-activity", float(sum(signals)) if complete else None,
+                    f"{src}: idle periodic presentation and sustained wakeups (count present)",
+                    None if complete else "the runner recorded no idle activity signals"))
     host = s.get("idle_host", {})
     busy = [card["busy_max_percent"] for card in host.get("gpu_wake", [])
             if card.get("busy_max_percent") is not None]

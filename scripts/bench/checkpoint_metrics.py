@@ -74,6 +74,9 @@ def targets(env: str, refresh_hz: float | None) -> dict[str, tuple[float | None,
         "G7-cpu": (0.3 if deck else 0.2, "%"),
         "G7-wakeups": (2, "per_s"),
         "G7-gpu-busy": (1 if deck else None, "%"),
+        # Periodic presentation or near-constant wakeups while idle (bench_headless's two idle
+        # signals) fail G7 even inside the CPU and wakeup budgets: no fixed-rate ticks.
+        "G7-idle-activity": (0, "signals"),
         "G8-frame": (frame, "ms"),
         "G8-growth": (15, "MB"),
         "G10-binary": (25, "MB"),

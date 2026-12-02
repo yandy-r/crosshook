@@ -18,7 +18,7 @@ Each tag's required gates and ratio follow §9.4 per environment. An environment
 
 ¹ §9.4 also adds Deck idle power within 1.25× at beta.2. It is measured against a desktop-idle baseline that the script does not capture yet, so the checkpoint records the discharge rate but does not gate it.
 
-Targets are the E1/E3 and Deck columns of §9.2. The installed-size delta is an absolute +30 MB budget, not scaled. Classic rows (G2 and G3 through `run.sh`) are context and never gate.
+Targets are the E1/E3 and Deck columns of §9.2. The installed-size delta is an absolute +30 MB budget, not scaled. G7 also carries `G7-idle-activity`, the number of the runner's two idle signals (periodic presentation, sustained wakeups) that were present; its target is 0, so either signal fails G7 even inside the CPU and wakeup budgets. Classic rows (G2 and G3 through `run.sh`) are context and never gate.
 
 ## Enforcement
 

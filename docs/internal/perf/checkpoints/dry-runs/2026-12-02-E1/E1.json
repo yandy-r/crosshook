@@ -204,6 +204,19 @@
       "limit": 4.0
     },
     {
+      "key": "G7-idle-activity",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "signals",
+      "value": 0.0,
+      "target": 0,
+      "ratio": 0.0,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): idle periodic presentation and sustained wakeups (count present)",
+      "status": "pass",
+      "limit": 0.0
+    },
+    {
       "key": "G7-gpu-busy",
       "gate": "G7",
       "subject": "native",

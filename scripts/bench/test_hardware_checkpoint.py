@@ -23,7 +23,7 @@ def samples(scale=1.0):
         "idle_cpu_percent": [0.2 * scale], "idle_wakeups_per_s": [2 * scale],
         "search_ms": ten(25), "toggle_favorite_ms": ten(20), "toggle_optimization_ms": ten(20),
         "dpad_ms": ten(16.6), "route_switch_ms": ten(50), "replay_frame_ms": ten(16.6),
-        "replay_growth_mb": [15 * scale],
+        "replay_growth_mb": [15 * scale], "idle_periodic_present": False, "idle_sustained_wakeups": False,
         "idle_host": {"gpu_wake": [{"card": "card1", "vendor": "amd", "busy_max_percent": 0}],
                       "power": {"status": "not_applicable", "reason": "no discharging battery"}},
     }
@@ -217,6 +217,19 @@ class AssemblyTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "not_measured" and "host display" in row["reason"]
                             for row in native))
         self.assertNotEqual(report["status"], "passed")
+
+    def test_idle_activity_fails_g7_even_within_the_cpu_and_wakeup_budgets(self):
+        for signal in hardware_checkpoint.IDLE_SIGNALS:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = results_dir(Path(tmp))
+                data = json.loads((root / "native/results.json").read_text())
+                data["attempts"][0]["samples"][signal] = True
+                (root / "native/results.json").write_text(json.dumps(data))
+                report = build("v0.7.0-rc.1", root)
+            rows = {row["key"]: row for row in report["metrics"] if row["subject"] == "native"}
+            self.assertEqual(rows["G7-idle-activity"]["status"], "fail", signal)
+            self.assertEqual(report["status"], "failed", signal)
+            self.assertTrue(validate(report, "v0.7.0-rc.1"), signal)
 
     def test_an_unknown_refresh_rate_is_an_error_not_an_optional_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
