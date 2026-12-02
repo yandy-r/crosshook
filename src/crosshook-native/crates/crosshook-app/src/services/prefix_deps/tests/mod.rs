@@ -7,5 +7,6 @@ mod install;
 mod journal;
 mod journal_rekey;
 mod journal_resolve;
+mod proton;
 mod recovery;
 mod tools;

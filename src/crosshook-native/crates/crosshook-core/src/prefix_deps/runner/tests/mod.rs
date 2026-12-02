@@ -7,6 +7,7 @@ mod bounded;
 mod check;
 mod install;
 mod normalize;
+mod proton_wine;
 mod restore;
 mod sanitize;
 mod snapshot;
@@ -23,6 +24,17 @@ fn make_fake_binary(dir: &std::path::Path, name: &str, script: &str) -> String {
         fs::set_permissions(&path, perms).unwrap();
     }
     path.to_string_lossy().into_owned()
+}
+
+/// Create a fake Proton build in `dir` (launcher script plus executable
+/// `files/bin/wine` and `wineserver`) and return the launcher path.
+fn fake_proton(dir: &Path) -> String {
+    let root = dir.join("Proton - Fake");
+    let bin = root.join("files/bin");
+    fs::create_dir_all(&bin).unwrap();
+    make_fake_binary(&bin, "wine", "#!/bin/sh\nexit 0\n");
+    make_fake_binary(&bin, "wineserver", "#!/bin/sh\nexit 0\n");
+    make_fake_binary(&root, "proton", "#!/bin/sh\nexit 0\n")
 }
 
 fn write_registry_fixture(prefix: &Path, body: &str) {

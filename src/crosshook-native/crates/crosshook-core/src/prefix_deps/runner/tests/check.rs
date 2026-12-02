@@ -2,7 +2,7 @@ use std::fs;
 
 use tempfile::tempdir;
 
-use super::make_fake_binary;
+use super::{fake_proton, make_fake_binary};
 use crate::prefix_deps::runner::check::build_check_command_with;
 use crate::prefix_deps::runner::check_installed;
 use crate::prefix_deps::PrefixDepsTool;
@@ -24,6 +24,7 @@ async fn check_installed_parses_whitespace_output() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .await;
     assert!(result.is_ok(), "error: {:?}", result.err());
@@ -51,6 +52,7 @@ fn check_command_flatpak_argv_has_watch_bus_after_host() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
         true,
     )
     .unwrap();
@@ -76,6 +78,7 @@ fn check_command_flatpak_protontricks_argv_has_app_id_before_list_installed() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Protontricks,
         Some("12345"),
+        None,
         true,
     )
     .unwrap();
@@ -95,6 +98,7 @@ fn check_command_native_runs_binary_directly() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
         false,
     )
     .unwrap();
@@ -111,6 +115,7 @@ fn check_command_protontricks_requires_app_id() {
         "/opt/tools/check-tool",
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Protontricks,
+        None,
         None,
         true,
     );

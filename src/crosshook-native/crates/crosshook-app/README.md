@@ -774,9 +774,23 @@ requires Windows version repair before installing dependencies.` while one
   before anything runs; a row that fails is marked `failed`. An explicit
   repair clears the prefix's `last_recovery`, which reports automatic
   recoveries only.
-- **Tool selection and offline.** The pure `resolve_tool` picks protontricks
-  only with a valid nonzero Steam App ID and falls back to winetricks on
-  `PATH`. With `offline_mode` on, `start_install` returns `Unavailable`
+- **Tool selection and offline.** The pure `resolve_tool` runs protontricks
+  only on a Steam app's own prefix: a valid nonzero Steam App ID and a target
+  prefix that is `compatdata/<App ID>` (or its `pfx`), since protontricks
+  always works on that prefix. There it is preferred over winetricks found on
+  `PATH` (a winetricks Settings override is honoured); otherwise winetricks on
+  `PATH` is the fallback. winetricks always runs with the profile's Proton
+  build (`steam.proton_path` for Steam launches, `runtime.proton_path` for
+  Proton runs): core sets `WINE`, `WINELOADER` and `WINESERVER` to its
+  `files/bin` (or legacy `dist/bin`) Wine and puts that `bin` dir first on
+  `PATH`, and the check also sets `WINEDLLOVERRIDES=mscoree,mshtml=` so Wine
+  never opens the mono/gecko install prompts. Without a usable Proton build
+  the check, install or restore fails with a `proton_path` validation error
+  (fixed, path-free text) and winetricks never runs, so the host's system Wine
+  never touches a Proton prefix. Journal rows store no Proton path: a
+  replayed winetricks restore looks it up from the row's profile and fails
+  closed (row `failed`) when the profile or its Proton build is gone. With
+  `offline_mode` on, `start_install` returns `Unavailable`
   (`offline mode is enabled`) before any job; install-game, update,
   run-executable, check and repair are ungated.
 - **Logs.** Each run logs to the per-user private directory resolved by

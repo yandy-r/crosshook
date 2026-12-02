@@ -16,14 +16,17 @@ use chrono::Utc;
 use crosshook_core::metadata::PrefixVersionRestoreJournalRow;
 use crosshook_core::prefix_deps::runner::{normalize_prefix_path, sanitize_output_for_ui};
 use crosshook_core::prefix_deps::{
-    PrefixVersionRestoreOutcome, PrefixVersionRestorePlan, PrefixVersionRestoreState,
+    PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
+    PrefixVersionRestoreState,
 };
 use tokio_util::sync::CancellationToken;
 
 use super::messages::{
     msg_cleanup_failed, MSG_REPAIR_REQUIRED, MSG_RESTORE_FAILED, MSG_RESTORE_INVALID_STATE,
 };
-use super::seams::{JournalStore, PrefixInUse, PrefixVersionRestorer};
+use super::seams::{
+    JournalStore, NoProtonLocator, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
+};
 use super::types::PrefixVersionRepairStatus;
 use super::RecoveryLedger;
 use crate::services::BoxFuture;
@@ -125,12 +128,14 @@ pub(crate) fn install_gate(result: &RecoveryResult) -> Result<(), AppError> {
     }
 }
 
-/// Journal policy over the injectable store, restorer and in-use probe.
+/// Journal policy over the injectable store, restorer, in-use probe and
+/// Proton locator.
 #[derive(Clone)]
 pub(crate) struct PrefixVersionJournal {
     store: Arc<dyn JournalStore>,
     restorer: Arc<dyn PrefixVersionRestorer>,
     in_use: Arc<dyn PrefixInUse>,
+    proton: Arc<dyn ProtonLocator>,
 }
 
 impl PrefixVersionJournal {
@@ -143,7 +148,16 @@ impl PrefixVersionJournal {
             store,
             restorer,
             in_use,
+            proton: Arc::new(NoProtonLocator),
         }
+    }
+
+    /// Replaces the locator that gives a replayed winetricks restore its
+    /// profile's Proton build (default: none, so such a restore fails closed
+    /// rather than run the host's system Wine).
+    pub(crate) fn with_proton_locator(mut self, proton: Arc<dyn ProtonLocator>) -> Self {
+        self.proton = proton;
+        self
     }
 
     /// Whether the journal store can be read and written.
@@ -348,7 +362,8 @@ impl PrefixVersionJournal {
         if row.state == STATE_FAILED && !include_failed {
             return Err(RecoveryResult::SkippedFailed);
         }
-        let entry = validate_prefix_path(canonical, &row.prefix_path)
+        let profile_id = row.profile_id.clone();
+        let mut entry = validate_prefix_path(canonical, &row.prefix_path)
             .and_then(|()| JournalEntry::try_from(row))
             .map_err(|error| {
                 let error = sanitize_output_for_ui(&error);
@@ -357,6 +372,9 @@ impl PrefixVersionJournal {
             })?;
         if check_in_use && self.in_use.in_use(Path::new(canonical)) {
             return Err(RecoveryResult::SkippedInUse);
+        }
+        if entry.plan.tool_type == PrefixDepsTool::Winetricks {
+            entry.plan.proton_path = self.proton.proton_for_profile(profile_id.as_deref());
         }
         Ok(entry.plan)
     }

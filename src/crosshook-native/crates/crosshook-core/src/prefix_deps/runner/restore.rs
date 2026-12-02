@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::bounded::{run_bounded, BoundedError, Limits, DRAIN_GRACE};
 
-use super::command::build_prefix_dep_mutation_command;
+use super::command::{build_prefix_dep_mutation_command, ToolCommand};
 use super::sanitize::sanitize_stderr;
 use super::snapshot::{is_windows_version_verb, snapshot_prefix_windows_version};
 use crate::prefix_deps::{
@@ -48,11 +48,15 @@ pub(super) async fn restore_prefix_windows_version_with_limits(
         return failed_restore("invalid Windows version restore verb".to_string());
     }
 
-    let (mut cmd, resolved_prefix) =
-        match build_prefix_dep_mutation_command(&plan.binary_path, &plan.prefix_path) {
-            Ok(command) => command,
-            Err(error) => return failed_restore(error.to_string()),
-        };
+    let (mut cmd, resolved_prefix) = match build_prefix_dep_mutation_command(ToolCommand {
+        binary_path: &plan.binary_path,
+        prefix_path: &plan.prefix_path,
+        tool: plan.tool_type,
+        proton_path: plan.proton_path.as_deref(),
+    }) {
+        Ok(command) => command,
+        Err(error) => return failed_restore(error.to_string()),
+    };
     if matches!(plan.tool_type, PrefixDepsTool::Protontricks) {
         let Some(app_id) = plan.steam_app_id.as_deref() else {
             return failed_restore(

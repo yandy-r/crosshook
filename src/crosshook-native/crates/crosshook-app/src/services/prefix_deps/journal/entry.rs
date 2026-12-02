@@ -122,6 +122,8 @@ impl TryFrom<PrefixVersionRestoreJournalRow> for JournalEntry {
                 tool_type,
                 steam_app_id,
                 restore_verb: row.restore_verb,
+                // Not journaled: `PrefixVersionJournal::prepare` looks it up.
+                proton_path: None,
             },
             state,
             last_error: row.last_error,

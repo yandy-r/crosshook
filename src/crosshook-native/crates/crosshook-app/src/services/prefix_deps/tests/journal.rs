@@ -209,7 +209,8 @@ async fn j3c_timed_out_restore_marks_row_failed() {
         Arc::new(MetadataJournalStore(h.metadata.clone())),
         restorer.clone(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     assert_eq!(
         journal
@@ -327,7 +328,8 @@ async fn j4d_row_vanished_after_restore_is_clean() {
         store.clone(),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     assert_eq!(
         journal
@@ -451,7 +453,8 @@ async fn j4_live_prefix_is_skipped_and_left_pending() {
         Arc::new(MetadataJournalStore(h.metadata.clone())),
         restorer.clone(),
         in_use.clone(),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     assert_eq!(
         journal
@@ -483,7 +486,8 @@ async fn unavailable_store_is_reported_and_blocks_install() {
         store.clone(),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     assert_eq!(
         journal

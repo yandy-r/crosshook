@@ -129,6 +129,28 @@ describe('PrefixDepsPanel', () => {
     });
   });
 
+  it('keeps a failed check error visible after the follow-up reload', async () => {
+    repairRequired = false;
+    const fallback = callCommandMock.getMockImplementation();
+    callCommandMock.mockImplementation(async (name, args) => {
+      if (name === 'check_prefix_dependencies') {
+        throw new Error("winetricks must run with this profile's Proton build, never the system Wine");
+      }
+      return fallback?.(name, args);
+    });
+    const user = userEvent.setup();
+    render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check Now' })).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: 'Check Now' }));
+
+    await waitFor(() => {
+      expect(callCommandMock.mock.calls.filter(([name]) => name === 'get_dependency_status')).toHaveLength(2);
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check Now' })).toBeEnabled());
+    expect(screen.getByRole('alert')).toHaveTextContent(/never the system Wine/);
+  });
+
   it('renders a neutral operational state when no dependencies or repair are present', async () => {
     repairRequired = false;
     render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={[]} />);

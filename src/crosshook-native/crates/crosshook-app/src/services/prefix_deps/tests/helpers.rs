@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crosshook_core::launch::METHOD_PROTON_RUN;
 use crosshook_core::metadata::{MetadataStore, PrefixVersionRestoreJournalRow, SyncSource};
 use crosshook_core::profile::{GameProfile, ProfileStore};
 use crosshook_core::settings::SettingsStore;
@@ -18,7 +19,7 @@ use super::super::seams::{
     CoreRestorer, JournalStore, MetadataJournalStore, PrefixInUse, PrefixVersionRestorer, ToolProbe,
 };
 use super::super::PrefixDepsService;
-use super::fakes::{CountingRestorer, FakeInUse, FakeProbe, RecordingStore};
+use super::fakes::{CountingRestorer, FakeInUse, FakeProbe, FixedProtonLocator, RecordingStore};
 use crate::jobs::JobRegistry;
 
 /// Name of the indexed profile every harness creates.
@@ -141,6 +142,23 @@ pub(crate) fn read_calls(calls: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// A fake Proton build in `dir` (launcher plus executable `files/bin/wine`
+/// and `wineserver`); returns the launcher path.
+pub(crate) fn fake_proton(dir: &Path) -> String {
+    let root = dir.join("Proton - Fake");
+    let bin = root.join("files/bin");
+    fs::create_dir_all(&bin).unwrap();
+    for path in [
+        bin.join("wine"),
+        bin.join("wineserver"),
+        root.join("proton"),
+    ] {
+        fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+        set_mode(&path, 0o755);
+    }
+    root.join("proton").to_string_lossy().into_owned()
+}
+
 /// A `pending` journal row for `prefix` restoring `win10` with winetricks.
 pub(crate) fn pending_row(prefix: &str, binary: &str) -> PrefixVersionRestoreJournalRow {
     PrefixVersionRestoreJournalRow {
@@ -170,16 +188,27 @@ pub(crate) struct Harness {
     pub settings: SettingsStore,
     pub profiles: ProfileStore,
     pub profile_id: String,
+    /// The fake Proton build of the default profile (`proton_run`).
+    pub proton: String,
 }
 
 impl Harness {
+    /// A `proton_run` profile on the harness's fake Proton build.
     pub(crate) fn new() -> Self {
-        Self::with_profile(GameProfile::default())
+        Self::with_profile(|proton| {
+            let mut profile = GameProfile::default();
+            profile.launch.method = METHOD_PROTON_RUN.to_string();
+            profile.runtime.proton_path = proton.to_string();
+            profile
+        })
     }
 
-    /// Like [`Harness::new`] with `profile` saved and indexed as [`PROFILE`].
-    pub(crate) fn with_profile(profile: GameProfile) -> Self {
+    /// Like [`Harness::new`] with the profile `make` builds (given the fake
+    /// Proton launcher path) saved and indexed as [`PROFILE`].
+    pub(crate) fn with_profile(make: impl FnOnce(&str) -> GameProfile) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        let proton = fake_proton(dir.path());
+        let profile = make(&proton);
         let prefix_root = dir.path().join("prefix");
         let pfx = prefix_root.join("pfx");
         write_system_reg(&pfx, WinVersion::Win7);
@@ -208,6 +237,7 @@ impl Harness {
             metadata,
             profiles,
             profile_id,
+            proton,
             dir,
         }
     }
@@ -252,14 +282,21 @@ impl Harness {
         Arc::new(CountingRestorer::new(Arc::new(CoreRestorer), &self.prefix))
     }
 
-    /// Journal over the real store, the real restorer and `in_use`.
+    /// Locator giving every replayed row the harness's fake Proton build.
+    pub(crate) fn proton_locator(&self) -> Arc<FixedProtonLocator> {
+        Arc::new(FixedProtonLocator(Some(self.proton.clone())))
+    }
+
+    /// Journal over the real store, the real restorer, `in_use` and the
+    /// fake Proton build.
     pub(crate) fn journal(&self, in_use: bool) -> (PrefixVersionJournal, Arc<CountingRestorer>) {
         let restorer = self.restorer();
         let journal = PrefixVersionJournal::new(
             Arc::new(MetadataJournalStore(self.metadata.clone())),
             restorer.clone(),
             Arc::new(FakeInUse::new(in_use, &self.prefix)),
-        );
+        )
+        .with_proton_locator(self.proton_locator());
         (journal, restorer)
     }
 
@@ -293,6 +330,7 @@ impl Harness {
             restorer,
             in_use,
             probe,
+            self.proton_locator(),
             crate::jobs::test_log_dir(self.dir.path()),
         )
     }

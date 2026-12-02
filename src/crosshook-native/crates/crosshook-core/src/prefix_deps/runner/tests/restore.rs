@@ -4,7 +4,7 @@ use std::time::Duration;
 use tempfile::tempdir;
 
 use super::install::run_install_then_restore;
-use super::{make_fake_binary, make_install_restore_binary, write_registry_fixture};
+use super::{fake_proton, make_fake_binary, make_install_restore_binary, write_registry_fixture};
 use crate::prefix_deps::runner::{prepare_install_packages, restore_prefix_windows_version};
 use crate::prefix_deps::{PrefixDepsTool, PrefixVersionRestorePlan, PrefixVersionRestoreState};
 
@@ -25,6 +25,7 @@ async fn restoration_timeout_is_reported_separately() {
         &["dotnet48".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     let (status, restore) = run_install_then_restore(prepared, Duration::from_millis(50)).await;
@@ -53,6 +54,7 @@ async fn restoration_verification_mismatch_is_reported_as_failure() {
         &["dotnet48".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     write_registry_fixture(
@@ -88,6 +90,7 @@ async fn restart_restore_rejects_invalid_restore_verb_before_spawn() {
         tool_type: PrefixDepsTool::Winetricks,
         steam_app_id: None,
         restore_verb: "-q".to_string(),
+        proton_path: None,
     };
 
     let outcome = restore_prefix_windows_version(&plan).await;

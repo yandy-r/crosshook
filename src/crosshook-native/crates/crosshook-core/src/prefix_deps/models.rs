@@ -59,6 +59,10 @@ pub struct PrefixVersionRestorePlan {
     pub tool_type: PrefixDepsTool,
     pub steam_app_id: Option<String>,
     pub restore_verb: String,
+    /// The profile's Proton build that a winetricks restore runs with. Not
+    /// journaled: recovery looks it up from the row's profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proton_path: Option<String>,
 }
 
 /// Result of a compatibility-tier restoration attempt.
@@ -92,7 +96,16 @@ pub enum PrefixDepsError {
     Timeout {
         seconds: u64,
     },
+    /// winetricks was asked to run without the profile's Proton build.
+    ProtonRequired,
+    /// The profile's Proton build has no usable `wine` and `wineserver`.
+    ProtonWineNotFound,
 }
+
+/// Text of [`PrefixDepsError::ProtonRequired`].
+pub const MSG_PROTON_REQUIRED: &str = "winetricks must run with this profile's Proton build, never the system Wine: set the profile's Proton path, or use protontricks for a Steam profile with an App ID";
+/// Text of [`PrefixDepsError::ProtonWineNotFound`].
+pub const MSG_PROTON_WINE_NOT_FOUND: &str = "the profile's Proton build has no wine and wineserver binaries (files/bin or dist/bin); check the profile's Proton path";
 
 impl std::fmt::Display for PrefixDepsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -108,6 +121,8 @@ impl std::fmt::Display for PrefixDepsError {
                 )
             }
             Self::Timeout { seconds } => write!(f, "operation timed out after {seconds}s"),
+            Self::ProtonRequired => f.write_str(MSG_PROTON_REQUIRED),
+            Self::ProtonWineNotFound => f.write_str(MSG_PROTON_WINE_NOT_FOUND),
         }
     }
 }

@@ -2,16 +2,24 @@ use std::fs;
 
 use tempfile::tempdir;
 
-use crate::prefix_deps::runner::command::build_prefix_dep_mutation_command;
+use super::fake_proton;
+use crate::prefix_deps::runner::command::{build_prefix_dep_mutation_command, ToolCommand};
 use crate::prefix_deps::runner::normalize_prefix_path;
+use crate::prefix_deps::PrefixDepsTool;
 
 #[test]
 fn mutation_command_targets_binary_with_resolved_wineprefix_natively() {
     let tmp = tempdir().unwrap();
     let prefix = tmp.path().join("prefix");
     fs::create_dir_all(prefix.join("pfx")).unwrap();
-    let (command, resolved_prefix) =
-        build_prefix_dep_mutation_command("winetricks", prefix.to_str().unwrap()).unwrap();
+    let proton = fake_proton(tmp.path());
+    let (command, resolved_prefix) = build_prefix_dep_mutation_command(ToolCommand {
+        binary_path: "winetricks",
+        prefix_path: prefix.to_str().unwrap(),
+        tool: PrefixDepsTool::Winetricks,
+        proton_path: Some(&proton),
+    })
+    .unwrap();
 
     let expected_pfx = fs::canonicalize(prefix.join("pfx")).unwrap();
     assert_eq!(resolved_prefix, expected_pfx);

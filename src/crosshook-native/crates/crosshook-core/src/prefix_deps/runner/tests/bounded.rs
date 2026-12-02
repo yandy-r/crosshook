@@ -10,7 +10,7 @@ use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 use tempfile::tempdir;
 
-use super::{make_fake_binary, write_registry_fixture};
+use super::{fake_proton, make_fake_binary, write_registry_fixture};
 use crate::prefix_deps::runner::bounded::Limits;
 use crate::prefix_deps::runner::check::{build_check_command_with, run_check};
 use crate::prefix_deps::runner::restore::restore_prefix_windows_version_with_limits;
@@ -70,6 +70,7 @@ fn plan(binary: String, prefix: &Path) -> PrefixVersionRestorePlan {
         tool_type: PrefixDepsTool::Winetricks,
         steam_app_id: None,
         restore_verb: "win10".to_string(),
+        proton_path: Some(fake_proton(prefix)),
     }
 }
 
@@ -138,6 +139,7 @@ async fn check_returns_when_a_descendant_holds_stdout_after_exit() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
         false,
     )
     .unwrap();
@@ -171,6 +173,7 @@ async fn check_timeout_kills_the_whole_process_group() {
         tmp.path().to_str().unwrap(),
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
         false,
     )
     .unwrap();

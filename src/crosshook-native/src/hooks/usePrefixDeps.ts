@@ -40,6 +40,9 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
   const [loading, setLoading] = useState(true);
   const [repairing, setRepairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Error of the last Check Now, kept apart from `error` so the reload that
+  // follows a check (which resets the load errors) cannot hide it.
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   // Resolves to the loaded repair status, or null when its lookup failed or
   // the load was superseded (`isActive` turned false).
@@ -95,6 +98,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
 
   useEffect(() => {
     let active = true;
+    setCheckError(null);
     void load(() => active);
 
     return () => {
@@ -149,6 +153,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
   const checkDeps = useCallback(
     async (packages: string[]) => {
       setLoading(true);
+      setCheckError(null);
       try {
         const result = await callCommand<PrefixDependencyStatus[]>('check_prefix_dependencies', {
           profileName,
@@ -158,7 +163,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
         setDeps(result);
         setError(null);
       } catch (err) {
-        setError(normalizeError(err));
+        setCheckError(normalizeError(err));
       } finally {
         setLoading(false);
       }
@@ -218,7 +223,7 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
     repairStatusError,
     loading,
     repairing,
-    error,
+    error: [checkError, error].filter(Boolean).join(' ') || null,
     checkDeps,
     installDep,
     repairPrefixVersion,

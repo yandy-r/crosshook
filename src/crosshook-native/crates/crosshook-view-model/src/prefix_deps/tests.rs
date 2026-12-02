@@ -219,3 +219,34 @@ fn a_live_check_survives_readable_stale_cache_until_a_newer_observation() {
             assert!(!panel.allows(&install));
         });
 }
+
+// YAN-2831: a failed check (e.g. no Proton build for winetricks) shows its
+// error, and the refresh that follows the check does not clear it.
+#[test]
+fn a_failed_check_keeps_its_error_through_the_refresh() {
+    const ERROR: &str = "winetricks must run with this profile's Proton build";
+    let clean = snapshot(None, false);
+    let _ = Script::new(PrefixDeps::default())
+        .step(Intent::Scope(scope()), [load(1)])
+        .step(loaded(1, clean.clone()), [])
+        .step(
+            run(Action::Check),
+            [Effect::Run {
+                generation: 1,
+                action: Action::Check,
+                scope: scope(),
+            }],
+        )
+        .step(
+            Intent::Finished {
+                generation: 1,
+                outcome: Err(ERROR.into()),
+            },
+            [load(2)],
+        )
+        .step(loaded(2, clean), [])
+        .assert_state(|panel| {
+            assert_eq!(panel.error(), Some(ERROR));
+            assert!(panel.allows(&Action::Check), "the check can be retried");
+        });
+}

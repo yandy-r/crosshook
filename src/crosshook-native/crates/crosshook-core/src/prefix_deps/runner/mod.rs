@@ -6,6 +6,7 @@ mod bounded;
 mod check;
 mod command;
 mod install;
+mod proton_wine;
 mod restore;
 mod sanitize;
 mod snapshot;

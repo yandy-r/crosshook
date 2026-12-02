@@ -1,0 +1,253 @@
+//! YAN-2831: checks, installs and restores run winetricks with the profile's
+//! Proton Wine (never the host's system Wine), protontricks for a Steam app's
+//! own prefix, and fail closed without a Proton build.
+
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use crosshook_core::launch::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
+use crosshook_core::prefix_deps::{DependencyState, MSG_PROTON_REQUIRED};
+use crosshook_core::profile::GameProfile;
+use tokio_util::sync::CancellationToken;
+
+use super::super::journal::{PrefixVersionJournal, RecoveryResult};
+use super::super::seams::{
+    MetadataJournalStore, NoProtonLocator, ProfileProtonLocator, ProtonLocator,
+};
+use super::fakes::{FakeInUse, FakeProbe};
+use super::helpers::{pending_row, read_calls, set_mode, Harness, ToolScript, PROFILE};
+use super::install::{drain, packages, raw_prefix, PACKAGE};
+use crate::jobs::JobRegistry;
+use crate::AppErrorKind;
+
+/// A tool that appends `WINE=<$WINE> <args>` to `<dir>/env.txt`, then runs
+/// `inner` (or prints `dotnet48` when there is none).
+fn env_recording_tool(dir: &Path, name: &str, inner: Option<&str>) -> String {
+    let env = dir.join("env.txt");
+    let tail = inner.map_or_else(
+        || "echo dotnet48".to_string(),
+        |inner| format!("exec '{inner}' \"$@\""),
+    );
+    let path = dir.join(name);
+    fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\nprintf 'WINE=%s %s\\n' \"$WINE\" \"$*\" >> '{}'\n{tail}\n",
+            env.display()
+        ),
+    )
+    .unwrap();
+    set_mode(&path, 0o755);
+    path.to_string_lossy().into_owned()
+}
+
+fn recorded(dir: &Path) -> Vec<String> {
+    read_calls(&dir.join("env.txt"))
+}
+
+fn proton_wine(h: &Harness) -> String {
+    h.dir
+        .path()
+        .join("Proton - Fake/files/bin/wine")
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn check_runs_winetricks_with_the_profiles_proton_wine() {
+    let h = Harness::new();
+    let tool = env_recording_tool(h.dir.path(), "winetricks", None);
+    let service = h.service(JobRegistry::default(), &tool);
+
+    let statuses = service
+        .check(PROFILE.to_string(), raw_prefix(&h), packages())
+        .await
+        .unwrap();
+
+    assert_eq!(statuses[0].state, DependencyState::Installed);
+    assert_eq!(
+        recorded(h.dir.path()),
+        vec![format!("WINE={} list-installed", proton_wine(&h))]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn check_without_a_proton_build_fails_with_an_error_and_never_runs_winetricks() {
+    let h = Harness::with_profile(|_| {
+        let mut profile = GameProfile::default();
+        profile.launch.method = METHOD_PROTON_RUN.to_string();
+        profile
+    });
+    let tool = env_recording_tool(h.dir.path(), "winetricks", None);
+    let service = h.service(JobRegistry::default(), &tool);
+
+    let error = service
+        .check(PROFILE.to_string(), raw_prefix(&h), packages())
+        .await
+        .expect_err("winetricks must not run without the profile's Proton");
+
+    assert_eq!(
+        error.kind(),
+        AppErrorKind::Validation {
+            field: "proton_path"
+        }
+    );
+    assert_eq!(error.message(), MSG_PROTON_REQUIRED);
+    assert!(recorded(h.dir.path()).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn check_with_a_broken_proton_build_fails_with_an_error() {
+    let h = Harness::with_profile(|_| {
+        let mut profile = GameProfile::default();
+        profile.launch.method = METHOD_PROTON_RUN.to_string();
+        profile.runtime.proton_path = "/nonexistent/Proton/proton".to_string();
+        profile
+    });
+    let tool = env_recording_tool(h.dir.path(), "winetricks", None);
+    let service = h.service(JobRegistry::default(), &tool);
+
+    let error = service
+        .check(PROFILE.to_string(), raw_prefix(&h), packages())
+        .await
+        .expect_err("a Proton build without Wine must be refused");
+
+    assert_eq!(
+        error.kind(),
+        AppErrorKind::Validation {
+            field: "proton_path"
+        }
+    );
+    assert!(!error.message().contains("/nonexistent"), "{error}");
+    assert!(recorded(h.dir.path()).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn steam_app_prefix_is_checked_with_protontricks() {
+    let h = Harness::with_profile(|_| {
+        let mut profile = GameProfile::default();
+        profile.launch.method = METHOD_STEAM_APPLAUNCH.to_string();
+        profile.steam.app_id = "287700".to_string();
+        profile
+    });
+    let compatdata = h.dir.path().join("steamapps/compatdata/287700");
+    fs::create_dir_all(compatdata.join("pfx")).unwrap();
+    let winetricks = env_recording_tool(h.dir.path(), "winetricks", None);
+    let protontricks = env_recording_tool(h.dir.path(), "protontricks", None);
+    let mut probe = FakeProbe::winetricks(&winetricks);
+    probe.detection.source = "path".to_string();
+    probe.protontricks = Some(protontricks);
+    let service = h.service_with(
+        JobRegistry::default(),
+        Arc::new(MetadataJournalStore(h.metadata.clone())),
+        h.restorer(),
+        Arc::new(FakeInUse::new(false, &h.prefix)),
+        Arc::new(probe),
+    );
+
+    service
+        .check(
+            PROFILE.to_string(),
+            compatdata.to_string_lossy().into_owned(),
+            packages(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(recorded(h.dir.path()), vec!["WINE= 287700 list-installed"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn install_and_its_restore_run_with_the_profiles_proton_wine() {
+    let h = Harness::new();
+    let inner = h.tool(&ToolScript::default());
+    let tool = env_recording_tool(h.dir.path(), "winetricks", Some(&inner));
+    let service = h.service(JobRegistry::default(), &tool);
+
+    let mut run = service
+        .start_install(PROFILE.to_string(), raw_prefix(&h), packages())
+        .await
+        .unwrap();
+    let (_, completion) = drain(&mut run).await;
+
+    assert!(completion.outcome.install_succeeded);
+    let wine = proton_wine(&h);
+    assert_eq!(
+        recorded(h.dir.path()),
+        vec![
+            format!("WINE={wine} -q {PACKAGE}"),
+            format!("WINE={wine} -q win7")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn replayed_restore_without_a_proton_build_fails_closed() {
+    let h = Harness::new();
+    let tool = env_recording_tool(h.dir.path(), "winetricks", None);
+    h.seed_row(&pending_row(&h.prefix, &tool));
+    let journal = PrefixVersionJournal::new(
+        Arc::new(MetadataJournalStore(h.metadata.clone())),
+        h.restorer(),
+        Arc::new(FakeInUse::new(false, &h.prefix)),
+    )
+    .with_proton_locator(Arc::new(NoProtonLocator));
+
+    let result = journal
+        .recover(&h.prefix, true, false, &CancellationToken::new())
+        .await;
+
+    assert_eq!(
+        result,
+        RecoveryResult::RestoreFailed {
+            error: MSG_PROTON_REQUIRED.to_string()
+        }
+    );
+    assert!(recorded(h.dir.path()).is_empty(), "winetricks ran");
+    let row = h.row().expect("the row stays for repair");
+    assert_eq!(row.state, "failed");
+}
+
+#[test]
+fn profile_locator_finds_the_profile_by_metadata_id_or_name() {
+    let h = Harness::new();
+    let locator = ProfileProtonLocator {
+        profiles: h.profiles.clone(),
+        metadata: h.metadata.clone(),
+    };
+
+    assert_eq!(
+        locator.proton_for_profile(Some(&h.profile_id)),
+        Some(h.proton.clone())
+    );
+    assert_eq!(
+        locator.proton_for_profile(Some(PROFILE)),
+        Some(h.proton.clone())
+    );
+    assert_eq!(locator.proton_for_profile(Some("unknown")), None);
+    assert_eq!(locator.proton_for_profile(None), None);
+}
+
+#[tokio::test]
+async fn replayed_protontricks_restore_needs_no_proton_build() {
+    let h = Harness::new();
+    let tool = h.tool(&ToolScript::default());
+    let mut row = pending_row(&h.prefix, &tool);
+    row.tool_type = "protontricks".to_string();
+    row.steam_app_id = Some("570".to_string());
+    h.seed_row(&row);
+    let journal = PrefixVersionJournal::new(
+        Arc::new(MetadataJournalStore(h.metadata.clone())),
+        h.restorer(),
+        Arc::new(FakeInUse::new(false, &h.prefix)),
+    )
+    .with_proton_locator(Arc::new(NoProtonLocator));
+
+    let result = journal
+        .recover(&h.prefix, true, false, &CancellationToken::new())
+        .await;
+
+    assert_eq!(result, RecoveryResult::Restored);
+    assert_eq!(read_calls(&h.calls), vec!["570 -q win10"]);
+}

@@ -7,7 +7,9 @@ use crosshook_core::prefix_deps::{BinaryDetectionResult, DependencyState, Prefix
 use crosshook_core::settings::AppSettingsData;
 
 use super::messages::{deps_error, tool_error};
-use super::tools::{profile_steam_app_id, resolve_tool, ResolvedTool};
+use super::tools::{
+    profile_proton_path, profile_steam_app_id, resolve_tool, ResolvedTool, ToolContext,
+};
 use super::PrefixDepsService;
 use crate::services::run_blocking;
 use crate::AppError;
@@ -32,20 +34,25 @@ impl PrefixDepsService {
     /// # Errors
     /// `Unavailable` [`MSG_NO_TOOL_CHECK`](super::MSG_NO_TOOL_CHECK) without a
     /// tool, `Validation { field: "steam_app_id" }` when only protontricks is
-    /// available and the profile has no valid App ID, and the check's own
-    /// failure (missing prefix, tool failure, timeout).
+    /// available and cannot target the prefix, `Validation { field:
+    /// "proton_path" }` when winetricks has no usable Proton build of the
+    /// profile, and the check's own failure (missing prefix, tool failure,
+    /// timeout).
     pub async fn check(
         &self,
         profile_name: String,
         prefix_path: String,
         packages: Vec<String>,
     ) -> Result<Vec<PrefixDependencyStatus>, AppError> {
-        let tool = self.select_tool(profile_name.clone()).await?;
+        let tool = self
+            .select_tool(profile_name.clone(), prefix_path.clone())
+            .await?;
         let installed = check_installed(
             &tool.binary_path,
             &prefix_path,
             tool.tool,
             tool.steam_app_id.as_deref(),
+            tool.proton_path.as_deref(),
         )
         .await
         .map_err(|error| deps_error("prefix_path", error))?;
@@ -91,34 +98,49 @@ impl PrefixDepsService {
     }
 
     /// Selects the check-time tool for `profile_name`.
-    async fn select_tool(&self, profile_name: String) -> Result<ResolvedTool, AppError> {
+    async fn select_tool(
+        &self,
+        profile_name: String,
+        prefix_path: String,
+    ) -> Result<ResolvedTool, AppError> {
         let service = self.clone();
         run_blocking(move || {
             let settings = service.settings.load()?;
-            service.resolve_profile_tool(&settings, &profile_name, true)
+            service.resolve_profile_tool(&settings, &profile_name, &prefix_path, true)
         })
         .await
     }
 
-    /// Selects the tool for `profile_name`: detection with the settings
-    /// override, the profile's Steam App ID (a profile that fails to load has
-    /// none), and the winetricks fallback. `check` picks the check-time text.
-    /// Blocking.
+    /// Selects the tool for `profile_name` on `prefix_path`: detection with
+    /// the settings override, the profile's Steam App ID and Proton build (a
+    /// profile that fails to load has neither), and the PATH lookups.
+    /// `check` picks the check-time text. Blocking.
     pub(super) fn resolve_profile_tool(
         &self,
         settings: &AppSettingsData,
         profile_name: &str,
+        prefix_path: &str,
         check: bool,
     ) -> Result<ResolvedTool, AppError> {
         let detection = self.tools.detect(&settings.protontricks_binary_path);
-        let steam_app_id = self
+        let effective = self
             .profiles
             .load(profile_name)
             .ok()
-            .and_then(|profile| profile_steam_app_id(&profile.effective_profile()));
-        resolve_tool(&detection, steam_app_id.as_deref(), || {
-            self.tools.winetricks_on_path()
-        })
+            .map(|profile| profile.effective_profile());
+        let steam_app_id = effective.as_ref().and_then(profile_steam_app_id);
+        let proton_path = effective.as_ref().and_then(profile_proton_path);
+        let context = ToolContext {
+            steam_app_id: steam_app_id.as_deref(),
+            proton_path: proton_path.as_deref(),
+            prefix_path,
+        };
+        resolve_tool(
+            &detection,
+            &context,
+            || self.tools.winetricks_on_path(),
+            || self.tools.protontricks_on_path(),
+        )
         .map_err(|error| tool_error(error, check))
     }
 }

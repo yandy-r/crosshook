@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 
-use super::{make_fake_binary, make_install_restore_binary, write_registry_fixture};
+use super::{fake_proton, make_fake_binary, make_install_restore_binary, write_registry_fixture};
 use crate::prefix_deps::runner::restore::{
     restore_prefix_windows_version_with_timeout, RESTORE_TIMEOUT_SECS,
 };
@@ -55,6 +55,7 @@ fn prepare_install_rejects_invalid_verbs() {
         &["-q".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     );
 
     let err = result.expect_err("flag-like verb must be rejected");
@@ -80,6 +81,7 @@ fn prepare_install_uses_winetricks_compatible_arguments() {
         &["dotnet48".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
 
@@ -109,6 +111,7 @@ async fn prepared_install_exposes_restore_plan_before_spawn() {
         &["dotnet48".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     let plan = prepared.restore_plan().expect("restore plan");
@@ -145,6 +148,7 @@ async fn failed_dependency_install_still_restores_prefix_windows_version() {
         &["dotnet48".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     let (status, restore) = run_install_then_restore(prepared, production_restore_timeout()).await;
@@ -180,6 +184,7 @@ async fn dropping_install_child_kills_lifecycle_bound_process() {
         &["win10".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap()
     .into_parts();
@@ -228,6 +233,7 @@ async fn explicit_windows_version_verb_has_no_restore_plan() {
         &["win7".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     assert!(prepared.restore_plan().is_none());
@@ -250,6 +256,7 @@ fn prepare_install_rejects_uninitialized_prefix() {
         &["vcrun2019".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     );
 
     let err = result.expect_err("uninitialized prefix must be rejected");
@@ -295,6 +302,7 @@ async fn into_parts_command_leads_its_process_group() {
         &["win10".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&fake_proton(tmp.path())),
     )
     .unwrap();
     let (mut command, restore_plan) = prepared.into_parts();
