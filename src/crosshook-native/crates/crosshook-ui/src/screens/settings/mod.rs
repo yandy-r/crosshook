@@ -128,6 +128,9 @@ pub struct SettingsScreen {
     secret: Entity<SecretInputState>,
     scroll: ScrollHandle,
     started: bool,
+    /// Resolved controller mode once the user picks one this session;
+    /// `None` leaves the startup reader untouched.
+    controller_choice: Option<bool>,
 }
 
 impl SettingsScreen {
@@ -161,6 +164,7 @@ impl SettingsScreen {
             secret: cx.new(|cx| SecretInputState::new(window, cx)),
             scroll: ScrollHandle::new(),
             started: false,
+            controller_choice: None,
         }
     }
 
@@ -186,6 +190,10 @@ impl SettingsScreen {
     /// Reduces `intent` and runs its effects, applying live theme and
     /// controller changes after every step.
     pub fn dispatch(&mut self, intent: PageIntent, cx: &mut Context<Self>) {
+        let picks_controller = matches!(
+            intent,
+            PageIntent::Edit(crosshook_view_model::settings::SettingsEdit::Controller(_))
+        );
         let runner = self.runner.clone();
         dispatch_observed(
             self,
@@ -195,6 +203,14 @@ impl SettingsScreen {
             &runner,
             cx,
         );
+        if picks_controller {
+            self.controller_choice = Some(self.resolved_controller());
+        }
+    }
+
+    /// The user's live controller choice, once picked this session.
+    pub fn controller_choice(&self) -> Option<bool> {
+        self.controller_choice
     }
 
     /// Selects a section from the nav. With a shell, the selection is a
@@ -283,12 +299,17 @@ impl SettingsScreen {
             crosshook_view_model::settings::ContrastChoice::Off => {
                 options.contrast = crosshook_widgets::theme::Contrast::Standard;
             }
-            crosshook_view_model::settings::ContrastChoice::Auto => {}
+            // Hostless fallback (tests): no portal snapshot exists, so
+            // Auto resolves to the no-preference defaults. Production
+            // delegates to the bridge, which uses the real portal value.
+            crosshook_view_model::settings::ContrastChoice::Auto => {
+                options.contrast = crosshook_widgets::theme::Contrast::Standard;
+            }
         }
         match draft.motion {
             crosshook_view_model::settings::MotionChoice::Reduced => options.reduced_motion = true,
             crosshook_view_model::settings::MotionChoice::Full => options.reduced_motion = false,
-            crosshook_view_model::settings::MotionChoice::Auto => {}
+            crosshook_view_model::settings::MotionChoice::Auto => options.reduced_motion = false,
         }
         // Controller flag follows the resolved mode; the shell starts
         // or stops the reader when it changes (see `resolved_controller`).

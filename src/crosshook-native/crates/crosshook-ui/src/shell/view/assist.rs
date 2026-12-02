@@ -135,7 +135,9 @@ impl Shell {
     /// Whether controller mode is active: the resolved setting, or a controller source
     /// attached (tests attach a synthetic one instead of starting the reader).
     pub fn controller_mode(&self) -> bool {
-        self.host.controller_mode || self.gamepad.is_some()
+        // Live Settings choices win over the startup flag: switching to
+        // Off clears the reader (gamepad_on) and must hide the legend.
+        self.gamepad_on
     }
 
     /// After the frame that drew `context` is presented, redraws once if the focused control's

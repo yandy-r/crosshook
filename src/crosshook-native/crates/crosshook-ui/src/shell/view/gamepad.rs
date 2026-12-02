@@ -53,6 +53,7 @@ impl Shell {
     ) {
         let subscription = cx.subscribe_in(gamepad, window, Self::on_gamepad_intent);
         let activation = Gamepad::track_window_activation(gamepad, window, cx);
+        self.gamepad_on = true;
         self.gamepad = Some(GamepadLink {
             _entity: gamepad.clone(),
             _subscription: subscription,

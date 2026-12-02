@@ -96,6 +96,7 @@ impl SettingsScreen {
             .apply(div().flex().items_center().justify_center())
             .child("Browse…");
         let dialogs = self.dialogs.clone();
+        let overlays = self.overlays.clone();
         let view = cx.weak_entity();
         Focusable::new(
             FocusId::from("settings.profiles.browse"),
@@ -104,19 +105,34 @@ impl SettingsScreen {
             face,
         )
         .on_activate(move |_, cx| {
+            let overlays = overlays.clone();
             let pick = dialogs.pick(
                 FileDialogRequest::open_directory("Select profiles directory"),
                 cx,
             );
             let view = view.clone();
             cx.spawn(async move |cx| {
-                if let crate::platform::dialogs::PickOutcome::Picked(paths) = pick.await {
-                    if let Some(path) = paths.into_iter().next() {
-                        let text = path.display().to_string();
-                        view.update(cx, |view, cx| {
-                            view.dispatch(PageIntent::ProfilesDirectoryPicked(text), cx);
-                        })
-                        .ok();
+                match pick.await {
+                    crate::platform::dialogs::PickOutcome::Picked(paths) => {
+                        if let Some(path) = paths.into_iter().next() {
+                            let text = path.display().to_string();
+                            view.update(cx, |view, cx| {
+                                view.dispatch(PageIntent::ProfilesDirectoryPicked(text), cx);
+                            })
+                            .ok();
+                        }
+                    }
+                    crate::platform::dialogs::PickOutcome::Cancelled => {}
+                    _ => {
+                        cx.update(|cx| {
+                            overlays.toast(
+                                crosshook_widgets::overlay::ToastSpec::error(
+                                    "Cannot open the folder picker",
+                                )
+                                .body("You can still type the path instead."),
+                                cx,
+                            );
+                        });
                     }
                 }
             })

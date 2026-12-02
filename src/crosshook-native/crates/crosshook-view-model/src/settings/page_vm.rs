@@ -393,8 +393,10 @@ impl SettingsPageModel {
     /// Emits the save for `section` when it has a valid, non-empty patch.
     fn save_section(&mut self, section: SettingsSection) -> Vec<PageEffect> {
         let Some(patch) = self.section_patch(section) else {
-            // Pristine or invalid: a stale Saving must not linger.
-            if !matches!(self.save_state(section), SectionSave::Failed(_)) {
+            // Pristine (edited back to baseline) clears any stale
+            // Saving/Failed chip; with a save still in flight its
+            // outcome decides the next state.
+            if !self.pending.contains_key(&section) {
                 self.saves.insert(section, SectionSave::Idle);
             }
             return Vec::new();
