@@ -190,6 +190,26 @@ test.describe('library inspector', () => {
     expect(capture.errors).toEqual([]);
   });
 
+  test('the wheel over Hero Detail Overview scrolls the Library route', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?fixture=populated');
+    await page.getByRole('tab', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'View details for Test Game Alpha' }).click();
+
+    const detail = page.getByTestId('game-detail');
+    const routeScroll = page.locator('.crosshook-route-card-scroll').filter({ has: detail });
+    const panel = detail.getByRole('tabpanel', { name: 'Overview' });
+    await expect(panel).toHaveCSS('overflow-y', 'visible');
+    await panel.hover({ position: { x: 20, y: 20 } });
+
+    const scrollTop = () => routeScroll.evaluate((element) => element.scrollTop);
+    const beforeWheel = await scrollTop();
+    await page.mouse.wheel(0, 200);
+    await expect.poll(scrollTop).toBeGreaterThan(beforeWheel);
+    await page.mouse.wheel(0, -200);
+    await expect.poll(scrollTop).toBeLessThanOrEqual(beforeWheel);
+  });
+
   test('hero detail overview deep-link opens launch options tab', async ({ page }) => {
     const capture = attachConsoleCapture(page);
     await page.setViewportSize({ width: 1920, height: 1080 });
