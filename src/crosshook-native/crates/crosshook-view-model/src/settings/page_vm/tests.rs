@@ -9,7 +9,6 @@ use super::super::page_model::{
 use super::SettingsPageModel;
 use crate::error::{ServiceError, ServiceErrorKind};
 use crate::secret::Secret;
-use crate::testing::Script;
 use crate::ViewModel;
 
 fn snapshot() -> SettingsSnapshot {
@@ -50,24 +49,22 @@ fn edit_emits_patch_with_only_changed_trimmed_fields() {
 }
 
 #[test]
-fn editing_back_to_baseline_emits_no_save() {
-    let vm = loaded_vm();
-    let vm = Script::new(vm)
-        .step(
-            PageIntent::Edit(SettingsEdit::AutoLoad(true)),
-            [PageEffect::SaveSection {
-                section: SettingsSection::General,
-                id: super::super::page_model::SaveId(1),
-                patch: Box::new(SettingsPatch {
-                    auto_load_last_profile: Some(true),
-                    ..Default::default()
-                }),
-            }],
-        )
-        .into_inner();
-    // Back to the stored value before the save lands: the in-flight save
-    // still completes, but no second save is emitted for the revert.
-    let mut vm = vm;
+fn reverting_while_a_save_is_pending_still_persists_the_revert() {
+    let mut vm = loaded_vm();
+    let first = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)));
+    assert!(matches!(first.as_slice(), [PageEffect::SaveSection { .. }]));
+    // Back to the stored value before the debounced save lands: the
+    // final draft wins, so a second patch carries the reverted value
+    // (the writer merges newest-wins).
+    let second = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(false)));
+    match second.as_slice() {
+        [PageEffect::SaveSection { patch, .. }] => {
+            assert_eq!(patch.auto_load_last_profile, Some(false));
+        }
+        other => panic!("expected a reversion SaveSection, got {other:?}"),
+    }
+    // With nothing in flight, editing back to baseline is pristine.
+    let mut vm = loaded_vm();
     let effects = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(false)));
     assert!(effects.is_empty(), "{effects:?}");
 }

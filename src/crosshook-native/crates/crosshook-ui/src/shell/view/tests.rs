@@ -109,6 +109,7 @@ fn fake_settings_host() -> crate::screens::settings::SettingsHost {
         links: Rc::new(NoLinks),
         on_section: None,
         restart: None,
+        on_appearance: None,
         controller_auto_active: false,
     }
 }

@@ -51,6 +51,19 @@ use crate::platform::links::ExternalLinks;
 pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
 /// Restart-now callback (the bridge shuts down and re-execs).
 pub type RestartFn = Rc<dyn Fn(&mut App)>;
+/// Live appearance callback: raw choices + scale + resolved controller.
+/// The bridge records them on the session (so the portal listener
+/// resolves the same state) and applies the theme.
+pub type AppearanceFn = Rc<
+    dyn Fn(
+        crosshook_view_model::settings::ContrastChoice,
+        crosshook_view_model::settings::MotionChoice,
+        crosshook_view_model::settings::DensityChoice,
+        f32,
+        bool,
+        &mut App,
+    ),
+>;
 
 /// What the Settings page needs from outside the view.
 #[derive(Clone)]
@@ -65,6 +78,8 @@ pub struct SettingsHost {
     pub on_section: Option<SectionFn>,
     /// Restarts the app.
     pub restart: Option<RestartFn>,
+    /// Applies live appearance choices through the session.
+    pub on_appearance: Option<AppearanceFn>,
     /// Whether controller `auto` is active on this host (Deck/gamescope),
     /// for live resolution before the next start.
     pub controller_auto_active: bool,
@@ -106,6 +121,7 @@ pub struct SettingsScreen {
     overlays: Overlays,
     on_section: Option<SectionFn>,
     restart: Option<RestartFn>,
+    on_appearance: Option<AppearanceFn>,
     controller_auto_active: bool,
     texts: HashMap<&'static str, Entity<TextInputState>>,
     selects: HashMap<&'static str, Entity<SelectState>>,
@@ -138,6 +154,7 @@ impl SettingsScreen {
             overlays,
             on_section: host.on_section,
             restart: host.restart,
+            on_appearance: host.on_appearance,
             controller_auto_active: host.controller_auto_active,
             texts,
             selects,
@@ -217,6 +234,23 @@ impl SettingsScreen {
     /// controller change to the shell. `Auto` contrast/motion keep the
     /// running values; the portal listener owns them.
     fn apply_live(&mut self, cx: &mut Context<Self>) {
+        if let Some(on_appearance) = self.on_appearance.clone() {
+            let draft = self.vm.draft().clone();
+            let scale =
+                crosshook_view_model::settings::page_model::parse_scale(&draft.ui_scale_text)
+                    .map(|v| v as f32)
+                    .unwrap_or(self.vm.snapshot().ui_scale as f32);
+            let resolved = self.resolved_controller();
+            on_appearance(
+                draft.contrast,
+                draft.motion,
+                draft.density,
+                scale,
+                resolved,
+                cx,
+            );
+            return;
+        }
         let current = *Theme::global(cx).options();
         let draft = self.vm.draft().clone();
         let snapshot = self.vm.snapshot().clone();

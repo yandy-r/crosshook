@@ -5,6 +5,10 @@
 
 use std::rc::Rc;
 
+use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
+use crosshook_view_model::settings::{ContrastChoice, DensityChoice, MotionChoice};
+use crosshook_widgets::theme::Density;
+
 use super::{AppSettings, SettingsEffects, SettingsWriter};
 use crate::bridge::{external_links, file_dialogs, Session};
 use crate::screens::settings::SettingsHost;
@@ -15,32 +19,84 @@ use crate::screens::settings::SettingsHost;
 pub fn settings_host(session: &Session) -> SettingsHost {
     let writer = SettingsWriter::spawn(session.clone(), session.handle());
     let restart_session = session.clone();
+    let appearance_session = session.clone();
     SettingsHost {
         runner: SettingsEffects::runner(AppSettings::new(session.clone()), writer),
         dialogs: file_dialogs(session),
         links: external_links(session),
         on_section: None,
         restart: Some(Rc::new(move |cx| restart_app(&restart_session, cx))),
-        controller_auto_active: session.controller().enabled,
+        on_appearance: Some(Rc::new(
+            move |contrast, motion, density, scale, controller, cx| {
+                appearance_session.update_live(
+                    contrast_to(contrast),
+                    motion_to(motion),
+                    density_to(density),
+                    scale,
+                    controller,
+                );
+                let options = appearance_session.theme_options_live();
+                if cx.try_global::<gpui_component::Theme>().is_some() {
+                    crate::app::apply_theme(options, cx);
+                } else {
+                    let theme = crosshook_widgets::theme::Theme::global(cx);
+                    crosshook_widgets::theme::Theme::set_global(
+                        theme.with_options(options),
+                        cx,
+                    );
+                }
+                cx.refresh_windows();
+            },
+        )),
+        // Host detection only, never the startup preference (Codex P2):
+        // switching to `auto` mid-session must follow the Deck/gamescope
+        // signals even when CrossHook started with `on` or `off`.
+        controller_auto_active: session.controller().auto_active,
+    }
+}
+
+fn contrast_to(c: ContrastChoice) -> HighContrastPreference {
+    match c {
+        ContrastChoice::Auto => HighContrastPreference::Auto,
+        ContrastChoice::On => HighContrastPreference::On,
+        ContrastChoice::Off => HighContrastPreference::Off,
+    }
+}
+
+fn motion_to(c: MotionChoice) -> ReducedMotionPreference {
+    match c {
+        MotionChoice::Auto => ReducedMotionPreference::Auto,
+        MotionChoice::Reduced => ReducedMotionPreference::Reduced,
+        MotionChoice::Full => ReducedMotionPreference::Full,
+    }
+}
+
+fn density_to(c: DensityChoice) -> Density {
+    match c {
+        DensityChoice::Compact => Density::Compact,
+        DensityChoice::Comfortable => Density::Comfortable,
+        DensityChoice::Spacious => Density::Spacious,
     }
 }
 
 /// Restarts the app so a new renderer or profiles directory applies:
-/// bounded shutdown on tokio, then re-exec of this binary with the same
+/// bounded shutdown, then re-exec of this binary with the same
 /// arguments and the instance handoff (the fallback relaunch pattern,
-/// without a fallback marker).
-pub fn restart_app(session: &Session, cx: &mut gpui::App) {
-    let session = session.clone();
+/// without a fallback marker). Shutdown and exec run on the Tokio
+/// runtime (`shutdown_app` asserts it is off the UI thread), spawned
+/// through the session handle like the renderer relaunch.
+pub fn restart_app(session: &Session, _cx: &mut gpui::App) {
+    let app = session.app().clone();
     let plan = session.plan().clone();
-    cx.spawn(async move |_| {
-        let app = session.app().clone();
+    let handle = session.handle().clone();
+    handle.spawn(async move {
         super::super::session::shutdown_app(&app).await;
         drop(app);
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(error) => {
                 tracing::error!(%error, "restart failed: no executable path");
-                return;
+                std::process::exit(1);
             }
         };
         let mut command = std::process::Command::new(exe);
@@ -53,6 +109,5 @@ pub fn restart_app(session: &Session, cx: &mut gpui::App) {
         tracing::error!(%error, "restart failed: exec did not replace the process");
         // The app is already shut down; never linger window-less.
         std::process::exit(1);
-    })
-    .detach();
+    });
 }

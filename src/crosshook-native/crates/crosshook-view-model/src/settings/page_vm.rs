@@ -24,6 +24,11 @@ pub struct SettingsPageModel {
     field_errors: BTreeMap<&'static str, &'static str>,
     save_seq: u64,
     pending: BTreeMap<SettingsSection, SaveId>,
+    /// Patch of each in-flight save, merged in emission order. Patches
+    /// are diffed against baseline + in-flight, so reverting a field
+    /// while its save is debounced still emits the reverted value and
+    /// the final draft wins (Codex P2).
+    inflight: BTreeMap<SettingsSection, SettingsPatch>,
     steam_key_error: Option<String>,
     steam_key_notice: Option<&'static str>,
     notice: Option<String>,
@@ -49,6 +54,7 @@ impl SettingsPageModel {
             field_errors: BTreeMap::new(),
             save_seq: 0,
             pending: BTreeMap::new(),
+            inflight: BTreeMap::new(),
             steam_key_error: None,
             steam_key_notice: None,
             notice: None,
@@ -132,8 +138,42 @@ impl SettingsPageModel {
     /// Patch of one section's changed, valid fields; `None` when the
     /// section is pristine or a field fails client validation (the error
     /// is recorded for the view instead).
+    /// Applies an in-flight patch to a snapshot copy, giving the values
+    /// the store will hold once pending saves land.
+    fn apply_inflight(base: &mut SettingsSnapshot, patch: &SettingsPatch) {
+        if let Some(v) = patch.auto_load_last_profile { base.auto_load_last_profile = v; }
+        if let Some(v) = &patch.default_proton_path { base.default_proton_path = v.clone(); }
+        if let Some(v) = &patch.default_launch_method { base.default_launch_method = v.clone(); }
+        if let Some(v) = &patch.default_bundled_preset_id { base.default_bundled_preset_id = v.clone(); }
+        if let Some(v) = &patch.default_trainer_loading_mode { base.default_trainer_loading_mode = v.clone(); }
+        if let Some(v) = patch.runner { base.runner = v; }
+        if let Some(v) = patch.umu_lookup_enabled { base.umu_lookup_enabled = v; }
+        if let Some(v) = &patch.proton_provider { base.proton_provider = v.clone(); }
+        if let Some(v) = &patch.proton_install_root { base.proton_install_root = v.clone(); }
+        if let Some(v) = patch.proton_include_prereleases { base.proton_include_prereleases = v; }
+        if let Some(v) = patch.proton_auto_suggest { base.proton_auto_suggest = v; }
+        if let Some(v) = &patch.proton_binary_path { base.proton_binary_path = v.clone(); }
+        if let Some(v) = patch.ui_scale { base.ui_scale = v; }
+        if let Some(v) = patch.density { base.density = v; }
+        if let Some(v) = patch.renderer { base.renderer.persisted = v; }
+        if let Some(v) = patch.log_filter { base.log_filter = v; }
+        if let Some(v) = patch.console_collapsed_default { base.console_collapsed_default = v; }
+        if let Some(v) = patch.recent_files_limit { base.recent_files_limit = v; }
+        if let Some(v) = patch.contrast { base.contrast = v; }
+        if let Some(v) = patch.motion { base.motion = v; }
+        if let Some(v) = patch.controller { base.controller = v; }
+        if let Some(v) = &patch.protontricks_path { base.protontricks_path = v.clone(); }
+        if let Some(v) = patch.auto_install_prefix_deps { base.auto_install_prefix_deps = v; }
+        if let Some(v) = &patch.profiles_directory { base.profiles_directory = v.clone(); }
+        if let Some(v) = patch.config_history_max { base.config_history_max = v; }
+    }
+
     fn section_patch(&mut self, section: SettingsSection) -> Option<SettingsPatch> {
-        let base = &self.snapshot;
+        let mut eff = self.snapshot.clone();
+        if let Some(patch) = self.inflight.get(&section) {
+            Self::apply_inflight(&mut eff, patch);
+        }
+        let base = &eff;
         let draft = &self.draft;
         let mut patch = SettingsPatch::default();
         match section {
@@ -264,6 +304,42 @@ impl SettingsPageModel {
         }
     }
 
+    /// Merges `newer` into `patch`; fields set in `newer` win.
+    fn merge_into(patch: &mut SettingsPatch, newer: &SettingsPatch) {
+        macro_rules! take {
+            ($field:ident) => {
+                if newer.$field.is_some() {
+                    patch.$field = newer.$field.clone();
+                }
+            };
+        }
+        take!(auto_load_last_profile);
+        take!(default_proton_path);
+        take!(default_launch_method);
+        take!(default_bundled_preset_id);
+        take!(default_trainer_loading_mode);
+        take!(runner);
+        take!(umu_lookup_enabled);
+        take!(proton_provider);
+        take!(proton_install_root);
+        take!(proton_include_prereleases);
+        take!(proton_auto_suggest);
+        take!(proton_binary_path);
+        take!(ui_scale);
+        take!(density);
+        take!(renderer);
+        take!(log_filter);
+        take!(console_collapsed_default);
+        take!(recent_files_limit);
+        take!(contrast);
+        take!(motion);
+        take!(controller);
+        take!(protontricks_path);
+        take!(auto_install_prefix_deps);
+        take!(profiles_directory);
+        take!(config_history_max);
+    }
+
     /// Emits the save for `section` when it has a valid, non-empty patch.
     fn save_section(&mut self, section: SettingsSection) -> Vec<PageEffect> {
         let Some(patch) = self.section_patch(section) else {
@@ -276,6 +352,12 @@ impl SettingsPageModel {
         self.save_seq += 1;
         let id = SaveId(self.save_seq);
         self.pending.insert(section, id);
+        match self.inflight.get_mut(&section) {
+            Some(existing) => Self::merge_into(existing, &patch),
+            None => {
+                self.inflight.insert(section, patch.clone());
+            }
+        }
         self.saves.insert(section, SectionSave::Saving);
         vec![PageEffect::SaveSection {
             section,
@@ -348,6 +430,8 @@ impl ViewModel for SettingsPageModel {
                 self.snapshot = snapshot;
                 self.loaded = true;
                 self.load_error = None;
+                self.inflight
+                    .retain(|section, _| pending.contains_key(section));
                 for section in SettingsSection::ALL.iter().copied() {
                     if !pending.contains_key(&section) {
                         self.saves.insert(section, SectionSave::Idle);
@@ -453,6 +537,7 @@ impl ViewModel for SettingsPageModel {
                     return Vec::new();
                 }
                 self.pending.remove(&section);
+                self.inflight.remove(&section);
                 match result {
                     Ok(snapshot) => {
                         // Merge only this section's baseline from the reload:
