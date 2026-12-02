@@ -1,0 +1,9 @@
+2026-12-02T04:29:07.598973857Z:shell::view::render: route switched route="install" elapsed_ms=15.561976999999999
+2026-12-02T04:29:13.454725687Z:shell::view::render: route switched route="health" elapsed_ms=13.246597000000001
+2026-12-02T04:29:19.314347189Z:shell::view::render: route switched route="host-tools" elapsed_ms=14.849959
+2026-12-02T04:29:25.171429849Z:shell::view::render: route switched route="proton-manager" elapsed_ms=8.749749
+2026-12-02T04:29:31.03921128Z:shell::view::render: route switched route="community" elapsed_ms=8.013221
+2026-12-02T04:29:36.932326965Z:shell::view::render: route switched route="discover" elapsed_ms=42.285876
+2026-12-02T04:29:42.772543042Z:shell::view::render: route switched route="compatibility" elapsed_ms=18.730888
+2026-12-02T04:29:48.63039704Z:shell::view::render: route switched route="settings" elapsed_ms=16.606424
+2026-12-02T04:29:54.487982397Z:shell::view::render: route switched route="library" elapsed_ms=20.244149999999998

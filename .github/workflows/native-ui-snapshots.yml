@@ -70,6 +70,26 @@ jobs:
         working-directory: src/crosshook-native
         run: env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test behavior
 
+      - name: Build the core-loop suite
+        # M2-09 (YAN-821): the core-loop parity target and the fixture-store
+        # suites it completes. Built first so the timed step measures the
+        # suite, not the compiler.
+        if: matrix.run == 1
+        working-directory: src/crosshook-native
+        run: >
+          cargo test --locked -p crosshook-ui --features test-support --no-run
+          --test core_loop --test profile_editor --test profile_workspace
+          --test profile_exchange --test hero_trainer
+
+      - name: Run the core-loop suite without a display server (3-minute budget)
+        if: matrix.run == 1
+        working-directory: src/crosshook-native
+        run: |
+          start=$(date +%s)
+          env -u DISPLAY -u WAYLAND_DISPLAY timeout 180 cargo test --locked -p crosshook-ui --features test-support \
+            --test core_loop --test profile_editor --test profile_workspace --test profile_exchange --test hero_trainer
+          echo "core-loop suite: $(( $(date +%s) - start )) s"
+
       - name: Extract PR base images
         if: github.event_name == 'pull_request'
         env:

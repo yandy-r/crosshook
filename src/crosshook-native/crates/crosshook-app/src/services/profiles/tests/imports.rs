@@ -16,6 +16,7 @@ fn imported(names: &[&str]) -> Option<AppEvent> {
     Some(AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Imported,
         names: names.iter().map(ToString::to_string).collect(),
+        origin: None,
     })
 }
 
@@ -263,6 +264,7 @@ async fn duplicate_records_copy_revision_lineage_and_event() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Duplicated,
             names: vec![copy.name],
+            origin: None,
         })
     );
 }

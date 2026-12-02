@@ -16,6 +16,7 @@ fn imported(names: &[&str]) -> Option<AppEvent> {
     Some(AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Imported,
         names: names.iter().map(ToString::to_string).collect(),
+        origin: None,
     })
 }
 

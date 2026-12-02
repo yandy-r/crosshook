@@ -52,6 +52,14 @@ Receiving from a channel (job, session and bus streams) is wake-on-event and
 may run on the foreground thread; anything that can block goes through
 `Session::run`. No bridge subscription uses a tick or interval.
 
+Idle check on E1 (YAN-2679, 2026-12-02, release build, 500 profiles, NVIDIA Vulkan): over 60 s
+idle, `perf stat` counted 6,581–6,703 context switches and 105–129 ms of `cpu-clock` with the bus
+subscriptions, against 6,578–6,695 and 129–133 ms in a control build without them; `pidstat`
+showed 0.20–0.25 % CPU either way. The bridge adds nothing measurable. About 100 of those
+switches per second come from one NVIDIA driver thread (`libnvidia-eglcore`, a 10 ms
+`pthread_cond_timedwait`) that does not exist on RADV. Numbers, commands and raw output:
+[`docs/internal/bench/native/E1-hyprland/bridge-idle/`](../../../../docs/internal/bench/native/E1-hyprland/bridge-idle/README.md).
+
 Enforcement: `scripts/check-ui-layering.sh` (with `--selftest`) rejects
 `crosshook_core::`, `crosshook_app::`, `std::fs`, `std::process` (except
 `ExitCode`), `rusqlite` and `reqwest` outside `src/bridge/`, including

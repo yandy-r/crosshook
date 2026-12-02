@@ -49,6 +49,7 @@ async fn legacy_import_matches_the_core_import_and_records_an_import_revision() 
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Imported,
             names: vec!["elden-ring".to_owned()],
+            origin: None,
         })
     );
     assert_eq!(

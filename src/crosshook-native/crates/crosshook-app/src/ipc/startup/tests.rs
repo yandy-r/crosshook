@@ -162,6 +162,7 @@ fn profiles_changed_payload_is_an_object_with_tagged_reason() {
             from: "Alpha".into(),
         },
         names: vec!["Beta".into()],
+        origin: None,
     };
     assert_eq!(
         serde_json::to_value(renamed).unwrap(),
@@ -170,10 +171,25 @@ fn profiles_changed_payload_is_an_object_with_tagged_reason() {
     let favorite = ProfilesChangedPayload {
         reason: ProfileChangeReason::FavoriteToggled,
         names: vec!["Alpha".into()],
+        origin: None,
     };
     assert_eq!(
         serde_json::to_value(favorite).unwrap(),
         json!({"reason": {"kind": "favorite_toggled"}, "names": ["Alpha"]})
+    );
+
+    let tagged = ProfilesChangedPayload {
+        reason: ProfileChangeReason::Saved,
+        names: vec!["Alpha".into()],
+        origin: Some(WriteOrigin::new(7, 11)),
+    };
+    assert_eq!(
+        serde_json::to_value(tagged).unwrap(),
+        json!({
+            "reason": {"kind": "saved"},
+            "names": ["Alpha"],
+            "origin": {"mount": 7, "seq": 11},
+        })
     );
 }
 
@@ -214,6 +230,7 @@ fn named_scan_completion_events_are_not_bridged() {
         AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Saved,
             names: vec![],
+            origin: None,
         },
         AppEvent::SessionStarted {
             session_id: serde_json::from_value(json!("550e8400-e29b-41d4-a716-446655440000"))
@@ -287,6 +304,7 @@ fn session_events_and_resync_map_to_launch_session_changed_payloads() {
         mapped(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Saved,
             names: vec![],
+            origin: None,
         }),
         None
     );
@@ -391,6 +409,7 @@ fn profiles_changed_and_persist_failures_map_to_their_events() {
         AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Deleted,
             names: vec!["Alpha".into()],
+            origin: None,
         },
         jobs,
     );

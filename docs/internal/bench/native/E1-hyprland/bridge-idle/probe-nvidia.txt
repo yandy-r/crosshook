@@ -1,0 +1,30 @@
+# busiest threads over 10 s idle (tid comm voluntary-switches/s)
+1502512 crosshook-ui-ba 100.9
+1502393 blocking-2 2
+1502389 blocking-1 2
+1502354 crosshook-ui-ba 0.7
+1502494 crosshook-ui-ba 0.5
+
+# perf record -g -t <busiest tid> -- sleep 5: frames by DSO
+    365 ([kernel.kallsyms])
+    168 
+    109 (/usr/lib/libc.so.6)
+     79 (/usr/lib/libnvidia-eglcore.so.615.78.08)
+      6 ([unknown])
+      4 ([vdso])
+
+# top call chain
+    10.51%  crosshook-ui-ba  [kernel.kallsyms]               [k] psi_account_irqtime
+            |
+            ---psi_account_irqtime
+               __schedule
+               schedule
+               __futex_wait
+               futex_wait
+               __x64_sys_futex
+               do_syscall_64
+               entry_SYSCALL_64_after_hwframe
+               0x7f27138a08f2
+               pthread_cond_timedwait
+               0x7f2682d7b4b0
+     8.70%  crosshook-ui-ba  [kernel.kallsyms]               [k] __schedule

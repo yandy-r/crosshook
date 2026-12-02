@@ -1,4 +1,4 @@
-import type { ProfileChangeReason, ProfilesChangedPayload } from '../types/profile-events';
+import type { ProfileChangeReason, ProfilesChangedPayload, ProfileWriteOrigin } from '../types/profile-events';
 
 type UnitReason = Exclude<ProfileChangeReason, { kind: 'renamed' }>;
 
@@ -29,6 +29,24 @@ function parseReason(value: unknown): ProfileChangeReason | null {
   return unitReason(value.kind);
 }
 
+function parseOrigin(value: unknown): ProfileWriteOrigin | null {
+  if (typeof value !== 'object' || value === null || !('mount' in value) || !('seq' in value)) {
+    return null;
+  }
+  const { mount, seq } = value;
+  if (
+    typeof mount !== 'number' ||
+    typeof seq !== 'number' ||
+    !Number.isSafeInteger(mount) ||
+    !Number.isSafeInteger(seq) ||
+    mount < 0 ||
+    seq < 0
+  ) {
+    return null;
+  }
+  return { mount, seq };
+}
+
 /**
  * Validates a `profiles-changed` payload at the event boundary. Returns `null`
  * for anything malformed; callers treat `null` as a conservative resync
@@ -43,7 +61,8 @@ export function parseProfilesChanged(payload: unknown): ProfilesChangedPayload |
   if (reason === null || !Array.isArray(names) || !names.every((name) => typeof name === 'string')) {
     return null;
   }
-  return { reason, names: [...names] };
+  const origin = 'origin' in payload ? parseOrigin(payload.origin) : null;
+  return { reason, names: [...names], ...(origin === null ? {} : { origin }) };
 }
 
 /** Whether a change can affect profile health. Only favorite toggles cannot. */

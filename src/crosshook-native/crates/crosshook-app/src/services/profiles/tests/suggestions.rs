@@ -20,6 +20,7 @@ fn saved_alpha() -> AppEvent {
     AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Saved,
         names: vec!["Alpha".to_string()],
+        origin: None,
     }
 }
 

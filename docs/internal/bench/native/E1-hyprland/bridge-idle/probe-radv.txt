@@ -1,0 +1,6 @@
+# RADV (VK_LOADER_DRIVERS_SELECT='radeon*'): busiest threads over 10 s idle
+2008859 blocking-3 2
+2008858 blocking-2 2
+2008856 blocking-1 2
+2008819 crosshook-ui-ba 0.7
+2008954 crossho:disk$3 0

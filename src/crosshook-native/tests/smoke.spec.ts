@@ -190,6 +190,30 @@ test.describe('library inspector', () => {
     expect(capture.errors).toEqual([]);
   });
 
+  for (const tabName of ['Overview', 'Profiles']) {
+    test(`the wheel over Hero Detail ${tabName} scrolls the Library route`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/?fixture=populated');
+      await page.getByRole('tab', { name: 'Library', exact: true }).click();
+      await page.getByRole('button', { name: 'View details for Test Game Alpha' }).click();
+
+      const detail = page.getByTestId('game-detail');
+      await detail.getByRole('tab', { name: tabName, exact: true }).click();
+      const routeScroll = page.locator('.crosshook-route-card-scroll').filter({ has: detail });
+      const panel = detail.getByRole('tabpanel', { name: tabName });
+      const wheelTarget = tabName === 'Profiles' ? panel.getByRole('region', { name: 'Profile editor' }) : panel;
+      await expect(wheelTarget).toHaveCSS('overflow-y', 'visible');
+      await wheelTarget.hover({ position: { x: 20, y: 20 } });
+
+      const scrollTop = () => routeScroll.evaluate((element) => element.scrollTop);
+      const beforeWheel = await scrollTop();
+      await page.mouse.wheel(0, 200);
+      await expect.poll(scrollTop).toBeGreaterThan(beforeWheel);
+      await page.mouse.wheel(0, -200);
+      await expect.poll(scrollTop).toBeLessThanOrEqual(beforeWheel);
+    });
+  }
+
   test('hero detail overview deep-link opens launch options tab', async ({ page }) => {
     const capture = attachConsoleCapture(page);
     await page.setViewportSize({ width: 1920, height: 1080 });

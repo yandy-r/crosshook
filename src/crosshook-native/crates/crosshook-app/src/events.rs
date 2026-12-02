@@ -27,6 +27,36 @@ pub enum StartupJobKind {
     BackgroundPortal,
 }
 
+/// Runtime-only correlation token for one caller-originated profile write.
+///
+/// The native autosave bridge derives this from its save request id and maps
+/// it back to that id when it receives the event. It is never persisted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+pub struct WriteOrigin {
+    mount: u64,
+    seq: u64,
+}
+
+impl WriteOrigin {
+    /// Creates a token from the caller's instance and sequence components.
+    #[must_use]
+    pub const fn new(mount: u64, seq: u64) -> Self {
+        Self { mount, seq }
+    }
+
+    /// Caller instance component.
+    #[must_use]
+    pub const fn mount(self) -> u64 {
+        self.mount
+    }
+
+    /// Per-instance sequence component.
+    #[must_use]
+    pub const fn seq(self) -> u64 {
+        self.seq
+    }
+}
+
 /// Why profiles changed. Serialized internally tagged as
 /// `{"kind":"<snake_case>", ...fields}` inside the `profiles-changed` payload.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -76,6 +106,8 @@ pub enum AppEvent {
         reason: ProfileChangeReason,
         /// Affected profile names.
         names: Vec<String>,
+        /// Runtime-only caller token when this write supplied one.
+        origin: Option<WriteOrigin>,
     },
     /// An explicit art fetch refreshed game art on disk. Views invalidate
     /// runtime image/backdrop caches; no profile persistence is implied.

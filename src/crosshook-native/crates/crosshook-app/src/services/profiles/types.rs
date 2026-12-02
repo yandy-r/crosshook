@@ -9,7 +9,7 @@ use crosshook_core::profile::GameProfile;
 use serde::{Deserialize, Serialize};
 
 use super::writer::CommitContext;
-use crate::{AppError, ProfileChangeReason};
+use crate::{AppError, ProfileChangeReason, WriteOrigin};
 
 /// Library card summary for one profile.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,6 +104,12 @@ pub(crate) trait ProfileMutation: Send + 'static {
     /// Whether this mutation may publish under `reason`. `commit` rejects a
     /// mismatch before any side effect.
     fn accepts(&self, reason: &ProfileChangeReason) -> bool;
+
+    /// Runtime-only origin to publish with this mutation, when its caller
+    /// needs to correlate the resulting event. Ordinary writes stay untagged.
+    fn write_origin(&self) -> Option<WriteOrigin> {
+        None
+    }
 
     /// Performs the primary persistence. Runs under the writer lock on the
     /// blocking pool. Must not run metadata effects itself; return them.

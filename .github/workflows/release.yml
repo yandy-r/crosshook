@@ -35,6 +35,11 @@ jobs:
       - name: Verify native version matches release tag
         run: ./scripts/check-release-versions.sh "${GITHUB_REF_NAME}"
 
+      # M1-52: an alpha, beta or rc needs its committed real-hardware checkpoint, and an rc
+      # (or a final release that has one) must pass it. Fails before any build starts.
+      - name: Verify the hardware perf checkpoint
+        run: ./scripts/check-release-checkpoint.sh "${GITHUB_REF_NAME}"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -265,6 +270,18 @@ jobs:
       - name: Validate release body
         run: ./scripts/validate-release-notes.sh "${GITHUB_REF_NAME}"
 
+      # Re-validates the checkpoint (checked first in build-release-binary) and lists the
+      # files to attach. See docs/internal/perf/hardware-checkpoint.md.
+      - name: Collect the hardware perf checkpoint
+        id: checkpoint
+        run: |
+          set -euo pipefail
+          {
+            echo 'files<<CHECKPOINT_FILES'
+            ./scripts/check-release-checkpoint.sh "${GITHUB_REF_NAME}" --list
+            echo 'CHECKPOINT_FILES'
+          } >> "$GITHUB_OUTPUT"
+
       # A tag with a dash (v0.7.0-alpha.1, -beta.1, -rc.1) is a GitHub pre-release and
       # never the "latest" release; the Flatpak bundle is attached either way.
       - name: Upload release assets to GitHub Release
@@ -277,6 +294,7 @@ jobs:
           make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
             dist/CrossHook_${{ env.RELEASE_VERSION }}_amd64.flatpak
+            ${{ steps.checkpoint.outputs.files }}
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

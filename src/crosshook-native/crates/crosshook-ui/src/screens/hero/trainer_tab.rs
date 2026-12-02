@@ -458,6 +458,7 @@ impl TrainerTab {
             keep_mine,
         });
         let job = TrainerSaveJob {
+            origin: id.into(),
             name,
             base,
             draft,

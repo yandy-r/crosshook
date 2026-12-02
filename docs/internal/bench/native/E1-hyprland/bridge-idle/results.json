@@ -1,0 +1,112 @@
+{
+  "display": "host",
+  "compositor": "Hyprland",
+  "fixture": "seed42",
+  "kernel": "7.2.15-4-omarchy",
+  "rounds": [
+    {
+      "round": 1,
+      "variant": "base",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-base",
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1463694,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 247095,
+            "uss_kb": 239060,
+            "rss_kb": 389140
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1463694,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 247094,
+            "uss_kb": 239060,
+            "rss_kb": 389140
+          }
+        ],
+        "presentations_total": 368
+      }
+    },
+    {
+      "round": 1,
+      "variant": "nobridge",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-nobridge",
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1473218,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 245676,
+            "uss_kb": 237612,
+            "rss_kb": 387852
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1473218,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 245676,
+            "uss_kb": 237612,
+            "rss_kb": 387852
+          }
+        ],
+        "presentations_total": 294
+      }
+    },
+    {
+      "round": 2,
+      "variant": "base",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-base",
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1481876,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 246232,
+            "uss_kb": 238184,
+            "rss_kb": 388352
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1481876,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 246233,
+            "uss_kb": 238184,
+            "rss_kb": 388352
+          }
+        ],
+        "presentations_total": 307
+      }
+    },
+    {
+      "round": 2,
+      "variant": "nobridge",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-nobridge",
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1489380,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 245664,
+            "uss_kb": 237584,
+            "rss_kb": 388064
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1489380,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 245665,
+            "uss_kb": 237584,
+            "rss_kb": 388064
+          }
+        ],
+        "presentations_total": 334
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+diff --git i/src/crosshook-native/crates/crosshook-ui/src/bridge/events.rs w/src/crosshook-native/crates/crosshook-ui/src/bridge/events.rs
+index 8e064c4f..958509a4 100644
+--- i/src/crosshook-native/crates/crosshook-ui/src/bridge/events.rs
++++ w/src/crosshook-native/crates/crosshook-ui/src/bridge/events.rs
+@@ -98,7 +98,9 @@ pub fn app_events<V: 'static>(
+     cx: &mut Context<V>,
+     on_event: impl FnMut(&mut V, UiEvent, &mut Context<V>) + 'static,
+ ) -> Task<()> {
+-    stream(cx, session.app_events(), on_event)
++    // YAN-2679 control: no app-event bus subscription.
++    let _ = (session, cx, on_event);
++    Task::ready(())
+ }
+ 
+ impl Session {

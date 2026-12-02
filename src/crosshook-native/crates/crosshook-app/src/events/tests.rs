@@ -136,6 +136,7 @@ async fn profiles_changed_round_trips_through_the_bus() {
             from: "Alpha".into(),
         },
         names: vec!["Beta".into()],
+        origin: None,
     };
     bus.publish(event.clone());
     assert_eq!(receiver.recv().await, Some(event));
@@ -148,6 +149,7 @@ async fn lagging_profile_subscriber_gets_resync_then_tail() {
     let changed = |name: &str| AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Saved,
         names: vec![name.to_string()],
+        origin: None,
     };
     bus.publish(changed("Alpha"));
     bus.publish(changed("Beta"));

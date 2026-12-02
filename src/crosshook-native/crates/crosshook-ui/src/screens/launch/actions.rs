@@ -114,7 +114,12 @@ pub fn build(
         },
         None,
         ButtonVariant::Secondary,
-        can_preview,
+        // Registered while building too: the preview modal opens once the
+        // dry-run answers, and a disabled control has left the focus layer by
+        // then, so the modal's scope would not save this button as its opener
+        // and closing it would strand focus. `request_preview` ignores a
+        // second request while one is in flight.
+        can_preview || preview_loading,
         {
             let flow = flow.clone();
             move |_, cx| flow.update(cx, super::flow::LaunchFlow::request_preview)

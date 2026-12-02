@@ -1,0 +1,15 @@
+diff --git i/src/crosshook-native/crates/crosshook-ui/src/app.rs w/src/crosshook-native/crates/crosshook-ui/src/app.rs
+index 1d45270c..054e2833 100644
+--- i/src/crosshook-native/crates/crosshook-ui/src/app.rs
++++ w/src/crosshook-native/crates/crosshook-ui/src/app.rs
+@@ -109,9 +109,7 @@ fn primary_display_size(cx: &gpui::App) -> Option<(u32, u32)> {
+ /// Embedded fonts, the CrossHook theme from the startup settings, and GPUI
+ /// Kit's theme pointed at it.
+ fn install_theme(session: &Session, cx: &mut gpui::App) {
+-    if let Err(error) = theme::fonts::register(cx) {
+-        tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
+-    }
++    // YAN-2673 control: embedded font registration omitted.
+     apply_theme(session.theme_options(), cx);
+ }
+ 

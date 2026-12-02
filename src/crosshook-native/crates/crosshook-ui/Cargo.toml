@@ -109,3 +109,9 @@ required-features = ["test-support"]
 [[test]]
 name = "hero_trainer"
 required-features = ["test-support"]
+
+[[test]]
+# Core-loop parity and interaction tests (M2-09): the production shell over
+# fixture stores with a fake launch runner.
+name = "core_loop"
+required-features = ["test-support"]

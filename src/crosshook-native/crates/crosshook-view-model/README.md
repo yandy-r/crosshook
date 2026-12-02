@@ -561,12 +561,18 @@ merging into one pure state machine:
   (`AutosaveInstant`), drive at most one timer per editor matching
   `scheduled_tick()`, echo `SaveRequest.id` in `SaveSucceeded` / `SaveFailed`,
   and forward `ProfilesChanged` / `Resync` via `external_changes_from_app_event`
-  (`app` feature; revision hashes attach only to single-profile changes).
+  (`app` feature; revision hashes and `WriteOrigin` → `SaveId` correlation
+  attach only to single-profile changes). Native editor and Hero trainer
+  autosave pass `SaveRequest.id` through `ProfileWriter::save_with_origin`;
+  dedicated section bridges must likewise use the matching
+  `save_*_with_origin` writer method.
   `FullProfile` edits update `latest_draft_revision` and `base_revision`, and
-  `pending_self_writes` suppresses `Saved` / `PresetApplied` echoes by
-  `ExternalChange.origin_save_id` (when supplied by the bridge, even if saving
-  normalized the committed revision before `SaveSucceeded` arrived) or by
-  matching revision hash. Dedicated `Section` writes instead store section
+  pending self-write ids suppress `Saved` / `PresetApplied` echoes by
+  `ExternalChange.origin_save_id` in either event/reply order, even if saving
+  normalized the committed revision. Untagged or differently tagged writes
+  during dirty or in-flight work remain external even at the same hash. Once
+  local work has settled, a notification matching the current `base_revision`
+  remains an identical-content no-op rather than pending-write correlation. Dedicated `Section` writes instead store section
   fingerprints in `section_saved_revs` without clobbering `base_revision`, and
   clear `disk_base_matches` so neither external reverts nor local full-profile
   edits back to the old `base_revision` are suppressed as no-ops; `FullProfile`
