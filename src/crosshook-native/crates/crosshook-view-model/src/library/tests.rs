@@ -439,6 +439,36 @@ fn buffer_overflow_drops_events_and_requests_one_snapshot() {
 }
 
 #[test]
+fn favorites_count_covers_empty_filtered_and_toggled_cards() {
+    Script::new(LibraryViewModel::default())
+        .assert_state(|vm| assert_eq!(vm.favorites_count(), 0))
+        .into_inner();
+    Script::new(loaded(vec![
+        card("a").favorite().build(),
+        card("b").build(),
+        card("c").favorite().build(),
+    ]))
+    .assert_state(|vm| assert_eq!(vm.favorites_count(), 2))
+    // The count is over every card, not the visible ones.
+    .step(Intent::SetFilter(LibraryFilter::Installed), [])
+    .assert_state(|vm| {
+        assert_eq!(vm.favorites_count(), 2);
+        assert!(names(vm).is_empty());
+    })
+    .step(Intent::SetFilter(LibraryFilter::All), [])
+    .step(toggle("b"), [set("b", true)])
+    .assert_state(|vm| assert_eq!(vm.favorites_count(), 3))
+    .step(saved("b", true, Ok(())), [])
+    .assert_state(|vm| assert_eq!(vm.favorites_count(), 3))
+    // A failed save rolls the optimistic toggle (and the count) back.
+    .step(toggle("a"), [set("a", false)])
+    .assert_state(|vm| assert_eq!(vm.favorites_count(), 2))
+    .step(saved("a", false, Err(unavailable())), [])
+    .assert_state(|vm| assert_eq!(vm.favorites_count(), 3))
+    .into_inner();
+}
+
+#[test]
 fn toggle_favorite_is_optimistic_and_a_failed_save_reverts_it() {
     Script::new(loaded(plain(&["alpha", "beta"])))
         .step(Intent::SetFilter(LibraryFilter::Favorites), [])

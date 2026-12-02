@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use crate::hero::HeroTab;
+use crate::library::LibraryFilter;
 use crate::profile::AutosaveEvent;
 use crate::ViewModel;
 
@@ -34,6 +35,12 @@ pub struct RouteState<R> {
     pub route: R,
     /// The Hero Detail destination, when open.
     pub hero: Option<HeroLocation>,
+    /// The Library filter active at this location. Only meaningful on the
+    /// Library route (Hero Detail keeps the filter of the list it covers);
+    /// other routes keep the default. Two Library locations that differ only
+    /// by filter are different locations, so Back returns to the previous
+    /// filter (YAN-2790).
+    pub library_filter: LibraryFilter,
     /// Scroll and selection within the current page.
     pub viewport: Viewport,
 }
@@ -44,12 +51,15 @@ impl<R: PartialEq> RouteState<R> {
         Self {
             route,
             hero: None,
+            library_filter: LibraryFilter::default(),
             viewport: Viewport::default(),
         }
     }
 
     fn same_location(&self, other: &Self) -> bool {
-        self.route == other.route && self.hero == other.hero
+        self.route == other.route
+            && self.hero == other.hero
+            && self.library_filter == other.library_filter
     }
 }
 
@@ -68,6 +78,10 @@ pub enum Navigation<R> {
     RememberViewport(Viewport),
     /// Remember the visible Hero tab without adding a navigation entry.
     RememberHeroTab(HeroTab),
+    /// Snapshot the Library filter (set from the toolbar) into the current
+    /// entry without adding a navigation entry, so leaving and returning —
+    /// or pushing a quick-filter location — keeps it as the Back target.
+    RememberLibraryFilter(LibraryFilter),
     /// Follow a renamed profile in existing entries and selections.
     ProfileRenamed {
         /// Previous name.
@@ -139,6 +153,7 @@ impl<R: PartialEq> NavHistory<R> {
             Navigation::Forward => self.can_go_forward(),
             Navigation::RememberViewport(_)
             | Navigation::RememberHeroTab(_)
+            | Navigation::RememberLibraryFilter(_)
             | Navigation::ProfileRenamed { .. } => false,
         }
     }
@@ -192,6 +207,10 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
                 if let Some(hero) = &mut self.current.hero {
                     hero.tab = tab;
                 }
+                return Vec::new();
+            }
+            Navigation::RememberLibraryFilter(filter) => {
+                self.current.library_filter = filter;
                 return Vec::new();
             }
             Navigation::ProfileRenamed { from, to } => {
