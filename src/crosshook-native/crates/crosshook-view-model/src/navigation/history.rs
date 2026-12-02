@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use crate::hero::HeroTab;
 use crate::library::LibraryFilter;
 use crate::profile::AutosaveEvent;
+use crate::settings::SettingsSection;
 use crate::ViewModel;
 
 /// Maximum number of entries in each history stack.
@@ -41,6 +42,11 @@ pub struct RouteState<R> {
     /// by filter are different locations, so Back returns to the previous
     /// filter (YAN-2790).
     pub library_filter: LibraryFilter,
+    /// The Settings section shown at this location. Only meaningful on the
+    /// Settings route; other routes keep `None` (the first section). Two
+    /// Settings locations that differ only by section are different
+    /// locations, so Back returns to the previous section (M3-06).
+    pub settings_section: Option<SettingsSection>,
     /// Scroll and selection within the current page.
     pub viewport: Viewport,
 }
@@ -52,6 +58,7 @@ impl<R: PartialEq> RouteState<R> {
             route,
             hero: None,
             library_filter: LibraryFilter::default(),
+            settings_section: None,
             viewport: Viewport::default(),
         }
     }
@@ -60,6 +67,7 @@ impl<R: PartialEq> RouteState<R> {
         self.route == other.route
             && self.hero == other.hero
             && self.library_filter == other.library_filter
+            && self.settings_section == other.settings_section
     }
 }
 
@@ -82,6 +90,9 @@ pub enum Navigation<R> {
     /// entry without adding a navigation entry, so leaving and returning —
     /// or pushing a quick-filter location — keeps it as the Back target.
     RememberLibraryFilter(LibraryFilter),
+    /// Snapshot the Settings section (set from the section list) into the
+    /// current entry without adding a navigation entry (M3-06).
+    RememberSettingsSection(SettingsSection),
     /// Follow a renamed profile in existing entries and selections.
     ProfileRenamed {
         /// Previous name.
@@ -154,6 +165,7 @@ impl<R: PartialEq> NavHistory<R> {
             Navigation::RememberViewport(_)
             | Navigation::RememberHeroTab(_)
             | Navigation::RememberLibraryFilter(_)
+            | Navigation::RememberSettingsSection(_)
             | Navigation::ProfileRenamed { .. } => false,
         }
     }
@@ -211,6 +223,10 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
             }
             Navigation::RememberLibraryFilter(filter) => {
                 self.current.library_filter = filter;
+                return Vec::new();
+            }
+            Navigation::RememberSettingsSection(section) => {
+                self.current.settings_section = Some(section);
                 return Vec::new();
             }
             Navigation::ProfileRenamed { from, to } => {

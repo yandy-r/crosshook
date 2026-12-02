@@ -365,6 +365,12 @@ const COMPATIBILITY: RouteInfo = RouteInfo {
     gamepad: UNPORTED,
 };
 
+/// Settings' entry point: its first section's nav entry.
+const SETTINGS_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "settings.nav.general",
+    ..UNPORTED
+};
+
 const SETTINGS: RouteInfo = RouteInfo {
     id: "settings",
     nav_label: "Settings",
@@ -375,8 +381,8 @@ const SETTINGS: RouteInfo = RouteInfo {
     summary: "Startup behavior, storage paths, integrations, and recent file history.",
     art: Icon::ArtSettings,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: SETTINGS_GAMEPAD,
 };
 
 #[cfg(test)]

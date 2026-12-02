@@ -22,9 +22,32 @@ impl Shell {
     pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         let destination = if route == Route::Library {
             self.library_destination(cx)
+        } else if route == Route::Settings {
+            self.settings_destination(cx)
         } else {
             RouteState::page(route)
         };
+        self.navigate_to(destination, window, cx);
+    }
+
+    pub(super) fn settings_destination(&self, cx: &App) -> RouteState<Route> {
+        let mut route = RouteState::page(Route::Settings);
+        if let Some(settings) = &self.settings {
+            route.settings_section = Some(settings.read(cx).view_model().section());
+        }
+        route
+    }
+
+    /// A Settings section selection as a history location, so Back and
+    /// Forward move between visited sections (M3-06).
+    pub fn navigate_to_settings_section(
+        &mut self,
+        section: crosshook_view_model::settings::SettingsSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut destination = RouteState::page(Route::Settings);
+        destination.settings_section = Some(section);
         self.navigate_to(destination, window, cx);
     }
 
@@ -175,6 +198,13 @@ impl Shell {
                     .reduce(Navigation::RememberLibraryFilter(filter));
             }
         }
+        if self.route() == Route::Settings {
+            if let Some(settings) = &self.settings {
+                let section = settings.read(cx).view_model().section();
+                self.history
+                    .reduce(Navigation::RememberSettingsSection(section));
+            }
+        }
     }
 
     fn restore_route(&mut self, from_hero: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -232,6 +262,12 @@ impl Shell {
             });
             key = RouteKey::new("library.hero");
             self.request_focus(selected_tab_focus_id(hero.read(cx)));
+        } else if destination.route == Route::Settings {
+            if let Some(section) = destination.settings_section {
+                if let Some(settings) = self.settings.clone() {
+                    settings.update(cx, |screen, cx| screen.restore_section(section, cx));
+                }
+            }
         } else if destination.route == Route::Library {
             if let Some(hero) = &self.hero {
                 hero.update(cx, |screen, cx| screen.send(HeroIntent::Close, cx));

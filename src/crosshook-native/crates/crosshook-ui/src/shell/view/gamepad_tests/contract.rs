@@ -30,9 +30,12 @@ fn zone_cycle(h: &Harness, cx: &mut VisualTestContext) -> Vec<Zone> {
     visited
 }
 
-/// Whether the shell draws no Library page (no host was given).
-fn hostless(h: &Harness, cx: &mut VisualTestContext) -> bool {
-    h.view.read_with(cx, |shell, _| !shell.page_hosted())
+/// Whether the shell draws no page for `route` (no host was given).
+fn hostless(h: &Harness, cx: &mut VisualTestContext, route: Route) -> bool {
+    h.view.read_with(cx, |shell, _| match route {
+        Route::Settings => shell.settings_page().is_none(),
+        _ => !shell.page_hosted(),
+    })
 }
 
 #[gpui::test]
@@ -144,7 +147,11 @@ fn every_route_passes_its_contract_and_draws_its_default_in_its_zone(cx: &mut Te
             shell.focus_control(&FocusId::from(contract.default_focus), window, cx)
         });
         cx.run_until_parked();
-        assert_eq!(default_drawn, !(info.ported && hostless(&h, cx)), "{to:?}");
+        assert_eq!(
+            default_drawn,
+            !(info.ported && hostless(&h, cx, to)),
+            "{to:?}"
+        );
 
         // B lands in the declared zone, on the declared default or, for a hostless ported
         // route, the zone's first item: the header's Back once there is history, else the

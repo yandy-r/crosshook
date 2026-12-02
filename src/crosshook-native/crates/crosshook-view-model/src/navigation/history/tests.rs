@@ -1,5 +1,6 @@
 use super::*;
 use crate::library::LibraryFilter;
+use crate::settings::SettingsSection;
 use crate::testing::Script;
 
 fn library_with(filter: LibraryFilter) -> RouteState<&'static str> {
@@ -133,6 +134,37 @@ fn a_toolbar_filter_change_is_remembered_without_a_history_entry() {
         .step(Navigation::Push(running), TRANSITION)
         .step(Navigation::Back, TRANSITION)
         .assert_state(|history| assert_eq!(history.current(), &favorites));
+}
+
+#[test]
+fn settings_section_is_a_location_so_back_returns_to_the_previous_section() {
+    fn settings_with(section: SettingsSection) -> RouteState<&'static str> {
+        let mut state = RouteState::page("settings");
+        state.settings_section = Some(section);
+        state
+    }
+    let general = settings_with(SettingsSection::General);
+    let appearance = settings_with(SettingsSection::Appearance);
+    let _ = Script::new(NavHistory::new(general.clone()))
+        .assert_state(|history| {
+            assert!(!history.will_navigate(&Navigation::Push(general.clone())));
+            assert!(history.will_navigate(&Navigation::Push(appearance.clone())));
+        })
+        .step(Navigation::Push(general.clone()), [])
+        .step(Navigation::Push(appearance.clone()), TRANSITION)
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &general))
+        .step(
+            Navigation::RememberSettingsSection(SettingsSection::Profiles),
+            [],
+        )
+        .assert_state(|history| {
+            assert_eq!(
+                history.current().settings_section,
+                Some(SettingsSection::Profiles)
+            );
+            assert!(history.can_go_forward());
+        });
 }
 
 #[test]

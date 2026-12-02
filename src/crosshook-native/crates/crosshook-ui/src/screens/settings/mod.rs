@@ -1,0 +1,364 @@
+//! The Settings page (M3-06): a section list (left at desk widths, top
+//! segmented at deck width) with the selected section's pane, saved
+//! through the bridge's typed partial updates.
+//!
+//! Parity oracle: Classic `SettingsPage.tsx`, `SettingsPanel.tsx` and
+//! `components/settings/*`. State lives in [`SettingsPageModel`];
+//! this module draws it and turns input into intents. The framework is
+//! the reusable part later issues plug into: a section is one
+//! [`SettingsSection`] entry, one `*_section` builder and its patch
+//! fields. M3-09 (storage health, diagnostic export), M3-10 (Advanced
+//! content) and M4-08 (manage launchers) slots render as unwired
+//! placeholders. Appearance/accessibility changes apply live through
+//! the theme; renderer and profiles-directory changes show the restart
+//! banner. The SteamGridDB key only ever travels as a [`Secret`].
+
+mod accessibility;
+mod advanced;
+mod appearance;
+mod controls;
+mod general;
+mod layout;
+mod placeholders;
+mod prefix_deps;
+mod profiles;
+mod proton_defaults;
+mod runner;
+mod steamgriddb;
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
+use crosshook_widgets::form::{SecretInputState, SelectState, TextInputState};
+use crosshook_widgets::icons::Icon;
+use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::theme::Theme;
+use gpui::{App, AppContext as _, Context, Entity, ScrollHandle, Window};
+
+use crate::bridge::{dispatch_observed, EffectRunner};
+use crate::platform::dialogs::FileDialogs;
+use crate::platform::links::ExternalLinks;
+
+/// Section navigation callback (the shell records it in history).
+pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
+/// Restart-now callback (the bridge shuts down and re-execs).
+pub type RestartFn = Rc<dyn Fn(&mut App)>;
+/// Live appearance callback: raw choices + scale + resolved controller.
+/// The bridge records them on the session (so the portal listener
+/// resolves the same state) and applies the theme.
+pub type AppearanceFn = Rc<
+    dyn Fn(
+        crosshook_view_model::settings::ContrastChoice,
+        crosshook_view_model::settings::MotionChoice,
+        crosshook_view_model::settings::DensityChoice,
+        f32,
+        bool,
+        &mut App,
+    ),
+>;
+
+/// What the Settings page needs from outside the view.
+#[derive(Clone)]
+pub struct SettingsHost {
+    /// Runs the view-model's effects (load, saves, key, recent, reset).
+    pub runner: Rc<dyn EffectRunner<SettingsPageModel>>,
+    /// Portal file/directory pickers (M1-22, no gtk3).
+    pub dialogs: Rc<dyn FileDialogs>,
+    /// Allow-listed OpenURI links.
+    pub links: Rc<dyn ExternalLinks>,
+    /// Records a section selection in shell history. Filled by the shell.
+    pub on_section: Option<SectionFn>,
+    /// Restarts the app.
+    pub restart: Option<RestartFn>,
+    /// Applies live appearance choices through the session.
+    pub on_appearance: Option<AppearanceFn>,
+    /// Whether controller `auto` is active on this host (Deck/gamescope),
+    /// for live resolution before the next start.
+    pub controller_auto_active: bool,
+}
+
+/// Focus id of a section's nav entry.
+pub fn nav_focus_id(section: SettingsSection) -> String {
+    format!("settings.nav.{}", section.id())
+}
+
+/// Default focus of the Settings route (its first nav entry).
+pub const DEFAULT_FOCUS: &str = "settings.nav.general";
+
+/// Icon of a section in the nav list (native icon set).
+pub fn section_icon(section: SettingsSection) -> Icon {
+    match section {
+        SettingsSection::General => Icon::Settings,
+        SettingsSection::Runner => Icon::Play,
+        SettingsSection::ProtonDefaults => Icon::HardDriveDownload,
+        SettingsSection::Appearance => Icon::LayoutGrid,
+        SettingsSection::Accessibility => Icon::User,
+        SettingsSection::PrefixDeps => Icon::Wrench,
+        SettingsSection::Profiles => Icon::List,
+        SettingsSection::SteamGridDb => Icon::Globe,
+        SettingsSection::Advanced => Icon::Terminal,
+        SettingsSection::ManageLaunchers => Icon::ExternalLink,
+        SettingsSection::StorageHealth => Icon::HeartPulse,
+        SettingsSection::DiagnosticExport => Icon::Download,
+    }
+}
+
+/// The Settings page's state: the view-model, the input states and the
+/// host links. Created by the shell when its host is given.
+pub struct SettingsScreen {
+    vm: SettingsPageModel,
+    runner: Rc<dyn EffectRunner<SettingsPageModel>>,
+    dialogs: Rc<dyn FileDialogs>,
+    links: Rc<dyn ExternalLinks>,
+    overlays: Overlays,
+    on_section: Option<SectionFn>,
+    restart: Option<RestartFn>,
+    on_appearance: Option<AppearanceFn>,
+    controller_auto_active: bool,
+    texts: HashMap<&'static str, Entity<TextInputState>>,
+    selects: HashMap<&'static str, Entity<SelectState>>,
+    secret: Entity<SecretInputState>,
+    scroll: ScrollHandle,
+    started: bool,
+    /// Resolved controller mode once the user picks one this session;
+    /// `None` leaves the startup reader untouched.
+    controller_choice: Option<bool>,
+}
+
+impl SettingsScreen {
+    /// Creates the screen; call [`Self::start`] once it is attached.
+    pub fn new(
+        host: SettingsHost,
+        overlays: Overlays,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut texts = HashMap::new();
+        for id in TEXT_IDS {
+            texts.insert(*id, cx.new(|cx| TextInputState::new(window, cx)));
+        }
+        let mut selects = HashMap::new();
+        for id in SELECT_IDS {
+            selects.insert(*id, cx.new(|_| SelectState::new()));
+        }
+        Self {
+            vm: SettingsPageModel::new(),
+            runner: host.runner,
+            dialogs: host.dialogs,
+            links: host.links,
+            overlays,
+            on_section: host.on_section,
+            restart: host.restart,
+            on_appearance: host.on_appearance,
+            controller_auto_active: host.controller_auto_active,
+            texts,
+            selects,
+            secret: cx.new(|cx| SecretInputState::new(window, cx)),
+            scroll: ScrollHandle::new(),
+            started: false,
+            controller_choice: None,
+        }
+    }
+
+    /// Loads the settings once (mount). Later calls are no-ops.
+    pub fn start(&mut self, cx: &mut Context<Self>) {
+        if self.started {
+            return;
+        }
+        self.started = true;
+        self.run_load(cx);
+    }
+
+    fn run_load(&mut self, cx: &mut Context<Self>) {
+        let runner = self.runner.clone();
+        crate::bridge::call(cx, runner.run(PageEffect::Load), |view, answer, cx| {
+            if let Some(intent) = answer {
+                view.dispatch(intent, cx);
+            }
+        })
+        .detach();
+    }
+
+    /// Reduces `intent` and runs its effects, applying live theme and
+    /// controller changes after every step.
+    pub fn dispatch(&mut self, intent: PageIntent, cx: &mut Context<Self>) {
+        let picks_controller = matches!(
+            intent,
+            PageIntent::Edit(crosshook_view_model::settings::SettingsEdit::Controller(_))
+        );
+        let runner = self.runner.clone();
+        dispatch_observed(
+            self,
+            intent,
+            |view: &mut SettingsScreen| &mut view.vm,
+            SettingsScreen::apply_live,
+            &runner,
+            cx,
+        );
+        if picks_controller {
+            self.controller_choice = Some(self.resolved_controller());
+        }
+    }
+
+    /// The user's live controller choice, once picked this session.
+    pub fn controller_choice(&self) -> Option<bool> {
+        self.controller_choice
+    }
+
+    /// Selects a section from the nav. With a shell, the selection is a
+    /// history push and the shell's restore sets the section (so the
+    /// departing entry keeps the old section); hostless, it applies at
+    /// once.
+    pub fn select_section(
+        &mut self,
+        section: SettingsSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.vm.section() == section {
+            return;
+        }
+        if let Some(on_section) = &self.on_section {
+            let callback = on_section.clone();
+            window.defer(cx, move |window, cx| callback(section, window, cx));
+        } else {
+            self.dispatch(PageIntent::SelectSection(section), cx);
+        }
+    }
+
+    /// Restores a section from shell history (back/forward): no new entry.
+    pub fn restore_section(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
+        if self.vm.section() != section {
+            self.dispatch(PageIntent::RestoreSection(section), cx);
+        }
+    }
+
+    /// The section pane's scroll handle (the shell registers it with
+    /// the focus layer so keyboard/D-pad moves reveal the control).
+    pub fn scroll_handle(&self) -> ScrollHandle {
+        self.scroll.clone()
+    }
+
+    /// The view-model (tests and the shell).
+    pub fn view_model(&self) -> &SettingsPageModel {
+        &self.vm
+    }
+
+    /// Applies scale/density/contrast/motion live and reports a resolved
+    /// controller change to the shell. `Auto` contrast/motion keep the
+    /// running values; the portal listener owns them.
+    fn apply_live(&mut self, cx: &mut Context<Self>) {
+        if let Some(on_appearance) = self.on_appearance.clone() {
+            let draft = self.vm.draft().clone();
+            let scale =
+                crosshook_view_model::settings::page_model::parse_scale(&draft.ui_scale_text)
+                    .map(|v| v as f32)
+                    .unwrap_or(self.vm.snapshot().ui_scale as f32);
+            let resolved = self.resolved_controller();
+            on_appearance(
+                draft.contrast,
+                draft.motion,
+                draft.density,
+                scale,
+                resolved,
+                cx,
+            );
+            return;
+        }
+        let current = *Theme::global(cx).options();
+        let draft = self.vm.draft().clone();
+        let snapshot = self.vm.snapshot().clone();
+        let scale = crosshook_view_model::settings::page_model::parse_scale(&draft.ui_scale_text)
+            .map(|v| v as f32)
+            .unwrap_or(snapshot.ui_scale as f32);
+        let mut options = current;
+        options.ui_scale = scale;
+        options.density = match draft.density {
+            crosshook_view_model::settings::DensityChoice::Compact => {
+                crosshook_widgets::theme::Density::Compact
+            }
+            crosshook_view_model::settings::DensityChoice::Comfortable => {
+                crosshook_widgets::theme::Density::Comfortable
+            }
+            crosshook_view_model::settings::DensityChoice::Spacious => {
+                crosshook_widgets::theme::Density::Spacious
+            }
+        };
+        match draft.contrast {
+            crosshook_view_model::settings::ContrastChoice::On => {
+                options.contrast = crosshook_widgets::theme::Contrast::High;
+            }
+            crosshook_view_model::settings::ContrastChoice::Off => {
+                options.contrast = crosshook_widgets::theme::Contrast::Standard;
+            }
+            // Hostless fallback (tests): no portal snapshot exists, so
+            // Auto resolves to the no-preference defaults. Production
+            // delegates to the bridge, which uses the real portal value.
+            crosshook_view_model::settings::ContrastChoice::Auto => {
+                options.contrast = crosshook_widgets::theme::Contrast::Standard;
+            }
+        }
+        match draft.motion {
+            crosshook_view_model::settings::MotionChoice::Reduced => options.reduced_motion = true,
+            crosshook_view_model::settings::MotionChoice::Full => options.reduced_motion = false,
+            crosshook_view_model::settings::MotionChoice::Auto => options.reduced_motion = false,
+        }
+        // Controller flag follows the resolved mode; the shell starts
+        // or stops the reader when it changes (see `resolved_controller`).
+        options.controller_mode = self.resolved_controller();
+        if options != current {
+            // Production installs the GPUI Kit theme at startup; headless
+            // shell tests only carry the widgets theme.
+            if cx.try_global::<gpui_component::Theme>().is_some() {
+                crate::app::apply_theme(options, cx);
+            } else {
+                Theme::set_global(Theme::global(cx).with_options(options), cx);
+            }
+            cx.refresh_windows();
+        }
+    }
+
+    /// Controller mode resolved against this host: explicit `on`/`off`
+    /// win; `auto` follows Deck/gamescope detection. The shell compares
+    /// it with the running reader and starts/stops it live.
+    pub fn resolved_controller(&self) -> bool {
+        match self.vm.draft().controller {
+            crosshook_view_model::settings::ControllerChoice::On => true,
+            crosshook_view_model::settings::ControllerChoice::Off => false,
+            crosshook_view_model::settings::ControllerChoice::Auto => self.controller_auto_active,
+        }
+    }
+}
+
+/// Text input ids (one `TextInputState` each).
+const TEXT_IDS: &[&str] = &[
+    "settings.general.proton-path",
+    "settings.general.preset-id",
+    "settings.proton.provider",
+    "settings.proton.install-root",
+    "settings.proton.binary-path",
+    "settings.appearance.scale",
+    "settings.appearance.recent-limit",
+    "settings.prefix-deps.binary-path",
+    "settings.profiles.directory",
+    "settings.profiles.history-limit",
+];
+
+/// Select ids (one `SelectState` each).
+const SELECT_IDS: &[&str] = &[
+    "settings.general.launch-method",
+    "settings.general.trainer-mode",
+    "settings.runner.preference",
+    "settings.appearance.density",
+    "settings.appearance.renderer",
+    "settings.appearance.log-filter",
+    "settings.accessibility.contrast",
+    "settings.accessibility.motion",
+    "settings.accessibility.controller",
+];
+
+/// Builds the page content (nav + section pane) and registers its
+/// controls with `focus`, in Tab order. The shell places it under the
+/// route banner.
+pub use layout::build;

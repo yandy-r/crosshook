@@ -1,7 +1,7 @@
 //! Cheap handle to the bootstrapped app for gpui callbacks.
 
 use std::future::Future;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::jobs::JobId;
@@ -15,7 +15,27 @@ use super::renderer_policy::StartupUi;
 use super::runtime;
 use super::streams::JobStream;
 use super::theme_prefs::{resolve_contrast, resolve_reduced_motion, PortalAppearance};
-use crosshook_widgets::theme::ThemeOptions;
+use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
+use crosshook_widgets::theme::{Density, ThemeOptions};
+
+/// Display preferences as currently chosen (startup values, then live
+/// Settings edits). The portal listener and the Settings page resolve
+/// the theme from this one state, so an OS appearance event can never
+/// undo a live edit, and `auto` always follows the latest portal value.
+#[derive(Debug, Clone, Copy)]
+pub struct LivePrefs {
+    /// High-contrast preference (raw, unresolved).
+    pub contrast: HighContrastPreference,
+    /// Reduced-motion preference (raw, unresolved).
+    pub motion: ReducedMotionPreference,
+    /// Spacing density.
+    pub density: Density,
+    /// UI scale factor.
+    pub scale: f32,
+    /// Resolved controller mode once Settings changes it; `None` keeps
+    /// the startup resolution.
+    pub controller: Option<bool>,
+}
 
 use crate::platform::renderer::RendererPlan;
 use crate::shell::LayoutPrefs;
@@ -33,6 +53,10 @@ pub struct Session {
     pane_writer: PaneWriter,
     /// The controller resolution, fixed by [`Session::resolve_controller`].
     controller: Arc<OnceLock<ControllerSession>>,
+    /// Live display preferences (Settings edits land here).
+    live: Arc<Mutex<LivePrefs>>,
+    /// Latest portal appearance the listener reported.
+    portal: Arc<Mutex<PortalAppearance>>,
 }
 
 impl Session {
@@ -48,6 +72,13 @@ impl Session {
             &handle,
             std::mem::take(&mut ui.panes),
         );
+        let live = LivePrefs {
+            contrast: ui.high_contrast,
+            motion: ui.reduced_motion,
+            density: ui.theme.density,
+            scale: ui.theme.ui_scale,
+            controller: None,
+        };
         Self {
             app,
             handle,
@@ -56,6 +87,68 @@ impl Session {
             layout_writer,
             pane_writer,
             controller: Arc::default(),
+            live: Arc::new(Mutex::new(live)),
+            portal: Arc::new(Mutex::new(PortalAppearance::default())),
+        }
+    }
+
+    /// Records live Settings choices (contrast/motion/density/scale and
+    /// the resolved controller mode) for the portal listener.
+    pub fn update_live(
+        &self,
+        contrast: HighContrastPreference,
+        motion: ReducedMotionPreference,
+        density: Density,
+        scale: f32,
+        controller: bool,
+    ) {
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = LivePrefs {
+            contrast,
+            motion,
+            density,
+            scale,
+            controller: Some(controller),
+        };
+    }
+
+    /// The current live preferences.
+    pub fn live_prefs(&self) -> LivePrefs {
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Stores the portal appearance the listener just reported.
+    pub fn store_portal(&self, portal: PortalAppearance) {
+        *self
+            .portal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = portal;
+    }
+
+    /// The latest portal appearance (`default` until the listener runs).
+    pub fn current_portal(&self) -> PortalAppearance {
+        *self
+            .portal
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Theme options from the live preferences and the latest portal
+    /// appearance: the one resolution Settings edits and OS events share.
+    pub fn theme_options_live(&self) -> ThemeOptions {
+        let live = self.live_prefs();
+        let portal = self.current_portal();
+        ThemeOptions {
+            contrast: resolve_contrast(live.contrast, portal.high_contrast),
+            reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
+            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
+            density: live.density,
+            ui_scale: live.scale,
         }
     }
 
@@ -67,11 +160,13 @@ impl Session {
     /// The startup options with the persisted `auto` contrast and motion choices resolved
     /// against the OS; explicit choices are unaffected.
     pub fn theme_options_with_portal(&self, portal: PortalAppearance) -> ThemeOptions {
+        let live = self.live_prefs();
         ThemeOptions {
-            contrast: resolve_contrast(self.ui.high_contrast, portal.high_contrast),
-            reduced_motion: resolve_reduced_motion(self.ui.reduced_motion, portal.reduced_motion),
-            controller_mode: self.controller().enabled,
-            ..self.ui.theme
+            contrast: resolve_contrast(live.contrast, portal.high_contrast),
+            reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
+            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
+            density: live.density,
+            ui_scale: live.scale,
         }
     }
 

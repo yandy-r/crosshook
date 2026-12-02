@@ -156,6 +156,7 @@ mod tests {
             library: None,
             hero: None,
             launch: None,
+            settings: None,
             proton_manager: None,
             instance_unguarded: false,
             controller_mode: false,

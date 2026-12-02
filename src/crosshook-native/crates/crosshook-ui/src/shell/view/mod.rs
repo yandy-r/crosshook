@@ -43,6 +43,7 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
+use crate::screens::settings::{SettingsHost, SettingsScreen};
 
 use gamepad::GamepadLink;
 
@@ -71,6 +72,9 @@ pub struct ShellHost {
     /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
     /// keeps the Launch button's "not in the native preview" toast.
     pub launch: Option<ShellLaunchHost>,
+    /// The Settings page's link to the app. `None` keeps the unported
+    /// placeholder on the Settings route.
+    pub settings: Option<SettingsHost>,
     /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
     /// unported placeholder on its route. The page is built on its first visit.
     pub proton_manager: Option<ProtonManagerHost>,
@@ -156,6 +160,11 @@ pub struct Shell {
     console: Entity<Console>,
     /// The launch flows, when the launch host was given.
     launch: Option<Entity<LaunchFlow>>,
+    /// The Settings page, created at startup with the Library.
+    settings: Option<Entity<SettingsScreen>>,
+    /// Whether the controller reader should run (startup resolution,
+    /// then the Settings page's live choice).
+    gamepad_on: bool,
     /// The controller source, when one was started or attached.
     gamepad: Option<GamepadLink>,
     /// The prompt legend's context in the last frame; `None` when no legend was drawn.
@@ -202,6 +211,18 @@ impl Shell {
             .detach();
             screen
         });
+        let settings = host.settings.clone().map(|mut settings_host| {
+            let shell = cx.weak_entity();
+            settings_host.on_section = Some(Rc::new(move |section, window, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.navigate_to_settings_section(section, window, cx);
+                    })
+                    .ok();
+            }));
+            let overlays = overlays.clone();
+            cx.new(|cx| SettingsScreen::new(settings_host, overlays, window, cx))
+        });
         let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
         let mut focus = FocusLayer::new(Route::HOME.key(), cx);
         // Where focus lands on each route when its zone has no valid memory there: the route's
@@ -239,6 +260,8 @@ impl Shell {
             pending_focus: None,
             console,
             launch,
+            settings,
+            gamepad_on: controller_mode,
             gamepad: None,
             legend: None,
         };
@@ -253,6 +276,18 @@ impl Shell {
         (self.route() == Route::Library && self.route().info().ported)
             .then_some(self.library.as_ref())
             .flatten()
+    }
+
+    /// The Settings page on its route, when ported and hosted.
+    pub(crate) fn settings_page(&self) -> Option<&Entity<SettingsScreen>> {
+        (self.route() == Route::Settings && self.route().info().ported)
+            .then_some(self.settings.as_ref())
+            .flatten()
+    }
+
+    /// The Settings page (tests).
+    pub fn settings(&self) -> Option<&Entity<SettingsScreen>> {
+        self.settings.as_ref()
     }
 
     /// The Proton Manager page, when it is the current route and its host was given.
@@ -281,6 +316,7 @@ impl Shell {
         match self.route() {
             Route::Library => self.library_page().is_some(),
             Route::ProtonManager => self.host.proton_manager.is_some(),
+            Route::Settings => self.settings_page().is_some(),
             _ => false,
         }
     }

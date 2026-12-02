@@ -29,8 +29,10 @@ pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
     let ui_session = session.clone();
     cx.spawn(async move |cx| {
         while receiver.changed().await.is_ok() {
-            let options = ui_session
-                .theme_options_with_portal(portal_appearance(*receiver.borrow_and_update()));
+            // Share the snapshot with the session: Settings edits resolve
+            // `auto` against this same latest value.
+            ui_session.store_portal(portal_appearance(*receiver.borrow_and_update()));
+            let options = ui_session.theme_options_live();
             cx.update(|cx| {
                 if Theme::global(cx).options() != &options {
                     apply_theme(options, cx);

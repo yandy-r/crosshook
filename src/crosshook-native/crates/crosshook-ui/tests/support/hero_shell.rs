@@ -87,6 +87,7 @@ fn host() -> ShellHost {
             &fake_launch::FakeLaunch::default(),
             Rc::new(crosshook_ui::platform::clipboard::MemoryClipboard::default()),
         )),
+        settings: None,
         proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,

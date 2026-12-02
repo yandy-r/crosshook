@@ -27,6 +27,10 @@ pub struct ControllerSession {
     pub enabled: bool,
     /// The session looks like a Steam Deck: the legend shows the Deck's button glyphs.
     pub steam_deck: bool,
+    /// What `auto` resolves to on this host, independent of the persisted
+    /// preference (Deck/gamescope/display detection only). Settings uses
+    /// it when the user switches to `auto` mid-session.
+    pub auto_active: bool,
 }
 
 /// Resolves `startup` against `display` (the primary display's logical size, `None` when
@@ -39,6 +43,7 @@ pub(super) fn resolve(
     ControllerSession {
         enabled: controller_enabled(startup.preference, handheld.controller_first()),
         steam_deck: handheld.steam_deck(),
+        auto_active: handheld.controller_first(),
     }
 }
 
@@ -68,7 +73,8 @@ mod tests {
             deck,
             ControllerSession {
                 enabled: true,
-                steam_deck: true
+                steam_deck: true,
+                auto_active: true
             }
         );
         let off = resolve(startup(ControllerMode::Off, DECK), None);
@@ -76,7 +82,8 @@ mod tests {
             off,
             ControllerSession {
                 enabled: false,
-                steam_deck: true
+                steam_deck: true,
+                auto_active: true
             }
         );
         let on = resolve(
@@ -87,7 +94,8 @@ mod tests {
             on,
             ControllerSession {
                 enabled: true,
-                steam_deck: false
+                steam_deck: false,
+                auto_active: false
             }
         );
         let desktop = resolve(
@@ -105,7 +113,8 @@ mod tests {
             resolve(auto, Some((1280, 800))),
             ControllerSession {
                 enabled: true,
-                steam_deck: true
+                steam_deck: true,
+                auto_active: true
             }
         );
         assert_eq!(

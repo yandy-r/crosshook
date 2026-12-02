@@ -135,14 +135,15 @@ impl Render for Shell {
             None => match (
                 self.library_page().cloned(),
                 self.proton_manager_page().cloned(),
+                self.settings_page().cloned(),
             ) {
-                (Some(screen), _) => Some(crate::screens::library::build(
+                (Some(screen), _, _) => Some(crate::screens::library::build(
                     &screen,
                     &mut self.focus,
                     window,
                     cx,
                 )),
-                (None, Some(screen)) => {
+                (None, Some(screen), _) => {
                     let scroll = screen.read(cx).scroll_handle().clone();
                     self.focus.track_scroll(&scroll, |id| {
                         id.as_str()
@@ -155,9 +156,38 @@ impl Render for Shell {
                         cx,
                     ))
                 }
-                (None, None) => None,
+                (None, None, Some(screen)) => Some(crate::screens::settings::build(
+                    &screen,
+                    &mut self.focus,
+                    window,
+                    cx,
+                )),
+                (None, None, None) => None,
             },
         };
+        if let Some(settings) = self.settings_page().cloned() {
+            let scroll = settings.read(cx).scroll_handle();
+            self.focus.track_scroll(&scroll, |id| {
+                let id = id.as_str();
+                id.starts_with("settings.") && !id.starts_with("settings.nav.")
+            });
+        }
+        // Live controller choice from Settings: start or stop the reader
+        // once the user picks a mode (startup resolution otherwise).
+        if let Some(settings) = self.settings_page().cloned() {
+            if let Some(want) = settings
+                .read(cx)
+                .controller_choice()
+                .filter(|want| *want != self.gamepad_on)
+            {
+                self.gamepad_on = want;
+                if want {
+                    self.start_gamepad(window, cx);
+                } else {
+                    self.gamepad = None;
+                }
+            }
+        }
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let inspector = regions.inspector.map(|_| match &library {
             Some(library) => crate::screens::library::inspector::build(

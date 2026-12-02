@@ -11,6 +11,21 @@
 //!   the value server-side.
 //! - `log_filter` is a select over [`LogFilter`].
 
+pub mod page;
+pub mod page_model;
+pub mod page_patch;
+pub mod page_vm;
+
+pub use page::{
+    ContrastChoice, ControllerChoice, DensityChoice, MotionChoice, RendererChoice, RendererSource,
+    RunnerChoice, SettingsSection,
+};
+pub use page_model::{
+    PageEffect, PageIntent, RecentFiles, RendererInfo, SaveId, SectionSave, SettingsDraft,
+    SettingsEdit, SettingsPatch, SettingsSnapshot,
+};
+pub use page_vm::SettingsPageModel;
+
 use crate::error::ServiceError;
 use crate::form::{Form, FormModel, SubmitId};
 use crate::ViewModel;
