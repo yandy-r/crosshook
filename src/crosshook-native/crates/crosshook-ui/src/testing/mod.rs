@@ -71,6 +71,7 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         settings: Some(crate::bridge::settings_host(session)),
         // The fixture owns its instance lock.
         proton_manager: None,
+        install: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

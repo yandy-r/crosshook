@@ -131,6 +131,12 @@ const LIBRARY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
     ..UNPORTED
 };
 
+/// Install & Run opens on the executable path, the first Run EXE/MSI field.
+const INSTALL_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "install.executable_path",
+    ..UNPORTED
+};
+
 /// Proton Manager's entry point: the "All providers" chip, drawn once the providers load.
 const PROTON_MANAGER_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
     default_focus: "proton-manager.provider.all",
@@ -275,8 +281,8 @@ const INSTALL: RouteInfo = RouteInfo {
               committing it to a profile.",
     art: Icon::ArtInstall,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: INSTALL_GAMEPAD,
 };
 
 const HEALTH: RouteInfo = RouteInfo {

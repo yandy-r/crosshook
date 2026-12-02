@@ -175,7 +175,7 @@ fn open_main_window(
             } else {
                 None
             };
-            let host = shell_host(session);
+            let host = shell_host(session, cx);
             let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
                 if let Some(presentation) = idle_probe {
                     crate::bench::attach_idle(presentation, window, cx);
@@ -234,7 +234,7 @@ fn describe_window(
 }
 
 /// The shell's link to the bridge: the startup layout, its persistence and the Classic handoff.
-fn shell_host(session: &Session) -> ShellHost {
+fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     let writer = session.layout_writer().clone();
     let handoff = session.clone();
     ShellHost {
@@ -248,6 +248,7 @@ fn shell_host(session: &Session) -> ShellHost {
         }),
         detail: Default::default(),
         proton_manager: Some(bridge::proton_manager_host(session)),
+        install: Some(bridge::install_host(session, cx)),
         instance_unguarded: session.instance_unguarded(),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),

@@ -75,23 +75,24 @@ fn triggers_cycle_routes_in_route_all_order_with_wrap_and_history(cx: &mut TestA
 #[gpui::test]
 fn a_trigger_led_switch_lands_on_the_default_and_keeps_the_sidebar(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
-    // Cold: the switch lands on Install's declared default once the route has drawn.
+    // Cold: Install's hostless fallback lands on Back because the native
+    // field is not drawn without a host.
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
     // From the sidebar, the shared selection survives the switch.
     h.tap(PadControl::RightTrigger, cx);
     assert_focused(&h, cx, &nav_id(Route::Library));
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Health);
     assert_focused(&h, cx, &nav_id(Route::Library));
-    // A visited route remembers its content item.
+    // A visited route remembers its hostless content item.
     h.tap(PadControl::LeftTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
     h.tap(PadControl::RightTrigger, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
 }
 
 #[gpui::test]

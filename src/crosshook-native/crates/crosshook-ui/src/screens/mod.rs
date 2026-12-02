@@ -5,6 +5,7 @@
 pub(crate) mod background_protection;
 pub mod console;
 pub mod hero;
+pub mod install;
 pub mod launch;
 pub mod library;
 pub mod prefix_deps;

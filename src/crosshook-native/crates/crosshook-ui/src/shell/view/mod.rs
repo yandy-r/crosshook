@@ -40,6 +40,7 @@ use super::route::Route;
 use crate::bridge::ClassicTarget;
 use crate::screens::console::Console;
 use crate::screens::hero::{HeroHost, HeroScreen};
+use crate::screens::install::{InstallHost, InstallScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
@@ -78,6 +79,9 @@ pub struct ShellHost {
     /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
     /// unported placeholder on its route. The page is built on its first visit.
     pub proton_manager: Option<ProtonManagerHost>,
+    /// The Install & Run page's link to the app. `None` keeps the unported
+    /// placeholder on its route. The page is built on its first visit.
+    pub install: Option<InstallHost>,
     /// Whether neither single-instance guard protects this process (the startup report's
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
     /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
@@ -152,6 +156,8 @@ pub struct Shell {
     library: Option<Entity<LibraryScreen>>,
     /// Built on the first visit to its route (its mount reads the catalog).
     proton_manager: Option<Entity<ProtonManagerScreen>>,
+    /// Built on the first visit to Install & Run (its mount discovers Proton).
+    install: Option<Entity<InstallScreen>>,
     /// Hero Detail, created with the Library when its host is given.
     hero: Option<Entity<HeroScreen>>,
     /// A control to focus once it is drawn (entering or leaving Hero Detail).
@@ -256,6 +262,7 @@ impl Shell {
             probe: None,
             library,
             proton_manager: None,
+            install: None,
             hero,
             pending_focus: None,
             console,
@@ -297,6 +304,13 @@ impl Shell {
             .flatten()
     }
 
+    /// The Install & Run page, when it is the current route and its host was given.
+    pub(crate) fn install_page(&self) -> Option<&Entity<InstallScreen>> {
+        (self.route() == Route::Install && self.route().info().ported)
+            .then_some(self.install.as_ref())
+            .flatten()
+    }
+
     /// Builds the Proton Manager page the first time its route is shown.
     fn ensure_proton_manager(&mut self, cx: &mut Context<Self>) {
         if self.route() != Route::ProtonManager || self.proton_manager.is_some() {
@@ -310,6 +324,24 @@ impl Shell {
         }
     }
 
+    /// Builds the Install & Run page the first time its route is shown.
+    fn ensure_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.route() != Route::Install || self.install.is_some() {
+            return;
+        }
+        if let Some(host) = self.host.install.clone() {
+            let overlays = self.overlays.clone();
+            let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
+            cx.observe(&screen, |shell, _, cx| {
+                if shell.route() == Route::Install {
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.install = Some(screen);
+        }
+    }
+
     /// Whether the current route draws its native page (a ported route whose host was given).
     #[cfg(test)]
     pub(crate) fn page_hosted(&self) -> bool {
@@ -317,6 +349,7 @@ impl Shell {
             Route::Library => self.library_page().is_some(),
             Route::ProtonManager => self.host.proton_manager.is_some(),
             Route::Settings => self.settings_page().is_some(),
+            Route::Install => self.host.install.is_some(),
             _ => false,
         }
     }
@@ -325,6 +358,12 @@ impl Shell {
     #[cfg(test)]
     pub(crate) fn proton_manager(&self) -> Option<&Entity<ProtonManagerScreen>> {
         self.proton_manager.as_ref()
+    }
+
+    /// The Install & Run page, once built (tests).
+    #[cfg(test)]
+    pub(crate) fn install(&self) -> Option<&Entity<InstallScreen>> {
+        self.install.as_ref()
     }
 
     /// The currently shown polite message (route and launch announcement tests).
