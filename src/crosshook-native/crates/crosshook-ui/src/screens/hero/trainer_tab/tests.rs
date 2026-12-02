@@ -165,6 +165,14 @@ fn trainer_edits_autosave_on_flush_and_failures_keep_the_draft(cx: &mut TestAppC
         1200
     );
     assert!(tab.read_with(cx, |tab, _| tab.has_unsaved()));
+    // Retry (the error state's control) writes the retained draft
+    // without another edit once the failure clears.
+    fake.0.borrow_mut().fail = false;
+    tab.update(cx, super::TrainerTab::retry);
+    cx.run_until_parked();
+    assert_eq!(fake.0.borrow().saves.len(), 2);
+    assert_eq!(fake.0.borrow().saves[1].1.injection.timeout_ms, 1200);
+    assert!(!tab.read_with(cx, |tab, _| tab.has_unsaved()));
 }
 
 #[gpui::test]

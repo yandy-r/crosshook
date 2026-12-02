@@ -46,6 +46,22 @@ pub(super) fn hooks_section(
     if let Some(detail) = detail {
         card = card.child(muted(theme, detail.to_owned()));
     }
+    if matches!(tone, Tone::Danger) {
+        // A failed save keeps its draft; Retry writes it without forcing
+        // another edit (the machine's bounded retries may be exhausted).
+        let weak = weak.clone();
+        let retry = button(
+            theme,
+            fid("retry"),
+            "Retry",
+            None,
+            ButtonVariant::Secondary,
+            move |_, cx| {
+                weak.update(cx, super::super::TrainerTab::retry).ok();
+            },
+        );
+        card = card.child(div().flex().child(retry.build(focus, window, cx)));
+    }
     if draft.injection.loaded_hooks.is_empty() {
         card = card.child(muted(theme, "No loaded DLL hooks declared."));
     }
