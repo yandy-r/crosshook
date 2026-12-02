@@ -15,7 +15,7 @@ use crate::screens::nag_board::NagBoard;
 pub const NAG_PREFIX: &str = "nag.";
 
 /// The active nags of `surface` as banners in show order.
-pub(crate) fn stack(
+pub fn stack(
     board: &Entity<NagBoard>,
     surface: Surface,
     method: Option<LaunchMethod>,

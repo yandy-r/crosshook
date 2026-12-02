@@ -13,7 +13,7 @@ pub const PLATFORM_STATUS_ID: &str = "platform.status";
 pub const GAMESCOPE_ID: &str = "platform.gamescope";
 
 /// The platform status strip.
-pub(crate) fn platform(
+pub fn platform(
     board: &Entity<NagBoard>,
     theme: &Theme,
     focus: &mut FocusLayer,
@@ -25,7 +25,7 @@ pub(crate) fn platform(
 }
 
 /// The nested-gamescope notice.
-pub(crate) fn gamescope(
+pub fn gamescope(
     board: &Entity<NagBoard>,
     theme: &Theme,
     focus: &mut FocusLayer,
