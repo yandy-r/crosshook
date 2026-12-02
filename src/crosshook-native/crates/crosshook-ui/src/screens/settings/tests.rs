@@ -252,6 +252,7 @@ fn open_with(
         settings: Some(settings),
         install: None,
         onboarding: None,
+        nags: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

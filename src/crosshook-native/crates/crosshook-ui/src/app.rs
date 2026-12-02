@@ -11,6 +11,7 @@ use crate::bridge::{self, Session, Started};
 use crate::crash::{self, CrashNotice};
 use crate::crash_notice;
 use crate::platform::{kit_focus, kit_theme, logging};
+use crate::screens::nag_board::NagBoardHost;
 use crate::screens::onboarding::FirstRunFn;
 use crate::shell::{self, Shell, ShellHost};
 
@@ -270,6 +271,10 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         install: Some(bridge::install_host(session, cx)),
         onboarding: Some(onboarding),
         instance_unguarded: session.instance_unguarded(),
+        nags: Some(NagBoardHost {
+            port: Rc::new(bridge::AppNags::new(session)),
+            events: Some(session.clone()),
+        }),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),

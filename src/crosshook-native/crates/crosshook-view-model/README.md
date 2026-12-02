@@ -563,6 +563,58 @@ tab (`launch_subtabs.json` freezes it):
   dropped. A re-check of the same profile keeps its report on screen, and a
   `Clear` does not cancel a check in flight (Classic).
 
+## Nag registry
+
+`nags` (YAN-904, M3-12) is the one place that decides which readiness nags and
+platform banners are active on each surface; screens ask it and never check
+the snapshot themselves. Classic oracle: `useOnboarding.ts` and
+`components/wizard/WizardReviewSummary.tsx` (umu install guidance, Steam Deck
+caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
+`useLaunchPrefixDependencyGate.ts` (the gamescope session check).
+
+- **Inputs** (`NagInputs`): the readiness probe (`Readiness`: umu guidance,
+  Deck caveats, the missing tools, Steam client and umu-run presence), the
+  platform facts (`PlatformFacts`: Flatpak, Steam Deck, gamescope session,
+  `unshare --net`, background protection) and the persisted dismissal keys.
+  The service has already removed guidance dismissed in settings or SQLite,
+  exactly as it does for Classic; the registry layers the session-only
+  dismissals on top and, for tools, the persisted keys too: the service strips
+  a dismissed tool's guidance but keeps its row, and a required tool shows
+  without guidance, so a 90-day dismissal must survive a restart.
+- **Surfaces** (`nags_for`): the Library shows the umu and Steam Deck nags;
+  Host tools (YAN-791) every nag; the launch area the umu nag only for a
+  `proton_run` profile (umu-run is the preferred Proton launcher), the Deck
+  nag and the missing tools that are required or come with install guidance;
+  Settings none. Order: umu, Deck, tools.
+- **Optimistic dismissals**: `Dismiss` hides the nag in the same reduce and
+  returns `Effect::Dismiss`; `Dismissed(id, Ok)` keeps it hidden for the
+  session, `Dismissed(id, Err)` brings it back and records the error for the
+  view to toast. `NagId::GamescopeSession` is session-only: it hides without
+  an effect and is never sent to the service.
+- **Refresh**: `Reload` probes (`Effect::Load`, stale ids dropped);
+  `RefreshPlatform` re-reads only the gamescope flag and the background
+  protection (`PlatformLive`, no host command), before a launch and on
+  background-portal events. A failed probe keeps the previous inputs and
+  records `load_error`.
+- **Reset**: `ResetDismissals` runs only when `can_reset()` (a persisted key,
+  or a nag dismissed this session); success clears the session's hidden set
+  and probes again.
+
+```rust
+use crosshook_view_model::nags::{Effect, Intent, NagId, NagInputs, NagRegistry, Surface};
+use crosshook_view_model::ViewModel;
+
+let mut registry = NagRegistry::default();
+let [Effect::Load(id)] = registry.reduce(Intent::Reload)[..] else {
+    panic!("a probe request");
+};
+assert!(registry.nags_for(Surface::Library, None).is_empty());
+registry.reduce(Intent::Loaded(id, Ok(NagInputs::default())));
+assert!(!registry.can_reset(), "nothing was dismissed");
+// A session-only dismissal never reaches the service.
+assert!(registry.reduce(Intent::Dismiss(NagId::GamescopeSession)).is_empty());
+```
+
 ## Profile autosave
 
 `profile::autosave::ProfileAutosave` ports Classic's per-section debounce,
@@ -787,7 +839,7 @@ Workspace clippy and tests build default features only; CI adds the
   buffer, the dependency gate and its remembered repairs, the console's
   sessions and tab, the launch warnings, profile autosave
   deadlines/in-flight ids/self-write tokens/conflict state, the editor's
-  per-slot art import/fetch state and notices, form values, baselines, touched fields, errors and submit ids). It is
+  per-slot art import/fetch state and notices, form values, baselines, touched fields, errors and submit ids, the nag registry's hidden and in-flight dismissals and errors). It is
   rebuilt from service results on each start and never persisted.
 - **No persistence here:** the crate reads and writes no file, database or
   setting. Persistent changes (favorites, settings) are effects; the bridge

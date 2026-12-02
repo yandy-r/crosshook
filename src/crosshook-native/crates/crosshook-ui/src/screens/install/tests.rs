@@ -209,6 +209,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         launch: None,
         proton_manager: None,
         settings: None,
+        nags: None,
         install: Some(InstallHost {
             run: Rc::new(fake.clone()),
             chooser: Rc::new(Chooser),

@@ -45,6 +45,7 @@ mod launch;
 pub mod launch_options;
 pub mod layout_prefs;
 mod library;
+mod nags;
 mod onboarding;
 mod pane_prefs;
 mod portal_parent;
@@ -104,6 +105,7 @@ pub use launch_options::{
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use nags::{nag_intent, AppNags, NagsEffects, NagsPort};
 pub use onboarding::{onboarding_host, AppOnboarding, OnboardingEffects, OnboardingPort};
 pub use pane_prefs::{PaneState, PaneWriter};
 pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};

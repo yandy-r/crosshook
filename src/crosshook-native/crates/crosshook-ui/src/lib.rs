@@ -23,6 +23,7 @@ pub mod shell;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod theme;
+pub mod widgets;
 
 use std::process::ExitCode;
 
