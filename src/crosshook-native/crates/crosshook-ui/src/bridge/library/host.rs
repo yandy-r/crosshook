@@ -5,7 +5,7 @@ use std::rc::Rc;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 use super::{crud, selection, AppLibrary, LibraryEffects};
-use crate::bridge::{app_events, AppCoverArt, Session};
+use crate::bridge::{app_events, AppCollections, AppCoverArt, Session};
 
 /// The production host: effects through [`AppLibrary`], app events through one bus
 /// subscription, covers through [`AppCoverArt`]. `open_detail`
@@ -26,5 +26,6 @@ pub fn library_host(session: &Session) -> LibraryHost {
         open_detail: None,
         crud: Some(crud::factory(session.clone())),
         selection: Some(Rc::new(selection::SelectionEffects(session.clone()))),
+        collections: Some(Rc::new(AppCollections::new(session))),
     }
 }

@@ -30,9 +30,18 @@ pub(super) fn open(
                 .workspace
                 .as_ref()
                 .is_none_or(|view| view.read(cx).accepts_library_action());
+        let collections = screen
+            .collections
+            .as_ref()
+            .is_some_and(|port| port.available());
         (
             name,
-            menu_items(card.is_favorite, screen.vm.favorites_available(), crud),
+            menu_items(
+                card.is_favorite,
+                screen.vm.favorites_available(),
+                collections,
+                crud,
+            ),
             screen.overlays.clone(),
         )
     };
@@ -49,14 +58,14 @@ pub(super) fn open(
         items,
         move |action, window, cx| {
             if let Some(screen) = weak.upgrade() {
-                activate(&screen, &name, action, window, cx);
+                activate(&screen, &name, action, anchor, window, cx);
             }
         },
         cx,
     );
 }
 
-fn menu_items(favorite: bool, favorites: bool, crud: bool) -> Vec<MenuItem> {
+fn menu_items(favorite: bool, favorites: bool, collections: bool, crud: bool) -> Vec<MenuItem> {
     let item = |id, label, enabled| {
         let item = MenuItem::action(id, label);
         if enabled {
@@ -73,6 +82,7 @@ fn menu_items(favorite: bool, favorites: bool, crud: bool) -> Vec<MenuItem> {
             if favorite { "Unfavorite" } else { "Favorite" },
             favorites,
         ),
+        item("collections", "Add to collection…", collections),
         item("rename", "Rename", crud),
         item("duplicate", "Duplicate", crud),
         MenuItem::separator(),
@@ -84,6 +94,7 @@ fn activate(
     screen: &Entity<LibraryScreen>,
     name: &str,
     action: &str,
+    anchor: AnchorTarget,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -96,6 +107,7 @@ fn activate(
         "favorite" => screen.update(cx, |s, cx| {
             s.send(LibraryIntent::ToggleFavorite(name.into()), cx);
         }),
+        "collections" => super::collections::open(screen, name, anchor, cx),
         "rename" => crud(screen, name, ProfileAction::Rename, window, cx),
         "duplicate" => crud(screen, name, ProfileAction::Duplicate, window, cx),
         "delete" => crud(screen, name, ProfileAction::Delete, window, cx),
@@ -165,28 +177,30 @@ mod tests {
     }
 
     #[test]
-    fn launch_and_details_are_always_enabled_and_the_rest_follow_the_store() {
+    fn launch_and_details_are_always_enabled_and_the_rest_follow_the_stores() {
         // Launch opens the launch-options tab like the card's button, so it needs no launch
         // host and a running game is no reason to disable it (Classic `handleLaunch`).
-        let items = menu_items(true, false, true);
+        let items = menu_items(true, false, true, true);
         assert_eq!(
             rows(&items),
             [
                 ("Launch", false, false),
                 ("Open details", false, false),
                 ("Unfavorite", true, false),
+                ("Add to collection…", false, false),
                 ("Rename", false, false),
                 ("Duplicate", false, false),
                 ("Delete", false, true),
             ]
         );
-        assert_eq!(items[5], MenuItem::Separator);
+        assert_eq!(items[6], MenuItem::Separator);
         assert_eq!(
-            rows(&menu_items(false, true, false)),
+            rows(&menu_items(false, true, false, false)),
             [
                 ("Launch", false, false),
                 ("Open details", false, false),
                 ("Favorite", false, false),
+                ("Add to collection…", true, false),
                 ("Rename", true, false),
                 ("Duplicate", true, false),
                 ("Delete", true, true),

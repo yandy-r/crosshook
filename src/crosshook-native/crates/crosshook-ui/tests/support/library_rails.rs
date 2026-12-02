@@ -65,6 +65,7 @@ fn host() -> ShellHost {
             open_detail: None,
             crud: None,
             selection: Some(Rc::new(Fixture)),
+            collections: None,
         }),
         hero: None,
         launch: None,

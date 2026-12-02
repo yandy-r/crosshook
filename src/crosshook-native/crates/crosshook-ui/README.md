@@ -45,6 +45,7 @@ All of it is runtime-only state (nothing is persisted).
 | `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; replaces Classic's sleep-delayed startup events.                 |
 | `dispatch` + `EffectRunner`                 | Reduce one view-model intent (timed), notify, run each effect off-thread, feed the answer back as an intent.                                                                  |
 | `LibraryEffects` / `AppLibrary`             | Library effects over a `LibraryPort`. The favorite toggle is optimistic: the card flips in the same update and reverts when the save fails.                                   |
+| `CollectionsPort` / `AppCollections`        | Collection membership for the Library card menu's Add to collection (YAN-2722): read on every open (no cached copy, so no change event), add / remove, create.                |
 | `stall::time_update`                        | Debug builds warn when an update takes over 4 ms; this crate's tests fail over 16 ms.                                                                                         |
 
 Receiving from a channel (job, session and bus streams) is wake-on-event and
