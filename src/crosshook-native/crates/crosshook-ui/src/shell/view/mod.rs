@@ -268,7 +268,8 @@ impl Shell {
             return;
         }
         if let Some(host) = self.host.proton_manager.clone() {
-            let screen = cx.new(|cx| ProtonManagerScreen::new(host, cx));
+            let overlays = self.overlays.clone();
+            let screen = cx.new(|cx| ProtonManagerScreen::new(host, overlays, cx));
             cx.observe(&screen, |_, _, cx| cx.notify()).detach();
             self.proton_manager = Some(screen);
         }

@@ -114,6 +114,27 @@ pub(super) fn build(
                 Vec::new(),
             ),
             Banner::NothingToCancel => banner(theme, Tone::Info, NOTHING_TO_CANCEL, Vec::new()),
+            Banner::UninstallFailed(text) => banner(
+                theme,
+                Tone::Danger,
+                format!("Uninstall failed: {text}"),
+                Vec::new(),
+            ),
+            Banner::Uninstalled { name, conflicting } if conflicting.is_empty() => banner(
+                theme,
+                Tone::Success,
+                format!("{name} was uninstalled."),
+                Vec::new(),
+            ),
+            Banner::Uninstalled { name, conflicting } => banner(
+                theme,
+                Tone::Warning,
+                format!(
+                    "{name} was uninstalled. The following Steam app IDs referenced it: {}",
+                    conflicting.join(", ")
+                ),
+                Vec::new(),
+            ),
             Banner::LoadFailed(text) => {
                 let target = screen.clone();
                 let retry = button(theme, RETRY_ID, "Retry", ButtonVariant::Secondary, false)

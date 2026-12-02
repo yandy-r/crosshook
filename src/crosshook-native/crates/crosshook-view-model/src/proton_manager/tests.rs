@@ -35,6 +35,7 @@ fn tool(name: &str) -> InstalledTool {
     InstalledTool {
         name: name.into(),
         path: format!("/steam/compatibilitytools.d/{name}"),
+        display: String::new(),
         is_official: false,
     }
 }

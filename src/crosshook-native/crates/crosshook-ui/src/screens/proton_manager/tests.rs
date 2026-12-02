@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use crosshook_view_model::proton_manager::{
     Banner, CatalogPage, CatalogVersion, ChecksumKind, InstallPhase, InstallProgress, InstallRoot,
-    InstalledTool, ProviderInfo, RootKind, VersionKey,
+    InstalledTool, ProviderInfo, RootKind, UninstallPlan, VersionKey,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusId;
@@ -15,7 +15,7 @@ use crosshook_widgets::theme::Theme;
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::{available, header, status, ProtonManagerHost, ProtonManagerScreen};
+use super::{available, header, installed, status, ProtonManagerHost, ProtonManagerScreen};
 use crate::bridge::{
     LocalFuture, ProgressFeed, ProgressFeeds, ProtonDefaults, ProtonManagerEffects,
     ProtonManagerPort,
@@ -33,6 +33,8 @@ struct Backend {
     /// The test's end of each started install's feed.
     feeds: Vec<UnboundedSender<InstallProgress>>,
     installed: Vec<InstalledTool>,
+    plans: Vec<String>,
+    removals: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -111,10 +113,29 @@ impl ProtonManagerPort for Fake {
         let answer = backend.cancel_answer.clone().map_or(Ok(()), Err);
         Box::pin(ready(answer))
     }
+    fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>> {
+        self.0.borrow_mut().plans.push(path);
+        Box::pin(ready(Ok(UninstallPlan {
+            conflicting_app_ids: vec!["620".into()],
+        })))
+    }
+    fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.installed.retain(|tool| tool.path != path);
+        backend.removals.push(path);
+        Box::pin(ready(Ok(())))
+    }
 }
 
 fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
-    let backend = Rc::new(RefCell::new(Backend::default()));
+    open_with(cx, Backend::default())
+}
+
+fn open_with(
+    cx: &mut TestAppContext,
+    backend: Backend,
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
+    let backend = Rc::new(RefCell::new(backend));
     let feeds = ProgressFeeds::default();
     let manager = ProtonManagerHost {
         runner: Rc::new(ProtonManagerEffects::new(
@@ -281,6 +302,7 @@ fn a_finished_install_rescans_the_installed_tools(cx: &mut TestAppContext) {
     backend.borrow_mut().installed = vec![InstalledTool {
         name: "GE-Proton-new".into(),
         path: "/x/GE-Proton-new".into(),
+        display: String::new(),
         is_official: false,
     }];
     let feed = backend.borrow().feeds[0].clone();
@@ -326,4 +348,67 @@ fn an_offline_refusal_is_shown_and_nothing_runs(cx: &mut TestAppContext) {
         [Banner::InstallOffline("offline mode is enabled".into())]
     );
     assert_eq!(cards, 0);
+}
+
+const TOOL: &str = "/home/u/.steam/root/compatibilitytools.d/GE-Proton9-1";
+
+fn with_tool() -> Backend {
+    Backend {
+        installed: vec![InstalledTool {
+            name: "GE-Proton9-1".into(),
+            path: TOOL.into(),
+            display: "~/.steam/root/compatibilitytools.d/GE-Proton9-1".into(),
+            is_official: false,
+        }],
+        ..Backend::default()
+    }
+}
+
+fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
+    view.read_with(cx, |shell, cx| shell.overlays().depth(cx))
+}
+
+#[gpui::test]
+fn uninstall_shows_the_plan_and_cancel_removes_nothing(cx: &mut TestAppContext) {
+    let (view, cx, backend) = open_with(cx, with_tool());
+    focus(&view, cx, installed::uninstall_id(0));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(backend.borrow().plans, [TOOL], "the plan comes first");
+    assert_eq!(depth(&view, cx), 1, "the confirm is open");
+    // The dialog opens on Cancel: Enter (A on a controller) answers no.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+    assert!(backend.borrow().removals.is_empty());
+    let pending = screen(&view, cx).read_with(cx, |s, _| s.vm.pending_uninstall().is_none());
+    assert!(pending);
+}
+
+#[gpui::test]
+fn an_armed_confirm_uninstalls_and_the_list_refreshes(cx: &mut TestAppContext) {
+    let (view, cx, backend) = open_with(cx, with_tool());
+    focus(&view, cx, installed::uninstall_id(0));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    // Before it arms, Confirm does nothing.
+    cx.simulate_keystrokes("tab enter");
+    cx.run_until_parked();
+    assert!(backend.borrow().removals.is_empty(), "not armed yet");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(backend.borrow().removals, [TOOL]);
+    let (installed, banners) =
+        screen(&view, cx).read_with(cx, |s, _| (s.vm.installs().len(), s.vm.banners().to_vec()));
+    assert_eq!(installed, 0, "the installed list was rescanned");
+    assert_eq!(
+        banners,
+        [Banner::Uninstalled {
+            name: "GE-Proton9-1".into(),
+            conflicting: vec!["620".into()],
+        }]
+    );
 }

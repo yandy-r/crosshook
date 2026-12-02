@@ -4,7 +4,8 @@ use std::task::{Context, Poll, Waker};
 
 use crosshook_view_model::proton_manager::{
     CatalogPage, InstallPhase, InstallProgress, InstallRoot, InstalledTool,
-    ProtonManagerEffect as Effect, ProtonManagerIntent as Intent, ProviderInfo, VersionKey,
+    ProtonManagerEffect as Effect, ProtonManagerIntent as Intent, ProviderInfo, UninstallPlan,
+    VersionKey,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
@@ -70,6 +71,16 @@ impl ProtonManagerPort for Rc<Fake> {
     fn cancel(&self, _op_id: String) -> LocalFuture<Result<(), ServiceError>> {
         let result = self.cancel_result.borrow_mut().take().unwrap_or(Ok(()));
         Box::pin(async move { result })
+    }
+    fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>> {
+        Box::pin(async move {
+            Ok(UninstallPlan {
+                conflicting_app_ids: vec![path],
+            })
+        })
+    }
+    fn uninstall(&self, _path: String) -> LocalFuture<Result<(), ServiceError>> {
+        Box::pin(async { Err(ServiceError::validation("tool_path", "refused")) })
     }
 }
 
@@ -182,4 +193,25 @@ fn live_feeds_coalesce_and_map_core_phases() {
     }));
     assert_eq!(first.0.map(|p| p.phase), Some(InstallPhase::Verifying));
     assert_eq!(first.1, None);
+}
+
+#[test]
+fn uninstall_effects_carry_the_path_and_the_answer_back() {
+    let (_, _, runner) = runner();
+    assert_eq!(
+        ready(runner.run(Effect::PlanUninstall { path: "/t".into() })),
+        Some(Intent::UninstallPlanned {
+            path: "/t".into(),
+            result: Ok(UninstallPlan {
+                conflicting_app_ids: vec!["/t".into()],
+            }),
+        })
+    );
+    let Some(Intent::Uninstalled { path, result }) =
+        ready(runner.run(Effect::Uninstall { path: "/t".into() }))
+    else {
+        panic!("uninstall answer");
+    };
+    assert_eq!(path, "/t");
+    assert_eq!(result.unwrap_err().message, "refused");
 }
