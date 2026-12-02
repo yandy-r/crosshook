@@ -369,6 +369,9 @@ impl TrainerTab {
         self.seen_name = self.profile.clone();
         self.seen_draft = self.draft.clone();
         self.apply_effects(effects, cx);
+        // A reload that discarded edits (conflict resolution) also
+        // completes a retained profile switch.
+        self.settle_check(cx);
         cx.notify();
     }
 

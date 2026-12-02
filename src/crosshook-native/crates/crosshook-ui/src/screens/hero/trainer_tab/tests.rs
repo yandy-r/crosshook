@@ -12,6 +12,7 @@ struct Backend {
     saves: Vec<(String, TrainerDraft)>,
     attempts: usize,
     fail: bool,
+    changed: bool,
     load_draft: TrainerDraft,
 }
 
@@ -26,6 +27,13 @@ impl TrainerPort for Fake {
 
     fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome> {
         self.0.borrow_mut().attempts += 1;
+        if self.0.borrow().changed && !job.keep_mine {
+            return Box::pin(ready(TrainerSaveOutcome::ChangedOnDisk {
+                revision: crosshook_view_model::profile::autosave::RevisionHash::new(
+                    "disk".to_owned(),
+                ),
+            }));
+        }
         if self.0.borrow().fail {
             return Box::pin(ready(TrainerSaveOutcome::Failed(ServiceError::new(
                 crosshook_view_model::ServiceErrorKind::Internal,
@@ -343,6 +351,37 @@ fn a_failed_switch_is_not_retried_by_renders(cx: &mut TestAppContext) {
     assert_eq!(
         tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
         Some("Beta".to_owned())
+    );
+}
+
+#[gpui::test]
+fn reloading_a_conflict_completes_a_retained_switch(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    fake.0.borrow_mut().changed = true;
+    let tab = tab_with(fake.clone(), cx);
+    tab.update(cx, |tab, cx| {
+        tab.sync_profile("Alpha", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    tab.update(cx, |tab, cx| {
+        tab.draft.as_mut().unwrap().injection.timeout_ms = 100;
+        tab.edited(cx);
+        tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    // The flushed write hit a changed file: conflict, still on Alpha.
+    assert!(tab.read_with(cx, |tab, _| tab.conflict));
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
+        Some("Alpha".to_owned())
+    );
+    tab.update(cx, |tab, cx| tab.resolve_conflict(false, cx));
+    cx.run_until_parked();
+    cx.run_until_parked();
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
+        Some("Beta".to_owned()),
+        "discarding Alpha's edits completes the switch to Beta"
     );
 }
 
