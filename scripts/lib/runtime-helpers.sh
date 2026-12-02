@@ -18,8 +18,8 @@ runtime_helpers_source_dir() {
 
 # Effective gid of this process, from /proc (no external `id` needed).
 runtime_helper_egid() {
-  local key real effective rest
-  while read -r key real effective rest; do
+  local key _real effective _rest
+  while read -r key _real effective _rest; do
     if [[ "$key" == "Gid:" ]]; then
       printf '%s\n' "$effective"
       return 0
