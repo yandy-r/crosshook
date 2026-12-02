@@ -411,7 +411,10 @@ fn a_failed_probe_keeps_the_previous_inputs_and_reports_why() {
         [NagId::UmuInstall]
     );
     assert_eq!(vm.load_error(), Some(&broken));
+    // Not a notice: it survives ClearErrors and goes when a probe succeeds.
     vm.reduce(Intent::ClearErrors);
+    assert_eq!(vm.load_error(), Some(&broken));
+    load(&mut vm, everything(false, false));
     assert!(vm.load_error().is_none());
 }
 

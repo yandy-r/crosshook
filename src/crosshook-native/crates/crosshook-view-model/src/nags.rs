@@ -273,7 +273,8 @@ pub enum Intent {
     ResetDismissals,
     /// The reset answered.
     DismissalsReset(Result<(), ServiceError>),
-    /// Drop the reported errors (the view showed them).
+    /// Drop the reported write errors (the view showed them). A probe
+    /// failure is kept until the next probe succeeds.
     ClearErrors,
 }
 
@@ -381,7 +382,8 @@ impl NagRegistry {
             || self.hidden.iter().any(NagId::persists)
     }
 
-    /// Why the last probe failed; the previous inputs stay shown.
+    /// Why the last probe failed; the previous inputs stay shown. Clears
+    /// when the next probe succeeds.
     #[must_use]
     pub fn load_error(&self) -> Option<&ServiceError> {
         self.load_error.as_ref()
@@ -473,9 +475,10 @@ impl ViewModel for NagRegistry {
                 self.reset_error = Some(error);
             }
             Intent::ClearErrors => {
+                // A failed probe is state, not a notice: it clears when the
+                // next probe succeeds, never with a toast for something else.
                 self.dismiss_error = None;
                 self.reset_error = None;
-                self.load_error = None;
             }
             _ => {}
         }
