@@ -346,7 +346,7 @@ flatpak run --command=crosshook dev.crosshook.CrossHook status
 flatpak run --command=crosshook dev.crosshook.CrossHook launch --profile elden-ring
 ```
 
-A shell alias keeps the examples below short: `alias crosshook='flatpak run --command=crosshook dev.crosshook.CrossHook'`. The Flatpak CLI uses the same profiles, settings and metadata as the Flatpak app, and finds the bundled helper scripts itself, so it needs no `--scripts-dir`. Open the app once before the first CLI run: the app imports existing host data on its first start, and the CLI does not. When you run the app with `CROSSHOOK_FLATPAK_HOST_XDG=1`, set it for the CLI too (`flatpak run --env=CROSSHOOK_FLATPAK_HOST_XDG=1 --command=crosshook …`), so both use the same data.
+A shell alias keeps the examples below short: `alias crosshook='flatpak run --command=crosshook dev.crosshook.CrossHook'`. The Flatpak CLI uses the same profiles, settings and metadata as the Flatpak app, and finds the bundled helper scripts itself, so it needs no `--scripts-dir`. Like the app, the first CLI run imports existing host data into the Flatpak. When you run the app with `CROSSHOOK_FLATPAK_HOST_XDG=1`, set it for the CLI too (`flatpak run --env=CROSSHOOK_FLATPAK_HOST_XDG=1 --command=crosshook …`), so both use the same data.
 
 ### Check system status
 

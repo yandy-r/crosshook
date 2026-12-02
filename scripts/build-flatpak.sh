@@ -288,8 +288,9 @@ log "flatpak-builder -> $BUILD_DIR"
     "$MANIFEST_NAME"
 )
 
-# The bundle must ship a CLI that starts inside the app's own runtime
-# (`flatpak run --command=crosshook`).
+# The bundle must ship a CLI that starts (`flatpak run --command=crosshook`).
+# `--run` mounts the SDK, not the Platform; the Platform's glibc is checked
+# when the binary is staged.
 log "checking the bundled CLI: crosshook --version"
 (
   cd "$STAGE_DIR"

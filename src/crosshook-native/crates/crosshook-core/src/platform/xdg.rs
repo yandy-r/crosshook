@@ -28,7 +28,8 @@ use super::env::{EnvSink, SystemEnv};
 /// isolation + first-run migration — see ADR-0004 and
 /// `crosshook_core::flatpak_migration::run()`.
 /// The gate invokes this from `crosshook_app::bootstrap::pre_runtime`, before
-/// any base-directory lookup, runtime, UI builder, or spawned thread.
+/// any base-directory lookup, runtime, UI builder, or spawned thread. The CLI,
+/// which does not run that bootstrap, calls it the same way from its `main`.
 ///
 /// # Safety
 ///

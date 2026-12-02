@@ -176,7 +176,7 @@ jobs:
       - name: Validate staged AppStream metadata
         run: appstreamcli validate flatpak-staging/dev.crosshook.CrossHook.metainfo.xml
 
-      - name: Build and stage Native Preview with the GNOME SDK
+      - name: Build and stage Native Preview and the CLI with the GNOME SDK
         env:
           DIST_DIR: ${{ github.workspace }}/flatpak-staging
           CARGO_TARGET_DIR: ${{ runner.temp }}/crosshook-gnome-sdk-release-target

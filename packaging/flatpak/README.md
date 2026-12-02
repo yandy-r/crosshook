@@ -103,7 +103,7 @@ tag to `origin`.
 - `build-release-binary` first runs `scripts/check-release-versions.sh`, which fails on a tag
   outside `vX.Y.Z` / `vX.Y.Z-alpha.N` and unless all 8 Cargo manifests (the workspace and every
   member, `version.workspace = true` included) declare the tag's version
-- `build-flatpak` builds Native Preview inside the GNOME SDK, uploads the complete
+- `build-flatpak` builds Native Preview and the CLI inside the GNOME SDK, uploads the complete
   staging inputs, and builds the bundle with `flatpak/flatpak-github-actions/flatpak-builder@v6`
 - CI validates metadata before building:
   - `desktop-file-validate packaging/flatpak/dev.crosshook.CrossHook{,.NativePreview}.desktop`
