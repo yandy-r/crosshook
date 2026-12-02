@@ -69,8 +69,9 @@ def validate(report: object, tag: str, env: str) -> list[str]:
         errors.append(f"checkpoint is for {report['environment']!r}, but the file is for {env!r}")
     stage = policy(tag, env)
     refresh = report["host"].get("refresh_hz")
-    if refresh is not None and (isinstance(refresh, bool) or not isinstance(refresh, (int, float))):
-        return errors + ["host.refresh_hz: not a number"]
+    if isinstance(refresh, bool) or not isinstance(refresh, (int, float)) or not refresh > 0:
+        # Frame-interval gates (G5-dpad, G8-frame) are defined by it; never let them drop out.
+        return errors + ["host.refresh_hz: must be a positive number"]
     table = targets(env, refresh)
     if report["schema"] != SCHEMA:
         errors.append(f"schema is {report['schema']!r}, expected {SCHEMA!r}")

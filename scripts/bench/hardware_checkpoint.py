@@ -65,6 +65,10 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+NATIVE_KEYS = ("G1", "G2", "G3", "G5-keystroke", "G5-dpad", "G5-route", "G7-cpu", "G7-wakeups",
+               "G8-frame", "G8-growth")
+
+
 def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
     """Metrics from the headless runner's results.json (host display)."""
     def row(key, value, source, reason=None):
@@ -78,11 +82,14 @@ def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
         # The runner's error text names local paths (app.log, /tmp roots, sockets); it stays in
         # the raw capture and never reaches the published checkpoint.
         reason = "native runner failed (see the raw capture)"
-        return [row(key, None, "native", reason) for key in
-                ("G1", "G2", "G3", "G5-keystroke", "G5-dpad", "G5-route", "G7-cpu", "G7-wakeups",
-                 "G8-frame", "G8-growth")], {}
+        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}
+    if report.get("display") != "host":
+        # The checkpoint exists for real GPU, compositor and input behaviour; a private
+        # software-rendered Cage run cannot stand in for it.
+        reason = "the native capture was not on the host display (run-headless.sh --display host)"
+        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}
     s = attempts[-1]["samples"]
-    src = f"run-headless.sh --display {report.get('display', 'headless')} (renderer {report.get('renderer')})"
+    src = f"run-headless.sh --display host (renderer {report.get('renderer')})"
     # G5 times the runner's synthetic stdin commands (CROSSHOOK_BENCH_HEADLESS=1) to the tagged
     # presentation; it is not real input-to-photon through the input device stack.
     g5 = f"{src}: synthetic stdin command to tagged presentation, not real input-to-photon"
@@ -177,6 +184,9 @@ def environment_rows(env: str, host: dict, ctx: dict) -> list[dict]:
 def assemble(results: Path, args, host: dict) -> dict:
     stage = policy(args.tag, args.env)
     refresh = args.refresh_hz or host.get("refresh_hz")
+    if not refresh or refresh <= 0:
+        # G5-dpad and G8-frame are one refresh interval; without the rate they cannot be judged.
+        raise ValueError("refresh rate unknown: pass --refresh-hz for the output the window is on")
     ctx = {"env": args.env, "refresh_hz": refresh, "stage": stage}
     native, idle_host = native_rows(results / "native/results.json", ctx)
     metrics = native + classic_rows(results / "classic", ctx) + size_rows(results / "size/G10.csv", ctx)

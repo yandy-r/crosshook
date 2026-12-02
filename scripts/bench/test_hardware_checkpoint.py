@@ -204,6 +204,35 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(rows["G1"]["reason"], "native runner failed (see the raw capture)")
         self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
 
+    def test_a_headless_capture_cannot_stand_in_for_the_host_display(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            data["display"] = "headless"
+            (root / "native/results.json").write_text(json.dumps(data))
+            report = build("v0.7.0-rc.1", root)
+        native = [row for row in report["metrics"] if row["subject"] == "native"
+                  and row["key"] in hardware_checkpoint.NATIVE_KEYS]
+        self.assertTrue(native)
+        self.assertTrue(all(row["status"] == "not_measured" and "host display" in row["reason"]
+                            for row in native))
+        self.assertNotEqual(report["status"], "passed")
+
+    def test_an_unknown_refresh_rate_is_an_error_not_an_optional_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            args = SimpleNamespace(tag="v0.7.0-rc.1", env="E1", refresh_hz=None, native_binary=None,
+                                   classic_binary=None, bundle=None)
+            with patch("hardware_checkpoint.git_commit", return_value="abc"), \
+                    self.assertRaisesRegex(ValueError, "refresh rate unknown"):
+                hardware_checkpoint.assemble(root, args, {**HOST, "refresh_hz": None})
+            report = build("v0.7.0-rc.1", root)
+        for bad in (None, 0, -60.0, True):
+            forged = json.loads(json.dumps(report))
+            forged["host"]["refresh_hz"] = bad
+            forged["metrics"] = [row for row in forged["metrics"] if row["key"] not in ("G5-dpad", "G8-frame")]
+            self.assertTrue(any("refresh_hz" in e for e in validate(forged, "v0.7.0-rc.1")), bad)
+
     def test_empty_series_are_not_measured(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = results_dir(Path(tmp))
