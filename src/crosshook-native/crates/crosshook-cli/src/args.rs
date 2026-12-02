@@ -59,6 +59,14 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Whether the command reads or writes CrossHook profiles, settings or
+    /// metadata. Only those resolve the Flatpak data directories first.
+    pub fn uses_data(&self) -> bool {
+        !matches!(self, Command::Completions { .. })
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct LaunchCommand {
     /// Name of the profile to launch (overrides --profile global flag)
@@ -164,6 +172,22 @@ mod tests {
     use clap::Parser;
 
     use super::{Cli, Command, DiagnosticsCommand, ProfileCommand, SteamCommand};
+
+    #[test]
+    fn only_completions_skips_the_data_directories() {
+        let uses_data = |args: &[&str]| {
+            Cli::try_parse_from(args)
+                .expect("parser should accept the command")
+                .command
+                .uses_data()
+        };
+        assert!(!uses_data(&["crosshook", "completions", "bash"]));
+        assert!(uses_data(&["crosshook", "status"]));
+        assert!(uses_data(&["crosshook", "profile", "list"]));
+        assert!(uses_data(&["crosshook", "launch", "--profile", "p"]));
+        assert!(uses_data(&["crosshook", "steam", "discover"]));
+        assert!(uses_data(&["crosshook", "diagnostics", "export"]));
+    }
 
     #[test]
     fn parses_launch_command_with_global_flags() {

@@ -14,9 +14,14 @@ use clap::{CommandFactory, Parser};
 use cli_error::CliError;
 
 fn main() {
+    // Parsing exits for --help, --version and usage errors, so those never
+    // touch CrossHook data.
+    let cli = Cli::parse();
     // Before the Tokio runtime exists: the XDG override mutates the process
     // environment, which is only sound while this is the only thread.
-    flatpak_data::apply_flatpak_data_mode();
+    if cli.command.uses_data() {
+        flatpak_data::apply_flatpak_data_mode();
+    }
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -28,15 +33,13 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = runtime.block_on(run()) {
+    if let Err(error) = runtime.block_on(run(cli)) {
         eprintln!("{error}");
         std::process::exit(error.exit_code());
     }
 }
 
-async fn run() -> Result<(), CliError> {
-    let cli = Cli::parse();
-
+async fn run(cli: Cli) -> Result<(), CliError> {
     match cli.command {
         Command::Launch(command) => launch::launch_profile(command, &cli.global).await?,
         Command::Profile(command) => profile::handle_profile_command(command, &cli.global).await?,
