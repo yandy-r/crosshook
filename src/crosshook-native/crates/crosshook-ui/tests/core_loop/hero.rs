@@ -223,8 +223,8 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
     // Selecting a card switches the active profile; the summary reloads.
     h.sim.click(cx, "hero.profile.1");
     h.settle(cx, |shell, cx| {
-        let vm = shell.hero().unwrap().read(cx).view_model();
-        vm.active_profile() == Some(copy.as_str()) && vm.profile().is_some()
+        hero_loaded(shell, cx)
+            && shell.hero().unwrap().read(cx).view_model().active_profile() == Some(copy.as_str())
     });
     assert_eq!(h.sim.find(cx, "hero.profile.1").selected(), Some(true));
     assert_eq!(h.sim.find(cx, "hero.profile.0").selected(), Some(false));

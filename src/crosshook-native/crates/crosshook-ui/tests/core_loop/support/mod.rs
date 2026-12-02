@@ -246,6 +246,18 @@ pub fn starts_with(calls: &[String], prefix: &str) -> bool {
     calls.iter().any(|call| call.starts_with(prefix))
 }
 
+/// Whether Hero Detail's profile and health loads have both answered. A
+/// `Load` is already `Some` while still `Loading`, so `profile().is_some()`
+/// would pass before the app runtime had replied.
+pub fn hero_loaded(shell: &Shell, cx: &App) -> bool {
+    shell.hero().is_some_and(|hero| {
+        let vm = hero.read(cx).view_model();
+        let profile_answered = vm.profile().is_some_and(|load| !load.is_loading());
+        let health_answered = vm.health().is_some_and(|load| !load.is_loading());
+        profile_answered && health_answered
+    })
+}
+
 /// Two fixture roots differ; the profile TOML embeds its own, so compare with
 /// the root replaced by a marker.
 pub fn uproot(text: &str, root: &Path) -> String {
@@ -594,15 +606,7 @@ impl Harness {
                 .is_some_and(|hero| hero.read(cx).view_model().game() == Some(name))
         });
         // The profile and health loads answer through the app runtime.
-        self.settle(cx, |shell, cx| {
-            shell
-                .hero()
-                .unwrap()
-                .read(cx)
-                .view_model()
-                .profile()
-                .is_some()
-        });
+        self.settle(cx, hero_loaded);
     }
 
     /// Focuses the grid or list (one focus stop) with a click, as a card

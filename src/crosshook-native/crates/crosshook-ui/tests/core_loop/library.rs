@@ -206,15 +206,7 @@ fn the_card_menu_launch_opens_the_launch_options_tab_without_starting(cx: &mut T
             .is_some_and(|hero| hero.read(cx).view_model().game() == Some(PROFILE))
             && h_tab(shell, cx) == Some(HeroTab::LaunchOptions)
     });
-    h.settle(cx, |shell, cx| {
-        shell
-            .hero()
-            .unwrap()
-            .read(cx)
-            .view_model()
-            .profile()
-            .is_some()
-    });
+    h.settle(cx, hero_loaded);
     // The tab loads its launch target; nothing is validated or started.
     assert!(
         !h.fake
