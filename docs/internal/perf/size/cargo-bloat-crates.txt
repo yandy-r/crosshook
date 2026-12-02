@@ -1,0 +1,45 @@
+ File  .text     Size Crate
+ 8.1%  12.8%   5.6MiB std
+ 4.6%   7.3%   3.2MiB gpui
+ 4.0%   6.3%   2.8MiB zvariant
+ 3.8%   6.0%   2.6MiB crosshook_ui
+ 3.0%   4.6%   2.0MiB [Unknown]
+ 2.9%   4.6%   2.0MiB crosshook_core
+ 2.8%   4.4%   2.0MiB gpui_base
+ 2.8%   4.4%   1.9MiB zbus
+ 2.6%   4.1%   1.8MiB tokio
+ 2.1%   3.3%   1.4MiB crosshook_app
+ 1.9%   3.0%   1.3MiB naga
+ 1.8%   2.9%   1.3MiB aws_lc_sys
+ 1.5%   2.4%   1.1MiB gpui_component
+ 1.0%   1.5% 689.4KiB gpui_linux
+ 0.9%   1.4% 637.7KiB wgpu_core
+ 0.8%   1.3% 587.5KiB crosshook_widgets
+ 0.8%   1.3% 583.2KiB serde_core
+ 0.7%   1.1% 509.5KiB image
+ 0.7%   1.1% 475.4KiB accesskit_unix
+ 0.7%   1.0% 471.9KiB wgpu_hal
+ 0.6%   0.9% 413.7KiB usvg
+ 0.6%   0.9% 405.8KiB wayland_client
+ 0.5%   0.8% 380.4KiB harfrust
+ 0.5%   0.8% 372.6KiB rustls
+ 0.5%   0.8% 357.2KiB crosshook_view_model
+ 0.5%   0.8% 356.6KiB zune_jpeg
+ 0.5%   0.8% 353.1KiB regex_automata
+ 0.5%   0.7% 331.6KiB oo7
+ 0.4%   0.7% 319.2KiB skrifa
+ 0.4%   0.6% 291.4KiB taffy
+ 0.4%   0.6% 278.5KiB ashpd
+ 0.4%   0.6% 263.1KiB image_webp
+ 0.3%   0.5% 244.9KiB rustybuzz
+ 0.3%   0.5% 233.9KiB exr
+ 0.3%   0.5% 209.0KiB zeno
+ 0.3%   0.4% 200.3KiB markdown
+ 0.3%   0.4% 196.6KiB read_fonts
+ 0.3%   0.4% 195.2KiB gpui_wgpu
+ 0.2%   0.4% 176.1KiB regex_syntax
+ 0.2%   0.4% 165.5KiB tiny_skia
+ 7.4%  11.6%   5.1MiB And 248 more crates. Use -n N to show more.
+63.7% 100.0%  44.2MiB .text section size, the file size is 69.3MiB
+
+Note: numbers above are a result of guesswork. They are not 100% correct and never will be.

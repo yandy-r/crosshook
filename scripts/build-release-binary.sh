@@ -144,6 +144,9 @@ if (( BUILD_TAURI )); then
     npm ci
   fi
 
+  # Classic shares the Flatpak with Native Preview, so optimize it for installed
+  # size. Keep host Native on the workspace speed profile: applying z globally
+  # regressed its warm-start headless gate. SDK Native selects z independently.
   # Invoke `tauri build --no-bundle` so Tauri's generate_context!() macro
   # embeds the production frontendDist into the binary. A plain
   # `cargo build --release` does not: the resulting binary falls back
@@ -151,11 +154,11 @@ if (( BUILD_TAURI )); then
   # "Could not connect to localhost: Connection refused" inside the
   # Flatpak sandbox.
   if cargo tauri --help >/dev/null 2>&1; then
-    cargo tauri build --target "$TARGET_TRIPLE" --no-bundle
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=z cargo tauri build --target "$TARGET_TRIPLE" --no-bundle
   elif [[ -x "$NATIVE_DIR/node_modules/.bin/tauri" ]]; then
-    "$NATIVE_DIR/node_modules/.bin/tauri" build --target "$TARGET_TRIPLE" --no-bundle
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=z "$NATIVE_DIR/node_modules/.bin/tauri" build --target "$TARGET_TRIPLE" --no-bundle
   elif command -v npx >/dev/null 2>&1; then
-    npx tauri build --target "$TARGET_TRIPLE" --no-bundle
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=z npx tauri build --target "$TARGET_TRIPLE" --no-bundle
   else
     die "neither cargo-tauri nor a local tauri CLI is available"
   fi

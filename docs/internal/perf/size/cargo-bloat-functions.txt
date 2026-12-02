@@ -1,0 +1,63 @@
+ File  .text     Size           Crate Name
+ 0.5%   0.7% 332.0KiB      aws_lc_sys aws_lc_0_47_0_aes_gcm_encrypt_avx512
+ 0.5%   0.7% 332.0KiB      aws_lc_sys aws_lc_0_47_0_aes_gcm_decrypt_avx512
+ 0.2%   0.3% 157.4KiB    crosshook_ui crosshook_ui::shell::view::render::<impl gpui::element::Render for crosshook_ui::shell::view::Shell>::render
+ 0.1%   0.2%  81.7KiB gpui_component? <gpui_component::theme::schema::_::<impl serde_core::de::Deserialize for gpui_component::theme::schema::ThemeConfigColors>::deserialize::__Visitor as serde_core::de::Visitor>::visit_map
+ 0.1%   0.2%  81.4KiB crosshook_core? <crosshook_core::settings::types::_::<impl serde_core::de::Deserialize for crosshook_core::settings::types::AppSettingsData>::deserialize::__Visitor as serde_core::de::Visitor>::visit_map
+ 0.1%   0.2%  75.8KiB  gpui_component gpui_component::theme::theme_color::ThemeTokens::reconcile
+ 0.1%   0.2%  75.5KiB      gpui_base? <gpui_base::input::element::TextElement<M,R> as gpui::element::Element>::prepaint
+ 0.1%   0.2%  73.3KiB crosshook_core? <crosshook_core::profile::models::profile::_::<impl serde_core::de::Deserialize for crosshook_core::profile::models::profile::GameProfile>::deserialize::__Visitor as serde_core::de::Visitor>::visit_map
+ 0.1%   0.2%  73.0KiB    crosshook_ui crosshook_ui::screens::settings::layout::section_build::{{closure}}
+ 0.1%   0.2%  72.1KiB      gpui_base? <gpui_base::input::element::TextElement<M,R> as gpui::element::Element>::prepaint
+ 0.1%   0.2%  70.2KiB           taffy taffy::compute::grid::track_sizing::resolve_intrinsic_track_sizes
+ 0.1%   0.1%  66.5KiB  gpui_component <gpui_component::input::input::Input as gpui::element::RenderOnce>::render
+ 0.1%   0.1%  65.0KiB      gpui_base? <gpui_base::input::element::TextElement<M,R> as gpui::element::Element>::prepaint
+ 0.1%   0.1%  64.6KiB      gpui_base? <gpui_base::input::element::TextElement<M,R> as gpui::element::Element>::prepaint
+ 0.1%   0.1%  63.5KiB           taffy taffy::tree::taffy_tree::TaffyView<NodeContext,MeasureFunction>::compute_child_layout::{{closure}}
+ 0.1%   0.1%  60.4KiB             std core::ops::function::FnOnce::call_once{{vtable.shim}}
+ 0.1%   0.1%  59.3KiB       wgpu_core wgpu_core::command::render::encode_render_pass
+ 0.1%   0.1%  54.7KiB    crosshook_ui crosshook_ui::screens::profiles::editor::render::<impl crosshook_ui::screens::profiles::editor::ProfileEditorView>::build_form
+ 0.1%   0.1%  54.1KiB        wgpu_hal wgpu_hal::vulkan::adapter::<impl wgpu_hal::vulkan::Instance>::expose_adapter
+ 0.1%   0.1%  51.9KiB   crosshook_app crosshook_app::services::profiles::writer::run_effects
+ 0.1%   0.1%  51.8KiB    crosshook_ui crosshook_ui::shell::view::Shell::new
+ 0.1%   0.1%  49.5KiB  gpui_component gpui_component::theme::schema::<impl gpui_component::theme::theme_color::ThemeColor>::apply_config
+ 0.1%   0.1%  49.2KiB            naga naga::valid::Validator::validate_impl
+ 0.1%   0.1%  48.5KiB       [Unknown] sqlite3VdbeExec
+ 0.1%   0.1%  48.4KiB       gpui_base gpui_base::text::node::BlockNode::render_table
+ 0.1%   0.1%  46.7KiB           image image::images::dynimage::DynamicImage::thumbnail_exact
+ 0.1%   0.1%  46.2KiB   crosshook_app crosshook_app::bootstrap::app_bootstrap::<impl crosshook_app::app::App>::bootstrap
+ 0.1%   0.1%  45.3KiB  gpui_component <gpui_component::button::button::Button as gpui::element::RenderOnce>::render
+ 0.1%   0.1%  45.1KiB            gpui gpui::app::App::flush_effects
+ 0.1%   0.1%  44.4KiB           taffy taffy::compute::flexbox::compute_preliminary
+ 0.1%   0.1%  44.0KiB    crosshook_ui crosshook_ui::screens::launch::actions::build
+ 0.1%   0.1%  43.4KiB  accesskit_unix accesskit_unix::context::process_adapter_message::{{closure}}
+ 0.1%   0.1%  42.6KiB   crosshook_app crosshook_app::services::health::prefetch::prefetch_batch_metadata
+ 0.1%   0.1%  42.3KiB           image image::io::image_reader_type::ImageReader<R>::make_decoder
+ 0.1%   0.1%  41.9KiB    crosshook_ui crosshook_ui::screens::hero::build
+ 0.1%   0.1%  41.4KiB            naga naga::back::spv::writer::<impl naga::back::spv::Writer>::write_function
+ 0.1%   0.1%  41.4KiB        wgpu_hal wgpu_hal::vulkan::adapter::<impl wgpu_hal::vulkan::Adapter>::open_with_callback
+ 0.1%   0.1%  40.9KiB    crosshook_ui crosshook_ui::screens::hero::header::build
+ 0.1%   0.1%  40.7KiB          skrifa skrifa::outline::glyf::hint::engine::dispatch::<impl skrifa::outline::glyf::hint::engine::Engine>::run
+ 0.1%   0.1%  40.6KiB            usvg usvg::text::layout::layout_text
+ 0.1%   0.1%  40.6KiB           image image::images::dynimage::DynamicImage::resize_exact
+ 0.1%   0.1%  40.1KiB  crosshook_core crosshook_core::protonup::install::orchestrator::install_version_with_progress::{{closure}}
+ 0.1%   0.1%  39.5KiB            zeno zeno::mask::Mask<D>::placement
+ 0.1%   0.1%  39.3KiB       html5ever html5ever::tree_builder::TreeBuilder<Handle,Sink>::step
+ 0.1%   0.1%  39.1KiB           resvg resvg::filter::apply_inner
+ 0.1%   0.1%  39.0KiB  crosshook_core crosshook_core::launch::preview::builder::build_launch_preview
+ 0.1%   0.1%  38.8KiB      gpui_linux gpui_linux::linux::wayland::client::Globals::new
+ 0.1%   0.1%  38.4KiB       gpui_base gpui_base::reduce_motion::platform::follow::{{closure}}::{{closure}}
+ 0.1%   0.1%  37.9KiB  gpui_component <gpui_component::dialog::dialog::Dialog as gpui::element::RenderOnce>::render
+ 0.1%   0.1%  37.8KiB   crosshook_app crosshook_app::services::launch::finalizer::SessionGuard::finish::{{closure}}
+ 0.1%   0.1%  37.7KiB  regex_automata regex_automata::meta::strategy::new
+ 0.1%   0.1%  37.7KiB       gpui_wgpu gpui_wgpu::wgpu_renderer::WgpuRendererCore::render_frame
+ 0.1%   0.1%  37.4KiB            naga naga::front::wgsl::lower::Lowerer::call_builtin
+ 0.1%   0.1%  36.8KiB    crosshook_ui crosshook_ui::screens::prefix_deps::panel::Panel::build
+ 0.1%   0.1%  35.7KiB    crosshook_ui crosshook_ui::screens::profiles::editor::sections::<impl crosshook_ui::screens::profiles::editor::ProfileEditorView>::control
+ 0.1%   0.1%  35.6KiB    crosshook_ui crosshook_ui::screens::proton_manager::build
+ 0.0%   0.1%  35.3KiB             exr exr::meta::header::Header::read
+ 0.0%   0.1%  35.3KiB             exr exr::meta::header::Header::read
+ 0.0%   0.1%  35.2KiB           image image::io::image_reader_type::ImageReader<R>::make_decoder
+ 0.0%   0.1%  35.1KiB    crosshook_ui crosshook_ui::screens::library::states::body
+58.0%  91.1%  40.2MiB                 And 51889 smaller methods. Use -n N to show more.
+63.7% 100.0%  44.2MiB                 .text section size, the file size is 69.3MiB

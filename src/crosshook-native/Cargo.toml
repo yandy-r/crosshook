@@ -51,8 +51,9 @@ type_complexity = "allow"
 result_large_err = "allow"
 
 # Shipped binaries (crosshook-ui and the Tauri shell): one codegen unit, fat
-# LTO and stripped symbols. Build-time cost is recorded in
-# crates/crosshook-ui/README.md § Release profile.
+# LTO and stripped symbols. Classic and SDK Native select opt-level=z in their
+# build scripts; host Native keeps speed optimization for the startup regression
+# gate. Keep unwinding: services catch panics and Native captures backtraces.
 [profile.release]
 lto = "fat"
 codegen-units = 1

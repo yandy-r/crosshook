@@ -1,0 +1,59 @@
+YAN-2796 build-time evidence
+
+These fields are transcribed from the completed `/usr/bin/time -v` tool results.
+The server ran other work; these are observations, not a controlled CI benchmark.
+
+## Baseline Native (default opt-level=3)
+
+Command: ./scripts/build-release-binary.sh --only-native
+Exit status: 0
+User time (seconds): 1440.30
+System time (seconds): 83.86
+Elapsed (wall clock) time: 16:36.50
+Maximum resident set size (kbytes): 4699152
+Cargo result: Finished `release` profile [optimized] in 16m 34s
+Staged binary: 61,084,800 bytes
+
+## Baseline Classic (default opt-level=3)
+
+Command: ./scripts/build-release-binary.sh --only-tauri
+Exit status: 0
+User time (seconds): 487.78
+System time (seconds): 21.67
+Elapsed (wall clock) time: 4:49.38
+Maximum resident set size (kbytes): 2466788
+Cargo result: Finished `release` profile [optimized] in 4m 42s
+Staged binary: 32,024,048 bytes
+
+## A/B optimized pair (opt-level=z)
+
+Command: CARGO_PROFILE_RELEASE_OPT_LEVEL=z DIST_DIR="$OUT" ./scripts/build-release-binary.sh
+Exit status: 0
+User time (seconds): 1028.03
+System time (seconds): 81.72
+Elapsed (wall clock) time: 11:02.09
+Maximum resident set size (kbytes): 3697104
+Cargo result: Classic finished in 5m 18s; Native finished in 5m 30s
+Staged binaries: Classic 20,237,808 bytes; Native 38,178,176 bytes
+
+## Global-z post-rebase pair (superseded by warm-start regression)
+
+Command: DIST_DIR="$OUT" ./scripts/build-release-binary.sh
+Exit status: 0
+User time (seconds): 370.14
+System time (seconds): 11.62
+Elapsed (wall clock) time: 6:15.05
+Maximum resident set size (kbytes): 3749028
+Cargo result: Classic finished in 2m 20s; Native finished in 3m 47s
+Staged binaries: Classic 20,237,808 bytes; Native 38,412,672 bytes
+
+## Final scoped pair (rebased onto efadbd6e)
+
+Command: DIST_DIR="$OUT" ./scripts/build-release-binary.sh
+Exit status: 0
+User time (seconds): 661.84
+System time (seconds): 14.34
+Elapsed (wall clock) time: 9:25.10
+Maximum resident set size (kbytes): 4889960
+Cargo result: Classic finished in 2m 32s; Native finished in 6m 45s
+Staged binaries: Classic 20,240,624 bytes; Native 61,541,376 bytes

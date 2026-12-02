@@ -235,14 +235,56 @@ class ReleaseBinaryScriptTest(ScriptStubTestCase):
         super().setUp()
         out = "${CARGO_TARGET_DIR}/x86_64-unknown-linux-gnu/release"
         self.stub("cargo", f'''
-printf 'cargo %s\\n' "$*" >> "$DEPS_TEST_LOG"
+printf 'cargo %s | CARGO_PROFILE_RELEASE_OPT_LEVEL=%s\\n' "$*" "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-<unset>}}" >> "$DEPS_TEST_LOG"
 case "$*" in
-  "tauri build"*) mkdir -p "{out}"; printf x > "{out}/crosshook-native"; chmod +x "{out}/crosshook-native" ;;
-  *" -p crosshook-ui "*) mkdir -p "{out}"; printf x > "{out}/crosshook-ui"; chmod +x "{out}/crosshook-ui" ;;
+"tauri build"*) test "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-}}" = z || exit 91; mkdir -p "{out}"; printf x > "{out}/crosshook-native"; chmod +x "{out}/crosshook-native" ;;
+*" -p crosshook-ui "*) test "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-<unset>}}" != z || exit 92; mkdir -p "{out}"; printf x > "{out}/crosshook-ui"; chmod +x "{out}/crosshook-ui" ;;
 esac''')
         self.stub("npm", 'printf "npm %s\\n" "$*" >> "$DEPS_TEST_LOG"')
         self.stub("strip", ': > "$2"')
         self.stub("pkg-config", 'case "$*" in *xkbcommon*) exit 1;; esac')
+
+    def fallback_repo(self, kind):
+        repo = self.root / f"fallback-{kind}"
+        (repo / "scripts/lib").mkdir(parents=True)
+        shutil.copy2(ROOT / "scripts/build-release-binary.sh", repo / "scripts/build-release-binary.sh")
+        shutil.copy2(ROOT / "scripts/lib/build-paths.sh", repo / "scripts/lib/build-paths.sh")
+        install_deps = repo / "scripts/install-native-build-deps.sh"
+        install_deps.write_text("#!/usr/bin/env bash\nexit 0\n")
+        install_deps.chmod(0o755)
+        (repo / "src/crosshook-native").mkdir(parents=True)
+        return repo, repo / "scripts/build-release-binary.sh"
+
+    def install_classic_cli_stub(self, path, name):
+        out = "${CARGO_TARGET_DIR}/x86_64-unknown-linux-gnu/release"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/usr/bin/env bash\n" + f'''
+printf '{name} %s | CARGO_PROFILE_RELEASE_OPT_LEVEL=%s\\n' "$*" "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-<unset>}}" >> "$DEPS_TEST_LOG"
+test "${{CARGO_PROFILE_RELEASE_OPT_LEVEL-}}" = z || exit 91
+mkdir -p "{out}"
+printf x > "{out}/crosshook-native"
+chmod +x "{out}/crosshook-native"
+''')
+        path.chmod(0o755)
+
+    def test_tauri_cli_fallbacks_scope_size_optimization_to_classic(self):
+        for kind in ("local", "npx"):
+            with self.subTest(kind=kind):
+                self.log.unlink(missing_ok=True)
+                repo, script = self.fallback_repo(kind)
+                self.stub("cargo", 'if [[ "$*" == "tauri --help" ]]; then exit 1; fi; exit 0')
+                if kind == "local":
+                    cli = repo / "src/crosshook-native/node_modules/.bin/tauri"
+                else:
+                    cli = self.bin / "npx"
+                self.install_classic_cli_stub(cli, kind)
+                result = subprocess.run([str(script), "--only-tauri"], env=self.env,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = "local build" if kind == "local" else "npx tauri build"
+                self.assertIn(expected, self.commands())
+                self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", self.commands())
+                self.assertTrue(os.access(self.env["DIST_DIR"] + "/crosshook-native", os.X_OK))
 
     def test_default_builds_and_stages_both_binaries(self):
         self.stub("pkg-config", "exit 0")

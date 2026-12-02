@@ -1,0 +1,30 @@
+YAN-2796 native-headless warm-start regression evidence
+
+Source: PR #923, run 46876735752, job native-headless
+Artifact: native-headless-ubuntu-26.04-x64, results.json
+Head at that run: 703ba21b45a723886e032be40bd733197aa07193 (workspace opt-level=z experiment)
+
+The headless comparison rejects a metric above its absolute budget or above
+110% of its recorded baseline (scripts/bench/bench_headless.py).
+
+Metric: warm_ready_ms
+Absolute budget: 500 ms
+Recorded baseline: 370.786315 ms
+Relative limit: 407.8649465 ms
+Attempt 1 median: 411.9332975 ms; failures=["warm_ready_ms"]
+Attempt 2 median: 408.4268975 ms; failures=["warm_ready_ms"]
+Overall status: failed
+
+Both attempts exceeded the relative limit while remaining below the absolute
+budget. This is a reproducible regression from applying opt-level=z globally,
+not a missing capture or an infrastructure failure. The other captured metrics
+did not fail.
+
+Decision: retain opt-level=z for Classic in scripts/build-release-binary.sh and
+for SDK Native in scripts/build-native-preview-binary.sh, but keep host Native
+on the workspace's default speed optimization. Do not increase the baseline,
+change the 10% tolerance, or rerun to hide the regression.
+
+Installed-size rationale: the Flatpak contains Classic and SDK Native, not the
+host Native binary. Scoping the change therefore preserves the measured
+installed-size reduction while restoring the host Native performance policy.
