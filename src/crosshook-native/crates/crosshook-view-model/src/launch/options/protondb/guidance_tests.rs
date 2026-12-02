@@ -378,6 +378,14 @@ fn another_profile_of_the_same_app_drops_what_the_old_one_showed() {
         })
         // What A started lands on nothing.
         .step(
+            ProtonDbIntent::SuggestionsFinished {
+                generation: 3,
+                result: Ok(SuggestionSet::default()),
+            },
+            [],
+        )
+        .assert_state(|s| assert!(s.suggestions().is_none(), "A's suggestions are dropped"))
+        .step(
             ProtonDbIntent::AcceptFinished {
                 session: 1,
                 result: Err("A failed".into()),
