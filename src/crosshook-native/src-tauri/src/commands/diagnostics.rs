@@ -14,6 +14,7 @@ pub async fn export_diagnostics(
         .services()
         .diagnostics
         .export(DiagnosticsRequest {
+            output_file: None,
             redact_paths,
             output_dir: output_dir.map(std::path::PathBuf::from),
             attachments: Vec::new(),

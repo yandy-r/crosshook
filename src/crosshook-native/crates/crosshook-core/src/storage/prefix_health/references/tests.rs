@@ -260,3 +260,27 @@ fn proton_profile_compatdata_path_is_still_referenced() {
         vec!["proton-game"]
     );
 }
+
+#[test]
+fn a_stopped_scan_returns_none_before_walking_and_a_running_one_completes() {
+    let fx = fixture();
+    let pfx = path_str(&fx.steam_pfx);
+    let references = vec![super::PrefixReference {
+        profile_name: "Game".into(),
+        configured_prefix_path: pfx.clone(),
+        resolved_prefix_path: pfx,
+        source: PrefixReferenceSource::RuntimePrefixPath,
+    }];
+    let walked = std::cell::Cell::new(0);
+    let stopped = super::super::scan_prefix_storage_until(&references, 14, false, || {
+        walked.set(walked.get() + 1);
+        true
+    })
+    .unwrap();
+    assert!(stopped.is_none());
+    assert_eq!(walked.get(), 1, "stops at the first prefix");
+    let full = super::super::scan_prefix_storage_until(&references, 14, false, || false)
+        .unwrap()
+        .expect("completes");
+    assert!(!full.prefixes.is_empty());
+}

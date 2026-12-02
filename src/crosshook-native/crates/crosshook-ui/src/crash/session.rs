@@ -32,6 +32,73 @@ pub fn session_summary(var: impl Fn(&str) -> Option<String>, flatpak: bool) -> S
     out
 }
 
+/// Build and host facts for the diagnostics export's `native.txt`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeFacts<'a> {
+    /// GUI crate version.
+    pub version: &'a str,
+    /// Git revision of the build.
+    pub git_rev: &'a str,
+    /// Pinned toolkit versions (gpui-pre and GPUI Kit).
+    pub toolkit: &'a str,
+    /// The main window's scale factor, once a window opened.
+    pub scale_factor: Option<f32>,
+    /// The Flatpak runtime (`/.flatpak-info`), when sandboxed.
+    pub flatpak_runtime: Option<String>,
+    /// Running on a Steam Deck.
+    pub steam_deck: bool,
+}
+
+/// `native.txt`: build, toolkit pin, scale factor, Flatpak runtime and the
+/// Steam Deck flag, as `key: value` lines. gpui does not report the
+/// swapchain present mode, so it is named as such rather than guessed.
+pub fn native_summary(facts: &NativeFacts<'_>) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "gui version: {}", facts.version);
+    let _ = writeln!(out, "git rev: {}", facts.git_rev);
+    let _ = writeln!(out, "toolkit: {}", facts.toolkit);
+    let _ = writeln!(out, "present mode: not reported by gpui");
+    match facts.scale_factor {
+        Some(scale) => {
+            let _ = writeln!(out, "scale factor: {scale}");
+        }
+        None => {
+            let _ = writeln!(out, "scale factor: no window yet");
+        }
+    }
+    let _ = writeln!(
+        out,
+        "flatpak runtime: {}",
+        facts.flatpak_runtime.as_deref().unwrap_or("none")
+    );
+    let _ = writeln!(
+        out,
+        "steam deck: {}",
+        if facts.steam_deck { "yes" } else { "no" }
+    );
+    out
+}
+
+/// The `runtime=` value of a `/.flatpak-info` keyfile's `[Application]`
+/// group, on one line and capped.
+pub fn flatpak_runtime(info: &str) -> Option<String> {
+    let mut in_application = false;
+    for line in info.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_application = line == "[Application]";
+            continue;
+        }
+        if in_application {
+            if let Some(value) = line.strip_prefix("runtime=") {
+                let value = one_line(value.trim(), VALUE_MAX);
+                return (!value.is_empty()).then_some(value);
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +143,50 @@ mod tests {
         assert!(text.contains("x11: yes"));
         assert!(text.contains("gamescope: yes"));
         assert!(text.contains("flatpak: no"));
+    }
+
+    #[test]
+    fn crash_native_summary_names_build_scale_runtime_and_deck() {
+        let text = native_summary(&NativeFacts {
+            version: "0.7.0",
+            git_rev: "abc123",
+            toolkit: "gpui-pre 1, gpui-kit 2",
+            scale_factor: Some(1.5),
+            flatpak_runtime: Some("runtime/org.gnome.Platform/x86_64/48".into()),
+            steam_deck: true,
+        });
+        for line in [
+            "gui version: 0.7.0",
+            "git rev: abc123",
+            "toolkit: gpui-pre 1, gpui-kit 2",
+            "present mode: not reported by gpui",
+            "scale factor: 1.5",
+            "flatpak runtime: runtime/org.gnome.Platform/x86_64/48",
+            "steam deck: yes",
+        ] {
+            assert!(text.contains(line), "missing {line:?} in {text}");
+        }
+        let bare = native_summary(&NativeFacts {
+            version: "0.7.0",
+            git_rev: "unknown",
+            toolkit: "t",
+            scale_factor: None,
+            flatpak_runtime: None,
+            steam_deck: false,
+        });
+        assert!(bare.contains("scale factor: no window yet"));
+        assert!(bare.contains("flatpak runtime: none"));
+        assert!(bare.contains("steam deck: no"));
+    }
+
+    #[test]
+    fn crash_flatpak_runtime_reads_only_the_application_group() {
+        let info = "[Instance]\nruntime=wrong\n[Application]\nname=dev.crosshook.CrossHook\nruntime=runtime/org.gnome.Platform/x86_64/48\n";
+        assert_eq!(
+            flatpak_runtime(info).as_deref(),
+            Some("runtime/org.gnome.Platform/x86_64/48")
+        );
+        assert_eq!(flatpak_runtime("[Application]\nname=x\n"), None);
+        assert_eq!(flatpak_runtime(""), None);
     }
 }

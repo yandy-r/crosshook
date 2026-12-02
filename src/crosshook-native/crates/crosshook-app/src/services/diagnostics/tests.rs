@@ -9,7 +9,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::{RecentFilesStore, SettingsStore};
 use tempfile::tempdir;
 
-use super::{DiagnosticAttachment, DiagnosticsRequest, DiagnosticsService};
+use super::{DiagnosticAttachment, DiagnosticsRequest, DiagnosticsService, ExportFile};
 use crate::crash_log::CrashLogDir;
 use crate::AppErrorKind;
 
@@ -51,6 +51,7 @@ async fn export_writes_expected_files_and_attachments() {
     let result = service(temp.path())
         .with_display_home(temp.path().to_path_buf())
         .export(DiagnosticsRequest {
+            output_file: None,
             redact_paths: true,
             output_dir: Some(output.clone()),
             attachments: vec![
@@ -108,6 +109,7 @@ async fn export_keeps_attachment_text_without_redaction() {
     let temp = tempdir().unwrap();
     let result = service(temp.path())
         .export(DiagnosticsRequest {
+            output_file: None,
             redact_paths: false,
             output_dir: Some(temp.path().join("out")),
             attachments: vec![DiagnosticAttachment {
@@ -132,6 +134,7 @@ async fn export_rejects_unsafe_attachment_names_without_writing() {
         let output = temp.path().join("out");
         let error = service(temp.path())
             .export(DiagnosticsRequest {
+                output_file: None,
                 redact_paths: false,
                 output_dir: Some(output.clone()),
                 attachments: vec![DiagnosticAttachment {
@@ -224,6 +227,7 @@ async fn export_includes_crash_renderer_and_ui_log_sections_with_paths_sanitized
         .unwrap();
     let result = service(temp.path())
         .export(DiagnosticsRequest {
+            output_file: None,
             redact_paths: true,
             output_dir: Some(temp.path().join("out")),
             attachments: vec![
@@ -261,6 +265,7 @@ async fn export_without_crashes_has_no_crash_section() {
     let temp = tempdir().unwrap();
     let result = service(temp.path())
         .export(DiagnosticsRequest {
+            output_file: None,
             redact_paths: true,
             output_dir: Some(temp.path().join("out")),
             attachments: Vec::new(),
@@ -269,4 +274,114 @@ async fn export_without_crashes_has_no_crash_section() {
         .unwrap();
     let entries = archive_entries(&result.archive_path);
     assert!(entries.iter().all(|(name, _)| !name.starts_with("app/")));
+}
+
+/// A save-dialog export request for `path` with the native sections.
+fn file_request(path: &Path, replace: bool) -> DiagnosticsRequest {
+    DiagnosticsRequest {
+        redact_paths: true,
+        output_dir: None,
+        attachments: vec![
+            DiagnosticAttachment {
+                name: "renderer.txt".to_string(),
+                contents: b"renderer: vulkan\nadapter: \"GPU\"\nicd: /home/someone/.icd".to_vec(),
+            },
+            DiagnosticAttachment {
+                name: "ui.log".to_string(),
+                contents: b"INFO opened /home/someone/game.exe".to_vec(),
+            },
+        ],
+        output_file: Some(ExportFile {
+            path: path.to_path_buf(),
+            replace,
+        }),
+    }
+}
+
+#[tokio::test]
+async fn export_to_a_chosen_file_holds_native_sections_without_the_key_or_home() {
+    let temp = tempdir().unwrap();
+    let settings_dir = temp.path().join("settings");
+    std::fs::create_dir_all(&settings_dir).unwrap();
+    std::fs::write(
+        settings_dir.join("settings.toml"),
+        "steamgriddb_api_key = \"sgdb-secret-key-1234\"\n",
+    )
+    .unwrap();
+    let out = temp.path().join("exports");
+    std::fs::create_dir_all(&out).unwrap();
+    let target = out.join("bundle.tar.gz");
+
+    let result = service(temp.path())
+        .with_display_home(temp.path().to_path_buf())
+        .export(file_request(&target, false))
+        .await
+        .unwrap();
+
+    assert_eq!(result.archive_path, std::fs::canonicalize(&target).unwrap());
+    assert_eq!(result.display_path, "$HOME/exports/bundle.tar.gz");
+    let entries = archive_entries(&target);
+    let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+    assert!(names.contains(&"app/renderer.txt"), "{names:?}");
+    assert!(names.contains(&"app/ui.log"), "{names:?}");
+    for (name, contents) in &entries {
+        let text = String::from_utf8_lossy(contents);
+        assert!(
+            !text.contains("sgdb-secret-key-1234"),
+            "key leaked in {name}"
+        );
+        assert!(!text.contains("/home/someone"), "home leaked in {name}");
+    }
+    // Only the archive was written: no temporary file is left behind.
+    let left: Vec<_> = std::fs::read_dir(&out).unwrap().collect();
+    assert_eq!(left.len(), 1);
+}
+
+#[tokio::test]
+async fn export_to_a_chosen_file_needs_replace_permission_for_an_existing_file() {
+    let temp = tempdir().unwrap();
+    let target = temp.path().join("bundle.tar.gz");
+    std::fs::write(&target, b"old").unwrap();
+
+    let error = service(temp.path())
+        .export(file_request(&target, false))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), AppErrorKind::Conflict);
+    assert_eq!(std::fs::read(&target).unwrap(), b"old");
+
+    service(temp.path())
+        .export(file_request(&target, true))
+        .await
+        .unwrap();
+    assert!(!archive_entries(&target).is_empty());
+}
+
+#[tokio::test]
+async fn export_to_a_chosen_file_refuses_store_folders_symlinks_and_wrong_names() {
+    let temp = tempdir().unwrap();
+    let profiles = temp.path().join("profiles");
+    std::fs::create_dir_all(&profiles).unwrap();
+    let elsewhere = temp.path().join("elsewhere.tar.gz");
+    std::fs::write(&elsewhere, b"keep").unwrap();
+    let link = temp.path().join("link.tar.gz");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+
+    for (path, replace) in [
+        (profiles.join("bundle.tar.gz"), false),
+        (link.clone(), true),
+        (temp.path().join("bundle.zip"), false),
+        (Path::new("relative.tar.gz").to_path_buf(), false),
+    ] {
+        let error = service(temp.path())
+            .export(file_request(&path, replace))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error.kind(), AppErrorKind::Validation { .. }),
+            "{path:?}: {error:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&elsewhere).unwrap(), b"keep");
+    assert!(!profiles.join("bundle.tar.gz").exists());
 }

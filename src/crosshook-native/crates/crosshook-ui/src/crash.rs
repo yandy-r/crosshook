@@ -11,11 +11,11 @@ mod session;
 
 use std::backtrace::Backtrace;
 use std::panic::PanicHookInfo;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, TryLockError};
 
 pub use report::{render_report, renderer_summary, PanicDetails, ReportFacts};
-pub use session::session_summary;
+pub use session::{flatpak_runtime, native_summary, session_summary, NativeFacts};
 
 /// CrossHook version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -90,6 +90,22 @@ pub fn recorded_adapter() -> Option<String> {
         Ok(slot) => slot.clone(),
         Err(TryLockError::Poisoned(slot)) => slot.into_inner().clone(),
         Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// The main window's scale factor as `f32` bits; `0` until a window opened.
+static SCALE_FACTOR: AtomicU32 = AtomicU32::new(0);
+
+/// Records the main window's scale factor for the diagnostics export.
+pub fn record_scale_factor(scale: f32) {
+    SCALE_FACTOR.store(scale.to_bits(), Ordering::Relaxed);
+}
+
+/// The recorded scale factor, if a window opened.
+pub fn recorded_scale_factor() -> Option<f32> {
+    match SCALE_FACTOR.load(Ordering::Relaxed) {
+        0 => None,
+        bits => Some(f32::from_bits(bits)),
     }
 }
 

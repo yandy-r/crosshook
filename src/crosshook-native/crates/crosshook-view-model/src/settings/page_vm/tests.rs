@@ -309,10 +309,8 @@ fn placeholders_and_advanced_emit_no_section_save() {
         assert!(vm.reduce(PageIntent::RetrySave(section)).is_empty());
     }
     assert!(SettingsSection::ManageLaunchers.is_placeholder());
-    assert_eq!(
-        SettingsSection::DiagnosticExport.placeholder_owner(),
-        Some("M3-09")
-    );
+    assert!(!SettingsSection::StorageHealth.is_placeholder());
+    assert_eq!(SettingsSection::DiagnosticExport.placeholder_owner(), None);
     assert_eq!(SettingsSection::Advanced.placeholder_owner(), None);
 }
 

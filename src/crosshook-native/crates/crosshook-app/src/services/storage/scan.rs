@@ -1,6 +1,7 @@
 //! Exclusive prefix scan job and take-once result retrieval.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +9,7 @@ use std::time::Duration;
 use crosshook_core::metadata::{MetadataStore, PrefixStorageSnapshotRow};
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::storage::{
-    collect_profile_prefix_references, scan_prefix_storage, PrefixStorageScanResult,
+    collect_profile_prefix_references, scan_prefix_storage_until, PrefixStorageScanResult,
     ProfilePrefixReferences, DEFAULT_STALE_STAGED_TRAINER_DAYS,
 };
 
@@ -18,6 +19,23 @@ use crate::jobs::{
 };
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
+use tokio_util::sync::CancellationToken;
+
+/// How long [`StorageService::scan`] waits for the scan job.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Cancels one running scan started by
+/// [`StorageService::start_cancellable_scan`]. Cancelling a finished scan
+/// does nothing.
+#[derive(Debug, Clone)]
+pub struct ScanCancel(CancellationToken);
+
+impl ScanCancel {
+    /// Asks the scan job to stop; its future resolves to `Cancelled`.
+    pub fn cancel(&self) {
+        self.0.cancel();
+    }
+}
 
 pub(super) struct ScanResultGuard {
     results: Arc<Mutex<HashMap<JobId, PrefixStorageScanResult>>>,
@@ -103,34 +121,59 @@ impl StorageService {
     /// timeout the scan keeps running and holds the exclusive job key until the
     /// blocking work observes cancellation or finishes (D3).
     pub async fn scan(&self) -> Result<PrefixStorageScanResult, AppError> {
+        let (_cancel, scan) = self.start_cancellable_scan()?;
+        scan.await
+    }
+
+    /// Starts a scan and returns a [`ScanCancel`] for it with the future that
+    /// waits (up to five minutes) and takes its result, like [`Self::scan`].
+    /// Cancelling resolves the future to `Cancelled` once the blocking work
+    /// observes it: before the next prefix's size walk or snapshot write, so
+    /// within one prefix. The exclusive job key is held until then, and a
+    /// cancelled scan records no snapshot after the cancel.
+    pub fn start_cancellable_scan(
+        &self,
+    ) -> Result<
+        (
+            ScanCancel,
+            impl Future<Output = Result<PrefixStorageScanResult, AppError>> + Send + 'static,
+        ),
+        AppError,
+    > {
         let (handle, abandoned) = self.start_scan_inner()?;
         let id = handle.id().clone();
         let cancel = handle.cancel_token().clone();
         let mut events = handle.into_events();
-        let _result_guard = ScanResultGuard::new(self, id.clone(), abandoned);
-        let outcome = tokio::time::timeout(Duration::from_secs(300), async {
-            while let Some(event) = events.recv().await {
-                if let JobEventKind::Finished(outcome) = event.kind {
-                    return Ok(outcome);
+        let result_guard = ScanResultGuard::new(self, id.clone(), abandoned);
+        let service = self.clone();
+        let timeout_cancel = cancel.clone();
+        let scan = async move {
+            let _result_guard = result_guard;
+            let outcome = tokio::time::timeout(SCAN_TIMEOUT, async {
+                while let Some(event) = events.recv().await {
+                    if let JobEventKind::Finished(outcome) = event.kind {
+                        return Ok(outcome);
+                    }
                 }
+                Err(AppError::cancelled())
+            })
+            .await
+            .map_err(|_| {
+                timeout_cancel.cancel();
+                AppError::new(AppErrorKind::Io, "prefix storage scan timed out")
+            })??;
+            match outcome {
+                Outcome::Succeeded => service.scan_result(&id)?.ok_or_else(|| {
+                    AppError::new(
+                        AppErrorKind::Internal,
+                        "prefix storage scan result is unavailable",
+                    )
+                }),
+                Outcome::Failed(error) => Err(error),
+                Outcome::Cancelled => Err(AppError::cancelled()),
             }
-            Err(AppError::cancelled())
-        })
-        .await
-        .map_err(|_| {
-            cancel.cancel();
-            AppError::new(AppErrorKind::Io, "prefix storage scan timed out")
-        })??;
-        match outcome {
-            Outcome::Succeeded => self.scan_result(&id)?.ok_or_else(|| {
-                AppError::new(
-                    AppErrorKind::Internal,
-                    "prefix storage scan result is unavailable",
-                )
-            }),
-            Outcome::Failed(error) => Err(error),
-            Outcome::Cancelled => Err(AppError::cancelled()),
-        }
+        };
+        Ok((ScanCancel(cancel), scan))
     }
 
     /// Takes a finished job's result once; unknown job ids return `NotFound`.
@@ -166,14 +209,20 @@ fn scan(
     if ctx.is_cancelled() {
         return Err(AppError::cancelled());
     }
-    let result = scan_prefix_storage(
+    let result = scan_prefix_storage_until(
         &references,
         DEFAULT_STALE_STAGED_TRAINER_DAYS,
         profiles_load_failed,
+        || ctx.is_cancelled(),
     )
-    .map_err(|error| AppError::new(AppErrorKind::Internal, error))?;
+    .map_err(|error| AppError::new(AppErrorKind::Internal, error))?
+    .ok_or_else(AppError::cancelled)?;
     let total = result.prefixes.len() as u64;
     for (index, entry) in result.prefixes.iter().enumerate() {
+        // A cancelled scan's result is discarded: record none of it.
+        if ctx.is_cancelled() {
+            return Err(AppError::cancelled());
+        }
         let row = PrefixStorageSnapshotRow {
             id: format!("{}-{}", entry.resolved_prefix_path, result.scanned_at),
             resolved_prefix_path: entry.resolved_prefix_path.clone(),

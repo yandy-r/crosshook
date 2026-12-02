@@ -139,11 +139,11 @@ fn section_build(
             SettingsSection::Profiles => view.profiles_section(theme, focus, window, cx),
             SettingsSection::SteamGridDb => view.steamgriddb_section(theme, focus, window, cx),
             SettingsSection::Advanced => view.advanced_section(theme, focus, window, cx),
-            SettingsSection::ManageLaunchers
-            | SettingsSection::StorageHealth
-            | SettingsSection::DiagnosticExport => {
-                view.placeholder_section(theme, section)
+            SettingsSection::StorageHealth => {
+                view.prefix_storage_section(theme, focus, window, cx)
             }
+            SettingsSection::DiagnosticExport => view.diagnostics_section(theme, focus, window, cx),
+            SettingsSection::ManageLaunchers => view.placeholder_section(theme, section),
         };
         col = col.child(body);
         let scroll = view.scroll.clone();

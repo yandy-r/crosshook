@@ -191,7 +191,7 @@ impl ProfileExchangePort for AppProfileExchange {
 }
 
 /// Asks `folders` to show the folder holding `file`, parented to `parent`.
-async fn open_folder_with(
+pub(super) async fn open_folder_with(
     folders: &dyn FolderOpener,
     file: &Path,
     parent: Option<ParentWindow>,

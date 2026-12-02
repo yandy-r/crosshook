@@ -52,7 +52,7 @@ pub use catalog::{CatalogService, CommandArgumentCatalogSnapshot, OptimizationCa
 pub use collections::CollectionsService;
 pub use community::CommunityService;
 pub use diagnostics::{
-    DiagnosticAttachment, DiagnosticsExport, DiagnosticsRequest, DiagnosticsService,
+    DiagnosticAttachment, DiagnosticsExport, DiagnosticsRequest, DiagnosticsService, ExportFile,
 };
 pub use discovery::DiscoveryService;
 pub use health::HealthService;
@@ -79,7 +79,7 @@ pub use settings::{merge_save_request, SettingsSaveRequest, SettingsService, Set
 pub use startup_scans::StartupScansService;
 pub use steam::SteamService;
 pub use steam_library::SteamLibraryService;
-pub use storage::{PrefixStorageHistoryResponse, StorageService};
+pub use storage::{PrefixStorageHistoryResponse, ScanCancel, StorageService};
 pub use umu::UmuService;
 pub use update::{UpdateCompletion, UpdateGameResponse, UpdateService, UPDATE_GAME_JOB_KIND};
 pub use version::{VersionCheckResult, VersionService, VersionSnapshotInfo};

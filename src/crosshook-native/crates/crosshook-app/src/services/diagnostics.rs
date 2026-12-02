@@ -3,13 +3,14 @@
 use std::path::PathBuf;
 
 use crosshook_core::export::{
-    export_diagnostic_bundle, is_valid_bundle_file_name, DiagnosticBundleFile,
-    DiagnosticBundleOptions, DiagnosticBundleSummary,
+    build_diagnostic_bundle, export_diagnostic_bundle, is_valid_bundle_file_name,
+    DiagnosticBundleFile, DiagnosticBundleOptions, DiagnosticBundleSummary,
 };
 use crosshook_core::metadata::{MetadataStatus, MetadataStore};
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::{RecentFilesStore, SettingsStore};
 
+use super::export_target::{check_export_target, protected_roots, write_export};
 use super::run_blocking;
 use crate::crash_log::CrashLogDir;
 use crate::presenter::{sanitize_display_path_with_home, sanitize_message};
@@ -37,6 +38,18 @@ pub struct DiagnosticsRequest {
     pub output_dir: Option<PathBuf>,
     /// Extra files to include under `app/`.
     pub attachments: Vec<DiagnosticAttachment>,
+    /// User-chosen archive file (the save dialog's pick). When set, the
+    /// bundle is published there atomically and `output_dir` is ignored.
+    pub output_file: Option<ExportFile>,
+}
+
+/// A `.tar.gz` destination picked in a save dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportFile {
+    /// Absolute path of the archive file.
+    pub path: PathBuf,
+    /// Whether the chooser authorized replacing an existing file.
+    pub replace: bool,
 }
 
 /// Result of a successful export.
@@ -159,22 +172,50 @@ impl DiagnosticsService {
                 extra_files,
                 recent_files_path: Some(service.recent_files_store.path.clone()),
             };
-            let result = export_diagnostic_bundle(
-                &service.profile_store,
-                &service.settings_store,
-                &options,
-            )?;
-            let archive_path = PathBuf::from(result.archive_path);
+            let (archive_path, summary) = match request.output_file {
+                Some(file) => service.publish_to_file(&file, &options)?,
+                None => {
+                    let result = export_diagnostic_bundle(
+                        &service.profile_store,
+                        &service.settings_store,
+                        &options,
+                    )?;
+                    (PathBuf::from(result.archive_path), result.summary)
+                }
+            };
             Ok(DiagnosticsExport {
                 display_path: sanitize_display_path_with_home(
                     &archive_path,
                     service.display_home.as_deref(),
                 ),
                 archive_path,
-                summary: result.summary,
+                summary,
             })
         })
         .await
+    }
+
+    /// Builds the bundle in memory and publishes it to `file` atomically
+    /// (same-directory temporary file; no replacement unless the chooser
+    /// authorized it). The target is checked first: absolute, `.gz`, a
+    /// regular file or absent, and outside CrossHook's own folders.
+    fn publish_to_file(
+        &self,
+        file: &ExportFile,
+        options: &DiagnosticBundleOptions,
+    ) -> Result<(PathBuf, DiagnosticBundleSummary), AppError> {
+        let roots = protected_roots(&[
+            &self.profile_store.base_path,
+            &self.settings_store.base_path,
+        ]);
+        // Fail fast before the (slow) build, then check again right before
+        // publishing so a folder swapped meanwhile is still refused.
+        check_export_target(&roots, &file.path, "gz")?;
+        let (bytes, summary) =
+            build_diagnostic_bundle(&self.profile_store, &self.settings_store, options)?;
+        let target = check_export_target(&roots, &file.path, "gz")?;
+        write_export(&target, &bytes, file.replace)?;
+        Ok((target, summary))
     }
 }
 
