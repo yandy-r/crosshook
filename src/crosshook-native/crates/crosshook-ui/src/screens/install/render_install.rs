@@ -228,7 +228,8 @@ fn proton(
             screen.install.proton_select.clone(),
         )
     };
-    proton_row(
+    let theme = Theme::global(cx).clone();
+    let detected = proton_row(
         screen,
         row,
         &select,
@@ -245,7 +246,14 @@ fn proton(
         focus,
         window,
         cx,
-    )
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(14.0))
+        .child(detected)
+        .child(field(screen, InstallField::ProtonPath, focus, window, cx))
+        .into_any_element()
 }
 
 fn optional(

@@ -244,16 +244,15 @@ impl InstallScreen {
         }
     }
 
-    /// A new session from the latest result, opened at once.
+    /// A new session from the latest result, opened at once. The pure model
+    /// owns the review baseline and any page edits made since that result, so
+    /// a fresh manual review must clone it rather than restart from the
+    /// installer response.
     fn replace_review(&mut self, payload: InstallReviewPayload, cx: &mut Context<Self>) {
-        let Some(result) = self.install.model.result().cloned() else {
+        if self.install.model.result().is_none() {
             return;
-        };
-        let paths: Vec<String> = payload
-            .candidates
-            .iter()
-            .map(|candidate| candidate.path.clone())
-            .collect();
+        }
+        let draft = self.install.model.review().clone();
         let previous_modal = self
             .install
             .review
@@ -264,11 +263,7 @@ impl InstallScreen {
                 is_open: false,
                 name: payload.profile_name.clone(),
                 original_name: payload.profile_name.clone(),
-                draft: InstallReview::new(
-                    &result.executable_path,
-                    &result.working_directory,
-                    &paths,
-                ),
+                draft,
                 helper_log_path: payload.helper_log_path.clone(),
                 message: payload.message.clone(),
                 save_error: None,

@@ -14,6 +14,7 @@ use crosshook_view_model::install::{
     InstallValidationError, InstallValidationOutcome,
 };
 use crosshook_view_model::ServiceErrorKind;
+use crosshook_widgets::focus::FocusId;
 use gpui::TestAppContext;
 
 use crate::bridge::{InstalledGame, LogUpdate};
@@ -87,6 +88,30 @@ fn the_gate_requires_the_fields_and_the_default_prefix_is_debounced(cx: &mut Tes
     assert!(o
         .screen
         .read_with(o.cx, |screen, _| screen.install_model().can_start()));
+}
+
+#[gpui::test]
+fn the_install_tab_has_an_editable_manual_proton_path(cx: &mut TestAppContext) {
+    let o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    let focused = o.shell.update_in(o.cx, |shell, window, cx| {
+        shell.focus_control(&FocusId::from("install.game.proton_path"), window, cx)
+    });
+    assert!(focused, "the manual Proton path input is drawn");
+
+    o.cx.simulate_input("/opt/proton-custom/proton");
+    o.cx.run_until_parked();
+    assert_eq!(
+        o.screen.read_with(o.cx, |screen, _| screen
+            .install_model()
+            .field_text(InstallField::ProtonPath)
+            .to_owned()),
+        "/opt/proton-custom/proton"
+    );
 }
 
 #[gpui::test]
@@ -178,6 +203,41 @@ fn open_review_reopens_the_retained_draft_and_saving_closes_it(cx: &mut TestAppC
         "the review closes once the profile is saved"
     );
     assert_eq!(o.overlay_depth(), 0);
+}
+
+#[gpui::test]
+fn a_fresh_manual_review_preserves_page_edits_after_a_save(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    o.key("enter");
+    assert!(!o.review_open(), "the first save drops its session");
+
+    o.set(
+        InstallField::InstalledGameExecutablePath,
+        "/pfx/drive_c/Game/Edited.exe",
+    );
+    o.send_install(InstallIntent::OpenReviewPressed);
+    assert!(o.review_open());
+    o.key("enter");
+
+    let profiles = o.review.0.borrow().profiles.clone();
+    assert_eq!(profiles.len(), 2);
+    assert_eq!(
+        profiles[1].game_profile().game.executable_path,
+        "/pfx/drive_c/Game/Edited.exe"
+    );
+    assert_eq!(
+        profiles[1].game_profile().runtime.working_directory,
+        "/pfx/drive_c/Game"
+    );
 }
 
 #[gpui::test]
