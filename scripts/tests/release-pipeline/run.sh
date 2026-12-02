@@ -132,7 +132,7 @@ main() {
     src/crosshook-native/crates/crosshook-widgets/Cargo.toml
     src/crosshook-native/src-tauri/Cargo.toml
   )
-  local literal manifest previous candidate out
+  local literal manifest candidate out
 
   git init -q --initial-branch=main "$REPO"
   git init -q --bare "$W/upstream.git"
