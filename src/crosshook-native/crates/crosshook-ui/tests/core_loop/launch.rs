@@ -45,9 +45,6 @@ fn the_hero_launch_button_gates_validates_and_streams_logs_into_the_console_unti
         "gate, then validation, then the start, in Classic's order"
     );
     assert!(matches!(h.status(cx), LaunchStatus::Running { .. }));
-    // A launch opens the drawer.
-    h.settle(cx, |_, cx| !h.console_collapsed(cx));
-    assert!(!h.console_collapsed(cx), "the drawer opened for the launch");
 
     h.fake.send(GAME, line("Proton: starting"));
     h.fake.send(GAME, line("Hello from the game"));
@@ -209,4 +206,31 @@ fn launch_trainer_starts_a_second_session_and_reset_asks_first(cx: &mut TestAppC
         h.fake.calls().contains(&format!("reset {PROFILE}"))
     });
     assert_eq!(h.status(cx), LaunchStatus::Ready);
+}
+
+/// YAN-2791 (decided: match Classic). Classic's smoke test "keeps the drawer
+/// collapsed on desktop after log output arrives": a launch must not open a
+/// drawer the user has collapsed, and the status line's "N lines" is the
+/// feedback. The native console still opens it for the session
+/// (`ConsoleModel` on `ConsoleIntent::Attached`). This pins the gap until
+/// that change lands; flip the assertion with it.
+#[gpui::test]
+fn a_launch_opens_the_collapsed_console_drawer_until_yan_2791(cx: &mut TestAppContext) {
+    let h = open(cx);
+    h.open_hero(cx, PROFILE);
+    assert!(h.console_collapsed(cx));
+    h.sim.click(cx, "hero.launch");
+    h.settle(cx, |_, _| {
+        starts_with(&h.fake.calls(), &format!("start {PROFILE}"))
+    });
+    h.settle(cx, |_, cx| !h.console_collapsed(cx));
+    assert!(
+        !h.console_collapsed(cx),
+        "the native drawer opens on launch; Classic keeps it collapsed (YAN-2791)"
+    );
+    // The output still reaches the session's ring, whatever the drawer does.
+    h.fake.send(GAME, line("Hello from the game"));
+    h.settle(cx, |_, cx| {
+        h.console_lines(cx, "session-1") == ["Hello from the game"]
+    });
 }

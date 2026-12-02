@@ -238,25 +238,74 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
     assert_eq!(h.tab(cx), Some(HeroTab::LaunchOptions));
 }
 
-/// YAN-2782: YAN-887 (M2-05) scoped "the editor component with the actions
-/// bar is mounted into the Hero Profiles tab slot", but the tab still lists
-/// the cards next to a placeholder. This pins the gap so the parity checklist
-/// row links an issue; flip it when YAN-2782 lands.
+/// YAN-2782 (YAN-887's "Hero mounting"): the Profiles tab embeds the profile
+/// editor with its actions bar for the active profile, so the core loop's
+/// edit step runs in the shell. This pinned the gap until YAN-2782 landed.
 #[gpui::test]
-fn the_hero_profiles_tab_has_no_embedded_profile_editor_until_yan_2782(cx: &mut TestAppContext) {
+fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
+    cx: &mut TestAppContext,
+) {
     let h = open(cx);
-    h.open_hero(cx, PROFILE);
+    let twin = h.twin();
+    // Classic: the same two edits, each saved as the editor autosaves it (the
+    // writer fills the launcher's display name from the game name on the
+    // first save that finds it empty, so the order matters).
+    classic_save(twin.app(), PROFILE, |profile| {
+        profile.game.executable_path = "/games/bench/game.exe".to_owned();
+        profile.runtime.working_directory = "/games/bench".to_owned();
+    });
+    classic_save(twin.app(), PROFILE, |profile| {
+        profile.game.name = "Edited in Hero".to_owned();
+    });
+
     // Classic's "Edit profile" opens this tab.
+    h.open_hero(cx, PROFILE);
     h.sim.click(cx, "hero.edit");
     assert_eq!(h.tab(cx), Some(HeroTab::Profiles));
     for id in [
         "profile-editor.section.0",
+        "profile-editor.save",
         "profile-workspace.rename",
-        "profile-workspace.mark-known-good",
+        "profile-workspace.duplicate",
+        "profile-workspace.delete",
     ] {
         assert!(
-            h.sim.try_find(cx, id).is_none(),
-            "{id} is drawn: YAN-2782 mounted the editor, so update this test and the checklist"
+            h.sim.try_find(cx, id).is_some(),
+            "{id} is drawn in the Profiles tab"
         );
     }
+
+    // The fixture profile has no executable, which blocks every save (Classic
+    // `validateProfileForSave`); the editor derives the working directory.
+    // Hero Detail is one scroll container; the Identity section sits below the fold.
+    h.scroll_hero_page(cx);
+    h.replace_field(
+        cx,
+        "profile-editor.game.executable_path",
+        "/games/bench/game.exe",
+    );
+    h.profile_written(cx, PROFILE, "/games/bench/game.exe");
+    h.replace_field(cx, "profile-editor.game.name", "Edited in Hero");
+    h.profile_written(cx, PROFILE, "Edited in Hero");
+    assert_eq!(
+        uproot(&toml(&h.dir(), PROFILE), h.root()),
+        uproot(&toml(&profiles_dir(&twin), PROFILE), twin.root()),
+        "the Hero Detail edit saves the TOML byte for byte as Classic's editor"
+    );
+
+    // The editor follows the active profile: a second profile of the game.
+    let copy = classic_duplicate(h.app(), PROFILE);
+    h.settle(cx, |shell, cx| {
+        library(shell, cx).same_game_profiles(PROFILE).len() == 2
+    });
+    h.sim.click(cx, "hero.profile.1");
+    h.settle(cx, |shell, cx| {
+        shell.hero().unwrap().read(cx).view_model().active_profile() == Some(copy.as_str())
+    });
+    // The actions bar now acts on the copy.
+    h.sim.click(cx, "profile-workspace.rename");
+    h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 1);
+    assert_eq!(h.field(cx, "New Name").value(), Some(copy.as_str()));
+    h.click_widget(cx, "Cancel");
+    h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 0);
 }

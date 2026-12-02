@@ -10,11 +10,14 @@
 //! - `exchange`: Mark Known-Good from the Hero Detail header.
 //!
 //! Every flow that saves compares the profile TOML and metadata with a Classic
-//! twin fixture (see `support`). Creating, editing and autosaving a profile's
-//! fields, and Export/Import, live in the profile workspace and are covered by
-//! the `profile_editor`, `profile_workspace` and `profile_exchange` suites on
-//! the same fixture stores; the shell mounts that workspace in Hero Detail's
-//! Profiles tab with YAN-2782.
+//! twin fixture (see `support`). Creating a profile and the export and import
+//! actions live in the profile workspace and are covered by the
+//! `profile_editor`, `profile_workspace` and `profile_exchange` suites on the
+//! same fixture stores; the shell mounts that workspace in Hero Detail's
+//! Profiles tab.
+//!
+//! Two known gaps are pinned by tests named `…_until_yan_2791` (decided to
+//! match Classic; flip them when that change lands).
 
 // Test driver: fixture files and waiting on the app runtime from test
 // threads, never a UI thread.

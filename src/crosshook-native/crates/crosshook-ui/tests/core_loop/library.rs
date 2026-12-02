@@ -186,3 +186,27 @@ fn context_menu_duplicate_and_delete_match_classic(cx: &mut TestAppContext) {
     classic_delete(twin.app(), &copy);
     assert_eq!(listing(&h.dir()), listing(&profiles_dir(&twin)));
 }
+
+/// YAN-2791 (decided: match Classic). Classic's `handleLaunch`, behind the
+/// card button and the context menu, selects the profile and opens Hero
+/// Detail on the Launch options tab; nothing starts until Launch Game is
+/// pressed. The native menu's and inspector's Launch run the flow at once.
+/// This pins the gap until that change lands; flip it with the change.
+#[gpui::test]
+fn the_card_menu_launch_starts_the_game_at_once_until_yan_2791(cx: &mut TestAppContext) {
+    let h = open(cx);
+    h.focus_grid(cx);
+    h.select(cx, PROFILE);
+    h.sim.tap_key(cx, "shift-f10");
+    h.click_widget(cx, "Launch");
+    // Current behaviour: the game starts through the gate and validation...
+    h.settle(cx, |_, _| {
+        h.fake.calls().iter().any(|call| call.starts_with("start "))
+    });
+    assert!(h.fake.calls().contains(&format!("validate {PROFILE} Game")));
+    // ...and Hero Detail does not open on the Launch options tab, as Classic's does.
+    assert!(
+        !h.hero_open(cx),
+        "YAN-2791 routed the menu's Launch through the tab"
+    );
+}

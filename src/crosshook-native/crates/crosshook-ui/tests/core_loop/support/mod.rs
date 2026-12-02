@@ -111,6 +111,26 @@ pub fn block_on<T: Send + 'static>(
         .expect("app work finished")
 }
 
+/// Classic's editor save: `profile_load` (no collection layer, extras
+/// cleared), the user's edit, then `profile_save`.
+pub fn classic_save(
+    app: &BootstrappedApp,
+    name: &str,
+    edit: impl FnOnce(&mut crosshook_core::profile::GameProfile) + Send + 'static,
+) {
+    let app2 = app.clone();
+    let name = name.to_owned();
+    block_on(app, async move {
+        let services = app2.services();
+        let profile = services.profiles.load(name.clone()).await?;
+        let mut profile = services.collections.apply_defaults(profile, None).await?;
+        profile.clear_extra();
+        edit(&mut profile);
+        services.profiles.save(name, profile).await
+    })
+    .unwrap();
+}
+
 /// The favorite profile names (metadata), as Classic's star leaves them.
 pub fn favorites(app: &BootstrappedApp) -> Vec<String> {
     let app2 = app.clone();
@@ -502,6 +522,37 @@ impl Harness {
         self.sim.tap_key(cx, "secondary-a");
         self.sim.tap_key(cx, "backspace");
         self.sim.type_text(cx, text);
+    }
+
+    /// Types `text` into the editor field `id`, replacing its value.
+    pub fn replace_field(&self, cx: &mut TestAppContext, id: &str, text: &str) {
+        self.sim.click(cx, id.to_owned());
+        self.replace_focused_text(cx, text);
+    }
+
+    /// Scrolls Hero Detail's page down, as a wheel event over its tab strip
+    /// does: the page is one scroll container, and at the deck viewport the
+    /// editor's Identity section sits below the fold.
+    pub fn scroll_hero_page(&self, cx: &mut TestAppContext) {
+        let [window] = cx.windows().try_into().expect("one test window");
+        cx.update_window(window, |_, window, cx| {
+            use gpui_kit::test::TestWindowExt as _;
+            window.scroll(
+                "hero.tab.1",
+                gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-300.))),
+                cx,
+            );
+        })
+        .unwrap();
+        self.sim.render(cx);
+    }
+
+    /// Waits until profile `name`'s TOML on disk holds `needle`.
+    pub fn profile_written(&self, cx: &mut TestAppContext, name: &str, needle: &str) {
+        let path = self.dir().join(format!("{name}.toml"));
+        self.settle(cx, move |_, _| {
+            fs::read_to_string(&path).is_ok_and(|text| text.contains(needle))
+        });
     }
 
     /// Opens the card context menu (Shift+F10 on the focused grid, whose
