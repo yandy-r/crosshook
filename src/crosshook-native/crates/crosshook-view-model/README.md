@@ -824,7 +824,7 @@ save effect.
   stale answers dropped by `RequestId`, and requested when a profile or the
   context loads, on commit-style edits (method, runner, auto-populate apply,
   a picked prefix) and when the field they read loses focus.
-  - *umu coverage*: the app id is Classic `resolveUmuAppId` (trimmed
+  - _umu coverage_: the app id is Classic `resolveUmuAppId` (trimmed
     `runtime.umu_game_id`, else `steam.app_id`, else `runtime.steam_app_id`;
     `umu_game_id` is loaded draft context, not a field) and the runner the
     per-profile override else the context default. `EditorEffect::CheckUmuCoverage`
@@ -832,7 +832,7 @@ save effect.
     `proton_run` + `umu` + `CsvCoverage::Missing`, with Classic's exact
     tooltip and hint (`UMU_COVERAGE_TOOLTIP`, `UMU_COVERAGE_HINT`). A failed
     check is `Unknown` and hides.
-  - *game metadata*: the app id is Classic `resolveArtAppId` (trimmed
+  - _game metadata_: the app id is Classic `resolveArtAppId` (trimmed
     `steam.app_id`, else `runtime.steam_app_id`), kept only as ASCII digits
     (`normalize_app_id`). `EditorEffect::FetchGameMetadata` is asked once per
     app id; loading again for the same id keeps its details on screen
@@ -840,7 +840,7 @@ save effect.
     any state without a name, genres or staleness (so a loading lookup shows
     only retained details, never an empty bar) and always shows `Stale` with
     the `Cached` chip (`METADATA_CACHED_LABEL`).
-  - *runtime suggestion*: a saved profile with a nonblank game name, under
+  - _runtime suggestion_: a saved profile with a nonblank game name, under
     the effective Steam root (`effective_steam_client_install_path`: the
     context default, else derived from the Steam prefix path), is asked with
     `EditorEffect::LoadProtonSuggestion`; the bridge matches the name to a
