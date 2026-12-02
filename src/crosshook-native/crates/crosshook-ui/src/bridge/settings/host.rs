@@ -9,7 +9,7 @@ use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
 use crosshook_view_model::settings::{ContrastChoice, DensityChoice, MotionChoice};
 use crosshook_widgets::theme::Density;
 
-use super::{AppSettings, SettingsEffects, SettingsWriter};
+use super::{diagnostics_host, AppSettings, SettingsEffects, SettingsWriter, StorageEffects};
 use crate::bridge::{external_links, file_dialogs, Session};
 use crate::screens::settings::SettingsHost;
 
@@ -61,6 +61,8 @@ pub fn settings_host(session: &Session) -> SettingsHost {
         // switching to `auto` mid-session must follow the Deck/gamescope
         // signals even when CrossHook started with `on` or `off`.
         controller_auto_active: session.controller().auto_active,
+        storage: Some(StorageEffects::runner(session.clone())),
+        diagnostics: Some(diagnostics_host(session)),
     }
 }
 

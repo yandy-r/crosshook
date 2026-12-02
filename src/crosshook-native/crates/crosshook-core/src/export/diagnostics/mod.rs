@@ -17,7 +17,7 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::fs::{self, File};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use flate2::write::GzEncoder;
@@ -140,18 +140,8 @@ pub fn export_diagnostic_bundle(
     settings_store: &SettingsStore,
     options: &DiagnosticBundleOptions,
 ) -> Result<DiagnosticBundleResult, DiagnosticBundleError> {
-    if options
-        .extra_files
-        .iter()
-        .any(|file| !is_valid_bundle_file_name(&file.name))
-    {
-        return Err(DiagnosticBundleError::Archive(
-            "invalid extra file name".to_string(),
-        ));
-    }
-
-    let timestamp = Utc::now().format("%Y%m%d-%H%M%S").to_string();
-    let prefix = format!("crosshook-diagnostics-{timestamp}");
+    check_extra_files(options)?;
+    let prefix = bundle_prefix();
     let archive_name = format!("{prefix}.tar.gz");
 
     let output_dir = match &options.output_dir {
@@ -172,6 +162,75 @@ pub fn export_diagnostic_bundle(
         source,
     })?;
 
+    let (_file, summary) = write_bundle(
+        archive_file,
+        &prefix,
+        &archive_path,
+        profile_store,
+        settings_store,
+        options,
+    )?;
+    Ok(DiagnosticBundleResult {
+        archive_path: archive_path.to_string_lossy().into_owned(),
+        summary,
+    })
+}
+
+/// Builds the same bundle as [`export_diagnostic_bundle`] in memory and
+/// returns the `.tar.gz` bytes with the summary, for a caller that publishes
+/// the archive itself (atomically, to a user-chosen file). `output_dir` is
+/// ignored.
+///
+/// # Errors
+/// An invalid extra file name or an archive failure.
+pub fn build_diagnostic_bundle(
+    profile_store: &ProfileStore,
+    settings_store: &SettingsStore,
+    options: &DiagnosticBundleOptions,
+) -> Result<(Vec<u8>, DiagnosticBundleSummary), DiagnosticBundleError> {
+    check_extra_files(options)?;
+    let prefix = bundle_prefix();
+    write_bundle(
+        Vec::new(),
+        &prefix,
+        Path::new(&format!("{prefix}.tar.gz")),
+        profile_store,
+        settings_store,
+        options,
+    )
+}
+
+fn check_extra_files(options: &DiagnosticBundleOptions) -> Result<(), DiagnosticBundleError> {
+    if options
+        .extra_files
+        .iter()
+        .any(|file| !is_valid_bundle_file_name(&file.name))
+    {
+        return Err(DiagnosticBundleError::Archive(
+            "invalid extra file name".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// `crosshook-diagnostics-<utc timestamp>`: the archive's top directory.
+fn bundle_prefix() -> String {
+    format!(
+        "crosshook-diagnostics-{}",
+        Utc::now().format("%Y%m%d-%H%M%S")
+    )
+}
+
+/// Writes the bundle's gzip stream for `prefix` into `sink` and returns the
+/// sink with the summary. `path` only labels a finalize error.
+fn write_bundle<W: io::Write>(
+    sink: W,
+    prefix: &str,
+    path: &Path,
+    profile_store: &ProfileStore,
+    settings_store: &SettingsStore,
+    options: &DiagnosticBundleOptions,
+) -> Result<(W, DiagnosticBundleSummary), DiagnosticBundleError> {
     // Read settings once so the scrubber and the bundled copy see the same contents.
     let settings_path = settings_store.settings_path();
     let settings_content = fs::read_to_string(&settings_path).ok();
@@ -188,10 +247,10 @@ pub fn export_diagnostic_bundle(
             .into_iter()
             .chain(profiles.secrets.iter().cloned()),
     );
-    let encoder = GzEncoder::new(archive_file, Compression::default());
+    let encoder = GzEncoder::new(sink, Compression::default());
     let mut bundle = BundleWriter {
         tar: Builder::new(encoder),
-        prefix,
+        prefix: prefix.to_owned(),
         scrubber,
     };
 
@@ -245,24 +304,24 @@ pub fn export_diagnostic_bundle(
         .tar
         .into_inner()
         .map_err(|error| DiagnosticBundleError::Archive(error.to_string()))?;
-    encoder
+    let sink = encoder
         .finish()
         .map_err(|source| DiagnosticBundleError::Io {
             action: "finalize the gzip stream",
-            path: archive_path.clone(),
+            path: path.to_path_buf(),
             source,
         })?;
 
-    Ok(DiagnosticBundleResult {
-        archive_path: archive_path.to_string_lossy().into_owned(),
-        summary: DiagnosticBundleSummary {
+    Ok((
+        sink,
+        DiagnosticBundleSummary {
             crosshook_version: env!("CARGO_PKG_VERSION").to_string(),
             profile_count: profiles.entries.len(),
             log_file_count,
             proton_install_count,
             generated_at: Utc::now().to_rfc3339(),
         },
-    })
+    ))
 }
 
 fn redact_home_paths(text: &str) -> String {

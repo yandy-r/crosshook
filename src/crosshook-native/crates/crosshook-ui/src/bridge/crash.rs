@@ -7,8 +7,9 @@ use std::path::PathBuf;
 
 use crosshook_app::crash_log::{redact_home_paths, CrashLogDir};
 use crosshook_app::presenter::sanitize_display_path_with_home;
-use crosshook_app::services::{DiagnosticAttachment, DiagnosticsRequest};
+use crosshook_app::services::{DiagnosticAttachment, DiagnosticsRequest, ExportFile};
 use crosshook_core::logging::recent_lines;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::session::Session;
 use crate::crash::{self, renderer_summary, session_summary, CrashContext, CrashNotice, CrashSink};
@@ -119,38 +120,95 @@ fn native_attachments(
     ]
 }
 
-/// Exports a diagnostic bundle with the native UI sections; resolves to the
-/// archive's display path (home redacted) or a user-safe error message.
-/// Runs on the app runtime. The settings screen (M3-09) calls this.
+/// A finished diagnostics export: the archive path and its display form
+/// (home redacted).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedBundle {
+    /// Absolute archive path.
+    pub path: PathBuf,
+    /// The path with the home directory redacted.
+    pub display: String,
+}
+
+/// Exports a diagnostic bundle with the native UI sections (renderer and
+/// adapter, recent UI log lines, and `native.txt`: build, toolkit pin, scale
+/// factor, session, Flatpak runtime and the Steam Deck flag) to `file` (the
+/// save dialog's pick; `replace` when the chooser authorized overwriting).
+/// Host reads (`/.flatpak-info`, the Deck probe) run on a blocking worker of
+/// the app runtime, never the UI thread. The Settings screen (M3-09) calls
+/// this.
 pub fn export_diagnostics(
     session: &Session,
     redact_paths: bool,
-    output_dir: Option<PathBuf>,
-) -> impl Future<Output = Result<String, String>> + Send + 'static {
+    file: PathBuf,
+    replace: bool,
+) -> impl Future<Output = Result<ExportedBundle, ServiceError>> + Send + 'static {
     let app = session.app().clone();
-    let attachments = native_attachments(
+    let mut attachments = native_attachments(
         session.plan(),
         crash::recorded_adapter().as_deref(),
         &recent_lines(),
     );
+    let scale_factor = crash::recorded_scale_factor();
     let handle = session.handle().clone();
     async move {
         let export = handle.spawn(async move {
+            let host = tokio::task::spawn_blocking(move || host_summary(scale_factor))
+                .await
+                .unwrap_or_default();
+            attachments.push(DiagnosticAttachment {
+                name: "native.txt".to_owned(),
+                contents: host.into_bytes(),
+            });
             app.services()
                 .diagnostics
                 .export(DiagnosticsRequest {
                     redact_paths,
-                    output_dir,
+                    output_dir: None,
                     attachments,
+                    output_file: Some(ExportFile {
+                        path: file,
+                        replace,
+                    }),
                 })
                 .await
         });
         match export.await {
-            Ok(Ok(export)) => Ok(export.display_path),
-            Ok(Err(error)) => Err(error.to_string()),
-            Err(_) => Err("the diagnostics export stopped unexpectedly".to_owned()),
+            Ok(Ok(export)) => Ok(ExportedBundle {
+                path: export.archive_path,
+                display: export.display_path,
+            }),
+            Ok(Err(error)) => Err(ServiceError::from(error)),
+            Err(_) => Err(ServiceError::new(
+                ServiceErrorKind::Cancelled,
+                "the diagnostics export stopped unexpectedly",
+            )),
         }
     }
+}
+
+/// `native.txt` plus the session lines (blocking host reads).
+#[allow(clippy::disallowed_methods)] // runs on a tokio blocking worker, never a UI thread
+fn host_summary(scale_factor: Option<f32>) -> String {
+    let flatpak = crosshook_core::platform::is_flatpak();
+    let runtime = if flatpak {
+        std::fs::read_to_string("/.flatpak-info")
+            .ok()
+            .and_then(|info| crash::flatpak_runtime(&info))
+    } else {
+        None
+    };
+    let facts = crash::NativeFacts {
+        version: crash::VERSION,
+        git_rev: crash::GIT_REV,
+        toolkit: crash::TOOLKIT,
+        scale_factor,
+        flatpak_runtime: runtime,
+        steam_deck: crosshook_core::platform::is_steam_deck(),
+    };
+    let mut text = crash::native_summary(&facts);
+    text.push_str(&session_summary(|key| std::env::var(key).ok(), flatpak));
+    text
 }
 
 #[cfg(test)]

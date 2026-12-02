@@ -11,10 +11,12 @@
 //!   the value server-side.
 //! - `log_filter` is a select over [`LogFilter`].
 
+pub mod diagnostics;
 pub mod page;
 pub mod page_model;
 pub mod page_patch;
 pub mod page_vm;
+pub mod prefix_storage;
 pub mod runtime_services;
 
 pub use page::{

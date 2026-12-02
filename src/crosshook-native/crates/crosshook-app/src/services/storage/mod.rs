@@ -5,6 +5,8 @@ mod audit;
 mod cleanup;
 mod scan;
 
+pub use scan::ScanCancel;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

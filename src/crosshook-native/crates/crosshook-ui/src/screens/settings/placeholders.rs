@@ -1,7 +1,6 @@
-//! Placeholder slots for later issues: M4-08 (Manage Launchers) and
-//! M3-09 (Storage Health, Diagnostic Export). Unwired by design: the
-//! nav entry and history location exist, the pane names the owner and
-//! offers no controls, so the owning issue only fills the builder.
+//! Placeholder slot for a later issue: M4-08 (Manage Launchers). Unwired
+//! by design: the nav entry and history location exist, the pane names the
+//! owner and offers no controls, so the owning issue only fills the builder.
 
 use crosshook_view_model::settings::SettingsSection;
 use crosshook_widgets::theme::styles::{self, TextRole};

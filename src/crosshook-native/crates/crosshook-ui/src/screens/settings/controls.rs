@@ -197,6 +197,39 @@ impl SettingsScreen {
         .build(focus, window, cx)
     }
 
+    /// A button of `variant` that runs `on` against the screen when
+    /// activated (the M3-09 sections, whose intents are not page intents).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn screen_button(
+        &mut self,
+        id: String,
+        label: String,
+        variant: ButtonVariant,
+        enabled: bool,
+        on: impl Fn(&mut SettingsScreen, &mut Context<SettingsScreen>) + 'static,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = Theme::global(cx).clone();
+        let face = styles::button(&theme, variant, ButtonSize::Compact)
+            .apply(div().flex().items_center().justify_center())
+            .when(!enabled, |face| face.opacity(0.5))
+            .child(SharedString::from(label.clone()));
+        let view = cx.weak_entity();
+        Focusable::new(
+            FocusId::from(id),
+            Zone::Content,
+            A11y::new(Role::Button, label),
+            face,
+        )
+        .disabled(!enabled)
+        .on_activate(move |_, cx| {
+            view.update(cx, |view, cx| on(view, cx)).ok();
+        })
+        .build(focus, window, cx)
+    }
+
     /// A read-only label/value row.
     pub(super) fn readonly_row(theme: &Theme, label: &'static str, value: String) -> AnyElement {
         div()

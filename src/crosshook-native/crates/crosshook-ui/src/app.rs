@@ -222,13 +222,14 @@ fn open_main_window(
 }
 
 /// Logs the renderer Phase A selected and the adapter `window` opened with, records the
-/// adapter for a crash report, and returns that adapter description.
+/// adapter (and the scale factor) for a crash report and the diagnostics export, and returns that adapter description.
 fn describe_window(
     window: &gpui::Window,
     plan: &crate::platform::renderer::RendererPlan,
 ) -> String {
     let adapter = logging::describe_adapter(window.gpu_specs());
     crash::record_adapter(&adapter);
+    crash::record_scale_factor(window.scale_factor());
     tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
     adapter
 }

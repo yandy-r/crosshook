@@ -33,10 +33,14 @@ use super::runtime;
 use super::Session;
 use crate::platform::renderer::{Renderer, RequestSource};
 
+mod diagnostics;
 mod host;
+mod storage;
 mod writer;
 
+pub use diagnostics::diagnostics_host;
 pub use host::{restart_app, settings_host};
+pub use storage::StorageEffects;
 pub use writer::SettingsWriter;
 
 /// How long a section save waits for further edits before writing.

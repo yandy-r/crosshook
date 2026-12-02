@@ -7,9 +7,10 @@
 //! this module draws it and turns input into intents. The framework is
 //! the reusable part later issues plug into: a section is one
 //! [`SettingsSection`] entry, one `*_section` builder and its patch
-//! fields. M3-09 (storage health, diagnostic export) and M4-08
-//! (manage launchers) slots render as unwired
-//! placeholders. Appearance/accessibility changes apply live through
+//! fields. Storage Health and Diagnostic Export (M3-09) own their
+//! view-models ([`PrefixStorageModel`], [`DiagnosticsModel`]) next to the
+//! page model; the M4-08 (manage launchers) slot renders as an unwired
+//! placeholder. Appearance/accessibility changes apply live through
 //! the theme; renderer and profiles-directory changes show the restart
 //! banner. The SteamGridDB key only ever travels as a [`Secret`].
 
@@ -17,29 +18,37 @@ mod accessibility;
 mod advanced;
 mod appearance;
 mod controls;
+mod diagnostics;
 mod general;
 mod layout;
 mod placeholders;
 mod prefix_deps;
+mod prefix_storage;
 mod profiles;
 mod proton_defaults;
 mod runner;
 mod steamgriddb;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
+use crosshook_view_model::settings::diagnostics::DiagnosticsModel;
+use crosshook_view_model::settings::prefix_storage::PrefixStorageModel;
 use crosshook_view_model::settings::runtime_services::RuntimeServices;
 use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
 use crosshook_widgets::form::{SecretInputState, SelectState, TextInputState};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::r#virtual::{Layout, VirtualListState};
 use crosshook_widgets::theme::Theme;
 use gpui::{App, AppContext as _, Context, Entity, ScrollHandle, Task, Window};
 
-use crate::bridge::{dispatch_observed, EffectRunner};
+use crate::bridge::{dispatch_observed, EffectRunner, LocalFuture};
+use crate::format::FormatLocale;
+use crate::platform::clipboard::Clipboard;
 use crate::platform::dialogs::FileDialogs;
-use crate::platform::links::ExternalLinks;
+use crate::platform::links::{ExternalLinks, LinkOpenError};
 
 /// Section navigation callback (the shell records it in history).
 pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
@@ -58,6 +67,21 @@ pub type AppearanceFn = Rc<
         &mut App,
     ),
 >;
+
+/// Opens the folder holding an exported file (OpenURI portal).
+pub type OpenFolderFn = Rc<dyn Fn(PathBuf, &mut App) -> LocalFuture<Result<(), LinkOpenError>>>;
+
+/// What the Diagnostic Export section needs: the export runner, Open
+/// folder and the clipboard (the save dialog uses the page's `dialogs`).
+#[derive(Clone)]
+pub struct DiagnosticsHost {
+    /// Runs the export (the other effects are the screen's).
+    pub runner: Rc<dyn EffectRunner<DiagnosticsModel>>,
+    /// Shows the folder holding the archive.
+    pub open_folder: OpenFolderFn,
+    /// Copy path.
+    pub clipboard: Rc<dyn Clipboard>,
+}
 
 /// What the Settings page needs from outside the view.
 #[derive(Clone)]
@@ -79,6 +103,11 @@ pub struct SettingsHost {
     /// Whether controller `auto` is active on this host (Deck/gamescope),
     /// for live resolution before the next start.
     pub controller_auto_active: bool,
+    /// Prefix storage scan, cleanup and history; `None` shows the
+    /// section as unavailable.
+    pub storage: Option<Rc<dyn EffectRunner<PrefixStorageModel>>>,
+    /// Diagnostic export; `None` shows the section as unavailable.
+    pub diagnostics: Option<DiagnosticsHost>,
 }
 
 /// Focus id of a section's nav entry.
@@ -130,6 +159,18 @@ pub struct SettingsScreen {
     /// Resolved controller mode once the user picks one this session;
     /// `None` leaves the startup reader untouched.
     controller_choice: Option<bool>,
+    storage_vm: PrefixStorageModel,
+    storage: Option<Rc<dyn EffectRunner<PrefixStorageModel>>>,
+    /// The cleanup confirmation already opened (by `seq`), so each opens once.
+    storage_confirm_shown: u64,
+    diagnostics_vm: DiagnosticsModel,
+    diagnostics: Option<DiagnosticsHost>,
+    /// The save-dialog flow; dropping it abandons the flow.
+    export_pick: Option<Task<()>>,
+    /// The scanned-prefix list's scroll and cursor.
+    storage_rows: VirtualListState,
+    /// Date and size formatting.
+    locale: FormatLocale,
 }
 
 impl SettingsScreen {
@@ -167,6 +208,19 @@ impl SettingsScreen {
             scroll: ScrollHandle::new(),
             started: false,
             controller_choice: None,
+            storage_vm: PrefixStorageModel::new(),
+            storage: host.storage,
+            storage_confirm_shown: 0,
+            diagnostics_vm: DiagnosticsModel::new(),
+            diagnostics: host.diagnostics,
+            export_pick: None,
+            storage_rows: VirtualListState::new(
+                Layout::Rows {
+                    height: gpui::px(prefix_storage::ROW_HEIGHT),
+                },
+                0,
+            ),
+            locale: FormatLocale::from_environment(),
         }
     }
 
@@ -372,6 +426,9 @@ const SELECT_IDS: &[&str] = &[
     "settings.accessibility.motion",
     "settings.accessibility.controller",
 ];
+
+#[cfg(test)]
+mod tests;
 
 /// Builds the page content (nav + section pane) and registers its
 /// controls with `focus`, in Tab order. The shell places it under the

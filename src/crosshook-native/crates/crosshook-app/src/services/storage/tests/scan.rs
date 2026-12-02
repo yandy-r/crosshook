@@ -241,3 +241,26 @@ async fn failed_scan_surfaces_error_and_leaves_no_result() {
         AppErrorKind::Internal
     );
 }
+
+#[tokio::test]
+async fn cancellable_scan_resolves_to_cancelled_and_frees_the_key() {
+    let harness = Harness::new(true);
+    let (cancel, scan) = harness.service.start_cancellable_scan().unwrap();
+    cancel.cancel();
+    let error = scan.await.unwrap_err();
+    assert_eq!(error.kind(), AppErrorKind::Cancelled);
+    harness.service.jobs().wait_idle().await;
+    // The key is free again: the next scan starts and completes.
+    let (_cancel, scan) = harness.service.start_cancellable_scan().unwrap();
+    assert!(scan.await.is_ok());
+}
+
+#[tokio::test]
+async fn cancelling_a_finished_scan_keeps_its_result() {
+    let harness = Harness::new(true);
+    harness.orphan();
+    let (cancel, scan) = harness.service.start_cancellable_scan().unwrap();
+    let result = scan.await.unwrap();
+    cancel.cancel();
+    assert_eq!(result.orphan_targets.len(), 1);
+}

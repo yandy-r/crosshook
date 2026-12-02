@@ -73,7 +73,7 @@ pub use call::{call, stream, EventSource, LocalFuture};
 pub use collections::{AppCollections, CollectionsPort};
 pub use controller_session::ControllerSession;
 pub use cover_art::AppCoverArt;
-pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting};
+pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting, ExportedBundle};
 pub use dialogs::{external_links, file_dialogs};
 pub use effects::{dispatch, dispatch_observed, EffectRunner};
 pub use events::{app_events, ui_event, AppEvents, UiEvent};
