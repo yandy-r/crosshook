@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/yandy-r/crosshook/scripts/bench/checkpoint.schema.json",
+  "title": "crosshook-hardware-checkpoint/1",
+  "description": "Real-hardware perf checkpoint for one release tag and environment. check_checkpoint.py enforces the same structure without a schema library, plus the verdict rules.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tag",
+    "stage",
+    "ratio_limit",
+    "required_gates",
+    "environment",
+    "commit",
+    "captured_at",
+    "host",
+    "builds",
+    "samplers",
+    "metrics",
+    "status"
+  ],
+  "properties": {
+    "schema": { "const": "crosshook-hardware-checkpoint/1" },
+    "tag": { "type": "string", "pattern": "^v\\d+\\.\\d+\\.\\d+(-(alpha|beta|rc)\\.\\d+)?$" },
+    "stage": { "enum": ["alpha", "beta", "rc", "final"] },
+    "ratio_limit": { "type": "number", "exclusiveMinimum": 0 },
+    "required_gates": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "environment": { "enum": ["E1", "E2-D", "E2-G"] },
+    "commit": { "type": ["string", "null"] },
+    "captured_at": { "type": "string", "format": "date-time" },
+    "host": {
+      "type": "object",
+      "required": ["kernel", "compositor", "gpus", "refresh_hz"],
+      "properties": {
+        "kernel": { "type": "string" },
+        "architecture": { "type": "string" },
+        "compositor": { "type": "string" },
+        "session_type": { "type": "string" },
+        "gpus": { "type": "array", "items": { "type": "object" } },
+        "nvidia_driver": { "type": ["string", "null"] },
+        "refresh_hz": { "type": ["number", "null"] }
+      }
+    },
+    "builds": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["file", "sha256"],
+        "properties": { "file": { "type": ["string", "null"] }, "sha256": { "type": ["string", "null"] } }
+      }
+    },
+    "samplers": { "type": ["object", "null"] },
+    "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" } },
+    "status": { "enum": ["passed", "failed", "incomplete"] }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "required": ["key", "gate", "subject", "unit", "value", "target", "ratio", "required", "source", "status"],
+      "properties": {
+        "key": { "type": "string" },
+        "gate": { "type": "string" },
+        "subject": { "enum": ["native", "classic", "bundle", "host"] },
+        "unit": { "type": ["string", "null"] },
+        "value": { "type": ["number", "null"] },
+        "target": { "type": ["number", "null"] },
+        "limit": { "type": "number" },
+        "ratio": { "type": ["number", "null"] },
+        "required": { "type": "boolean" },
+        "source": { "type": "string" },
+        "status": { "enum": ["pass", "fail", "not_measured", "not_applicable", "informational"] },
+        "reason": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["not_measured", "not_applicable"] } } },
+          "then": {
+            "properties": { "value": { "type": "null" }, "reason": { "type": "string", "minLength": 1 } },
+            "required": ["reason"]
+          }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["pass", "fail"] } } },
+          "then": {
+            "properties": { "value": { "type": "number" }, "target": { "type": "number" } },
+            "required": ["limit"]
+          }
+        }
+      ]
+    }
+  }
+}

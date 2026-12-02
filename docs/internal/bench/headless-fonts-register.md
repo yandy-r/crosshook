@@ -91,8 +91,9 @@ reuse of its text system or allocator.
 - No window, compositor, GPU, screen reader or controller was exercised. Full `crosshook-ui` G2
   warm-start and G3 process-tree memory A/B measurements require the existing real-display bench
   environment and are not inferred from this targeted result.
-  [YAN-2673](https://linear.app/itcn/issue/YAN-2673) tracks that hardware validation after YAN-785's
-  native bench harness.
+  The real-display A/B for [YAN-2673](https://linear.app/itcn/issue/YAN-2673) is in
+  [`native/E1-hyprland/fonts-ab/`](native/E1-hyprland/fonts-ab/README.md): about +10 ms warm
+  `READY` and +1 MB idle PSS on E1.
 
 ## Storage boundary
 

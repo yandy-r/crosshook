@@ -11,6 +11,13 @@ cargo build --locked --release --manifest-path src/crosshook-native/Cargo.toml -
 scripts/bench/run-headless.sh --out results/native-headless
 ```
 
+`--display host` attaches to the current Wayland session instead of starting Cage, and the app picks
+its renderer (`--renderer auto`, the default there). The real-hardware checkpoint
+([`docs/internal/perf/hardware-checkpoint.md`](../../docs/internal/perf/hardware-checkpoint.md)) runs it
+that way; the idle sample then also records GPU `gpu_busy_percent`, runtime-PM status and battery
+discharge as `idle_host`. The software budgets below still apply as written in `results.json`; the
+checkpoint judges the hardware targets.
+
 Install Cage, Mesa Vulkan drivers, Hyperfine, sysstat, the matching kernel's perf tools, and the
 [presentation shim prerequisites](../../docs/internal/bench/README.md#presentation-collector).
 Ubuntu 26.04 is the GitHub runner class. CI uses `--perf-sudo` to scope privilege to the

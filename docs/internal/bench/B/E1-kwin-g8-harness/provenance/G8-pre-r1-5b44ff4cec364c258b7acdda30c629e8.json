@@ -1,0 +1,129 @@
+{
+  "binary_sha256": "dd97d1b510b4eda4423504a90ef222a5bfe5e7fcfc72a4187e33127892ca87c7",
+  "boot_id": "c07ba6c9-1bb2-45e6-a27c-18599137becd",
+  "collector": "wlpresent/1",
+  "commit": "4409bb6ae9e08aac8e7b11c78aeb7e2e713f93a8",
+  "dirty": false,
+  "drive_stats": {
+    "G8": {
+      "replay_scroll": [
+        {
+          "driven_s": 10.027,
+          "follow": "on",
+          "gpu_denied_max": 0,
+          "gpu_source": "nvidia-smi",
+          "iteration": 1,
+          "notches": 305,
+          "nvidia_smi_path": "/usr/bin/nvidia-smi",
+          "sampled_pids": [
+            {
+              "comm": "crosshook-nativ",
+              "pid": 2837944,
+              "start_time": 3272328
+            },
+            {
+              "comm": "bwrap",
+              "pid": 2838011,
+              "start_time": 3272338
+            },
+            {
+              "comm": "bwrap",
+              "pid": 2838012,
+              "start_time": 3272338
+            },
+            {
+              "comm": "glycin-svg",
+              "pid": 2838013,
+              "start_time": 3272338
+            },
+            {
+              "comm": "WebKitNetworkPr",
+              "pid": 2838320,
+              "start_time": 3272340
+            },
+            {
+              "comm": "WebKitWebProces",
+              "pid": 2838322,
+              "start_time": 3272341
+            }
+          ],
+          "session": {
+            "launch_ns": 32723280890277,
+            "pid": 2837944,
+            "run_id": "5b44ff4cec364c258b7acdda30c629e8"
+          },
+          "settle_s": 5.338,
+          "start_to_done_s": 10.001,
+          "web_process_sampled": true
+        },
+        {
+          "driven_s": 10.026,
+          "follow": "on",
+          "gpu_denied_max": 0,
+          "gpu_source": "nvidia-smi",
+          "iteration": 2,
+          "notches": 305,
+          "nvidia_smi_path": "/usr/bin/nvidia-smi",
+          "sampled_pids": [
+            {
+              "comm": "crosshook-nativ",
+              "pid": 2841893,
+              "start_time": 3275535
+            },
+            {
+              "comm": "bwrap",
+              "pid": 2841952,
+              "start_time": 3275545
+            },
+            {
+              "comm": "bwrap",
+              "pid": 2841955,
+              "start_time": 3275545
+            },
+            {
+              "comm": "glycin-svg",
+              "pid": 2841956,
+              "start_time": 3275545
+            },
+            {
+              "comm": "WebKitNetworkPr",
+              "pid": 2842260,
+              "start_time": 3275548
+            },
+            {
+              "comm": "WebKitWebProces",
+              "pid": 2842262,
+              "start_time": 3275548
+            }
+          ],
+          "session": {
+            "launch_ns": 32755357308525,
+            "pid": 2841893,
+            "run_id": "5b44ff4cec364c258b7acdda30c629e8"
+          },
+          "settle_s": 5.618,
+          "start_to_done_s": 10.001,
+          "web_process_sampled": true
+        }
+      ]
+    }
+  },
+  "drivers": "uinput+kwin/1",
+  "environment": "E1",
+  "fixtures_seed": 42,
+  "flatpak": false,
+  "run_id": "5b44ff4cec364c258b7acdda30c629e8",
+  "scenarios": {
+    "G8": [
+      "replay_scroll"
+    ]
+  },
+  "schema": "crosshook-bench-provenance/1",
+  "shim": {
+    "built_in": "host",
+    "so_sha256": "251b8bfddc37cfb8c5ea131316afc8f86ffcb8a71d57b3e540bc806b03cea613",
+    "source_sha256": "bb6f809c1d6b5cda4eed99bd86b2825aa2ea7fe6dd38ccd6d3ffc2042e218fad"
+  },
+  "status": "captured",
+  "variant": "B"
+}

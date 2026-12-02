@@ -1,0 +1,12 @@
+iteration,ready_ms,first_present_ms,first_content_ms,p50_ms,p95_ms,first_present_p50_ms,first_present_p95_ms,first_content_p50_ms,first_content_p95_ms,status
+1,823.434343,,,,,,,,,measured
+2,736.484333,,,,,,,,,measured
+3,737.896533,,,,,,,,,measured
+4,728.37441,,,,,,,,,measured
+5,744.36343,,,,,,,,,measured
+6,738.720558,,,,,,,,,measured
+7,748.399105,,,,,,,,,measured
+8,740.819741,,,,,,,,,measured
+9,737.563173,,,,,,,,,measured
+10,722.204333,,,,,,,,,measured
+summary,,,,738.3085455,789.6684859,,,,,measured

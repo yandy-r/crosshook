@@ -71,12 +71,18 @@ Tags follow `vX.Y.Z`. Version files: `src/crosshook-native/Cargo.toml` (workspac
 
 ### Every release — from `main`
 
-1. On `main`, run `./scripts/prepare-release.sh --tag vX.Y.Z`: it syncs the native
+1. For a pre-release (`-alpha.N`, `-beta.N`, `-rc.N`), first run the real-hardware perf
+   checkpoint on E1 (and the Deck from beta on) as described in
+   [`docs/internal/perf/hardware-checkpoint.md`](docs/internal/perf/hardware-checkpoint.md),
+   and merge `docs/internal/perf/checkpoints/<tag>/` to `main` in a `docs(internal): …` PR.
+   `release.yml` refuses a pre-release without `E1.json`, attaches every checkpoint file to
+   the GitHub Release, and **refuses an rc without a passing checkpoint**.
+2. On `main`, run `./scripts/prepare-release.sh --tag vX.Y.Z`: it syncs the native
    workspace versions, regenerates `CHANGELOG.md` with git-cliff, validates the
    release-notes section, commits the release metadata, and creates the annotated tag.
-2. Push the branch and the tag (`--push`, or by hand: `git push origin main` and
+3. Push the branch and the tag (`--push`, or by hand: `git push origin main` and
    `git push origin vX.Y.Z`).
-3. `.github/workflows/release.yml` publishes the Flatpak bundle to the GitHub Release;
+4. `.github/workflows/release.yml` publishes the Flatpak bundle to the GitHub Release;
    publish the release notes there.
 
 `/releaser` automates these steps and checks you are on the right branch.

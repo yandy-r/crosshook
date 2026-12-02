@@ -4,14 +4,15 @@ Variant B is Classic with M0-03 (async IPC) and M0-08 (render and runtime pass) 
 
 ## Captures
 
-| Directory                                          | Date          | Host session                                         | Build                                  | Metrics                                     |
-| -------------------------------------------------- | ------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------------- |
-| [`E1/`](E1/README.md)                              | 2026-11-26/27 | Fedora 45, KDE Plasma (KWin 6.8.3), NVIDIA 620.73.04 | app `ff035d9d` (native)                | G1–G5, G7–G10 (M0-06 baseline)              |
-| [`E1-flatpak/`](E1-flatpak/README.md)              | 2026-11-26/27 | same                                                 | app `ff035d9d` (Flatpak)               | G1–G5, G7–G9                                |
-| [`E1-nvidia-only/`](E1-nvidia-only/README.md)      | 2026-11-28    | same, AMD output off                                 | app `ff035d9d` (native)                | G4, G8                                      |
-| [`E1-kwin/`](E1-kwin/README.md)                    | 2026-11-30    | Omarchy, bare KWin DRM on tty8, NVIDIA 615.78.08     | `main` `bc78b9c5` (native)             | G4, G5, G8                                  |
-| [`E1-hyprland/`](E1-hyprland/README.md)            | 2026-12-01/02 | Omarchy/Hyprland 0.56.2, NVIDIA 615.78.08            | `main` `72067217` (native and Flatpak) | Scroll and DMA-BUF checks, G2, G3, G10      |
-| [`E3/`](E3/README.md), [`E3-sw/`](E3-sw/README.md) | 2026-11-27    | M0-06 host, AMD and llvmpipe                         | app `ff035d9d`                         | see [`spike-matrix.md`](../spike-matrix.md) |
+| Directory                                             | Date          | Host session                                         | Build                                  | Metrics                                     |
+| ----------------------------------------------------- | ------------- | ---------------------------------------------------- | -------------------------------------- | ------------------------------------------- |
+| [`E1/`](E1/README.md)                                 | 2026-11-26/27 | Fedora 45, KDE Plasma (KWin 6.8.3), NVIDIA 620.73.04 | app `ff035d9d` (native)                | G1–G5, G7–G10 (M0-06 baseline)              |
+| [`E1-flatpak/`](E1-flatpak/README.md)                 | 2026-11-26/27 | same                                                 | app `ff035d9d` (Flatpak)               | G1–G5, G7–G9                                |
+| [`E1-nvidia-only/`](E1-nvidia-only/README.md)         | 2026-11-28    | same, AMD output off                                 | app `ff035d9d` (native)                | G4, G8                                      |
+| [`E1-kwin/`](E1-kwin/README.md)                       | 2026-11-30    | Omarchy, bare KWin DRM on tty8, NVIDIA 615.78.08     | `main` `bc78b9c5` (native)             | G4, G5, G8                                  |
+| [`E1-hyprland/`](E1-hyprland/README.md)               | 2026-12-01/02 | Omarchy/Hyprland 0.56.2, NVIDIA 615.78.08            | `main` `72067217` (native and Flatpak) | Scroll and DMA-BUF checks, G2, G3, G10      |
+| [`E1-kwin-g8-harness/`](E1-kwin-g8-harness/README.md) | 2026-12-02    | Omarchy, bare KWin DRM on tty8, NVIDIA 615.78.08     | `main` `a0cf25d1` (native)             | G8, pre- and post-YAN-2442 harness          |
+| [`E3/`](E3/README.md), [`E3-sw/`](E3-sw/README.md)    | 2026-11-27    | M0-06 host, AMD and llvmpipe                         | app `ff035d9d`                         | see [`spike-matrix.md`](../spike-matrix.md) |
 
 The rows after M0-06 ran on a different desktop and driver, so they are compared only loosely with the baseline.
 
@@ -35,7 +36,7 @@ Times in ms (p50 / p95, or median / IQR / p95 where M0-06 reported it); memory i
 | G9 resize                       | 27.8 / 38.9          | 33.3 / 38.9          | —                                                                | none             | —                                         |
 | G10 binary / bundle / installed | 36.8 / 9.1 / 37.0    | (same bundle)        | `72067217`: 30.5 / 18.7 / 62.6 (bundle now ships Native Preview) | binary ≤ 25      | not met                                   |
 
-**G8 memory growth is not under 15 MB.** Every 50,000-line replay grew B by 55 to 120 MB, so the YAN-2464 G8 confirmation fails. The growth is isolated in [YAN-2667](https://linear.app/itcn/issue/YAN-2667) (with [YAN-2536](https://linear.app/itcn/issue/YAN-2536) for the KWin re-check gap and G5 `toggle_optimization`).
+**G8 memory growth is not under 15 MB.** Every 50,000-line replay grew B by 55 to 195 MB, so the YAN-2464 G8 confirmation fails. [YAN-2667](https://linear.app/itcn/issue/YAN-2667) ran the pre- and post-YAN-2442 harness against one binary on KWin ([`E1-kwin-g8-harness/`](E1-kwin-g8-harness/README.md)): both measured 109–195 MB, so the harness does not explain the gap against M0-06. The growth stays with [YAN-2536](https://linear.app/itcn/issue/YAN-2536).
 
 ## Interactive checks (E1, 2026-12-01)
 
@@ -56,7 +57,6 @@ The 2026-11-25 shipping `v0.6.1` DMA-BUF check is in [`../A/summary.md`](../A/su
 ## Open items
 
 - [YAN-2776](https://linear.app/itcn/issue/YAN-2776): Hero Detail wheel scrolling with DMA-BUF off.
-- [YAN-2667](https://linear.app/itcn/issue/YAN-2667): G8 memory growth.
 - [YAN-2536](https://linear.app/itcn/issue/YAN-2536): G5 `toggle_optimization` `MARK_TIMEOUT` on the KWin re-check.
 - G1 and the full G4/G5/G8/G9 set on current `main` need a KWin session and a root page-cache drop; the latest values are the 2026-11-30 KWin DRM re-check.
 - E3 on a single-GPU Mesa desktop: [YAN-2054](https://linear.app/itcn/issue/YAN-2054). Steam Deck: [YAN-2492](https://linear.app/itcn/issue/YAN-2492).

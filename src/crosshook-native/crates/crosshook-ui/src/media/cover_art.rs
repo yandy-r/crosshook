@@ -105,9 +105,18 @@ impl CoverArt {
         if let Some(failure) = finished.log {
             tracing::warn!(%failure, "cover art unavailable; showing the placeholder");
         }
+        let evicted = finished.evicted.len();
         for cover in finished.evicted {
             cx.drop_image(cover.image, None);
         }
+        // Lets a real-hardware run check the budget and that evicted covers
+        // leave gpui's atlas (`RUST_LOG=crosshook_ui::media=trace`).
+        tracing::trace!(
+            texture_bytes = self.store.texture_bytes(),
+            evicted,
+            in_flight = self.store.in_flight(),
+            "cover texture cache updated"
+        );
         cx.notify();
     }
 }
