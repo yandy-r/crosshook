@@ -171,3 +171,55 @@ fn a_failed_enable_puts_the_replaced_variables_back(cx: &mut TestAppContext) {
     assert!(status(&card, cx)
         .is_some_and(|line| line.starts_with("Could not enable the suggested optimizations")));
 }
+
+#[gpui::test]
+fn a_failed_enable_after_a_switch_restores_the_variables_on_the_old_profile(
+    cx: &mut TestAppContext,
+) {
+    let fake = Fake::default();
+    fake.0.borrow_mut().catalog_env = CatalogEnvIndex::new([(
+        "use_dxvk_async".to_owned(),
+        vec![("DXVK_ASYNC".to_owned(), "1".to_owned())],
+    )]);
+    fake.0
+        .borrow_mut()
+        .records
+        .insert("alpha".into(), record(&[("DXVK_ASYNC", "0")]));
+    let (tabs, _card) = open(&fake, cx);
+    fake.0.borrow_mut().hold = true;
+    tabs.update(cx, |t, cx| {
+        t.protondb_apply(group("g", &[("DXVK_ASYNC", "1")]), "g".into(), cx);
+        t.protondb_resolve("DXVK_ASYNC", OverwriteResolution::UseSuggestion, cx);
+        t.protondb_confirm(cx);
+    });
+    flush(&tabs, cx);
+    // alpha's write (without the variable) is held; the user moves to beta.
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(with_app("beta", LaunchMethod::ProtonRun, "620"), cx);
+    });
+    cx.run_until_parked();
+    fake.0.borrow_mut().hold = false;
+    fake.0.borrow_mut().accept_error = Some("profile changed on disk".into());
+    release(&fake, cx);
+    let backend = fake.0.borrow();
+    assert_eq!(
+        backend.saves,
+        [("alpha".to_owned(), record(&[]))],
+        "the apply removed the variable from alpha"
+    );
+    assert_eq!(
+        backend.accepts,
+        [(
+            "alpha".to_owned(),
+            Acceptance::EnvVar {
+                key: "DXVK_ASYNC".into(),
+                value: "0".into(),
+            }
+        )],
+        "the restore writes it back to alpha, not the shown beta"
+    );
+    assert_eq!(
+        backend.records.get("alpha"),
+        Some(&record(&[("DXVK_ASYNC", "0")]))
+    );
+}

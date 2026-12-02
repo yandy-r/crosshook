@@ -287,11 +287,35 @@ impl LaunchSubTabs {
         .detach();
     }
 
-    /// Puts back the variables of a failed enable.
+    /// Puts back the variables of a failed enable: through the Environment
+    /// tab when it shows that profile, else written to the profile directly
+    /// (through the service's checked accept), so a switch cannot lose them.
     fn protondb_restore(&mut self, enable: &PendingEnable, cx: &mut Context<Self>) {
         let (profile, removed) = (enable.profile.clone(), enable.removed.clone());
-        self.environment
-            .update(cx, |tab, cx| tab.restore_missing(&profile, removed, cx));
+        if removed.is_empty()
+            || self.environment.update(cx, |tab, cx| {
+                tab.restore_missing(&profile, removed.clone(), cx)
+            })
+        {
+            return;
+        }
+        let Some(card) = self.protondb.clone() else {
+            return;
+        };
+        let port = card.read(cx).port();
+        let work = async move {
+            for (key, value) in removed {
+                port.accept(profile.clone(), Acceptance::EnvVar { key, value })
+                    .await?;
+            }
+            Ok::<(), ServiceError>(())
+        };
+        call(cx, work, |_: &mut Self, result, _| {
+            if let Err(error) = result {
+                tracing::warn!(error = %error.message, "restoring ProtonDB-replaced variables failed");
+            }
+        })
+        .detach();
     }
 
     /// Whether profile `name` is the one shown.

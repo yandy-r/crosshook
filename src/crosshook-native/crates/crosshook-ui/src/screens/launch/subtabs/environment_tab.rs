@@ -188,25 +188,25 @@ impl EnvironmentTab {
 
     /// Puts back the `entries` of profile `profile` whose keys the record no
     /// longer has (a ProtonDB apply whose optimizations were not enabled).
+    /// Returns `false` when the tab cannot take them (another profile, no
+    /// load, or a switch waiting); the caller then writes them itself.
     pub fn restore_missing(
         &mut self,
         profile: &str,
         entries: Vec<(String, String)>,
         cx: &mut Context<Self>,
-    ) {
-        if self.profile.as_deref() != Some(profile) {
-            return;
+    ) -> bool {
+        if self.profile.as_deref() != Some(profile) || self.pending_switch.is_some() {
+            return false;
         }
         let Some(mut record) = self.current_record() else {
-            return;
+            return false;
         };
         let before = record.len();
         for (key, value) in entries {
             record.entry(key).or_insert(value);
         }
-        if record.len() != before {
-            self.replace_record(record, cx);
-        }
+        record.len() == before || self.replace_record(record, cx)
     }
 
     /// Whether the conflict prompt is open.
