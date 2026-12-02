@@ -60,6 +60,7 @@ pub(super) fn sidebar(
                         info.nav_icon,
                         info.nav_label,
                         route == current,
+                        None,
                     ),
                 )
                 .on_activate(move |window, cx| {
@@ -84,6 +85,7 @@ pub(super) fn sidebar(
                     info.nav_icon,
                     info.nav_label,
                     route == current,
+                    None,
                 ),
             )
             .on_activate(move |window, cx| {
@@ -104,7 +106,7 @@ pub(super) fn sidebar(
             TOGGLE_SIDEBAR_ID,
             Zone::Sidebar,
             A11y::new(Role::Button, label),
-            nav_row(theme, variant, icon, label, false),
+            nav_row(theme, variant, icon, label, false, None),
         )
         .on_activate(move |_, cx| {
             me.update(cx, Shell::toggle_sidebar).ok();
@@ -147,14 +149,13 @@ fn quick_filters(
         FAVORITES_ID,
         Zone::Sidebar,
         A11y::new(Role::Button, favorites_name).checked(favorites_pressed),
-        filter_row(
+        nav_row(
             theme,
             variant,
             Icon::Heart,
             "Favorites",
             favorites_pressed,
-            favorites_badge,
-            FAVORITES_ID,
+            favorites_badge.map(|count| (FAVORITES_ID, count)),
         ),
     )
     .disabled(!favorites_available)
@@ -175,14 +176,13 @@ fn quick_filters(
         CURRENTLY_PLAYING_ID,
         Zone::Sidebar,
         A11y::new(Role::Button, playing_name).checked(playing_pressed),
-        filter_row(
+        nav_row(
             theme,
             variant,
             Icon::Play,
             "Currently Playing",
             playing_pressed,
-            playing_badge,
-            CURRENTLY_PLAYING_ID,
+            playing_badge.map(|count| (CURRENTLY_PLAYING_ID, count)),
         ),
     )
     .on_activate(move |window, cx| {
@@ -194,18 +194,18 @@ fn quick_filters(
     vec![favorites, currently_playing]
 }
 
-/// One quick-filter entry: icon and label like a route row, plus a count
-/// badge in the full variant (the accessible name always carries the count).
-fn filter_row(
+/// One sidebar entry: an icon, plus the label in the full variant and an
+/// optional count badge (`(focus id, count)`; the accessible name always
+/// carries the count). Shared by route rows and the quick filters.
+fn nav_row(
     theme: &Theme,
     variant: SidebarVariant,
     icon: Icon,
     label: &'static str,
-    pressed: bool,
-    badge: Option<usize>,
-    id: &'static str,
+    current: bool,
+    badge: Option<(&'static str, usize)>,
 ) -> Div {
-    let (fg, bg) = if pressed {
+    let (fg, bg) = if current {
         (ColorToken::AccentStrong, Some(ColorToken::AccentSoft))
     } else {
         (ColorToken::TextMuted, None)
@@ -232,7 +232,7 @@ fn filter_row(
                     .child(label),
             );
         match badge {
-            Some(count) => row.child(
+            Some((id, count)) => row.child(
                 div()
                     .id(gpui::SharedString::from(format!("{id}.badge")))
                     .ml_auto()
@@ -245,44 +245,6 @@ fn filter_row(
             ),
             None => row,
         }
-    } else {
-        row.w(theme.scaled(variant.width() - 16.0)).justify_center()
-    }
-}
-
-/// One sidebar entry: an icon, plus the label in the full variant.
-fn nav_row(
-    theme: &Theme,
-    variant: SidebarVariant,
-    icon: Icon,
-    label: &'static str,
-    current: bool,
-) -> Div {
-    let (fg, bg) = if current {
-        (ColorToken::AccentStrong, Some(ColorToken::AccentSoft))
-    } else {
-        (ColorToken::TextMuted, None)
-    };
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(theme.spacing(12.0))
-        .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
-        .rounded(theme.scaled(8.0))
-        .child(styles::icon(theme, icon, IconSize::Lg, fg));
-    let row = match bg {
-        Some(bg) => row.bg(theme.color(bg)),
-        None => row,
-    };
-    if variant.shows_labels() {
-        row.w(theme.scaled(variant.width() - 32.0))
-            .px(theme.spacing(12.0))
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .text_color(theme.color(fg))
-                    .child(label),
-            )
     } else {
         row.w(theme.scaled(variant.width() - 16.0)).justify_center()
     }
