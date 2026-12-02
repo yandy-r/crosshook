@@ -1,0 +1,849 @@
+{
+  "tabs": [
+    {
+      "method": "native",
+      "tabs": [
+        "environment",
+        "offline"
+      ]
+    },
+    {
+      "method": "proton_run",
+      "tabs": [
+        "optimizations",
+        "command-arguments",
+        "environment",
+        "mangohud",
+        "gamescope",
+        "offline"
+      ]
+    },
+    {
+      "method": "steam_applaunch",
+      "tabs": [
+        "optimizations",
+        "command-arguments",
+        "environment",
+        "mangohud",
+        "gamescope",
+        "steam-options",
+        "offline"
+      ]
+    }
+  ],
+  "badges": [
+    {
+      "score": null,
+      "state": null,
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown"
+    },
+    {
+      "score": null,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": null,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": null,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": null,
+      "state": "ready",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state ready"
+    },
+    {
+      "score": null,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": null,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state blocked_missing_trainer"
+    },
+    {
+      "score": null,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 0,
+      "state": null,
+      "loading": false,
+      "label": "Not Ready",
+      "compact": "Low",
+      "a11y": "Offline readiness: not ready, score 0 of 100"
+    },
+    {
+      "score": 0,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 0,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 0,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 0,
+      "state": "ready",
+      "loading": false,
+      "label": "Not Ready",
+      "compact": "Low",
+      "a11y": "Offline readiness: not ready, score 0 of 100"
+    },
+    {
+      "score": 0,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 0,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Not Ready",
+      "compact": "Low",
+      "a11y": "Offline readiness: not ready, score 0 of 100"
+    },
+    {
+      "score": 0,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 50,
+      "state": null,
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 50 of 100"
+    },
+    {
+      "score": 50,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 50,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 50,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 50,
+      "state": "ready",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 50 of 100"
+    },
+    {
+      "score": 50,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 50,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 50 of 100"
+    },
+    {
+      "score": 50,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 59,
+      "state": null,
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 59 of 100"
+    },
+    {
+      "score": 59,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 59,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 59,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 59,
+      "state": "ready",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 59 of 100"
+    },
+    {
+      "score": 59,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 59,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 59 of 100"
+    },
+    {
+      "score": 59,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 60,
+      "state": null,
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 60 of 100"
+    },
+    {
+      "score": 60,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 60,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 60,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 60,
+      "state": "ready",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 60 of 100"
+    },
+    {
+      "score": 60,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 60,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 60 of 100"
+    },
+    {
+      "score": 60,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 79,
+      "state": null,
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 79 of 100"
+    },
+    {
+      "score": 79,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 79,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 79,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 79,
+      "state": "ready",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 79 of 100"
+    },
+    {
+      "score": 79,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 79,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Partial",
+      "compact": "Partial",
+      "a11y": "Offline readiness: partial, score 79 of 100"
+    },
+    {
+      "score": 79,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 80,
+      "state": null,
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 80 of 100"
+    },
+    {
+      "score": 80,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 80,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 80,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 80,
+      "state": "ready",
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 80 of 100"
+    },
+    {
+      "score": 80,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 80,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 80 of 100"
+    },
+    {
+      "score": 80,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 100,
+      "state": null,
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 100 of 100"
+    },
+    {
+      "score": 100,
+      "state": null,
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 100,
+      "state": "unconfigured",
+      "loading": false,
+      "label": "Unknown",
+      "compact": "?",
+      "a11y": "Offline readiness: unknown, state unconfigured"
+    },
+    {
+      "score": 100,
+      "state": "unconfigured",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 100,
+      "state": "ready",
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 100 of 100"
+    },
+    {
+      "score": 100,
+      "state": "ready",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    },
+    {
+      "score": 100,
+      "state": "blocked_missing_trainer",
+      "loading": false,
+      "label": "Offline Ready",
+      "compact": "Ready",
+      "a11y": "Offline readiness: ready, score 100 of 100"
+    },
+    {
+      "score": 100,
+      "state": "blocked_missing_trainer",
+      "loading": true,
+      "label": "Computing…",
+      "compact": "…",
+      "a11y": "Offline readiness: computing"
+    }
+  ],
+  "env_rows": [
+    {
+      "name": "blank_draft_row",
+      "rows": [
+        [
+          "",
+          ""
+        ]
+      ],
+      "errors": [
+        null
+      ],
+      "record": {}
+    },
+    {
+      "name": "blank_key_with_whitespace_value",
+      "rows": [
+        [
+          "  ",
+          "   "
+        ]
+      ],
+      "errors": [
+        null
+      ],
+      "record": {}
+    },
+    {
+      "name": "value_without_a_name",
+      "rows": [
+        [
+          "",
+          "1"
+        ]
+      ],
+      "errors": [
+        "Enter a variable name for this row."
+      ],
+      "record": {}
+    },
+    {
+      "name": "equals_in_key",
+      "rows": [
+        [
+          "A=B",
+          "1"
+        ]
+      ],
+      "errors": [
+        "Use a non-empty key without \"=\" characters."
+      ],
+      "record": {
+        "A=B": "1"
+      }
+    },
+    {
+      "name": "nul_in_key",
+      "rows": [
+        [
+          "A\u0000B",
+          "1"
+        ]
+      ],
+      "errors": [
+        "Key cannot contain NUL characters."
+      ],
+      "record": {
+        "A\u0000B": "1"
+      }
+    },
+    {
+      "name": "nul_in_value",
+      "rows": [
+        [
+          "FOO",
+          "1\u0000"
+        ]
+      ],
+      "errors": [
+        "Value cannot contain NUL characters."
+      ],
+      "record": {
+        "FOO": "1\u0000"
+      }
+    },
+    {
+      "name": "duplicate_keys",
+      "rows": [
+        [
+          "FOO",
+          "1"
+        ],
+        [
+          "FOO",
+          "2"
+        ]
+      ],
+      "errors": [
+        "This key already exists in the table.",
+        "This key already exists in the table."
+      ],
+      "record": {
+        "FOO": "2"
+      }
+    },
+    {
+      "name": "duplicate_keys_trimmed_keep_untrimmed_record_keys",
+      "rows": [
+        [
+          "FOO",
+          "1"
+        ],
+        [
+          " FOO ",
+          "2"
+        ]
+      ],
+      "errors": [
+        "This key already exists in the table.",
+        "This key already exists in the table."
+      ],
+      "record": {
+        "FOO": "1",
+        " FOO ": "2"
+      }
+    },
+    {
+      "name": "duplicate_wins_over_other_errors",
+      "rows": [
+        [
+          "A=B",
+          "1"
+        ],
+        [
+          "A=B",
+          "2"
+        ]
+      ],
+      "errors": [
+        "This key already exists in the table.",
+        "This key already exists in the table."
+      ],
+      "record": {
+        "A=B": "2"
+      }
+    },
+    {
+      "name": "reserved_path_mixed_case",
+      "rows": [
+        [
+          "path",
+          "/usr/bin"
+        ]
+      ],
+      "errors": [
+        "This key is managed by CrossHook runtime and cannot be overridden."
+      ],
+      "record": {
+        "path": "/usr/bin"
+      }
+    },
+    {
+      "name": "reserved_padded_mixed_case",
+      "rows": [
+        [
+          "  StEaM_ComPat_Data_Path  ",
+          "/pfx"
+        ]
+      ],
+      "errors": [
+        "This key is managed by CrossHook runtime and cannot be overridden."
+      ],
+      "record": {
+        "  StEaM_ComPat_Data_Path  ": "/pfx"
+      }
+    },
+    {
+      "name": "reserved_steam_compat_appid",
+      "rows": [
+        [
+          "STEAM_COMPAT_APPID",
+          "1245620"
+        ]
+      ],
+      "errors": [
+        "This key is managed by CrossHook runtime and cannot be overridden."
+      ],
+      "record": {
+        "STEAM_COMPAT_APPID": "1245620"
+      }
+    },
+    {
+      "name": "reserved_ld_prefix",
+      "rows": [
+        [
+          "LD_SOMETHING",
+          "1"
+        ]
+      ],
+      "errors": [
+        "This key is managed by CrossHook runtime and cannot be overridden."
+      ],
+      "record": {
+        "LD_SOMETHING": "1"
+      }
+    },
+    {
+      "name": "near_misses",
+      "rows": [
+        [
+          "LD",
+          "1"
+        ],
+        [
+          "STEAM_COMPAT",
+          "1"
+        ],
+        [
+          "dxvk_hud",
+          "full"
+        ],
+        [
+          "PATH_SUFFIX",
+          "/x"
+        ]
+      ],
+      "errors": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "record": {
+        "LD": "1",
+        "STEAM_COMPAT": "1",
+        "dxvk_hud": "full",
+        "PATH_SUFFIX": "/x"
+      }
+    },
+    {
+      "name": "record_drops_blank_keys_and_duplicate_overwrites",
+      "rows": [
+        [
+          "",
+          "ignored"
+        ],
+        [
+          "KEY",
+          "first"
+        ],
+        [
+          "KEY",
+          "second"
+        ],
+        [
+          "  ",
+          "x"
+        ]
+      ],
+      "errors": [
+        "Enter a variable name for this row.",
+        "This key already exists in the table.",
+        "This key already exists in the table.",
+        "Enter a variable name for this row."
+      ],
+      "record": {
+        "KEY": "second"
+      }
+    },
+    {
+      "name": "valid_rows",
+      "rows": [
+        [
+          "DXVK_HUD",
+          "full"
+        ],
+        [
+          "MANGOHUD",
+          "1"
+        ],
+        [
+          "__GL_SHADER_DISK_CACHE",
+          "0"
+        ]
+      ],
+      "errors": [
+        null,
+        null,
+        null
+      ],
+      "record": {
+        "DXVK_HUD": "full",
+        "MANGOHUD": "1",
+        "__GL_SHADER_DISK_CACHE": "0"
+      }
+    }
+  ],
+  "constants": {
+    "environment_debounce_ms": 400,
+    "min_offline_readiness_score": 60
+  }
+}

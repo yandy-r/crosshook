@@ -1,0 +1,34 @@
+//! Launch options sub-tabs: the strip and the per-tab view state of Hero
+//! Detail's Launch options tab (M3-01).
+//!
+//! Parity oracles: React `useTabVisibility.ts` and `LaunchSubTabs.tsx` (the
+//! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
+//! and `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
+//! readiness). Classic keeps its TypeScript copies; the committed fixtures
+//! under `tests/fixtures/ts_parity/` freeze the behaviour both must match
+//! (`parity_tests.rs` replays `launch_subtabs.json`).
+//!
+//! All state is runtime-only (nothing persists).
+
+#[cfg(feature = "app")]
+mod app;
+pub mod chip;
+pub mod environment;
+pub mod offline;
+pub mod subtabs;
+
+pub use chip::{launch_autosave_status, AutosaveSectionLabel};
+#[cfg(test)]
+mod parity_tests;
+
+pub use environment::{
+    classic_trim, is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId,
+    EnvVarRecord, EnvVarRow, EnvironmentDraft,
+};
+pub use offline::{
+    readiness_state_text, OfflineBadge, OfflineBadgeKind, OfflineCheck, OfflineEffect,
+    OfflineIntent, OfflineReport, OfflineSeverity, OfflineTabState, VerifiedTrainerHash,
+    HASH_UPDATE_FAILED_HELP, MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_COMMUNITY_MISMATCH,
+    TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
+};
+pub use subtabs::{visible_launch_tabs, LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};

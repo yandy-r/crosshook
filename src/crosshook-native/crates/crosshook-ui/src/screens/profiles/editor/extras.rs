@@ -18,6 +18,8 @@ use crosshook_view_model::profile::editor::{
     RUNTIME_SUGGESTION_DISMISS, RUNTIME_SUGGESTION_TITLE,
 };
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
+
+use crate::screens::observe::{observed, text_line};
 use crosshook_widgets::form::{Select, SelectOption};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::Tooltip;
@@ -61,24 +63,6 @@ fn pill(theme: &Theme, text: &str) -> gpui::Div {
         .px(theme.spacing(8.0))
         .py(theme.spacing(1.0))
         .border(theme.scaled(1.0))
-        .child(text.to_owned())
-}
-
-/// Makes a status element observable by headless tests, so its role and
-/// accessible name can be queried (as the `Field` widget's error does).
-#[cfg(feature = "test-support")]
-fn observed(element: gpui::Stateful<gpui::Div>) -> impl IntoElement {
-    gpui_base::TestSupportExt::test_support(element)
-}
-
-/// A text whose debug selector is the text itself, so a headless test can
-/// assert that this exact text was painted (the selector is only read in
-/// test builds).
-fn text_line(theme: &Theme, role: TextRole, text: &str) -> gpui::Div {
-    let selector = text.to_owned();
-    styles::text(theme, role)
-        .apply(div())
-        .debug_selector(move || selector.clone())
         .child(text.to_owned())
 }
 
@@ -136,9 +120,7 @@ impl ProfileEditorView {
                         .children(genres),
                 )
             });
-        #[cfg(feature = "test-support")]
-        let element = observed(element);
-        Some(element.into_any_element())
+        Some(observed(element))
     }
 
     /// The community runtime suggestion banner, or `None` while the
@@ -189,9 +171,7 @@ impl ProfileEditorView {
                 .debug_selector(|| SUGGESTION_ERROR.to_owned())
                 .text_color(theme.color(ColorToken::Danger))
                 .child(message);
-            #[cfg(feature = "test-support")]
-            let line = observed(line);
-            line.into_any_element()
+            observed(line)
         });
         let banner = styles::surface(theme, SurfaceKind::Panel)
             .apply(div())
@@ -236,9 +216,7 @@ impl ProfileEditorView {
                     .child(dismiss),
             )
             .children(error);
-        #[cfg(feature = "test-support")]
-        let banner = observed(banner);
-        Some(banner.into_any_element())
+        Some(observed(banner))
     }
 
     /// The Runner field: the select, Classic's Info tooltip beside it and the

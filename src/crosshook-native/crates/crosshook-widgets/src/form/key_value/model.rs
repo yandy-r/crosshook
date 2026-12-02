@@ -42,6 +42,25 @@ impl RowError {
     }
 }
 
+/// Which cell of a row an input edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyValueCell {
+    Key,
+    Value,
+}
+
+/// A key or value input lost focus, after the edit it reported was applied. Classic saves
+/// environment variables on blur, not on each keystroke.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyValueBlur {
+    /// The row of the input that lost focus.
+    pub index: usize,
+    /// The input that lost focus.
+    pub cell: KeyValueCell,
+    /// The table's rows now, the edit applied.
+    pub rows: Vec<KeyValueRow>,
+}
+
 /// The error of each row of `rows`, in order.
 ///
 /// A fully empty row is a draft and has no error. A row with a value but a blank name is

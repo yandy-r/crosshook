@@ -5,9 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::launch::catalog::OptimizationEntry;
 use crate::profile::GameProfile;
 
-use super::aggregation::{
-    is_safe_env_key, is_safe_env_value, BLOCKED_ENV_KEY_PREFIXES, RESERVED_ENV_KEYS,
-};
+use super::aggregation::{is_reserved_env_key, is_safe_env_key, is_safe_env_value};
 use super::models::{ProtonDbLookupResult, ProtonDbTier};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,10 +103,7 @@ pub struct AcceptSuggestionResult {
 /// Call this at write time in the accept command — do NOT trust cached
 /// suggestion data without re-validating.
 pub fn validate_env_suggestion(key: &str, value: &str) -> bool {
-    is_safe_env_key(key)
-        && is_safe_env_value(value)
-        && !RESERVED_ENV_KEYS.contains(&key)
-        && !BLOCKED_ENV_KEY_PREFIXES.iter().any(|p| key.starts_with(p))
+    is_safe_env_key(key) && is_safe_env_value(value) && !is_reserved_env_key(key)
 }
 
 /// Maps (env_key, env_value) -> catalog_entry_id for catalog-matching.

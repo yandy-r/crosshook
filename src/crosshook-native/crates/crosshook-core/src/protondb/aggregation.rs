@@ -7,7 +7,9 @@ use super::models::{
     ProtonDbLaunchOptionSuggestion, ProtonDbRecommendationGroup,
 };
 
-pub(super) const RESERVED_ENV_KEYS: &[&str] = &[
+/// Environment keys a profile or suggestion may never set (compared after
+/// trimming, case-insensitively).
+pub const RESERVED_ENV_KEYS: &[&str] = &[
     "WINEPREFIX",
     "STEAM_COMPAT_DATA_PATH",
     "STEAM_COMPAT_CLIENT_INSTALL_PATH",
@@ -21,11 +23,29 @@ pub(super) const RESERVED_ENV_KEYS: &[&str] = &[
     "NODE_OPTIONS",
     "PYTHONPATH",
 ];
-pub(super) const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
+/// Key prefixes reserved the same way as [`RESERVED_ENV_KEYS`].
+pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
 const MAX_ENV_GROUPS: usize = 3;
 const MAX_LAUNCH_GROUPS: usize = 3;
 const MAX_NOTE_GROUPS: usize = 4;
 const MAX_GROUP_NOTES: usize = 3;
+
+/// Whether an environment variable `key` is managed by CrossHook's launch
+/// runtime and must not be overridden by a profile or a community
+/// suggestion: once trimmed and uppercased, it is one of the reserved keys
+/// (`RESERVED_ENV_KEYS`) or starts with one of the blocked prefixes
+/// (`BLOCKED_ENV_KEY_PREFIXES`).
+///
+/// This is the one definition of "reserved". The ProtonDB report feed uses
+/// it, and the Classic and native custom environment tables mirror it
+/// (`customEnvVars.ts`, the view-model's `launch::options::environment`).
+pub fn is_reserved_env_key(key: &str) -> bool {
+    let normalized = key.trim().to_uppercase();
+    RESERVED_ENV_KEYS.contains(&normalized.as_str())
+        || BLOCKED_ENV_KEY_PREFIXES
+            .iter()
+            .any(|prefix| normalized.starts_with(prefix))
+}
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct ProtonDbReportFeedResponse {
@@ -282,15 +302,13 @@ fn safe_env_var_suggestions(raw_launch: &str, source_label: &str) -> Vec<ProtonD
         let Some((key, value)) = token.split_once('=') else {
             continue;
         };
+        // `is_safe_env_key` already admits only trimmed ASCII-uppercase keys,
+        // so `is_reserved_env_key` normalizes nothing further here.
         let normalized_key = key.trim();
         if !is_safe_env_key(normalized_key) || !is_safe_env_value(value) {
             continue;
         }
-        if RESERVED_ENV_KEYS.contains(&normalized_key)
-            || BLOCKED_ENV_KEY_PREFIXES
-                .iter()
-                .any(|p| normalized_key.starts_with(p))
-        {
+        if is_reserved_env_key(normalized_key) {
             continue;
         }
         env_map.insert(
@@ -346,4 +364,88 @@ fn launch_string_needs_copy_only(raw_launch: &str) -> bool {
     prefix
         .split_whitespace()
         .any(|token| token.split_once('=').is_none() || token.contains('"') || token.contains('\''))
+}
+
+#[cfg(test)]
+mod reserved_env_key_tests {
+    use super::{is_reserved_env_key, BLOCKED_ENV_KEY_PREFIXES, RESERVED_ENV_KEYS};
+
+    /// Mixed case: first letter upper, the rest lower (`Steam_Compat_Data_Path`).
+    fn mixed(key: &str) -> String {
+        let mut chars = key.chars();
+        match (chars.next(), chars.as_str()) {
+            (Some(first), rest) => format!(
+                "{}{}",
+                first.to_ascii_uppercase(),
+                rest.to_ascii_lowercase()
+            ),
+            (None, _) => String::new(),
+        }
+    }
+
+    #[test]
+    fn every_reserved_key_is_reserved_in_any_case_or_padding() {
+        for key in RESERVED_ENV_KEYS {
+            assert!(is_reserved_env_key(key), "{key}");
+            assert!(is_reserved_env_key(&key.to_ascii_lowercase()), "{key}");
+            assert!(is_reserved_env_key(&mixed(key)), "{key}");
+            assert!(
+                is_reserved_env_key(&format!(" \t{} \n", mixed(key))),
+                "{key}"
+            );
+        }
+        for prefix in BLOCKED_ENV_KEY_PREFIXES {
+            assert!(
+                is_reserved_env_key(&format!("{prefix}ANYTHING")),
+                "{prefix}"
+            );
+            assert!(
+                is_reserved_env_key(&format!(" {}anything", prefix.to_ascii_lowercase())),
+                "{prefix}"
+            );
+        }
+    }
+
+    #[test]
+    fn near_misses_and_blank_keys_are_not_reserved() {
+        for key in [
+            "LD",
+            "STEAM_COMPAT",
+            "dxvk_hud",
+            "PATH_SUFFIX",
+            "DXVK_HUD",
+            "WINEPREFIXES",
+            "",
+            "   ",
+        ] {
+            assert!(!is_reserved_env_key(key), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn the_report_feed_drops_reserved_variables() {
+        use super::{
+            normalize_report_feed, ProtonDbReportEntry, ProtonDbReportFeedResponse,
+            ProtonDbReportResponses,
+        };
+        let report = |launch_options: &str| ProtonDbReportEntry {
+            id: String::new(),
+            timestamp: 0,
+            responses: ProtonDbReportResponses {
+                launch_options: launch_options.to_string(),
+                ..ProtonDbReportResponses::default()
+            },
+        };
+        let groups = normalize_report_feed(ProtonDbReportFeedResponse {
+            reports: vec![report(
+                "WINEPREFIX=/p LD_PRELOAD=/x STEAM_COMPAT_APPID=1 DXVK_HUD=full %command%",
+            )],
+        });
+        let keys: Vec<&str> = groups[0]
+            .env_vars
+            .iter()
+            .map(|env| env.key.as_str())
+            .collect();
+        assert_eq!(keys, ["DXVK_HUD"], "only the unreserved variable survives");
+    }
 }

@@ -1,6 +1,7 @@
 //! Revisions: an unedited draft hashes like its base, and the writer's
 //! normalization does not change the revision.
 
+use crosshook_core::profile::normalize_profile;
 use crosshook_view_model::profile::editor::empty_profile;
 
 use super::*;
