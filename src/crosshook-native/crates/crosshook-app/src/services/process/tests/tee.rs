@@ -64,9 +64,14 @@ async fn finish_or_detach_leaves_a_held_tee_draining_in_the_background() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("run.log");
     std::fs::write(&log, "").unwrap();
+    // The holder keeps the pipes open until the test releases it through a
+    // FIFO, so it cannot exit before the grace is over however late the test
+    // gets scheduled.
+    let release = dir.path().join("release");
     let mut child = Command::new("sh")
         .arg("-c")
-        .arg("echo early; (sleep 1; echo held) &")
+        .arg(r#"mkfifo "$0"; echo early; (read _ < "$0"; echo held) &"#)
+        .arg(&release)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -74,9 +79,18 @@ async fn finish_or_detach_leaves_a_held_tee_draining_in_the_background() {
     let tee = spawn_pipe_tee(&mut child, &log).await;
     child.wait().await.unwrap();
 
-    let started = Instant::now();
     assert!(!tee.finish_or_detach(Duration::from_millis(100)).await);
-    assert!(started.elapsed() < Duration::from_millis(900));
+
+    // Opening the FIFO for writing waits for the holder's read end; closing
+    // it after one line lets the holder write its late output and exit.
+    tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let mut fifo = std::fs::OpenOptions::new().write(true).open(release)?;
+        fifo.write_all(b"go\n")
+    })
+    .await
+    .unwrap()
+    .unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(10);
     while std::fs::read_to_string(&log).unwrap() != "early\nheld\n" {
