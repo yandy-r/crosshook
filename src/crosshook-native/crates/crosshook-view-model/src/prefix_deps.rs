@@ -16,6 +16,7 @@ pub struct PrefixDeps {
     reload: bool,
     active: Option<Action>,
     snapshot: Snapshot,
+    live_packages: Vec<ObservedDependency>,
     completion: Option<InstallCompletion>,
     error: Option<String>,
     repair_cleared: bool,
@@ -56,11 +57,11 @@ impl PrefixDeps {
     pub fn packages(&self) -> impl Iterator<Item = (&str, DependencyState)> {
         self.scope.required_packages.iter().map(|name| {
             let state = self
-                .snapshot
-                .packages
+                .live_packages
                 .iter()
-                .find(|pkg| pkg.package_name == *name)
-                .map_or(DependencyState::Unknown, |pkg| pkg.state);
+                .chain(&self.snapshot.packages)
+                .find(|pkg| pkg.status.package_name == *name)
+                .map_or(DependencyState::Unknown, |pkg| pkg.status.state);
             (name.as_str(), state)
         })
     }
@@ -148,12 +149,18 @@ impl PrefixDeps {
     }
 
     fn finish(&mut self, outcome: Result<ActionOutcome, String>) -> Vec<Effect> {
-        if self.active.take().is_none() {
+        let Some(active) = self.active.take() else {
             return Vec::new();
-        }
+        };
         match outcome {
-            Ok(ActionOutcome::Checked(packages)) => self.snapshot.packages = packages,
-            Ok(ActionOutcome::Installed(done)) => self.completion = Some(done),
+            Ok(ActionOutcome::Checked(packages)) => self.live_packages = packages,
+            Ok(ActionOutcome::Installed(done)) => {
+                if let Action::Install(packages) = active {
+                    self.live_packages
+                        .retain(|row| !packages.contains(&row.status.package_name));
+                }
+                self.completion = Some(done);
+            }
             Ok(ActionOutcome::RepairFinished { cleared }) => self.repair_cleared = cleared,
             Err(error) => self.error = Some(error),
         }
@@ -161,9 +168,16 @@ impl PrefixDeps {
     }
 
     fn apply_snapshot(&mut self, snapshot: Snapshot) {
-        // A failed cache read must not erase a live check result.
         let mut snapshot = snapshot;
-        if !snapshot.packages_known {
+        if snapshot.packages_known {
+            // A readable cache can still hold an older row if the live check's write failed.
+            self.live_packages.retain(|live| {
+                !snapshot.packages.iter().any(|cached| {
+                    cached.status.package_name == live.status.package_name
+                        && (cached.status == live.status || cached.checked_at > live.checked_at)
+                })
+            });
+        } else {
             std::mem::swap(&mut snapshot.packages, &mut self.snapshot.packages);
         }
         self.snapshot = snapshot;

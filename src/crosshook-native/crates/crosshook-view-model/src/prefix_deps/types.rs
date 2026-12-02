@@ -10,7 +10,7 @@ pub struct Snapshot {
     /// The latest automatic recovery.
     pub recovery: Option<Recovery>,
     /// Cached results for the profile and prefix.
-    pub packages: Vec<DependencyStatus>,
+    pub packages: Vec<ObservedDependency>,
     /// Whether the cache was readable.
     pub packages_known: bool,
     /// Detected host tool.
@@ -21,6 +21,15 @@ pub struct Snapshot {
     pub offline: bool,
     /// The initial status read has completed.
     pub loaded: bool,
+}
+
+/// A dependency observation and its freshness as reported by the service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservedDependency {
+    /// Package and observed state.
+    pub status: DependencyStatus,
+    /// Observation time as Unix nanoseconds, when available.
+    pub checked_at: Option<i64>,
 }
 
 /// Automatic journal recovery for this prefix during the current session.
@@ -47,7 +56,7 @@ pub enum Action {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
     /// Live check results.
-    Checked(Vec<DependencyStatus>),
+    Checked(Vec<ObservedDependency>),
     /// Install and restore can have different outcomes.
     Installed(InstallCompletion),
     /// The repair job finished.

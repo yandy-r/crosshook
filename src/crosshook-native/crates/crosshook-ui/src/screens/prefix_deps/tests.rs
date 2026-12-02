@@ -4,7 +4,7 @@ use std::time::Duration;
 use crosshook_view_model::launch::{
     DependencyState, DependencyStatus, InstallCompletion, RepairPrompt, RepairStatus, RestoreState,
 };
-use crosshook_view_model::prefix_deps::{Recovery, Snapshot};
+use crosshook_view_model::prefix_deps::{ObservedDependency, Recovery, Snapshot};
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::DismissOverlayBack;
@@ -95,7 +95,7 @@ impl PrefixDepsPort for Fake {
         })
     }
 
-    fn check(&self, _: GateScope) -> LocalFuture<Result<Vec<DependencyStatus>, ServiceError>> {
+    fn check(&self, _: GateScope) -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>> {
         unreachable!("not used by this test")
     }
 }
@@ -134,9 +134,12 @@ fn open(cx: &mut TestAppContext) -> (Entity<Harness>, Rc<Fake>, &mut VisualTestC
         repair: Some(RepairStatus::default()),
         tool: Some("Winetricks".into()),
         tool_known: true,
-        packages: vec![DependencyStatus {
-            package_name: PACKAGE.into(),
-            state: DependencyState::Missing,
+        packages: vec![ObservedDependency {
+            status: DependencyStatus {
+                package_name: PACKAGE.into(),
+                state: DependencyState::Missing,
+            },
+            checked_at: None,
         }],
         packages_known: true,
         loaded: true,
@@ -212,7 +215,7 @@ fn install_confirmation_can_be_cancelled_and_completion_refreshes(cx: &mut TestA
         ])))
         .unwrap();
     }
-    fake.snapshot.borrow_mut().packages[0].state = DependencyState::Installed;
+    fake.snapshot.borrow_mut().packages[0].status.state = DependencyState::Installed;
     let reads = fake.reads.get();
     tx.send(InstallUpdate::Completed(InstallCompletion {
         profile_name: PROFILE.into(),

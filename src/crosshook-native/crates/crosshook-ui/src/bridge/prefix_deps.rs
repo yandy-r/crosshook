@@ -1,9 +1,9 @@
 //! Prefix dependency service calls and the keyed activity feed.
 
 use crosshook_app::services::prefix_deps::RecoveryOutcome;
-use crosshook_core::prefix_deps::PrefixDepsTool;
-use crosshook_view_model::launch::{DependencyStatus, GateScope};
-use crosshook_view_model::prefix_deps::{Recovery, Snapshot};
+use crosshook_core::prefix_deps::{PrefixDependencyStatus, PrefixDepsTool};
+use crosshook_view_model::launch::GateScope;
+use crosshook_view_model::prefix_deps::{ObservedDependency, Recovery, Snapshot};
 use crosshook_view_model::ServiceError;
 
 use super::session::run_on;
@@ -40,7 +40,8 @@ pub trait PrefixDepsPort: DepGatePort {
     fn activity(&self, prefix: String) -> LocalFuture<Result<PrefixActivityFeed, ServiceError>>;
 
     /// Check the installed verbs using the selected host tool.
-    fn check(&self, scope: GateScope) -> LocalFuture<Result<Vec<DependencyStatus>, ServiceError>>;
+    fn check(&self, scope: GateScope)
+        -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>>;
 }
 
 impl PrefixDepsPort for AppLaunch {
@@ -68,7 +69,7 @@ impl PrefixDepsPort for AppLaunch {
                 recovery,
                 packages_known: packages.is_ok(),
                 packages: packages
-                    .map(|packages| packages.iter().map(Into::into).collect())
+                    .map(|packages| packages.iter().map(observed_dependency).collect())
                     .unwrap_or_default(),
                 tool_known: tool.is_ok(),
                 tool: tool
@@ -106,7 +107,10 @@ impl PrefixDepsPort for AppLaunch {
         })
     }
 
-    fn check(&self, scope: GateScope) -> LocalFuture<Result<Vec<DependencyStatus>, ServiceError>> {
+    fn check(
+        &self,
+        scope: GateScope,
+    ) -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
             app.services()
@@ -117,8 +121,19 @@ impl PrefixDepsPort for AppLaunch {
                     scope.required_packages,
                 )
                 .await
-                .map(|statuses| statuses.iter().map(Into::into).collect())
+                .map(|statuses| statuses.iter().map(observed_dependency).collect())
         });
         Box::pin(async move { Ok(work.await??) })
+    }
+}
+
+fn observed_dependency(row: &PrefixDependencyStatus) -> ObservedDependency {
+    ObservedDependency {
+        status: row.into(),
+        checked_at: row
+            .checked_at
+            .as_deref()
+            .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+            .and_then(|stamp| stamp.timestamp_nanos_opt()),
     }
 }

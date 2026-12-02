@@ -20,13 +20,20 @@ fn snapshot(state: Option<RestoreState>, busy: bool) -> Snapshot {
             in_progress: busy,
         }),
         tool: Some("Winetricks".into()),
-        packages: vec![DependencyStatus {
-            package_name: "vcrun2022".into(),
-            state: DependencyState::Missing,
-        }],
+        packages: vec![package(DependencyState::Missing, 1)],
         packages_known: true,
         loaded: true,
         ..Snapshot::default()
+    }
+}
+
+fn package(state: DependencyState, checked_at: i64) -> ObservedDependency {
+    ObservedDependency {
+        status: DependencyStatus {
+            package_name: "vcrun2022".into(),
+            state,
+        },
+        checked_at: Some(checked_at),
     }
 }
 
@@ -165,4 +172,50 @@ fn offline_and_unverified_journals_block_install_but_not_check() {
         .step(loaded(2, offline), [])
         .step(run(install), [])
         .assert_state(|panel| assert!(panel.allows(&Action::Check)));
+}
+
+#[test]
+fn a_live_check_survives_readable_stale_cache_until_a_newer_observation() {
+    let mut stale = snapshot(None, false);
+    stale.packages = vec![package(DependencyState::Installed, 1)];
+    let mut empty = snapshot(None, false);
+    empty.packages.clear();
+    let mut newer = snapshot(None, false);
+    newer.packages = vec![package(DependencyState::Installed, 3)];
+    let install = Action::Install(vec!["vcrun2022".into()]);
+    let _ = Script::new(PrefixDeps::default())
+        .step(Intent::Scope(scope()), [load(1)])
+        .step(loaded(1, stale.clone()), [])
+        .step(
+            run(Action::Check),
+            [Effect::Run {
+                generation: 1,
+                action: Action::Check,
+                scope: scope(),
+            }],
+        )
+        .step(
+            Intent::Finished {
+                generation: 1,
+                outcome: Ok(ActionOutcome::Checked(vec![package(
+                    DependencyState::Missing,
+                    2,
+                )])),
+            },
+            [load(2)],
+        )
+        .step(loaded(2, stale), [])
+        .assert_state(|panel| assert!(panel.allows(&install)))
+        .step(Intent::Refresh, [load(3)])
+        .step(loaded(3, empty), [])
+        .assert_state(|panel| assert!(panel.allows(&install)))
+        .step(Intent::Refresh, [load(4)])
+        .step(loaded(4, newer), [])
+        .assert_state(|panel| {
+            assert_eq!(
+                panel.packages().next(),
+                Some(("vcrun2022", DependencyState::Installed))
+            );
+            assert!(!panel.allows(&install));
+        });
 }
