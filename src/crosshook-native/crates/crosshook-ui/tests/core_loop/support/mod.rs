@@ -241,6 +241,11 @@ pub fn listing(dir: &Path) -> Vec<String> {
     names
 }
 
+/// Whether any logged service call starts with `prefix`.
+pub fn starts_with(calls: &[String], prefix: &str) -> bool {
+    calls.iter().any(|call| call.starts_with(prefix))
+}
+
 /// Two fixture roots differ; the profile TOML embeds its own, so compare with
 /// the root replaced by a marker.
 pub fn uproot(text: &str, root: &Path) -> String {

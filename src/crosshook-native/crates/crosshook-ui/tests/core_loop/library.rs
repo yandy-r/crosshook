@@ -7,7 +7,9 @@
 //! `game-details-actions.ts`, `ProfilesOverlays.tsx`.
 
 use crate::support::*;
-use gpui::TestAppContext;
+use crosshook_ui::shell::Shell;
+use crosshook_view_model::hero::HeroTab;
+use gpui::{App, TestAppContext};
 
 const RENAMED: &str = "Renamed Game";
 
@@ -187,26 +189,56 @@ fn context_menu_duplicate_and_delete_match_classic(cx: &mut TestAppContext) {
     assert_eq!(listing(&h.dir()), listing(&profiles_dir(&twin)));
 }
 
-/// YAN-2791 (decided: match Classic). Classic's `handleLaunch`, behind the
-/// card button and the context menu, selects the profile and opens Hero
-/// Detail on the Launch options tab; nothing starts until Launch Game is
-/// pressed. The native menu's and inspector's Launch run the flow at once.
-/// This pins the gap until that change lands; flip it with the change.
+/// YAN-2791 (decided to match Classic; #865). Classic's `handleLaunch`,
+/// behind the card button and the context menu, selects the profile and opens
+/// Hero Detail on the Launch options tab; nothing starts until Launch Game is
+/// pressed.
 #[gpui::test]
-fn the_card_menu_launch_starts_the_game_at_once_until_yan_2791(cx: &mut TestAppContext) {
+fn the_card_menu_launch_opens_the_launch_options_tab_without_starting(cx: &mut TestAppContext) {
     let h = open(cx);
     h.focus_grid(cx);
     h.select(cx, PROFILE);
     h.sim.tap_key(cx, "shift-f10");
     h.click_widget(cx, "Launch");
-    // Current behaviour: the game starts through the gate and validation...
-    h.settle(cx, |_, _| {
-        h.fake.calls().iter().any(|call| call.starts_with("start "))
+    h.settle(cx, |shell, cx| {
+        shell
+            .hero()
+            .is_some_and(|hero| hero.read(cx).view_model().game() == Some(PROFILE))
+            && h_tab(shell, cx) == Some(HeroTab::LaunchOptions)
     });
-    assert!(h.fake.calls().contains(&format!("validate {PROFILE} Game")));
-    // ...and Hero Detail does not open on the Launch options tab, as Classic's does.
+    h.settle(cx, |shell, cx| {
+        shell
+            .hero()
+            .unwrap()
+            .read(cx)
+            .view_model()
+            .profile()
+            .is_some()
+    });
+    // The tab loads its launch target; nothing is validated or started.
     assert!(
-        !h.hero_open(cx),
-        "YAN-2791 routed the menu's Launch through the tab"
+        !h.fake
+            .calls()
+            .iter()
+            .any(|call| { call.starts_with("validate ") || call.starts_with("start ") }),
+        "nothing starts until Launch Game is pressed: {:?}",
+        h.fake.calls()
     );
+    assert!(
+        h.fake
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("target ")),
+        "the tab loaded its launch target: {:?}",
+        h.fake.calls()
+    );
+    // The tab's Launch Game button starts it, as on any other entry.
+    h.sim.click(cx, "launch.game");
+    h.settle(cx, |_, _| {
+        starts_with(&h.fake.calls(), &format!("start {PROFILE}"))
+    });
+}
+
+fn h_tab(shell: &Shell, cx: &App) -> Option<HeroTab> {
+    shell.hero().unwrap().read(cx).view_model().tab()
 }
