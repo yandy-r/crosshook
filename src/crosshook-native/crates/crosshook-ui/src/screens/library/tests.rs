@@ -21,6 +21,7 @@ use crate::media::{Cover, CoverFailure, CoverKey, CoverSource, TextureSize};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Shell, ShellHost};
 
+mod a11y;
 mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.

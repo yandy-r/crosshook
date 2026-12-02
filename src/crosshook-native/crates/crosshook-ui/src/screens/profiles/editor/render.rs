@@ -99,6 +99,7 @@ impl ProfileEditorView {
         let theme = Theme::global(cx).clone();
         let style = self.backdrop_style(&theme);
         let mut strip = TabStrip::new(format!("{ID_PREFIX}.section"), tabs, self.editor.section())
+            .label("Profile sections")
             .on_select(move |section, window, cx| on_select(*section, window, cx));
         if let Some(style) = style {
             strip = strip.tint(style.accent.to_hsla(), backdrop::active_background(&style));

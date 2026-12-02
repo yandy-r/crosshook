@@ -67,6 +67,35 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
 }
 
 #[gpui::test]
+fn a_form_field_exposes_one_named_entry_with_its_value(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::a11y::snapshot::Recorder::default()));
+    let (_, cx) = field(cx);
+    let (update, _) = cx.update(|_, cx| crate::a11y::snapshot::tree(cx));
+    let tree = accesskit_consumer::Tree::new(update, true);
+    let state = tree.state();
+    fn collect(
+        node: accesskit_consumer::Node<'_>,
+        entries: &mut Vec<(Option<String>, Option<String>)>,
+    ) {
+        if matches!(
+            node.role(),
+            gpui::accesskit::Role::TextInput | gpui::accesskit::Role::PasswordInput
+        ) {
+            entries.push((node.label(), node.value()));
+        }
+        for child in node.children() {
+            collect(child, entries);
+        }
+    }
+    let mut entries = Vec::new();
+    collect(state.root(), &mut entries);
+    assert_eq!(
+        entries,
+        [(Some("Game Name".to_owned()), Some("Alpha".to_owned()))]
+    );
+}
+
+#[gpui::test]
 fn typing_reports_the_text_and_enter_submits(cx: &mut TestAppContext) {
     let (view, cx) = field(cx);
     keys(cx, "tab");

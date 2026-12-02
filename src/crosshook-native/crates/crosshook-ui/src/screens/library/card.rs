@@ -15,12 +15,16 @@ use super::{DetailTab, LibraryScreen};
 use crate::media::{cover_placeholder, CoverKey, CoverState, PlaceholderMotion, TextureSize};
 
 /// The name a card shows: the game name, else the profile name (Classic `gameName || name`).
-pub(super) fn display_name(card: &ProfileCard) -> &str {
+pub(crate) fn display_name(card: &ProfileCard) -> &str {
     if card.game_name.is_empty() {
         &card.name
     } else {
         &card.game_name
     }
+}
+
+pub(super) fn item_key(index: usize) -> String {
+    format!("library.card.{index}")
 }
 
 /// The two-letter fallback when a card has no art (Classic `getInitials`).
@@ -113,30 +117,50 @@ pub(super) fn has_media(tile: &Tile) -> bool {
 /// as Classic's `stopPropagation`.
 pub(super) fn control(
     id: ElementId,
+    tile: &Tile,
+    action: &str,
     label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
-    div()
+    let accessibility_id = format!("{}.{}", item_key(tile.index), action);
+    let element = div()
         .id(id)
+        .accessibility_id(accessibility_id.clone())
         .cursor_pointer()
+        .role(gpui::Role::Button)
         .aria_label(label.into())
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
             on_click(window, cx);
-        })
+        });
+    #[cfg(not(test))]
+    let _ = cx;
+    #[cfg(test)]
+    crosshook_widgets::a11y::snapshot::record_element(
+        accessibility_id,
+        Some(item_key(tile.index)),
+        &element,
+        false,
+        cx,
+    );
+    element
 }
 
 /// An icon button on a card or row.
 pub(super) fn icon_button(
     theme: &Theme,
     id: ElementId,
+    tile: &Tile,
+    action: &str,
     icon: Icon,
     label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
     let size = theme.scaled(32.0);
-    control(id, label, on_click)
+    control(id, tile, action, label, on_click, cx)
         .size(size)
         .flex()
         .items_center()
@@ -154,13 +178,17 @@ pub(super) fn launch_button(
     theme: &Theme,
     screen: &Entity<LibraryScreen>,
     tile: &Tile,
+    cx: &App,
 ) -> Stateful<Div> {
     let name = display_name(&tile.card).to_owned();
     let on_click = open(screen, &tile.card.name, DetailTab::LaunchOptions);
     control(
         ElementId::NamedInteger("library.launch".into(), tile.index as u64),
+        tile,
+        "launch",
         format!("Launch {name}"),
         on_click,
+        cx,
     )
     .h(theme.scaled(32.0))
     .px(theme.spacing(14.0))
@@ -176,7 +204,12 @@ pub(super) fn launch_button(
 }
 
 /// The favorite toggle (filled heart when favorite). Inert without a metadata store.
-pub(super) fn heart(theme: &Theme, screen: &Entity<LibraryScreen>, tile: &Tile) -> Stateful<Div> {
+pub(super) fn heart(
+    theme: &Theme,
+    screen: &Entity<LibraryScreen>,
+    tile: &Tile,
+    cx: &App,
+) -> Stateful<Div> {
     let id = ElementId::NamedInteger("library.favorite".into(), tile.index as u64);
     let favorite = tile.card.is_favorite;
     let label = if favorite {
@@ -192,12 +225,21 @@ pub(super) fn heart(theme: &Theme, screen: &Entity<LibraryScreen>, tile: &Tile) 
     let enabled = tile.favorites_available;
     let target = screen.clone();
     let name = tile.card.name.clone();
-    icon_button(theme, id, icon, label, move |_, cx| {
-        if enabled {
-            let name = name.clone();
-            target.update(cx, |s, cx| s.send(LibraryIntent::ToggleFavorite(name), cx));
-        }
-    })
+    icon_button(
+        theme,
+        id,
+        tile,
+        "favorite",
+        icon,
+        label,
+        move |_, cx| {
+            if enabled {
+                let name = name.clone();
+                target.update(cx, |s, cx| s.send(LibraryIntent::ToggleFavorite(name), cx));
+            }
+        },
+        cx,
+    )
     .aria_toggled(if favorite {
         gpui::Toggled::True
     } else {
@@ -211,13 +253,17 @@ pub(super) fn details_button(
     theme: &Theme,
     screen: &Entity<LibraryScreen>,
     tile: &Tile,
+    cx: &App,
 ) -> Stateful<Div> {
     icon_button(
         theme,
         ElementId::NamedInteger("library.details".into(), tile.index as u64),
+        tile,
+        "details",
         Icon::Info,
         format!("View details for {}", display_name(&tile.card)),
         open(screen, &tile.card.name, DetailTab::Overview),
+        cx,
     )
 }
 
@@ -225,13 +271,17 @@ pub(super) fn edit_button(
     theme: &Theme,
     screen: &Entity<LibraryScreen>,
     tile: &Tile,
+    cx: &App,
 ) -> Stateful<Div> {
     icon_button(
         theme,
         ElementId::NamedInteger("library.edit".into(), tile.index as u64),
+        tile,
+        "edit",
         Icon::Pencil,
         format!("Edit {}", display_name(&tile.card)),
         open(screen, &tile.card.name, DetailTab::Profiles),
+        cx,
     )
 }
 

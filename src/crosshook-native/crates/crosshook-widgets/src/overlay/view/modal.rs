@@ -236,8 +236,8 @@ pub(crate) fn render_modal(
         disabled: false,
     };
     let dialog = with_flags(dialog, modal);
-    #[cfg(test)]
-    crate::a11y::snapshot::record(&ids.focus_id("dialog"), &dialog, modal, cx);
+    #[cfg(any(test, feature = "test-support"))]
+    crate::a11y::snapshot::record(&ids.focus_id("dialog"), &dialog, modal, false, cx);
 
     let dialog = motion::enter_surface(
         dialog,

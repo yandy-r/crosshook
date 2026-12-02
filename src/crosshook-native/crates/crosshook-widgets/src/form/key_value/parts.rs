@@ -5,7 +5,7 @@ use gpui::{
     div, AnyElement, App, Div, ElementId, Entity, Focusable as _, InteractiveElement as _,
     IntoElement, ParentElement as _, Stateful, Styled as _, Window,
 };
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::{Input, InputContentType, InputState};
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::form::Suggestions;
@@ -25,6 +25,8 @@ pub(in crate::form) struct TextCell<'a> {
     pub layer: u32,
     pub invalid: bool,
     pub disabled: bool,
+    /// Keep password semantics and suppress the accessible value even when visually revealed.
+    pub secret: bool,
 }
 
 impl TextCell<'_> {
@@ -52,6 +54,11 @@ impl TextCell<'_> {
             .appearance(false)
             .disabled(self.disabled)
             .aria_label(self.label.clone());
+        let input = if self.secret {
+            input.content_type(InputContentType::Password)
+        } else {
+            input
+        };
         // Kit's own popup (the HTML `<input list>` counterpart) draws the rows.
         let input = match suggestions {
             Some(suggestions) => input.list(suggestions.attached(&self.id, self.input, cx)),
@@ -63,12 +70,27 @@ impl TextCell<'_> {
             .flex()
             .items_center()
             .child(input);
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            let input = self.input.read(cx);
+            let value = (!self.secret && !input.presentation().is_masked())
+                .then(|| input.value().to_string());
+            crate::a11y::snapshot::record_text_input(
+                &self.id,
+                &self.label,
+                value,
+                self.disabled,
+                handle.contains_focused(window, cx),
+                cx,
+            );
+        }
         Focusable::new(
             self.id,
             self.zone,
             A11y::new(Role::TextInput, self.label),
             field,
         )
+        .presentational()
         .layer(self.layer)
         .handle(handle)
         .disabled(self.disabled)

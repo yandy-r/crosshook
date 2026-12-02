@@ -285,6 +285,10 @@ pub(super) fn build(
         .child(
             styles::text(theme, TextRole::Title)
                 .apply(div())
+                .id("hero.heading")
+                .role(gpui::accesskit::Role::Heading)
+                .aria_level(1)
+                .aria_label(name.clone())
                 .child(name),
         )
         .child(

@@ -231,6 +231,31 @@ fn the_live_regions_and_the_log_are_in_the_tree(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_gallery_log_rows_have_component_bounds(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx);
+    // The gallery's shared rectangle map is filled by prepaint, after that frame's record call.
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
+    let tree = Tree::new(update, true);
+    let state = tree.state();
+    let root = state.root();
+    let log = keys
+        .iter()
+        .zip(root.children())
+        .find(|((key, _), _)| key == "log")
+        .map(|(_, node)| node)
+        .expect("the gallery log");
+    assert!(log.children().count() > 0);
+    for row in log.children() {
+        let bounds = row
+            .raw_bounds()
+            .expect("flat review needs Component bounds");
+        assert!(bounds.width() > 0.0 && bounds.height() > 0.0, "{bounds:?}");
+    }
+}
+
+#[gpui::test]
 fn announcing_never_moves_focus(cx: &mut TestAppContext) {
     let (gallery, cx) = open(cx);
     cx.update(|window, cx| {

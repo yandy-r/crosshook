@@ -101,6 +101,16 @@ impl ProfileWorkspaceView {
     /// Asks to delete the open profile, naming it and whether its exported
     /// launcher goes too; on Delete, drops pending edits and deletes.
     pub fn request_delete(&mut self, cx: &mut Context<Self>) {
+        self.request_delete_inner(cx, true);
+    }
+
+    /// A Library menu owns its opener; the overlay restores that focus without targeting the
+    /// editor toolbar, which may not be mounted.
+    pub(super) fn request_library_delete(&mut self, cx: &mut Context<Self>) {
+        self.request_delete_inner(cx, false);
+    }
+
+    fn request_delete_inner(&mut self, cx: &mut Context<Self>, restore_delete_button: bool) {
         let Some(name) = self.actionable(cx) else {
             return;
         };
@@ -110,7 +120,9 @@ impl ProfileWorkspaceView {
             cx,
             self.actions.has_launcher(name.clone()),
             move |view: &mut Self, result, cx| match result {
-                Ok(has_launcher) => view.confirm_delete(name, has_launcher, cx),
+                Ok(has_launcher) => {
+                    view.confirm_delete(name, has_launcher, restore_delete_button, cx);
+                }
                 Err(_) => {
                     view.set_busy(None, cx);
                     view.toast_error(
@@ -127,7 +139,13 @@ impl ProfileWorkspaceView {
         .detach();
     }
 
-    fn confirm_delete(&mut self, name: String, has_launcher: bool, cx: &mut Context<Self>) {
+    fn confirm_delete(
+        &mut self,
+        name: String,
+        has_launcher: bool,
+        restore_delete_button: bool,
+        cx: &mut Context<Self>,
+    ) {
         let spec = ConfirmSpec::destructive(
             "Delete Profile",
             &delete_body(&name_of(&name), has_launcher),
@@ -142,6 +160,11 @@ impl ProfileWorkspaceView {
                         view.delete(name, cx);
                     } else {
                         view.set_busy(None, cx);
+                        if restore_delete_button {
+                            view.editor.update(cx, |editor, cx| {
+                                editor.focus_when_ready(action_id("delete").into(), cx);
+                            });
+                        }
                         cx.notify();
                     }
                 })

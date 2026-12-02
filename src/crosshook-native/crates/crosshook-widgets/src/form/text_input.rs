@@ -239,6 +239,7 @@ impl TextInput {
             layer: self.layer,
             invalid: self.invalid,
             disabled: self.disabled,
+            secret: false,
         }
         .build(&theme, layer, window, cx)
     }

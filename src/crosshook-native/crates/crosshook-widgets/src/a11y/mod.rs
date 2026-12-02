@@ -23,12 +23,13 @@ pub(crate) mod state;
 
 #[cfg(any(test, feature = "gallery"))]
 pub mod gallery;
-#[cfg(test)]
-pub(crate) mod snapshot;
+#[cfg(any(test, feature = "test-support"))]
+pub mod snapshot;
 #[cfg(test)]
 mod tests;
 
 pub use announcer::Announcer;
 pub use live::{LiveConfig, LiveMessage, Outcome};
+pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
 pub use state::{A11yState, Range};

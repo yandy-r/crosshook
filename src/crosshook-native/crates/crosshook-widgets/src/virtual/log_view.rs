@@ -2,11 +2,11 @@
 //! selection and copy, a level filter and the theme's monospace font.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, Hsla,
+    canvas, div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
 };
 
@@ -14,9 +14,11 @@ use super::keys::{CopyLines, SelectAllLines, LOG_CONTEXT};
 use super::list::{ItemContext, Layout, VirtualList, VirtualListState};
 use super::ring::{cut_line, LevelFilter, LineKind, LogChunk, LogLevel, LogLine, LogRing};
 use crate::a11y::{LogA11y, LogRow};
-use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crate::theme::styles::{button, text, ButtonSize, ButtonVariant, TextRole};
+use crate::focus::{FocusId, FocusLayer, Zone};
+use crate::theme::styles::{text, TextRole};
 use crate::theme::{ColorToken, Theme};
+
+mod toolbar;
 
 /// A log line's height as a multiple of the monospace text size.
 const LINE_HEIGHT: f32 = 1.5;
@@ -42,6 +44,8 @@ struct LogInner {
 pub struct LogViewState {
     inner: Rc<RefCell<LogInner>>,
     list: VirtualListState,
+    /// Visible row rectangles by shown index, filled during prepaint for AccessKit Component.
+    row_bounds: Rc<RefCell<HashMap<usize, gpui::accesskit::Rect>>>,
 }
 
 impl Default for LogViewState {
@@ -65,6 +69,7 @@ impl LogViewState {
                 selection: None,
             })),
             list: VirtualListState::new(Layout::Rows { height: px(20.) }, count),
+            row_bounds: Rc::default(),
         };
         if count > 0 {
             state.list.scroll_to_end();
@@ -238,14 +243,6 @@ impl LogViewState {
     }
 }
 
-/// The level filter choices of the toolbar.
-const FILTERS: [(&str, LevelFilter); 4] = [
-    ("All", LevelFilter::ALL),
-    ("Info", LevelFilter::at_least(LogLevel::Info)),
-    ("Warnings", LevelFilter::at_least(LogLevel::Warn)),
-    ("Errors", LevelFilter::at_least(LogLevel::Error)),
-];
-
 /// A log console. Only the lines in view are built; appends from [`LogViewState::push`] land
 /// once per frame.
 ///
@@ -319,12 +316,13 @@ impl LogView {
             }
         }
         state.flush();
+        state.row_bounds.borrow_mut().clear();
 
         let toolbar = self.toolbar(&theme, focus, window, cx);
         let colors = LevelColors::from_theme(&theme);
         let selected_bg = theme.color(ColorToken::AccentSoft);
         let render_state = state.clone();
-        let render = move |ctx: ItemContext, _: &mut Window, _: &mut App| {
+        let render = move |ctx: ItemContext, window: &mut Window, _: &mut App| {
             let inner = render_state.inner.borrow();
             let Some(line) = inner.ring.shown(ctx.index) else {
                 return div().into_any_element();
@@ -332,15 +330,35 @@ impl LogView {
             let selected = inner
                 .selection
                 .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&line.seq));
-            mono.apply(div())
+            let content = mono
+                .apply(div())
                 .size_full()
                 .px(px(6.))
                 .whitespace_nowrap()
                 .overflow_hidden()
                 .text_color(colors.of(line))
                 .when(selected, |el| el.bg(selected_bg))
-                .child(line.text.clone())
-                .into_any_element()
+                .child(line.text.clone());
+            if window.is_a11y_active() || cfg!(any(test, feature = "test-support")) {
+                let row_bounds = render_state.row_bounds.clone();
+                content
+                    .child(
+                        canvas(
+                            move |bounds, window, _| {
+                                row_bounds.borrow_mut().insert(
+                                    ctx.index,
+                                    crate::a11y::rect_from_bounds(bounds, window.scale_factor()),
+                                );
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .into_any_element()
+            } else {
+                content.into_any_element()
+            }
         };
         let cursor_state = state.clone();
         let lines = VirtualList::new(
@@ -390,130 +408,6 @@ impl LogView {
             )
             .into_any_element()
     }
-
-    fn toolbar(
-        &self,
-        theme: &Theme,
-        focus: &mut FocusLayer,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> AnyElement {
-        let id = self.id.as_str();
-        let current = self.state.filter();
-        let mut bar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(theme.spacing(6.0))
-            .pb(theme.spacing(6.0));
-        for (index, (label, filter)) in FILTERS.into_iter().enumerate() {
-            let variant = if filter == current {
-                ButtonVariant::Secondary
-            } else {
-                ButtonVariant::Ghost
-            };
-            let state = self.state.clone();
-            bar = bar.child(
-                tool_button(theme, variant, label)
-                    .id(format!("{id}.filter.{index}"), self.zone)
-                    .a11y(A11y::new(Role::Radio, format!("Show {label}")))
-                    .on_activate(move |window, _| {
-                        state.set_filter(filter);
-                        window.refresh();
-                    })
-                    .build(focus, window, cx),
-            );
-        }
-        let state = self.state.clone();
-        let copy_to = self.on_copy.clone();
-        bar = bar.child(
-            tool_button(theme, ButtonVariant::Ghost, "Copy")
-                .id(format!("{id}.copy"), self.zone)
-                .on_activate(move |window, cx| {
-                    let text = state.selection_text().unwrap_or_else(|| state.shown_text());
-                    deliver(copy_to.as_ref(), text, window, cx);
-                })
-                .build(focus, window, cx),
-        );
-        if !self.state.is_following() {
-            let new = self.state.new_while_paused();
-            let label = if new > 0 {
-                format!("Jump to latest ({new} new)")
-            } else {
-                "Jump to latest".to_owned()
-            };
-            let state = self.state.clone();
-            bar = bar.child(
-                tool_button(theme, ButtonVariant::Primary, label)
-                    .id(format!("{id}.latest"), self.zone)
-                    .on_activate(move |window, _| {
-                        state.jump_to_latest();
-                        window.refresh();
-                    })
-                    .build(focus, window, cx),
-            );
-        }
-        bar.into_any_element()
-    }
-}
-
-/// A compact toolbar button, built into a [`Focusable`].
-struct ToolButton {
-    label: SharedString,
-    el: gpui::Div,
-    id: Option<(FocusId, Zone)>,
-    a11y: Option<A11y>,
-    on_activate: Option<Box<dyn Fn(&mut Window, &mut App)>>,
-}
-
-fn tool_button(
-    theme: &Theme,
-    variant: ButtonVariant,
-    label: impl Into<SharedString>,
-) -> ToolButton {
-    let label = label.into();
-    let style = button(theme, variant, ButtonSize::Compact);
-    let el = style
-        .apply(div())
-        .flex()
-        .items_center()
-        .child(label.clone());
-    ToolButton {
-        label,
-        el,
-        id: None,
-        a11y: None,
-        on_activate: None,
-    }
-}
-
-impl ToolButton {
-    fn id(mut self, id: String, zone: Zone) -> Self {
-        self.id = Some((id.into(), zone));
-        self
-    }
-
-    fn a11y(mut self, a11y: A11y) -> Self {
-        self.a11y = Some(a11y);
-        self
-    }
-
-    fn on_activate(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_activate = Some(Box::new(f));
-        self
-    }
-
-    fn build(self, focus: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
-        let (id, zone) = self.id.expect("tool button id");
-        let a11y = self
-            .a11y
-            .unwrap_or_else(|| A11y::new(Role::Button, self.label.to_string()));
-        let mut focusable = Focusable::new(id, zone, a11y, self.el);
-        if let Some(f) = self.on_activate {
-            focusable = focusable.on_activate(f);
-        }
-        focusable.build(focus, window, cx)
-    }
 }
 
 /// Text colours per level.
@@ -551,8 +445,8 @@ impl LevelColors {
 /// The log's accessible rows: a line per item the list drew this frame (M1-51).
 pub(super) fn log_a11y(state: &LogViewState, label: SharedString) -> LogA11y {
     let range = state.list.visible_range();
-    state.read(|ring| {
-        let rows = range
+    let (rows, total) = state.read(|ring| {
+        let rows: Vec<_> = range
             .filter_map(|index| {
                 ring.shown(index).map(|line| LogRow {
                     key: line.seq,
@@ -561,6 +455,13 @@ pub(super) fn log_a11y(state: &LogViewState, label: SharedString) -> LogA11y {
                 })
             })
             .collect();
-        LogA11y::new(label, rows, ring.shown_len())
-    })
+        let total = ring.shown_len();
+        (rows, total)
+    });
+    let measured = state.row_bounds.borrow();
+    let bounds: Vec<_> = rows
+        .iter()
+        .filter_map(|row| measured.get(&row.index).map(|bounds| (row.key, *bounds)))
+        .collect();
+    LogA11y::new(label, rows, total).with_row_bounds(bounds)
 }

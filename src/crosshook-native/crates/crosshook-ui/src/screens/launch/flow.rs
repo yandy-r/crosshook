@@ -25,7 +25,7 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::{
     DepGate, DiagnosticReport, GateIntent, GateScope, LaunchAction, LaunchIntent, LaunchMethod,
-    LaunchWarnings, PipelineProfile, WarningsIntent,
+    LaunchPhase, LaunchWarnings, PipelineProfile, WarningsIntent,
 };
 use crosshook_view_model::library::SessionId;
 use crosshook_view_model::ViewModel as _;
@@ -99,6 +99,8 @@ pub struct LaunchFlow {
     /// A dry-run is being built.
     preview_loading: bool,
     announced: String,
+    /// Last phase seen by the announcement gate; idle profile/config loads stay quiet.
+    pipeline_phase: LaunchPhase,
     /// Forwards each started session's injection rows to the Hero Trainer
     /// tab's tail (set by the shell; `None` without a hero).
     trainer_sink: Option<crate::screens::hero::trainer_tab::TrainerSink>,
@@ -162,6 +164,7 @@ impl LaunchFlow {
             preview_generation: 0,
             preview_loading: false,
             announced: String::new(),
+            pipeline_phase: LaunchPhase::Idle,
             trainer_sink: None,
             _events: events,
         }
@@ -406,11 +409,19 @@ impl LaunchFlow {
     }
 
     fn announce_pipeline(&mut self, cx: &mut Context<Self>) {
+        let (phase, text) = {
+            let panel = self.panel.read(cx);
+            (
+                panel.state().phase(),
+                pipeline::announcement(&panel.nodes()),
+            )
+        };
+        let status_changed = self.pipeline_phase != phase;
+        self.pipeline_phase = phase;
         let Some(announcer) = self.announcer.clone() else {
             return;
         };
-        let text = pipeline::announcement(&self.panel.read(cx).nodes());
-        if text != self.announced {
+        if status_changed && text != self.announced {
             self.announced = text.clone();
             announcer.announce(&text, Politeness::Polite, cx);
         }

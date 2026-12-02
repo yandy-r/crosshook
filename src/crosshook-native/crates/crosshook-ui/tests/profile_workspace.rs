@@ -677,6 +677,38 @@ fn delete_asks_first_then_matches_classic_and_opens_the_next_profile(cx: &mut Te
 }
 
 #[gpui::test]
+fn cancelling_delete_restores_focus_to_the_delete_button(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    h.sim.click(cx, "profile-workspace.delete");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+    h.sim.tap_key(cx, "escape");
+    h.settle(cx, |view, cx| {
+        view.busy().is_none() && view.overlays().depth(cx) == 0
+    });
+    h.view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.focused(cx).map(|id| id.as_str().to_owned()).as_deref(),
+            Some("profile-workspace.delete")
+        );
+    });
+
+    // Cancel starts focused in the confirmation, so Enter exercises the button path too.
+    h.sim.click(cx, "profile-workspace.delete");
+    h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |view, cx| {
+        view.busy().is_none() && view.overlays().depth(cx) == 0
+    });
+    h.view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.focused(cx).map(|id| id.as_str().to_owned()).as_deref(),
+            Some("profile-workspace.delete")
+        );
+    });
+}
+
+#[gpui::test]
 fn keep_my_changes_after_an_outside_delete_saves_the_profile_again(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.ready(cx, PROFILE);

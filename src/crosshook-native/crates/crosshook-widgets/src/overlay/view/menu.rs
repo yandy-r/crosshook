@@ -101,6 +101,7 @@ fn raised(
     room: gpui::Size<gpui::Pixels>,
     animation: Option<gpui::Animation>,
     configure: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>,
+    cx: &App,
 ) -> AnyElement {
     let base = surface(theme, SurfaceKind::Elevated)
         .apply(div())
@@ -113,6 +114,18 @@ fn raised(
         .overflow_y_scroll()
         .occlude();
     let element = configure(base);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    #[cfg(any(test, feature = "test-support"))]
+    if role == Role::Menu {
+        crate::a11y::snapshot::record_element(
+            format!("overlay.{}.menu", mcx.id.get()),
+            None,
+            &element,
+            false,
+            cx,
+        );
+    }
     motion::enter_surface(element, (name, mcx.id.get()), animation, gpui::px(0.))
 }
 
@@ -125,6 +138,7 @@ fn raised(
 pub(crate) fn render_menu(
     mcx: &ModalCx,
     anchor: AnchorTarget,
+    label: SharedString,
     menu_view: &MenuView,
     on_select: SelectFn,
     on_close: RequestCloseFn,
@@ -187,7 +201,7 @@ pub(crate) fn render_menu(
         mcx,
         "overlay-menu",
         Role::Menu,
-        SharedString::new_static(MENU_LABEL),
+        label,
         menu_room,
         animation,
         move |base| {
@@ -205,6 +219,7 @@ pub(crate) fn render_menu(
                 .when_some(outside, light_dismiss)
                 .children(children)
         },
+        cx,
     );
     Positioned::new(anchor, Placement::BELOW_START, menu).into_any_element()
 }
@@ -245,6 +260,7 @@ pub(crate) fn render_popover(
             .when_some(outside, light_dismiss)
             .child(body)
         },
+        cx,
     );
     Positioned::new(anchor, placement, popover).into_any_element()
 }

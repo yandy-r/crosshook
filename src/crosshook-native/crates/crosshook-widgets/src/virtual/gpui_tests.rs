@@ -540,6 +540,12 @@ fn the_log_rows_follow_the_drawn_lines(cx: &mut TestAppContext) {
         for row in &a11y.rows {
             assert_eq!(row.text.as_ref(), format!("line {}", row.index));
         }
+        for (_, node) in a11y.row_nodes() {
+            let bounds = node
+                .bounds()
+                .expect("every visible log row has Component bounds");
+            assert!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0, "{bounds:?}");
+        }
         range
     };
     let at_tail = check(&log);

@@ -23,7 +23,7 @@ use futures_util::stream::StreamExt as _;
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc;
 
-use super::{LaunchFlow, LaunchHost};
+use super::{pipeline, LaunchFlow, LaunchHost};
 use crate::bridge::{
     DepGatePort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget, LocalFuture, LogUpdate,
     SessionFeed, SessionUpdate, StartedLaunch,
@@ -293,6 +293,16 @@ impl Opened<'_> {
         })
     }
 
+    fn polite(&mut self) -> Option<String> {
+        self.shell.read_with(self.cx, Shell::polite_announcement)
+    }
+
+    fn expected_pipeline_announcement(&mut self) -> String {
+        self.flow.read_with(self.cx, |flow, cx| {
+            pipeline::announcement(&flow.panel().read(cx).nodes())
+        })
+    }
+
     fn gate(&mut self) -> GateState {
         self.flow
             .read_with(self.cx, |flow, _| flow.gate().state().clone())
@@ -317,6 +327,33 @@ fn warning(code: &str) -> LaunchWarning {
         severity: Severity::Warning,
         code: Some(code.into()),
     }
+}
+
+#[gpui::test]
+fn pipeline_summaries_announce_only_launch_status_changes(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    assert_eq!(o.polite(), None, "loading a profile is not a launch");
+    o.flow.update(o.cx, |flow, cx| {
+        flow.panel().update(cx, |_, cx| cx.notify());
+    });
+    o.cx.run_until_parked();
+    assert_eq!(o.polite(), None, "redundant navigation stays quiet");
+
+    o.launch(LaunchAction::Game);
+    o.cx.executor().advance_clock(Duration::from_millis(500));
+    o.cx.run_until_parked();
+    assert_eq!(o.polite(), Some(o.expected_pipeline_announcement()));
+
+    o.send(
+        0,
+        SessionUpdate::Exited {
+            code: Some(0),
+            signal: None,
+        },
+    );
+    o.cx.executor().advance_clock(Duration::from_millis(500));
+    o.cx.run_until_parked();
+    assert_eq!(o.polite(), Some(o.expected_pipeline_announcement()));
 }
 
 #[gpui::test]
