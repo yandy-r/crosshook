@@ -1,12 +1,14 @@
 //! Install & Run view-models (YAN-901): the Run EXE/MSI flow (PR 1), the
-//! Install flow, the Update flow and the contracts their native screens
-//! consume.
+//! Install flow, the Update flow, the Lutris import and the contracts their
+//! native screens consume.
 //!
 //! Parity oracles: the Classic React `RunExecutablePanel.tsx`, its hook
 //! `useRunExecutable.ts` and `runExecutablePreview.ts` for Run;
 //! `InstallGamePanel.tsx`, `useInstallGame.ts`, `components/install/*` and
 //! `hooks/install/*` for Install; `UpdateGamePanel.tsx` and `useUpdateGame.ts`
-//! for Update. Classic keeps its TypeScript copies.
+//! for Update; `useLutrisImport.ts`, `LutrisImportModal.tsx` and the Lutris
+//! handlers of `CommunityBrowser.tsx` for the Lutris import. Classic keeps
+//! its TypeScript copies.
 //!
 //! - [`run_executable`]: the Run EXE/MSI state machine.
 //! - [`tab`]: the page's tabs ([`InstallTab`]), in display order; the shell
@@ -18,18 +20,30 @@
 //!   and job.
 //! - [`review`]: the post-install review step (candidates, final executable,
 //!   dirty state, save gating) and the result-into-draft merge.
+//! - [`lutris`]: the Lutris import flow (page texts, prepare and chooser,
+//!   the preview's selection, the import with its progress and result).
 //!
 //! All state is runtime-only (nothing persists): the forms, the validation
-//! errors, the tracked runs, the suggested default prefix and the review
-//! draft are rebuilt from service results on each start.
+//! errors, the tracked runs, the suggested default prefix, the review
+//! draft, the Lutris preview and its selection are rebuilt from service
+//! results on each start.
 
 pub mod install_form;
+pub mod lutris;
 pub mod review;
 pub mod run_executable;
 pub mod tab;
 pub mod update_form;
 pub mod validation;
 
+pub use lutris::{
+    LutrisImportEffect, LutrisImportEntry, LutrisImportEntryResult, LutrisImportFailure,
+    LutrisImportIntent, LutrisImportModel, LutrisImportOutcome, LutrisImportPreview,
+    LutrisImportProgress, LutrisImportResult, LutrisImportStage, LutrisImportSummary,
+    LutrisProgressBar, LutrisSelection, DIRECTORY_PICKER as LUTRIS_DIRECTORY_PICKER,
+    EMPTY_LIST_MESSAGE as LUTRIS_EMPTY_LIST_MESSAGE, ROOT_NOT_FOUND as LUTRIS_ROOT_NOT_FOUND,
+    UNKNOWN_ERROR as LUTRIS_UNKNOWN_ERROR,
+};
 pub use tab::InstallTab;
 
 #[cfg(feature = "app")]

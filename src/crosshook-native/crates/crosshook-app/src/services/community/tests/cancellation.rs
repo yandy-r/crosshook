@@ -241,7 +241,7 @@ async fn community_dropped_waiter_does_not_leak_result_or_job() {
     })
     .await
     .unwrap();
-    assert!(harness.service.sync_results.lock().unwrap().is_empty());
+    assert!(harness.service.sync_results.is_empty());
 }
 
 #[tokio::test]

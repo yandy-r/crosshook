@@ -475,6 +475,7 @@ pub(super) fn open(
             install: Rc::new(install.clone()),
             update: Rc::new(update.clone()),
             review: Rc::new(review.clone()),
+            lutris: None,
             chooser: Rc::new(Chooser(INSTALLER)),
             clipboard: clipboard.clone(),
             on_tab: None,

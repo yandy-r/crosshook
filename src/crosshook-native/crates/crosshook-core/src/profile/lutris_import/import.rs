@@ -10,7 +10,7 @@ use super::parse::{parse_lutris_yaml, LutrisGameConfig};
 use super::paths::{discover_lutris_root, list_game_configs, read_pga_games, PgaGame};
 use super::types::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportOutcome, LutrisImportPreview,
-    LutrisImportResult,
+    LutrisImportProgress, LutrisImportResult,
 };
 
 const LUTRIS_FALLBACK_PROFILE_NAME: &str = "lutris-game";
@@ -111,79 +111,42 @@ pub fn preview_lutris_import(
     })
 }
 
+/// Applies a Lutris import batch, importing each entry under a unique name.
 pub fn apply_lutris_import(
     store: &ProfileStore,
     entries: Vec<LutrisImportEntry>,
 ) -> LutrisImportResult {
-    let mut results = Vec::new();
+    apply_lutris_import_with_progress(store, entries, |_| {})
+}
+
+/// Applies a Lutris import batch and reports every entry through
+/// `on_progress` as soon as it is settled, in submission order.
+///
+/// A report is issued after the entry's TOML write (for an imported entry)
+/// and before the next entry is attempted, on the calling thread. The loop
+/// never stops at a failing entry: per-entry failures and skips are reported,
+/// not returned as errors.
+pub fn apply_lutris_import_with_progress(
+    store: &ProfileStore,
+    entries: Vec<LutrisImportEntry>,
+    mut on_progress: impl FnMut(LutrisImportProgress),
+) -> LutrisImportResult {
+    let total = entries.len();
+    let mut results = Vec::with_capacity(total);
     let mut imported_count = 0usize;
     let mut skipped_count = 0usize;
     let mut failed_count = 0usize;
     let mut reserved_names = store.list().unwrap_or_default();
 
-    for mut entry in entries {
-        if !entry.importable {
-            skipped_count += 1;
-            results.push(LutrisImportEntryResult {
-                entry: entry.clone(),
-                outcome: LutrisImportOutcome::Skipped,
-                profile_name: None,
-                profile_path: None,
-                error: Some("Entry is not importable.".to_string()),
-            });
-            continue;
+    for (index, entry) in entries.into_iter().enumerate() {
+        let result = apply_entry(store, &mut reserved_names, entry);
+        match result.outcome {
+            LutrisImportOutcome::Imported => imported_count += 1,
+            LutrisImportOutcome::Skipped => skipped_count += 1,
+            LutrisImportOutcome::Failed => failed_count += 1,
         }
-
-        // Validate and trim before the unique-name check: `reserved_names`
-        // holds stored (trimmed) names, so a padded name would otherwise
-        // pass as unique and then overwrite the trimmed profile on save.
-        match ProfileStore::validate_profile_name(&entry.suggested_name) {
-            Ok(name) => entry.suggested_name = name,
-            Err(error) => {
-                failed_count += 1;
-                results.push(LutrisImportEntryResult {
-                    entry,
-                    outcome: LutrisImportOutcome::Failed,
-                    profile_name: None,
-                    profile_path: None,
-                    error: Some(error.to_string()),
-                });
-                continue;
-            }
-        }
-
-        let profile_name = derive_unique_profile_name(
-            &entry.suggested_name,
-            reserved_names.iter().map(String::as_str),
-        );
-
-        match store.save(&profile_name, &entry.mapped) {
-            Ok(()) => {
-                reserved_names.push(profile_name.clone());
-                imported_count += 1;
-                let profile_path = store
-                    .profile_path(&profile_name)
-                    .map(|path| path.to_path_buf())
-                    .ok();
-                results.push(LutrisImportEntryResult {
-                    entry,
-                    outcome: LutrisImportOutcome::Imported,
-                    profile_name: Some(profile_name),
-                    profile_path,
-                    error: None,
-                });
-            }
-            Err(error) => {
-                failed_count += 1;
-                results.push(LutrisImportEntryResult {
-                    entry,
-                    outcome: LutrisImportOutcome::Failed,
-                    profile_name: None,
-                    profile_path: None,
-                    error: Some(error.to_string()),
-                });
-            }
-        }
+        on_progress(LutrisImportProgress::of(index, total, &result));
+        results.push(result);
     }
 
     LutrisImportResult {
@@ -191,6 +154,69 @@ pub fn apply_lutris_import(
         imported_count,
         skipped_count,
         failed_count,
+    }
+}
+
+/// Imports one entry, reserving its written name in `reserved_names` so a
+/// later entry of the same batch derives a different unique name.
+fn apply_entry(
+    store: &ProfileStore,
+    reserved_names: &mut Vec<String>,
+    mut entry: LutrisImportEntry,
+) -> LutrisImportEntryResult {
+    if !entry.importable {
+        return LutrisImportEntryResult {
+            entry,
+            outcome: LutrisImportOutcome::Skipped,
+            profile_name: None,
+            profile_path: None,
+            error: Some("Entry is not importable.".to_string()),
+        };
+    }
+
+    // Validate and trim before the unique-name check: `reserved_names`
+    // holds stored (trimmed) names, so a padded name would otherwise
+    // pass as unique and then overwrite the trimmed profile on save.
+    match ProfileStore::validate_profile_name(&entry.suggested_name) {
+        Ok(name) => entry.suggested_name = name,
+        Err(error) => {
+            return LutrisImportEntryResult {
+                entry,
+                outcome: LutrisImportOutcome::Failed,
+                profile_name: None,
+                profile_path: None,
+                error: Some(error.to_string()),
+            };
+        }
+    }
+
+    let profile_name = derive_unique_profile_name(
+        &entry.suggested_name,
+        reserved_names.iter().map(String::as_str),
+    );
+
+    match store.save(&profile_name, &entry.mapped) {
+        Ok(()) => {
+            reserved_names.push(profile_name.clone());
+            let profile_path = store
+                .profile_path(&profile_name)
+                .map(|path| path.to_path_buf())
+                .ok();
+            LutrisImportEntryResult {
+                entry,
+                outcome: LutrisImportOutcome::Imported,
+                profile_name: Some(profile_name),
+                profile_path,
+                error: None,
+            }
+        }
+        Err(error) => LutrisImportEntryResult {
+            entry,
+            outcome: LutrisImportOutcome::Failed,
+            profile_name: None,
+            profile_path: None,
+            error: Some(error.to_string()),
+        },
     }
 }
 

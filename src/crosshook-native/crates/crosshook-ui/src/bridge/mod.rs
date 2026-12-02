@@ -91,10 +91,11 @@ pub use hero_trainer::{
     trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,
 };
 pub use install::{
-    apply_review_draft, install_host, review_base, AppInstall, AppInstallReview, GeneratedProfile,
-    InstallPort, InstallReviewPort, InstalledGame, InstallerFeed, InstallerUpdate, ReviewProfile,
-    RunExecutablePort, RunFeed, RunUpdate, StartedInstaller, StartedRun, StartedUpdater,
-    UpdatePort, UpdaterFeed, UpdaterUpdate,
+    apply_review_draft, install_host, review_base, AppInstall, AppInstallReview, AppLutris,
+    GeneratedProfile, InstallPort, InstallReviewPort, InstalledGame, InstallerFeed,
+    InstallerUpdate, LutrisImportFeed, LutrisImportPort, LutrisImportUpdate, PreparedLutris,
+    ReviewProfile, RunExecutablePort, RunFeed, RunUpdate, StartedInstaller, StartedLutrisImport,
+    StartedRun, StartedUpdater, UpdatePort, UpdaterFeed, UpdaterUpdate,
 };
 pub use keyed::Keyed;
 pub use launch::{

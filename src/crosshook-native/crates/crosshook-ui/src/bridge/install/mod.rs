@@ -28,10 +28,15 @@ mod app_update;
 mod host;
 #[cfg(all(test, feature = "test-support"))]
 mod integration;
+mod lutris;
 mod review;
 
 pub use app::AppInstall;
 pub use host::install_host;
+pub use lutris::{
+    AppLutris, LutrisImportFeed, LutrisImportPort, LutrisImportUpdate, PreparedLutris,
+    StartedLutrisImport,
+};
 pub use review::{
     apply_review_draft, review_base, AppInstallReview, GeneratedProfile, InstallReviewPort,
     ReviewProfile,

@@ -44,7 +44,7 @@ pub use exchange::{
 pub use legacy::{load, parse as parse_legacy, validate_name};
 pub use lutris_import::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportError, LutrisImportOutcome,
-    LutrisImportPreview, LutrisImportResult,
+    LutrisImportPreview, LutrisImportProgress, LutrisImportResult,
 };
 pub use models::{
     resolve_art_app_id, resolve_display_art_app_id, resolve_launch_method,

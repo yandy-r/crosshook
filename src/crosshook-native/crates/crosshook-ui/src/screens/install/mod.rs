@@ -13,6 +13,10 @@
 mod field_rows;
 mod fields;
 mod install_panel;
+mod lutris_modal;
+mod lutris_page;
+mod lutris_panel;
+mod lutris_rows;
 mod render;
 mod render_install;
 mod render_update;
@@ -23,6 +27,8 @@ mod tabs;
 mod tests;
 #[cfg(test)]
 mod tests_install;
+#[cfg(test)]
+mod tests_lutris;
 #[cfg(test)]
 mod tests_support;
 #[cfg(test)]
@@ -49,9 +55,11 @@ use crosshook_widgets::r#virtual::LogViewState;
 use gpui::{AnyElement, App, AppContext as _, Context, Entity, ScrollHandle, Task, Window};
 
 use crate::bridge::{
-    call, FileChooser, InstallPort, InstallReviewPort, Keyed, RunExecutablePort, UpdatePort,
+    call, FileChooser, InstallPort, InstallReviewPort, Keyed, LutrisImportPort, RunExecutablePort,
+    UpdatePort,
 };
 use install_panel::InstallPanel;
+use lutris_panel::LutrisPanel;
 use update_panel::UpdatePanel;
 
 /// Which flow's Proton select a discovery answer belongs to.
@@ -95,6 +103,8 @@ pub struct InstallHost {
     pub update: Rc<dyn UpdatePort>,
     /// The review's save, through `ProfileWriter`.
     pub review: Rc<dyn InstallReviewPort>,
+    /// Lutris preview and supervised selected-batch imports.
+    pub lutris: Option<Rc<dyn LutrisImportPort>>,
     /// Host-normalizing portal file and directory chooser.
     pub chooser: Rc<dyn FileChooser>,
     /// Clipboard used by the logs' explicit copy actions.
@@ -116,6 +126,8 @@ pub struct InstallScreen {
     /// The Update tab's state; its profile list loads when the tab first
     /// shows.
     update: UpdatePanel,
+    /// The Lutris prepare/select/import modal and its one batch feed.
+    lutris: LutrisPanel,
     // Run EXE/MSI (PR 1).
     model: RunExecutableModel,
     texts: HashMap<RunField, Entity<TextInputState>>,
@@ -148,6 +160,7 @@ impl InstallScreen {
             scroll: ScrollHandle::new(),
             install,
             update: UpdatePanel::new(window, cx),
+            lutris: LutrisPanel::new(),
             model: RunExecutableModel::new(),
             texts,
             proton_select: cx.new(|_| SelectState::new()),

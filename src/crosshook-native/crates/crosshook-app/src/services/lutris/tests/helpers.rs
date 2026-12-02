@@ -1,5 +1,5 @@
-//! Harness: tempdir stores, one shared writer, a subscribed event bus and a
-//! minimal real Lutris library fixture.
+//! Harness: tempdir stores, one shared writer, a subscribed event bus, the
+//! app job registry and a minimal real Lutris library fixture.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,15 +9,20 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::SettingsStore;
 use tempfile::TempDir;
 
+use crate::jobs::JobRegistry;
 use crate::services::lutris::LutrisService;
 use crate::services::profiles::ProfileWriter;
-use crate::{AppEvent, EventBus, EventReceiver};
+use crate::{AppEvent, EventBus, EventReceiver, ProfileChangeReason};
 
 /// Lutris service over tempdir stores plus a receiver subscribed before any write.
 pub(super) struct Harness {
     /// Keeps the tempdir alive for the harness lifetime.
     pub(super) root: TempDir,
     pub(super) profiles: ProfileStore,
+    /// The writer the service shares; its lock parks a started batch.
+    pub(super) writer: ProfileWriter,
+    /// The registry the service starts its batches on.
+    pub(super) jobs: JobRegistry,
     pub(super) service: LutrisService,
     pub(super) events: EventReceiver,
 }
@@ -35,10 +40,13 @@ impl Harness {
             settings,
             bus,
         );
-        let service = LutrisService::new(profiles.clone(), writer);
+        let jobs = JobRegistry::default();
+        let service = LutrisService::new(profiles.clone(), writer.clone(), jobs.clone());
         Self {
             root,
             profiles,
+            writer,
+            jobs,
             service,
             events,
         }
@@ -73,4 +81,13 @@ pub(super) fn write_game_config(library: &Path, stem: &str, name: &str) {
         ),
     )
     .unwrap();
+}
+
+/// The one `Imported` event a batch publishing `names` produces.
+pub(super) fn imported_event(names: &[&str]) -> AppEvent {
+    AppEvent::ProfilesChanged {
+        reason: ProfileChangeReason::Imported,
+        names: names.iter().map(ToString::to_string).collect(),
+        origin: None,
+    }
 }

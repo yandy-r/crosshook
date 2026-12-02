@@ -212,7 +212,7 @@ time (they share one app-id and the same stores).
 | `VersionService`         | `VersionService::new(profiles, metadata)`; `check_status(name)`, `set_trainer_version` (`Unavailable` on a degraded store), `acknowledge_change`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `check_version_status`, `set_trainer_version`, `acknowledge_version_change`                                                                                                                                                                                                                                                                       |
 | `SteamService`           | `SteamService::new(metadata, settings)`; `default_client_install_path()`, `list_proton_installs()`, `auto_populate()`, `fetch_game_metadata`, `fetch_cover_art`, `import_custom_art`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `default_steam_client_install_path`, `list_proton_installs`, `auto_populate_steam`, `fetch_game_metadata`, `fetch_game_cover_art`, `import_custom_art`                                                                                                                                                                                            |
 | `CommunityService`       | `CommunityService::new(settings, taps, profiles, metadata, writer, jobs)`; `add_tap`/`remove_tap` (normalized, deduped), `list_profiles`, `list_indexed_profiles`, `export_profile`, `export_profile_file` (native: same JSON, atomic, refuses targets in CrossHook folders), `prepare_import` (read-only preview), `import_profile` (contained in a subscribed tap workspace), `start_sync() -> JobHandle`, `sync()` (awaitable: start → wait `Finished` → take the result), `sync_result(&JobId)`                                                                                                                                                                                                                                                                                                     | `community_add_tap`, `community_list_profiles`, `community_list_indexed_profiles`, `community_export_profile`, `community_prepare_import`, `community_import_profile`, `community_sync`                                                                                                                                                           |
-| `LutrisService`          | `LutrisService::new(profiles, writer)`; `prepare_import(directory)` (read-only), `import_profiles(entries)` (through the shared `ProfileWriter`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `lutris_prepare_import`, `lutris_import_profiles`                                                                                                                                                                                                                                                                                                 |
+| `LutrisService`          | `LutrisService::new(profiles, writer, jobs)`; `prepare_import(directory)` (read-only), `import_profiles(entries)` (awaitable: start the batch job → wait `Finished` → take the result), `start_import(entries) -> LutrisImportRun` (typed per-entry `LutrisImportEvent` stream, then one `Finished(Outcome)`), `import_result(&JobId)` (take-once)                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `lutris_prepare_import`, `lutris_import_profiles`                                                                                                                                                                                                                                                                                                 |
 | `SteamLibraryService`    | `SteamLibraryService::new(profiles, writer)`; `scan(steam_client_install_path)` (read-only, marks games that already have a profile), `import(app_ids, steam_client_install_path)` (rescans, then writes through the shared `ProfileWriter`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `steam_library_scan`, `steam_library_import`                                                                                                                                                                                                                                                                                                      |
 | `DiscoveryService`       | `DiscoveryService::new(settings, metadata, taps)`; `catalog(query)`, `search_external(query)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `discovery_catalog`, `discovery_search_external`                                                                                                                                                                                                                                                                                                  |
 | `ProtonDbService`        | `ProtonDbService::new(metadata, profiles)`; `lookup(app_id, force_refresh)`, `suggestions(app_id, profile_name, force_refresh)`, `dismiss_suggestion(..)`. Accepting a suggestion stays on `ProfileWriter`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `protondb_lookup`, `protondb_get_suggestions`, `protondb_dismiss_suggestion`                                                                                                                                                                                                                                                                      |
@@ -271,7 +271,12 @@ facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
   inside the commit, under the write lock, so unique-name derivation and the
   TOML writes cannot interleave with other writes. Each publishes one
   `Imported` event with the written names (Lutris with nothing written
-  publishes nothing). Community import also seeds the display-only version
+  publishes nothing). `import_lutris_with_progress` is the same commit with a
+  callback that receives each Lutris entry's terminal status
+  (`LutrisImportProgress { index, total, source_path, suggested_name, outcome,
+profile_name, error }`) right after that entry is settled; the callback
+  runs under the lock on the blocking pool and must not block or write
+  profiles. Community import also seeds the display-only version
   snapshot from the manifest metadata. `import_steam_library` re-checks
   which App IDs already have a profile under the write lock, so two
   concurrent Steam imports cannot create the same game twice. Imports never
@@ -441,7 +446,41 @@ strings.
   Successful results remain available through `sync_result` until taken, even
   if the job registry evicts their outcomes; `start_sync` callers must take
   their results. The `sync` convenience waiter takes or discards its result
-  automatically, including when dropped.
+  automatically, including when dropped. Both live in the shared
+  `jobs::TakeOnceResults` owner (see [Jobs](#jobs)): a waiter that is dropped
+  abandons its job's result and reaps the job once it finishes, and only the
+  newest `DEFAULT_RESULT_RETENTION` (16) untaken results are kept.
+- **Lutris import is a supervised job.** `import_profiles` and the
+  native-facing `start_import` run one selected batch as a `lutris-import`
+  job holding the exclusive `lutris-import` `JobKey`, so one batch runs at a
+  time: a second start while one runs fails with `Conflict` (`a Lutris
+import is already running`) and writes, spawns and publishes nothing. The
+  body is one `ProfileWriter::import_lutris_with_progress` commit, so the
+  batch holds the shared write lock from its first entry to its single
+  `Imported` event (nothing when no profile was written); per-entry skips,
+  name-validation failures and write failures are reported in the result and
+  never abort the batch or publish on their own. There is no cancellation
+  API: only app shutdown ends a batch early, and a commit that already
+  landed still completes as `Succeeded`. Progress is real, not timed: the
+  core loop (`apply_lutris_import_with_progress`) reports each entry's
+  terminal status right after its TOML write, and the job forwards it as
+  `LutrisImportEvent::Entry(LutrisImportProgress)` in submission order and
+  as a generic `JobProgress` with fixed text on the registry channel (names
+  and error texts travel only on the typed channel). `LutrisImportRun::next`
+  yields every entry report and log line, then exactly one
+  `Finished(Outcome)` — published after the event, the stored result and the
+  closing summary line — and reaps the job; the generic progress is not
+  repeated. Results are take-once through `import_result(&JobId)`, available
+  until taken even after the job was reaped or evicted (`None` for a job that
+  ended without storing one, `NotFound` for unknown ids); `start_import`
+  callers must take theirs, and a dropped `LutrisImportRun` neither cancels
+  the batch nor discards its result. The `import_profiles` waiter takes or
+  discards its result automatically, including when dropped. Untaken results
+  are bounded by the same shared `jobs::TakeOnceResults` owner: a new batch
+  never evicts a kept result, and only the newest `DEFAULT_RESULT_RETENTION`
+  (16) untaken ones are kept, so a native run whose result is never taken
+  cannot grow the map. Job, progress, selection and results are runtime-only:
+  no schema or settings change and no recent-path write.
 - **Tap validation.** `add_tap` normalizes and validates URL, branch and
   pinned commit before persisting (invalid input is a `Validation` error and
   nothing is written), and dedupes on the normalized
@@ -792,6 +831,7 @@ jobs, and the process services as `install-game`, `update-game`,
 | `supervise_child_with_kill(..)`          | As `supervise_child`, plus a `kill` token: firing it (before or during the grace) `SIGKILL`s the group at once and yields `ChildExit::Killed`.                                               |
 | `is_key_held(&JobKey)`                   | Whether a running job holds the key; released before its `Finished` is published.                                                                                                            |
 | `wait_idle()`                            | Resolves once no job is running (jobs started while it waits included).                                                                                                                      |
+| `TakeOnceResults<T>`                     | Take-once owner of a job's success value (`claim`, `settle`, `take`, `waiter`); keeps the newest 16 untaken results.                                                                         |
 
 `Outcome` is `Succeeded`, `Failed(AppError)`, or `Cancelled`; job closures
 may return `Outcome` or `Result<(), AppError>` (a `Cancelled` error maps to
@@ -800,6 +840,25 @@ before `Finished` is published, so a caller can restart the key immediately. A
 panicking job finishes as `Failed` (`Internal`, payload never surfaced); a job
 dropped by runtime shutdown finishes as `Cancelled`. Finished outcomes are
 retained up to `retention` (default 64, oldest evicted) until reaped.
+
+`TakeOnceResults<T>` is the shared owner of a job's success value for callers
+that take it exactly once (the community sync and the Lutris import batch;
+the storage scan keeps its own slot). Before the job starts, `claim()` opens
+its `ResultClaim`; the job body hands a successful value to
+`settle(id, value, &claim)`, which stores it unless the claim was abandoned
+and returns the job's `Outcome` (`Failed` only when the slot map is poisoned;
+the cancellation policy stays with the caller). `take(&jobs, id)` hands a
+value out once, for as long as it is kept, even after the registry reaped or
+evicted the job (`None` for a job that stored none, `NotFound` otherwise). A
+service's awaitable convenience wraps the claim in a `ResultWaiter`
+(`waiter(jobs, id, claim)`): `wait(events)` waits for `Finished`, takes the
+value (`take_after_finish`) and reaps the job on every path; dropping it never
+cancels the job, it only abandons the claim (a job completing afterwards
+stores nothing), discards any stored value and arranges the reap once the job
+finishes. The fixed result-slot error text is per owner. Only the newest
+`DEFAULT_RESULT_RETENTION` (16) untaken results are kept (`with_retention`
+changes the bound): storing a newer value drops the oldest untaken one, so the
+latest results keep their take-once guarantee while the map stays bounded.
 
 `supervise_child` checks group leadership on entry and `SIGKILL`s the group if
 its future is dropped (task abort, shutdown) before a final result; a natural

@@ -7,14 +7,21 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::rc::Rc;
 
-use crosshook_ui::bridge::{AppInstall, AppInstallReview};
+use crosshook_ui::bridge::{
+    AppInstall, AppInstallReview, AppLutris, FileChooser, LocalFuture, LutrisImportPort,
+    PreparedLutris, StartedLutrisImport,
+};
 use crosshook_ui::platform::clipboard::MemoryClipboard;
 use crosshook_ui::screens::install::InstallHost;
 use crosshook_ui::shell::Route as ShellRoute;
 use crosshook_ui::testing::{fixture_app, fixture_session};
 use crosshook_view_model::hero::HeroTab;
-use crosshook_view_model::install::{InstallField, InstallIntent, InstallStage, InstallTab};
+use crosshook_view_model::install::{
+    InstallField, InstallIntent, InstallStage, InstallTab, LutrisImportIntent, LutrisImportStage,
+};
 use crosshook_view_model::library::LoadState;
+use crosshook_view_model::profile::editor::PickerSpec;
+use crosshook_view_model::ServiceError;
 use gpui::{TestAppContext, VisualTestContext};
 
 use crate::support::*;
@@ -58,6 +65,7 @@ fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAp
         install: port.clone(),
         update: port,
         review: Rc::new(AppInstallReview::for_fixture(&fixture_app)),
+        lutris: None,
         chooser: Rc::new(crosshook_ui::bridge::UnavailableChooser),
         clipboard: Rc::new(MemoryClipboard::default()),
         on_tab: None,
@@ -179,6 +187,129 @@ fn a_saved_destination_checks_the_already_loaded_library(cx: &mut TestAppContext
         assert_eq!(hero.tab, HeroTab::Profiles);
         assert!(shell.pending_open().is_none(), "the slot is consumed");
     });
+}
+
+/// Controls only default-root discovery so a developer's real Lutris install
+/// cannot affect the fixture. The picked directory and import use `AppLutris`.
+#[derive(Clone)]
+struct RootedLutris {
+    real: AppLutris,
+}
+
+impl LutrisImportPort for RootedLutris {
+    fn prepare(
+        &self,
+        directory: Option<String>,
+    ) -> LocalFuture<Result<PreparedLutris, ServiceError>> {
+        if directory.is_some() {
+            return self.real.prepare(directory);
+        }
+        Box::pin(std::future::ready(Ok(PreparedLutris::for_test(
+            crosshook_view_model::install::LutrisImportPreview {
+                entries: Vec::new(),
+                lutris_root: None,
+                diagnostics: Vec::new(),
+            },
+        ))))
+    }
+
+    fn start(
+        &self,
+        prepared: PreparedLutris,
+        indices: Vec<usize>,
+    ) -> LocalFuture<Result<StartedLutrisImport, ServiceError>> {
+        self.real.start(prepared, indices)
+    }
+}
+
+#[derive(Clone)]
+struct LutrisDirectory(String);
+
+impl FileChooser for LutrisDirectory {
+    fn choose(&self, _: PickerSpec) -> LocalFuture<Result<Option<String>, ServiceError>> {
+        Box::pin(std::future::ready(Ok(Some(self.0.clone()))))
+    }
+}
+
+#[gpui::test]
+fn lutris_import_writes_selected_profiles_and_refreshes_the_library(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let games = root.path().join("games");
+    std::fs::create_dir_all(&games).unwrap();
+    for (file, name) in [("alpha.yml", "Alpha Game"), ("beta.yml", "Beta Game")] {
+        std::fs::write(
+            games.join(file),
+            format!(
+                "name: {name}\ngame:\n  exe: /games/{name}/game.exe\n  prefix: /games/{name}/prefix\nwine:\n  version: lutris-GE-Proton8-14-x86_64\n"
+            ),
+        )
+        .unwrap();
+    }
+    let fixture_app = fixture_app().unwrap();
+    let session = fixture_session(&fixture_app);
+    let install = Rc::new(AppInstall::new(&session));
+    let real = AppLutris::for_fixture(&fixture_app);
+    let host = InstallHost {
+        run: install.clone(),
+        install: install.clone(),
+        update: install,
+        review: Rc::new(AppInstallReview::for_fixture(&fixture_app)),
+        lutris: Some(Rc::new(RootedLutris { real })),
+        chooser: Rc::new(LutrisDirectory(root.path().display().to_string())),
+        clipboard: Rc::new(MemoryClipboard::default()),
+        on_tab: None,
+        on_saved: None,
+    };
+    let h = open_with_install(cx, host, fixture_app);
+    h.sim.click(cx, "nav.install");
+    let screen = h.shell.read_with(cx, |shell, _| {
+        shell.install().cloned().expect("the Install screen")
+    });
+    screen.update(cx, |screen, cx| {
+        screen.send_lutris(LutrisImportIntent::Open, cx);
+    });
+    h.settle(cx, |_, cx| {
+        screen.read_with(cx, |screen, _| {
+            screen.lutris_model().stage() == LutrisImportStage::Selecting
+        })
+    });
+    let alpha = screen.read_with(cx, |screen, _| {
+        screen
+            .lutris_model()
+            .entries()
+            .iter()
+            .position(|entry| entry.suggested_name == "alpha-game")
+            .expect("the real scan found Alpha Game")
+    });
+    screen.update(cx, |screen, cx| {
+        screen.send_lutris(
+            LutrisImportIntent::SetRowChecked {
+                index: alpha,
+                checked: false,
+            },
+            cx,
+        );
+        screen.send_lutris(LutrisImportIntent::ConfirmImport, cx);
+    });
+    h.settle(cx, |shell, cx| {
+        screen.read_with(cx, |screen, _| {
+            screen.lutris_model().stage() == LutrisImportStage::Results
+        }) && library(shell, cx).profile("beta-game").is_some()
+    });
+    h.shell.read_with(cx, |shell, cx| {
+        assert!(library(shell, cx).profile("beta-game").is_some());
+        assert!(library(shell, cx).profile("alpha-game").is_none());
+    });
+    screen.read_with(cx, |screen, _| {
+        let result = screen.lutris_model().result().expect("take-once result");
+        assert_eq!(result.imported_count, 1);
+        assert_eq!(result.skipped_count, 0);
+        assert_eq!(result.failed_count, 0);
+        assert_eq!(result.results[0].profile_name.as_deref(), Some("beta-game"));
+    });
+    let names = h.names(cx);
+    assert!(names.contains(&"beta-game".to_owned()), "{names:?}");
+    assert!(!names.contains(&"alpha-game".to_owned()), "{names:?}");
 }
 
 #[gpui::test]

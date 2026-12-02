@@ -8,9 +8,12 @@
 //! for [`App::jobs`](crate::App::jobs), the app shutdown token).
 //! [`supervise_child`] ties a process group to that token;
 //! [`supervise_child_with_kill`] adds an immediate-kill token.
+//! [`TakeOnceResults`] keeps a job's success value for a caller that takes it
+//! exactly once; [`ResultWaiter`] is its awaitable, reap-on-drop side.
 
 mod process;
 mod registry;
+mod results;
 mod types;
 
 pub(crate) use process::require;
@@ -25,6 +28,7 @@ pub(crate) use process::{test_log_dir, unusable_log_dir};
 #[cfg(test)]
 pub(crate) use registry::JobRegistryConfig;
 pub use registry::{JobContext, JobEvents, JobHandle, JobRegistry};
+pub use results::{ResultClaim, ResultWaiter, TakeOnceResults, DEFAULT_RESULT_RETENTION};
 pub use types::{JobEvent, JobEventKind, JobId, JobKey, JobProgress, JobSpec, Outcome};
 
 #[cfg(test)]

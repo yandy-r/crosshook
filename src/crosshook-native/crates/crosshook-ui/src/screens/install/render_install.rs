@@ -32,9 +32,9 @@ pub(super) fn build(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let method = screen.read(cx).install_model().form().launch_method();
-    let children = vec![
-        hero(&theme),
-        hint(screen, cx),
+    let mut children = vec![hero(&theme), hint(screen, cx)];
+    children.extend(super::lutris_page::status(screen, &theme, cx));
+    children.extend([
         section(&theme, "Identity", identity(screen, focus, window, cx)),
         section(
             &theme,
@@ -53,7 +53,7 @@ pub(super) fn build(
         ),
         status(screen, &theme, focus, window, cx),
         actions(screen, &theme, focus, window, cx),
-    ];
+    ]);
     scroll_body(screen, &theme, children, cx)
 }
 
@@ -417,6 +417,7 @@ fn actions(
             model.stage() == InstallStage::Failed,
         )
     };
+    let lutris = super::lutris_page::action(screen, focus, window, cx);
     let start = action_button(
         screen,
         format!("{INSTALL_PREFIX}start"),
@@ -470,6 +471,7 @@ fn actions(
         .flex_wrap()
         .items_center()
         .gap(theme.spacing(8.0))
+        .child(lutris)
         .child(start)
         .child(cancel)
         .child(review)

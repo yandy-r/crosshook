@@ -3,15 +3,17 @@
 //! Both run the core importer under the writer lock, so an import
 //! cannot interleave with another profile write, then queue the shared
 //! effects (observe → `Import` revision → health invalidation) and publish
-//! one `Imported` event naming every written profile.
+//! one `Imported` event naming every written profile. The Lutris import can
+//! additionally report each entry's terminal status as it is settled, inside
+//! that same commit.
 
 use std::path::PathBuf;
 
 use crosshook_core::metadata::{ConfigRevisionSource, SyncSource};
-use crosshook_core::profile::lutris_import::apply_lutris_import;
+use crosshook_core::profile::lutris_import::apply_lutris_import_with_progress;
 use crosshook_core::profile::{
     import_community_profile, CommunityImportResult, GameProfile, LutrisImportEntry,
-    LutrisImportOutcome, LutrisImportResult,
+    LutrisImportOutcome, LutrisImportProgress, LutrisImportResult,
 };
 
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
@@ -32,8 +34,32 @@ impl ProfileWriter {
         &self,
         entries: Vec<LutrisImportEntry>,
     ) -> Result<ProfileCommit<LutrisImportResult>, AppError> {
-        self.commit(LutrisImport(entries), ProfileChangeReason::Imported)
-            .await
+        self.import_lutris_with_progress(entries, |_| {}).await
+    }
+
+    /// Like [`Self::import_lutris`], additionally reporting each entry's
+    /// terminal status through `on_progress` as soon as it is settled.
+    ///
+    /// The whole batch is one commit: it holds the writer lock from the
+    /// first entry to the one `Imported` event, so the callback runs under
+    /// that lock on the blocking pool and must not block or write profiles.
+    ///
+    /// # Errors
+    /// Only pipeline failures (cancellation); advisory metadata failures are
+    /// returned as commit warnings.
+    pub async fn import_lutris_with_progress(
+        &self,
+        entries: Vec<LutrisImportEntry>,
+        on_progress: impl FnMut(LutrisImportProgress) + Send + 'static,
+    ) -> Result<ProfileCommit<LutrisImportResult>, AppError> {
+        self.commit(
+            LutrisImport {
+                entries,
+                on_progress: Box::new(on_progress),
+            },
+            ProfileChangeReason::Imported,
+        )
+        .await
     }
 
     /// Imports the community profile manifest at `path` as a new profile and
@@ -81,8 +107,13 @@ pub(super) fn import_effects(
     });
 }
 
-/// Commit mutation for [`ProfileWriter::import_lutris`].
-struct LutrisImport(Vec<LutrisImportEntry>);
+/// Commit mutation for [`ProfileWriter::import_lutris`] and
+/// [`ProfileWriter::import_lutris_with_progress`].
+struct LutrisImport {
+    entries: Vec<LutrisImportEntry>,
+    /// Receives each entry's terminal status as it is settled under the lock.
+    on_progress: Box<dyn FnMut(LutrisImportProgress) + Send>,
+}
 
 impl ProfileMutation for LutrisImport {
     type Output = LutrisImportResult;
@@ -92,7 +123,11 @@ impl ProfileMutation for LutrisImport {
     }
 
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<LutrisImportResult>, AppError> {
-        let result = apply_lutris_import(ctx.profiles, self.0);
+        let Self {
+            entries,
+            on_progress,
+        } = self;
+        let result = apply_lutris_import_with_progress(ctx.profiles, entries, on_progress);
         let mut effects = Vec::with_capacity(result.imported_count * 3);
         let mut names = Vec::with_capacity(result.imported_count);
         for entry in &result.results {
