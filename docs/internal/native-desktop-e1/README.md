@@ -1,6 +1,6 @@
 # M1 native desktop verification on E1
 
-Target release: **crosshook v0.7.0-alpha.1**. Tested 2026-12-01 on Omarchy (Arch Linux), Hyprland 0.56.2 / Wayland, kernel `7.2.15-4-omarchy`, with an AMD Radeon RX 9070 XT and NVIDIA RTX 5070 Laptop GPU. The attached USB controller was a ZhiXu Gamepad (`0079:181c`). The checks used the desktop's real compositor and GPUs.
+The target release is **crosshook v0.7.0-alpha.1**. The desktop checks ran on 2026-12-01 on Omarchy (Arch Linux), Hyprland 0.56.2 / Wayland, kernel `7.2.15-4-omarchy`, with an AMD Radeon RX 9070 XT and NVIDIA RTX 5070 Laptop GPU. The attached USB controller was a ZhiXu Gamepad (`0079:181c`).
 
 The dual-UI bundle was built with `./scripts/build-flatpak.sh --rebuild --strict` from `7206721733b22d5c70d81ea444b40cb76e637816`. Flatpak 1.18.4 ran it on `org.gnome.Platform//50`. The deployed commit was `388b708037532296f1865be88fae49cc49d448e6b2a19c225043cbac5dff7365` and the bundle SHA-256 was `87ee831214d2f0a68d48b5615d15ee3e6c32638f30f0cded6c882886447ae133`. The test used a separate `FLATPAK_USER_DIR` and launcher `HOME`, following [YAN-1569](../bench/E1-hyprland-flatpak-bootstrap/README.md). Host tests also used a temporary home and XDG stores.
 
@@ -26,6 +26,7 @@ Both Classic launch attempts use the same argument forwarding function. The X11 
 - The next start opened the crash notice over the Library. Escape hid it and the notice returned on the following start.
 - **Open folder** sent the descriptor-based OpenURI `OpenDirectory` request. Nautilus opened the `crashes` directory. The captured request used an empty parent and carried an activation token.
 - **Dismiss** removed the marker and the next start opened the Library without the notice.
+- The packaged release returned exit 2 for the debug-only flag. As a headless preflight, a test driver built in the GNOME SDK invoked the production panic hook inside the isolated Flatpak. It exited 101 and wrote a mode-`0600` report with `flatpak: yes`, plus the private marker. The adapter was still unset because the preflight panicked before creating a window.
 
 ## Theme ([YAN-2711](https://linear.app/itcn/issue/YAN-2711))
 
