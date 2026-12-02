@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build a CrossHook Flatpak bundle with Classic and Native Preview.
+# Build a CrossHook Flatpak bundle with Classic, Native Preview and the CLI.
 #
-# Stages both pre-built binaries, runtime helper scripts, Flatpak icon inputs,
+# Stages the pre-built binaries, runtime helper scripts, Flatpak icon inputs,
 # desktop entries, and AppStream metadata into a temporary directory alongside a
 # copy of the committed manifest, then runs flatpak-builder + flatpak
 # build-bundle to produce an installable .flatpak file at
@@ -11,8 +11,8 @@
 # Flatpak packaging inputs generated from SVG sources by scripts/generate-assets.sh.
 #
 # This is the bundle path.
-# It uses the manifest's `simple` buildsystem to install both binaries.
-# The native UI compiles separately in the GNOME SDK. A Flathub-ready manifest that
+# It uses the manifest's `simple` buildsystem to install the binaries.
+# The native UI and the CLI compile separately in the GNOME SDK. A Flathub-ready manifest that
 # builds from source with flatpak-cargo-generator is not in this repo yet.
 set -euo pipefail
 
@@ -288,6 +288,15 @@ log "flatpak-builder -> $BUILD_DIR"
     "$MANIFEST_NAME"
 )
 
+# The bundle must ship a CLI that starts inside the app's own runtime
+# (`flatpak run --command=crosshook`).
+log "checking the bundled CLI: crosshook --version"
+(
+  cd "$STAGE_DIR"
+  flatpak-builder --run --state-dir="$STATE_DIR" "$BUILD_DIR" "$MANIFEST_NAME" \
+    crosshook --version
+) || die "the bundled crosshook CLI did not run"
+
 log "flatpak build-bundle -> $BUNDLE_PATH"
 flatpak build-bundle \
   --arch="$FLATPAK_ARCH" \
@@ -301,6 +310,7 @@ bundle_size="$(du -h "$BUNDLE_PATH" | cut -f1)"
 log "bundle ready: $BUNDLE_PATH ($bundle_size)"
 log "install with: flatpak install --user --reinstall $BUNDLE_PATH"
 log "run with:     flatpak run $APP_ID"
+log "CLI:          flatpak run --command=crosshook $APP_ID --help"
 
 if (( INSTALL_BUNDLE )); then
   log "installing bundle locally"

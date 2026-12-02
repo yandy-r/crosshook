@@ -66,11 +66,12 @@ flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50 \
   org.freedesktop.Sdk.Extension.rust-stable//25.08
 ./scripts/build-flatpak.sh --rebuild --strict --install
 flatpak run --command=crosshook-ui dev.crosshook.CrossHook
+flatpak run --command=crosshook dev.crosshook.CrossHook --help
 ```
 
 Every bundle includes Native Preview alongside Classic. The preview uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. The SDK build optimizes for size, packs ELF relocations on x86_64, and retains the workspace's LTO and stripping settings.
 
-Run `./scripts/build-native-preview-binary.sh` to build and stage `DIST_DIR/crosshook-ui-gnome-sdk`. The distinct filename keeps it separate from the host-built `DIST_DIR/crosshook-ui`. The bundle installs the SDK artifact as `/app/bin/crosshook-ui`. The same script stages the preview for the bundle, comparing the staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging.
+Run `./scripts/build-native-preview-binary.sh` to build and stage `DIST_DIR/crosshook-ui-gnome-sdk` and the CLI, `DIST_DIR/crosshook-gnome-sdk`. The distinct filenames keep them separate from the host-built `DIST_DIR/crosshook-ui` and `crosshook`. The bundle installs the SDK artifacts as `/app/bin/crosshook-ui` and `/app/bin/crosshook`. The script runs `crosshook --version` inside the SDK, then compares each staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging and leaves both earlier artifacts in place. `./scripts/build-flatpak.sh` also runs `crosshook --version` in the finished build, before it writes the bundle.
 
 To check another binary against your installed Platform:
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the opt-in Native Preview artifact against the Flatpak SDK's libraries.
+# Build the Flatpak bundle's GNOME SDK artifacts (the Native Preview UI and the
+# crosshook CLI) against the Flatpak SDK's libraries.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,7 +11,8 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'USAGE'
 Usage: ./scripts/build-native-preview-binary.sh
 
-Build crosshook-ui inside the GNOME SDK and copy it to DIST_DIR/crosshook-ui-gnome-sdk.
+Build crosshook-ui and the crosshook CLI inside the GNOME SDK and copy them to
+DIST_DIR/crosshook-ui-gnome-sdk and DIST_DIR/crosshook-gnome-sdk.
 Install the SDK and its rust-stable extension first (see packaging/flatpak/README.md).
 Honors DIST_DIR, CARGO_TARGET_DIR, CARGO_BUILD_JOBS, and TARGET_TRIPLE.
 USAGE
@@ -59,7 +61,10 @@ if [[ -n "${CARGO_BUILD_JOBS:-}" ]]; then
   jobs_env=(--env="CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS")
 fi
 
-# The SDK artifact shares the bundle with Classic and has an installed-size budget.
+# The SDK artifacts share the bundle with Classic and have an installed-size budget.
+# Each binary is built by its own `cargo rustc`, so the link arguments apply to
+# the final binary only and the CLI keeps its own (smaller) feature set. The
+# CLI is run once inside the SDK so a binary that cannot start fails the build.
 flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
   --filesystem="$ROOT_DIR:ro" --filesystem="$sdk_cache" \
   --env="CARGO_HOME=$sdk_cache/cargo-home" \
@@ -80,12 +85,23 @@ flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
     if [[ "$2" == x86_64-unknown-linux-gnu ]]; then
       link_args=(-C link-arg=-Wl,-z,pack-relative-relocs)
     fi
-    exec cargo rustc --locked --release --package crosshook-ui --bin crosshook-ui --target "$2" -- "${link_args[@]}"
+    cargo rustc --locked --release --package crosshook-ui --bin crosshook-ui --target "$2" -- "${link_args[@]}"
+    cargo rustc --locked --release --package crosshook-cli --bin crosshook --target "$2" -- "${link_args[@]}"
+    "$CARGO_TARGET_DIR/$2/release/crosshook" --version
   ' bash "$ROOT_DIR" "$target_triple"
 
-staged_binary="$(mktemp "$DIST_DIR/.crosshook-ui.XXXXXX")"
-trap 'rm -f -- "$staged_binary"' EXIT
-install -m755 "$sdk_cache/target/$target_triple/release/crosshook-ui" "$staged_binary"
-"$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_binary" "$runtime_glibc"
-mv -fT -- "$staged_binary" "$DIST_DIR/crosshook-ui-gnome-sdk"
+# Stage both binaries before moving either into place, so a failed check
+# never leaves one fresh and one stale artifact in DIST_DIR.
+staged_ui=""
+staged_cli=""
+trap 'rm -f -- "$staged_ui" "$staged_cli"' EXIT
+staged_ui="$(mktemp "$DIST_DIR/.crosshook-ui.XXXXXX")"
+staged_cli="$(mktemp "$DIST_DIR/.crosshook.XXXXXX")"
+install -m755 "$sdk_cache/target/$target_triple/release/crosshook-ui" "$staged_ui"
+install -m755 "$sdk_cache/target/$target_triple/release/crosshook" "$staged_cli"
+"$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_ui" "$runtime_glibc"
+"$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_cli" "$runtime_glibc"
+mv -fT -- "$staged_ui" "$DIST_DIR/crosshook-ui-gnome-sdk"
+mv -fT -- "$staged_cli" "$DIST_DIR/crosshook-gnome-sdk"
 printf 'Built Native Preview release binary at %s/crosshook-ui-gnome-sdk\n' "$DIST_DIR"
+printf 'Built CLI release binary at %s/crosshook-gnome-sdk\n' "$DIST_DIR"

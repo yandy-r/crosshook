@@ -369,6 +369,7 @@ case "$*" in
     done
     mkdir -p "$sdk_target/x86_64-unknown-linux-gnu/release"
     printf sdk > "$sdk_target/x86_64-unknown-linux-gnu/release/crosshook-ui"
+    printf cli > "$sdk_target/x86_64-unknown-linux-gnu/release/crosshook"
     ;;
   *) exit 1 ;;
 esac''')
@@ -387,6 +388,10 @@ esac''')
         self.assertEqual(sdk_binary.read_text(), "sdk")
         manifest = (ROOT / "packaging/flatpak/dev.crosshook.CrossHook.yml").read_text()
         self.assertIn(f"install -Dm755 {sdk_binary.name} /app/bin/crosshook-ui", manifest)
+        cli_binary = dist / "crosshook-gnome-sdk"
+        self.assertEqual(cli_binary.read_text(), "cli")
+        self.assertIn(f"install -Dm755 {cli_binary.name} /app/bin/crosshook\n", manifest)
+        self.assertEqual(sorted(p.name for p in dist.glob(".crosshook*")), [])
 
     def test_missing_native_ui_library_stops_before_either_build(self):
         result = self.run_script("build-release-binary.sh")

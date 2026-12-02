@@ -1,6 +1,7 @@
 mod args;
 mod cli_error;
 mod diagnostics;
+mod flatpak_data;
 mod launch;
 mod profile;
 mod session_presenter;
@@ -12,9 +13,22 @@ use args::{Cli, Command};
 use clap::{CommandFactory, Parser};
 use cli_error::CliError;
 
-#[tokio::main]
-async fn main() {
-    if let Err(error) = run().await {
+fn main() {
+    // Before the Tokio runtime exists: the XDG override mutates the process
+    // environment, which is only sound while this is the only thread.
+    flatpak_data::apply_flatpak_data_mode();
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("failed to start the async runtime: {error}");
+            std::process::exit(1);
+        }
+    };
+    if let Err(error) = runtime.block_on(run()) {
         eprintln!("{error}");
         std::process::exit(error.exit_code());
     }
