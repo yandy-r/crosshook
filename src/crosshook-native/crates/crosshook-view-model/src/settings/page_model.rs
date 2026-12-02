@@ -421,7 +421,8 @@ impl SettingsEdit {
             | Self::DefaultLaunchMethod(_)
             | Self::DefaultBundledPreset(_)
             | Self::DefaultTrainerMode(_) => SettingsSection::General,
-            Self::Runner(_) | Self::UmuLookup(_) => SettingsSection::Runner,
+            Self::Runner(_) => SettingsSection::Runner,
+            Self::UmuLookup(_) => SettingsSection::Advanced,
             Self::ProtonProvider(_)
             | Self::ProtonInstallRoot(_)
             | Self::ProtonPrereleases(_)

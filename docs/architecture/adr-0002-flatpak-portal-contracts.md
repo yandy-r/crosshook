@@ -221,11 +221,11 @@ A new synthetic capability `background_protection` joins the existing host-tool 
 
 This integrates cleanly with `crosshook-core/src/onboarding/capability.rs::check_generalized_readiness` — it's derived state, not a persisted column, so **no SQLite schema change is required** (schema v21 unchanged).
 
-> **UI integration deferred.** The `get_background_protection_state` Tauri command was removed in the no-caller IPC cleanup because no TypeScript consumer called it. `BackgroundGrantHolder` in `crates/crosshook-app/src/services/background.rs` still resolves the state for the startup report. Wiring the dashboard row is tracked as a follow-up frontend task.
+Native Settings → Advanced displays the state from `BackgroundGrantHolder`. It reads the startup result and listens for app events when the request resolves or a retry changes the state. The same compact indicator can be used in the launch UI. A denied or unavailable request can be retried once per process from Settings.
 
 ### Error handling
 
-`BackgroundError::NotSandboxed` is the "I was called on native" sentinel; the setup closure treats it as a benign skip. `BackgroundError::PortalDenied` degrades to the `Degraded` capability state and logs once. `BackgroundError::DBusProtocol` is logged at `warn!` and retried at most once per process lifetime (the setup task may re-call after initial failure if a subsequent launch observes missing state).
+`BackgroundError::NotSandboxed` is the "I was called on native" sentinel; the setup closure treats it as a benign skip. `BackgroundError::PortalDenied` degrades to the `Degraded` capability state and logs once. `BackgroundError::DBusProtocol` is logged at `warn!` and eligible for the same one-time Settings retry.
 
 ---
 

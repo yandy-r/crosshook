@@ -15,6 +15,7 @@ pub mod page;
 pub mod page_model;
 pub mod page_patch;
 pub mod page_vm;
+pub mod runtime_services;
 
 pub use page::{
     ContrastChoice, ControllerChoice, DensityChoice, MotionChoice, RendererChoice, RendererSource,

@@ -55,6 +55,7 @@ mod proton_manager;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
+pub(crate) mod runtime_services;
 mod session;
 mod settings;
 mod signals;

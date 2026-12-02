@@ -98,9 +98,8 @@ impl SettingsSection {
         }
     }
 
-    /// Whether this slot is filled by a later issue (M3-09 / M3-10 /
+    /// Whether this slot is filled by a later issue (M3-09 /
     /// M4-08). Placeholders list but expose no editable controls.
-    /// `Advanced` is a shell here: navigable, with placeholder content.
     pub fn is_placeholder(self) -> bool {
         matches!(
             self,
@@ -108,13 +107,11 @@ impl SettingsSection {
         )
     }
 
-    /// The issue that fills a placeholder (`None` for owned sections and
-    /// the Advanced shell, whose content issue is M3-10).
+    /// The issue that fills a placeholder (`None` for owned sections).
     pub fn placeholder_owner(self) -> Option<&'static str> {
         match self {
             Self::ManageLaunchers => Some("M4-08"),
             Self::StorageHealth | Self::DiagnosticExport => Some("M3-09"),
-            Self::Advanced => Some("M3-10"),
             _ => None,
         }
     }

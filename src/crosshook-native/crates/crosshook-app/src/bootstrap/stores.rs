@@ -170,7 +170,7 @@ impl Services {
                 writer.clone(),
                 steam.clone(),
             ),
-            umu: UmuService::new(stores.metadata.clone()),
+            umu: UmuService::new(stores.metadata.clone(), stores.settings.clone()),
             community: CommunityService::new(
                 stores.settings.clone(),
                 stores.community_taps.clone(),

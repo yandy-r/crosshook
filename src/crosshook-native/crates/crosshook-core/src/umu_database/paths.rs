@@ -1,5 +1,13 @@
 use std::path::PathBuf;
 
+pub(super) fn cache_path() -> Option<PathBuf> {
+    Some(
+        crate::platform::base_dirs()?
+            .data_local_dir()
+            .join(super::CROSSHOOK_UMU_DATABASE_CSV_SUBPATH),
+    )
+}
+
 /// Returns the first readable umu-database CSV path, in precedence order:
 /// 1. CrossHook HTTP cache (data_local_dir()/crosshook/umu-database.csv)
 /// 2. Packaged umu-protonfixes (Arch multilib, Fedora: /usr/share/umu-protonfixes/)
@@ -8,11 +16,8 @@ use std::path::PathBuf;
 /// 5. $XDG_DATA_DIRS/umu-protonfixes/
 pub fn resolve_umu_database_path() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(base) = crate::platform::base_dirs() {
-        candidates.push(
-            base.data_local_dir()
-                .join(super::CROSSHOOK_UMU_DATABASE_CSV_SUBPATH),
-        );
+    if let Some(path) = cache_path() {
+        candidates.push(path);
     }
     candidates.push(PathBuf::from("/usr/share/umu-protonfixes/umu-database.csv"));
     candidates.push(PathBuf::from("/usr/share/umu/umu-database.csv"));

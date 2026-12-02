@@ -2,6 +2,7 @@
 //! `crosshook-view-model` view-model and reaches services only through the
 //! bridge's UI-owned API.
 
+pub(crate) mod background_protection;
 pub mod console;
 pub mod hero;
 pub mod launch;
@@ -10,3 +11,4 @@ pub mod prefix_deps;
 pub mod profiles;
 pub mod proton_manager;
 pub mod settings;
+pub(crate) mod umu_coverage;

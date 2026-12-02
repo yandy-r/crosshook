@@ -313,7 +313,7 @@ fn placeholders_and_advanced_emit_no_section_save() {
         SettingsSection::DiagnosticExport.placeholder_owner(),
         Some("M3-09")
     );
-    assert_eq!(SettingsSection::Advanced.placeholder_owner(), Some("M3-10"));
+    assert_eq!(SettingsSection::Advanced.placeholder_owner(), None);
 }
 
 #[test]
@@ -343,4 +343,29 @@ fn layout_reset_and_recent_clear_are_effects_not_patches() {
     );
     vm.reduce(PageIntent::LayoutReset(Ok(())));
     assert!(vm.notice().is_some_and(|n| n.contains("Layout")));
+}
+
+#[test]
+fn gameid_lookup_saves_and_rebaselines_in_advanced() {
+    let mut vm = loaded_vm();
+    assert!(!vm.draft().umu_lookup_enabled);
+    let effects = vm.reduce(PageIntent::Edit(SettingsEdit::UmuLookup(true)));
+    let [PageEffect::SaveSection { section, id, patch }] = effects.as_slice() else {
+        panic!("expected one section save");
+    };
+    assert_eq!(*section, SettingsSection::Advanced);
+    assert_eq!(patch.umu_lookup_enabled, Some(true));
+    let saved = SettingsSnapshot {
+        umu_lookup_enabled: true,
+        ..Default::default()
+    };
+    vm.reduce(PageIntent::SaveFinished {
+        section: *section,
+        id: *id,
+        result: Ok(saved),
+    });
+    assert!(vm.snapshot().umu_lookup_enabled);
+    assert!(vm
+        .reduce(PageIntent::Edit(SettingsEdit::UmuLookup(true)))
+        .is_empty());
 }

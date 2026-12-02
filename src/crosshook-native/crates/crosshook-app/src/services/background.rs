@@ -7,9 +7,6 @@
 //! behind [`BackgroundPortal`] so tests can drive state transitions without a
 //! D-Bus session; production uses [`XdgBackgroundPortal`].
 //!
-//! UI integration of the protection state is deferred (ADR-0002 § Capability
-//! integration).
-//!
 //! See `docs/architecture/adr-0002-flatpak-portal-contracts.md` § Background
 //! portal contract.
 
@@ -18,6 +15,7 @@ use std::future::Future;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::{AppEvent, EventBus};
 use crosshook_core::platform::portals::background::{self, BackgroundError};
 use serde::Serialize;
 use tokio::sync::Notify;
@@ -29,8 +27,7 @@ pub const BACKGROUND_REQUEST_REASON: &str =
 /// Runtime state of CrossHook's Background portal grant.
 ///
 /// Mirrors the decision matrix in ADR-0002: derived from
-/// [`BackgroundPortal::supported`] plus the grant result. Native builds omit
-/// this row (the UI renders nothing).
+/// [`BackgroundPortal::supported`] plus the grant result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackgroundProtectionState {
@@ -152,6 +149,7 @@ struct BackgroundGrantState {
     /// Before that, `protection` carries `Pending` (Flatpak) or
     /// `NotApplicable` (native), and the `grant` is `None`.
     initialized: bool,
+    retried: bool,
 }
 
 // Toolkit shells share the holder across threads (e.g. Tauri `.manage()`
@@ -183,12 +181,37 @@ impl BackgroundGrantHolder {
                 protection,
                 grant: None,
                 initialized,
+                retried: false,
             }),
             ready: Notify::new(),
         }
     }
 
-    /// Performs the one-time `RequestBackground` call through `portal` and
+    /// Returns protection and retry eligibility from one consistent snapshot.
+    pub fn status(&self) -> (BackgroundProtectionState, bool) {
+        let state = self.lock();
+        (state.protection, state.can_retry())
+    }
+
+    /// Retries the request once after an initial failure and notifies the app
+    /// bus after each state change. Returns false if no retry was available.
+    pub async fn retry(&self, portal: &impl BackgroundPortal, events: &EventBus) -> bool {
+        {
+            let mut state = self.lock();
+            if !state.can_retry() {
+                return false;
+            }
+            state.retried = true;
+            state.protection = BackgroundProtectionState::Pending;
+            state.initialized = false;
+        }
+        events.publish(AppEvent::BackgroundProtectionChanged);
+        self.request_and_store(portal).await;
+        events.publish(AppEvent::BackgroundProtectionChanged);
+        true
+    }
+
+    /// Performs the initial `RequestBackground` call through `portal` and
     /// stores the result. Unsupported portals short-circuit inside
     /// `request` (no D-Bus traffic) and resolve to `NotApplicable`.
     ///
@@ -217,7 +240,7 @@ impl BackgroundGrantHolder {
     /// Stores the result of a `RequestBackground` call and signals all
     /// awaiters of [`BackgroundGrantHolder::wait_for_initialization`].
     ///
-    /// Must be called exactly once per process lifetime. A later
+    /// Called for the initial request and the optional retry. A later
     /// `AlreadyRequested` result never discards a held grant (see below);
     /// other results replace the stored state. The notify is idempotent.
     ///
@@ -311,6 +334,16 @@ impl BackgroundGrantHolder {
         self.inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl BackgroundGrantState {
+    fn can_retry(&self) -> bool {
+        !self.retried
+            && matches!(
+                self.protection,
+                BackgroundProtectionState::Degraded | BackgroundProtectionState::Unavailable
+            )
     }
 }
 

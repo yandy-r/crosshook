@@ -99,6 +99,8 @@ pub enum AppEvent {
         /// Completed startup task.
         job: StartupJobKind,
     },
+    /// The Flatpak Background portal retry started or resolved.
+    BackgroundProtectionChanged,
     /// Profiles changed on disk or in metadata. `names` lists the affected
     /// profiles; an empty list is reserved for conservative resyncs.
     ProfilesChanged {

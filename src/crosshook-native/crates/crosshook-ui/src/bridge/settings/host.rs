@@ -23,6 +23,7 @@ pub fn settings_host(session: &Session) -> SettingsHost {
     let appearance_session = session.clone();
     SettingsHost {
         runner: SettingsEffects::runner(AppSettings::new(session.clone()), writer),
+        runtime_services: Some(session.clone()),
         dialogs: file_dialogs(session),
         links: external_links(session),
         on_section: None,

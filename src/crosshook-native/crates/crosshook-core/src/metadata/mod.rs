@@ -108,6 +108,7 @@ pub use profile_sync::sha256_hex;
 pub use proton_catalog_store::ProtonCatalogRow;
 pub use readiness_snapshot_store::HostReadinessSnapshotRow;
 pub use store::MetadataStore;
+pub use umu_gameid_cache_ops::UmuGameIdCacheCounts;
 pub use umu_gameid_cache_store::UmuGameIdCacheRow;
 pub(crate) use umu_gameid_cache_store::{
     normalize_umu_gameid_codename, normalize_umu_gameid_store,

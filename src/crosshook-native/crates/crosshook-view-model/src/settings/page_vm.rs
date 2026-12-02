@@ -476,7 +476,6 @@ impl SettingsPageModel {
             }
             SettingsSection::Runner => {
                 base.runner = saved.runner;
-                base.umu_lookup_enabled = saved.umu_lookup_enabled;
                 base.steam_client_path = saved.steam_client_path.clone();
             }
             SettingsSection::ProtonDefaults => {
@@ -506,8 +505,8 @@ impl SettingsPageModel {
                 base.profiles_directory = saved.profiles_directory.clone();
                 base.config_history_max = saved.config_history_max;
             }
+            SettingsSection::Advanced => base.umu_lookup_enabled = saved.umu_lookup_enabled,
             SettingsSection::SteamGridDb
-            | SettingsSection::Advanced
             | SettingsSection::ManageLaunchers
             | SettingsSection::StorageHealth
             | SettingsSection::DiagnosticExport => {}

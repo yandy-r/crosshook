@@ -35,6 +35,6 @@ pub enum CsvCoverage {
 }
 
 pub use client::{refresh_umu_database, Error, UmuDatabaseRefreshStatus};
-pub use coverage::check_coverage;
+pub use coverage::{check_coverage, database_snapshot, DatabaseSnapshot};
 pub use paths::resolve_umu_database_path;
 pub use resolver::resolve_umu_game_id;

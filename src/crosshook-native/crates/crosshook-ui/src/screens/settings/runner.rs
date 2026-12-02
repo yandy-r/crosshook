@@ -34,17 +34,6 @@ impl SettingsScreen {
                 window,
                 cx,
             ),
-            self.checkbox_row(
-                "settings.runner.umu-lookup",
-                "umu GAMEID lookup",
-                "Opt-in online (store, codename) to GAMEID lookup for umu launches.",
-                draft.umu_lookup_enabled,
-                SettingsEdit::UmuLookup,
-                theme,
-                focus,
-                window,
-                cx,
-            ),
             Self::readonly_row(
                 theme,
                 "Steam client path",
