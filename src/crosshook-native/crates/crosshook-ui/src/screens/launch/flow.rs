@@ -261,6 +261,9 @@ impl LaunchFlow {
             panel.apply(LaunchIntent::SetContext(context), cx);
             panel.set_inputs(empty_inputs(LaunchMethod::ProtonRun), cx);
         });
+        // A profile switch resets the launch context; that is not a launch status change.
+        self.pipeline_phase = self.panel.read(cx).state().phase();
+
         if let Some(name) = name {
             self.load_target(name, generation, cx);
         }

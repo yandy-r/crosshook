@@ -122,3 +122,23 @@ fn list_items_expose_names_selection_actions_and_the_cursor(cx: &mut TestAppCont
     cx.run_until_parked();
     assert_items(cx, accesskit::Role::List, "Beta Racer", Some("Beta Racer"));
 }
+
+#[gpui::test]
+fn the_favorite_button_is_disabled_without_a_metadata_store(cx: &mut TestAppContext) {
+    for available in [true, false] {
+        cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+        let (view, vcx, _) = open(cx, library_backend(), available);
+        focus(&view, vcx, "library.grid");
+        vcx.update(|window, _| window.refresh());
+        vcx.run_until_parked();
+        let (update, _) = vcx.update(|_, cx| snapshot::tree(cx));
+        let tree = Tree::new(update, true);
+        let state = tree.state();
+        let favorite = find(state.root(), |node| {
+            node.role() == accesskit::Role::Button
+                && node.label().as_deref() == Some("Favorite Alpha Quest")
+        })
+        .expect("Alpha Quest's favorite button");
+        assert_eq!(favorite.is_disabled(), !available, "available: {available}");
+    }
+}

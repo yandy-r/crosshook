@@ -149,6 +149,15 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
 }
 
 #[test]
+fn a_blank_game_name_falls_back_to_the_profile_name() {
+    assert_eq!(super::card::display_name(&card("alpha", "  ", "")), "alpha");
+    assert_eq!(
+        super::card::display_name(&card("alpha", " Alpha Quest ", "")),
+        "Alpha Quest"
+    );
+}
+
+#[test]
 fn custom_cover_art_wins_at_the_library_call_site() {
     let mut card = card("alpha", "Alpha Quest", "100");
     card.custom_cover_art_path = Some(" /media/custom.webp ".into());

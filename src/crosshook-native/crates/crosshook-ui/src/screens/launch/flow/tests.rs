@@ -357,6 +357,24 @@ fn pipeline_summaries_announce_only_launch_status_changes(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn switching_profiles_during_a_launch_does_not_announce_the_reset(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.launch(LaunchAction::Game);
+    o.cx.executor().advance_clock(Duration::from_millis(500));
+    o.cx.run_until_parked();
+    assert!(o.polite().is_some(), "the launch itself is announced");
+    // The fake's summaries can repeat, so forget the last text to see whether the gate speaks.
+    o.flow.update(o.cx, |flow, cx| {
+        flow.announced.clear();
+        flow.set_profile(Some("Other Quest"), cx);
+    });
+    o.cx.executor().advance_clock(Duration::from_millis(500));
+    o.cx.run_until_parked();
+    let spoken = o.flow.read_with(o.cx, |flow, _| flow.announced.clone());
+    assert_eq!(spoken, "", "a profile switch stays quiet");
+}
+
+#[gpui::test]
 fn a_game_launch_runs_gate_validation_and_start_through_the_service(cx: &mut TestAppContext) {
     let mut o = open(cx);
     o.launch(LaunchAction::Game);

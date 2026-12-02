@@ -87,6 +87,22 @@ pub fn record_element<E: Element>(
     record_element_with_flags(key, parent, element, NodeFlags::default(), focused, cx);
 }
 
+/// Like [`record_element`], with the disabled flag that gpui keeps outside the element's info.
+pub fn record_element_state<E: Element>(
+    key: String,
+    parent: Option<String>,
+    element: &E,
+    disabled: bool,
+    focused: bool,
+    cx: &App,
+) {
+    let flags = NodeFlags {
+        disabled,
+        modal: false,
+    };
+    record_element_with_flags(key, parent, element, flags, focused, cx);
+}
+
 pub(crate) fn record_element_with_flags<E: Element>(
     key: String,
     parent: Option<String>,

@@ -14,12 +14,14 @@ use gpui::{
 use super::{DetailTab, LibraryScreen};
 use crate::media::{cover_placeholder, CoverKey, CoverState, PlaceholderMotion, TextureSize};
 
-/// The name a card shows: the game name, else the profile name (Classic `gameName || name`).
+/// The name a card shows: the trimmed game name, else the profile name (Classic
+/// `gameName || name`). Hero's title follows the same rule, so route announcements match it.
 pub(crate) fn display_name(card: &ProfileCard) -> &str {
-    if card.game_name.is_empty() {
+    let game = card.game_name.trim();
+    if game.is_empty() {
         &card.name
     } else {
-        &card.game_name
+        game
     }
 }
 
@@ -225,7 +227,7 @@ pub(super) fn heart(
     let enabled = tile.favorites_available;
     let target = screen.clone();
     let name = tile.card.name.clone();
-    icon_button(
+    let element = icon_button(
         theme,
         id,
         tile,
@@ -246,6 +248,19 @@ pub(super) fn heart(
         gpui::Toggled::False
     })
     .when(!enabled, |el| el.opacity(0.5).cursor_default())
+    // Without a metadata store the button does nothing; screen readers hear it as unavailable.
+    .map(|el| crosshook_widgets::a11y::with_disabled(el, !enabled));
+    // Re-record with the toggled and disabled states set above.
+    #[cfg(test)]
+    crosshook_widgets::a11y::snapshot::record_element_state(
+        format!("{}.favorite", item_key(tile.index)),
+        Some(item_key(tile.index)),
+        &element,
+        !enabled,
+        false,
+        cx,
+    );
+    element
 }
 
 /// The details and edit buttons.

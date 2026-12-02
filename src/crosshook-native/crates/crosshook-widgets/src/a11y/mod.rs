@@ -32,4 +32,4 @@ pub use announcer::Announcer;
 pub use live::{LiveConfig, LiveMessage, Outcome};
 pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
-pub use state::{A11yState, Range};
+pub use state::{with_disabled, A11yState, Range};
