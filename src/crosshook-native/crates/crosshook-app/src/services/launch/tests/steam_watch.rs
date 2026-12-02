@@ -50,7 +50,7 @@ impl ScriptedProbe {
         self.calls.load(Ordering::SeqCst)
     }
 
-    fn probe(&self) -> ProcessProbe {
+    pub(super) fn probe(&self) -> ProcessProbe {
         let this = self.clone();
         Arc::new(move |exe: String| {
             assert_eq!(exe, "Game.exe");

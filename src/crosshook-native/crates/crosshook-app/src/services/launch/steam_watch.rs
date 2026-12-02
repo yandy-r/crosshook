@@ -29,7 +29,7 @@
 //!   deregisters at once.
 //! - Once the watch owns the session, it also owns the linked-trainer
 //!   cascade: every ending after a handoff sends `LinkedSessionExit` to the
-//!   game's trainers before deregistering, as a `proton_run` game's
+//!   game's trainers right after deregistering, as a `proton_run` game's
 //!   finalizer does. The helper's own exit is not the game's exit, so the
 //!   finalizer leaves the cascade to the watch when it hands off.
 //!
@@ -185,10 +185,12 @@ pub(super) async fn watch_steam_game(
             }
         }
     }
-    cascade_linked_children(&watch.registry, watch.session_id);
+    // Deregister first: a trainer starting now finds no game to link to,
+    // while every trainer already linked is still reached by its parent id.
     let removed = watch
         .registry
         .deregister_with_exit(watch.session_id, None, None);
+    cascade_linked_children(&watch.registry, watch.session_id);
     tracing::info!(
         session_id = %watch.session_id,
         removed,

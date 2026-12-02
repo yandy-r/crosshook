@@ -48,8 +48,8 @@ pub(super) const POST_EXIT_PIPE_GRACE: Duration = Duration::from_secs(2);
 ///
 /// On exit the tee gets [`POST_EXIT_PIPE_GRACE`] to reach EOF and flush;
 /// if a descendant still holds the pipes, the tee is left draining into the
-/// log in the background (never aborted, so the holder never gets
-/// `SIGPIPE`). Then the tail runs its bounded final drain and returns, so the
+/// log in the background (never aborted, so the holder does not get
+/// `SIGPIPE` while CrossHook runs). Then the tail runs its bounded final drain and returns, so the
 /// session ends when its own child exits. The child is never killed; with `kill_on_drop` configured, a
 /// still-running child is left to the caller's `Child` drop semantics.
 ///

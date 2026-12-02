@@ -123,3 +123,94 @@ async fn a_refused_handoff_still_cascades_to_the_trainer() {
     guard.finish(Some(exit_code(0))).await;
     assert_eq!(trainer_rx.try_recv(), Ok(TeardownReason::LinkedSessionExit));
 }
+
+/// End to end: the guard hands off at the helper's exit without touching the
+/// trainer, and the watch it handed off to sends exactly one
+/// `LinkedSessionExit` when the game is gone.
+#[tokio::test(start_paused = true)]
+async fn the_guard_and_the_watch_cascade_exactly_once_at_game_exit() {
+    use crosshook_core::launch::{LaunchSessionRegistry, WatchdogOutcome};
+    use tokio::sync::oneshot;
+
+    use super::super::finalizer::SessionGuard;
+    use super::super::steam_watch::{watch_steam_game, SteamWatch};
+    use super::super::types::{EventPublisher, SessionContext};
+    use super::helpers::{session_context, LaunchCase};
+
+    let harness = Harness::new(Metadata::Disabled);
+    let registry = Arc::new(LaunchSessionRegistry::new());
+    let (id, cancel_rx) = registry.register(SessionKind::Game, "steam-profile");
+    let (_trainer, mut trainer_rx, parent) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "steam-profile",
+        SessionKind::Game,
+    );
+    assert_eq!(parent, Some(id));
+    let probe = ScriptedProbe::new(&[true, false]);
+    let (handoff, handoff_rx) = oneshot::channel();
+    let watch = SteamWatch {
+        session_id: id,
+        exe_name: "Game.exe".to_string(),
+        registry: Arc::clone(&registry),
+        outcome: WatchdogOutcome::new(),
+        probe: probe.probe(),
+    };
+    let task = tokio::spawn(watch_steam_game(watch, cancel_rx, handoff_rx));
+    let ctx = SessionContext {
+        operation_id: None,
+        deregister_handoff: Some(handoff),
+        ..session_context(
+            &harness,
+            Arc::clone(&registry),
+            id,
+            &LaunchCase::new(SessionKind::Game, "steam_applaunch", String::new()),
+        )
+    };
+    let (publisher, _events) = EventPublisher::channel(id);
+
+    SessionGuard::new(ctx, publisher)
+        .finish(Some(exit_code(0)))
+        .await;
+    settle().await;
+    assert_eq!(
+        trainer_rx.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty),
+        "the helper exited; the game still runs"
+    );
+
+    for _ in 0..EXIT_MISS_THRESHOLD {
+        advance(POLL_INTERVAL).await;
+    }
+    task.await.unwrap();
+    assert_eq!(trainer_rx.try_recv(), Ok(TeardownReason::LinkedSessionExit));
+    assert_eq!(
+        trainer_rx.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty),
+        "exactly one cascade"
+    );
+}
+
+/// A signalled helper hands off too, so it must not end the trainer either.
+#[tokio::test]
+async fn a_signalled_helper_does_not_cascade_to_the_trainer() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let harness = Harness::new(Metadata::Disabled);
+    let (guard, id, mut handoff_rx) = steam_guard(&harness);
+    let registry = Arc::clone(harness.service.registry());
+    let (_trainer, mut trainer_rx, parent) = registry.register_and_link_to_parent_of_kind(
+        SessionKind::Trainer,
+        "finalizer-profile",
+        SessionKind::Game,
+    );
+    assert_eq!(parent, Some(id));
+
+    guard
+        .finish(Some(std::process::ExitStatus::from_raw(15)))
+        .await;
+    assert_eq!(handoff_rx.try_recv(), Ok(SIGNALLED_APPEAR_TIMEOUT));
+    assert_eq!(
+        trainer_rx.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    );
+}

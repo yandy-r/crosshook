@@ -414,15 +414,16 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   hands off, it also hands off the linked-trainer cascade (the helper's exit
   is not the game's): the watch sends `LinkedSessionExit` to the game's
   trainers through the same `cancel_linked_children` path as the finalizer
-  on every ending (game gone, appear timeout, reset), right before it
-  deregisters; a refused handoff cascades in the finalizer.
-- **Post-exit pipe drain.** A piped session ends when its own child exits,
+  on every ending (game gone, appear timeout, reset), right after it
+  deregisters (so a trainer started then finds no game to link to); a
+  refused handoff cascades in the finalizer.
+- **Post-exit pipe drain.** A piped (Proton) session ends when its own child exits,
   not when the last holder of its output pipes does: a Proton game's
   `wineserver` inherits the game's stdout and stderr and stays up while a
   trainer shares the prefix. After the child exits, the tee gets
   `POST_EXIT_PIPE_GRACE` (2 s) to reach EOF; past that it keeps draining into
-  the log file in the background (never aborted, so the holder never gets
-  `SIGPIPE`) and the session finishes, so `Exited` and the trainer cascade
+  the log file in the background (never aborted, so the holder gets no
+  `SIGPIPE` while CrossHook runs) and the session finishes, so `Exited` and the trainer cascade
   are not held up. Lines written before the exit are in the stream.
 - **Storage boundary.** No schema or TOML changes: the finalizer writes
   existing `launch_operations` rows (`record_launch_started` /

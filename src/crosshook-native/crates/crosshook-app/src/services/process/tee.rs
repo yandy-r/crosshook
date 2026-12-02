@@ -60,9 +60,7 @@ impl PipeTee {
         join_writer(self.writer).await;
         drained
     }
-}
 
-impl PipeTee {
     /// Waits up to `grace` for the readers to reach EOF and the writer to
     /// flush; past that, leaves the tee running in the background and
     /// returns `false`.
@@ -72,9 +70,10 @@ impl PipeTee {
     /// Proton game's `wineserver`, kept alive by a trainer in the same
     /// prefix). Unlike [`finish_within`](Self::finish_within) nothing is
     /// aborted: the read ends stay open and keep draining into the log until
-    /// the holder exits, so the holder never blocks on a full pipe or gets
-    /// `SIGPIPE`. The detached tasks hold only the pipe ends and the log
-    /// handle, and end at EOF.
+    /// the holder exits, so while CrossHook runs the holder never blocks on a
+    /// full pipe or gets `SIGPIPE` (the read ends close only when the process
+    /// exits, as the CLI does right after its session). The detached tasks
+    /// hold only the pipe ends and the log handle, and end at EOF.
     pub(crate) async fn finish_or_detach(self, grace: Duration) -> bool {
         let Self { readers, writer } = self;
         let mut drain = tokio::spawn(async move {
