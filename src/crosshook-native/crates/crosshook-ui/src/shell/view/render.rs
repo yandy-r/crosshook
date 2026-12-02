@@ -28,6 +28,7 @@ const HANDLE: f32 = 6.0;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
+        self.ensure_proton_manager(cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
         if let Some(workspace) = self.active_profile_workspace(cx) {
@@ -131,15 +132,38 @@ impl Render for Shell {
                     cx,
                 ))
             }
-            None => self
-                .library_page()
-                .cloned()
-                .map(|screen| crate::screens::library::build(&screen, &mut self.focus, window, cx))
-                .or_else(|| {
-                    self.settings_page().cloned().map(|screen| {
-                        crate::screens::settings::build(&screen, &mut self.focus, window, cx)
-                    })
-                }),
+            None => match (
+                self.library_page().cloned(),
+                self.proton_manager_page().cloned(),
+                self.settings_page().cloned(),
+            ) {
+                (Some(screen), _, _) => Some(crate::screens::library::build(
+                    &screen,
+                    &mut self.focus,
+                    window,
+                    cx,
+                )),
+                (None, Some(screen), _) => {
+                    let scroll = screen.read(cx).scroll_handle().clone();
+                    self.focus.track_scroll(&scroll, |id| {
+                        id.as_str()
+                            .starts_with(crate::screens::proton_manager::FOCUS_PREFIX)
+                    });
+                    Some(crate::screens::proton_manager::build(
+                        &screen,
+                        &mut self.focus,
+                        window,
+                        cx,
+                    ))
+                }
+                (None, None, Some(screen)) => Some(crate::screens::settings::build(
+                    &screen,
+                    &mut self.focus,
+                    window,
+                    cx,
+                )),
+                (None, None, None) => None,
+            },
         };
         if let Some(settings) = self.settings_page().cloned() {
             let scroll = settings.read(cx).scroll_handle();

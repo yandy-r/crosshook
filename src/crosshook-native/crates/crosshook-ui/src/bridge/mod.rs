@@ -46,10 +46,12 @@ mod library;
 mod pane_prefs;
 mod portal_parent;
 mod portals;
+mod prefix_deps;
 mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
 mod profile_exchange;
+mod proton_manager;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
@@ -91,6 +93,7 @@ pub use launch::{
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
 pub use pane_prefs::{PaneState, PaneWriter};
+pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};
 pub use profile_actions::{
     validate_profile_name, AppProfileActions, ProfileActionsPort, INVALID_NAME,
 };
@@ -105,6 +108,10 @@ pub use profile_editor::{
     ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
 };
 pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
+pub use proton_manager::{
+    progress_subscription, proton_manager_host, AppProtonManager, ProgressFeed, ProgressFeeds,
+    ProtonDefaults, ProtonManagerEffects, ProtonManagerPort,
+};
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,

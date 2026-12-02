@@ -34,7 +34,7 @@ mod types;
 
 pub use types::{
     DependencyState, DependencyStatus, GateEffect, GateIntent, GateScope, GateState,
-    InstallCompletion, OpId, RepairStatus, RestoreState,
+    InstallCompletion, OpId, RepairPrompt, RepairStatus, RestoreState,
 };
 
 /// Result the active operation waits for.

@@ -34,6 +34,8 @@ pub const CONFIRM_ARM_DELAY: Duration = Duration::from_millis(400);
 /// The most characters of a dialog body.
 pub const MAX_BODY_CHARS: usize = 600;
 
+const MAX_DETAILS_CHARS: usize = 4096;
+
 /// The most characters of a button label.
 pub const MAX_LABEL_CHARS: usize = 40;
 
@@ -77,6 +79,8 @@ pub struct ConfirmSpec {
     pub title: String,
     /// The question or explanation.
     pub body: String,
+    /// An optional detail paragraph displayed inside the scrolling dialog.
+    pub details: Option<String>,
     /// The label of the Confirm button.
     pub confirm_label: String,
     /// The label of the Cancel button.
@@ -91,6 +95,7 @@ impl ConfirmSpec {
         Self {
             title: title.to_owned(),
             body: body.to_owned(),
+            details: None,
             confirm_label: DEFAULT_CONFIRM_LABEL.to_owned(),
             cancel_label: DEFAULT_CANCEL_LABEL.to_owned(),
             destructive: false,
@@ -105,6 +110,12 @@ impl ConfirmSpec {
             ..Self::new(title, body)
         }
         .confirm_label(confirm_label)
+    }
+
+    /// Adds a detail paragraph whose length is independent of the accessible summary.
+    pub fn details(mut self, details: &str) -> Self {
+        self.details = Some(details.to_owned());
+        self.sanitized()
     }
 
     /// Sets the Confirm label; the default when nothing printable is left.
@@ -125,6 +136,9 @@ impl ConfirmSpec {
         Self {
             title: one_line(&self.title, MAX_TITLE_CHARS),
             body: one_line(&self.body, MAX_BODY_CHARS),
+            details: self
+                .details
+                .map(|details| one_line(&details, MAX_DETAILS_CHARS)),
             confirm_label: sanitize(&self.confirm_label, MAX_LABEL_CHARS, DEFAULT_CONFIRM_LABEL),
             cancel_label: sanitize(&self.cancel_label, MAX_LABEL_CHARS, DEFAULT_CANCEL_LABEL),
             destructive: self.destructive,
@@ -319,7 +333,14 @@ pub(crate) fn confirm_content(
             })
             .build(focus, window, cx);
 
-        dialog_body(&theme, None, &spec.title, &spec.body, vec![cancel, confirm])
+        dialog_body(
+            &theme,
+            None,
+            &spec.title,
+            &spec.body,
+            spec.details.as_deref(),
+            vec![cancel, confirm],
+        )
     })
 }
 
@@ -343,6 +364,7 @@ pub(crate) fn alert_content(spec: AlertSpec, on_result: ResultFn) -> ContentFn {
             Some(spec.severity),
             &spec.title,
             &spec.body,
+            None,
             vec![ok],
         )
     })
@@ -365,6 +387,7 @@ fn dialog_body(
     severity: Option<Severity>,
     title: &str,
     body: &str,
+    details: Option<&str>,
     buttons: Vec<gpui::AnyElement>,
 ) -> gpui::AnyElement {
     let mut title_style = text(theme, TextRole::Heading);
@@ -396,6 +419,9 @@ fn dialog_body(
         .gap(theme.spacing(GAP))
         .child(heading)
         .child(text(theme, TextRole::Muted).apply(div().overflow_hidden().child(body.to_owned())))
+        .children(details.map(|details| {
+            text(theme, TextRole::Body).apply(div().overflow_hidden().child(details.to_owned()))
+        }))
         .child(
             div()
                 .flex()

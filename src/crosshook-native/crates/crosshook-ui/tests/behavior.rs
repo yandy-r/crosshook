@@ -40,6 +40,7 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
         hero: None,
         launch: None,
         settings: None,
+        proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

@@ -16,7 +16,7 @@ use crosshook_view_model::{
     hero::{HealthLevel, HeroHealth, HeroProfile},
     library::{
         selection::{Details, Effect, History, Intent, LaunchRow, Readiness, Selection},
-        LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard,
+        LibraryEffect, LibraryIntent, LibraryViewMode, LibraryViewModel, ProfileCard,
     },
 };
 use gpui::{
@@ -24,7 +24,16 @@ use gpui::{
     WindowOptions,
 };
 
-pub(super) fn open(cx: &mut App, (width, height): (u32, u32)) -> anyhow::Result<AnyWindowHandle> {
+pub(super) fn open(cx: &mut App, viewport: (u32, u32)) -> anyhow::Result<AnyWindowHandle> {
+    open_in(cx, viewport, LibraryViewMode::Grid)
+}
+
+/// [`open`] with the Library in `mode` (the list for its own snapshot).
+pub(super) fn open_in(
+    cx: &mut App,
+    (width, height): (u32, u32),
+    mode: LibraryViewMode,
+) -> anyhow::Result<AnyWindowHandle> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.), px(0.)),
@@ -36,6 +45,9 @@ pub(super) fn open(cx: &mut App, (width, height): (u32, u32)) -> anyhow::Result<
         let shell = cx.new(|cx| Shell::new(host(), window, cx));
         let library = shell.read(cx).library().unwrap().clone();
         library.update(cx, |screen, cx| {
+            if mode != LibraryViewMode::Grid {
+                screen.send(LibraryIntent::SetViewMode(mode), cx);
+            }
             screen.send(LibraryIntent::Select(Some("alpha".into())), cx);
         });
         shell
@@ -63,6 +75,7 @@ fn host() -> ShellHost {
         hero: None,
         launch: None,
         settings: None,
+        proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

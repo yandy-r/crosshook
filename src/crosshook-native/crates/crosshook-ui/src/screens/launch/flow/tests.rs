@@ -248,6 +248,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             flow: LaunchHost {
                 launch: port.clone(),
                 gate: port,
+                prefix_deps: None,
                 events: Rc::new(|_| gpui::Task::ready(())),
                 clipboard: clipboard.clone(),
             },
@@ -256,6 +257,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             clipboard: clipboard.clone(),
         }),
         settings: None,
+        proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

@@ -321,10 +321,10 @@ impl EventSource for SessionStream {
 
 /// Runs a job's stream into the view until `Finished`. Keep the task in a
 /// [`super::Keyed`] under [`JobStream::id`].
-pub fn job_subscription<V: 'static>(
+pub fn job_subscription<V: 'static, U: 'static>(
     cx: &mut Context<V>,
-    job: JobStream,
-    on_update: impl FnMut(&mut V, JobUpdate, &mut Context<V>) + 'static,
+    job: impl EventSource<Item = U>,
+    on_update: impl FnMut(&mut V, U, &mut Context<V>) + 'static,
 ) -> Task<()> {
     stream(cx, job, on_update)
 }

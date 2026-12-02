@@ -6,5 +6,7 @@ pub mod console;
 pub mod hero;
 pub mod launch;
 pub mod library;
+pub mod prefix_deps;
 pub mod profiles;
 pub mod settings;
+pub mod proton_manager;

@@ -1,0 +1,139 @@
+//! Prefix dependency service calls and the keyed activity feed.
+
+use crosshook_app::services::prefix_deps::RecoveryOutcome;
+use crosshook_core::prefix_deps::{PrefixDependencyStatus, PrefixDepsTool};
+use crosshook_view_model::launch::GateScope;
+use crosshook_view_model::prefix_deps::{ObservedDependency, Recovery, Snapshot};
+use crosshook_view_model::ServiceError;
+
+use super::session::run_on;
+use super::{AppLaunch, DepGatePort, EventSource, LocalFuture};
+use futures_util::stream::{self, LocalBoxStream, StreamExt as _};
+
+/// Host install command for setups that already have pipx.
+pub const TOOL_INSTALL_COMMAND: &str = "pipx install protontricks";
+
+/// Wake-on-event notifications for this prefix.
+pub struct PrefixActivityFeed(LocalBoxStream<'static, ()>);
+
+impl PrefixActivityFeed {
+    /// Wraps a stream of prefix changes.
+    pub fn new(stream: LocalBoxStream<'static, ()>) -> Self {
+        Self(stream)
+    }
+}
+
+impl EventSource for PrefixActivityFeed {
+    type Item = ();
+
+    async fn next(&mut self) -> Option<()> {
+        self.0.next().await
+    }
+}
+
+/// Dependency operations shared with the launch gate, plus the management panel reads.
+pub trait PrefixDepsPort: DepGatePort {
+    /// Read the journal, cached dependency status, host tool and offline setting.
+    fn snapshot(&self, scope: GateScope) -> LocalFuture<Snapshot>;
+
+    /// Subscribe to changes of the backend's canonical prefix lock.
+    fn activity(&self, prefix: String) -> LocalFuture<Result<PrefixActivityFeed, ServiceError>>;
+
+    /// Check the installed verbs using the selected host tool.
+    fn check(&self, scope: GateScope)
+        -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>>;
+}
+
+impl PrefixDepsPort for AppLaunch {
+    fn snapshot(&self, scope: GateScope) -> LocalFuture<Snapshot> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            let services = app.services();
+            let deps = &services.prefix_deps;
+            let (repair, packages, tool, settings) = futures_util::join!(
+                deps.repair_status(scope.prefix_path.clone()),
+                deps.dependency_status(scope.profile_name, scope.prefix_path),
+                deps.detect_binary(),
+                services.settings.load(),
+            );
+            let repair = repair.ok();
+            let recovery = repair
+                .as_ref()
+                .and_then(|status| status.last_recovery.as_ref())
+                .map(|recovery| match recovery.outcome {
+                    RecoveryOutcome::Restored => Recovery::Restored,
+                    RecoveryOutcome::Failed => Recovery::Failed(recovery.message.clone()),
+                });
+            Snapshot {
+                repair: repair.as_ref().map(Into::into),
+                recovery,
+                packages_known: packages.is_ok(),
+                packages: packages
+                    .map(|packages| packages.iter().map(observed_dependency).collect())
+                    .unwrap_or_default(),
+                tool_known: tool.is_ok(),
+                tool: tool
+                    .ok()
+                    .and_then(|tool| tool.tool_type)
+                    .map(|tool| match tool {
+                        PrefixDepsTool::Winetricks => "Winetricks".to_owned(),
+                        PrefixDepsTool::Protontricks => "Protontricks".to_owned(),
+                    }),
+                offline: settings.is_ok_and(|settings| settings.data.offline_mode),
+                loaded: true,
+            }
+        });
+        Box::pin(async move {
+            work.await.unwrap_or_else(|_| Snapshot {
+                loaded: true,
+                ..Snapshot::default()
+            })
+        })
+    }
+
+    fn activity(&self, prefix: String) -> LocalFuture<Result<PrefixActivityFeed, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            app.services().prefix_deps.watch_activity(prefix).await
+        });
+        Box::pin(async move {
+            let activity = work.await??;
+            Ok(PrefixActivityFeed::new(
+                stream::unfold(activity, |mut activity| async move {
+                    activity.changed().await.map(|()| ((), activity))
+                })
+                .boxed_local(),
+            ))
+        })
+    }
+
+    fn check(
+        &self,
+        scope: GateScope,
+    ) -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            app.services()
+                .prefix_deps
+                .check(
+                    scope.profile_name,
+                    scope.prefix_path,
+                    scope.required_packages,
+                )
+                .await
+                .map(|statuses| statuses.iter().map(observed_dependency).collect())
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
+}
+
+fn observed_dependency(row: &PrefixDependencyStatus) -> ObservedDependency {
+    ObservedDependency {
+        status: row.into(),
+        checked_at: row
+            .checked_at
+            .as_deref()
+            .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+            .and_then(|stamp| stamp.timestamp_nanos_opt()),
+    }
+}

@@ -102,7 +102,7 @@ Re-checked on GNOME Wayland on 2026-12-01, still at `gpui-pre` 0.3.14 (`accesski
 
 - **Disabled controls read as enabled in AT-SPI.** The AccessKit AT-SPI adapter at our pin adds `Enabled`/`Sensitive` to every node whose role has no read-only state, including a disabled button. AccessKit `main` checks `is_disabled()` first. The widgets set the flag; the fix arrives with the gpui pin bump that takes the newer adapter.
 - **A select's value is not spoken.** The `Focusable` combo box sets `value`, but the adapter does not expose a plain combo box's value to Orca. GPUI Kit's `Select` (forms, M1-17) brings its own node; check it when the forms land.
-- **Orca flat review cannot reach the log.** The window's root node has no bounds and the log's synthetic rows have none either, so flat review skips them (step 16). Tracked in [YAN-2786](https://linear.app/itcn/issue/YAN-2786).
+- **Orca flat review cannot reach the log.** Since #882 the log rows have window bounds ([YAN-2786](https://linear.app/itcn/issue/YAN-2786)). The window's root node still reports (-1, -1, -1, -1) on Wayland, though, and Orca treats every node outside that rectangle as off-screen. So flat review still stops at the window title (re-checked in the app on 2026-12-02, [`a11y-checkpoint-alpha2.md`](a11y-checkpoint-alpha2.md)). Tracked in [YAN-2803](https://linear.app/itcn/issue/YAN-2803) and the gpui bump, [YAN-906](https://linear.app/itcn/issue/YAN-906).
 
 ## Flatpak
 

@@ -33,9 +33,8 @@ fn zone_cycle(h: &Harness, cx: &mut VisualTestContext) -> Vec<Zone> {
 /// Whether the shell draws no page for `route` (no host was given).
 fn hostless(h: &Harness, cx: &mut VisualTestContext, route: Route) -> bool {
     h.view.read_with(cx, |shell, _| match route {
-        Route::Library => shell.library_page().is_none(),
         Route::Settings => shell.settings_page().is_none(),
-        _ => true,
+        _ => !shell.page_hosted(),
     })
 }
 
@@ -154,17 +153,24 @@ fn every_route_passes_its_contract_and_draws_its_default_in_its_zone(cx: &mut Te
             "{to:?}"
         );
 
-        // B lands in the declared zone, on the declared default or the hostless Library's
+        // B lands in the declared zone, on the declared default or, for a hostless ported
+        // route, the zone's first item: the header's Back once there is history, else the
         // placeholder.
         tests::focus(&h.view, cx, nav_id(to));
         h.tap(PadControl::East, cx);
         assert_eq!(zone(&h, cx), contract.default_zone, "{to:?}");
-        let expected = if default_drawn {
-            contract.default_focus
+        if default_drawn {
+            assert_focused(&h, cx, contract.default_focus);
         } else {
-            OPEN_CLASSIC_ID
-        };
-        assert_focused(&h, cx, expected);
+            let landed = tests::focused(&h.view, cx);
+            assert!(
+                matches!(
+                    landed.as_deref(),
+                    Some(OPEN_CLASSIC_ID | crate::shell::view::chrome::BACK_ID)
+                ),
+                "{to:?}: {landed:?}"
+            );
+        }
     }
 }
 

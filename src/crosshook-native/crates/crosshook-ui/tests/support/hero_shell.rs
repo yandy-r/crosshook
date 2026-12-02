@@ -88,6 +88,7 @@ fn host() -> ShellHost {
             Rc::new(crosshook_ui::platform::clipboard::MemoryClipboard::default()),
         )),
         settings: None,
+        proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

@@ -80,18 +80,31 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 
 ## Real display check
 
-Run on E1 (Omarchy/Hyprland, AMD, Vulkan) against an isolated `HOME`/`XDG_*` root with 500 fixture profiles: grid with covers, search, list toggle, restart restores list, favorite with F persisted to the isolated `metadata.db`. Frame-time and keystroke-latency numbers were **not** recorded (machine under build load); see YAN-2692 for the bench scenarios.
+Run on E1 (Omarchy/Hyprland, AMD, Vulkan) against an isolated `HOME`/`XDG_*` root with 500 fixture profiles: grid with covers, search, list toggle, restart restores list, favorite with F persisted to the isolated `metadata.db`. Frame-time and keystroke-latency numbers were not recorded in that check (the machine was under build load). They were measured afterwards in YAN-2692; see [Performance](#performance).
+
+## Performance
+
+Measured on E1 on 2026-12-02 ([YAN-2692](https://linear.app/itcn/issue/YAN-2692)) with the opt-in native bench scenarios `library_search`, `library_grid` and `library_list`, which drive the production Library with the 500-profile fixture. The setup was a bare KWin DRM session at 180.06 Hz with the default renderer (NVIDIA RTX 5070 Laptop, Vulkan). Details and raw rows: [`docs/internal/bench/native/E1-kwin-library/`](../bench/native/E1-kwin-library/README.md).
+
+| Check                                  | Budget (E1)                    | Measured                                                    | Verdict                                                                  |
+| -------------------------------------- | ------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Search keystroke-to-photon p95         | ≤ 25 ms                        | 13.4 ms (120 trials; p50 10.1 ms)                           | Pass                                                                     |
+| Scroll p95 / p99 frame time, grid/list | ≤ 8.3 / 12.5 ms (120 Hz class) | p95 5.73–5.77 ms, p99 ≤ 9.79 ms per run                     | Pass                                                                     |
+| Scroll pacing (missed vblanks, drops)  | < 0.5 % over 1.5×; < 1 % drops | 0.17–2.53 % over 1.5× per run; one run aborted at 9 % drops | Fail, not consistent: [YAN-2801](https://linear.app/itcn/issue/YAN-2801) |
+
+E2 (Steam Deck, ≤ 40 ms) is not measured yet; it stays with [YAN-2493](https://linear.app/itcn/issue/YAN-2493).
 
 ## Snapshots
 
 Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified three times per PR by `.github/workflows/native-ui-snapshots.yml` on lavapipe (the PR workflow also diffs against the base commit).
 
-| Scenario                          | Fixture state and viewport                       | Approved hash (SHA-256)                                            |
-| --------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
-| `library-1280x800`                | three fixture cards, one selected, narrow (deck) | `d6aecfef23cfd5ab8fe2c8e7bf2169a9d4b30807effc8304fb95a26f09273434` |
-| `library-1920x1080`               | the inspector rail, desk                         | `6b08debffef5194eb697ca53ffcd339146258056b4e5b0a6f8378ea719b6c702` |
-| `library-3440x1440`               | the context rail, ultrawide                      | `3557d0fe2bbb88ea440cd34c45280750b88107e774aeef7988c970048f84b215` |
-| `library` (960x600)               | the example page of `tests/support`              | `3fbc64284614cd88bb5a11afc266a0f7f7538fe79b877516a39efd4d5e6dc2a2` |
-| `library-high-contrast` (960x600) | the example page, high contrast                  | `62796bc0283443becee86ca50494fa34bb5fe545a0ae57f540beb29b5332db5f` |
+| Scenario                          | Fixture state and viewport                           | Approved hash (SHA-256)                                            |
+| --------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `library-1280x800`                | three fixture cards, one selected, narrow (deck)     | `d6aecfef23cfd5ab8fe2c8e7bf2169a9d4b30807effc8304fb95a26f09273434` |
+| `library-1920x1080`               | the inspector rail, desk                             | `6b08debffef5194eb697ca53ffcd339146258056b4e5b0a6f8378ea719b6c702` |
+| `library-3440x1440`               | the context rail, ultrawide                          | `3557d0fe2bbb88ea440cd34c45280750b88107e774aeef7988c970048f84b215` |
+| `library-list-1280x800`           | the same three cards in the list view, narrow (deck) | `5f94e65a9a981bc5119a1fc6a199ac0e25bb4328e9e214331a1dd085e598655b` |
+| `library` (960x600)               | the example page of `tests/support`                  | `3fbc64284614cd88bb5a11afc266a0f7f7538fe79b877516a39efd4d5e6dc2a2` |
+| `library-high-contrast` (960x600) | the example page, high contrast                      | `62796bc0283443becee86ca50494fa34bb5fe545a0ae57f540beb29b5332db5f` |
 
 - [x] Reviewed before approval; unchanged by the M2-09 work (the same hashes reproduce on Ubuntu 24.04 with lavapipe).

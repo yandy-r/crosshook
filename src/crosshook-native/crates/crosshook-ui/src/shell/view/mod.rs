@@ -43,6 +43,7 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 use crate::screens::settings::{SettingsHost, SettingsScreen};
+use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
 
 use gamepad::GamepadLink;
 
@@ -74,6 +75,9 @@ pub struct ShellHost {
     /// The Settings page's link to the app. `None` keeps the unported
     /// placeholder on the Settings route.
     pub settings: Option<SettingsHost>,
+    /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
+    /// unported placeholder on its route. The page is built on its first visit.
+    pub proton_manager: Option<ProtonManagerHost>,
     /// Whether neither single-instance guard protects this process (the startup report's
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
     /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
@@ -146,6 +150,8 @@ pub struct Shell {
     probe: Option<RegionProbe>,
     /// The Library page, created at startup (it is the home route).
     library: Option<Entity<LibraryScreen>>,
+    /// Built on the first visit to its route (its mount reads the catalog).
+    proton_manager: Option<Entity<ProtonManagerScreen>>,
     /// Hero Detail, created with the Library when its host is given.
     hero: Option<Entity<HeroScreen>>,
     /// A control to focus once it is drawn (entering or leaving Hero Detail).
@@ -249,6 +255,7 @@ impl Shell {
             switch_started: None,
             probe: None,
             library,
+            proton_manager: None,
             hero,
             pending_focus: None,
             console,
@@ -283,6 +290,42 @@ impl Shell {
         self.settings.as_ref()
     }
 
+    /// The Proton Manager page, when it is the current route and its host was given.
+    pub(crate) fn proton_manager_page(&self) -> Option<&Entity<ProtonManagerScreen>> {
+        (self.route() == Route::ProtonManager && self.route().info().ported)
+            .then_some(self.proton_manager.as_ref())
+            .flatten()
+    }
+
+    /// Builds the Proton Manager page the first time its route is shown.
+    fn ensure_proton_manager(&mut self, cx: &mut Context<Self>) {
+        if self.route() != Route::ProtonManager || self.proton_manager.is_some() {
+            return;
+        }
+        if let Some(host) = self.host.proton_manager.clone() {
+            let screen = cx.new(|cx| ProtonManagerScreen::new(host, cx));
+            cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+            self.proton_manager = Some(screen);
+        }
+    }
+
+    /// Whether the current route draws its native page (a ported route whose host was given).
+    #[cfg(test)]
+    pub(crate) fn page_hosted(&self) -> bool {
+        match self.route() {
+            Route::Library => self.library_page().is_some(),
+            Route::ProtonManager => self.host.proton_manager.is_some(),
+            Route::Settings => self.settings_page().is_some(),
+            _ => false,
+        }
+    }
+
+    /// The Proton Manager page, once built (tests).
+    #[cfg(test)]
+    pub(crate) fn proton_manager(&self) -> Option<&Entity<ProtonManagerScreen>> {
+        self.proton_manager.as_ref()
+    }
+
     /// The currently shown polite message (route and launch announcement tests).
     #[cfg(test)]
     pub(crate) fn polite_announcement(&self, cx: &gpui::App) -> Option<String> {
@@ -291,8 +334,8 @@ impl Shell {
             .map(|message| message.text)
     }
 
-    /// Moves focus to the control `id` (tests). False when it is not drawn or not focusable.
-    #[cfg(test)]
+    /// Moves focus to the control `id` (tests and the bench probe). False when it is not drawn
+    /// or not focusable.
     pub(crate) fn focus_control(
         &mut self,
         id: &FocusId,

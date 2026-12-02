@@ -107,11 +107,19 @@ pub(super) fn build(
             section(theme, "Profile editor")
                 .child(muted(theme, "Open in Classic UI to edit this profile."))
         });
+    let dependencies = ctx
+        .launch
+        .as_ref()
+        .and_then(|flow| flow.read(cx).prefix_deps().cloned())
+        .and_then(|panel| {
+            crate::screens::prefix_deps::PrefixDepsPanel::build(&panel, focus, window, cx)
+        });
     div()
         .flex()
         .flex_col()
         .gap(theme.spacing(16.0))
         .child(list)
+        .children(dependencies)
         .child(editor)
         .into_any_element()
 }

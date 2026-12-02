@@ -150,7 +150,8 @@ class ScenarioSetTests(unittest.TestCase):
     def test_g5_keeps_its_own_set_and_the_one_shot_probes_are_the_only_extras(self):
         self.assertEqual(bench_events.G5_SCENARIOS,
                          set(bench_cli.SCENARIOS["G5"] + bench_cli.SUPPLEMENTAL_SCENARIOS["G5"]))
-        self.assertEqual(bench_events.SCENARIOS - bench_events.G5_SCENARIOS, {"replay_scroll", "health_scroll"})
+        self.assertEqual(bench_events.SCENARIOS - bench_events.G5_SCENARIOS,
+                         {"replay_scroll", "health_scroll", "library_grid", "library_list"})
 
     def test_g5_marks_still_parse_unchanged(self):
         reader = reader_for(b"BENCH_MARK 2000 search 0 armed 1\nBENCH_MARK 3000 search 0 render 2\n")

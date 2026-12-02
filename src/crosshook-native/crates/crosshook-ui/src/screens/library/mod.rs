@@ -56,6 +56,7 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 
 pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
+pub use toolbar::SEARCH_ID;
 
 use crate::bridge::{self, CollectionsPort, EffectRunner, UiEvent};
 use crate::media::{CoverArt, CoverSource};
