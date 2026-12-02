@@ -7,7 +7,6 @@
 
 use crosshook_view_model::hero::{HealthLevel, HeroIntent, HeroTab, Load};
 use crosshook_view_model::profile::editor::ArtKind;
-use crosshook_view_model::profile::exchange::ExchangeAction;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
@@ -156,9 +155,8 @@ pub(super) fn build(
     };
     let known_good = screen.read(cx).has_known_good().then(|| {
         let s = screen.read(cx);
-        let reason = s.known_good_reason();
-        let busy = s.exchange().busy().is_some();
-        let label = s.exchange().label(ExchangeAction::MarkKnownGood);
+        let reason = s.known_good_reason(cx);
+        let (label, busy) = s.known_good_state(cx);
         let screen = screen.clone();
         let mut control = button(
             theme,

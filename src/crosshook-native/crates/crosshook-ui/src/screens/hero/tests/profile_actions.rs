@@ -164,3 +164,22 @@ fn the_header_known_good_writes_the_editor_draft_first(cx: &mut TestAppContext) 
     backend.answer("tagged", true, cx);
     assert_eq!(KNOWN_GOOD.with_borrow(Clone::clone), ["alpha"]);
 }
+
+#[gpui::test]
+fn the_header_known_good_waits_for_a_running_autosave(cx: &mut TestAppContext) {
+    KNOWN_GOOD.with_borrow_mut(Vec::clear);
+    let (shell, editor, backend, cx) = open_editor_with(cx, attach_exchange, |host| {
+        host.hero.as_mut().unwrap().known_good = Some(Rc::new(Exchange));
+    });
+    edit(&editor, "in flight", cx);
+    // The debounce fires and the write is held open by the test.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(350));
+    cx.run_until_parked();
+    focus(&shell, cx, super::super::header::KNOWN_GOOD_ID);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert!(KNOWN_GOOD.with_borrow(Vec::is_empty));
+    backend.answer("in flight", true, cx);
+    assert_eq!(KNOWN_GOOD.with_borrow(Clone::clone), ["alpha"]);
+}
