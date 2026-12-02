@@ -1,7 +1,7 @@
 //! Hero Detail over deterministic data for the pixel snapshots: the real
 //! shell and Hero Detail with the Library rails fixture, a fixed hero summary
-//! and health, and the fake launch runner (so the Launch options tab draws its
-//! launch section and pipeline). Nothing is read from a store or the host.
+//! and health, and the fake launch runner. Nothing is read from a store or
+//! the host.
 
 use std::future::ready;
 use std::rc::Rc;
@@ -21,19 +21,14 @@ use gpui_kit::test::TestWindowExt as _;
 use super::fake_launch;
 use super::library_rails::{self, Fixture};
 
-/// Which Hero Detail tab the scenario shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Screen {
-    /// Overview: the header, status chips and summary cards.
-    Overview,
-    /// Launch options: the launch buttons, the pipeline and the Classic card.
-    LaunchOptions,
-}
-
+/// Opens the shell on Hero Detail's Overview tab for "alpha".
+///
+/// The Launch options tab is not snapshotted yet: its pipeline draws the
+/// status marks as text characters outside the embedded font, which come from
+/// a system font and differ between machines (YAN-2794).
 pub(super) fn open(
     cx: &mut HeadlessAppContext,
     (width, height): (u32, u32),
-    screen: Screen,
 ) -> anyhow::Result<AnyWindowHandle> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -62,13 +57,6 @@ pub(super) fn open(
         window.press("enter", cx);
     })?;
     cx.run_until_parked();
-    if screen == Screen::LaunchOptions {
-        cx.update_window(window, |_, window, cx| {
-            window.press("ctrl-pagedown", cx);
-            window.press("ctrl-pagedown", cx);
-        })?;
-        cx.run_until_parked();
-    }
     Ok(window)
 }
 
