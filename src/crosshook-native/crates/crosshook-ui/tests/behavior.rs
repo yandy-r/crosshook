@@ -212,8 +212,10 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     use std::time::{Duration, Instant};
 
     use crosshook_core::metadata::UmuGameIdCacheRow;
+    use crosshook_ui::input::gamepad::GamepadIntent;
     use crosshook_ui::testing::{fixture_session, fixture_shell_host, open_at};
     use crosshook_view_model::settings::SettingsSection;
+    use crosshook_widgets::focus::Dir;
     use gpui::VisualTestContext;
 
     const CLEAR: &str = "settings.advanced.umu-clear";
@@ -267,10 +269,20 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     cx.executor()
         .advance_clock(crosshook_widgets::overlay::CONFIRM_ARM_DELAY);
     sim.render(cx);
-    sim.tap_key(cx, "tab");
+    cx.update_window(sim.window(), |_, window, _| window.activate_window())
+        .unwrap();
+    sim.render(cx);
+    let gamepad = |cx: &mut TestAppContext, intent| {
+        cx.update_window(sim.window(), |_, window, cx| {
+            NativeShell::handle_gamepad(intent, window, cx);
+        })
+        .unwrap();
+        sim.render(cx);
+    };
+    gamepad(cx, GamepadIntent::Move(Dir::Right));
     let confirm = focused(sim, cx);
     assert_eq!(sim.find(cx, confirm.clone()).label(), Some("Clear cache"));
-    sim.tap_key(cx, "enter");
+    gamepad(cx, GamepadIntent::Confirm);
     assert!(
         sim.try_find(cx, confirm).is_none(),
         "confirm did not dismiss the modal"
