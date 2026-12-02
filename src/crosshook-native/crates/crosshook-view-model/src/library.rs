@@ -35,6 +35,7 @@ use crate::ServiceError;
 pub mod activity;
 #[cfg(feature = "app")]
 mod app;
+pub mod collections;
 mod reduce;
 pub mod select;
 pub mod selection;
