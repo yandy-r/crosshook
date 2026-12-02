@@ -4,11 +4,11 @@
 use std::fs;
 
 use crosshook_core::metadata::MetadataStore;
-use crosshook_core::profile::{GameProfile, MangoHudConfig};
+use crosshook_core::profile::{GameProfile, GamescopeConfig, MangoHudConfig};
 
 use super::helpers::{steam_profile, Harness, Metadata};
 use crate::services::profiles::{CommandArgumentsPayload, LaunchOptimizationsPayload};
-use crate::{AppErrorKind, AppEvent, ProfileChangeReason};
+use crate::{AppErrorKind, AppEvent, ProfileChangeReason, WriteOrigin};
 
 const NAME: &str = "Alpha";
 
@@ -26,6 +26,7 @@ fn changed(reason: ProfileChangeReason) -> Option<AppEvent> {
     Some(AppEvent::ProfilesChanged {
         reason,
         names: vec![NAME.to_string()],
+        origin: None,
     })
 }
 
@@ -101,6 +102,49 @@ async fn launch_optimizations_update_only_the_launch_section() {
         changed(ProfileChangeReason::Saved)
     );
     assert_eq!(harness.next_event().await, None);
+}
+
+#[tokio::test]
+async fn dedicated_section_writers_publish_their_write_origins() {
+    let mut harness = Harness::new(Metadata::Enabled);
+    seed(&harness);
+    let launch_origin = WriteOrigin::new(3, 5);
+    harness
+        .writer
+        .save_launch_optimizations_with_origin(
+            NAME.to_string(),
+            optimizations(&["use_gamemode"]),
+            launch_origin,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        harness.next_event().await,
+        Some(AppEvent::ProfilesChanged {
+            reason: ProfileChangeReason::Saved,
+            names: vec![NAME.to_string()],
+            origin: Some(launch_origin),
+        })
+    );
+
+    let section_origin = WriteOrigin::new(3, 6);
+    harness
+        .writer
+        .save_gamescope_config_with_origin(
+            NAME.to_string(),
+            GamescopeConfig::default(),
+            section_origin,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        harness.next_event().await,
+        Some(AppEvent::ProfilesChanged {
+            reason: ProfileChangeReason::Saved,
+            names: vec![NAME.to_string()],
+            origin: Some(section_origin),
+        })
+    );
 }
 
 #[tokio::test]

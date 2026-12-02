@@ -69,6 +69,7 @@ async fn applied_single_migration_observes_and_publishes_migrated() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Migrated,
             names: vec!["Alpha".to_string()],
+            origin: None,
         })
     );
     assert_eq!(harness.next_event().await, None);
@@ -287,6 +288,7 @@ async fn batch_counts_outcomes_and_publishes_only_applied_names() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Migrated,
             names: vec!["Applied".to_string()],
+            origin: None,
         })
     );
     assert_eq!(harness.next_event().await, None);

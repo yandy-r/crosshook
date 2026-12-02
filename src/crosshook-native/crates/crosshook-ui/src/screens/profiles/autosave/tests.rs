@@ -245,7 +245,7 @@ fn our_own_change_event_before_the_reply_is_not_a_conflict() {
         profile_name: Some("Alpha".to_owned()),
         reason: ProfileChangeKind::Saved,
         revision: Some(rev(&save.draft)),
-        origin_save_id: None,
+        origin_save_id: Some(save.id),
     };
     let step = driver.external(echo, editor.snap(), at(355));
     assert_eq!(step.conflict, None);
@@ -418,7 +418,7 @@ fn changes_during_a_keep_mine_write_wait_for_its_result() {
         profile_name: Some("Alpha".to_owned()),
         reason: ProfileChangeKind::Saved,
         revision: Some(rev(&merged)),
-        origin_save_id: None,
+        origin_save_id: Some(save.id),
     };
     let step = driver.external(echo, editor.snap(), at(210));
     assert_eq!(step.conflict, None);

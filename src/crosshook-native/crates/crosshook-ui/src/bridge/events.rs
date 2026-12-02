@@ -51,7 +51,7 @@ impl UiEvent {
 pub fn ui_event(event: &AppEvent) -> Option<UiEvent> {
     match event {
         AppEvent::Resync { .. } => Some(UiEvent::Resync),
-        AppEvent::ProfilesChanged { reason, names } => Some(UiEvent::ProfilesChanged {
+        AppEvent::ProfilesChanged { reason, names, .. } => Some(UiEvent::ProfilesChanged {
             names: names.clone(),
             favorite_only: *reason == ProfileChangeReason::FavoriteToggled,
         }),
@@ -137,6 +137,7 @@ mod tests {
         let favorite = ui_event(&AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::FavoriteToggled,
             names: vec!["alpha".into()],
+            origin: None,
         });
         assert_eq!(
             favorite,
@@ -148,6 +149,7 @@ mod tests {
         let saved = ui_event(&AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Saved,
             names: Vec::new(),
+            origin: None,
         });
         assert!(matches!(
             saved,
@@ -186,6 +188,7 @@ mod tests {
             bus.publish(AppEvent::ProfilesChanged {
                 reason: ProfileChangeReason::Saved,
                 names: Vec::new(),
+                origin: None,
             });
         }
         let runtime = tokio::runtime::Builder::new_current_thread()

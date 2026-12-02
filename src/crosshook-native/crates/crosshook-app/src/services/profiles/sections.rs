@@ -17,7 +17,7 @@ use super::types::{
 };
 use super::writer::CommitContext;
 use super::ProfileWriter;
-use crate::{AppError, ProfileChangeReason};
+use crate::{AppError, ProfileChangeReason, WriteOrigin};
 
 impl ProfileWriter {
     /// Replaces the launch optimizations of profile `name` (trimmed), or
@@ -33,13 +33,24 @@ impl ProfileWriter {
         name: String,
         optimizations: LaunchOptimizationsPayload,
     ) -> Result<ProfileCommit<()>, AppError> {
-        let name = required_profile_name("name", &name)?;
-        self.commit(
-            LaunchSelectionSave {
-                name,
-                selection: LaunchSelection::Optimizations(optimizations),
-            },
-            ProfileChangeReason::Saved,
+        self.save_launch_selection(name, LaunchSelection::Optimizations(optimizations), None)
+            .await
+    }
+
+    /// Origin-tagging variant of [`Self::save_launch_optimizations`].
+    ///
+    /// # Errors
+    /// Same as [`Self::save_launch_optimizations`].
+    pub async fn save_launch_optimizations_with_origin(
+        &self,
+        name: String,
+        optimizations: LaunchOptimizationsPayload,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_launch_selection(
+            name,
+            LaunchSelection::Optimizations(optimizations),
+            Some(origin),
         )
         .await
     }
@@ -58,16 +69,35 @@ impl ProfileWriter {
         command_arguments: CommandArgumentsPayload,
         resolved_launch_method: Option<String>,
     ) -> Result<ProfileCommit<()>, AppError> {
-        let name = required_profile_name("name", &name)?;
-        self.commit(
-            LaunchSelectionSave {
-                name,
-                selection: LaunchSelection::CommandArguments {
-                    payload: command_arguments,
-                    resolved_launch_method,
-                },
+        self.save_launch_selection(
+            name,
+            LaunchSelection::CommandArguments {
+                payload: command_arguments,
+                resolved_launch_method,
             },
-            ProfileChangeReason::Saved,
+            None,
+        )
+        .await
+    }
+
+    /// Origin-tagging variant of [`Self::save_command_arguments`].
+    ///
+    /// # Errors
+    /// Same as [`Self::save_command_arguments`].
+    pub async fn save_command_arguments_with_origin(
+        &self,
+        name: String,
+        command_arguments: CommandArgumentsPayload,
+        resolved_launch_method: Option<String>,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_launch_selection(
+            name,
+            LaunchSelection::CommandArguments {
+                payload: command_arguments,
+                resolved_launch_method,
+            },
+            Some(origin),
         )
         .await
     }
@@ -82,15 +112,22 @@ impl ProfileWriter {
         name: String,
         config: MangoHudConfig,
     ) -> Result<ProfileCommit<()>, AppError> {
-        let name = required_profile_name("name", &name)?;
-        self.commit(
-            SectionSave {
-                name,
-                section: Section::MangoHud(config),
-            },
-            ProfileChangeReason::Saved,
-        )
-        .await
+        self.save_section(name, Section::MangoHud(config), None)
+            .await
+    }
+
+    /// Origin-tagging variant of [`Self::save_mangohud_config`].
+    ///
+    /// # Errors
+    /// Same as [`Self::save_mangohud_config`].
+    pub async fn save_mangohud_config_with_origin(
+        &self,
+        name: String,
+        config: MangoHudConfig,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_section(name, Section::MangoHud(config), Some(origin))
+            .await
     }
 
     /// Replaces `launch.gamescope` of profile `name` (trimmed).
@@ -102,15 +139,22 @@ impl ProfileWriter {
         name: String,
         config: GamescopeConfig,
     ) -> Result<ProfileCommit<()>, AppError> {
-        let name = required_profile_name("name", &name)?;
-        self.commit(
-            SectionSave {
-                name,
-                section: Section::Gamescope(config),
-            },
-            ProfileChangeReason::Saved,
-        )
-        .await
+        self.save_section(name, Section::Gamescope(config), None)
+            .await
+    }
+
+    /// Origin-tagging variant of [`Self::save_gamescope_config`].
+    ///
+    /// # Errors
+    /// Same as [`Self::save_gamescope_config`].
+    pub async fn save_gamescope_config_with_origin(
+        &self,
+        name: String,
+        config: GamescopeConfig,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_section(name, Section::Gamescope(config), Some(origin))
+            .await
     }
 
     /// Replaces `launch.trainer_gamescope` of profile `name` (trimmed).
@@ -122,11 +166,54 @@ impl ProfileWriter {
         name: String,
         config: GamescopeConfig,
     ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_section(name, Section::TrainerGamescope(config), None)
+            .await
+    }
+
+    /// Origin-tagging variant of [`Self::save_trainer_gamescope_config`].
+    ///
+    /// # Errors
+    /// Same as [`Self::save_trainer_gamescope_config`].
+    pub async fn save_trainer_gamescope_config_with_origin(
+        &self,
+        name: String,
+        config: GamescopeConfig,
+        origin: WriteOrigin,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        self.save_section(name, Section::TrainerGamescope(config), Some(origin))
+            .await
+    }
+
+    async fn save_launch_selection(
+        &self,
+        name: String,
+        selection: LaunchSelection,
+        origin: Option<WriteOrigin>,
+    ) -> Result<ProfileCommit<()>, AppError> {
+        let name = required_profile_name("name", &name)?;
+        self.commit(
+            LaunchSelectionSave {
+                name,
+                selection,
+                origin,
+            },
+            ProfileChangeReason::Saved,
+        )
+        .await
+    }
+
+    async fn save_section(
+        &self,
+        name: String,
+        section: Section,
+        origin: Option<WriteOrigin>,
+    ) -> Result<ProfileCommit<()>, AppError> {
         let name = required_profile_name("name", &name)?;
         self.commit(
             SectionSave {
                 name,
-                section: Section::TrainerGamescope(config),
+                section,
+                origin,
             },
             ProfileChangeReason::Saved,
         )
@@ -226,6 +313,7 @@ impl LaunchSelection {
 struct LaunchSelectionSave {
     name: String,
     selection: LaunchSelection,
+    origin: Option<WriteOrigin>,
 }
 
 impl ProfileMutation for LaunchSelectionSave {
@@ -235,8 +323,16 @@ impl ProfileMutation for LaunchSelectionSave {
         matches!(reason, ProfileChangeReason::Saved)
     }
 
+    fn write_origin(&self) -> Option<WriteOrigin> {
+        self.origin
+    }
+
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<()>, AppError> {
-        let Self { name, selection } = self;
+        let Self {
+            name,
+            selection,
+            origin: _,
+        } = self;
         let source = selection.revision_source();
         selection.write(ctx, &name)?;
         // Metadata sync and the revision describe the profile as reloaded
@@ -282,6 +378,7 @@ impl Section {
 struct SectionSave {
     name: String,
     section: Section,
+    origin: Option<WriteOrigin>,
 }
 
 impl ProfileMutation for SectionSave {
@@ -291,8 +388,16 @@ impl ProfileMutation for SectionSave {
         matches!(reason, ProfileChangeReason::Saved)
     }
 
+    fn write_origin(&self) -> Option<WriteOrigin> {
+        self.origin
+    }
+
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<()>, AppError> {
-        let Self { name, section } = self;
+        let Self {
+            name,
+            section,
+            origin: _,
+        } = self;
         let mut profile = ctx.profiles.load(&name)?;
         let existing = profile.clone();
         section.apply(&mut profile);

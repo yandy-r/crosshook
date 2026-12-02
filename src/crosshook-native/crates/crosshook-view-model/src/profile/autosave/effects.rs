@@ -10,7 +10,7 @@ use super::state::{AutosaveInstant, AutosaveSection, ReloadId, RevisionHash, Sav
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveRequest {
     /// Unique operation id; the bridge must echo this in `SaveSucceeded` /
-    /// `SaveFailed`.
+    /// `SaveFailed` and pass it as the writer's `WriteOrigin`.
     pub id: SaveId,
     /// Trimmed target profile name.
     pub profile_name: String,
@@ -18,8 +18,8 @@ pub struct SaveRequest {
     pub target: SaveTarget,
     /// Sections covered by this write.
     pub sections: BTreeSet<AutosaveSection>,
-    /// Revision hash of the draft being written (used for self-write
-    /// suppression).
+    /// Revision hash of the draft being written, also used for dirty/conflict
+    /// tracking and settled identical-content detection.
     pub revision: RevisionHash,
 }
 

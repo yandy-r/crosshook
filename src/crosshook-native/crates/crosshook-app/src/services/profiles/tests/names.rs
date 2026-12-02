@@ -25,6 +25,7 @@ fn changed(reason: ProfileChangeReason, name: &str) -> Option<AppEvent> {
     Some(AppEvent::ProfilesChanged {
         reason,
         names: vec![name.to_string()],
+        origin: None,
     })
 }
 
@@ -197,6 +198,7 @@ async fn padded_lutris_name_neither_overwrites_nor_splits_metadata() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Imported,
             names: vec!["foo-2".to_string()],
+            origin: None,
         })
     );
 }
@@ -227,6 +229,7 @@ async fn invalid_lutris_name_fails_only_that_entry() {
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::Imported,
             names: vec!["good".to_string()],
+            origin: None,
         })
     );
 }
