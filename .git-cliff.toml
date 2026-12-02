@@ -30,7 +30,10 @@ split_commits = false
 topo_order = false
 sort_commits = "oldest"
 tag_pattern = "^v?[0-9].*"
-skip_tags = "^(alpha|beta|rc)$"
+# Pre-release tags are not changelog versions: their commits roll into the next stable
+# section. Keep equal to RELEASE_PRERELEASE_PATTERN in scripts/lib/release-version.sh
+# and PRERELEASE in scripts/appstream-releases.py.
+ignore_tags = "-(alpha|beta|rc|spike)\\.[0-9]+$"
 
 commit_preprocessors = [
   { pattern = "\\((?:refs )?#([0-9]+)\\)", replace = "([#${1}](https://github.com/yandy-r/crosshook/issues/${1}))" },

@@ -764,10 +764,10 @@ Workspace clippy and tests build default features only; CI adds the
   the tree. There is no self dev-dependency with features for the same reason.
   A bridge crate (which already depends on `crosshook-app`) enables it.
 - **`testing` feature**: exposes `testing` to other crates; no dependencies.
-- **Version:** `version.workspace = true`. The crate is deliberately not listed
-  in `scripts/prepare-release.sh` or the `release.yml` version check: both look
-  for a literal `version = "X"` line, which an inherited version does not have.
-  The workspace version bump already covers it.
+- **Version:** `version.workspace = true`. The crate inherits the workspace version, and
+  `scripts/check-release-versions.sh` (run by `scripts/prepare-release.sh` and
+  `release.yml`) resolves the inherited value: all 8 manifests must declare the release
+  version. The workspace bump covers this crate.
 
 ## Profile editor
 

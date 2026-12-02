@@ -275,8 +275,8 @@ containing mock code -- the feature has zero production surface.
 GitHub Actions workflows under [`.github/workflows/`](.github/workflows/) run collaboration
 checks (lint, PR title, fixture lint) on pull requests and pushes to `main`. The
 [release](.github/workflows/release.yml) workflow builds and uploads the Flatpak bundle to a
-GitHub Release on every version tag push (`v*`). `./scripts/prepare-release.sh --push` pushes the
-release branch and tag to `origin`.
+GitHub Release on every version tag push (`v*`); `-alpha`, `-beta` and `-rc` tags publish as
+pre-releases. `./scripts/prepare-release.sh --push` pushes the release branch and tag to `origin`.
 
 ## Release Notes
 

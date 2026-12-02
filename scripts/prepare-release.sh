@@ -4,38 +4,48 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHANGELOG_PATH="$ROOT_DIR/CHANGELOG.md"
 CLIFF_CONFIG_PATH="$ROOT_DIR/.git-cliff.toml"
-NATIVE_WORKSPACE_MANIFEST="$ROOT_DIR/src/crosshook-native/Cargo.toml"
-NATIVE_CARGO_MANIFESTS=(
-  "$ROOT_DIR/src/crosshook-native/Cargo.toml"
-  "$ROOT_DIR/src/crosshook-native/crates/crosshook-core/Cargo.toml"
-  "$ROOT_DIR/src/crosshook-native/crates/crosshook-cli/Cargo.toml"
-  "$ROOT_DIR/src/crosshook-native/src-tauri/Cargo.toml"
-)
+METAINFO_PATH="$ROOT_DIR/packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml"
+APPSTREAM_RELEASES="$ROOT_DIR/scripts/appstream-releases.py"
+# shellcheck source=lib/release-version.sh
+source "$ROOT_DIR/scripts/lib/release-version.sh"
+
 SOURCE_REMOTE="${SOURCE_REMOTE:-origin}"
 RELEASE_REMOTES=(origin)
 PUSH=false
 VERSION_INPUT=""
+TEMP_CHANGELOG=""
+TEMP_NOTES=""
+BUMPED=false
+COMMITTED=false
 
 usage() {
   cat <<'EOF'
 Usage:
   ./scripts/prepare-release.sh --version 5.1.0 [--push] [--source-remote origin] [--release-remotes origin]
   ./scripts/prepare-release.sh --tag v5.1.0 [--push] [--source-remote origin] [--release-remotes origin]
+  ./scripts/prepare-release.sh --tag v5.2.0-alpha.1 [--push]
 
 This script:
-  1. Syncs the native workspace version
-  2. Regenerates CHANGELOG.md with git-cliff
-  3. Validates the tagged release-notes section
-  4. Commits the release metadata update
-  5. Creates an annotated release tag
-  6. Optionally pushes the branch and the tag to the release remotes
+  1. Syncs the native workspace version in the 8 Cargo manifests (workspace and members)
+  2. Prepares the release notes:
+     - vX.Y.Z: regenerates CHANGELOG.md with git-cliff and validates the new section
+     - vX.Y.Z-alpha.N (a pre-release): renders the notes from the commits since the
+       previous release tag; CHANGELOG.md is left alone, and the commits join the next
+       stable section
+  3. Adds the <release> entry to the AppStream metainfo (type="stable" or "development")
+  4. Validates the notes and the metainfo entry
+  5. Commits the release metadata update
+  6. Creates an annotated release tag
+  7. Optionally pushes the branch and the tag to the release remotes
 
 Examples:
   ./scripts/prepare-release.sh --version 5.1.0
   ./scripts/prepare-release.sh --tag v5.1.0 --push
+  ./scripts/prepare-release.sh --tag v6.0.0-beta.1 --push
 
 By default, the branch and release tag are pushed to GitHub `origin`, where
-.github/workflows/release.yml publishes the Flatpak bundle.
+.github/workflows/release.yml publishes the Flatpak bundle as a GitHub Release
+(marked as a pre-release for -alpha, -beta and -rc tags).
 EOF
 }
 
@@ -53,9 +63,10 @@ set_release_remotes() {
   RELEASE_REMOTES=("${parsed[@]}")
 }
 
+# Rewrites the literal `version = "..."` of the workspace and package tables, then
+# checks that every manifest (inherited versions included) resolves to the new version.
 set_native_workspace_version() {
-  local version="$1"
-  local manifest
+  local version="$1" manifest
 
   for manifest in "${NATIVE_CARGO_MANIFESTS[@]}"; do
     [[ -f "$manifest" ]] || die "missing native manifest: $manifest"
@@ -66,26 +77,32 @@ set_native_workspace_version() {
     s/(\[workspace\.package\]\s*version = ")[^"]+(")/${1}${version}${2}/g;
     s/(\[package\]\s*name = "[^"]+"\s*version = ")[^"]+(")/${1}${version}${2}/g;
   ' "${NATIVE_CARGO_MANIFESTS[@]}" || die "failed to update native Cargo manifest versions"
+  BUMPED=true
 
   grep -Fqx "[workspace]" "$NATIVE_WORKSPACE_MANIFEST" || die "workspace manifest lost [workspace] header: $NATIVE_WORKSPACE_MANIFEST"
   grep -Fqx "[workspace.package]" "$NATIVE_WORKSPACE_MANIFEST" || die "workspace manifest lost [workspace.package] header: $NATIVE_WORKSPACE_MANIFEST"
-  grep -Eq "^version = \"$version\"$" "$NATIVE_WORKSPACE_MANIFEST" || die "workspace manifest version was not updated to $version"
 
-  for manifest in "${NATIVE_CARGO_MANIFESTS[@]:1}"; do
-    grep -Eq "^version = \"$version\"$" "$manifest" || die "package manifest version was not updated to $version: $manifest"
-  done
+  release_verify_manifest_versions "$ROOT_DIR" "$version" \
+    || die "not every native Cargo manifest declares $version (see above); the manifests were restored"
 }
 
-normalize_tag() {
-  local raw="$1"
-  raw="${raw#refs/tags/}"
+# A pre-release keeps CHANGELOG.md as it is: its commits are part of the next stable section.
+prepare_prerelease() {
+  ./scripts/render-release-notes.sh "$TAG" > "$TEMP_NOTES"
+  python3 "$APPSTREAM_RELEASES" add --metainfo "$METAINFO_PATH" --version "$VERSION" \
+    --date "$(date -u +%F)" --type development --notes "$TEMP_NOTES"
+  ./scripts/validate-release-notes.sh "$TAG"
+  git add "${NATIVE_CARGO_MANIFESTS[@]}" "$METAINFO_PATH"
+}
 
-  if [[ "$raw" == v* ]]; then
-    printf '%s\n' "$raw"
-    return
-  fi
-
-  printf 'v%s\n' "$raw"
+prepare_stable_release() {
+  git-cliff --config "$CLIFF_CONFIG_PATH" --tag "$TAG" > "$TEMP_CHANGELOG"
+  ./scripts/render-release-notes.sh --changelog "$TEMP_CHANGELOG" "$TAG" > "$TEMP_NOTES"
+  python3 "$APPSTREAM_RELEASES" add --metainfo "$METAINFO_PATH" --version "$VERSION" \
+    --date "$(date -u +%F)" --type stable --notes "$TEMP_NOTES"
+  ./scripts/validate-release-notes.sh --changelog "$TEMP_CHANGELOG" "$TAG"
+  mv "$TEMP_CHANGELOG" "$CHANGELOG_PATH"
+  git add CHANGELOG.md "${NATIVE_CARGO_MANIFESTS[@]}" "$METAINFO_PATH"
 }
 
 while (($# > 0)); do
@@ -136,15 +153,21 @@ cd "$ROOT_DIR"
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "not inside a git repository"
 command -v git-cliff >/dev/null 2>&1 || die "git-cliff is required. Install it first, for example: cargo install git-cliff --locked"
+command -v python3 >/dev/null 2>&1 || die "python3 is required to update the AppStream release list"
 [[ -f "$CLIFF_CONFIG_PATH" ]] || die "missing git-cliff config: $CLIFF_CONFIG_PATH"
+[[ -f "$METAINFO_PATH" ]] || die "missing AppStream metainfo: $METAINFO_PATH"
 
 if [[ -n "$(git status --porcelain)" ]]; then
   die "working tree must be clean before preparing a release"
 fi
 
-TAG="$(normalize_tag "$VERSION_INPUT")"
+TAG="$(release_normalize_tag "$VERSION_INPUT")"
 VERSION="${TAG#v}"
 BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+IS_PRERELEASE=false
+
+release_is_release_tag "$TAG" || die "not a release tag (vX.Y.Z or vX.Y.Z-alpha.N): $TAG"
+release_is_prerelease "$TAG" && IS_PRERELEASE=true
 
 git rev-parse --verify "refs/tags/$TAG" >/dev/null 2>&1 && die "tag already exists: $TAG"
 git config --get "remote.$SOURCE_REMOTE.url" >/dev/null 2>&1 || die "source remote not found: $SOURCE_REMOTE"
@@ -153,25 +176,36 @@ for release_remote in "${RELEASE_REMOTES[@]}"; do
   git config --get "remote.$release_remote.url" >/dev/null 2>&1 || die "release remote not found: $release_remote"
 done
 
-set_native_workspace_version "$VERSION"
+mapfile -t NATIVE_CARGO_MANIFESTS < <(release_manifest_paths "$ROOT_DIR")
+NATIVE_WORKSPACE_MANIFEST="$ROOT_DIR/$RELEASE_WORKSPACE_MANIFEST"
 
 TEMP_CHANGELOG="$(mktemp "${TMPDIR:-/tmp}/crosshook-changelog.XXXXXX")"
+TEMP_NOTES="$(mktemp "${TMPDIR:-/tmp}/crosshook-release-notes.XXXXXX")"
+
+# Before the release commit exists, put back every file this script rewrote, so a
+# failed run leaves the tree clean for the next attempt.
 cleanup() {
-  rm -f "$TEMP_CHANGELOG"
+  rm -f "$TEMP_CHANGELOG" "$TEMP_NOTES"
+  if [[ "$COMMITTED" == false && "$BUMPED" == true ]]; then
+    git restore --staged --worktree -- "$CHANGELOG_PATH" "$METAINFO_PATH" "${NATIVE_CARGO_MANIFESTS[@]}" >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
-git-cliff --config "$CLIFF_CONFIG_PATH" --tag "$TAG" > "$TEMP_CHANGELOG"
-./scripts/validate-release-notes.sh --changelog "$TEMP_CHANGELOG" "$TAG"
-mv "$TEMP_CHANGELOG" "$CHANGELOG_PATH"
+set_native_workspace_version "$VERSION"
 
-git add CHANGELOG.md "${NATIVE_CARGO_MANIFESTS[@]}"
+if [[ "$IS_PRERELEASE" == true ]]; then
+  prepare_prerelease
+else
+  prepare_stable_release
+fi
 
 if git diff --cached --quiet; then
-  die "CHANGELOG.md did not change for $TAG"
+  die "release metadata did not change for $TAG"
 fi
 
 git commit -m "chore(release): prepare $TAG"
+COMMITTED=true
 git tag -a "$TAG" -m "Release $TAG"
 
 echo "Prepared release $TAG"

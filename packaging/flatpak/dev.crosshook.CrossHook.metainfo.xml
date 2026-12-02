@@ -71,6 +71,88 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.1" date="2026-10-23" type="stable">
+      <description>
+        <p>This release includes 7 features, 7 bug fixes, 1 build change, 1 CI change, 3 documentation updates, 3 refactors and 2 test changes.</p>
+        <ul>
+          <li>launch: Pipeline env/wrapper breakdown and Install &amp; Run preview</li>
+          <li>ui: Accessibility preferences for contrast and motion, authored labels, skip link and roving focus</li>
+          <li>profiles: Aggregated cross-tap trainer catalog with facets and shared ranking</li>
+          <li>profiles: Mod coexistence registry with detection assist and trainer conflict advisories</li>
+          <li>app: Add toolkit-independent service scaffold</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.6.1</url>
+    </release>
+    <release version="0.6.0" date="2026-07-02" type="stable">
+      <description>
+        <p>This release includes 4 features, 5 bug fixes, 1 build change, 10 CI changes and 1 documentation update.</p>
+        <ul>
+          <li>launch: Add command arguments sub-tab and catalog</li>
+          <li>ci: Publish releases to Forgejo and GitHub</li>
+          <li>profiles: Enhance config history diff, retention, and UX</li>
+          <li>profiles: Import Lutris game configs as profiles</li>
+          <li>launch: Correct skip-launcher argv token and add nolauncher catalog entry</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.6.0</url>
+    </release>
+    <release version="0.5.0" date="2026-06-12" type="stable">
+      <description>
+        <p>This release includes 1 feature, 1 bug fix, 1 build change and 1 documentation update.</p>
+        <ul>
+          <li>ui: Declutter hero detail profile and launch action toolbars</li>
+          <li>profiles: Use effective steam path for proton</li>
+          <li>release: Remove AppImage distribution</li>
+          <li>roadmap: Retire completed Flatpak target</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.5.0</url>
+    </release>
+    <release version="0.4.1" date="2026-06-08" type="stable">
+      <description>
+        <p>This release includes 1 bug fix.</p>
+        <ul>
+          <li>launch: Allow Steam hook optimizations</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.4.1</url>
+    </release>
+    <release version="0.4.0" date="2026-06-08" type="stable">
+      <description>
+        <p>This release includes 2 features and 3 documentation updates.</p>
+        <ul>
+          <li>library: Add trainer tab editor</li>
+          <li>launch: Add umu GAMEID lookup resolver</li>
+          <li>roadmap: Refresh post-release priorities</li>
+          <li>roadmap: Add upstream cross-links for glib advisory</li>
+          <li>roadmap: Move Do next to top and refresh priorities</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.4.0</url>
+    </release>
+    <release version="0.3.1" date="2026-06-05" type="stable">
+      <description>
+        <p>This release includes 1 build change.</p>
+        <ul>
+          <li>native: Upgrade deps for Tauri 2.11 and TypeScript 6</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.3.1</url>
+    </release>
+    <release version="0.3.0" date="2026-06-05" type="stable">
+      <description>
+        <p>This release includes 45 features, 19 bug fixes, 5 CI changes, 5 documentation updates, 49 refactors and 8 test changes.</p>
+        <ul>
+          <li>launch: Enable umu-launcher by default for non-Steam launches (Phase 4)</li>
+          <li>flatpak: Umu host runtime and install guidance (Phase 5)</li>
+          <li>onboarding: Steam Deck caveats, watchdog exe-name fallback, Flathub resolution (Phase 5b)</li>
+          <li>onboarding: Sqlite-backed host readiness catalog</li>
+          <li>onboarding: Dedicated host tool dashboard page</li>
+        </ul>
+      </description>
+      <url>https://github.com/yandy-r/crosshook/releases/tag/v0.3.0</url>
+    </release>
     <release version="0.2.9" date="2026-04-09">
       <description>
         <p>Pre-Flatpak maintenance release. See the CHANGELOG for full details.</p>

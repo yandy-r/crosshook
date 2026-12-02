@@ -99,12 +99,38 @@ Release automation is defined in `.github/workflows/release.yml`. Tags pushed to
 `origin` trigger the workflow; `./scripts/prepare-release.sh --push` pushes the release branch and
 tag to `origin`.
 
+- `build-release-binary` first runs `scripts/check-release-versions.sh`, which fails on a tag
+  outside `vX.Y.Z` / `vX.Y.Z-alpha.N` and unless all 8 Cargo manifests (the workspace and every
+  member, `version.workspace = true` included) declare the tag's version
 - `build-flatpak` builds Native Preview inside the GNOME SDK, uploads the complete
   staging inputs, and builds the bundle with `flatpak/flatpak-github-actions/flatpak-builder@v6`
 - CI validates metadata before building:
   - `desktop-file-validate packaging/flatpak/dev.crosshook.CrossHook{,.NativePreview}.desktop`
   - `appstreamcli validate packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml`
-- The publish job attaches the Flatpak bundle to the GitHub Release
+- The publish job renders the release notes with `scripts/render-release-notes.sh`, validates
+  them with `scripts/validate-release-notes.sh`, and attaches the Flatpak bundle to the GitHub
+  Release
+
+### Final and pre-release tags
+
+- A final tag (`vX.Y.Z`) publishes its `CHANGELOG.md` section and is marked as the latest
+  release.
+- A pre-release tag (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publishes as a GitHub **pre-release**
+  that is never "latest" (`prerelease: contains(github.ref_name, '-')`, `make_latest` inverted).
+  Its notes come from the commits since the previous release tag, rendered with git-cliff;
+  `CHANGELOG.md` is not touched, because `.git-cliff.toml` ignores these tags and rolls their
+  commits into the next stable section.
+- `scripts/prepare-release.sh` cuts both kinds: it syncs the 8 manifests, adds the AppStream
+  `<release>` entry (`type="development"` for a pre-release, `type="stable"` for a final release,
+  written by `scripts/appstream-releases.py` from the same notes), validates, commits and tags.
+- `scripts/tests/release-pipeline/run.sh` runs the whole pipeline on a scratch repository in CI
+  (`./scripts/lint.sh --release` runs it locally; it needs `git-cliff` and `appstreamcli`).
+
+The `<releases>` list of `dev.crosshook.CrossHook.metainfo.xml` follows the order
+`appstreamcli validate` enforces, which is AppStream's version comparison: `0.7.0-alpha.1` sorts
+as _newer_ than `0.7.0` (only `~` marks a pre-release), so the development entries of a version
+sit above its final entry. Software centres hide `development` entries from users on a stable
+version.
 
 ## GNOME Runtime Upgrade Path
 
