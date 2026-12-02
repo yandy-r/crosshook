@@ -56,11 +56,12 @@ function renderHeroDetailTabs(overrides: Partial<HeroDetailTabsProps> = {}) {
 }
 
 describe('HeroDetailTabs', () => {
-  it('uses the registered fill-and-scroll tab structure for game detail content', () => {
+  it('leaves scrolling to the route when showing game detail content', () => {
     renderHeroDetailTabs();
 
     const panel = screen.getByTestId('hero-detail-profiles-tab');
-    expect(panel).toHaveClass('crosshook-subtab-content--fill');
-    expect(panel.querySelector('.crosshook-subtab-content__inner--scroll')).toBeInTheDocument();
+    expect(panel).not.toHaveClass('crosshook-subtab-content--fill');
+    expect(panel.querySelector('.crosshook-subtab-content__inner--scroll')).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent('Panel: profiles');
   });
 });

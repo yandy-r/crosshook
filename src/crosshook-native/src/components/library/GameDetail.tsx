@@ -265,9 +265,7 @@ export function GameDetail({
         onToggleFavorite={onToggleFavorite}
         onSetActiveTab={handleSetActiveTab}
       />
-      <div className="crosshook-hero-detail__body">
-        <HeroDetailTabs activeTab={activeTab} onActiveTabChange={handleActiveTabChange} panelProps={panelProps} />
-      </div>
+      <HeroDetailTabs activeTab={activeTab} onActiveTabChange={handleActiveTabChange} panelProps={panelProps} />
     </div>
   );
 }
