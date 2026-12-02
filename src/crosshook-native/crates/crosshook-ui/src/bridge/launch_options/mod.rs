@@ -31,8 +31,8 @@ use super::call::LocalFuture;
 
 pub use app::AppLaunchOptions;
 pub use environment::{
-    apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
-    EnvironmentSaveOutcome,
+    apply_env_vars, environment_revision, environment_test_load, EnvironmentLoad,
+    EnvironmentSaveJob, EnvironmentSaveOutcome,
 };
 
 /// The service calls the Offline and Environment sub-tabs need. Every future

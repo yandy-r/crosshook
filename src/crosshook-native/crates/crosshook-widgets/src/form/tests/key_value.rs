@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use super::{drawn, focused, keys, open, type_text};
+use crate::a11y::snapshot::{self, Recorder};
 use crate::focus::FocusLayer;
 use crate::form::{
     row_errors, CellErrors, KeyValueBlur, KeyValueCell, KeyValueRow, KeyValueTable,
@@ -362,4 +363,99 @@ fn a_table_without_caller_errors_or_a_blur_callback_behaves_as_before(cx: &mut T
 /// Keeps a built selector alive for `drawn`.
 fn leak(selector: String) -> &'static str {
     Box::leak(selector.into_boxed_str())
+}
+
+/// A table set up the way the Environment sub-tab sets it: Classic's column labels and the
+/// remove button's name.
+struct Labelled {
+    focus: FocusLayer,
+    kv: Entity<KeyValueTableState>,
+    rows: Vec<KeyValueRow>,
+}
+
+impl Render for Labelled {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let view = cx.weak_entity();
+        let table = KeyValueTable::new("t", &self.kv, &self.rows)
+            .key_placeholder("DXVK_HUD")
+            .value_placeholder("1")
+            .key_label("Key")
+            .value_label("Value")
+            .remove_label(REMOVE)
+            .on_change(move |rows, _, cx| {
+                view.update(cx, |v, cx| {
+                    v.rows = rows;
+                    cx.notify();
+                })
+                .ok();
+            })
+            .build(&mut self.focus, window, cx);
+        let root = div().size_full().child(table);
+        self.focus
+            .install(root, |v: &mut Labelled| &mut v.focus, cx)
+    }
+}
+
+const REMOVE: &str = "Remove this environment variable row";
+
+/// `(key, name)` of every node the last frame recorded.
+fn recorded(cx: &mut VisualTestContext) -> Vec<(String, Option<String>)> {
+    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
+    let tree = accesskit_consumer::Tree::new(update, true);
+    let root = tree.state().root();
+    assert_eq!(root.children().len(), keys.len());
+    keys.into_iter()
+        .zip(root.children())
+        .map(|((key, _), node)| (key, node.label()))
+        .collect()
+}
+
+/// The accessible name of node `key`.
+fn name_of(recorded: &[(String, Option<String>)], key: &str) -> Option<String> {
+    recorded
+        .iter()
+        .find(|(k, _)| k == key)
+        .unwrap_or_else(|| panic!("no node {key} in {recorded:?}"))
+        .1
+        .clone()
+}
+
+#[gpui::test]
+fn a_screen_sets_the_cell_names_and_the_remove_name(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Recorder::default()));
+    let (view, cx) = open(cx, |window, cx| Labelled {
+        focus: FocusLayer::new("t", cx),
+        kv: cx.new(|cx| KeyValueTableState::new(window, cx)),
+        rows: vec![row("DXVK_HUD", "1")],
+    });
+    let recorded = recorded(cx);
+    assert_eq!(name_of(&recorded, "t.0.key.kit").as_deref(), Some("Key"));
+    assert_eq!(
+        name_of(&recorded, "t.0.value.kit").as_deref(),
+        Some("Value")
+    );
+    assert_eq!(name_of(&recorded, "t.0.remove").as_deref(), Some(REMOVE));
+    // The names change nothing about editing: the rows still report as before.
+    keys(cx, "tab");
+    type_text(cx, "X");
+    assert_eq!(
+        view.read_with(cx, |v: &Labelled, _| v.rows.clone()),
+        [row("DXVK_HUDX", "1")]
+    );
+}
+
+#[gpui::test]
+fn without_screen_labels_the_default_names_hold(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Recorder::default()));
+    let (_view, cx) = table(cx, vec![row("A", "1")]);
+    let recorded = recorded(cx);
+    for (key, name) in [
+        ("t.0.key.kit", "Name 1"),
+        ("t.0.value.kit", "Value 1"),
+        ("t.0.remove", "Remove row 1"),
+        ("t.add", "Add variable"),
+    ] {
+        assert_eq!(name_of(&recorded, key).as_deref(), Some(name), "{key}");
+    }
 }

@@ -37,6 +37,7 @@ pub mod flow;
 pub mod gate_modal;
 pub mod pipeline;
 pub mod preview_modal;
+pub mod subtabs;
 
 use pipeline::detail::{self, DetailModel};
 use pipeline::NodeProbe;

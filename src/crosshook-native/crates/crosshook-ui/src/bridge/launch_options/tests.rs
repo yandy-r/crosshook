@@ -419,3 +419,48 @@ fn apply_env_vars_replaces_only_the_record() {
         revision_of(base.0.clone())
     );
 }
+
+/// Classic's environment save (`useLaunchEnvironmentAutosave`): load the profile
+/// for edit, replace `launch.custom_env_vars`, save through `ProfileWriter`.
+fn classic_environment_save(fixture: &FixtureApp, env_vars: EnvVarRecord) {
+    let app = fixture.app().clone();
+    run_on_app(fixture, async move {
+        let services = app.services();
+        let profile = services.profiles.load(GAME.to_owned()).await?;
+        let mut profile = services.collections.apply_defaults(profile, None).await?;
+        profile.clear_extra();
+        let mut profile = crosshook_core::profile::normalize_profile_for_edit(profile);
+        profile.launch.custom_env_vars = env_vars;
+        services.profiles.save(GAME.to_owned(), profile).await
+    })
+    .expect("classic save");
+}
+
+#[test]
+fn an_environment_save_is_byte_identical_to_classic() {
+    let fixture = fixture_app().expect("fixture app");
+    let seed = std::fs::read(profile_path(&fixture, GAME)).expect("seed");
+    let port = AppLaunchOptions::for_fixture(&fixture);
+    let load = wait(port.load_environment(GAME.to_owned())).expect("load");
+    let vars = record(&[
+        ("DXVK_HUD", "fps"),
+        ("PROTON_LOG", "1"),
+        ("WINEDEBUG", "-all"),
+    ]);
+    let outcome =
+        wait(port.save_environment(save_job(load.base, vars.clone(), Some(load.revision))));
+    assert!(
+        matches!(outcome, EnvironmentSaveOutcome::Committed { .. }),
+        "{outcome:?}"
+    );
+    let native = std::fs::read(profile_path(&fixture, GAME)).expect("native bytes");
+
+    std::fs::write(profile_path(&fixture, GAME), &seed).expect("restore seed");
+    classic_environment_save(&fixture, vars);
+    let classic = std::fs::read(profile_path(&fixture, GAME)).expect("classic bytes");
+    assert_eq!(
+        String::from_utf8_lossy(&native),
+        String::from_utf8_lossy(&classic),
+        "the native environment save writes what Classic writes"
+    );
+}

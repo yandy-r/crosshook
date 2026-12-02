@@ -90,6 +90,13 @@ pub(super) async fn load(
     Ok(environment_load(load_for_edit(app, name).await?))
 }
 
+/// An environment load for UI tests whose fake port has no store: `env_vars`
+/// on a default profile, with that profile's revision.
+#[must_use]
+pub fn environment_test_load(env_vars: &EnvVarRecord) -> EnvironmentLoad {
+    environment_load(apply_env_vars(&GameProfile::default(), env_vars))
+}
+
 /// `profile` as an environment load: its record and the revision of the file.
 fn environment_load(profile: GameProfile) -> EnvironmentLoad {
     let base = ProfileBase(profile);

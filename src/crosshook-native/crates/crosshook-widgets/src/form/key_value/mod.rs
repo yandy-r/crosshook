@@ -51,6 +51,11 @@ impl CellErrors {
 /// Focus ids are stable per cell: `<id>.<row>.key`, `<id>.<row>.value`, `<id>.<row>.remove`
 /// and `<id>.add`. Adding a row focuses its name input; removing one focuses the remove button
 /// that takes its place (or the one above, or the add button).
+///
+/// By default an input's accessible name starts with its placeholder ("Name 2") and a remove
+/// button is "Remove row 2". A screen that ports a Classic `<label>` sets its own with
+/// [`KeyValueTable::key_label`], [`KeyValueTable::value_label`] and
+/// [`KeyValueTable::remove_label`].
 pub struct KeyValueTable {
     id: SharedString,
     state: Entity<KeyValueTableState>,
@@ -59,6 +64,12 @@ pub struct KeyValueTable {
     key_placeholder: SharedString,
     value_placeholder: SharedString,
     add_label: SharedString,
+    /// Fixed accessible name of every name input, when the screen sets one.
+    key_label: Option<SharedString>,
+    /// Fixed accessible name of every value input, when the screen sets one.
+    value_label: Option<SharedString>,
+    /// Fixed accessible name of every remove button, when the screen sets one.
+    remove_label: Option<SharedString>,
     zone: Zone,
     disabled: bool,
     /// The screen's own validation, one entry per row in order (rows past the end are valid).
@@ -82,6 +93,9 @@ impl KeyValueTable {
             key_placeholder: "Name".into(),
             value_placeholder: "Value".into(),
             add_label: "Add variable".into(),
+            key_label: None,
+            value_label: None,
+            remove_label: None,
             zone: Zone::Content,
             disabled: false,
             cell_errors: None,
@@ -111,6 +125,26 @@ impl KeyValueTable {
     /// The add button's text.
     pub fn add_label(mut self, label: impl Into<SharedString>) -> Self {
         self.add_label = label.into();
+        self
+    }
+
+    /// The accessible name of every name input (Classic's `<label>` for the column), instead
+    /// of the placeholder followed by the row number.
+    pub fn key_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.key_label = Some(label.into());
+        self
+    }
+
+    /// The accessible name of every value input (Classic's `<label>` for the column).
+    pub fn value_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.value_label = Some(label.into());
+        self
+    }
+
+    /// The accessible name of every remove button (Classic's `aria-label`), instead of
+    /// "Remove row N".
+    pub fn remove_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.remove_label = Some(label.into());
         self
     }
 
@@ -217,7 +251,11 @@ impl KeyValueTable {
         let key = TextCell {
             id: self.focus_id(index, "key"),
             input: &key,
-            label: format!("{} {n}", self.key_placeholder),
+            label: self
+                .key_label
+                .clone()
+                .unwrap_or_else(|| format!("{} {n}", self.key_placeholder).into())
+                .to_string(),
             suggestions: None,
             zone: self.zone,
             layer: 0,
@@ -229,7 +267,11 @@ impl KeyValueTable {
         let value = TextCell {
             id: self.focus_id(index, "value"),
             input: &value,
-            label: format!("{} {n}", self.value_placeholder),
+            label: self
+                .value_label
+                .clone()
+                .unwrap_or_else(|| format!("{} {n}", self.value_placeholder).into())
+                .to_string(),
             suggestions: None,
             zone: self.zone,
             layer: 0,
@@ -295,10 +337,14 @@ impl KeyValueTable {
             styles::icon(theme, Icon::X, IconSize::Sm, ColorToken::TextMuted),
         );
         let state = self.state.clone();
+        let name = self
+            .remove_label
+            .clone()
+            .unwrap_or_else(|| format!("Remove row {}", index + 1).into());
         Focusable::new(
             self.focus_id(index, "remove"),
             self.zone,
-            A11y::new(Role::Button, format!("Remove row {}", index + 1)),
+            A11y::new(Role::Button, name),
             face,
         )
         .disabled(self.disabled)

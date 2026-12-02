@@ -97,8 +97,8 @@ pub use launch::{
     InstallUpdate, LaunchPort, LaunchTarget, SessionFeed, StartedLaunch,
 };
 pub use launch_options::{
-    apply_env_vars, environment_revision, AppLaunchOptions, EnvironmentLoad, EnvironmentSaveJob,
-    EnvironmentSaveOutcome, LaunchOptionsPort,
+    apply_env_vars, environment_revision, environment_test_load, AppLaunchOptions, EnvironmentLoad,
+    EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort,
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
