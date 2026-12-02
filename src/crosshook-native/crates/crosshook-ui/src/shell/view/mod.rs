@@ -70,6 +70,10 @@ pub struct ShellHost {
     /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
     /// keeps the Launch button's "not in the native preview" toast.
     pub launch: Option<ShellLaunchHost>,
+    /// Whether neither single-instance guard protects this process (the startup report's
+    /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
+    /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
+    pub instance_unguarded: bool,
     /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
     /// the theme and the input source share. `true` starts the controller reader with the
     /// shell; tests leave it `false` and attach a synthetic source with
@@ -127,6 +131,9 @@ pub struct Shell {
     drawn: Option<(Regions, f32)>,
     sidebar_scroll: ScrollHandle,
     page_scroll: ScrollHandle,
+    /// The unguarded-instance warning was dismissed this session (runtime-only;
+    /// a restart shows it again, like Classic's `sessionStorage` flag).
+    instance_warning_dismissed: bool,
     handoff_error: Option<SharedString>,
     handoff_pending: bool,
     me: WeakEntity<Shell>,
@@ -218,6 +225,7 @@ impl Shell {
             drawn: None,
             sidebar_scroll: ScrollHandle::new(),
             page_scroll: ScrollHandle::new(),
+            instance_warning_dismissed: false,
             handoff_error: None,
             handoff_pending: false,
             me: cx.entity().downgrade(),
@@ -390,6 +398,18 @@ impl Shell {
 
     fn persist(&self) {
         (self.host.persist)(self.prefs);
+    }
+
+    /// The unguarded-instance warning shows: this process is unguarded and
+    /// the user has not dismissed the warning this session.
+    pub fn instance_warning_visible(&self) -> bool {
+        self.host.instance_unguarded && !self.instance_warning_dismissed
+    }
+
+    /// Dismisses the unguarded-instance warning for this session only.
+    pub fn dismiss_instance_warning(&mut self, cx: &mut Context<Self>) {
+        self.instance_warning_dismissed = true;
+        cx.notify();
     }
 
     /// Hands the instance to Classic, which opens at `target`; shows the reason if that fails.

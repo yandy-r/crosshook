@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
-use super::panels::{INSPECTOR_HANDLE_ID, RESIZE_STEP};
+use super::panels::{INSPECTOR_HANDLE_ID, INSTANCE_WARNING_DISMISS_ID, RESIZE_STEP};
 use super::{RegionProbe, Shell, ShellHost, OPEN_CLASSIC_ID};
 use crate::shell::actions::{self, SkipToContent};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs, Rect};
@@ -74,6 +74,7 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
         library: None,
         hero: None,
         launch: None,
+        instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     }
@@ -600,6 +601,25 @@ fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppC
         button.y >= body.y && button.y + button.height <= body.y + body.h,
         "button {button:?} outside the body {body}"
     );
+}
+
+/// The unguarded-instance warning (YAN-1939): hidden while guarded, shown
+/// while unguarded, and its dismiss button hides it for the session.
+#[gpui::test]
+fn unguarded_instance_warning_shows_and_dismisses(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    assert!(!view.read_with(cx, |shell, _| shell.instance_warning_visible()));
+
+    let log = Rc::new(RefCell::new(HostLog::default()));
+    let mut unguarded = host(&log, DEFAULTS);
+    unguarded.instance_unguarded = true;
+    let (view, cx) = cx.add_window_view(|window, cx| Shell::new(unguarded, window, cx));
+    resize(cx, 1440.0, 900.0);
+    assert!(view.read_with(cx, |shell, _| shell.instance_warning_visible()));
+    focus(&view, cx, INSTANCE_WARNING_DISMISS_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(!view.read_with(cx, |shell, _| shell.instance_warning_visible()));
 }
 
 /// The shell's toasts are spoken through its live regions (M1-51).

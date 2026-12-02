@@ -213,6 +213,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         library: Some(library),
         hero: None,
         launch: None,
+        instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
