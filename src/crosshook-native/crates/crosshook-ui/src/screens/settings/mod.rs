@@ -14,11 +14,11 @@
 //! banner. The SteamGridDB key only ever travels as a [`Secret`].
 
 mod accessibility;
-mod layout;
 mod advanced;
 mod appearance;
 mod controls;
 mod general;
+mod layout;
 mod placeholders;
 mod prefix_deps;
 mod profiles;
@@ -29,9 +29,7 @@ mod steamgriddb;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crosshook_view_model::settings::{
-    PageEffect, PageIntent, SettingsPageModel, SettingsSection,
-};
+use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
 use crosshook_widgets::form::{SecretInputState, SelectState, TextInputState};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::Overlays;

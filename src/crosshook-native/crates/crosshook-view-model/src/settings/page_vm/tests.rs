@@ -190,7 +190,10 @@ fn steam_key_saves_only_through_the_dedicated_effect_and_stays_redacted() {
         }
         other => panic!("expected SaveSteamKey, got {other:?}"),
     }
-    vm.reduce(PageIntent::SteamKeyFinished(Ok(true), Secret::new("sgdb-secret-123")));
+    vm.reduce(PageIntent::SteamKeyFinished(
+        Ok(true),
+        Secret::new("sgdb-secret-123"),
+    ));
     assert!(vm.snapshot().has_steamgriddb_key);
     assert_eq!(vm.steam_key_notice(), Some("API key saved."));
     assert!(vm.draft().steamgriddb_key.is_empty());
@@ -248,15 +251,14 @@ fn edits_made_before_the_first_load_survive_it() {
 #[test]
 fn a_key_typed_during_its_save_survives_the_success() {
     let mut vm = loaded_vm();
-    vm.reduce(PageIntent::Edit(SettingsEdit::SteamKey(Secret::new("first"))));
+    vm.reduce(PageIntent::Edit(SettingsEdit::SteamKey(Secret::new(
+        "first",
+    ))));
     let _ = vm.reduce(PageIntent::SaveSteamKey);
     vm.reduce(PageIntent::Edit(SettingsEdit::SteamKey(Secret::new(
         "replacement",
     ))));
-    vm.reduce(PageIntent::SteamKeyFinished(
-        Ok(true),
-        Secret::new("first"),
-    ));
+    vm.reduce(PageIntent::SteamKeyFinished(Ok(true), Secret::new("first")));
     assert_eq!(vm.draft().steamgriddb_key.expose(), "replacement");
 }
 

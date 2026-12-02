@@ -7,8 +7,8 @@ use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, Context, Entity, IntoElement as _,
-    InteractiveElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
+    div, prelude::FluentBuilder as _, AnyElement, App, Context, Entity, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window,
 };
 
