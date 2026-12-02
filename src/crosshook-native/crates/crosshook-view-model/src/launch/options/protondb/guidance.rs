@@ -379,7 +379,15 @@ impl crate::ViewModel for ProtonDbGuidance {
     fn reduce(&mut self, intent: ProtonDbIntent) -> Vec<ProtonDbEffect> {
         match intent {
             ProtonDbIntent::Show { profile, app_id } => self.show(profile, &app_id),
-            ProtonDbIntent::Refresh => self.begin_lookup(true),
+            ProtonDbIntent::Refresh => {
+                // The suggestions in flight read the old cache: they are
+                // outdated, and reload once the forced lookup lands.
+                let mut effects = self.begin_lookup(true);
+                if !effects.is_empty() {
+                    effects.extend(self.begin_suggestions());
+                }
+                effects
+            }
             ProtonDbIntent::LookupFinished { generation, result } => {
                 self.finish_lookup(generation, result)
             }

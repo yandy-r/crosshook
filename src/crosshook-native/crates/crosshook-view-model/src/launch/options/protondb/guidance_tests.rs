@@ -83,10 +83,9 @@ fn an_app_id_change_resets_and_drops_old_results() {
             },
             [load(6, "730")],
         )
-        // A reload asked for during a Refresh waits for it; the request
-        // that started before it is outdated.
+        // A Refresh outdates the request that started before it and
+        // reloads the suggestions once it lands.
         .step(ProtonDbIntent::Refresh, [lookup(5, "730", true)])
-        .step(ProtonDbIntent::ReloadSuggestions, [])
         .step(
             ProtonDbIntent::SuggestionsFinished {
                 generation: 6,
@@ -391,5 +390,20 @@ fn another_profile_of_the_same_app_drops_what_the_old_one_showed() {
             assert_eq!(s.status(), None);
         })
         .step(show("B", "620"), [])
+        .into_inner();
+}
+
+#[test]
+fn a_reload_asked_for_during_a_refresh_waits_for_it() {
+    showing_620()
+        .step(ProtonDbIntent::Refresh, [lookup(3, "620", true)])
+        .step(ProtonDbIntent::ReloadSuggestions, [])
+        .step(
+            ProtonDbIntent::LookupFinished {
+                generation: 3,
+                result: Ok(LookupResult::default()),
+            },
+            [load(6, "620")],
+        )
         .into_inner();
 }
