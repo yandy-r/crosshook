@@ -254,8 +254,10 @@ trimmed names and an optional runtime-only `WriteOrigin`. `save` leaves the
 origin absent; native autosave calls `save_with_origin` so its own event can be
 correlated without suppressing another writer's change. Dedicated launch and
 section writers expose matching `save_*_with_origin` variants for their native
-bridges. The facade picks the `ProfileChangeReason`, so callers cannot
-mislabel provenance.
+bridges. `create` is the create-only full save (the native onboarding
+wizard): it checks that no profile has the name and writes under the same
+writer lock, returning `Conflict` and writing nothing when one does. The
+facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
 
 - **Health invalidation scope.** Full save, rename, duplicate, rollback,
   Proton migration and the Lutris, community and Steam library imports delete the

@@ -238,8 +238,9 @@ it; the first-run trigger and Library "Add game" are the entry-point change that
   snapshot, probe, `dismiss_onboarding`; `bridge::OnboardingEffects`), `editor_runner` the
   editor's, `clipboard` and `links` the Copy command and Open docs seams, `steam_deck` the
   keyboard hint. Build the editor runner with `ProfileEditorEffects::creating_runner`: a new
-  profile's save then goes through `ProfileEditorPort::create`, which refuses a name a saved
-  profile already has (the Profiles screen's `runner` keeps upserting behind its overwrite
+  profile's save then goes through `ProfileEditorPort::create` (`ProfileWriter::create`, which
+  checks the name and writes under one writer lock), refusing a name a saved profile already has
+  (the Profiles screen's `runner` keeps upserting behind its overwrite
   review). `open(overlays, seed, on_close, ..)` returns `false` and opens nothing when the wizard
   is open, the overlay stack is full, or the editor is still finishing a save from an earlier
   opening; `on_close` gets the saved name, or `None` when setup was skipped, exactly once.

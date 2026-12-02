@@ -564,21 +564,21 @@ impl ProfileEditorPort for AppProfileEditor {
     fn create(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>> {
         let app = self.app.clone();
         let refused = duplicate_name_message(&name);
+        // The writer checks the name and writes under one lock, so a profile another save or
+        // import created under this name in the meantime is refused, never replaced.
         let work = self.run(async move {
-            let services = app.services();
-            // Listed in the same app-runtime task as the write, so the check sits right before
-            // it (the writer's lock serializes writes, not this check).
-            if services.profiles.list().await?.contains(&name) {
-                return Ok(false);
-            }
-            services.profiles.save(name, profile).await?;
-            Ok::<_, crosshook_app::AppError>(true)
+            app.services()
+                .profiles
+                .create(name, profile)
+                .await
+                .map(|_| ())
         });
         Box::pin(async move {
-            if work.await?? {
-                Ok(())
-            } else {
-                Err(ServiceError::validation("profile", refused))
+            match work.await? {
+                Err(error) if error.kind() == AppErrorKind::Conflict => {
+                    Err(ServiceError::validation("profile", refused))
+                }
+                result => Ok(result?),
             }
         })
     }
