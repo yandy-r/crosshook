@@ -15,7 +15,7 @@ from pathlib import Path
 
 import bench_guard
 from bench_capture import CaptureError, capture
-from bench_cli import SCHEMAS, arguments
+from bench_cli import NATIVE_SCENARIOS, SCHEMAS, arguments
 from bench_flatpak import FlatpakSandboxScope
 from bench_guard import (
     ENV_SCENARIO,
@@ -142,6 +142,10 @@ def _require_gates(args, driven: list[str]) -> None:
                               or ("G5" in driven and "health_table" in args.scenarios["G5"])):
         raise CaptureError("FIXTURES_REQUIRED: the health scenarios need the 500-profile fixtures "
                            "(≥ 300 health rows)")
+    library = [name for metric in ("G4", "G5") if metric in driven
+               for name in args.scenarios[metric] if name in NATIVE_SCENARIOS]
+    if library and not args.fixtures:
+        raise CaptureError(f"FIXTURES_REQUIRED: {','.join(library)} need the 500-profile fixtures")
 
 
 def write_result(path: Path, metric: str, rows: list[dict]) -> None:

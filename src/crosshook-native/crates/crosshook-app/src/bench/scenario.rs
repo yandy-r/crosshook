@@ -10,7 +10,7 @@ use super::util::claim;
 static SCENARIO_ERROR_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// Compiled-in scenario names, in the order the runner drives them.
-const ALL: [Scenario; 8] = [
+const ALL: [Scenario; 11] = [
     Scenario::Search,
     Scenario::ToggleFavorite,
     Scenario::ToggleOptimization,
@@ -19,6 +19,9 @@ const ALL: [Scenario; 8] = [
     Scenario::ReplayScroll,
     Scenario::HealthTable,
     Scenario::HealthScroll,
+    Scenario::LibrarySearch,
+    Scenario::LibraryGrid,
+    Scenario::LibraryList,
 ];
 
 /// The scenario the runner selected for this process.
@@ -38,6 +41,12 @@ pub(super) enum Scenario {
     ReplayScroll,
     HealthTable,
     HealthScroll,
+    /// Native only: G5 typing into the production Library's search field.
+    LibrarySearch,
+    /// Native only: G4 scroll of the production Library grid.
+    LibraryGrid,
+    /// Native only: G4 scroll of the production Library list.
+    LibraryList,
 }
 
 impl Scenario {
@@ -52,6 +61,9 @@ impl Scenario {
             Self::ReplayScroll => "replay_scroll",
             Self::HealthTable => "health_table",
             Self::HealthScroll => "health_scroll",
+            Self::LibrarySearch => "library_search",
+            Self::LibraryGrid => "library_grid",
+            Self::LibraryList => "library_list",
         }
     }
 

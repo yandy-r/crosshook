@@ -156,9 +156,20 @@ fn open_main_window(
     let plan = session.plan().clone();
     match root {
         RootView::App => {
+            // Bench runs open the stand-in bench view, except the idle probe (G3/G7) and the
+            // production-shell scenarios, which observe the real shell.
+            let library_scenario = bridge::bench::enabled()
+                .then(bridge::bench::library_scenario)
+                .flatten();
             let idle_probe = if bridge::bench::enabled() {
-                if std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1") {
+                if library_scenario.is_none()
+                    && std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1")
+                {
                     return crate::bench::open(options, session, cx);
+                }
+                if library_scenario.is_some() {
+                    // Marks carry CLOCK_MONOTONIC microseconds; declare the resolution.
+                    bridge::bench::clock_floor();
                 }
                 Some(bridge::bench::start_idle(session)?)
             } else {
@@ -171,7 +182,7 @@ fn open_main_window(
                 }
                 let adapter = describe_window(window, &plan);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
-                cx.new(|cx| {
+                let shell = cx.new(|cx| {
                     Shell::new(
                         ShellHost {
                             detail: detail.into(),
@@ -180,7 +191,11 @@ fn open_main_window(
                         window,
                         cx,
                     )
-                })
+                });
+                if let Some(scenario) = library_scenario {
+                    crate::bench::library::attach(&shell, scenario, window, cx);
+                }
+                shell
             })?;
             if let Some(notice) = notice {
                 let overlays = shell.read(cx).overlays().clone();

@@ -28,10 +28,14 @@ from bench_input import KEY_ENTER, KEY_K, KEY_LEFTCTRL, InputDevice
 from bench_kwin import KWinScripts, find_window, input_device_sysnames
 from bench_present import LOG_GLOB, FocusTail, PresentLog, distinct_sizes, parse_log, toplevel_frames
 from bench_provenance import write_private
+from bench_lockgate import BackgroundLockGate
 from bench_session import locked_error, session_locked
 
 NOTICE = "BENCH_NOTICE: injecting input into the bench window; do not touch the keyboard or mouse"
-SCENARIOS = ("library", "console", "settings", "health")
+SCENARIOS = ("library", "console", "settings", "health", "library_grid", "library_list")
+# Native only: the production Library (bench_cli.NATIVE_SCENARIOS); the app reports readiness with
+# BENCH_BEGIN, see bench_drivers_library.
+LIBRARY_SCENARIOS = ("library_grid", "library_list")
 WINDOW_W, WINDOW_H = 1280, 900
 # The console log renders only in the wide layout (>= 1440 px wide); at 1280 px the shell shows a
 # status bar instead, so console scenarios (G4 console, G8) use a wider window.
@@ -39,9 +43,10 @@ CONSOLE_WINDOW_W, CONSOLE_WINDOW_H = 1600, 1000
 CONSOLE_CURSOR = (800, 860)       # over Classic's console drawer of the wide layout; see aim_console
 CONSOLE_BOUNDS_TIMEOUT_S = 5.0    # an app that reports its console re-reports it after the resize
 CURSOR_OFFSET = {"library": (640, 450), "settings": (640, 450), "health": (640, 450),
-                 "console": CONSOLE_CURSOR}
+                 "console": CONSOLE_CURSOR, "library_grid": (640, 450), "library_list": (640, 450)}
 WINDOW_SIZE = {"library": (WINDOW_W, WINDOW_H), "settings": (WINDOW_W, WINDOW_H),
-               "health": (WINDOW_W, WINDOW_H), "console": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H)}
+               "health": (WINDOW_W, WINDOW_H), "console": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
+               "library_grid": (WINDOW_W, WINDOW_H), "library_list": (WINDOW_W, WINDOW_H)}
 SCROLL_NOTCHES = 90          # per direction; 90 notches at 33 ms is about 3 s
 IDLE_S = 1.0                 # console: no presented frame for this long means the replay is done
 IDLE_TIMEOUT_S = 25.0        # 50k lines at the 5000 lines/s cap take about 10 s
@@ -52,6 +57,13 @@ FOCUS_TIMEOUT_S = 1.0
 FOCUS_POLL_S = 0.05
 MARK_SLICE_S = 0.25          # a mark wait is sliced so a lost focus or dead app is noticed early
 HEALTH_SCENARIO = "health_scroll"  # the app scenario that opens and reports the health page
+# The native Library scenarios scroll faster than any refresh rate (a notch every 4 ms, 250/s), so
+# the app always has scroll input pending at each vblank: a renderer that moves content by a whole
+# notch per event (no smooth-scroll animation) presents once per notch, and at the 33 ms cadence its
+# frame intervals would only echo the input. 75-notch legs keep the scroll inside the 500-card page.
+FAST_NOTCH_S = 0.004
+FAST_SCROLL_LEG = 75
+FAST_SCROLL_NOTCHES = 375    # per direction: 750 notches, about 3 s
 LOG_STALL_S = 2.0            # a scrolling app commits far more often than this
 LOCK_CHECK_S = 0.3
 DEVICE_SETTLE_S = 1.5
@@ -148,8 +160,8 @@ def prepare_scenario(scenario: str, env: dict[str, str], flatpak: bool) -> dict[
     """Return `env` adjusted for `scenario`.
 
     Every scenario shares one isolated root, so each starts from no `settings.toml`; `console`
-    then writes the one setting it needs, and `health` asks the app to open the health page
-    (`health_scroll`) instead.
+    then writes the one setting it needs, `health` asks the app to open the health page
+    (`health_scroll`) instead, and the native `library_grid`/`library_list` pass their own name.
     """
     if scenario not in SCENARIOS:
         raise CaptureError(f"UNKNOWN_SCENARIO: {scenario[:40]!r}")
@@ -158,6 +170,9 @@ def prepare_scenario(scenario: str, env: dict[str, str], flatpak: bool) -> dict[
     _remove_settings(path)  # a console iteration's file must not leak into the next scenario
     if scenario == "health":
         updated[bench_guard.ENV_SCENARIO] = HEALTH_SCENARIO
+        return updated
+    if scenario in LIBRARY_SCENARIOS:
+        updated[bench_guard.ENV_SCENARIO] = scenario  # the native app's own scenario token
         return updated
     if scenario != "console":
         return updated
@@ -360,9 +375,25 @@ def _wait_idle(proc, log_dir: Path, clock, sleep, timeout_s: float = IDLE_TIMEOU
     raise CaptureError(f"{code}: the {what} kept presenting for {timeout_s:.0f} s")
 
 
-def _scroll_pattern() -> list[int]:
-    leg = [-1] * SCROLL_LEG + [1] * SCROLL_LEG
-    return leg * (SCROLL_NOTCHES // SCROLL_LEG)
+@dataclass(frozen=True)
+class ScrollPlan:
+    notch_s: float
+    leg: int
+    notches: int  # per direction
+
+
+DEFAULT_PLAN = ScrollPlan(NOTCH_S, SCROLL_LEG, SCROLL_NOTCHES)
+FAST_PLAN = ScrollPlan(FAST_NOTCH_S, FAST_SCROLL_LEG, FAST_SCROLL_NOTCHES)
+
+
+def scroll_plan(scenario: str) -> ScrollPlan:
+    """The wheel cadence of a G4 scenario: the faster-than-refresh one for the native Library."""
+    return FAST_PLAN if scenario in LIBRARY_SCENARIOS else DEFAULT_PLAN
+
+
+def _scroll_pattern(plan: ScrollPlan = DEFAULT_PLAN) -> list[int]:
+    leg = [-1] * plan.leg + [1] * plan.leg
+    return leg * (plan.notches // plan.leg)
 
 
 def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDevice,
@@ -398,24 +429,30 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
     dev.wheel(1)
     _wait_focus(tail, "pointer", clock, sleep, lambda: CaptureError(
         "POINTER_NOT_OVER_WINDOW: no pointer enter on the app window after placing it"))
-    period_ns = int(NOTCH_S * 1e9)
+    plan = scroll_plan(scenario)
+    period_ns = int(plan.notch_s * 1e9)
     growth = _GrowthWatch(tail, clock)
+    scroll_gate = BackgroundLockGate(LOCK_CHECK_S, session_locked) if plan is FAST_PLAN else gate
     due_ns = clock()
     start_ns = last_ns = 0
-    for direction in _scroll_pattern():
-        due_ns = _pace(clock, sleep, due_ns, period_ns)
-        _require_running(proc, "during the scroll")
-        gate.check("during the scroll")
-        if not tail.focused("pointer"):
-            raise _lost("pointer", "during the scroll")
-        growth.check()
-        last_ns = dev.wheel(direction)
-        start_ns = start_ns or last_ns
+    try:
+        for direction in _scroll_pattern(plan):
+            due_ns = _pace(clock, sleep, due_ns, period_ns)
+            _require_running(proc, "during the scroll")
+            scroll_gate.check("during the scroll")
+            if not tail.focused("pointer"):
+                raise _lost("pointer", "during the scroll")
+            growth.check()
+            last_ns = dev.wheel(direction)
+            start_ns = start_ns or last_ns
+    finally:
+        if scroll_gate is not gate:
+            scroll_gate.close()
     end_ns = last_ns + TAIL_NS
     _finish(end_ns, clock, sleep)
     if events is not None:
         events.check()  # a malformed marker line or BENCH_ERROR no wait reached
-    return DriveResult(start_ns, end_ns, 2 * SCROLL_NOTCHES, last_ns - start_ns)
+    return DriveResult(start_ns, end_ns, 2 * plan.notches, last_ns - start_ns)
 
 
 def _triangle(step: int, period: int, low: int, high: int) -> int:

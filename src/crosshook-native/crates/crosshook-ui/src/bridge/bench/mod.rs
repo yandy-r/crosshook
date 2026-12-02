@@ -84,6 +84,56 @@ pub(crate) fn hardware_key(scenario: &str, key: &str, odd: bool) -> Option<Comma
     }
 }
 
+/// A Library scenario that runs against the production shell instead of the stand-in bench view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LibraryScenario {
+    /// G5: type into the Library search field.
+    Search,
+    /// G4: scroll the Library grid.
+    Grid,
+    /// G4: scroll the Library list.
+    List,
+}
+
+impl LibraryScenario {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "library_search" => Self::Search,
+            "library_grid" => Self::Grid,
+            "library_list" => Self::List,
+            _ => return None,
+        })
+    }
+
+    /// The allowlisted token the app-side markers carry.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Search => "library_search",
+            Self::Grid => "library_grid",
+            Self::List => "library_list",
+        }
+    }
+}
+
+/// The production-shell Library scenario selected for this process, if any.
+pub(crate) fn library_scenario() -> Option<LibraryScenario> {
+    bench::active_scenario().and_then(|scenario| LibraryScenario::parse(scenario.name))
+}
+
+/// `BENCH_BEGIN` for a scenario whose runner needs only a readiness signal (G4).
+pub(crate) fn begin() {
+    if let Err(error) = bench::bench_begin() {
+        eprintln!("BENCH_ERROR: {error}");
+    }
+}
+
+/// Clock samples, `BENCH_BEGIN` and the first `armed` mark of an input scenario (G5).
+pub(crate) fn arm_input(scenario: &str) {
+    if let Err(error) = arm_hardware(scenario) {
+        eprintln!("BENCH_ERROR: {error}");
+    }
+}
+
 pub(crate) fn scenario_mark(scenario: &str, seq: u32, phase: &str) {
     if let Err(error) = bench::bench_mark(scenario, seq, phase, elapsed_ms()) {
         eprintln!("BENCH_ERROR: {error}");
@@ -315,6 +365,21 @@ pub(crate) fn startup_delay() -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_scenarios_round_trip_and_reject_the_stand_in_ones() {
+        for scenario in [
+            LibraryScenario::Search,
+            LibraryScenario::Grid,
+            LibraryScenario::List,
+        ] {
+            assert_eq!(LibraryScenario::parse(scenario.name()), Some(scenario));
+            assert!(Command::parse(scenario.name()).is_none());
+        }
+        for name in ["search", "dpad", "replay_scroll", "library", ""] {
+            assert_eq!(LibraryScenario::parse(name), None);
+        }
+    }
 
     /// The negative control must clear the gate's worst-case margin (10%
     /// of the 500 ms warm budget) even after one frame is absorbed; see

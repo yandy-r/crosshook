@@ -66,9 +66,10 @@ class TypeScriptAllowlistTests(unittest.TestCase):
         entries = MAP_KEY.findall(read(BENCH_TS / "benchScenarios.ts"))
         self.assertTrue(entries, "benchScenarios.ts: no SCENARIOS map entries found; update this test")
         g5 = {literal or constants[name] for literal, name in entries}
-        self.assertEqual(g5, set(bench_events.G5_SCENARIOS))
+        # The native-only Library scenarios run crosshook-ui's production shell; Classic has no probe.
+        self.assertEqual(g5, set(bench_events.G5_SCENARIOS) - bench_cli.NATIVE_SCENARIOS)
         extras = {constants["HEALTH_SCROLL_SCENARIO"], constants["REPLAY_SCENARIO"]}
-        self.assertEqual(g5 | extras, set(bench_events.SCENARIOS))
+        self.assertEqual(g5 | extras, set(bench_events.SCENARIOS) - bench_cli.NATIVE_SCENARIOS)
 
     def test_the_health_row_threshold_and_wait_mirror_the_runner(self):
         text = read(BENCH_TS / "healthTable.ts")
@@ -90,7 +91,15 @@ class RunnerAllowlistTests(unittest.TestCase):
 
     def test_the_app_scenario_of_each_opt_in_scenario_is_known_to_the_reader(self):
         self.assertIn(bench_drivers.HEALTH_SCENARIO, bench_events.SCENARIOS)
-        self.assertIn(bench_cli.SUPPLEMENTAL_SCENARIOS["G5"][0], bench_events.G5_SCENARIOS)
+        for name in bench_cli.SUPPLEMENTAL_SCENARIOS["G5"]:
+            self.assertIn(name, bench_events.G5_SCENARIOS)
+        for name in bench_drivers.LIBRARY_SCENARIOS:
+            self.assertIn(name, bench_events.G4_BEGIN_SCENARIOS)
+
+    def test_the_native_scenarios_are_opt_in_supplementals(self):
+        supplementals = {name for names in bench_cli.SUPPLEMENTAL_SCENARIOS.values() for name in names}
+        self.assertLessEqual(bench_cli.NATIVE_SCENARIOS, supplementals)
+        self.assertEqual(set(bench_drivers.LIBRARY_SCENARIOS), bench_cli.NATIVE_SCENARIOS - {"library_search"})
 
 
 if __name__ == "__main__":

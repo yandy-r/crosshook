@@ -31,7 +31,11 @@ SCENARIOS = {"G4": ("library", "console", "settings"),
              "G9": ("resize",)}
 # Opt-in scenarios: selectable with --scenario, never part of a metric's default list, so the
 # canonical baselines keep their scenario sets.
-SUPPLEMENTAL_SCENARIOS = {"G4": ("health",), "G5": ("health_table",)}
+SUPPLEMENTAL_SCENARIOS = {"G4": ("health", "library_grid", "library_list"),
+                          "G5": ("health_table", "library_search")}
+# Opt-in scenarios that only the native UI (crosshook-ui) answers: they run against its production
+# shell instead of its stand-in bench view, so a Classic build never sends their markers.
+NATIVE_SCENARIOS = frozenset({"library_grid", "library_list", "library_search"})
 DEFAULT_TRIALS, MIN_TRIALS, MAX_TRIALS = 20, 2, 200
 
 
@@ -88,10 +92,12 @@ def arguments(argv: list[str] | None = None):
     parser.add_argument("--collect", choices=("csv", "presentation"), default="csv")
     parser.add_argument("--scenario", help="comma list of input scenarios for --collect presentation: "
                         "G4 library,console,settings (default all) plus the opt-in health (the 300-row health "
-                        "table scroll); "
+                        "table scroll) and the native-only library_grid and library_list (the production "
+                        "Library's grid or list); "
                         "G5 search,toggle_favorite,toggle_optimization,dpad,route_switch (default all) "
-                        "plus the opt-in health_table (route switch to the 300-row health table); "
-                        "the health scenarios need --fixtures and are never run by default; "
+                        "plus the opt-in health_table (route switch to the 300-row health table) and the "
+                        "native-only library_search (typing into the production Library's search); "
+                        "the health and library scenarios need --fixtures and are never run by default; "
                         "G8 replay_scroll (default); G9 resize (default)")
     parser.add_argument("--trials", type=int, default=DEFAULT_TRIALS,
                         help=f"G5 trials per scenario and iteration (even, {MIN_TRIALS}..{MAX_TRIALS}, "

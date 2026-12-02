@@ -13,9 +13,11 @@
 //! - `CROSSHOOK_BENCH_LOG_RATE`           lines/s, 1..=5000 (default 5000)
 //! - `CROSSHOOK_BENCH_SCENARIO`           G5 scenario: `search`, `toggle_favorite`,
 //!   `toggle_optimization`, `dpad`, `route_switch`, `health_table` (the route switch into the
-//!   health table); G4 scenario: `health_scroll` (the health page scroll); G8 scenario:
+//!   health table), `library_search` (native only: typing into the production Library's
+//!   search field); G4 scenarios: `health_scroll` (the health page scroll), `library_grid` and
+//!   `library_list` (native only: the production Library's grid or list scroll); G8 scenario:
 //!   `replay_scroll`, which defers the replay (anything else: `BENCH_ERROR:`, no scenario).
-//!   Neither health scenario defers the replay
+//!   No scenario other than `replay_scroll` defers the replay
 //!
 //! READY marker: one `READY <CLOCK_MONOTONIC ns>` line on stderr, once per process.
 //!
