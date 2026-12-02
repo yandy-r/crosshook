@@ -59,7 +59,7 @@ impl ProfileWorkspaceView {
         match action {
             ProfileAction::Rename => self.request_rename(cx),
             ProfileAction::Duplicate => self.request_duplicate(cx),
-            ProfileAction::Delete => self.request_delete(cx),
+            ProfileAction::Delete => self.request_library_delete(cx),
         }
     }
 }

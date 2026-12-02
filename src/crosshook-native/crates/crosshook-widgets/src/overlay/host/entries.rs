@@ -97,6 +97,7 @@ impl OverlayHost {
     pub(super) fn open_menu(
         &mut self,
         anchor: AnchorTarget,
+        label: gpui::SharedString,
         items: Vec<MenuItem>,
         on_select: SelectFn,
         cx: &mut Context<Self>,
@@ -116,6 +117,7 @@ impl OverlayHost {
             entry.id,
             EntryContent::Menu {
                 anchor,
+                label,
                 view,
                 on_select,
                 chosen: None,

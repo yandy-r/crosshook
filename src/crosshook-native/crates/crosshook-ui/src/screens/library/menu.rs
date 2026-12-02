@@ -19,12 +19,13 @@ pub(super) fn open(
     anchor: AnchorTarget,
     cx: &mut App,
 ) {
-    let (name, items, overlays) = {
+    let (name, menu_label, items, overlays) = {
         let screen = screen.read(cx);
         let Some(card) = screen.vm.visible_at(index) else {
             return;
         };
         let name = card.name.clone();
+        let menu_label = format!("{} actions", super::card::display_name(card));
         let crud = screen.crud.is_some()
             && screen
                 .workspace
@@ -36,6 +37,7 @@ pub(super) fn open(
             .is_some_and(|port| port.available());
         (
             name,
+            menu_label,
             menu_items(
                 card.is_favorite,
                 screen.vm.favorites_available(),
@@ -53,8 +55,9 @@ pub(super) fn open(
         screen.send(LibraryIntent::Select(Some(name.clone())), cx);
     });
     let weak = screen.downgrade();
-    let _ = overlays.open_menu(
+    let _ = overlays.open_menu_named(
         anchor,
+        menu_label,
         items,
         move |action, window, cx| {
             if let Some(screen) = weak.upgrade() {

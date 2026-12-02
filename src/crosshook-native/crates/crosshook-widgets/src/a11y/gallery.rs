@@ -7,8 +7,10 @@
 //!     --features gallery --example a11y_gallery
 //! ```
 
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
+
 use gpui::{
-    div, px, rgb, AnyElement, App, Context, InteractiveElement as _, IntoElement,
+    canvas, div, px, rgb, AnyElement, App, Context, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, Styled as _, WeakEntity, Window,
 };
 
@@ -46,6 +48,7 @@ pub struct A11yGallery {
     proton_open: bool,
     volume: i32,
     card: usize,
+    log_bounds: Rc<RefCell<HashMap<u64, gpui::accesskit::Rect>>>,
 }
 
 type Change = fn(&mut A11yGallery, &mut App);
@@ -95,6 +98,7 @@ impl A11yGallery {
             proton_open: false,
             volume: 5,
             card: 0,
+            log_bounds: Rc::default(),
         }
     }
 
@@ -296,16 +300,52 @@ impl Render for A11yGallery {
                 .collect::<Vec<AnyElement>>()
         });
         let log = log();
-        #[cfg(test)]
-        super::snapshot::record_log("log", &log, cx);
-        let log_view = log
-            .clone()
-            .apply(div().id("gallery.log"))
+        let row_bounds = self.log_bounds.clone();
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            let measured = row_bounds.borrow();
+            let bounds = log
+                .rows
+                .iter()
+                .filter_map(|row| measured.get(&row.key).map(|bounds| (row.key, *bounds)))
+                .collect::<Vec<_>>();
+            super::snapshot::record_log("log", &log.clone().with_row_bounds(bounds), cx);
+        }
+        let deferred_log = log.clone();
+        let deferred_bounds = row_bounds.clone();
+        let log_view =
+            LogA11y::apply_deferred(div().id("gallery.log"), log.label.clone(), move || {
+                let measured = deferred_bounds.borrow();
+                let bounds = deferred_log
+                    .rows
+                    .iter()
+                    .filter_map(|row| measured.get(&row.key).map(|bounds| (row.key, *bounds)))
+                    .collect::<Vec<_>>();
+                deferred_log.with_row_bounds(bounds)
+            })
             .flex()
             .flex_col()
             .p(px(8.))
             .bg(rgb(0x030712))
-            .children(log.rows.into_iter().map(|row| row.text));
+            .children(log.rows.into_iter().map(|row| {
+                let key = row.key;
+                let measured = row_bounds.clone();
+                div().relative().w_full().h(px(20.)).child(row.text).child(
+                    canvas(
+                        move |bounds, window, _| {
+                            measured.borrow_mut().insert(
+                                key,
+                                super::rect_from_bounds(bounds, window.scale_factor()),
+                            );
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
+            }));
         let row = |items: Vec<AnyElement>| div().flex().flex_wrap().gap(px(12.)).children(items);
         let content = div()
             .flex()

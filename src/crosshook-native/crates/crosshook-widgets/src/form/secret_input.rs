@@ -241,6 +241,7 @@ impl SecretInput {
             layer: 0,
             invalid: self.invalid,
             disabled: self.disabled,
+            secret: true,
         }
         .build(&theme, layer, window, cx);
         let (text, label) = if revealed {

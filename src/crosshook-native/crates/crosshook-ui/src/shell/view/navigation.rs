@@ -222,6 +222,12 @@ impl Shell {
             self.history
                 .reduce(Navigation::Redirect(destination.clone()));
         }
+        let heading = match (&destination.hero, &card) {
+            (Some(_), Some(card)) => {
+                crosshook_widgets::text::one_line(crate::screens::library::display_name(card), 120)
+            }
+            _ => destination.route.info().banner_title.to_owned(),
+        };
         self.pending_focus = None;
         let viewport = destination.viewport;
         self.page_scroll
@@ -281,6 +287,8 @@ impl Shell {
         self.switch_started = Some(Instant::now());
         self.handoff_error = None;
         self.focus.set_route(key, window, cx);
+        // Navigation, not initial construction, announces the visible level-one heading.
+        self.announcer.polite(&heading, cx);
         // A favorite rollback while Hero was hidden skipped its actions bar.
         self.sync_hero_favorite(cx);
         cx.notify();

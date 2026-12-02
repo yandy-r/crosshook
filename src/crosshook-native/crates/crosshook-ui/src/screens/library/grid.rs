@@ -54,13 +54,13 @@ pub(super) fn card(
                 .flex()
                 .items_center()
                 .gap(theme.spacing(6.0))
-                .child(card::details_button(theme, screen, tile))
+                .child(card::details_button(theme, screen, tile, cx))
                 .child(
-                    card::launch_button(theme, screen, tile)
+                    card::launch_button(theme, screen, tile, cx)
                         .flex_1()
                         .justify_center(),
                 )
-                .child(card::edit_button(theme, screen, tile)),
+                .child(card::edit_button(theme, screen, tile, cx)),
         );
     let body = div()
         .relative()
@@ -79,7 +79,7 @@ pub(super) fn card(
                 .absolute()
                 .top(pad)
                 .right(pad)
-                .child(card::heart(theme, screen, tile)),
+                .child(card::heart(theme, screen, tile, cx)),
         )
         .child(footer);
     let body = card::selection_border(body, theme, tile.selected);

@@ -107,6 +107,7 @@ enum EntryContent {
     },
     Menu {
         anchor: AnchorTarget,
+        label: SharedString,
         view: Rc<MenuView>,
         on_select: SelectFn,
         /// The item chosen; `on_select` runs with it once the menu has closed.
@@ -131,6 +132,7 @@ pub(super) enum LayerContent {
     },
     Menu {
         anchor: AnchorTarget,
+        label: SharedString,
         view: Rc<MenuView>,
     },
 }
@@ -287,8 +289,14 @@ impl OverlayHost {
                             placement: *placement,
                             content: Rc::clone(content),
                         },
-                        EntryContent::Menu { anchor, view, .. } => LayerContent::Menu {
+                        EntryContent::Menu {
+                            anchor,
+                            label,
+                            view,
+                            ..
+                        } => LayerContent::Menu {
                             anchor: *anchor,
+                            label: label.clone(),
                             view: Rc::clone(view),
                         },
                     };

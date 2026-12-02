@@ -258,9 +258,14 @@ impl Overlays {
                 window,
                 cx,
             ),
-            LayerContent::Menu { anchor, view } => render_menu(
+            LayerContent::Menu {
+                anchor,
+                label,
+                view,
+            } => render_menu(
                 &ids,
                 *anchor,
+                label.clone(),
                 view,
                 self.select_fn(id),
                 self.close_fn(id),

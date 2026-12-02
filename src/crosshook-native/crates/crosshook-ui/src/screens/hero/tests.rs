@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 use std::future::ready;
 use std::rc::Rc;
+use std::time::Duration;
 
 use crosshook_view_model::hero::{
     HealthLevel, HeroHealth, HeroProfile, HeroTab, Load, StoreMetadata,
@@ -334,6 +335,25 @@ fn enter_opens_overview_and_escape_returns_focus_to_the_card(cx: &mut TestAppCon
             .and_then(|l| l.read(cx).view_model().selected().map(|c| c.name.clone()))
     });
     assert_eq!(selected.as_deref(), Some("alpha"));
+}
+
+#[gpui::test]
+fn opening_and_leaving_hero_announces_each_page_heading(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    enter_alpha(&view, cx);
+    assert_eq!(
+        view.read_with(cx, Shell::polite_announcement).as_deref(),
+        Some("Alpha Quest")
+    );
+
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    cx.executor().advance_clock(Duration::from_millis(500));
+    settle(cx);
+    assert_eq!(
+        view.read_with(cx, Shell::polite_announcement).as_deref(),
+        Some("Library")
+    );
 }
 
 #[gpui::test]

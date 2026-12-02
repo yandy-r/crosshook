@@ -91,6 +91,7 @@ type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 /// Tab `i` has focus id `<prefix>.<i>` and debug selector `tab:<prefix>.<i>`.
 pub struct TabStrip<K> {
     prefix: SharedString,
+    label: SharedString,
     tabs: Vec<Tab<K>>,
     selected: K,
     orientation: Orientation,
@@ -103,6 +104,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
     pub fn new(prefix: impl Into<SharedString>, tabs: Vec<Tab<K>>, selected: K) -> Self {
         Self {
             prefix: prefix.into(),
+            label: SharedString::default(),
             tabs,
             selected,
             orientation: Orientation::Horizontal,
@@ -114,6 +116,12 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
 
     pub fn orientation(mut self, orientation: Orientation) -> Self {
         self.orientation = orientation;
+        self
+    }
+
+    /// The tab list's accessible name (for example "Profile sections").
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
         self
     }
 
@@ -160,6 +168,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
         let mut strip = div()
             .id(gpui::ElementId::Name(format!("tabs:{prefix}").into()))
             .role(gpui::Role::TabList)
+            .aria_label(self.label.clone())
             .aria_orientation(if vertical {
                 gpui::Orientation::Vertical
             } else {
@@ -229,6 +238,8 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             }
             strip = strip.child(focusable.build(layer, window, cx));
         }
+        #[cfg(any(test, feature = "test-support"))]
+        crate::a11y::snapshot::record_element(format!("tabs:{prefix}"), None, &strip, false, cx);
         strip.into_any_element()
     }
 }
