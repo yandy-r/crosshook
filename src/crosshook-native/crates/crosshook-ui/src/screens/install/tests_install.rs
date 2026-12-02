@@ -181,6 +181,86 @@ fn open_review_reopens_the_retained_draft_and_saving_closes_it(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_picked_executable_updates_the_retained_review_and_its_save(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    o.key("escape");
+    assert!(!o.review_open());
+
+    o.send_install(InstallIntent::Browse(
+        InstallField::InstalledGameExecutablePath,
+    ));
+    assert_eq!(
+        o.screen.read_with(o.cx, |screen, _| screen
+            .install_model()
+            .field_text(InstallField::InstalledGameExecutablePath)
+            .to_owned()),
+        INSTALLER
+    );
+    assert!(o
+        .screen
+        .read_with(o.cx, |screen, _| screen.install.review.is_dirty()));
+
+    o.send_install(InstallIntent::OpenReviewPressed);
+    o.key("enter");
+    let profiles = o.review.0.borrow().profiles.clone();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].game_profile().game.executable_path, INSTALLER);
+}
+
+#[gpui::test]
+fn an_edit_during_save_survives_its_late_completion(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.review.0.borrow_mut().hold = true;
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    o.key("enter");
+    assert!(o.review_open());
+    assert_eq!(o.review.calls(), ["save:game"]);
+
+    o.set(
+        InstallField::InstalledGameExecutablePath,
+        "/pfx/drive_c/Game/Edited.exe",
+    );
+    o.review.resolve(0);
+    o.cx.run_until_parked();
+    assert!(
+        o.review_open(),
+        "the superseded save must not close the edited review"
+    );
+    assert_eq!(o.review.calls().len(), 1);
+
+    o.screen
+        .update(o.cx, super::InstallScreen::save_review_for_test);
+    assert_eq!(o.review.calls(), ["save:game", "save:game"]);
+    o.review.resolve(1);
+    o.cx.run_until_parked();
+    assert!(!o.review_open(), "the edited draft saves on the retry");
+    assert_eq!(o.review.calls(), ["save:game", "save:game"]);
+    let profiles = o.review.0.borrow().profiles.clone();
+    assert_eq!(profiles.len(), 2);
+    assert_eq!(
+        profiles[1].game_profile().game.executable_path,
+        "/pfx/drive_c/Game/Edited.exe"
+    );
+}
+
+#[gpui::test]
 fn save_errors_stay_in_the_dialog_and_a_retry_saves(cx: &mut TestAppContext) {
     let mut o = open(
         cx,

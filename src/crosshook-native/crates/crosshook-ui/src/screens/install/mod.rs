@@ -279,10 +279,29 @@ impl InstallScreen {
         if matches!(intent, InstallIntent::Reset) {
             self.install.prefix_task = None;
         }
+        // A picker result reaches the review only when the pure model accepts
+        // it (the latest request, a successful pick, and an editable form).
+        let picked = match &intent {
+            InstallIntent::PathPicked { field, .. }
+                if matches!(
+                    field,
+                    InstallField::InstalledGameExecutablePath | InstallField::WorkingDirectory
+                ) =>
+            {
+                Some((*field, self.install.model.field_text(*field).to_owned()))
+            }
+            _ => None,
+        };
         // The page's final executable and the review modal edit the same
         // draft: a page edit reaches the retained review session too.
         self.sync_review_edits(&intent);
         let effects = self.install.model.reduce(intent);
+        if let Some((field, previous)) = picked {
+            let value = self.install.model.field_text(field).to_owned();
+            if value != previous {
+                self.sync_review_edits(&InstallIntent::SetField { field, value });
+            }
+        }
         for effect in effects {
             self.install_effect(effect, cx);
         }
@@ -321,7 +340,7 @@ impl InstallScreen {
                 _ => return,
             };
         if let Some(mut session) = self.install.review.session_mut() {
-            update(&mut session.draft);
+            session.edit_draft(update);
         }
     }
 

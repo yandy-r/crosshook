@@ -348,6 +348,9 @@ pub(super) struct ReviewBackend {
     pub profiles: Vec<ReviewProfile>,
     /// The next save's answer; `None` saves cleanly.
     pub result: Option<Result<(), String>>,
+    /// Hold saves until the test resolves them explicitly.
+    pub hold: bool,
+    pub pending: Vec<mpsc::UnboundedSender<Result<(), ServiceError>>>,
 }
 
 #[derive(Clone, Default)]
@@ -356,6 +359,10 @@ pub(super) struct ReviewFake(pub(super) Rc<RefCell<ReviewBackend>>);
 impl ReviewFake {
     pub(super) fn calls(&self) -> Vec<String> {
         self.0.borrow().calls.clone()
+    }
+
+    pub(super) fn resolve(&self, index: usize) {
+        let _ = self.0.borrow().pending[index].send(Ok(()));
     }
 }
 
@@ -369,7 +376,13 @@ impl InstallReviewPort for ReviewFake {
             backend.result.take().unwrap_or(Ok(())).map_err(|message| {
                 error(ServiceErrorKind::Validation { field: "profile" }, &message)
             });
-        Box::pin(ready(result))
+        if backend.hold {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            backend.pending.push(tx);
+            Box::pin(async move { rx.recv().await.unwrap_or(result) })
+        } else {
+            Box::pin(ready(result))
+        }
     }
 }
 

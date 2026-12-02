@@ -51,6 +51,7 @@ pub(super) struct ReviewSlot {
     pub(super) name_input: Entity<TextInputState>,
     executable_input: Entity<TextInputState>,
     state: Rc<RefCell<Option<ReviewSession>>>,
+    next_save: u64,
 }
 
 /// One review session (Classic `ProfileReviewSession`).
@@ -65,6 +66,7 @@ pub(super) struct ReviewSession {
     message: String,
     save_error: Option<String>,
     saving: bool,
+    save_attempt: Option<u64>,
 }
 
 impl ReviewSession {
@@ -89,6 +91,30 @@ impl ReviewSession {
             && self.draft.can_save()
             && self.name_error().is_none()
     }
+
+    /// Every edit supersedes a pending save. Its eventual result must not
+    /// close the dialog or clear the error state of this newer draft.
+    fn edited(&mut self) {
+        self.saving = false;
+        self.save_attempt = None;
+        self.save_error = None;
+    }
+
+    pub(super) fn edit_name(&mut self, value: String) {
+        if self.name == value {
+            return;
+        }
+        self.name = value;
+        self.edited();
+    }
+
+    pub(super) fn edit_draft(&mut self, edit: impl FnOnce(&mut InstallReview)) {
+        let previous = self.draft.clone();
+        edit(&mut self.draft);
+        if self.draft != previous {
+            self.edited();
+        }
+    }
 }
 
 impl ReviewSlot {
@@ -97,6 +123,7 @@ impl ReviewSlot {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
             executable_input: cx.new(|cx| TextInputState::new(window, cx)),
             state: Rc::default(),
+            next_save: 0,
         }
     }
 
@@ -111,6 +138,14 @@ impl ReviewSlot {
     /// The retained session, for a page-side edit of its draft.
     pub(super) fn session_mut(&mut self) -> Option<std::cell::RefMut<'_, ReviewSession>> {
         RefMut::filter_map(self.state.borrow_mut(), Option::as_mut).ok()
+    }
+
+    /// A save can finish only while it is still the session's latest attempt.
+    /// Ids live on the slot, not the session, so a replaced session cannot
+    /// accidentally accept the previous session's completion.
+    fn next_save_attempt(&mut self) -> u64 {
+        self.next_save += 1;
+        self.next_save
     }
 
     /// Whether the review modal is shown (tests).
@@ -238,6 +273,7 @@ impl InstallScreen {
                 message: payload.message.clone(),
                 save_error: None,
                 saving: false,
+                save_attempt: None,
             })
             .and_then(|session| session.modal);
         if let Some(modal) = previous_modal {
@@ -406,8 +442,9 @@ impl InstallScreen {
             return;
         };
         let base = review_base(self.install.model.form(), &generated);
-        let slot = &self.install.review;
-        let (name, profile) = {
+        let slot = &mut self.install.review;
+        let attempt = slot.next_save_attempt();
+        let (name, profile, attempt) = {
             let mut state = slot.state.borrow_mut();
             let Some(session) = state.as_mut() else {
                 return;
@@ -427,24 +464,41 @@ impl InstallScreen {
                 return;
             }
             session.saving = true;
+            session.save_attempt = Some(attempt);
             session.save_error = None;
-            (name, apply_review_draft(&base, session.draft.draft()))
+            (
+                name,
+                apply_review_draft(&base, session.draft.draft()),
+                attempt,
+            )
         };
         let save = self.host.review.save(name.clone(), profile);
         cx.notify();
         call(cx, save, move |screen, result, cx| {
-            screen.review_saved(name, result, cx);
+            screen.review_saved(attempt, name, result, cx);
         })
         .detach();
     }
 
     fn review_saved(
         &mut self,
+        attempt: u64,
         name: String,
         result: Result<(), crosshook_view_model::ServiceError>,
         cx: &mut Context<Self>,
     ) {
         let slot = &self.install.review;
+        // An edit or a replacement after this save started owns the session
+        // now. The write may have reached disk, but its completion must not
+        // discard the newer draft or report the wrong profile to the shell.
+        if slot
+            .state
+            .borrow()
+            .as_ref()
+            .is_none_or(|session| session.save_attempt != Some(attempt))
+        {
+            return;
+        }
         match result {
             Ok(()) => {
                 // The session is done: close the modal, drop the draft, hand
@@ -467,6 +521,7 @@ impl InstallScreen {
             Err(error) => {
                 if let Some(session) = slot.state.borrow_mut().as_mut() {
                     session.saving = false;
+                    session.save_attempt = None;
                     session.save_error = Some(one_line(&error.message, 200));
                 }
             }

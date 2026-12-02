@@ -89,8 +89,7 @@ fn build_body(
         .invalid(shown.name_error.is_some())
         .on_change(move |value, _, cx| {
             if let Some(session) = change_state.borrow_mut().as_mut() {
-                session.name = value;
-                session.save_error = None;
+                session.edit_name(value);
             }
             notify.update(cx, |_, cx| cx.notify()).ok();
         })
@@ -120,7 +119,7 @@ fn build_body(
             .layer(mcx.layer)
             .on_change(move |value, _, cx| {
                 if let Some(session) = exe_state.borrow_mut().as_mut() {
-                    session.draft.set_executable_path(value.clone());
+                    session.edit_draft(|draft| draft.set_executable_path(value.clone()));
                 }
                 exe_screen
                     .update(cx, |screen, cx| {
@@ -178,7 +177,9 @@ fn build_body(
             .disabled(shown.saving)
             .on_activate(move |_, cx| {
                 if let Some(session) = candidate_state.borrow_mut().as_mut() {
-                    session.draft.select_candidate(index);
+                    session.edit_draft(|draft| {
+                        draft.select_candidate(index);
+                    });
                 }
                 candidate_screen
                     .update(cx, |screen, cx| {
