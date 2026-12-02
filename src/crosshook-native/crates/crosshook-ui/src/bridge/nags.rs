@@ -41,7 +41,7 @@ use crosshook_view_model::nags::{
 };
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::ServiceError;
-use crosshook_widgets::text::visible;
+use crosshook_widgets::text::{one_line, visible};
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
@@ -418,17 +418,18 @@ fn https_url(url: &str) -> Option<String> {
     (printable && !authority.contains('@') && !host.is_empty()).then(|| url.to_owned())
 }
 
-/// A command is kept only when the widgets sanitizer (`crosshook_widgets::text`,
-/// the one every banner line goes through) would show it unchanged and it
-/// fits on one banner line ([`MAX_GUIDANCE_LINE`]): a newline would run a
-/// second command when the text is pasted into a shell, an invisible or
-/// private-use character would make the command read differently from what it
-/// runs, and a command longer than the banner shows would put text on the
-/// clipboard the user never saw. The Copy button copies exactly what is shown.
+/// A command is kept only when `crosshook_widgets::text::one_line` with the
+/// banner's limit ([`MAX_GUIDANCE_LINE`]), the exact function the banner draws
+/// it with, returns it unchanged: a newline would run a second command when
+/// the text is pasted into a shell, an invisible or private-use character
+/// would make it read differently from what it runs, a collapsed whitespace
+/// run (`'a  b'` shown as `'a b'`) would change a quoted argument, and a cut
+/// command would put text on the clipboard the user never
+/// saw. Surrounding whitespace is trimmed first (the banner trims it too).
+/// The Copy button copies exactly what is shown.
 fn plain_command(text: &str) -> Option<String> {
-    non_blank(text).filter(|text| {
-        text.chars().count() <= MAX_GUIDANCE_LINE && visible(text, usize::MAX) == *text
-    })
+    let text = text.trim();
+    (!text.is_empty() && one_line(text, MAX_GUIDANCE_LINE) == text).then(|| text.to_owned())
 }
 
 /// Prose shown on a row (a description built from catalog text), through the

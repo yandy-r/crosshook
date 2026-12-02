@@ -684,3 +684,40 @@ fn a_reset_keeps_the_session_only_gamescope_notice_hidden() {
         "the gamescope notice is not a tip: a reset does not bring it back"
     );
 }
+
+#[test]
+fn a_live_answer_requested_before_the_shown_probe_never_overwrites_it() {
+    use BackgroundProtection::{Denied, Pending};
+    let mut vm = NagRegistry::default();
+    load(&mut vm, everything(false, false));
+    // A refresh is requested, then a probe starts; the probe answers first.
+    assert_eq!(
+        vm.reduce(Intent::RefreshPlatform),
+        vec![Effect::RefreshPlatform(1)]
+    );
+    let [Effect::Load(id)] = vm.reduce(Intent::Reload)[..] else {
+        panic!("probe");
+    };
+    vm.reduce(Intent::Loaded(id, Ok(everything(false, false))));
+    vm.reduce(Intent::PlatformLoaded(
+        1,
+        PlatformLive {
+            gamescope: true,
+            background: Denied,
+        },
+    ));
+    assert!(!vm.gamescope_banner(), "the older live answer is dropped");
+    assert_eq!(vm.platform_status().map(|s| s.background), Some(Pending));
+
+    // A refresh requested after that probe still applies.
+    vm.reduce(Intent::RefreshPlatform);
+    vm.reduce(Intent::PlatformLoaded(
+        2,
+        PlatformLive {
+            gamescope: true,
+            background: Denied,
+        },
+    ));
+    assert!(vm.gamescope_banner());
+    assert_eq!(vm.platform_status().map(|s| s.background), Some(Denied));
+}

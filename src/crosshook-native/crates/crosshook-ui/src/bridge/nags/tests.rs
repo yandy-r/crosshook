@@ -347,8 +347,8 @@ fn only_well_formed_https_links_are_kept() {
 fn commands_must_be_single_printable_lines() {
     assert_eq!(
         plain_command("  sudo pacman -S winetricks "),
-        Some("  sudo pacman -S winetricks ".to_owned()),
-        "kept as written, not trimmed"
+        Some("sudo pacman -S winetricks".to_owned()),
+        "trimmed like the banner shows it"
     );
     for dropped in [
         "",
@@ -367,6 +367,10 @@ fn commands_must_be_single_printable_lines() {
         "a\u{00AD}b",
         "a\u{E000}b",
         "a\u{3164}b",
+        // The banner collapses whitespace runs: a command whose inner
+        // spacing it would change is not offered.
+        "printf '%s' 'a  b'",
+        "a\tb",
     ] {
         assert_eq!(plain_command(dropped), None, "{dropped:?}");
     }
@@ -383,6 +387,23 @@ fn a_command_longer_than_one_banner_line_is_not_offered() {
     // Characters, not bytes: a two-byte character still fits.
     let wide = "é".repeat(MAX_GUIDANCE_LINE);
     assert_eq!(plain_command(&wide), Some(wide));
+}
+
+#[test]
+fn an_offered_command_is_exactly_what_the_banner_shows() {
+    use crosshook_widgets::text::one_line;
+    for raw in [
+        "sudo pacman -S umu-launcher",
+        "  apt install umu  ",
+        "flatpak install flathub org.openwinecomponents.umu.umu-launcher",
+        "printf '%s' 'a  b'",
+        "a\u{0301}\u{0301}\u{0301}\u{0301}\u{0301}\u{0301}b",
+    ] {
+        if let Some(copied) = plain_command(raw) {
+            assert_eq!(one_line(raw, MAX_GUIDANCE_LINE), copied, "{raw:?}");
+            assert!(copied.chars().count() <= MAX_GUIDANCE_LINE);
+        }
+    }
 }
 
 #[test]

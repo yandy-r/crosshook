@@ -295,6 +295,10 @@ pub struct NagRegistry {
     /// answer with a higher id was read after the probe started, so it is
     /// newer than the probe's snapshot of the same facts.
     probe_marker: u64,
+    /// The marker of the probe whose answer is shown: a live answer requested
+    /// at or before it is older than those facts and is dropped, whenever it
+    /// arrives.
+    loaded_marker: u64,
     /// The newest live observation (its request id), kept even before the
     /// first probe answers so a refresh that lands meanwhile is not lost.
     live: Option<(u64, PlatformLive)>,
@@ -475,11 +479,16 @@ impl ViewModel for NagRegistry {
                         }
                     }
                     self.inputs = Some(inputs);
+                    self.loaded_marker = self.probe_marker;
                     self.load_error = None;
                 }
                 Err(error) => self.load_error = Some(error),
             },
-            Intent::PlatformLoaded(id, live) if id == self.platform_request => {
+            // Facts are ordered by request: the newest refresh wins, and one
+            // requested before the shown probe started never overwrites it.
+            Intent::PlatformLoaded(id, live)
+                if id == self.platform_request && id > self.loaded_marker =>
+            {
                 self.live = Some((id, live));
                 if let Some(inputs) = self.inputs.as_mut() {
                     Self::apply_live(inputs, live);
