@@ -1,4 +1,7 @@
-use crate::launch::runtime_helpers::build_gamescope_args;
+use crate::launch::runtime_helpers::{
+    build_gamescope_args, custom_steam_app_id, pick_steam_app_id, umu_game_id_for_steam_app_id,
+    STEAM_APP_ID_ENV_KEYS,
+};
 use crate::launch::script_runner::resolve_launch_proton_path;
 use crate::profile::GamescopeConfig;
 use crate::settings::UmuPreference;
@@ -53,6 +56,12 @@ fi
             "export STEAM_COMPAT_CLIENT_INSTALL_PATH={}\n",
             shell_single_quoted(&request.steam_client_install_path)
         ));
+    }
+    // Before the custom exports, so a custom value still wins (YAN-2828).
+    if let Some(app_id) = export_steam_app_id(request) {
+        for key in STEAM_APP_ID_ENV_KEYS {
+            content.push_str(&format!("export {key}={}\n", shell_single_quoted(app_id)));
+        }
     }
     content.push_str(&format!(
         "PROTON={}\n",
@@ -252,39 +261,36 @@ fi
 fn build_umu_env_exports(request: &SteamExternalLauncherExportRequest) -> String {
     let resolved_proton_path =
         resolve_launch_proton_path(&request.proton_path, &request.steam_client_install_path);
+    // umu-run takes WINEPREFIX as the compat-data directory; a Steam
+    // compatdata `pfx` there would get umu's `pfx -> .` link (YAN-2829).
+    let wineprefix_export = if request.custom_env_vars.contains_key("WINEPREFIX") {
+        ""
+    } else {
+        "  export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\"\n"
+    };
     format!(
-        "  # External launcher exports use profile and Steam GAMEID fields only; online lookup is resolved during CrossHook launch and preview commands.\n  export GAMEID={}\n  export PROTON_VERB='runinprefix'\n  export PROTONPATH={}\n",
+        "  # External launcher exports use profile and Steam GAMEID fields only; online lookup is resolved during CrossHook launch and preview commands.\n{wineprefix_export}  export GAMEID={}\n  export PROTON_VERB='runinprefix'\n  export PROTONPATH={}\n",
         shell_single_quoted(&resolve_umu_game_id_for_env(request)),
         shell_single_quoted(&proton_path_dirname(&resolved_proton_path))
     )
 }
 
-fn resolve_steam_app_id_for_umu(request: &SteamExternalLauncherExportRequest) -> &str {
-    let umu_override = request.umu_game_id.trim();
-    if !umu_override.is_empty() {
-        return umu_override;
-    }
-
-    let steam_id = request.steam_app_id.trim();
-    if !steam_id.is_empty() {
-        return steam_id;
-    }
-
-    let runtime_id = request.runtime_steam_app_id.trim();
-    if !runtime_id.is_empty() {
-        return runtime_id;
-    }
-
-    ""
+fn export_steam_app_id(request: &SteamExternalLauncherExportRequest) -> Option<&str> {
+    pick_steam_app_id(&request.steam_app_id, &request.runtime_steam_app_id)
 }
 
+/// The same GAMEID mapping as the launch builders: `umu_game_id` as-is, else
+/// a custom `SteamAppId`, else the Steam app ID (both as `umu-<id>`), else
+/// `umu-0`.
 fn resolve_umu_game_id_for_env(request: &SteamExternalLauncherExportRequest) -> String {
-    let trimmed = resolve_steam_app_id_for_umu(request).trim();
-    if trimmed.is_empty() {
-        "umu-0".to_string()
-    } else {
-        trimmed.to_string()
+    let explicit = request.umu_game_id.trim();
+    if !explicit.is_empty() {
+        return explicit.to_string();
     }
+    custom_steam_app_id(&request.custom_env_vars)
+        .or_else(|| export_steam_app_id(request))
+        .map(umu_game_id_for_steam_app_id)
+        .unwrap_or_else(|| "umu-0".to_string())
 }
 
 fn proton_path_dirname(proton_path: &str) -> String {

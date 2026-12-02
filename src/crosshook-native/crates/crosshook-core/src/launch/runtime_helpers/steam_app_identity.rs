@@ -3,9 +3,16 @@
 //!
 //! Games built on the Steam API read `SteamAppId`/`SteamGameId` when they ship
 //! no `steam_appid.txt`; without one they exit at once (YAN-2828). Direct
-//! Proton reads `STEAM_COMPAT_APP_ID` too. umu-run (1.4.4, `umu_run.py`
-//! `set_env`) overwrites all three from `GAMEID` and only derives a non-zero
-//! app ID from a `umu-<id>` GAMEID, so the umu path gets that form.
+//! Proton also reads `STEAM_COMPAT_APP_ID`. umu-run (1.4.4, `umu_run.py`
+//! `set_env`) overwrites `SteamAppId`/`SteamGameId` from `GAMEID` and derives a
+//! non-zero app ID only from a `umu-<id>` GAMEID, so the umu path gets that
+//! form, built from a custom `SteamAppId` when the profile sets one.
+//!
+//! Trade-off: with a `umu-<id>` GAMEID, umu-protonfixes (GE-Proton,
+//! UMU-Proton) loads `gamefixes-umu/umu-<id>`, which exists for only a few
+//! Steam games, not `gamefixes-steam/<id>`. A bare numeric GAMEID would load
+//! the Steam fix but give the game app ID `0`, which stops it starting. Direct
+//! Proton keeps both: protonfixes reads the numeric `SteamAppId`.
 
 use std::collections::BTreeMap;
 
@@ -46,6 +53,14 @@ pub fn is_usable_steam_app_id(id: &str) -> bool {
 /// GAMEID makes umu-run export app ID `0`.
 pub fn umu_game_id_for_steam_app_id(app_id: &str) -> String {
     format!("umu-{app_id}")
+}
+
+/// A usable `SteamAppId` the user set in the profile's custom env vars.
+pub fn custom_steam_app_id(custom_env_vars: &BTreeMap<String, String>) -> Option<&str> {
+    custom_env_vars
+        .get("SteamAppId")
+        .map(|id| id.trim())
+        .filter(|id| is_usable_steam_app_id(id))
 }
 
 /// Exports the launch's Steam app ID (see [`launch_steam_app_id`]) as

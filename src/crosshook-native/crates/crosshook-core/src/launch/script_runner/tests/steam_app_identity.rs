@@ -377,3 +377,54 @@ fn custom_wineprefix_still_wins_on_the_umu_path() {
         );
     }
 }
+
+#[test]
+fn custom_steam_app_id_reaches_umu_through_the_gameid() {
+    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    fixture.request.custom_env_vars =
+        BTreeMap::from([("SteamAppId".to_string(), "287700".to_string())]);
+    let _path = umu_on_path();
+
+    for command in [
+        game_command(&fixture.request),
+        trainer_command(&fixture.request),
+    ] {
+        assert_eq!(env(&command, "GAMEID").as_deref(), Some("umu-287700"));
+        assert_eq!(env(&command, "SteamAppId").as_deref(), Some("287700"));
+    }
+}
+
+#[test]
+fn explicit_gameid_override_beats_a_custom_steam_app_id() {
+    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    fixture.request.runtime.umu_game_id = "umu-custom".to_string();
+    fixture.request.custom_env_vars =
+        BTreeMap::from([("SteamAppId".to_string(), "287700".to_string())]);
+    let _path = umu_on_path();
+
+    let command = game_command(&fixture.request);
+    assert_eq!(env(&command, "GAMEID").as_deref(), Some("umu-custom"));
+}
+
+#[test]
+fn flatpak_steam_trainer_request_carries_the_steam_app_id() {
+    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    fixture.request.method = crate::launch::METHOD_STEAM_APPLAUNCH.to_string();
+    fixture.request.runtime.steam_app_id.clear();
+    fixture.request.steam.app_id = "287700".to_string();
+    fixture.request.steam.compatdata_path = path_str(&fixture.compat_root);
+    fixture.request.steam.proton_path = fixture.request.runtime.proton_path.clone();
+    fixture.request.launch_trainer_only = true;
+    let _path = umu_on_path();
+
+    let command = crate::launch::script_runner::build_flatpak_steam_trainer_command(
+        &fixture.request,
+        test_trainer_log_path(),
+    )
+    .expect("flatpak steam trainer command");
+
+    assert!(!program(&command).ends_with("umu-run"), "umu is forced off");
+    assert_steam_app_id_exported(&command, "287700");
+    let pfx = path_str(&fixture.pfx());
+    assert_eq!(env(&command, "WINEPREFIX").as_deref(), Some(pfx.as_str()));
+}

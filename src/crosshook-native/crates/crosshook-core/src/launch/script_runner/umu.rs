@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::launch::request::UmuGameIdResolutionSource;
 use crate::launch::runtime_helpers::{
-    is_usable_steam_app_id, launch_steam_app_id, resolve_umu_run_path, umu_game_id_for_steam_app_id,
+    custom_steam_app_id, is_usable_steam_app_id, launch_steam_app_id, resolve_umu_run_path,
+    umu_game_id_for_steam_app_id,
 };
 use crate::launch::{LaunchRequest, METHOD_STEAM_APPLAUNCH};
 
@@ -28,12 +29,18 @@ pub(crate) fn resolve_steam_app_id_for_umu(request: &LaunchRequest) -> &str {
 
 /// The `GAMEID` umu-run gets.
 ///
-/// Precedence: the launch-time resolution → `runtime.umu_game_id` (explicit
-/// override, passed as-is) → the launch's Steam app ID → `umu-0`. A Steam app
-/// ID becomes `umu-<id>`: umu-run (1.4.4 `set_env`) derives `SteamAppId`,
-/// `SteamGameId` and `STEAM_COMPAT_APP_ID` only from a `umu-<id>` GAMEID and
-/// exports `0` for a bare number (YAN-2828).
+/// Precedence: a custom `SteamAppId` (unless `runtime.umu_game_id` is set) →
+/// the launch-time resolution → `runtime.umu_game_id` (passed as-is) → the
+/// launch's Steam app ID → `umu-0`. A Steam app ID becomes `umu-<id>`:
+/// umu-run (1.4.4 `set_env`) overwrites `SteamAppId`/`SteamGameId` from
+/// GAMEID and exports `0` for a bare number (YAN-2828), so a custom
+/// `SteamAppId` only reaches the game through GAMEID. See
+/// [`crate::launch::runtime_helpers::steam_app_identity`] for the protonfixes
+/// trade-off.
 pub(super) fn resolved_umu_game_id_for_env(request: &LaunchRequest) -> String {
+    if let Some(custom) = custom_app_id_for_gameid(request) {
+        return umu_game_id_for_steam_app_id(custom);
+    }
     if let Some(resolution) = &request.resolved_umu_game_id {
         let trimmed = resolution.game_id.trim();
         if !trimmed.is_empty() {
@@ -54,11 +61,23 @@ pub(super) fn resolved_umu_game_id_for_env(request: &LaunchRequest) -> String {
         .unwrap_or_else(|| "umu-0".to_string())
 }
 
+/// A custom `SteamAppId` that decides the GAMEID: only when the profile sets
+/// no explicit umu GAMEID override.
+fn custom_app_id_for_gameid(request: &LaunchRequest) -> Option<&str> {
+    if !request.runtime.umu_game_id.trim().is_empty() {
+        return None;
+    }
+    custom_steam_app_id(&request.custom_env_vars)
+}
+
 /// The `STORE` umu-run gets, if any. A GAMEID derived from a Steam app ID gets
 /// none: with `STORE=steam`, umu-protonfixes would look for
-/// `gamefixes-steam.umu-<id>`, which never exists, instead of the
-/// `gamefixes-umu.umu-<id>` links it ships for Steam games.
+/// `gamefixes-steam.umu-<id>`, which never exists, instead of
+/// `gamefixes-umu.umu-<id>`.
 pub(super) fn resolved_umu_store_for_env(request: &LaunchRequest) -> Option<String> {
+    if custom_app_id_for_gameid(request).is_some() {
+        return None;
+    }
     request
         .resolved_umu_game_id
         .as_ref()
