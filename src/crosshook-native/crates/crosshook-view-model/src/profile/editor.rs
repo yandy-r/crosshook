@@ -86,4 +86,7 @@ pub use media::{ArtAction, ArtNotice, ART_API_KEY_HINT, ART_NEEDS_APP_ID};
 pub use reduce::{LoadState, ProfileEditor, ProtonInstalls, PICKER_FALLBACK, SAVED_MESSAGE};
 pub use sections::{ArtKind, ArtSource, TrainerLoadingMode, UmuPreference};
 pub use select::{NetworkIsolationView, NETWORK_ISOLATION_HELP, TRAINER_GAMESCOPE_DERIVED};
-pub use state::{EditorContext, ProfileDraft, ProtonInstallOption, TrainerTypeOption};
+pub use state::{
+    proton_install_labels, sort_proton_installs, EditorContext, ProfileDraft, ProtonInstallOption,
+    TrainerTypeOption,
+};
