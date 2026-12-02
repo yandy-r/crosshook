@@ -107,7 +107,8 @@ impl Started {
 /// Second launch: asks the running instance (Classic or native) to raise its
 /// window. `Ok` is the message for exit status 0, `Err` for status 1. Call it
 /// only after [`start`] returned [`StartError::AlreadyRunning`] (no runtime
-/// exists yet). Raising a native window on request is YAN-1939.
+/// exists yet). The running native window is raised by
+/// [`super::activation`] (YAN-1939).
 pub fn activate_running_instance() -> Result<&'static str, String> {
     crosshook_app::instance_lock::activate_second_launch()
 }

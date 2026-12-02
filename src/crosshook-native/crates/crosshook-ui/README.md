@@ -360,9 +360,17 @@ host children use `flatpak-spawn --clear-env` and never saw these variables.
 ## Exit statuses
 
 A second launch asks the running instance (Classic or native) to raise its
-window over D-Bus and prints the same messages as Classic. The native UI does
-not raise its own window on such a request yet (YAN-1939), so launching
-CrossHook again while the native UI runs reports that it is starting up.
+window over D-Bus and prints the same messages as Classic. The running
+native instance raises its window through `bridge/activation.rs` (YAN-1939):
+after the main window opens, `app::run` installs a `GpuiActivation` handler
+on the bootstrapped app; the relay's blocking pool queues each `Activate`
+request and the foreground task answers only after
+`Window::activate_window` ran, so exit 0 means the window was raised. The
+launcher's activation token cannot be forwarded (gpui exposes no token API;
+YAN-2704), so on focus-stealing-prevention compositors the raise may only
+mark the window as demanding attention. While neither the instance lock nor
+the bus name guards the process, the shell shows the session-dismissible
+unguarded-instance warning (`ShellHost::instance_unguarded`).
 
 | Status | Meaning                                                             |
 | ------ | ------------------------------------------------------------------- |

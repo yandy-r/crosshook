@@ -30,6 +30,12 @@ impl Render for Shell {
         Theme::sync_viewport(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
+        if let Some(workspace) = self.active_profile_workspace(cx) {
+            let editor = workspace.read(cx).editor().clone();
+            editor.update(cx, |editor, cx| {
+                editor.apply_pending_focus(&mut self.focus, window, cx);
+            });
+        }
         self.focus.begin_frame(window, cx);
         self.focus.track_scroll(&self.sidebar_scroll, |id| {
             reveal::scroller_for(id) == Some(reveal::Scroller::Sidebar)
@@ -88,6 +94,7 @@ impl Render for Shell {
         let sidebar = chrome::sidebar(self, &theme, layout.sidebar);
         let header = chrome::header(self, &theme);
         let page = panels::page(self, &theme);
+        let warning = panels::instance_warning(self, &theme);
         let strip = HANDLE * scale;
         let inspector_handle = regions
             .inspector
@@ -96,11 +103,20 @@ impl Render for Shell {
             .then(|| panels::drawer_handle(self, (regions.console.w, strip)));
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
+        // The warning is drawn above the page, so register its Dismiss before
+        // the page controls: Tab reaches it first.
+        let warning = self.build_all(warning, window, cx);
         let page = self.build_all(page, window, cx);
+        let warning =
+            (!warning.is_empty()).then(|| panels::instance_warning_strip(&theme, warning));
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
-            self.focus
-                .track_scroll(&scroll, |id| id.as_str().starts_with("hero."));
+            self.focus.track_scroll(&scroll, |id| {
+                let id = id.as_str();
+                id.starts_with("hero.")
+                    || id.starts_with("profile-editor.")
+                    || id.starts_with("profile-workspace.")
+            });
             self.close_hero_if_gone(window, cx);
         }
         let banner = hero.is_none();
@@ -172,8 +188,10 @@ impl Render for Shell {
                     .child(chrome::header_frame(&theme, self.route(), header)),
             )
             .child(self.region("body", regions.body).child(match ported {
-                Some(content) => panels::ported_frame(&theme, self.route(), banner, content),
-                None => panels::page_frame(&theme, self, page).into_any_element(),
+                Some(content) => {
+                    panels::ported_frame(&theme, self.route(), banner, warning, content)
+                }
+                None => panels::page_frame(&theme, self, warning, page).into_any_element(),
             }));
         if let Some(rect) = regions.inspector {
             root = root.child(

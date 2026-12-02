@@ -18,6 +18,7 @@
 //! [`AppCoverArt`], the cover-art loader `media::CoverArt` runs on. Every
 //! subscription is event-driven: no tick or interval.
 
+mod activation;
 mod appearance;
 pub(crate) mod bench;
 mod call;
@@ -61,6 +62,7 @@ mod theme_prefs;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
+pub use activation::install as install_activation;
 pub use appearance::follow_system_appearance;
 pub use call::{call, stream, EventSource, LocalFuture};
 pub use controller_session::ControllerSession;

@@ -16,6 +16,10 @@ use crate::shell::route::Route;
 /// Focus ids of the resize handles.
 pub const INSPECTOR_HANDLE_ID: &str = "inspector.resize";
 pub const DRAWER_HANDLE_ID: &str = "console.resize";
+/// Focus id of the unguarded-instance warning's dismiss button (YAN-1939).
+pub const INSTANCE_WARNING_DISMISS_ID: &str = "instance.warning.dismiss";
+/// The unguarded-instance warning text (Classic's `InstanceGuardBanner`).
+pub const INSTANCE_WARNING_TEXT: &str = "CrossHook could not confirm it is the only running copy (the instance lock or the session bus was unavailable). Avoid opening a second CrossHook window.";
 /// One keyboard step of a resize handle, in logical pixels.
 pub const RESIZE_STEP: i64 = 16;
 
@@ -55,6 +59,54 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     })]
 }
 
+/// The unguarded-instance warning's focusables: its dismiss button, or
+/// nothing while the warning is hidden. Built like [`page`]'s controls so
+/// the button joins the shell's Tab order.
+pub(super) fn instance_warning(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
+    if !shell.instance_warning_visible() {
+        return Vec::new();
+    }
+    let me = shell.me.clone();
+    let button = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
+        .apply(div())
+        .flex()
+        .items_center()
+        .child("Dismiss");
+    vec![Focusable::new(
+        INSTANCE_WARNING_DISMISS_ID,
+        Zone::Content,
+        A11y::new(Role::Button, "Dismiss single-instance warning"),
+        button,
+    )
+    .on_activate(move |_, cx| {
+        me.update(cx, Shell::dismiss_instance_warning).ok();
+    })]
+}
+
+/// The unguarded-instance warning strip: icon, text and the built dismiss
+/// button. `built` comes from [`instance_warning`] through the shell's
+/// focus build, so it is empty exactly when the strip must not render.
+pub(super) fn instance_warning_strip(theme: &Theme, built: Vec<AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.spacing(8.0))
+        .child(styles::icon(
+            theme,
+            Icon::TriangleAlert,
+            IconSize::Sm,
+            ColorToken::Warning,
+        ))
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .flex_1()
+                .child(INSTANCE_WARNING_TEXT),
+        )
+        .children(built)
+        .into_any_element()
+}
+
 /// A ported page's body: the banner (unless `banner` is false, e.g. Hero Detail, whose header
 /// replaces it), then one card holding the page, which fills the rest of the height (the page
 /// scrolls inside it, e.g. the Library's virtual grid).
@@ -62,6 +114,7 @@ pub(super) fn ported_frame(
     theme: &Theme,
     route: Route,
     banner: bool,
+    warning: Option<AnyElement>,
     content: AnyElement,
 ) -> AnyElement {
     let card = styles::surface(theme, styles::SurfaceKind::Card)
@@ -78,13 +131,19 @@ pub(super) fn ported_frame(
         .gap(theme.spacing(24.0))
         .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
         .children(banner.then(|| self::banner(theme, route).flex_none()))
+        .children(warning)
         .child(card)
         .into_any_element()
 }
 
 /// The page body: the route's banner, then the placeholder card with the built button. It
 /// scrolls when a short window or an enlarged console leaves too little height.
-pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -> impl IntoElement {
+pub(super) fn page_frame(
+    theme: &Theme,
+    shell: &Shell,
+    warning: Option<AnyElement>,
+    built: Vec<AnyElement>,
+) -> impl IntoElement {
     let route = shell.route();
     let mut card = styles::surface(theme, styles::SurfaceKind::Card)
         .apply(div())
@@ -131,6 +190,7 @@ pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -
         .gap(theme.spacing(24.0))
         .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
         .child(banner(theme, route).flex_none())
+        .children(warning)
         .child(card.flex_none())
 }
 

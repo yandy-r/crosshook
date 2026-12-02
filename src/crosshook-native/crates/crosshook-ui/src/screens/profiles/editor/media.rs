@@ -3,6 +3,7 @@
 //! implement M2-08 (YAN-819).
 
 use crosshook_view_model::profile::editor::{ArtAction, ArtKind, ArtSource, ProfileField};
+use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -24,6 +25,7 @@ impl ProfileEditorView {
     pub(super) fn media_intro(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -51,6 +53,7 @@ impl ProfileEditorView {
                 ButtonVariant::Ghost,
                 true,
                 I::OpenSettings,
+                focus,
                 window,
                 cx,
             ));
@@ -98,13 +101,14 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let source = self.editor.art_source(field);
         let kind = field.art_kind().expect("art slot field");
         let preview = self.art_preview(field, kind, theme, window, cx);
-        let input = self.text_input(field, window, cx);
+        let input = self.text_input(field, focus, window, cx);
         let action = self.editor.art_action(field);
         let import = self.button(
             format!("{}.import", field_focus_id(field).as_str()),
@@ -116,6 +120,7 @@ impl ProfileEditorView {
             ButtonVariant::Secondary,
             self.editor.can_import_art(field),
             I::ImportArt(field),
+            focus,
             window,
             cx,
         );
@@ -129,6 +134,7 @@ impl ProfileEditorView {
             ButtonVariant::Ghost,
             self.editor.can_fetch_art(field),
             I::FetchArt(field),
+            focus,
             window,
             cx,
         );
@@ -142,6 +148,7 @@ impl ProfileEditorView {
                     field,
                     value: String::new(),
                 },
+                focus,
                 window,
                 cx,
             )

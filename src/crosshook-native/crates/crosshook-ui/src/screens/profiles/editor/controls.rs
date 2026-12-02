@@ -3,7 +3,7 @@
 //! help and error.
 
 use crosshook_view_model::profile::editor::ProfileField;
-use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
+use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, Select, SelectOption, TextInput};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -41,6 +41,7 @@ impl ProfileEditorView {
     pub(super) fn text_input(
         &mut self,
         field: ProfileField,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -70,17 +71,18 @@ impl ProfileEditorView {
         if let Some(placeholder) = field.placeholder() {
             input = input.placeholder(placeholder);
         }
-        input.build(&mut self.focus, window, cx)
+        input.build(focus, window, cx)
     }
 
     /// A text field.
     pub(super) fn text_field(
         &mut self,
         field: ProfileField,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let input = self.text_input(field, window, cx);
+        let input = self.text_input(field, focus, window, cx);
         self.field_frame(field).child(input).into_any_element()
     }
 
@@ -89,16 +91,18 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let input = self.text_input(field, window, cx);
+        let input = self.text_input(field, focus, window, cx);
         let browse = self.button(
             format!("{}.browse", field_focus_id(field).as_str()),
             "Browse",
             ButtonVariant::Secondary,
             self.editor.is_editable(field),
             ProfileEditorIntent::Browse(field),
+            focus,
             window,
             cx,
         );
@@ -116,20 +120,23 @@ impl ProfileEditorView {
         &mut self,
         field: ProfileField,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let row = self.path_row(field, theme, window, cx);
+        let row = self.path_row(field, theme, focus, window, cx);
         self.field_frame(field).child(row).into_any_element()
     }
 
     /// A select field over `options`; `on_change` maps the chosen value to an intent.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn select_field<V: Clone + PartialEq + 'static>(
         &mut self,
         field: ProfileField,
         options: Options<V>,
         selected: Option<&V>,
         on_change: impl Fn(V) -> ProfileEditorIntent + 'static,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -140,7 +147,7 @@ impl ProfileEditorView {
             .disabled(!self.editor.is_editable(field))
             .invalid(self.editor.field_error(field).is_some())
             .on_change(move |value: &V, window, cx| send(value.clone(), window, cx))
-            .build(&mut self.focus, window, cx);
+            .build(focus, window, cx);
         self.field_frame(field).child(select).into_any_element()
     }
 
@@ -156,6 +163,7 @@ impl ProfileEditorView {
         current: fn(&ProfileEditorView) -> bool,
         on_change: fn(bool) -> ProfileEditorIntent,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -189,7 +197,7 @@ impl ProfileEditorView {
             })
             .ok();
         })
-        .build(&mut self.focus, window, cx);
+        .build(focus, window, cx);
         div()
             .flex()
             .flex_col()
@@ -213,6 +221,7 @@ impl ProfileEditorView {
         variant: ButtonVariant,
         enabled: bool,
         intent: ProfileEditorIntent,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -234,7 +243,7 @@ impl ProfileEditorView {
             let intent = intent.clone();
             view.update(cx, |view, cx| view.send(intent, cx)).ok();
         })
-        .build(&mut self.focus, window, cx)
+        .build(focus, window, cx)
     }
 
     /// A read-only label/value row.

@@ -33,6 +33,9 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::route::Route;
 use crate::shell::{Shell, ShellHost};
 
+#[cfg(feature = "test-support")]
+mod profile_navigation;
+
 const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/hero_layout.txt"
@@ -59,6 +62,7 @@ fn cards() -> Vec<ProfileCard> {
 
 #[derive(Default)]
 struct Backend {
+    profile_cards: Option<Vec<ProfileCard>>,
     favorite_saves: Vec<(String, bool)>,
     profile_loads: Vec<String>,
     health_loads: Vec<String>,
@@ -71,7 +75,12 @@ struct Fake(Rc<RefCell<Backend>>);
 
 impl LibraryPort for Fake {
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
-        Box::pin(ready(Ok(cards())))
+        Box::pin(ready(Ok(self
+            .0
+            .borrow()
+            .profile_cards
+            .clone()
+            .unwrap_or_else(cards))))
     }
     fn set_favorite(&self, name: String, favorite: bool) -> LocalFuture<Result<(), ServiceError>> {
         self.0.borrow_mut().favorite_saves.push((name, favorite));
@@ -213,6 +222,7 @@ fn shell_host() -> (ShellHost, Harness) {
         library: Some(library),
         hero: Some(hero),
         launch: None,
+        instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
@@ -227,6 +237,15 @@ fn shell_host() -> (ShellHost, Harness) {
 }
 
 fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Harness) {
+    let (host, harness) = shell_host();
+    let (view, cx) = open_with_host(cx, host);
+    (view, cx, harness)
+}
+
+fn open_with_host(
+    cx: &mut TestAppContext,
+    host: ShellHost,
+) -> (Entity<Shell>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_component::init(cx);
         Theme::set_global(Theme::default(), cx);
@@ -238,11 +257,10 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Harn
         crate::screens::library::bind_keys(cx);
         super::bind_keys(cx);
     });
-    let (host, harness) = shell_host();
     let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));
     cx.run_until_parked();
-    (view, cx, harness)
+    (view, cx)
 }
 
 fn hero(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<HeroScreen> {

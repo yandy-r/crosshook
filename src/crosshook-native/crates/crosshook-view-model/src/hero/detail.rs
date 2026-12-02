@@ -281,6 +281,13 @@ pub enum HeroIntent {
     CycleTab(TabStep),
     /// The user picked another profile card of this game as the active one.
     SelectProfile(String),
+    /// A rename committed or was undone.
+    ProfileRenamed {
+        /// Previous name.
+        from: String,
+        /// Saved name.
+        to: String,
+    },
     /// Reload everything shown.
     Refresh,
     /// Profiles changed on disk (`names` empty means any): reloads when the

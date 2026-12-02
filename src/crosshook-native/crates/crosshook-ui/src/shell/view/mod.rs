@@ -44,7 +44,6 @@ use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 use gamepad::GamepadLink;
-use navigation::AutosaveHandler;
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
@@ -71,6 +70,10 @@ pub struct ShellHost {
     /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
     /// keeps the Launch button's "not in the native preview" toast.
     pub launch: Option<ShellLaunchHost>,
+    /// Whether neither single-instance guard protects this process (the startup report's
+    /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
+    /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
+    pub instance_unguarded: bool,
     /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
     /// the theme and the input source share. `true` starts the controller reader with the
     /// shell; tests leave it `false` and attach a synthetic source with
@@ -115,7 +118,6 @@ pub struct Shell {
     /// The window's live regions; screens announce through it.
     announcer: Announcer,
     history: NavHistory<Route>,
-    autosave: Option<AutosaveHandler>,
     host: ShellHost,
     prefs: LayoutPrefs,
     /// The structure for the last [`LayoutKey`]; rebuilt only when it, the route's inspector or
@@ -129,6 +131,9 @@ pub struct Shell {
     drawn: Option<(Regions, f32)>,
     sidebar_scroll: ScrollHandle,
     page_scroll: ScrollHandle,
+    /// The unguarded-instance warning was dismissed this session (runtime-only;
+    /// a restart shows it again, like Classic's `sessionStorage` flag).
+    instance_warning_dismissed: bool,
     handoff_error: Option<SharedString>,
     handoff_pending: bool,
     me: WeakEntity<Shell>,
@@ -176,7 +181,12 @@ impl Shell {
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
-                cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+                let factory = library.crud.clone();
+                cx.observe_in(&screen, window, move |shell, screen, window, cx| {
+                    shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
+                    cx.notify();
+                })
+                .detach();
                 cx.subscribe_in(&screen, window, Self::on_hero_event)
                     .detach();
                 library.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
@@ -207,7 +217,6 @@ impl Shell {
             overlays,
             announcer,
             history: NavHistory::new(RouteState::page(Route::HOME)),
-            autosave: None,
             host,
             prefs,
             layout: None,
@@ -216,6 +225,7 @@ impl Shell {
             drawn: None,
             sidebar_scroll: ScrollHandle::new(),
             page_scroll: ScrollHandle::new(),
+            instance_warning_dismissed: false,
             handoff_error: None,
             handoff_pending: false,
             me: cx.entity().downgrade(),
@@ -388,6 +398,18 @@ impl Shell {
 
     fn persist(&self) {
         (self.host.persist)(self.prefs);
+    }
+
+    /// The unguarded-instance warning shows: this process is unguarded and
+    /// the user has not dismissed the warning this session.
+    pub fn instance_warning_visible(&self) -> bool {
+        self.host.instance_unguarded && !self.instance_warning_dismissed
+    }
+
+    /// Dismisses the unguarded-instance warning for this session only.
+    pub fn dismiss_instance_warning(&mut self, cx: &mut Context<Self>) {
+        self.instance_warning_dismissed = true;
+        cx.notify();
     }
 
     /// Hands the instance to Classic, which opens at `target`; shows the reason if that fails.
