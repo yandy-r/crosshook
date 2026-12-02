@@ -98,7 +98,8 @@ impl Overlays {
     }
 
     /// Closes the topmost overlay for `reason` when its policy honours it. Returns whether it
-    /// closed.
+    /// closed. A modal with a [`ModalSpec::on_dismiss_request`] hook stays open and the hook runs
+    /// instead, so this returns `false`.
     pub fn dismiss_top(&self, reason: DismissReason, cx: &mut App) -> bool {
         self.0.update(cx, |host, cx| host.dismiss_top(reason, cx))
     }

@@ -40,8 +40,10 @@ const MAX_WIDTH_SHARE: f32 = 0.92;
 /// Runs when an overlay closes, with its id and the reason.
 pub type DismissFn = Rc<dyn Fn(OverlayId, DismissReason, &mut Window, &mut App)>;
 
-/// Requests dismissal from the rendered surface of a specific overlay.
-pub(crate) type RequestCloseFn = Rc<dyn Fn(DismissReason, &mut Window, &mut App)>;
+/// Takes a dismissal request with its reason: a modal's [`ModalSpec::on_dismiss_request`] hook
+/// (the owner handles the request), and the callback a rendered surface uses to ask the host to
+/// dismiss its own overlay.
+pub type DismissRequestFn = Rc<dyn Fn(DismissReason, &mut Window, &mut App)>;
 
 /// Builds the content of a modal. It runs inside the root view's `render` on every frame, so the
 /// controls it builds register with the [`FocusLayer`] of that frame.
@@ -65,6 +67,8 @@ pub struct ModalSpec {
     pub on_dismiss: Option<DismissFn>,
     /// The accessible description, read after the name (a dialog's body).
     pub description: Option<SharedString>,
+    /// Takes a user dismissal the policy honours instead of closing the modal.
+    pub on_dismiss_request: Option<DismissRequestFn>,
 }
 
 /// The accessible name of a modal or popover whose label has nothing printable.
@@ -108,6 +112,7 @@ impl ModalSpec {
             initial_focus: None,
             on_dismiss: None,
             description: None,
+            on_dismiss_request: None,
         }
     }
 
@@ -138,6 +143,32 @@ impl ModalSpec {
         f: impl Fn(OverlayId, DismissReason, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_dismiss = Some(Rc::new(f));
+        self
+    }
+
+    /// Lets the owner take a user dismissal itself: when Escape, the gamepad's B or an outside
+    /// click would close this modal (its [`DismissPolicy`] honours the reason), `f` runs with the
+    /// reason instead and the modal stays open. The owner then closes it ([`Overlays::close`]) or
+    /// changes its content, for example to ask before discarding unsaved work.
+    ///
+    /// `f` is stored in the host for as long as the modal is open, so it must not capture a strong
+    /// `Entity` of the view that owns the [`Overlays`] (an `Rc` cycle); capture a `WeakEntity`.
+    ///
+    /// `f` runs deferred, after the host has updated, so it may update the root view and call
+    /// the [`Overlays`] API. While a call for a modal is queued and has not run, further Escape or
+    /// Back for that modal do not queue another, and a queued call is skipped when its modal is
+    /// no longer open by then. [`DismissReason::Programmatic`], [`DismissReason::Action`] and
+    /// [`DismissReason::Cancel`] are not user dismissals and still close the modal, so `on_dismiss`
+    /// runs as before for those. A reason the policy does not honour is swallowed without calling
+    /// `f`, and modals opened without a hook behave as before. Only modals consult the hook; a
+    /// popover opened with the same spec ignores it.
+    ///
+    /// [`Overlays::close`]: crate::overlay::Overlays::close
+    pub fn on_dismiss_request(
+        mut self,
+        f: impl Fn(DismissReason, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_dismiss_request = Some(Rc::new(f));
         self
     }
 }

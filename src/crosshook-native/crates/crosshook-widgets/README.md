@@ -132,7 +132,11 @@ Dialogs, menus, popovers, toasts and tooltips, drawn above the base UI and reach
 
 Close observers run after the overlay host has updated. Register `on_toast_closed` and
 `on_menu_closed` on the window's `Overlays`. `ModalSpec::on_dismiss` receives the closed overlay's
-id and reason.
+id and reason. `ModalSpec::on_dismiss_request` lets a modal's owner take Escape, the gamepad's B or
+an outside click (whichever its `DismissPolicy` honours) itself: the hook runs deferred with the
+`DismissReason`, the modal stays open and `on_dismiss` does not run until the owner closes it with
+`Overlays::close` (or changes its content). Programmatic, action and cancel dismissals are
+unaffected, and a modal without the hook closes as before.
 
 See the [overlay module](src/overlay/mod.rs) for root-view wiring and draw order. The native
 shell uses `platform::kit_focus::bind_keys` for focus and `overlay::bind_keys` for overlays.

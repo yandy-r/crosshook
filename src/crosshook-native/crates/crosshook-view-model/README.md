@@ -13,7 +13,7 @@ two worked screens (`library`, `settings`), the launch view-models
 (`launch`: dependency gate, pipeline and its detail panel), the Hero
 Detail model (`hero`), the profile autosave state machine (`profile::autosave`),
 the profile editor (`profile::editor`), its pure backdrop contrast
-(`profile::backdrop`), and the `testing` harness.
+(`profile::backdrop`), the onboarding wizard (`onboarding`), and the `testing` harness.
 
 ## Rules
 
@@ -908,3 +908,35 @@ assert!(kept.body_ratio >= 4.5 && kept.large_ratio >= 3.0);
 let high = backdrop_contrast(Rgb::WHITE, grey(18), grey(238), grey(170), true);
 assert_eq!((high.alpha, high.composite), (1.0, grey(18)));
 ```
+
+## Onboarding wizard
+
+`onboarding::OnboardingWizard` is the state machine behind the first-run
+wizard (YAN-870). It owns the stage, the readiness result and the save flow;
+the draft lives in the profile editor, and the stage bodies reuse its
+sections (`OnboardingStage::editor_section`). Pure parts, all ports of the
+Classic `components/wizard/*` helpers:
+
+- `OnboardingStage`: order, native skip of the trainer both ways, titles,
+  `Step N of M` eyebrow (4 steps for `native`, 5 otherwise), footer labels.
+- `required_fields(&ProfileDraft, LaunchMethod)`: the review's required rows
+  with Classic ids and labels, `first_missing`, `all_satisfied`.
+- `apply_seed(&mut ProfileDraft, &ProfileCreateSeed)`: fills a new draft from
+  the game the wizard opened from (app id only if 1 to 12 digits).
+- `readiness`: plain snapshot types, severity badges, host tool grouping
+  (runtime, performance, overlay, compatibility, prefix tools, then A to Z),
+  OK/Missing/Optional badges, the summary sentence and the pre-run hint.
+
+Effects: `LoadCachedSnapshot` and `CheckReadiness` (both emitted on `Open`:
+the review shows the cached snapshot while the probe runs), `SaveDraft`,
+`DismissOnboarding` and `Close { created }`. A stale probe answer is dropped
+by `RequestId` (a superseded probe is not cancelled); a failed probe keeps
+the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
+fields satisfied) and does nothing otherwise. Skip and a successful save both
+dismiss onboarding and close, even if the dismiss fails (Classic left Skip
+open without a message); there is no completed stage. Catalog text is
+untrusted: the `app` conversions keep only `https://` docs URLs and drop an
+install command or alternative with a control character. Nag dismissals are
+M3-12's. All state is
+runtime-only; `dismiss_onboarding` writes `onboarding_completed` to
+`settings.toml` through the bridge.

@@ -18,7 +18,7 @@ use crate::overlay::model::{
 use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::view::menu::SelectFn;
 use crate::overlay::view::menu_item::{MenuItem, MenuView};
-use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
+use crate::overlay::view::modal::{ContentFn, DismissRequestFn, ModalCx, ModalSpec};
 
 impl OverlayHost {
     /// Pushes an overlay and queues its focus scope. `initial` is the suffix of the control it
@@ -172,12 +172,49 @@ impl OverlayHost {
         self.finish_closed(closed, cx);
     }
 
-    /// Closes the topmost overlay for `reason`; whether it honoured it.
+    /// The topmost overlay's id and `on_dismiss_request` hook when it is a modal that takes
+    /// `reason` itself: a user dismissal its policy honours.
+    fn dismiss_request_hook(&self, reason: DismissReason) -> Option<(OverlayId, DismissRequestFn)> {
+        let top = self.stack.top()?;
+        if !reason.is_user_dismissal() || !top.dismiss.allows(reason) {
+            return None;
+        }
+        match self.entries.get(&top.id) {
+            Some(EntryContent::Modal { spec, .. }) => {
+                spec.on_dismiss_request.clone().map(|hook| (top.id, hook))
+            }
+            _ => None,
+        }
+    }
+
+    /// Closes the topmost overlay for `reason`; whether it closed. A modal with an
+    /// `on_dismiss_request` hook stays open instead: the hook is queued to run deferred (once
+    /// while a call for that modal is still queued, and not at all if the modal closed by then),
+    /// and this returns `false`.
     pub(in crate::overlay) fn dismiss_top(
         &mut self,
         reason: DismissReason,
         cx: &mut Context<Self>,
     ) -> bool {
+        if let Some((id, hook)) = self.dismiss_request_hook(reason) {
+            if self.pending_dismiss_requests.insert(id) {
+                let host = cx.weak_entity();
+                self.effects
+                    .push_back(Effect::Run(Box::new(move |window, cx| {
+                        let still_open = host
+                            .update(cx, |host, _| {
+                                host.pending_dismiss_requests.remove(&id);
+                                host.stack.contains(id)
+                            })
+                            .unwrap_or(false);
+                        if still_open {
+                            hook(reason, window, cx);
+                        }
+                    })));
+                cx.notify();
+            }
+            return false;
+        }
         let Some(closed) = self.stack.dismiss_top(reason) else {
             return false;
         };

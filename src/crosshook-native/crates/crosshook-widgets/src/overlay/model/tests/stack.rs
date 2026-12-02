@@ -308,3 +308,37 @@ fn the_policy_constants_carry_their_documented_dismissals() {
         }
     );
 }
+
+#[test]
+fn only_escape_back_and_outside_click_are_user_dismissals() {
+    for (reason, user) in [
+        (DismissReason::Escape, true),
+        (DismissReason::Back, true),
+        (DismissReason::OutsideClick, true),
+        (DismissReason::Cancel, false),
+        (DismissReason::Programmatic, false),
+        (DismissReason::Action, false),
+    ] {
+        assert_eq!(reason.is_user_dismissal(), user, "{reason:?}");
+    }
+}
+
+#[test]
+fn a_policy_always_allows_what_is_not_a_user_dismissal() {
+    let sealed = DismissPolicy {
+        escape: false,
+        outside_click: false,
+    };
+    for reason in [
+        DismissReason::Cancel,
+        DismissReason::Programmatic,
+        DismissReason::Action,
+    ] {
+        assert!(sealed.allows(reason), "{reason:?}");
+    }
+    assert!(!sealed.allows(DismissReason::Escape));
+    assert!(!sealed.allows(DismissReason::Back));
+    assert!(!sealed.allows(DismissReason::OutsideClick));
+    assert!(DismissPolicy::DIALOG.allows(DismissReason::Back));
+    assert!(!DismissPolicy::DIALOG.allows(DismissReason::OutsideClick));
+}

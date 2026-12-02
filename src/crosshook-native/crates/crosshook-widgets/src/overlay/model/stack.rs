@@ -75,6 +75,14 @@ pub enum DismissReason {
     Action,
 }
 
+impl DismissReason {
+    /// Whether the user asked for it: Escape, the gamepad's B or an outside click. The other
+    /// reasons come from code or from a control inside the overlay.
+    pub fn is_user_dismissal(self) -> bool {
+        matches!(self, Self::Escape | Self::Back | Self::OutsideClick)
+    }
+}
+
 /// Which user dismissals an overlay honours. [`DismissReason::Programmatic`] and
 /// [`DismissReason::Action`] are not user dismissals and always close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,10 +109,13 @@ impl DismissPolicy {
 
     /// Whether this policy honours `reason`.
     pub fn allows(self, reason: DismissReason) -> bool {
-        match reason {
-            DismissReason::Escape | DismissReason::Back => self.escape,
-            DismissReason::OutsideClick => self.outside_click,
-            DismissReason::Programmatic | DismissReason::Action | DismissReason::Cancel => true,
+        if !reason.is_user_dismissal() {
+            return true;
+        }
+        if reason == DismissReason::OutsideClick {
+            self.outside_click
+        } else {
+            self.escape
         }
     }
 }
