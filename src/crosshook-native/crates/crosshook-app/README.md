@@ -410,7 +410,21 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   is in the report. After the handoff, a reset or closed cancel channel
   deregisters at once. A helper with a non-zero exit code or no status
   deregisters right away with its real status and the watch never probes.
-  It matches by executable name and never kills anything.
+  It matches by executable name and never kills anything. When the finalizer
+  hands off, it also hands off the linked-trainer cascade (the helper's exit
+  is not the game's): the watch sends `LinkedSessionExit` to the game's
+  trainers through the same `cancel_linked_children` path as the finalizer
+  on every ending (game gone, appear timeout, reset), right after it
+  deregisters (so a trainer started then finds no game to link to); a
+  refused handoff cascades in the finalizer.
+- **Post-exit pipe drain.** A piped (Proton) session ends when its own child exits,
+  not when the last holder of its output pipes does: a Proton game's
+  `wineserver` inherits the game's stdout and stderr and stays up while a
+  trainer shares the prefix. After the child exits, the tee gets
+  `POST_EXIT_PIPE_GRACE` (2 s) to reach EOF; past that it keeps draining into
+  the log file in the background (never aborted, so the holder gets no
+  `SIGPIPE` while CrossHook runs) and the session finishes, so `Exited` and the trainer cascade
+  are not held up. Lines written before the exit are in the stream.
 - **Storage boundary.** No schema or TOML changes: the finalizer writes
   existing `launch_operations` rows (`record_launch_started` /
   `record_launch_finished` with the diagnostic JSON), version snapshots and

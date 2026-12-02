@@ -387,3 +387,63 @@ async fn stream_session_drains_forever_without_killing_the_child() {
         "an undrained pipe would have stalled the child"
     );
 }
+
+/// YAN-2835: a Proton game's wineserver inherits the session's log pipes and
+/// outlives the game while a trainer shares the prefix. The session must end
+/// when its own child exits, keep every line written before that, and never
+/// close the pipes under the holder (no `SIGPIPE`): the holder's later output
+/// still lands in the log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_grandchild_holding_the_pipes_does_not_keep_the_session_running() {
+    let root = TempDir::new().unwrap();
+    let log_path = root.path().join("held.log");
+    std::fs::File::create(&log_path).unwrap();
+
+    // The background subshell keeps stdout and stderr open for 4 s after
+    // the child exits, like a shared wineserver.
+    let mut child = piped_child(
+        "printf 'before-exit\\n'; (sleep 4; printf 'late-line\\n') & printf 'last-before-exit\\n' >&2; exit 0",
+    );
+    let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_lines = std::sync::Arc::clone(&lines);
+    let started = Instant::now();
+    let status = stream_child_log(&mut child, &log_path, move |batch| {
+        if let LogBatch::Lines(batch) = batch {
+            sink_lines.lock().unwrap().extend(batch);
+        }
+    })
+    .await
+    .unwrap();
+    let elapsed = started.elapsed();
+    assert!(status.success());
+    assert!(
+        elapsed < Duration::from_millis(3_500),
+        "the session ends with its child, not with the pipe holder ({elapsed:?})"
+    );
+    let streamed = lines.lock().unwrap().clone();
+    for expected in ["before-exit", "last-before-exit"] {
+        assert!(
+            streamed.iter().any(|line| line == expected),
+            "{expected} streamed before return: {streamed:?}"
+        );
+        assert!(std::fs::read_to_string(&log_path)
+            .unwrap()
+            .contains(expected));
+    }
+
+    // The holder was neither killed nor broken: its later line is still teed.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if std::fs::read_to_string(&log_path)
+            .unwrap()
+            .contains("late-line")
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the holder's late line reached the log"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}

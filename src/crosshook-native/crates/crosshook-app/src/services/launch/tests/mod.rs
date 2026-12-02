@@ -14,6 +14,7 @@ mod request_golden;
 mod sessions;
 mod snapshot;
 mod start;
+mod steam_cascade;
 mod steam_watch;
 mod streaming;
 mod warnings;

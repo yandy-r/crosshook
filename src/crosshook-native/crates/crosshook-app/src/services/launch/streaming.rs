@@ -14,6 +14,7 @@
 use std::io;
 use std::path::Path;
 use std::process::ExitStatus;
+use std::time::Duration;
 
 use tokio::process::Child;
 use tokio_util::sync::CancellationToken;
@@ -21,6 +22,17 @@ use tokio_util::sync::CancellationToken;
 use super::types::EventPublisher;
 use crate::log_tail::{follow, LogBatch, TailConfig};
 use crate::services::process::tee::spawn_pipe_tee;
+
+/// How long the pipe tee may take to reach EOF after the child exited.
+///
+/// A descendant that outlives the child can hold the pipes open: a Proton
+/// game's `wineserver` inherits the game's stdout and stderr and stays up
+/// while a trainer runs in the same prefix (YAN-2835). Output the child
+/// wrote before exiting is already buffered in the pipes and drains well
+/// within this window; past it the session ends and the tee keeps draining
+/// into the log in the background, so nothing written later is lost from
+/// the file either.
+pub(super) const POST_EXIT_PIPE_GRACE: Duration = Duration::from_secs(2);
 
 /// Streams `child`'s output into `log_path` and to `sink`, then returns the
 /// exit status.
@@ -34,8 +46,11 @@ use crate::services::process::tee::spawn_pipe_tee;
 /// full pipe. In every mode [`follow`] runs concurrently, delivering
 /// coalesced, lossily decoded lines to `sink`.
 ///
-/// On exit the tee is flushed and the tail runs its bounded final drain and
-/// returns. The child is never killed; with `kill_on_drop` configured, a
+/// On exit the tee gets [`POST_EXIT_PIPE_GRACE`] to reach EOF and flush;
+/// if a descendant still holds the pipes, the tee is left draining into the
+/// log in the background (never aborted, so the holder does not get
+/// `SIGPIPE` while CrossHook runs). Then the tail runs its bounded final drain and returns, so the
+/// session ends when its own child exits. The child is never killed; with `kill_on_drop` configured, a
 /// still-running child is left to the caller's `Child` drop semantics.
 ///
 /// The log file must already exist (the service creates it in the private
@@ -75,7 +90,13 @@ pub(super) async fn stream_child_log(
     let waiter = async {
         let status = child.wait().await;
         if let Some(writer) = writer {
-            writer.finish().await;
+            if !writer.finish_or_detach(POST_EXIT_PIPE_GRACE).await {
+                tracing::info!(
+                    path = %log_path.display(),
+                    "launch child exited while a descendant still holds its output pipes; \
+                     ending the session and teeing the rest into the log in the background"
+                );
+            }
         }
         tail_cancel.cancel();
         status
