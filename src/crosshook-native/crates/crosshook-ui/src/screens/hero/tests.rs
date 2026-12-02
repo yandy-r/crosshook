@@ -225,6 +225,7 @@ fn shell_host() -> (ShellHost, Harness) {
         library: Some(library),
         hero: Some(hero),
         launch: None,
+        proton_manager: None,
         instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,

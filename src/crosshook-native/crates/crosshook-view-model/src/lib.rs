@@ -19,6 +19,7 @@ pub mod launch;
 pub mod library;
 pub mod navigation;
 pub mod profile;
+pub mod proton_manager;
 pub mod secret;
 pub mod settings;
 #[cfg(any(test, feature = "testing"))]

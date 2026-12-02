@@ -50,6 +50,7 @@ mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
 mod profile_exchange;
+mod proton_manager;
 mod relaunch;
 mod renderer_policy;
 pub mod runtime;
@@ -104,6 +105,10 @@ pub use profile_editor::{
     ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
 };
 pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
+pub use proton_manager::{
+    progress_subscription, proton_manager_host, AppProtonManager, ProgressFeed, ProgressFeeds,
+    ProtonDefaults, ProtonManagerEffects, ProtonManagerPort,
+};
 pub use startup_report::{StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,

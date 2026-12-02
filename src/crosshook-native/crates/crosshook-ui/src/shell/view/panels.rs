@@ -26,7 +26,7 @@ pub const RESIZE_STEP: i64 = 16;
 /// The page's focusables on an unported route: the Classic button. A ported page builds its
 /// own controls ([`crate::screens`]).
 pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
-    if shell.library_page().is_some() {
+    if shell.library_page().is_some() || shell.proton_manager_page().is_some() {
         return Vec::new();
     }
     let me = shell.me.clone();

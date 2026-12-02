@@ -131,6 +131,12 @@ const LIBRARY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
     ..UNPORTED
 };
 
+/// Proton Manager's entry point: the "All providers" chip, drawn once the providers load.
+const PROTON_MANAGER_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "proton-manager.provider.all",
+    ..UNPORTED
+};
+
 impl Route {
     pub const ALL: [Route; 9] = [
         Route::Library,
@@ -313,8 +319,8 @@ const PROTON_MANAGER: RouteInfo = RouteInfo {
               library.",
     art: Icon::ArtProtonManager,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: PROTON_MANAGER_GAMEPAD,
 };
 
 const COMMUNITY: RouteInfo = RouteInfo {
