@@ -1,4 +1,5 @@
 use super::*;
+use crate::install::InstallTab;
 use crate::library::LibraryFilter;
 use crate::settings::SettingsSection;
 use crate::testing::Script;
@@ -194,4 +195,57 @@ fn a_profile_rename_rewrites_old_entries_without_a_navigation_step() {
             assert_eq!(history.current().hero.as_ref().unwrap().profile, "new");
             assert_eq!(history.back_len(), 1);
         });
+}
+
+#[test]
+fn install_tab_is_a_location_so_back_returns_to_the_previous_tab() {
+    fn install_with(tab: InstallTab) -> RouteState<&'static str> {
+        let mut state = RouteState::page("install");
+        state.install_tab = tab;
+        state
+    }
+    let install = install_with(InstallTab::Install);
+    let update = install_with(InstallTab::Update);
+    let run = install_with(InstallTab::RunExecutable);
+    let _ = Script::new(NavHistory::new(install.clone()))
+        .assert_state(|history| {
+            assert_eq!(history.current().install_tab, InstallTab::Install);
+            assert!(!history.will_navigate(&Navigation::Push(install.clone())));
+            assert!(history.will_navigate(&Navigation::Push(update.clone())));
+        })
+        .step(Navigation::Push(install.clone()), [])
+        // Re-selecting the shown tab is the same location: no entry.
+        .step(Navigation::Push(install.clone()), [])
+        .step(Navigation::Push(update.clone()), TRANSITION)
+        .step(Navigation::Push(run.clone()), TRANSITION)
+        .assert_state(|history| assert_eq!(history.back_len(), 2))
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| {
+            assert_eq!(history.current().install_tab, InstallTab::Update);
+            assert!(history.can_go_forward());
+        })
+        .step(Navigation::Forward, TRANSITION)
+        .assert_state(|history| {
+            assert_eq!(history.current().install_tab, InstallTab::RunExecutable);
+        })
+        // A tab change captured on departure is remembered without an entry.
+        .step(Navigation::RememberInstallTab(InstallTab::Update), [])
+        .assert_state(|history| {
+            assert_eq!(history.current().install_tab, InstallTab::Update);
+            assert_eq!(history.forward_len(), 0, "no navigation happened");
+        });
+}
+
+#[test]
+fn other_routes_keep_the_default_install_tab_and_back_restores_the_tab() {
+    let other = RouteState::page("health");
+    assert_eq!(other.install_tab, InstallTab::Install, "the page default");
+    let mut history = NavHistory::new(RouteState::page("install"));
+    let _ = history.reduce(Navigation::RememberInstallTab(InstallTab::Update));
+    let _ = history.reduce(Navigation::Push(other));
+    assert_eq!(history.current().install_tab, InstallTab::Install);
+    // A Back to the Install entry restores the tab it was left with.
+    let _ = history.reduce(Navigation::Back);
+    assert_eq!(history.current().route, "install");
+    assert_eq!(history.current().install_tab, InstallTab::Update);
 }

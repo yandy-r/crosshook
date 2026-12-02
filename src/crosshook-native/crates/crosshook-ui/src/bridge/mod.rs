@@ -90,7 +90,12 @@ pub use hero_trainer::{
     apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,
     trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,
 };
-pub use install::{install_host, AppInstall, RunExecutablePort, RunFeed, RunUpdate, StartedRun};
+pub use install::{
+    apply_review_draft, install_host, review_base, AppInstall, AppInstallReview, GeneratedProfile,
+    InstallPort, InstallReviewPort, InstalledGame, InstallerFeed, InstallerUpdate, ReviewProfile,
+    RunExecutablePort, RunFeed, RunUpdate, StartedInstaller, StartedRun, StartedUpdater,
+    UpdatePort, UpdaterFeed, UpdaterUpdate,
+};
 pub use keyed::Keyed;
 pub use launch::{
     install_refusal, launch_host, AppLaunch, DepGatePort, DryRun, InstallFeed, InstallRefusal,

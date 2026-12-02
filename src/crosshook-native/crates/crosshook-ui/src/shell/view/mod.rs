@@ -169,6 +169,10 @@ pub struct Shell {
     hero: Option<Entity<HeroScreen>>,
     /// A control to focus once it is drawn (entering or leaving Hero Detail).
     pending_focus: Option<hero::PendingFocus>,
+    /// A profile the install review just saved: its Hero page opens once
+    /// the Library lists it (event-driven, from the Library's observer; never
+    /// polled). Cleared by a user navigation.
+    pending_open: Option<String>,
     /// The console drawer's sessions and output.
     console: Entity<Console>,
     /// The launch flows, when the launch host was given.
@@ -226,8 +230,11 @@ impl Shell {
         let library = library_host.map(|library| {
             let overlays = overlays.clone();
             let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
-            cx.observe(&screen, |shell, _, cx| {
+            // `observe_in`: a saved install profile opens its page from here,
+            // once the Library lists it, which needs the window.
+            cx.observe_in(&screen, window, |shell, _, window, cx| {
                 shell.sync_hero_favorite(cx);
+                shell.open_pending_profile(window, cx);
                 cx.notify();
             })
             .detach();
@@ -248,6 +255,35 @@ impl Shell {
             let overlays = overlays.clone();
             cx.new(|cx| SettingsScreen::new(settings_host, overlays, window, cx))
         });
+        // The Install page reports its tab (a history push) and the profiles
+        // its review saves (opened once the Library lists them).
+        let mut install_host = host.install.clone();
+        if let Some(install) = install_host.as_mut() {
+            let shell = cx.weak_entity();
+            install.on_tab = Some(Rc::new(move |tab, window, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.navigate_to_install_tab(tab, window, cx);
+                    })
+                    .ok();
+            }));
+            if hero.is_some() {
+                let shell = cx.weak_entity();
+                let window_handle = window.window_handle();
+                install.on_saved = Some(Rc::new(move |name, cx| {
+                    let shell = shell.clone();
+                    window_handle
+                        .update(cx, |_, window, cx| {
+                            shell
+                                .update(cx, |shell, cx| {
+                                    shell.record_saved_profile(name, window, cx);
+                                })
+                                .ok();
+                        })
+                        .ok();
+                }));
+            }
+        }
         let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
         let mut focus = FocusLayer::new(Route::HOME.key(), cx);
         // Where focus lands on each route when its zone has no valid memory there: the route's
@@ -260,6 +296,8 @@ impl Shell {
                 FocusId::from(contract.default_focus),
             );
         }
+        let mut host = host;
+        host.install = install_host;
         let mut shell = Self {
             focus,
             overlays,
@@ -284,6 +322,7 @@ impl Shell {
             install: None,
             hero,
             pending_focus: None,
+            pending_open: None,
             console,
             launch,
             settings,
@@ -382,8 +421,8 @@ impl Shell {
     }
 
     /// The Install & Run page, once built (tests).
-    #[cfg(test)]
-    pub(crate) fn install(&self) -> Option<&Entity<InstallScreen>> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn install(&self) -> Option<&Entity<InstallScreen>> {
         self.install.as_ref()
     }
 

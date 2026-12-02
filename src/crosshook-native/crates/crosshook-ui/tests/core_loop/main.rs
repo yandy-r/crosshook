@@ -29,6 +29,7 @@
 mod exchange;
 mod focus;
 mod hero;
+mod install;
 mod launch;
 mod library;
 mod onboarding;

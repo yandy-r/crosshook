@@ -1,14 +1,18 @@
-//! Install & Run service ports. PR 1 exposes the ad-hoc Run EXE/MSI flow;
-//! Install and Update join the same route in the next PR.
+//! Install & Run service ports: the ad-hoc Run EXE/MSI flow, the Install flow
+//! and the Update flow, all over the one window owner ([`AppInstall`]).
 //!
-//! [`RunFeed`] is handle-first: it wraps the `ProcessRun` returned by
-//! `RunExecutableService::start`, already subscribed before the child can
-//! exit. Its terminal event carries the typed exit code or signal after the
-//! service's final log drain. Views keep one feed per `run_id`; nothing polls
-//! or re-enacts Classic's complete-before-invoke workaround.
+//! Every feed is handle-first: it wraps the `ProcessRun` the service returns,
+//! already subscribed before the child can exit. Its terminal event carries
+//! the typed completion after the service's final log drain, and every event
+//! carries its `run_id`, so a stale feed cannot write into a newer run's log.
+//! Views keep one feed per `run_id` in a [`Keyed`](super::Keyed); nothing
+//! polls.
 
 use crosshook_view_model::install::{
-    RunCompletion, RunExecutableForm, RunResult, RunStartError, RunValidationOutcome,
+    InstallGameForm, InstallResult, InstallStartError, InstallValidationOutcome, RunCompletion,
+    RunExecutableForm, RunResult, RunStartError, RunValidationOutcome, UpdateCompletion,
+    UpdateGameForm, UpdateProfileList, UpdateProfileSource, UpdateResult, UpdateStartError,
+    UpdateValidationOutcome,
 };
 use crosshook_view_model::launch::LaunchPreview;
 use crosshook_view_model::profile::editor::ProtonInstallOption;
@@ -19,12 +23,19 @@ use super::call::{EventSource, LocalFuture};
 use super::streams::LogUpdate;
 
 mod app;
+mod app_install;
+mod app_update;
 mod host;
 #[cfg(all(test, feature = "test-support"))]
 mod integration;
+mod review;
 
 pub use app::AppInstall;
 pub use host::install_host;
+pub use review::{
+    apply_review_draft, review_base, AppInstallReview, GeneratedProfile, InstallReviewPort,
+    ReviewProfile,
+};
 
 /// One event of an ad-hoc executable run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,4 +101,153 @@ pub trait RunExecutablePort: 'static {
     fn cancel(&self) -> LocalFuture<()>;
     /// Stops only this native window's run (SIGKILL at once).
     fn stop(&self) -> LocalFuture<()>;
+}
+
+/// What a successful installer leaves the UI: the result as the model shows
+/// it and the generated profile the review saves (opaque to views).
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstalledGame {
+    /// The review-facing result.
+    pub result: InstallResult,
+    /// The profile the installer generated; the review keeps it until the
+    /// next install or a reset.
+    pub profile: GeneratedProfile,
+}
+
+/// One event of an install run.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InstallerUpdate {
+    /// Installer output (or a dropped-output or truncation notice).
+    Log {
+        /// The run that produced it.
+        run_id: String,
+        /// The output update.
+        update: LogUpdate,
+    },
+    /// The run ended after its final drain and prefix sweep: the reviewable
+    /// result, the error that ended it, or `None` when the job ended before
+    /// reporting.
+    Finished {
+        /// The run that ended.
+        run_id: String,
+        /// The result or the error that ended it.
+        completion: Option<Result<Box<InstalledGame>, ServiceError>>,
+    },
+}
+
+/// An install run's typed, handle-first event stream.
+pub struct InstallerFeed(LocalBoxStream<'static, InstallerUpdate>);
+
+impl InstallerFeed {
+    /// Wraps a stream of install updates (the production `ProcessRun`, or a
+    /// test channel).
+    pub fn new(stream: LocalBoxStream<'static, InstallerUpdate>) -> Self {
+        Self(stream)
+    }
+}
+
+impl EventSource for InstallerFeed {
+    type Item = InstallerUpdate;
+
+    async fn next(&mut self) -> Option<InstallerUpdate> {
+        futures_util::stream::StreamExt::next(&mut self.0).await
+    }
+}
+
+/// A spawned installer and its already-subscribed event stream. Unlike Run,
+/// the install's message and log path arrive only with the result.
+pub struct StartedInstaller {
+    /// The job id; every event of the run carries it.
+    pub run_id: String,
+    /// The run's output and terminal result.
+    pub feed: InstallerFeed,
+}
+
+/// One event of an update run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdaterUpdate {
+    /// Updater output (or a dropped-output or truncation notice).
+    Log {
+        /// The run that produced it.
+        run_id: String,
+        /// The output update.
+        update: LogUpdate,
+    },
+    /// The run ended after its final drain and prefix sweep.
+    Finished {
+        /// The run that ended.
+        run_id: String,
+        /// Its exit code or signal, or `None` when supervision ended
+        /// without one.
+        completion: Option<UpdateCompletion>,
+    },
+}
+
+/// An update run's typed, handle-first event stream.
+pub struct UpdaterFeed(LocalBoxStream<'static, UpdaterUpdate>);
+
+impl UpdaterFeed {
+    /// Wraps a stream of update updates (the production `ProcessRun`, or a
+    /// test channel).
+    pub fn new(stream: LocalBoxStream<'static, UpdaterUpdate>) -> Self {
+        Self(stream)
+    }
+}
+
+impl EventSource for UpdaterFeed {
+    type Item = UpdaterUpdate;
+
+    async fn next(&mut self) -> Option<UpdaterUpdate> {
+        futures_util::stream::StreamExt::next(&mut self.0).await
+    }
+}
+
+/// A spawned updater and its already-subscribed event stream.
+pub struct StartedUpdater {
+    /// The launch acknowledgement: message, log path and run id.
+    pub result: UpdateResult,
+    /// The run's output and terminal status.
+    pub feed: UpdaterFeed,
+}
+
+/// The service calls the Install screen needs.
+pub trait InstallPort: 'static {
+    /// Detected Proton installs under the backend's default Steam root.
+    fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>>;
+    /// The suggested default prefix of a profile name (`<prefix
+    /// root>/<slug>`).
+    fn resolve_default_prefix(
+        &self,
+        profile_name: String,
+    ) -> LocalFuture<Result<String, ServiceError>>;
+    /// Validates without provisioning or spawning.
+    fn validate(&self, request: InstallGameForm) -> LocalFuture<InstallValidationOutcome>;
+    /// Starts one owner-scoped supervised installer run.
+    fn start(
+        &self,
+        request: InstallGameForm,
+    ) -> LocalFuture<Result<StartedInstaller, InstallStartError>>;
+    /// Cancels only this native window's install (SIGTERM, then the bounded
+    /// grace, then the prefix sweep).
+    fn cancel(&self) -> LocalFuture<()>;
+}
+
+/// The service calls the Update screen needs.
+pub trait UpdatePort: 'static {
+    /// Detected Proton installs under the backend's default Steam root.
+    fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>>;
+    /// Saved profile names, loaded and filtered to `proton_run`; a profile
+    /// that fails to load is counted, not fatal.
+    fn list_profiles(&self) -> LocalFuture<Result<UpdateProfileList, ServiceError>>;
+    /// The runtime paths and cover source of one profile.
+    fn load_profile(&self, name: String) -> LocalFuture<Result<UpdateProfileSource, ServiceError>>;
+    /// Validates without provisioning or spawning.
+    fn validate(&self, request: UpdateGameForm) -> LocalFuture<UpdateValidationOutcome>;
+    /// Starts one owner-scoped supervised updater run.
+    fn start(
+        &self,
+        request: UpdateGameForm,
+    ) -> LocalFuture<Result<StartedUpdater, UpdateStartError>>;
+    /// Cancels only this native window's update.
+    fn cancel(&self) -> LocalFuture<()>;
 }

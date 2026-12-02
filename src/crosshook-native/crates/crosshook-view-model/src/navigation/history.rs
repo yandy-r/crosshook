@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use crate::hero::HeroTab;
+use crate::install::InstallTab;
 use crate::library::LibraryFilter;
 use crate::profile::AutosaveEvent;
 use crate::settings::SettingsSection;
@@ -47,6 +48,11 @@ pub struct RouteState<R> {
     /// Settings locations that differ only by section are different
     /// locations, so Back returns to the previous section (M3-06).
     pub settings_section: Option<SettingsSection>,
+    /// The Install & Run tab shown at this location. Only meaningful on the
+    /// Install route; other routes keep the default (`Install`). Two Install
+    /// locations that differ only by tab are different locations, so Back
+    /// returns to the previous tab.
+    pub install_tab: InstallTab,
     /// Scroll and selection within the current page.
     pub viewport: Viewport,
 }
@@ -59,6 +65,7 @@ impl<R: PartialEq> RouteState<R> {
             hero: None,
             library_filter: LibraryFilter::default(),
             settings_section: None,
+            install_tab: InstallTab::default(),
             viewport: Viewport::default(),
         }
     }
@@ -68,6 +75,7 @@ impl<R: PartialEq> RouteState<R> {
             && self.hero == other.hero
             && self.library_filter == other.library_filter
             && self.settings_section == other.settings_section
+            && self.install_tab == other.install_tab
     }
 }
 
@@ -93,6 +101,10 @@ pub enum Navigation<R> {
     /// Snapshot the Settings section (set from the section list) into the
     /// current entry without adding a navigation entry (M3-06).
     RememberSettingsSection(SettingsSection),
+    /// Snapshot the Install & Run tab (set from the tab strip, or captured
+    /// on departure) into the current entry without adding a navigation
+    /// entry, so leaving and returning keeps it as the Back target.
+    RememberInstallTab(InstallTab),
     /// Follow a renamed profile in existing entries and selections.
     ProfileRenamed {
         /// Previous name.
@@ -166,6 +178,7 @@ impl<R: PartialEq> NavHistory<R> {
             | Navigation::RememberHeroTab(_)
             | Navigation::RememberLibraryFilter(_)
             | Navigation::RememberSettingsSection(_)
+            | Navigation::RememberInstallTab(_)
             | Navigation::ProfileRenamed { .. } => false,
         }
     }
@@ -227,6 +240,10 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
             }
             Navigation::RememberSettingsSection(section) => {
                 self.current.settings_section = Some(section);
+                return Vec::new();
+            }
+            Navigation::RememberInstallTab(tab) => {
+                self.current.install_tab = tab;
                 return Vec::new();
             }
             Navigation::ProfileRenamed { from, to } => {

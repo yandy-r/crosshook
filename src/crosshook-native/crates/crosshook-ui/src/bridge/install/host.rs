@@ -8,15 +8,22 @@ use crate::bridge::{PortalFileChooser, Session};
 use crate::platform::clipboard::SystemClipboard;
 use crate::screens::install::InstallHost;
 
-use super::AppInstall;
+use super::{AppInstall, AppInstallReview};
 
-/// Builds the production Install & Run host. The file chooser is the shared
-/// XDG portal adapter (including typed-path fallback); no UI code calls app or
-/// core directly.
+/// Builds the production Install & Run host: the Run EXE/MSI, Install and
+/// Update ports share one window owner, the review saves through the profile
+/// editor port, and the file chooser is the shared XDG portal adapter
+/// (including typed-path fallback). No UI code calls app or core directly.
 pub fn install_host(session: &Session, cx: &App) -> InstallHost {
+    let port = Rc::new(AppInstall::new(session));
     InstallHost {
-        run: Rc::new(AppInstall::new(session)),
+        run: port.clone(),
+        install: port.clone(),
+        update: port,
+        review: Rc::new(AppInstallReview::new(session)),
         chooser: Rc::new(PortalFileChooser::new(session, cx)),
         clipboard: Rc::new(SystemClipboard),
+        on_tab: None,
+        on_saved: None,
     }
 }
