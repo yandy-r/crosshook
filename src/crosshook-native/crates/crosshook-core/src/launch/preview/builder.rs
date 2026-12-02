@@ -17,7 +17,9 @@ use crate::launch::request::{
     METHOD_STEAM_APPLAUNCH,
 };
 use crate::launch::runtime_helpers::is_unshare_net_available;
-use crate::launch::script_runner::{force_no_umu_for_launch_request, should_use_umu};
+use crate::launch::script_runner::{
+    auto_direct_proton_steam_app_id, force_no_umu_for_launch_request, should_use_umu,
+};
 
 /// Builds a complete launch preview from a launch request.
 ///
@@ -229,9 +231,12 @@ fn build_umu_decision_preview(request: &LaunchRequest) -> UmuDecisionPreview {
         (UmuPreference::Proton, _, false) => {
             "preference = Proton — direct Proton always".to_string()
         }
-        (UmuPreference::Auto, _, false) => {
-            "preference = Auto but umu-run was not found on the backend PATH — falling back to direct Proton".to_string()
-        }
+        (UmuPreference::Auto, _, false) => match auto_direct_proton_steam_app_id(request) {
+            Some(app_id) => format!(
+                "preference = Auto and this is Steam app {app_id} in a Steam compatdata prefix — direct Proton, so GE-Proton/UMU-Proton protonfixes apply gamefixes-steam/{app_id} and the game keeps its app ID (umu-run would apply only gamefixes-umu/umu-{app_id}); choose Umu to force umu-run"
+            ),
+            None => "preference = Auto but umu-run was not found on the backend PATH — falling back to direct Proton".to_string(),
+        },
         (UmuPreference::Umu, None, false) => {
             "preference = Umu but umu-run was not found on the backend PATH".to_string()
         }

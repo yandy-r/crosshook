@@ -255,6 +255,7 @@ fn umu_export_maps_a_steam_app_id_to_a_umu_gameid_and_exports_it() {
         GamescopeConfig::default(),
         TrainerLoadingMode::SourceDirectory,
     );
+    request.umu_preference = UmuPreference::Umu;
     request.runtime_steam_app_id = "2322010".to_string();
 
     let content = build_trainer_script_content(&request, "Test Game");
@@ -288,6 +289,7 @@ fn custom_steam_app_id_wins_in_exports_and_drives_the_gameid() {
         GamescopeConfig::default(),
         TrainerLoadingMode::SourceDirectory,
     );
+    request.umu_preference = UmuPreference::Umu;
     request.steam_app_id = "2322010".to_string();
     request
         .custom_env_vars
@@ -335,4 +337,43 @@ fn umu_export_keeps_a_custom_wineprefix() {
     let content = build_trainer_script_content(&request, "Test Game");
 
     assert!(!content.contains("export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\""));
+}
+
+#[test]
+fn auto_export_of_a_steam_compatdata_game_runs_the_trainer_on_direct_proton() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request.runtime_steam_app_id = "2322010".to_string();
+    assert_eq!(request.umu_preference, UmuPreference::Auto);
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(!content.contains("umu-run"));
+    assert!(!content.contains("export GAMEID"));
+    assert!(
+        content.contains("# umu preference auto: Steam app 2322010 in a Steam compatdata prefix")
+    );
+    assert!(content.contains(r#"exec "$PROTON" run"#));
+    assert!(content.contains("export SteamAppId='2322010'"));
+}
+
+#[test]
+fn auto_export_keeps_umu_for_an_explicit_gameid_or_a_standalone_prefix() {
+    let mut explicit = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    explicit.runtime_steam_app_id = "2322010".to_string();
+    explicit.umu_game_id = "umu-custom".to_string();
+    assert!(build_trainer_script_content(&explicit, "Test Game").contains("exec umu-run"));
+
+    let mut standalone = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    standalone.runtime_steam_app_id = "2322010".to_string();
+    standalone.prefix_path = "/home/u/Games/prefixes/game".to_string();
+    assert!(build_trainer_script_content(&standalone, "Test Game").contains("exec umu-run"));
 }

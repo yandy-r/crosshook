@@ -17,7 +17,7 @@ use crate::launch::runtime_helpers::{
     build_proton_command_with_gamescope_pid_capture_in_directory_inner,
     collect_pressure_vessel_paths, host_environment_map, merge_optimization_and_custom_into_map,
     merge_runtime_proton_into_map, merge_steam_app_id_into_map,
-    resolve_effective_working_directory,
+    resolve_effective_working_directory, ProtonInvocation,
 };
 use crate::launch::{
     resolve_command_arguments, resolve_launch_directives, CommandArgumentResolveError,
@@ -131,7 +131,7 @@ pub fn build_proton_game_command(
             &request.custom_env_vars,
             pid_capture_path.as_deref(),
             flatpak,
-            use_umu,
+            ProtonInvocation::for_target(use_umu, false),
         )
     } else {
         build_direct_proton_command_with_wrappers_in_directory(
@@ -140,7 +140,7 @@ pub fn build_proton_game_command(
             &env,
             effective_working_directory.as_deref(),
             &request.custom_env_vars,
-            use_umu,
+            ProtonInvocation::for_target(use_umu, false),
         )
     };
     let resolved_command_arguments =

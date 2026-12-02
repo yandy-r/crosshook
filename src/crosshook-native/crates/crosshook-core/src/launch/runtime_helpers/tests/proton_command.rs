@@ -7,7 +7,9 @@ use crate::launch::runtime_helpers::proton_command::{
     build_proton_command_with_gamescope_pid_capture_in_directory_inner,
     collect_pressure_vessel_paths,
 };
-use crate::launch::runtime_helpers::FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT;
+use crate::launch::runtime_helpers::{
+    ProtonInvocation, ProtonVerb, FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT,
+};
 use crate::launch::LaunchRequest;
 use crate::profile::{GamescopeConfig, GamescopeFilter, TrainerLoadingMode};
 
@@ -198,7 +200,7 @@ fn flatpak_gamescope_pid_capture_command_runs_capture_script_on_host() {
             "/run/user/1000/crosshook/logs/game.gamescope.pid",
         )),
         true,
-        false,
+        ProtonInvocation::Direct(ProtonVerb::Run),
     );
 
     assert_eq!(command.as_std().get_program(), "flatpak-spawn");
@@ -424,4 +426,60 @@ fn pid_capture_script_refuses_symlink_to_fifo_without_blocking() {
 
         assert_eq!(status.code(), Some(125), "{shell}");
     }
+}
+
+fn args_of(command: &tokio::process::Command) -> Vec<String> {
+    command
+        .as_std()
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn proton_invocation_picks_the_verb_for_games_and_trainers() {
+    assert_eq!(
+        ProtonInvocation::for_target(false, false),
+        ProtonInvocation::Direct(ProtonVerb::WaitForExitAndRun)
+    );
+    assert_eq!(
+        ProtonInvocation::for_target(false, true),
+        ProtonInvocation::Direct(ProtonVerb::Run)
+    );
+    assert_eq!(
+        ProtonInvocation::for_target(true, false),
+        ProtonInvocation::Umu
+    );
+    assert_eq!(
+        ProtonInvocation::for_target(true, true),
+        ProtonInvocation::Umu
+    );
+    assert_eq!(ProtonVerb::WaitForExitAndRun.as_str(), "waitforexitandrun");
+    assert_eq!(ProtonVerb::Run.as_str(), "run");
+}
+
+#[test]
+fn direct_proton_command_appends_the_verb_only_for_direct_proton() {
+    let direct = super::super::build_direct_proton_command_with_wrappers_in_directory(
+        "/proton/proton",
+        &["mangohud".to_string()],
+        &BTreeMap::new(),
+        None,
+        &BTreeMap::new(),
+        ProtonInvocation::Direct(ProtonVerb::WaitForExitAndRun),
+    );
+    assert!(args_of(&direct).ends_with(&[
+        "/proton/proton".to_string(),
+        "waitforexitandrun".to_string()
+    ]));
+
+    let umu = super::super::build_direct_proton_command_with_wrappers_in_directory(
+        "/usr/bin/umu-run",
+        &[],
+        &BTreeMap::new(),
+        None,
+        &BTreeMap::new(),
+        ProtonInvocation::Umu,
+    );
+    assert!(args_of(&umu).is_empty());
 }

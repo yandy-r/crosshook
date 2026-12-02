@@ -66,7 +66,9 @@ fn export_writes_expected_paths_and_content() {
         .contains("staged_trainer_root=\"$WINEPREFIX/drive_c/CrossHook/StagedTrainers\""));
     assert!(script_content.contains("staged_trainer_windows_path=\"C:\\\\CrossHook\\\\StagedTrainers\\\\$trainer_base_name\\\\$trainer_file_name\""));
     assert!(script_content.contains(r#"exec "$PROTON" run "$staged_trainer_windows_path""#));
-    assert!(script_content.contains(r#"exec umu-run "$staged_trainer_windows_path""#));
+    // umu preference auto + Steam app in a compatdata prefix: direct Proton only (YAN-2841).
+    assert!(!script_content.contains("umu-run"));
+    assert!(script_content.contains("# umu preference auto: Steam app 1245620"));
 
     let desktop_content = fs::read_to_string(&result.desktop_entry_path).expect("desktop");
     assert!(desktop_content.contains("Name=Elden Ring Deluxe - Trainer"));

@@ -75,7 +75,7 @@ fn proton_game_command_applies_optimization_wrappers_and_env() {
         vec![
             "gamemoderun".to_string(),
             proton_path.to_string_lossy().into_owned(),
-            "run".to_string(),
+            "waitforexitandrun".to_string(),
             game_path.to_string_lossy().into_owned(),
         ]
     );
@@ -488,7 +488,7 @@ fn proton_game_command_appends_curated_and_custom_arguments_after_game_executabl
     assert_eq!(
         args,
         vec![
-            "run".to_string(),
+            "waitforexitandrun".to_string(),
             game_path_str.clone(),
             "-force-vulkan".to_string(),
             "+set sv_cheats 1".to_string(),

@@ -182,3 +182,53 @@ fn auto_preference_preview_explains_fallback_when_umu_missing() {
         "preference = Auto but umu-run was not found on the backend PATH — falling back to direct Proton"
     );
 }
+
+/// YAN-2841: under Auto, a Steam game in a Steam compatdata prefix previews
+/// direct Proton with `waitforexitandrun`, no GAMEID, and says why.
+#[test]
+fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let umu_stub = dir.path().join("umu-run");
+    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
+
+    let mut request = LaunchRequest {
+        method: METHOD_PROTON_RUN.to_string(),
+        game_path: "/tmp/game.exe".to_string(),
+        umu_preference: crate::settings::UmuPreference::Auto,
+        ..Default::default()
+    };
+    request.runtime.proton_path = "/opt/proton/GE-Proton11-16/proton".to_string();
+    request.runtime.prefix_path = "/s/steamapps/compatdata/2322010".to_string();
+    request.runtime.steam_app_id = "2322010".to_string();
+
+    let preview = build_launch_preview(&request).unwrap();
+    let decision = preview.umu_decision.as_ref().unwrap();
+    assert!(!decision.will_use_umu);
+    assert!(
+        decision
+            .reason
+            .contains("Steam app 2322010 in a Steam compatdata prefix")
+            && decision.reason.contains("gamefixes-steam/2322010"),
+        "{}",
+        decision.reason
+    );
+    assert_eq!(
+        preview.effective_command.as_deref(),
+        Some("/opt/proton/GE-Proton11-16/proton waitforexitandrun /tmp/game.exe")
+    );
+    let env = preview.environment.as_deref().unwrap_or_default();
+    let value = |key: &str| {
+        env.iter()
+            .find(|var| var.key == key)
+            .map(|var| var.value.as_str())
+    };
+    assert_eq!(value("SteamAppId"), Some("2322010"));
+    assert_eq!(value("GAMEID"), None);
+
+    request.umu_preference = crate::settings::UmuPreference::Umu;
+    let preview = build_launch_preview(&request).unwrap();
+    assert!(preview.umu_decision.as_ref().unwrap().will_use_umu);
+}

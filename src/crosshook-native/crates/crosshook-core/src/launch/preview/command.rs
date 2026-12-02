@@ -1,6 +1,6 @@
 use super::super::optimizations::{build_steam_launch_options_command, escape_steam_token};
 use super::super::request::LaunchRequest;
-use super::super::runtime_helpers::build_gamescope_args;
+use super::super::runtime_helpers::{build_gamescope_args, ProtonInvocation};
 use super::super::script_runner::{force_no_umu_for_launch_request, should_use_umu};
 use super::types::ResolvedLaunchMethod;
 use crate::launch::trainer_paths::build_staged_trainer_path;
@@ -51,7 +51,11 @@ pub(super) fn build_effective_command_string(
                 parts.push(umu_run_path.unwrap_or_default());
             } else {
                 parts.push(request.runtime.proton_path.trim().to_string());
-                parts.push("run".to_string());
+                if let ProtonInvocation::Direct(verb) =
+                    ProtonInvocation::for_target(false, request.launch_trainer_only)
+                {
+                    parts.push(verb.as_str().to_string());
+                }
             }
             if request.launch_trainer_only {
                 parts.push(resolve_trainer_launch_path_for_preview(request));

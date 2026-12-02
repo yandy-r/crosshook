@@ -138,7 +138,13 @@ When a **`proton_run`** profile has a Steam App ID (`steam.app_id`, else `runtim
 
 Custom env vars still win. On the umu path umu-run overwrites `SteamAppId`/`SteamGameId` from the GAMEID, so CrossHook builds the GAMEID from a custom `SteamAppId` instead. A **umu GAMEID** override in the profile is passed unchanged and wins over both; a bare number there makes umu-run report app ID `0`, so use the `umu-<app id>` form.
 
-**Protonfixes trade-off (GE-Proton, UMU-Proton):** with a `umu-<app id>` GAMEID, umu-protonfixes applies only the fixes it lists under `gamefixes-umu/umu-<app id>`, which cover few Steam games, not the `gamefixes-steam/<app id>` fix. umu-run 1.4.4 has no GAMEID that gives both the app ID and the Steam fix. If a game needs its Steam protonfix, set the profile's umu preference to **Proton**: direct Proton exports the numeric app ID, which protonfixes uses to find the Steam fix. Valve Proton has no protonfixes.
+**Which runner a Steam game gets (umu preference):** GE-Proton and UMU-Proton apply a game's protonfix from umu-protonfixes. umu-run 1.4.4 offers no GAMEID that gives a Steam game both its app ID and its `gamefixes-steam/<app id>` fix: `umu-<app id>` keeps the app ID but loads only `gamefixes-umu/umu-<app id>`, which covers few Steam games, and a bare number loads the Steam fix but gives the game app ID `0`. So:
+
+- **Auto** runs a Steam game whose prefix is Steam's (`…/compatdata/<id>` or its `pfx`) on **direct Proton**, game and trainer alike. Protonfixes then reads the numeric app ID and applies the Steam fix. This needs a usable Steam App ID (or a custom `SteamAppId`) and no umu GAMEID of your own: a **umu GAMEID** override or a custom `GAMEID` keeps umu-run. Prefixes outside Steam's `compatdata` keep umu-run. The cost is that the launch does not run inside umu-run's Steam Linux Runtime container.
+- **Umu** always uses umu-run when it is installed, with the `umu-<app id>` GAMEID above.
+- **Proton** always uses direct Proton.
+
+Direct Proton starts games with Proton's `waitforexitandrun` verb, like Steam and umu-run: it waits for the prefix's earlier Wine processes to exit, and protonfixes run only under it. Trainers keep `run`, so they join the running game. The launch preview's umu decision says which runner a launch gets and why. Valve Proton has no protonfixes.
 
 ## Custom environment variables
 
