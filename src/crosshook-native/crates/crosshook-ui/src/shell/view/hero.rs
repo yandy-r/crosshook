@@ -114,6 +114,31 @@ impl Shell {
         }
     }
 
+    /// Opens the page of a profile the install review saved, once the Library
+    /// lists it; until then the request waits (runtime-only) for the
+    /// Library's next change. Runs from the Library's observer.
+    pub(super) fn open_pending_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.pending_open.clone() else {
+            return;
+        };
+        if self.hero_card(&name, cx).is_some() {
+            self.pending_open = None;
+            self.open_hero(&name, DetailTab::Profiles, window, cx);
+        }
+    }
+
+    /// The profile whose page opens once the Library lists it (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pending_open(&self) -> Option<&str> {
+        self.pending_open.as_deref()
+    }
+
+    /// Seeds a pending installed-profile destination (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_pending_open_for_test(&mut self, name: impl Into<String>) {
+        self.pending_open = Some(name.into());
+    }
+
     /// Opens Hero Detail for library card `name`: the card becomes the Library's selection (so
     /// Back returns to it) and the shown tab gets focus once drawn.
     fn open_hero(

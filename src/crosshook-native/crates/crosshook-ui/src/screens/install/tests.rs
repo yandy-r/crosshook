@@ -1,4 +1,7 @@
-//! Headless interaction tests for the Run EXE/MSI screen in the real shell.
+//! Headless interaction tests for the Run EXE/MSI tab in the real shell.
+//!
+//! The page opens on its Install tab (Classic's initial tab), so `open`
+//! switches to the Run tab hostlessly; the other tabs have their own suites.
 
 use std::cell::RefCell;
 use std::future::ready;
@@ -22,10 +25,17 @@ use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::bridge::{LocalFuture, RunExecutablePort, RunFeed, RunUpdate, StartedRun};
+use crate::bridge::{
+    InstallPort, InstallReviewPort, LocalFuture, LogUpdate, ReviewProfile, RunExecutablePort,
+    RunFeed, RunUpdate, StartedRun,
+};
 use crate::platform::clipboard::{Clipboard as _, MemoryClipboard};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Route, Shell, ShellHost};
+use crosshook_view_model::install::{
+    InstallGameForm, InstallStartError, InstallValidationOutcome, UpdateGameForm,
+    UpdateProfileList, UpdateProfileSource, UpdateStartError, UpdateValidationOutcome,
+};
 
 const EXE: &str = "/mnt/media/setup.exe";
 const PROTON: &str = "/proton/proton";
@@ -145,6 +155,65 @@ impl FileChooser for Chooser {
     }
 }
 
+/// The Install and Update services are not exercised by the Run suite: the
+/// page mounts the Install tab beside Run, so these answer without logging.
+#[derive(Clone, Default)]
+struct Unused;
+
+impl InstallPort for Unused {
+    fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+    fn resolve_default_prefix(&self, _: String) -> LocalFuture<Result<String, ServiceError>> {
+        Box::pin(ready(Ok(String::new())))
+    }
+    fn validate(&self, _: InstallGameForm) -> LocalFuture<InstallValidationOutcome> {
+        Box::pin(ready(InstallValidationOutcome::Passed))
+    }
+    fn start(
+        &self,
+        _: InstallGameForm,
+    ) -> LocalFuture<Result<crate::bridge::StartedInstaller, InstallStartError>> {
+        Box::pin(ready(Err(InstallStartError::Cancelled)))
+    }
+    fn cancel(&self) -> LocalFuture<()> {
+        Box::pin(ready(()))
+    }
+}
+
+impl UpdatePort for Unused {
+    fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+    fn list_profiles(&self) -> LocalFuture<Result<UpdateProfileList, ServiceError>> {
+        Box::pin(ready(Ok(UpdateProfileList::default())))
+    }
+    fn load_profile(&self, _: String) -> LocalFuture<Result<UpdateProfileSource, ServiceError>> {
+        Box::pin(ready(Ok(UpdateProfileSource::default())))
+    }
+    fn validate(&self, _: UpdateGameForm) -> LocalFuture<UpdateValidationOutcome> {
+        Box::pin(ready(UpdateValidationOutcome::Passed))
+    }
+    fn start(
+        &self,
+        _: UpdateGameForm,
+    ) -> LocalFuture<Result<crate::bridge::StartedUpdater, UpdateStartError>> {
+        Box::pin(ready(Err(UpdateStartError::Cancelled)))
+    }
+    fn cancel(&self) -> LocalFuture<()> {
+        Box::pin(ready(()))
+    }
+}
+
+impl InstallReviewPort for Unused {
+    fn save(&self, _: String, _: ReviewProfile) -> LocalFuture<Result<(), ServiceError>> {
+        Box::pin(ready(Err(ServiceError::new(
+            ServiceErrorKind::Unavailable,
+            "unused",
+        ))))
+    }
+}
+
 fn preview() -> LaunchPreview {
     LaunchPreview {
         resolved_method: crosshook_view_model::launch::LaunchMethod::ProtonRun,
@@ -211,8 +280,13 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         settings: None,
         install: Some(InstallHost {
             run: Rc::new(fake.clone()),
+            install: Rc::new(Unused),
+            update: Rc::new(Unused),
+            review: Rc::new(Unused),
             chooser: Rc::new(Chooser),
             clipboard: clipboard.clone(),
+            on_tab: None,
+            on_saved: None,
         }),
         onboarding: None,
         instance_unguarded: false,
@@ -228,6 +302,11 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
     let screen = shell
         .read_with(cx, |shell, _| shell.install().cloned())
         .expect("the native Install screen is built on its first visit");
+    // The page opens on Install; the Run suite shows the Run tab.
+    screen.update(cx, |screen, cx| {
+        screen.restore_tab(crosshook_view_model::install::InstallTab::RunExecutable, cx);
+    });
+    cx.run_until_parked();
     Opened {
         shell,
         screen,

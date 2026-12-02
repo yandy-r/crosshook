@@ -21,14 +21,16 @@ use crate::bridge::{LocalFuture, LogUpdate, Session};
 /// Classic's owner-conflict marker (`ActiveJobs`). Other Conflicts, notably a
 /// busy prefix, remain ordinary runtime errors rather than this window's busy
 /// state.
-const OWNER_BUSY: &str = "another run is already active for this window";
+pub(super) const OWNER_BUSY: &str = "another run is already active for this window";
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
-/// The Run EXE/MSI port over the bootstrapped app.
+/// The Install & Run port over the bootstrapped app: the Run EXE/MSI, Install
+/// and Update services ([`RunExecutablePort`], [`super::InstallPort`],
+/// [`super::UpdatePort`]) all run under its one owner.
 #[derive(Clone)]
 pub struct AppInstall {
-    app: BootstrappedApp,
-    owner: JobOwner,
+    pub(super) app: BootstrappedApp,
+    pub(super) owner: JobOwner,
 }
 
 impl AppInstall {
@@ -38,9 +40,22 @@ impl AppInstall {
         let serial = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
         Self {
             app: session.app().clone(),
-            owner: JobOwner::new(format!("native-ui:run-executable:{serial}")),
+            owner: JobOwner::new(format!("native-ui:install-route:{serial}")),
         }
     }
+}
+
+/// Detected Proton installs under the backend's default Steam root, as the
+/// selects show them (shared by the three flows).
+pub(super) fn list_proton_installs(
+    app: BootstrappedApp,
+) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
+    let handle = app.clone();
+    let work = run_on(&handle, async move {
+        let installs = app.services().steam.list_proton_installs(None).await?;
+        Ok::<_, AppError>(installs.iter().map(Into::into).collect())
+    });
+    Box::pin(async move { Ok(work.await??) })
 }
 
 fn start_failure(error: ServiceError) -> RunStartError {
@@ -91,12 +106,7 @@ fn preview_request(form: RunExecutableForm, umu_preference: UmuPreference) -> La
 
 impl RunExecutablePort for AppInstall {
     fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
-        let app = self.app.clone();
-        let work = run_on(&self.app, async move {
-            let installs = app.services().steam.list_proton_installs(None).await?;
-            Ok::<_, AppError>(installs.iter().map(Into::into).collect())
-        });
-        Box::pin(async move { Ok(work.await??) })
+        list_proton_installs(self.app.clone())
     }
 
     fn preview(

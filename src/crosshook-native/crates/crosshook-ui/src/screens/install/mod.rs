@@ -1,79 +1,154 @@
-//! Install & Run (YAN-901). PR 1 exposes only Run EXE/MSI; Install and
-//! Update stay hidden until their complete native flows land.
+//! The native Install & Run screen (YAN-901): three tabs over three pure
+//! view-models — Install ([`InstallGameModel`]), Update ([`UpdateGameModel`])
+//! and Run executable ([`RunExecutableModel`]) — selected by a
+//! [`TabStrip`](crosshook_widgets::form::TabStrip) and remembered in the
+//! shell's history.
 //!
-//! The pure [`RunExecutableModel`] owns form and job state. gpui owns only
-//! text/select state, the bounded [`LogViewState`], and one event task per
-//! `run_id`. The production port is `bridge::AppInstall`; tests inject a fake.
+//! Each flow owns its gpui state here: text inputs, selects, the bounded
+//! [`LogViewState`], and one event task per `run_id`. The production ports
+//! are `bridge::AppInstall` (all three services, one window owner) and
+//! `bridge::AppInstallReview`; tests inject fakes. Every subscription is
+//! event-driven; nothing polls.
 
+mod field_rows;
 mod fields;
+mod install_panel;
 mod render;
+mod render_install;
+mod render_update;
+mod review_modal;
+mod run;
+mod tabs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_install;
+#[cfg(test)]
+mod tests_support;
+#[cfg(test)]
+mod tests_tabs;
+#[cfg(test)]
+mod tests_update;
+mod update_panel;
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crosshook_view_model::install::{RunEffect, RunExecutableModel, RunIntent};
+use crosshook_view_model::install::{
+    InstallField, InstallGameModel, InstallIntent, InstallTab, RunExecutableModel, RunField,
+    RunIntent, UpdateGameModel, UpdateIntent,
+};
+use crosshook_view_model::profile::editor::{ProtonInstallOption, ProtonInstalls};
 use crosshook_view_model::ViewModel as _;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{SelectState, TextInputState};
-use crosshook_widgets::overlay::{ConfirmSpec, Overlays, ToastSpec};
-use crosshook_widgets::r#virtual::{LogChunk, LogViewState};
+use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::r#virtual::LogViewState;
 use gpui::{AnyElement, App, AppContext as _, Context, Entity, ScrollHandle, Task, Window};
 
 use crate::bridge::{
-    call, stream, FileChooser, Keyed, LogUpdate, RunExecutablePort, RunFeed, RunUpdate,
+    call, FileChooser, InstallPort, InstallReviewPort, Keyed, RunExecutablePort, UpdatePort,
 };
-use crate::platform::clipboard::Clipboard;
+use install_panel::InstallPanel;
+use update_panel::UpdatePanel;
 
-/// Prefix of every focus id on the page.
+/// Which flow's Proton select a discovery answer belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flow {
+    Install,
+    Update,
+}
+
+/// Prefix of every focus id on the page (the tab strip, the three forms,
+/// their logs and actions); the page scroller reveals all of them.
 pub const FOCUS_PREFIX: &str = "install.";
+/// Focus id prefix of the Run EXE/MSI tab's controls (unchanged from PR 1).
+pub const RUN_PREFIX: &str = "install.";
+/// Focus id prefix of the Install tab's controls.
+pub const INSTALL_PREFIX: &str = "install.game.";
+/// Focus id prefix of the Update tab's controls.
+pub const UPDATE_PREFIX: &str = "install.update.";
+/// Focus id prefix of the tab strip.
+pub const TABS_PREFIX: &str = "install.tabs";
 /// Classic's preview debounce.
 const PREVIEW_DELAY: Duration = Duration::from_millis(400);
+/// Classic's default-prefix debounce (`useInstallGame`).
+pub const PREFIX_DELAY: Duration = Duration::from_millis(250);
+
+/// Reports a tab selection to the shell (a history push, so Back returns to
+/// the previous tab).
+pub type TabFn = Rc<dyn Fn(InstallTab, &mut Window, &mut App)>;
+/// Reports a profile the review saved; the shell opens its page once the
+/// Library lists it.
+pub type SavedFn = Rc<dyn Fn(String, &mut App)>;
 
 /// What the page needs from outside the view.
 #[derive(Clone)]
 pub struct InstallHost {
     /// Run-executable service calls.
     pub run: Rc<dyn RunExecutablePort>,
+    /// Install service calls.
+    pub install: Rc<dyn InstallPort>,
+    /// Update service calls.
+    pub update: Rc<dyn UpdatePort>,
+    /// The review's save, through `ProfileWriter`.
+    pub review: Rc<dyn InstallReviewPort>,
     /// Host-normalizing portal file and directory chooser.
     pub chooser: Rc<dyn FileChooser>,
-    /// Clipboard used by the log's explicit copy actions.
-    pub clipboard: Rc<dyn Clipboard>,
+    /// Clipboard used by the logs' explicit copy actions.
+    pub clipboard: Rc<dyn crate::platform::clipboard::Clipboard>,
+    /// Reports a tab selection to the shell; `None` (no shell) selects at once.
+    pub on_tab: Option<TabFn>,
+    /// Reports a saved review profile to the shell.
+    pub on_saved: Option<SavedFn>,
 }
 
 /// The native Install & Run screen.
 pub struct InstallScreen {
-    model: RunExecutableModel,
+    tab: InstallTab,
     host: InstallHost,
     overlays: Overlays,
-    texts: HashMap<crosshook_view_model::install::RunField, Entity<TextInputState>>,
+    scroll: ScrollHandle,
+    /// The Install tab's state (the default tab, mounted with the screen).
+    install: InstallPanel,
+    /// The Update tab's state; its profile list loads when the tab first
+    /// shows.
+    update: UpdatePanel,
+    // Run EXE/MSI (PR 1).
+    model: RunExecutableModel,
+    texts: HashMap<RunField, Entity<TextInputState>>,
     proton_select: Entity<SelectState>,
     log: LogViewState,
     runs: Keyed<String, Task<()>>,
     preview_task: Option<Task<()>>,
     detail_open: bool,
     copy_status: Option<String>,
-    scroll: ScrollHandle,
 }
 
 impl InstallScreen {
-    /// Builds the Run EXE/MSI screen and starts Proton discovery.
+    /// Builds the Install & Run screen on its Install tab: the install form
+    /// discovers Proton, and so does the Run tab (kept as in PR 1).
     pub fn new(
         host: InstallHost,
         overlays: Overlays,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let texts = crosshook_view_model::install::RunField::EDITABLE
+        let texts = RunField::EDITABLE
             .into_iter()
             .map(|field| (field, cx.new(|cx| TextInputState::new(window, cx))))
             .collect();
+        let install = InstallPanel::new(window, cx);
         let mut screen = Self {
-            model: RunExecutableModel::new(),
+            tab: InstallTab::default(),
             host,
             overlays,
+            scroll: ScrollHandle::new(),
+            install,
+            update: UpdatePanel::new(window, cx),
+            model: RunExecutableModel::new(),
             texts,
             proton_select: cx.new(|_| SelectState::new()),
             log: LogViewState::default(),
@@ -81,20 +156,65 @@ impl InstallScreen {
             preview_task: None,
             detail_open: false,
             copy_status: None,
-            scroll: ScrollHandle::new(),
         };
         screen.send(RunIntent::Mount, cx);
+        screen.reload_proton(Flow::Install, cx);
         screen
     }
 
-    /// The view-model (tests and the renderer).
-    pub fn model(&self) -> &RunExecutableModel {
-        &self.model
+    /// The selected tab.
+    pub fn tab(&self) -> InstallTab {
+        self.tab
+    }
+
+    /// Selects a tab from the strip. With a shell, the selection is a
+    /// history push and the shell's restore sets the tab (so the departing
+    /// entry keeps the old tab); hostless, it applies at once.
+    pub fn select_tab(&mut self, tab: InstallTab, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab == tab {
+            return;
+        }
+        if let Some(on_tab) = self.host.on_tab.clone() {
+            let callback = on_tab.clone();
+            window.defer(cx, move |window, cx| callback(tab, window, cx));
+        } else {
+            self.restore_tab(tab, cx);
+        }
+    }
+
+    /// Restores a tab from shell history (back/forward) or a fresh
+    /// navigation: no new entry.
+    pub fn restore_tab(&mut self, tab: InstallTab, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.tab = tab;
+        }
+        if tab == InstallTab::Update && !self.update.mounted {
+            // Classic mounts the update flow when its tab first shows.
+            self.update.mounted = true;
+            self.send_update(UpdateIntent::Mount, cx);
+            self.reload_proton(Flow::Update, cx);
+        }
+        cx.notify();
     }
 
     /// The page's scroller, for focus reveal.
     pub fn scroll_handle(&self) -> &ScrollHandle {
         &self.scroll
+    }
+
+    /// The Run EXE/MSI view-model (tests and the renderer).
+    pub fn model(&self) -> &RunExecutableModel {
+        &self.model
+    }
+
+    /// The Install view-model.
+    pub fn install_model(&self) -> &InstallGameModel {
+        &self.install.model
+    }
+
+    /// The Update view-model.
+    pub fn update_model(&self) -> &UpdateGameModel {
+        &self.update.model
     }
 
     /// Opens or closes the preview's wrapper/environment details.
@@ -147,162 +267,144 @@ impl InstallScreen {
         cx.notify();
     }
 
-    fn run_effect(&mut self, effect: RunEffect, cx: &mut Context<Self>) {
-        match effect {
-            RunEffect::ListProtonInstalls { request } => {
-                let work = self.host.run.list_proton_installs();
-                call(cx, work, move |screen, result, cx| {
-                    screen.send(RunIntent::ProtonInstallsLoaded { request, result }, cx);
-                })
-                .detach();
-            }
-            RunEffect::PickPath { request, field } => {
-                let Some(spec) = field.picker() else {
-                    return;
-                };
-                let work = self.host.chooser.choose(spec);
-                call(cx, work, move |screen, result, cx| {
-                    screen.send(
-                        RunIntent::PathPicked {
-                            request,
-                            field,
-                            result,
-                        },
-                        cx,
-                    );
-                })
-                .detach();
-            }
-            RunEffect::Preview { seq, request } => {
-                let port = self.host.run.clone();
-                let delay = cx.background_executor().timer(PREVIEW_DELAY);
-                let work = async move {
-                    delay.await;
-                    port.preview(request).await
-                };
-                self.preview_task = Some(call(cx, work, move |screen, result, cx| {
-                    screen.preview_task = None;
-                    screen.send(
-                        RunIntent::PreviewLoaded {
-                            seq,
-                            result: result.map(Box::new),
-                        },
-                        cx,
-                    );
-                }));
-            }
-            RunEffect::ConfirmStart => self.confirm_start(cx),
-            RunEffect::Validate {
-                generation,
-                request,
-            } => {
-                let work = self.host.run.validate(request);
-                call(cx, work, move |screen, outcome, cx| {
-                    screen.send(
-                        RunIntent::Validated {
-                            generation,
-                            outcome,
-                        },
-                        cx,
-                    );
-                })
-                .detach();
-            }
-            RunEffect::Start {
-                generation,
-                request,
-            } => {
-                let work = self.host.run.start(request);
-                call(cx, work, move |screen, result, cx| match result {
-                    Ok(started) => {
-                        let run_id = started.result.run_id.clone();
-                        let crate::bridge::StartedRun { result, feed } = started;
-                        screen.send(
-                            RunIntent::StartFinished {
-                                generation,
-                                result: Ok(result),
-                            },
-                            cx,
-                        );
-                        if screen.model.run_id() == Some(run_id.as_str()) {
-                            screen.attach_run(run_id, feed, cx);
-                        }
-                    }
-                    Err(error) => screen.send(
-                        RunIntent::StartFinished {
-                            generation,
-                            result: Err(error),
-                        },
-                        cx,
-                    ),
-                })
-                .detach();
-            }
-            RunEffect::CancelRun => {
-                call(cx, self.host.run.cancel(), |_, _, _| {}).detach();
-            }
-            RunEffect::StopRun => {
-                call(cx, self.host.run.stop(), |_, _, _| {}).detach();
-            }
+    /// Reduces an Install intent and runs every effect in order.
+    pub fn send_install(&mut self, intent: InstallIntent, cx: &mut Context<Self>) {
+        let clear_run = matches!(intent, InstallIntent::StartConfirmed | InstallIntent::Reset);
+        if clear_run {
+            self.install.runs = Keyed::default();
+            self.install.log = LogViewState::default();
+            self.install.generated = None;
+            self.install.prefix_task = None;
+        }
+        if matches!(intent, InstallIntent::Reset) {
+            self.install.prefix_task = None;
+        }
+        // The page's final executable and the review modal edit the same
+        // draft: a page edit reaches the retained review session too.
+        self.sync_review_edits(&intent);
+        let effects = self.install.model.reduce(intent);
+        for effect in effects {
+            self.install_effect(effect, cx);
+        }
+        cx.notify();
+    }
+
+    /// Reduces an Update intent and runs every effect in order.
+    pub fn send_update(&mut self, intent: UpdateIntent, cx: &mut Context<Self>) {
+        if matches!(intent, UpdateIntent::StartConfirmed | UpdateIntent::Reset) {
+            self.update.runs = Keyed::default();
+            self.update.log = LogViewState::default();
+        }
+        let effects = self.update.model.reduce(intent);
+        for effect in effects {
+            self.update_effect(effect, cx);
+        }
+        cx.notify();
+    }
+
+    /// Mirrors a page-side edit of the final executable into the retained
+    /// review session, so the modal and the page show one draft.
+    fn sync_review_edits(&mut self, intent: &InstallIntent) {
+        let update: Box<dyn FnOnce(&mut crosshook_view_model::install::InstallReview)> =
+            match intent {
+                InstallIntent::SetField {
+                    field: InstallField::InstalledGameExecutablePath,
+                    value,
+                } => Box::new(move |draft| draft.set_executable_path(value.clone())),
+                InstallIntent::SetField {
+                    field: InstallField::WorkingDirectory,
+                    value,
+                } => Box::new(move |draft| draft.set_working_directory(value.clone())),
+                InstallIntent::SelectCandidate { index } => Box::new(move |draft| {
+                    draft.select_candidate(*index);
+                }),
+                _ => return,
+            };
+        if let Some(mut session) = self.install.review.session_mut() {
+            update(&mut session.draft);
         }
     }
 
-    fn confirm_start(&mut self, cx: &mut Context<Self>) {
-        let spec = ConfirmSpec::new(&self.model.confirm_title(), &self.model.confirm_body())
-            .confirm_label("Run");
-        let weak = cx.weak_entity();
-        let opened = self
-            .overlays
-            .confirm_then(spec, cx, move |confirmed, _, cx| {
-                if confirmed {
-                    weak.update(cx, |screen, cx| screen.send(RunIntent::StartConfirmed, cx))
-                        .ok();
-                }
-            });
-        if opened.is_none() {
-            self.overlays.toast(
-                ToastSpec::error("Close the open dialog before running the executable"),
-                cx,
-            );
+    fn proton_slot(&mut self, flow: Flow) -> &mut ProtonInstalls {
+        match flow {
+            Flow::Install => &mut self.install.proton,
+            Flow::Update => &mut self.update.proton,
         }
     }
 
-    fn attach_run(&mut self, run_id: String, feed: RunFeed, cx: &mut Context<Self>) {
-        self.runs.ensure(run_id.clone(), || {
-            stream(cx, feed, move |screen, update, cx| match update {
-                RunUpdate::Log { run_id, update } => {
-                    if screen.model.run_id() != Some(run_id.as_str()) {
-                        return;
-                    }
-                    screen.log.push(log_chunk(update));
-                    screen.send(RunIntent::Output { run_id }, cx);
-                }
-                RunUpdate::Finished { run_id, completion } => {
-                    screen.runs.remove(&run_id);
-                    screen.send(RunIntent::Finished { run_id, completion }, cx);
-                }
-            })
-        });
+    fn proton_request_slot(&mut self, flow: Flow) -> &mut Option<u64> {
+        match flow {
+            Flow::Install => &mut self.install.proton_request,
+            Flow::Update => &mut self.update.proton_request,
+        }
     }
 
-    /// Number of live job subscriptions (tests).
+    /// Asks Proton discovery for `flow` again; only the newest answer applies.
+    pub(crate) fn reload_proton(&mut self, flow: Flow, cx: &mut Context<Self>) {
+        let Some(request) = self.next_proton_request(flow) else {
+            return;
+        };
+        let list = match flow {
+            Flow::Install => self.host.install.list_proton_installs(),
+            Flow::Update => self.host.update.list_proton_installs(),
+        };
+        call(cx, list, move |screen, result, cx| {
+            screen.proton_loaded(flow, request, result, cx);
+        })
+        .detach();
+    }
+
+    fn next_proton_request(&mut self, flow: Flow) -> Option<u64> {
+        let request = self.proton_request_slot(flow);
+        *request = Some(request.map_or(1, |previous| previous + 1));
+        let request = *request;
+        let state = self.proton_slot(flow);
+        *state = match std::mem::take(state) {
+            ProtonInstalls::Loaded(installs, labels)
+            | ProtonInstalls::Loading(installs, labels) => {
+                ProtonInstalls::Loading(installs, labels)
+            }
+            _ => ProtonInstalls::Loading(Vec::new(), Vec::new()),
+        };
+        request
+    }
+
+    fn proton_loaded(
+        &mut self,
+        flow: Flow,
+        request: u64,
+        result: Result<Vec<ProtonInstallOption>, ServiceError>,
+        cx: &mut Context<Self>,
+    ) {
+        use crosshook_view_model::profile::editor::{proton_install_labels, sort_proton_installs};
+
+        if *self.proton_request_slot(flow) != Some(request) {
+            return;
+        }
+        *self.proton_request_slot(flow) = None;
+        let state = self.proton_slot(flow);
+        *state = match result {
+            Ok(mut installs) => {
+                sort_proton_installs(&mut installs);
+                let labels = proton_install_labels(&installs);
+                ProtonInstalls::Loaded(installs, labels)
+            }
+            Err(error) if error.kind == ServiceErrorKind::Cancelled => ProtonInstalls::Idle,
+            Err(error) => ProtonInstalls::Failed(error.to_string()),
+        };
+        cx.notify();
+    }
+
+    /// Number of live job subscriptions across the three flows (tests).
     #[cfg(test)]
     fn run_task_count(&self) -> usize {
-        self.runs.len()
-    }
-}
-
-fn log_chunk(update: LogUpdate) -> LogChunk {
-    match update {
-        LogUpdate::Lines(lines) => LogChunk::Lines(lines),
-        LogUpdate::Dropped(n) => LogChunk::Dropped { n },
-        LogUpdate::Truncated(bytes) => LogChunk::Truncated { bytes },
+        self.runs.len() + self.install.runs.len() + self.update.runs.len()
     }
 }
 
 /// Builds the page content and registers its controls with `focus`.
 pub fn build(
-    screen: &Entity<InstallScreen>,
+    screen: &gpui::Entity<InstallScreen>,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,

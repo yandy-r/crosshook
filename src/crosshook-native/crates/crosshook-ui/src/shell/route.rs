@@ -131,9 +131,10 @@ const LIBRARY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
     ..UNPORTED
 };
 
-/// Install & Run opens on the executable path, the first Run EXE/MSI field.
+/// Install & Run opens on the profile name, the first field of its Install
+/// tab (the initial tab); the other tabs fall back to the strip's first tab.
 const INSTALL_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "install.executable_path",
+    default_focus: "install.game.profile_name",
     ..UNPORTED
 };
 

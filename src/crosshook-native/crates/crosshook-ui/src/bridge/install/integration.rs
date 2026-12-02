@@ -2,8 +2,9 @@
 // allowance as the other bridge fixture suites); no UI thread runs here.
 #![allow(clippy::disallowed_methods)]
 
-//! Real-service Run EXE/MSI checks over a fake `proton` shell script. No
-//! Windows runtime, display, sleeps or polling is involved.
+//! Real-service Run EXE/MSI, Install and Update checks over a fake `proton`
+//! shell script. No Windows runtime, display, test-side sleeps or polling is
+//! involved.
 
 use std::os::unix::fs::PermissionsExt as _;
 
@@ -13,6 +14,9 @@ use tempfile::TempDir;
 use super::{AppInstall, RunExecutablePort, RunUpdate};
 use crate::bridge::call::EventSource as _;
 use crate::testing::{fixture_app, fixture_session};
+
+mod install_game;
+mod update_game;
 
 #[test]
 fn instant_true_false_runs_finish_after_their_logs() {
@@ -31,7 +35,7 @@ fn run_instant(name: &str, code: i32) {
         .build()
         .expect("test runtime");
     let started = runtime
-        .block_on(port.start(files.form()))
+        .block_on(RunExecutablePort::start(&port, files.form()))
         .unwrap_or_else(|error| panic!("{name} run starts: {error:?}"));
     let result = started.result;
     let mut feed = started.feed;
@@ -83,16 +87,22 @@ fn run_instant(name: &str, code: i32) {
     );
 }
 
-struct InstantFiles {
-    _root: TempDir,
-    exe: std::path::PathBuf,
-    proton: std::path::PathBuf,
+pub(super) struct InstantFiles {
+    pub(super) _root: TempDir,
+    pub(super) exe: std::path::PathBuf,
+    pub(super) proton: std::path::PathBuf,
 }
 
 impl InstantFiles {
-    fn new(code: i32) -> Self {
+    pub(super) fn new(code: i32) -> Self {
+        Self::named("Setup.exe", code)
+    }
+
+    /// A `proton` script that prints `before-exit` and exits with `code`,
+    /// beside an installer `name` with Windows-executable content.
+    pub(super) fn named(name: &str, code: i32) -> Self {
         let root = tempfile::tempdir().expect("instant run root");
-        let exe = root.path().join("Setup.exe");
+        let exe = root.path().join(name);
         std::fs::write(&exe, b"MZ").expect("fixture executable");
         let proton = root.path().join("proton");
         std::fs::write(
@@ -100,6 +110,24 @@ impl InstantFiles {
             format!("#!/bin/sh\necho before-exit\nexit {code}\n"),
         )
         .expect("fake Proton");
+        std::fs::set_permissions(&proton, std::fs::Permissions::from_mode(0o755))
+            .expect("fake Proton is executable");
+        Self {
+            _root: root,
+            exe,
+            proton,
+        }
+    }
+
+    /// A `proton` script that prints `before-exit` and then blocks on
+    /// `sleep` until it is signalled; the installer is `name`.
+    pub(super) fn blocking(name: &str) -> Self {
+        let root = tempfile::tempdir().expect("instant run root");
+        let exe = root.path().join(name);
+        std::fs::write(&exe, b"MZ").expect("fixture executable");
+        let proton = root.path().join("proton");
+        std::fs::write(&proton, "#!/bin/sh\necho before-exit\nexec sleep 60\n")
+            .expect("fake Proton");
         std::fs::set_permissions(&proton, std::fs::Permissions::from_mode(0o755))
             .expect("fake Proton is executable");
         Self {

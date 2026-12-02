@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use crosshook_view_model::hero::{HeroIntent, TabRequest};
+use crosshook_view_model::install::InstallTab;
 use crosshook_view_model::library::{LibraryFilter, LibraryIntent};
 use crosshook_view_model::ViewModel;
 use crosshook_widgets::focus::RouteKey;
@@ -59,6 +60,19 @@ impl Shell {
             route.library_filter = screen.view_model().filter();
         }
         route
+    }
+
+    /// An Install & Run tab selection as a history location, so Back and
+    /// Forward move between visited tabs.
+    pub fn navigate_to_install_tab(
+        &mut self,
+        tab: InstallTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut destination = RouteState::page(Route::Install);
+        destination.install_tab = tab;
+        self.navigate_to(destination, window, cx);
     }
 
     /// A sidebar quick-filter navigation (YAN-2790): the Library with
@@ -139,6 +153,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Any user navigation cancels a saved profile's pending destination;
+        // a later Library refresh must not reopen it somewhere unexpected.
+        self.pending_open = None;
         let from_hero = self.hero_page(cx).is_some();
         self.capture_route(cx);
         if !self.history.will_navigate(&intent) {
@@ -205,6 +222,14 @@ impl Shell {
                     .reduce(Navigation::RememberSettingsSection(section));
             }
         }
+        // The Install page's tab is part of its location, like the Settings
+        // section: keep the departing entry's tab so Back restores it.
+        if self.route() == Route::Install {
+            if let Some(install) = &self.install {
+                let tab = install.read(cx).tab();
+                self.history.reduce(Navigation::RememberInstallTab(tab));
+            }
+        }
     }
 
     fn restore_route(&mut self, from_hero: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -267,6 +292,12 @@ impl Shell {
                 if let Some(settings) = self.settings.clone() {
                     settings.update(cx, |screen, cx| screen.restore_section(section, cx));
                 }
+            }
+        } else if destination.route == Route::Install {
+            if let Some(install) = self.install.clone() {
+                install.update(cx, |screen, cx| {
+                    screen.restore_tab(destination.install_tab, cx);
+                });
             }
         } else if destination.route == Route::Library {
             if let Some(hero) = &self.hero {

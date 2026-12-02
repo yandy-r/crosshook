@@ -1,7 +1,10 @@
-//! The Run EXE/MSI page renderer. All dynamic text comes from the pure model
-//! or the sanitized service stream; no app/core types cross into the view.
+//! The page renderer: the tab strip above a scroller that shows the selected
+//! tab's content. The Run EXE/MSI page is `build_run` (PR 1); the Install and
+//! Update pages live in `render_install` and `render_update`. All dynamic text
+//! comes from the pure models or the sanitized service stream; no app/core
+//! types cross into the view.
 
-use crosshook_view_model::install::{RunField, RunIntent, RunStage};
+use crosshook_view_model::install::{InstallTab, RunField, RunIntent, RunStage};
 use crosshook_view_model::launch::{derive_pipeline, LaunchMethod, PipelineNodeId};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::r#virtual::LogView;
@@ -13,14 +16,66 @@ use gpui::{
     IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::{fields, InstallScreen, FOCUS_PREFIX};
+use super::{fields, tabs, InstallScreen, FOCUS_PREFIX};
 use crate::screens::launch::pipeline::{self, detail};
 
 const HERO_COPY: &str = "Run a one-off .exe or .msi through Proton without saving a profile. Useful for trying trainers, running installers, or one-off maintenance binaries.";
 const PREFIX_PREVIEW_HINT: &str = "Prefix will be auto-created under _run-adhoc/ at run time — the preview shows the prefix step as not configured because the slug is resolved server-side.";
 const CANCEL_STOP_WARNING: &str = "Cancel sends SIGTERM so the executable can clean up. Stop force-kills the wrapper PID and sweeps every Wine helper that references the active prefix — use it only if the executable is wedged.";
 
+/// Builds the page: the tab strip, then the selected tab inside the page
+/// scroller (which the focus layer reveals into).
 pub(super) fn build(
+    screen: &Entity<InstallScreen>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = Theme::global(cx).clone();
+    let strip = tabs::strip(screen, focus, window, cx);
+    let content = match screen.read(cx).tab() {
+        InstallTab::Install => super::render_install::build(screen, focus, window, cx),
+        InstallTab::Update => super::render_update::build(screen, focus, window, cx),
+        InstallTab::RunExecutable => build_run(screen, focus, window, cx),
+    };
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .p(theme.spacing(20.0))
+                .pb(theme.spacing(0.0))
+                .child(strip),
+        )
+        .child(div().flex_1().min_h(gpui::px(0.0)).child(content))
+        .into_any_element()
+}
+
+/// The page scroller every tab's content sits in.
+pub(super) fn scroll_body(
+    screen: &Entity<InstallScreen>,
+    theme: &Theme,
+    children: Vec<AnyElement>,
+    cx: &App,
+) -> AnyElement {
+    let scroll = screen.read(cx).scroll.clone();
+    div()
+        .id("install.scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&scroll)
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(20.0))
+        .p(theme.spacing(20.0))
+        .children(children)
+        .into_any_element()
+}
+
+/// The Run EXE/MSI page (PR 1).
+fn build_run(
     screen: &Entity<InstallScreen>,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -82,7 +137,7 @@ pub(super) fn build(
         .into_any_element()
 }
 
-fn section(theme: &Theme, title: &'static str, content: AnyElement) -> AnyElement {
+pub(super) fn section(theme: &Theme, title: &'static str, content: AnyElement) -> AnyElement {
     div()
         .flex()
         .flex_col()

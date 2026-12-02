@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_ui::bridge::Session;
 use crosshook_ui::platform::clipboard::MemoryClipboard;
+use crosshook_ui::screens::install::InstallHost;
 use crosshook_ui::shell::{Shell, ShellHost};
 use crosshook_ui::testing::{fixture_app, fixture_session, open_at, FixtureApp, Simulator};
 use crosshook_view_model::hero::HeroTab;
@@ -89,6 +90,42 @@ pub fn library<'a>(shell: &'a Shell, cx: &'a App) -> &'a LibraryViewModel {
         .expect("the fixture shell has a Library")
         .read(cx)
         .view_model()
+}
+
+/// Opens the same fixture shell with a custom Install & Run host (real
+/// services where the test supplies them, fakes everywhere else).
+pub fn open_with_install(
+    cx: &mut TestAppContext,
+    install: InstallHost,
+    fixture: FixtureApp,
+) -> Harness {
+    cx.executor().allow_parking();
+    let session: Session = fixture_session(&fixture);
+    let fake = FakeLaunch::default();
+    let clipboard = Rc::new(MemoryClipboard::default());
+    let mut host: ShellHost = crosshook_ui::testing::fixture_shell_host(
+        &session,
+        Some(fake_launch::launch_host(&fake, clipboard.clone())),
+    );
+    if let Some(hero) = host.hero.as_mut() {
+        hero.trainer_clipboard = Some(clipboard.clone());
+    }
+    host.install = Some(install);
+    let (sim, shell) = open_at(cx, VIEWPORT, |window, cx| {
+        cx.new(|cx| Shell::new(host, window, cx))
+    })
+    .unwrap();
+    let harness = Harness {
+        fixture,
+        sim,
+        shell,
+        fake,
+        clipboard,
+    };
+    harness.settle(cx, |shell, cx| {
+        library(shell, cx).load_state() == LoadState::Loaded
+    });
+    harness
 }
 
 /// The names of the cards the grid shows, in order.
@@ -311,8 +348,22 @@ impl Harness {
     fn state(&self, cx: &mut TestAppContext) -> String {
         self.shell.read_with(cx, |shell, cx| {
             let vm = library(shell, cx);
+            let install = shell.install().map(|screen| {
+                let model = screen.read(cx).install_model();
+                (
+                    model.stage(),
+                    model.error().map(str::to_owned),
+                    model.general_error().map(str::to_owned),
+                    model.field_error(crosshook_view_model::install::InstallField::PrefixPath),
+                    model.field_error(crosshook_view_model::install::InstallField::InstallerPath),
+                    model.field_error(crosshook_view_model::install::InstallField::ProtonPath),
+                    model.field_error(crosshook_view_model::install::InstallField::ProfileName),
+                    model.default_prefix_error().map(str::to_owned),
+                    model.required_fields().first_missing_id(),
+                )
+            });
             format!(
-                "load={:?} visible={:?} selected={:?} overlays={} hero={:?}",
+                "load={:?} visible={:?} selected={:?} overlays={} hero={:?} install={:?}",
                 vm.load_state(),
                 visible_names(shell, cx),
                 vm.selected_name(),
@@ -320,6 +371,7 @@ impl Harness {
                 shell
                     .hero()
                     .map(|hero| hero.read(cx).view_model().game().map(str::to_owned)),
+                install,
             )
         })
     }
