@@ -238,7 +238,31 @@ impl HeroScreen {
         if matches!(event, UiEvent::Resync | UiEvent::GameArtChanged) {
             self.covers.update(cx, CoverArt::invalidate_all);
         }
-        for intent in crate::bridge::hero_intents(event) {
+        // The Trainer tab loads independently of the hero summary: a
+        // profile change or a resync refetches it while it is clean, so
+        // Profiles-editor edits show there without a stale conflict.
+        let refresh_trainer = match &event {
+            UiEvent::Resync => true,
+            UiEvent::ProfilesChanged {
+                names,
+                favorite_only: false,
+            } => self
+                .vm
+                .active_profile()
+                .is_some_and(|active| names.is_empty() || names.iter().any(|n| n == active)),
+            _ => false,
+        };
+        if refresh_trainer {
+            let method = self
+                .vm
+                .profile()
+                .and_then(|load| load.ready())
+                .and_then(|profile| profile.method)
+                .unwrap_or(crosshook_view_model::launch::LaunchMethod::ProtonRun);
+            self.trainer
+                .update(cx, |tab, cx| tab.refresh_if_clean(method, cx));
+        }
+        for intent in crate::bridge::hero_intents(event.clone()) {
             self.send(intent, cx);
         }
     }

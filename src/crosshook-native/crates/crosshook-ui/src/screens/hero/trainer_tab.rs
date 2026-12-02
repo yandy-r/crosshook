@@ -228,43 +228,63 @@ impl TrainerTab {
         }
         self.profile = Some(profile.clone());
         self.conflict = false;
-        let Some(port) = self.port.clone() else {
+        self.begin_load(method, cx);
+        if self.trainer_types.is_empty() {
+            if let Some(port) = self.port.clone() {
+                call(cx, port.trainer_types(), |tab: &mut Self, result, cx| {
+                    if let Ok(types) = result {
+                        if !types.is_empty() {
+                            tab.trainer_types = types;
+                            cx.notify();
+                        }
+                    }
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+
+    /// Loads the current profile's draft (a newer load supersedes this one).
+    fn begin_load(&mut self, method: LaunchMethod, cx: &mut Context<Self>) {
+        let (Some(port), Some(profile)) = (self.port.clone(), self.profile.clone()) else {
             return;
         };
         self.load_generation += 1;
         let generation = self.load_generation;
         self.loading = true;
         self.load_error = None;
-        call(
-            cx,
-            port.load(profile.clone()),
-            move |tab: &mut Self, result, cx| {
-                if tab.load_generation != generation {
-                    return;
+        call(cx, port.load(profile), move |tab: &mut Self, result, cx| {
+            if tab.load_generation != generation {
+                return;
+            }
+            tab.loading = false;
+            match result {
+                Ok(load) => tab.adopt_load(load, method, cx),
+                Err(error) => {
+                    tab.load_error = Some(error.message.clone());
+                    cx.notify();
                 }
-                tab.loading = false;
-                match result {
-                    Ok(load) => tab.adopt_load(load, method, cx),
-                    Err(error) => {
-                        tab.load_error = Some(error.message.clone());
-                        cx.notify();
-                    }
-                }
-            },
-        )
+            }
+        })
         .detach();
-        if self.trainer_types.is_empty() {
-            call(cx, port.trainer_types(), |tab: &mut Self, result, cx| {
-                if let Ok(types) = result {
-                    if !types.is_empty() {
-                        tab.trainer_types = types;
-                        cx.notify();
-                    }
-                }
-            })
-            .detach();
-        }
         cx.notify();
+    }
+
+    /// Refetches the current profile after it changed elsewhere (the
+    /// Profiles editor, a resync). A draft with unsaved edits, a running
+    /// write, a load or an open conflict is left alone: the revision
+    /// check on its next save still protects the file.
+    pub fn refresh_if_clean(&mut self, method: LaunchMethod, cx: &mut Context<Self>) {
+        if self.profile.is_none()
+            || self.loading
+            || self.conflict
+            || !self.in_flight.is_empty()
+            || self.machine.is_dirty()
+        {
+            return;
+        }
+        self.begin_load(method, cx);
     }
 
     fn adopt_load(&mut self, load: TrainerLoad, method: LaunchMethod, cx: &mut Context<Self>) {
@@ -389,6 +409,17 @@ impl TrainerTab {
     fn finish_save(&mut self, id: SaveId, outcome: TrainerSaveOutcome, cx: &mut Context<Self>) {
         let position = self.in_flight.iter().position(|job| job.id == id);
         let job = position.map(|index| self.in_flight.remove(index));
+        // A completion for a profile the tab no longer shows (the user
+        // switched while the write ran) must not adopt its base or raise
+        // its conflict here; the current profile's load already reset
+        // the machine.
+        let stale = job
+            .as_ref()
+            .is_none_or(|job| self.profile.as_deref() != Some(job.name.as_str()));
+        if stale {
+            cx.notify();
+            return;
+        }
         match outcome {
             TrainerSaveOutcome::Committed { loaded, revision } => {
                 // Adopt the re-read base; edits made during the write stay
@@ -502,7 +533,18 @@ impl TrainerTab {
         let Some(row) = update.injection_row(session_id) else {
             return;
         };
-        // The first injection names its (trainer) session as the live one.
+        // Only a row for the displayed profile itself may name the live
+        // session; a foreign profile's row must not pin this tail to its
+        // session before the profile filter rejects it.
+        let profile_scope = TailScope {
+            profile_name: self.tail_profile.clone(),
+            session_id: None,
+            session_kind: Some(SessionKind::Trainer),
+        };
+        if !TrainerTail::accepts(&profile_scope, &row) {
+            return;
+        }
+        // The first matching injection names its (trainer) session live.
         if self.trainer_session.is_none() {
             self.trainer_session = Some(session_id.to_owned());
         }
@@ -751,8 +793,9 @@ mod tests {
 
     #[derive(Default)]
     struct Backend {
-        saves: Vec<TrainerDraft>,
+        saves: Vec<(String, TrainerDraft)>,
         fail: bool,
+        load_draft: TrainerDraft,
     }
 
     #[derive(Clone, Default)]
@@ -760,7 +803,8 @@ mod tests {
 
     impl TrainerPort for Fake {
         fn load(&self, _name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>> {
-            Box::pin(ready(Ok(trainer_test_load(TrainerDraft::default()))))
+            let draft = self.0.borrow().load_draft.clone();
+            Box::pin(ready(Ok(trainer_test_load(draft))))
         }
 
         fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome> {
@@ -770,7 +814,10 @@ mod tests {
                     "Disk is full.",
                 ))));
             }
-            self.0.borrow_mut().saves.push(job.draft.clone());
+            self.0
+                .borrow_mut()
+                .saves
+                .push((job.name.clone(), job.draft.clone()));
             let loaded = trainer_test_load(job.draft);
             let revision = crate::bridge::trainer_loaded_revision(&loaded.base);
             Box::pin(ready(TrainerSaveOutcome::Committed {
@@ -886,7 +933,7 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(fake.0.borrow().saves.len(), 1);
-        assert_eq!(fake.0.borrow().saves[0].injection.timeout_ms, 2500);
+        assert_eq!(fake.0.borrow().saves[0].1.injection.timeout_ms, 2500);
         assert!(!tab.read_with(cx, |tab, _| tab.has_unsaved()));
 
         fake.0.borrow_mut().fail = true;
@@ -902,5 +949,89 @@ mod tests {
             1200
         );
         assert!(tab.read_with(cx, |tab, _| tab.has_unsaved()));
+    }
+
+    #[gpui::test]
+    fn a_save_finishing_after_a_profile_switch_never_adopts_the_old_base(cx: &mut TestAppContext) {
+        let fake = Fake::default();
+        let tab = tab_with(fake.clone(), cx);
+        tab.update(cx, |tab, cx| {
+            tab.sync_profile("Alpha", LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        // Start Alpha's write, then switch to Beta before it lands.
+        tab.update(cx, |tab, cx| {
+            tab.draft.as_mut().unwrap().injection.timeout_ms = 2500;
+            tab.edited(cx);
+            tab.flush(cx);
+            tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        // Beta shows its own draft, and its next save is under Beta's name.
+        assert_eq!(
+            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
+            0
+        );
+        tab.update(cx, |tab, cx| {
+            tab.draft.as_mut().unwrap().injection.timeout_ms = 7;
+            tab.edited(cx);
+            tab.flush(cx);
+        });
+        cx.run_until_parked();
+        let saves = &fake.0.borrow().saves;
+        assert_eq!(saves.last().unwrap().0, "Beta");
+        assert_eq!(saves.last().unwrap().1.injection.timeout_ms, 7);
+    }
+
+    #[gpui::test]
+    fn refresh_refetches_a_clean_draft_and_preserves_a_dirty_one(cx: &mut TestAppContext) {
+        let fake = Fake::default();
+        let tab = tab_with(fake.clone(), cx);
+        tab.update(cx, |tab, cx| {
+            tab.sync_profile("Synthetic Quest", LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        fake.0.borrow_mut().load_draft.injection.timeout_ms = 999;
+        tab.update(cx, |tab, cx| {
+            tab.refresh_if_clean(LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
+            999
+        );
+        // A dirty draft is not overwritten by a refresh.
+        tab.update(cx, |tab, cx| {
+            tab.draft.as_mut().unwrap().injection.timeout_ms = 42;
+            tab.edited(cx);
+        });
+        fake.0.borrow_mut().load_draft.injection.timeout_ms = 555;
+        tab.update(cx, |tab, cx| {
+            tab.refresh_if_clean(LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            tab.read_with(cx, |tab, _| tab.draft().unwrap().injection.timeout_ms),
+            42
+        );
+    }
+
+    #[gpui::test]
+    fn a_foreign_profile_row_does_not_claim_the_tail_session(cx: &mut TestAppContext) {
+        let tab = tab_with(Fake::default(), cx);
+        tab.update(cx, |tab, cx| {
+            tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+        });
+        cx.run_until_parked();
+        tab.update(cx, |tab, cx| {
+            // Still-running trainer A emits for its own profile first.
+            tab.on_session_update("trainer-a", &injection("Alpha", "foreign row"), cx);
+            tab.on_session_update("trainer-b", &injection("Beta", "own row"), cx);
+        });
+        assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), 1);
+        tab.update(cx, |tab, _| tab.log.flush());
+        assert!(tab
+            .read_with(cx, |tab, _| tab.log().shown_text())
+            .contains("own row"));
     }
 }
