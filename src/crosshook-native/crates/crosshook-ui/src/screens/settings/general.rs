@@ -1,6 +1,7 @@
-//! General: startup behaviour and new-profile defaults (Classic
-//! `StartupSection` + `NewProfileDefaultsSection`), plus "Run setup wizard" (YAN-870; Classic
-//! has no such control).
+//! General: startup behaviour, new-profile defaults (Classic
+//! `StartupSection` + `NewProfileDefaultsSection`), "Run setup wizard" (YAN-870; Classic
+//! has no such control) and the dismissed tips block that restores the readiness nags
+//! (YAN-904).
 
 use crosshook_view_model::settings::{SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
@@ -10,6 +11,14 @@ use crosshook_widgets::theme::Theme;
 use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window};
 
 use super::SettingsScreen;
+use crate::screens::nag_board::NagBoard;
+
+/// Focus id of General's "Reset dismissed tips" button (YAN-904).
+pub const RESET_TIPS_ID: &str = "settings.general.reset-tips";
+/// The button's label while the reset runs.
+const RESETTING: &str = "Resetting…";
+/// The button's label otherwise.
+const RESET_TIPS: &str = "Reset dismissed tips";
 
 /// Focus id of the Run setup wizard button.
 pub const SETUP_WIZARD_ID: &str = "settings.general.setup-wizard";
@@ -139,6 +148,7 @@ impl SettingsScreen {
             ),
         ];
         rows.extend(self.setup_wizard_row(theme, focus, window, cx));
+        rows.extend(self.dismissed_tips(theme, focus, window, cx));
         self.section_card(
             theme,
             "General",
@@ -148,5 +158,75 @@ impl SettingsScreen {
             cx,
             rows,
         )
+    }
+
+    /// The "Dismissed tips" row (YAN-904), under "Last used profile": the button that
+    /// restores the umu, Steam Deck and host-tool reminders the user dismissed. Absent
+    /// without a board. No confirm dialog: restoring is undone by dismissing again, and
+    /// the board toasts when the write fails. A failed probe is reported here as its
+    /// message, since the block is where the user looks for the nags' state.
+    fn dismissed_tips(
+        &mut self,
+        theme: &Theme,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let board = self.nags.clone()?;
+        let (label, enabled, load_error) = {
+            let registry = board.read(cx).registry();
+            let label = if registry.is_resetting() {
+                RESETTING
+            } else {
+                RESET_TIPS
+            };
+            (
+                label,
+                registry.can_reset(),
+                registry.load_error().map(|e| e.message.clone()),
+            )
+        };
+        let button = self.command_button(
+            RESET_TIPS_ID,
+            label,
+            enabled,
+            SettingsScreen::reset_dismissed_tips,
+            focus,
+            window,
+            cx,
+        );
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(8.0))
+            .items_start()
+            .child(super::advanced::caption(
+                theme,
+                "Restore the umu, Steam Deck and host-tool reminders you dismissed.",
+            ))
+            .child(button);
+        if let Some(error) = load_error {
+            body = body.child(super::advanced::caption(theme, error));
+        }
+        Some(
+            div()
+                .flex()
+                .gap(theme.spacing(12.0))
+                .child(
+                    styles::text(theme, TextRole::Caption)
+                        .apply(div())
+                        .min_w(theme.spacing(160.0))
+                        .child("Dismissed tips"),
+                )
+                .child(body)
+                .into_any_element(),
+        )
+    }
+
+    /// Restores every dismissed tip through the nag board.
+    pub(super) fn reset_dismissed_tips(&mut self, cx: &mut Context<Self>) {
+        if let Some(board) = &self.nags {
+            board.update(cx, NagBoard::reset);
+        }
     }
 }

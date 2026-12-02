@@ -108,9 +108,13 @@ impl Render for Shell {
         // The warning is drawn above the page, so register its Dismiss before
         // the page controls: Tab reaches it first.
         let warning = self.build_all(warning, window, cx);
-        let page = self.build_all(page, window, cx);
         let warning =
             (!warning.is_empty()).then(|| panels::instance_warning_strip(&theme, warning));
+        // The Library's nag banners sit between the warning and the page card
+        // (YAN-904): their controls register after the warning's and before
+        // the page's. The call registers them, so it runs before the page builds.
+        let notices = self.library_nags(&theme, window, cx);
+        let page = self.build_all(page, window, cx);
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus.track_scroll(&scroll, |id| {
@@ -256,7 +260,7 @@ impl Render for Shell {
             )
             .child(self.region("body", regions.body).child(match ported {
                 Some(content) => {
-                    panels::ported_frame(&theme, self.route(), banner, warning, content)
+                    panels::ported_frame(&theme, self.route(), banner, warning, notices, content)
                 }
                 None => panels::page_frame(&theme, self, warning, page).into_any_element(),
             }));

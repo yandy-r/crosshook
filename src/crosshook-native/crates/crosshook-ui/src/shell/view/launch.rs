@@ -1,5 +1,5 @@
 //! The launch flows and the console inside the shell (M2-07): creating them, following Hero
-//! Detail's active profile, the Launch button, and how the console is framed.
+//! Detail's active profile and shown tab, the Launch button, and how the console is framed.
 //!
 //! The console drawer keeps its height in `[ui].console_drawer_height` (the shell's layout
 //! preferences) and its collapsed state in the M1-43 pane entry `[ui.panes.console]`; a
@@ -16,6 +16,7 @@ use crate::platform::clipboard::{Clipboard, MemoryClipboard};
 use crate::screens::console::{Console, ConsoleFrame, PersistCollapsed};
 use crate::screens::hero::HeroScreen;
 use crate::screens::launch::flow::{LaunchFlow, LaunchHost};
+use crate::screens::nag_board::NagBoard;
 use crate::shell::layout::{ConsoleMode, ShellLayout};
 
 /// What the launch flows and the console need from outside.
@@ -32,12 +33,14 @@ pub struct ShellLaunchHost {
 }
 
 /// Builds the console (always) and the launch flows (with a launch host), wired to Hero
-/// Detail's active profile.
+/// Detail's active profile and, with the shell's nag board, drawing the launch area's banners
+/// from it.
 pub(super) fn create(
     host: &ShellHost,
     overlays: &Overlays,
     announcer: &Announcer,
     hero: &Option<Entity<HeroScreen>>,
+    nags: Option<&Entity<NagBoard>>,
     cx: &mut Context<Shell>,
 ) -> (Entity<Console>, Option<Entity<LaunchFlow>>) {
     let (collapsed, persist, clipboard) = match &host.launch {
@@ -68,7 +71,14 @@ pub(super) fn create(
         let overlays = overlays.clone();
         let announcer: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
         let console = console.clone();
-        cx.new(|cx| LaunchFlow::new(host, console, overlays, cx).with_announcer(announcer))
+        let board = nags.cloned();
+        cx.new(|cx| {
+            let flow = LaunchFlow::new(host, console, overlays, cx).with_announcer(announcer);
+            match board {
+                Some(board) => flow.with_nags(board, cx),
+                None => flow,
+            }
+        })
     });
     if let Some(flow) = &flow {
         cx.observe(flow, |_, _, cx| cx.notify()).detach();
@@ -87,11 +97,14 @@ pub(super) fn create(
         if let Some(hero) = hero {
             let flow = flow.clone();
             cx.observe(hero, move |_, hero, cx| {
-                let profile = hero
-                    .read(cx)
-                    .view_model()
-                    .active_profile()
-                    .map(str::to_owned);
+                let (profile, tab) = {
+                    let vm = hero.read(cx).view_model();
+                    (vm.active_profile().map(str::to_owned), vm.tab())
+                };
+                // The Launch options tab opening re-reads the platform facts
+                // its banners show; this runs on the hero's notifications,
+                // never in render.
+                flow.update(cx, |flow, cx| flow.hero_tab_changed(tab, cx));
                 match profile {
                     Some(profile) => {
                         flow.update(cx, |flow, cx| flow.set_profile(Some(&profile), cx));

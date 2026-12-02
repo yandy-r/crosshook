@@ -10,6 +10,7 @@ pub mod hero;
 pub mod install;
 pub mod launch;
 pub mod library;
+pub mod nag_board;
 pub(crate) mod observe;
 pub mod onboarding;
 pub mod prefix_deps;
