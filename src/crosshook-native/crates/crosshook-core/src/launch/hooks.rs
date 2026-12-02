@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use crate::launch::runtime_helpers::{
     collect_pressure_vessel_paths, host_environment_map, merge_optimization_and_custom_into_map,
-    merge_runtime_proton_into_map, resolve_effective_working_directory,
+    merge_runtime_proton_into_map, merge_steam_app_id_into_map,
+    resolve_effective_working_directory,
 };
 use crate::launch::{
     resolve_launch_directives, resolve_launch_directives_for_method, LaunchDirectives,
@@ -50,6 +51,7 @@ pub fn build_launch_hook_execution_context(
                 request.runtime.prefix_path.trim(),
                 request.steam.steam_client_install_path.trim(),
             );
+            merge_steam_app_id_into_map(&mut env, request);
             merge_optimization_and_custom_into_map(&mut env, &directives.env, &BTreeMap::new());
             let pressure_vessel_paths = collect_pressure_vessel_paths(request).join(":");
             env.insert(
@@ -454,6 +456,25 @@ mod tests {
         assert_eq!(context.env.get("PROTON_NO_STEAMINPUT"), None);
         assert_eq!(context.env.get("DXVK_ASYNC"), None);
         assert!(context.env.contains_key("PRESSURE_VESSEL_FILESYSTEMS_RW"));
+    }
+
+    #[test]
+    fn proton_run_hook_context_sees_the_steam_app_id_and_custom_wins() {
+        let mut request = steam_hook_request();
+        request.method = METHOD_PROTON_RUN.to_string();
+        request.custom_env_vars = BTreeMap::from([("SteamGameId".into(), "7".into())]);
+
+        let context = build_launch_hook_execution_context(&request).expect("hook context");
+
+        assert_eq!(
+            context.env.get("SteamAppId").map(String::as_str),
+            Some("12345")
+        );
+        assert_eq!(
+            context.env.get("SteamGameId"),
+            None,
+            "custom value applies later"
+        );
     }
 
     fn steam_hook_request() -> LaunchRequest {

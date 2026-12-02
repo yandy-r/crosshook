@@ -19,6 +19,9 @@ else
   export STEAM_COMPAT_DATA_PATH="$PREFIX_ROOT"
 fi
 export STEAM_COMPAT_CLIENT_INSTALL_PATH='/fake/steam'
+export SteamAppId='12345'
+export SteamGameId='12345'
+export STEAM_COMPAT_APP_ID='12345'
 PROTON='/fake/proton/proton'
 TRAINER_HOST_PATH='@HOME@/trainers/Stub Trainer.exe'
 export ALPHA_VAR='alpha value'
@@ -41,7 +44,8 @@ if command -v umu-run >/dev/null 2>&1; then
 fi
 if [ "$_UMU_AVAILABLE" = "1" ]; then
   # External launcher exports use profile and Steam GAMEID fields only; online lookup is resolved during CrossHook launch and preview commands.
-  export GAMEID='12345'
+  export WINEPREFIX="$STEAM_COMPAT_DATA_PATH"
+  export GAMEID='umu-12345'
   export PROTON_VERB='runinprefix'
   export PROTONPATH='/fake/proton'
   exec "${_NET_PREFIX[@]}" umu-run "$trainer_host_path"

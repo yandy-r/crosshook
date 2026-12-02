@@ -9,14 +9,15 @@ use super::common::{
 };
 use super::proton_resolution::resolve_launch_proton_path;
 use super::umu::{
-    proton_path_dirname, resolved_umu_game_id_for_env, resolved_umu_store_for_env, should_use_umu,
-    warn_on_umu_fallback,
+    point_umu_wineprefix_at_compat_data, proton_path_dirname, resolved_umu_game_id_for_env,
+    resolved_umu_store_for_env, should_use_umu, warn_on_umu_fallback,
 };
 use crate::launch::runtime_helpers::{
     build_direct_proton_command_with_wrappers_in_directory,
     build_proton_command_with_gamescope_pid_capture_in_directory_inner,
     collect_pressure_vessel_paths, host_environment_map, merge_optimization_and_custom_into_map,
-    merge_runtime_proton_into_map, resolve_effective_working_directory,
+    merge_runtime_proton_into_map, merge_steam_app_id_into_map,
+    resolve_effective_working_directory,
 };
 use crate::launch::{
     resolve_command_arguments, resolve_launch_directives, CommandArgumentResolveError,
@@ -54,8 +55,10 @@ pub fn build_proton_game_command(
         request.runtime.prefix_path.trim(),
         request.steam.steam_client_install_path.trim(),
     );
+    merge_steam_app_id_into_map(&mut env, request);
     merge_optimization_and_custom_into_map(&mut env, &directives.env, &BTreeMap::new());
     if use_umu {
+        point_umu_wineprefix_at_compat_data(&mut env);
         env.insert("GAMEID".to_string(), resolved_umu_game_id_for_env(request));
         if let Some(store) = resolved_umu_store_for_env(request) {
             env.insert("STORE".to_string(), store);

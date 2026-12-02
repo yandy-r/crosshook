@@ -4,8 +4,8 @@ use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
-    collect_pressure_vessel_paths, env_value, resolve_proton_paths,
-    resolve_steam_client_install_path, DEFAULT_HOST_PATH,
+    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_proton_paths,
+    resolve_steam_client_install_path, DEFAULT_HOST_PATH, STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::{
     force_no_umu_for_launch_request, proton_path_dirname, resolve_launch_proton_path,
@@ -39,30 +39,49 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
 /// Collects Proton runtime environment variables for `proton_run` launches.
 ///
 /// Uses `resolve_wine_prefix_path()` heuristic for WINEPREFIX resolution,
-/// which differs from `steam_applaunch` (hardcoded `{compatdata}/pfx`).
+/// which differs from `steam_applaunch` (hardcoded `{compatdata}/pfx`). On the
+/// umu-run path WINEPREFIX is the compat-data directory, as the builders pass it.
 pub(super) fn collect_runtime_proton_environment(
     request: &LaunchRequest,
     env: &mut Vec<PreviewEnvVar>,
 ) {
     let resolved_paths = resolve_proton_paths(Path::new(request.runtime.prefix_path.trim()));
+    let force_no_umu = force_no_umu_for_launch_request(request);
+    let (use_umu, _umu_run_path) = should_use_umu(request, force_no_umu);
+    let compat_data_path = resolved_paths
+        .compat_data_path
+        .to_string_lossy()
+        .into_owned();
+    let wine_prefix = if use_umu && !compat_data_path.trim().is_empty() {
+        compat_data_path.clone()
+    } else {
+        resolved_paths
+            .wine_prefix_path
+            .to_string_lossy()
+            .into_owned()
+    };
 
     env.push(PreviewEnvVar {
         key: "WINEPREFIX".to_string(),
-        value: resolved_paths
-            .wine_prefix_path
-            .to_string_lossy()
-            .into_owned(),
+        value: wine_prefix,
         source: EnvVarSource::ProtonRuntime,
     });
 
     env.push(PreviewEnvVar {
         key: "STEAM_COMPAT_DATA_PATH".to_string(),
-        value: resolved_paths
-            .compat_data_path
-            .to_string_lossy()
-            .into_owned(),
+        value: compat_data_path,
         source: EnvVarSource::ProtonRuntime,
     });
+
+    if let Some(app_id) = launch_steam_app_id(request) {
+        for key in STEAM_APP_ID_ENV_KEYS {
+            env.push(PreviewEnvVar {
+                key: key.to_string(),
+                value: app_id.to_string(),
+                source: EnvVarSource::ProtonRuntime,
+            });
+        }
+    }
 
     if let Some(steam_client_path) =
         resolve_steam_client_install_path(request.steam.steam_client_install_path.trim())
@@ -97,8 +116,6 @@ pub(super) fn collect_runtime_proton_environment(
         source: EnvVarSource::ProtonRuntime,
     });
 
-    let force_no_umu = force_no_umu_for_launch_request(request);
-    let (use_umu, _umu_run_path) = should_use_umu(request, force_no_umu);
     if use_umu {
         let resolved = resolve_launch_proton_path(
             request.runtime.proton_path.trim(),

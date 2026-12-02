@@ -248,3 +248,91 @@ fn umu_export_emits_trainer_env_contract_with_runtime_precedence() {
     assert!(content.contains("WARNING: umu preference requested but umu-run is unavailable"));
     assert!(content.contains("unset GAMEID PROTON_VERB PROTONPATH"));
 }
+
+#[test]
+fn umu_export_maps_a_steam_app_id_to_a_umu_gameid_and_exports_it() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request.runtime_steam_app_id = "2322010".to_string();
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(content.contains("export GAMEID='umu-2322010'"));
+    for key in ["SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID"] {
+        assert!(
+            content.contains(&format!("export {key}='2322010'")),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn export_without_a_usable_steam_app_id_exports_none() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request.runtime_steam_app_id = "0".to_string();
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(content.contains("export GAMEID='umu-0'"));
+    assert!(!content.contains("SteamAppId"));
+}
+
+#[test]
+fn custom_steam_app_id_wins_in_exports_and_drives_the_gameid() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request.steam_app_id = "2322010".to_string();
+    request
+        .custom_env_vars
+        .insert("SteamAppId".to_string(), "111".to_string());
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    let derived = content
+        .find("export SteamAppId='2322010'")
+        .expect("derived");
+    let custom = content.find("export SteamAppId='111'").expect("custom");
+    assert!(derived < custom, "custom value must be exported last");
+    assert!(content.contains("export GAMEID='umu-111'"));
+}
+
+#[test]
+fn umu_export_points_wineprefix_at_the_compat_data_root() {
+    let request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    let umu_branch = content
+        .split("if [ \"$_UMU_AVAILABLE\" = \"1\" ]; then")
+        .nth(1)
+        .and_then(|rest| rest.split("\nelse\n").next())
+        .expect("umu branch");
+    assert!(umu_branch.contains("export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\""));
+    let direct_branch = content.split("\nelse\n").last().expect("direct branch");
+    assert!(!direct_branch.contains("export WINEPREFIX"));
+}
+
+#[test]
+fn umu_export_keeps_a_custom_wineprefix() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request
+        .custom_env_vars
+        .insert("WINEPREFIX".to_string(), "/custom/prefix".to_string());
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(!content.contains("export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\""));
+}

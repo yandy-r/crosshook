@@ -129,6 +129,17 @@ custom_args = ["-nologos"]
 
 Saved profiles autosave this section after a short debounce, like launch optimizations. For **`steam_applaunch`**, editing command arguments updates the copy/paste Steam line in the UI only — CrossHook still does not write into Steam; paste the new line into Steam’s Launch Options yourself. For **`proton_run`**, the same tokens are applied when CrossHook builds the real game command. **`native`** profiles do not support command arguments in the current implementation.
 
+## Steam games under `proton_run`
+
+When a **`proton_run`** profile has a Steam App ID (`steam.app_id`, else `runtime.steam_app_id`; 1–12 digits, not `0`), the game and trainer get it as `SteamAppId`, `SteamGameId` and `STEAM_COMPAT_APP_ID`. Games that ship no `steam_appid.txt` need this to start. Launch hooks, the launch preview and exported trainer launchers carry the same values.
+
+- **umu-run:** the GAMEID is `umu-<app id>`, with no `STORE`; umu-run derives the game's app ID only from that form. umu-run gets the compat-data directory (`…/compatdata/<app id>`) as `WINEPREFIX`, so it finds Steam's `pfx` and leaves it alone instead of adding its own files and a `pfx -> .` link inside it.
+- **Direct Proton:** `WINEPREFIX` stays `…/pfx` and `STEAM_COMPAT_DATA_PATH` the compat-data directory, as before.
+
+Custom env vars still win. On the umu path umu-run overwrites `SteamAppId`/`SteamGameId` from the GAMEID, so CrossHook builds the GAMEID from a custom `SteamAppId` instead. A **umu GAMEID** override in the profile is passed unchanged and wins over both; a bare number there makes umu-run report app ID `0`, so use the `umu-<app id>` form.
+
+**Protonfixes trade-off (GE-Proton, UMU-Proton):** with a `umu-<app id>` GAMEID, umu-protonfixes applies only the fixes it lists under `gamefixes-umu/umu-<app id>`, which cover few Steam games, not the `gamefixes-steam/<app id>` fix. umu-run 1.4.4 has no GAMEID that gives both the app ID and the Steam fix. If a game needs its Steam protonfix, set the profile's umu preference to **Proton**: direct Proton exports the numeric app ID, which protonfixes uses to find the Steam fix. Valve Proton has no protonfixes.
+
 ## Custom environment variables
 
 Per-profile custom env vars are edited in the Profile panel alongside launch settings. They apply after **Launch Optimizations** on the same key, so user-defined values override optimization-derived ones. For **`steam_applaunch`**, they appear in the generated Steam Launch Options string (not applied automatically to `steam -applaunch` — you must paste/update the line in Steam). **`proton_run`** applies them directly to CrossHook-built `proton run` commands.

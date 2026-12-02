@@ -9,6 +9,7 @@ use crate::launch::request::{
     LaunchRequest, UmuGameIdLookupKey, UmuGameIdResolution, UmuGameIdResolutionSource,
     METHOD_PROTON_RUN,
 };
+use crate::launch::runtime_helpers::{launch_steam_app_id, umu_game_id_for_steam_app_id};
 use crate::launch::script_runner::{force_no_umu_for_launch_request, should_use_umu};
 use crate::metadata::{
     normalize_umu_gameid_codename, normalize_umu_gameid_store, MetadataStore, MetadataStoreError,
@@ -74,15 +75,13 @@ fn explicit_or_steam_resolution(request: &LaunchRequest) -> Option<UmuGameIdReso
         });
     }
 
-    let steam_id = if request.steam.app_id.trim().is_empty() {
-        request.runtime.steam_app_id.trim()
-    } else {
-        request.steam.app_id.trim()
-    };
-    if !steam_id.is_empty() {
+    // umu-run derives the Steam app ID only from a `umu-<id>` GAMEID, and
+    // umu-protonfixes keys Steam games' umu fixes as `gamefixes-umu.umu-<id>`,
+    // so no STORE goes with it.
+    if let Some(steam_id) = launch_steam_app_id(request) {
         return Some(UmuGameIdResolution {
-            game_id: steam_id.to_string(),
-            store: Some("steam".to_string()),
+            game_id: umu_game_id_for_steam_app_id(steam_id),
+            store: None,
             source: UmuGameIdResolutionSource::SteamAppId,
             lookup_key: None,
             fetched_at: None,
@@ -552,8 +551,8 @@ mod tests {
         )
         .await;
 
-        assert_eq!(resolution.game_id, "12345");
-        assert_eq!(resolution.store.as_deref(), Some("steam"));
+        assert_eq!(resolution.game_id, "umu-12345");
+        assert_eq!(resolution.store, None);
         assert_eq!(resolution.source, UmuGameIdResolutionSource::SteamAppId);
     }
 

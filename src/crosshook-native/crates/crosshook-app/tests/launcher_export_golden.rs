@@ -7,6 +7,11 @@
 //! Tauri-era code before any source moved. They are frozen: a mismatch is an
 //! export regression, never a reason to regenerate them.
 //!
+//! One deliberate, hand-applied change since capture (YAN-2828, YAN-2829):
+//! scripts export the profile's Steam app ID as `SteamAppId`, `SteamGameId`
+//! and `STEAM_COMPAT_APP_ID`, and the umu branch exports
+//! `WINEPREFIX="$STEAM_COMPAT_DATA_PATH"` and `GAMEID='umu-<app id>'`.
+//!
 //! The tempdir `$HOME` is substituted with the fixed `@HOME@` placeholder on
 //! the produced side before comparison so the fixtures are machine-independent.
 //! The frozen fixtures were captured with the same substitution.
@@ -15,21 +20,21 @@
 //!
 //! ```text
 //! 21591cc300dfe5cd32e0bb184a657526459fb7d752e2c85c2eaf99cdee6b02e7  proton_run_copy_to_prefix/desktop.desktop
-//! dc82612f66d3aba4b70f1424a944668a9b6a6dde4c2d75ca2f66af8a6b856152  proton_run_copy_to_prefix/script.sh
+//! 824bde29efb65f2c561bf09d973b068ad0c53caa66658f612fde6ae812243da3  proton_run_copy_to_prefix/script.sh
 //! 7a35e3b7c66f110d8adb0e420326fe69fbb7b7666c9a113de2bcae7e68c31ee1  proton_run_network_env/desktop.desktop
 //! 8622805a3ee69268e090a61c03e831d7bf51fe5244b57485de3b31a9e400c2a3  proton_run_network_env/preview-desktop.txt
-//! 62c43bcb3277f151565c2b33e2d5447c3caf07c2db97d815c693115dd034a23f  proton_run_network_env/preview-script.txt
-//! d6cf83b26eb1d97f5499018e5fa058f3a4f526bb1b13bbd1c3419ffeabd3e253  proton_run_network_env/script.sh
+//! 36803b911a386ec19fe24aaf14973a9cc724d52dc11b121998d0d8a74158cf8e  proton_run_network_env/preview-script.txt
+//! 68a3fad5de3f07f35a530412557e4c678cf23c7bd01ec98f8c2f1a5f851da03c  proton_run_network_env/script.sh
 //! 68087b9ce4d8d048e25ffac824c2bec1701276d06328cae5c4a118ff4210616e  proton_run_plain/desktop.desktop
-//! 508fc291f488e57b8d771b8a6ae5ce7c6293042645b0d9bda748c9e561e2b043  proton_run_plain/script.sh
+//! b956a803c37056a3428c271fe36c72036bcd9b67acc99359139e0781f51d70e2  proton_run_plain/script.sh
 //! 0ca662dd00579a35fffe69b6472f06793430f0c540d1126dd6e3b32e2eb7fc44  proton_run_umu_proton/desktop.desktop
-//! c3c1de5bfa50c71d57095a40bf183fbeae7f992ea028c6ae0ea8a138982146c0  proton_run_umu_proton/script.sh
+//! dd2e36f6bf7c4a2680ce1bf638800f9a5486cae4336255ee85090da23b8236c7  proton_run_umu_proton/script.sh
 //! ee33a2880aab208d9db395bf415240a90724972b147fa7197f89a3bfb36e365f  steam_applaunch_gamescope/desktop.desktop
-//! 8c40ffe2611e63e805c4f0e03c9c2e19120f20456afabecc77c12bcbafca06ba  steam_applaunch_gamescope/script.sh
+//! c777def7f3d3ecab1be005a34cbe9da2e846a9ac00b67a7043f5b636cfe299d6  steam_applaunch_gamescope/script.sh
 //! b0c8e64c1dc0248a171185551a9cd2370cfc68b2b8e8b59329a6b9271a97846f  steam_applaunch_plain/desktop.desktop
 //! a357bc6d85f84b891795159974cdd7fa3bfdf3cfa254e478103922746ee83afa  steam_applaunch_plain/preview-desktop.txt
-//! da8e1caf319ae5a552c11ff826506dae0b1c31ce6d1a3fdb9673836fec39a0d0  steam_applaunch_plain/preview-script.txt
-//! e3a79518d83987f68ec1fb9f5882c716ec038665bb2d966ca6f6fb1e5f1e60ee  steam_applaunch_plain/script.sh
+//! cabba4a6a582f3a183eb10b99b5ce66631b24567b9a32f5bebe872545449f5e2  steam_applaunch_plain/preview-script.txt
+//! 2375934cd10dc10a499b85f6df256ef1d9cf7a86044d1d1c7fae633249035b65  steam_applaunch_plain/script.sh
 //! ```
 //!
 //! This is a `harness = false` binary. `main` points `HOME` at a tempdir before
