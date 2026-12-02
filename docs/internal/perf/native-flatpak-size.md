@@ -82,8 +82,8 @@ Every reported deployed binary hash matched the corresponding staged build.
 | Classic `crosshook-native` | 32,024,048 B / 30.541 MiB | 20,237,808 B / 19.300 MiB | 11,786,240 B / 11.240 MiB |    36.8 % |
 | Native `crosshook-ui`      | 61,084,800 B / 58.255 MiB | 38,178,176 B / 36.410 MiB | 22,906,624 B / 21.845 MiB |    37.5 % |
 
-The Native `z` row is a measured option, not the final host policy. On PR
-`703ba21`, both `native-headless` attempts failed `warm_ready_ms`: medians
+The Native `z` row is a measured option, not the final host policy. At PR #923
+head `703ba21`, both `native-headless` attempts failed `warm_ready_ms`: medians
 411.933 ms and 408.427 ms against a 370.786 ms baseline and 407.865 ms
 regression limit. The final change scopes `z` to Classic instead of raising the
 baseline or tolerance. Exact CI values are retained in
