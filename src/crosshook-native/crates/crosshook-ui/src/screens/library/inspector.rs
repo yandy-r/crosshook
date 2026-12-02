@@ -10,7 +10,7 @@ use gpui::{
     ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::{card, menu, DetailTab, LibraryScreen};
+use super::{card, DetailTab, LibraryScreen};
 
 pub(crate) fn build(
     screen: &Entity<LibraryScreen>,
@@ -94,11 +94,8 @@ pub(crate) fn build(
         Some(Err(error)) => recent.child(muted(theme, error.message.clone())),
         None => recent.child(muted(theme, "Loading recent launches…")),
     };
-    let launch_enabled = view.launch.is_some() && !view.vm.is_running(&name);
     let favorite_enabled = view.vm.favorites_available();
     let subtitle = format!("Profile · {name}");
-    let launch = screen.clone();
-    let launch_name = name.clone();
     let favorite_screen = screen.clone();
     let favorite_label = if favorite {
         "Remove favorite"
@@ -106,14 +103,15 @@ pub(crate) fn build(
         "Add favorite"
     };
     let actions = section(theme, "Quick actions")
+        // Classic `GameInspector` Launch: Hero Detail's launch-options tab, like the card's.
         .child(
             action_button(
                 theme,
                 "library.inspector.launch",
                 format!("Launch {display_name}"),
-                launch_enabled,
+                true,
             )
-            .on_activate(move |_, cx| menu::launch(&launch, &launch_name, cx))
+            .on_activate(card::open(screen, &name, DetailTab::LaunchOptions))
             .build(focus, window, cx),
         )
         .child(

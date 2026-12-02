@@ -89,21 +89,26 @@ pub(super) fn instance_warning(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
 pub(super) fn instance_warning_strip(theme: &Theme, built: Vec<AnyElement>) -> AnyElement {
     div()
         .flex()
+        .flex_none()
         .items_center()
         .gap(theme.spacing(8.0))
-        .child(styles::icon(
-            theme,
-            Icon::TriangleAlert,
-            IconSize::Sm,
-            ColorToken::Warning,
-        ))
+        .child(
+            styles::icon(
+                theme,
+                Icon::TriangleAlert,
+                IconSize::Sm,
+                ColorToken::Warning,
+            )
+            .flex_none(),
+        )
         .child(
             styles::text(theme, TextRole::Body)
                 .apply(div())
                 .flex_1()
+                .min_w_0()
                 .child(INSTANCE_WARNING_TEXT),
         )
-        .children(built)
+        .child(div().flex_none().children(built))
         .into_any_element()
 }
 

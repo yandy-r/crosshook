@@ -150,7 +150,13 @@ fn game_and_trainer_output_never_mix(cx: &mut TestAppContext) {
             c.model().tab_of(&id("trainer-1")),
             Some(ConsoleTab::Trainer)
         );
-        assert!(!c.model().is_collapsed(), "a launch opens the drawer");
+        // The console opened collapsed and the harness draws the drawer anyway: output
+        // still reaches both rings while the drawer stays collapsed (Classic keeps it
+        // collapsed after log output arrives).
+        assert!(
+            c.model().is_collapsed(),
+            "a launch keeps the drawer collapsed"
+        );
     });
 }
 
@@ -211,14 +217,22 @@ fn the_toggle_persists_only_the_users_choice(cx: &mut TestAppContext) {
     console.update(cx, |c, cx| {
         c.attach(id("game-1"), SessionKind::Game, "Quest".into(), cx);
     });
-    assert!(persisted.borrow().is_empty(), "auto-open is not saved");
+    console.read_with(cx, |c, _| {
+        assert!(
+            c.model().is_collapsed(),
+            "a launch leaves the drawer as the user left it"
+        );
+    });
+    assert!(persisted.borrow().is_empty(), "a launch saves nothing");
+    // Opening it is the user's choice, and the only thing saved.
     console.update(cx, |c, cx| {
         c.send(
-            crosshook_view_model::launch::ConsoleIntent::SetCollapsed(true),
+            crosshook_view_model::launch::ConsoleIntent::SetCollapsed(false),
             cx,
         );
     });
-    assert_eq!(*persisted.borrow(), [true]);
+    console.read_with(cx, |c, _| assert!(!c.model().is_collapsed()));
+    assert_eq!(*persisted.borrow(), [false]);
 }
 
 /// Lines per second and seconds of the throughput scenario (YAN-803 acceptance).

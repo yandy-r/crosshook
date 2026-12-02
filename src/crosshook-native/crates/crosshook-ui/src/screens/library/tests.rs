@@ -24,6 +24,7 @@ use crate::shell::{Shell, ShellHost};
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
+mod instance_warning;
 mod navigation;
 
 /// What the fake services saw and answer.
@@ -193,7 +194,6 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         open_detail: Some(Rc::new(move |name, tab, _, _| {
             opened.borrow_mut().push((name.to_owned(), tab));
         })),
-        launch: None,
         crud: None,
         selection: None,
     };

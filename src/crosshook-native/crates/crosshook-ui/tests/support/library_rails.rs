@@ -70,7 +70,8 @@ fn host() -> ShellHost {
 
 /// The Library page over the fixture cards, rails and selection of this
 /// module, without a detail callback (the shell fills it when given a hero
-/// host).
+/// host). The menu's Launch opens Hero Detail on its Launch options tab
+/// (#865), as Classic's does, so the page needs no launch callback.
 pub(super) fn library_host() -> LibraryHost {
     LibraryHost {
         runner: Rc::new(Fixture),
@@ -78,7 +79,6 @@ pub(super) fn library_host() -> LibraryHost {
         covers: Rc::new(Fixture),
         favorites_available: true,
         open_detail: None,
-        launch: Some(Rc::new(|_, _| {})),
         crud: None,
         selection: Some(Rc::new(Fixture)),
     }

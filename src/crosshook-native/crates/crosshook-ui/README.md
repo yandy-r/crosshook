@@ -205,8 +205,9 @@ Hero Detail's Launch button and its Launch options tab drive
 - **Drawer.** The height stays `[ui].console_drawer_height`; the collapsed
   state is the M1-43 pane entry `[ui.panes.console]` (its `size` mirrors the
   startup height). A collapsed drawer is drawn as the status bar with a Show
-  toggle; a launch opens it for the session without saving that. Deck, narrow
-  and short windows always use the status bar.
+  toggle; a launch leaves it as the user left it and only reports the session
+  in the status line, as Classic does. Deck, narrow and short windows always
+  use the status bar.
 
 `cargo test -p crosshook-ui --features test-support launch console` runs the
 simulator tests (fake launch and dependency services). The throughput scenario

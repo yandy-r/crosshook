@@ -13,9 +13,10 @@
 //! - **Stream status.** A session is live until its `Exited` event. A stream that ends without
 //!   one (the source errored) is marked lost: the UI shows an inline error row and the session
 //!   itself keeps running.
-//! - **Collapse.** Only the user's toggle is persisted ([`ConsoleEffect::PersistCollapsed`]);
-//!   a launch opens a collapsed drawer for the session without changing the saved preference
-//!   (Classic auto-expands on the first log line).
+//! - **Collapse.** Only the user's toggle changes or persists the collapsed state
+//!   ([`ConsoleEffect::PersistCollapsed`]). A launch leaves the drawer as the user left it
+//!   and the status line reports the new session: Classic keeps the drawer collapsed after
+//!   log output arrives (`smoke.spec.ts`), so the saved preference is never overridden.
 //!
 //! The collapsed preference is TOML (`[ui.panes.console]`); everything else is runtime-only.
 
@@ -229,7 +230,6 @@ impl ViewModel for ConsoleModel {
                 };
                 let old = self.slot(tab).replace(session);
                 self.tab = tab;
-                self.collapsed = false;
                 old.filter(|old| old.id != id)
                     .map(|old| ConsoleEffect::Evict(old.id))
                     .into_iter()

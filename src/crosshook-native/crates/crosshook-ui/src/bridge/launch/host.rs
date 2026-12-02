@@ -12,7 +12,8 @@ use super::AppLaunch;
 /// The pane id of the console drawer's collapsed state (`[ui.panes.console]`).
 pub const CONSOLE_PANE: &str = "console";
 
-/// Classic's `console_drawer_collapsed_default`: the drawer starts collapsed until a launch.
+/// Classic's `console_drawer_collapsed_default`: the drawer starts collapsed until the user
+/// opens it (a launch never does; it only updates the status line).
 const CONSOLE_COLLAPSED_DEFAULT: bool = true;
 
 /// The production host: launch and gate calls through [`AppLaunch`], app events through one
