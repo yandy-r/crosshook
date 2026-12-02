@@ -15,7 +15,7 @@ reproducibly failed the headless warm-start regression gate.
 The same-revision isolated Flatpak installation fell from **64.921 MiB** to
 **53.681 MiB**. Its growth over v0.6.1 is therefore **+22.962 MiB**, inside the
 alpha.1 **+30 MiB** absolute budget. The final post-rebase Flatpak measures
-**53.896 MiB installed / +23.177 MiB growth**, also passing. The budget does not
+**53.918 MiB installed / +23.199 MiB growth**, also passing. The budget does not
 need to change. The host Native binary is not a Flatpak payload, so restoring
 its speed profile does not alter these installed-size results.
 
@@ -91,7 +91,7 @@ baseline or tolerance. Exact CI values are retained in
 
 The observed baseline wall times were 16m36.50s for Native and 4m49.38s for
 Classic (21m25.88s total). The global-`z` experiment built in 11m02.09s, and
-the final scoped pair built in 9m42.53s. These runs shared the server with other
+the final scoped pair built in 9m25.10s. These runs shared the server with other
 work and are not a controlled CI benchmark, but there was no observed build-time
 regression. The commands and timing fields are retained in
 [`size/build-times.txt`](size/build-times.txt).
@@ -118,19 +118,18 @@ multi-MiB saving.
 
 ### Post-rebase confirmation
 
-After rebasing onto `7d63c4e3` (including the incoming Run Executable and
-onboarding UI work and its test fix), the final scoped-profile build and strict
-Flatpak packaging both passed. The final isolated deployment measured:
+After the final overlap rebase onto `efadbd6e`, the scoped-profile build and
+strict Flatpak packaging both passed. The final isolated deployment measured:
 
 | Artifact or gate         |              Final result |
 | ------------------------ | ------------------------: |
-| Stripped host Classic    | 20,237,808 B / 19.300 MiB |
-| Stripped host Native     | 61,507,072 B / 58.658 MiB |
-| Deployed SDK Native      | 36,100,600 B / 34.428 MiB |
-| Bundle                   | 17,547,688 B / 16.735 MiB |
-| Installed                | 56,514,048 B / 53.896 MiB |
-| Delta over v0.6.1        |               +23.177 MiB |
-| Margin below the ceiling |   7,154,176 B / 6.823 MiB |
+| Stripped host Classic    | 20,240,624 B / 19.303 MiB |
+| Stripped host Native     | 61,541,376 B / 58.690 MiB |
+| Deployed SDK Native      | 36,120,440 B / 34.447 MiB |
+| Bundle                   | 17,549,296 B / 16.736 MiB |
+| Installed                | 56,537,088 B / 53.918 MiB |
+| Delta over v0.6.1        |               +23.199 MiB |
+| Margin below the ceiling |   7,131,136 B / 6.801 MiB |
 
 The deployed Classic and SDK Native SHA-256 hashes match their staged inputs.
 Exact commands, byte counts, and hashes are retained in

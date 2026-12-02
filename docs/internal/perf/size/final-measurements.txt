@@ -1,35 +1,35 @@
-YAN-2796 final scoped-profile measurement
+YAN-2796 final scoped-profile measurement after overlap rebase
 
-Measured tree: 703ba21b45a723886e032be40bd733197aa07193 plus the scoped Classic opt-level=z correction under review
+Code under test: PR head b8cdcd14, rebased onto efadbd6e920b1a8b7e188d41b158f9f8287339e9
 Host release build: ./scripts/build-release-binary.sh (exit 0)
 Flatpak build: ./scripts/build-flatpak.sh --skip-build --strict (exit 0)
 
 ## Stripped host binaries
-20237808 /tmp/opencode/yan-2796/final-scoped/crosshook-native
-61507072 /tmp/opencode/yan-2796/final-scoped/crosshook-ui
+20240624 /tmp/opencode/yan-2796/final-rebased2/crosshook-native
+61541376 /tmp/opencode/yan-2796/final-rebased2/crosshook-ui
 
 ## Flatpak artifacts
-17547688 /tmp/opencode/yan-2796/final-scoped/CrossHook_amd64.flatpak
-36100600 /tmp/opencode/yan-2796/final-scoped/crosshook-ui-sdk
+17549296 /tmp/opencode/yan-2796/final-rebased2/CrossHook_amd64.flatpak
+36120440 /tmp/opencode/yan-2796/final-rebased2/crosshook-ui-sdk
 
 ## Isolated installed-size gate
-installed_bytes=56514048
-installed_mib=53.895996
-bundle_bytes=17547688
-bundle_mib=16.734779
-delta_mib=23.177246
+installed_bytes=56537088
+installed_mib=53.917969
+bundle_bytes=17549296
+bundle_mib=16.736313
+delta_mib=23.199219
 ceiling_bytes=63668224
-margin_bytes=7154176
+margin_bytes=7131136
 passes=True
 
 ## Host binary SHA-256
-1a57dcada5d928e7d541bde9bc3e5d424f573e133843c6dfd7f5057e2d3341d4  /tmp/opencode/yan-2796/final-scoped/crosshook-native
-bef15f24c53e72f0a3e6cac03ce956dc0aa3a28fd0f2ba588e74c91814624d29  /tmp/opencode/yan-2796/final-scoped/crosshook-ui
+1921bf5e6eddc664f53a852e5165d87331132d3fd04b2b9ac088cc44be39ec58  /tmp/opencode/yan-2796/final-rebased2/crosshook-native
+105b27322559207f336f2f7db4a87ec420d335742d20be9aadfcefd8ecc72667  /tmp/opencode/yan-2796/final-rebased2/crosshook-ui
 
 ## Bundle and SDK binary SHA-256
-f074b8e3d009b0a251c3605c0f66d47f37ae5675be20118260b1dfd66a3ac0af  /tmp/opencode/yan-2796/final-scoped/CrossHook_amd64.flatpak
-8e47b7bf9584cb71963c0570211c2562d72c318ef2b33bdcb06600a0a4f5688b  /tmp/opencode/yan-2796/final-scoped/crosshook-ui-sdk
+5b91a78a93ace61af3841affde22e7b6e934b6d4e8ea5ee038bf0b94ad892744  /tmp/opencode/yan-2796/final-rebased2/CrossHook_amd64.flatpak
+d0e00053517eeb95c464d3bfc812828eb1f7569145fb661e2d6ebe30840ef3da  /tmp/opencode/yan-2796/final-rebased2/crosshook-ui-sdk
 
 ## Deployed binary SHA-256
-1a57dcada5d928e7d541bde9bc3e5d424f573e133843c6dfd7f5057e2d3341d4  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/cfc5e816a2c468ae85764c2677dd1bc9779c65628fd19117820f0bcb0a4d14fb/files/bin/crosshook-native
-8e47b7bf9584cb71963c0570211c2562d72c318ef2b33bdcb06600a0a4f5688b  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/cfc5e816a2c468ae85764c2677dd1bc9779c65628fd19117820f0bcb0a4d14fb/files/bin/crosshook-ui
+1921bf5e6eddc664f53a852e5165d87331132d3fd04b2b9ac088cc44be39ec58  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/9d721fd7baf476302acd2765140db33ac319ba5bad2007d717e27c074455294d/files/bin/crosshook-native
+d0e00053517eeb95c464d3bfc812828eb1f7569145fb661e2d6ebe30840ef3da  /tmp/opencode/yan-2796/flatpak-user/app/dev.crosshook.CrossHook/x86_64/master/9d721fd7baf476302acd2765140db33ac319ba5bad2007d717e27c074455294d/files/bin/crosshook-ui
