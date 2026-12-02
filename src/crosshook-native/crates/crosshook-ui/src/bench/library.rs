@@ -6,10 +6,10 @@
 //!
 //! - Every scenario waits until the profiles are loaded and visible. `library_list` first
 //!   switches the page to the list (stored in the isolated root, like a user's pick).
-//! - `library_grid` and `library_list` then send `BENCH_BEGIN` on the next frame: the runner's
-//!   readiness signal before it waits for the page to go idle and scrolls.
-//! - `library_search` focuses `library.search` on the next frame and arms trial 0 (clock samples,
-//!   `BENCH_BEGIN`, `armed 0`). Each later query change marks `render n` and `armed n + 1` from
+//! - `library_grid` and `library_list` then send `BENCH_BEGIN` on the first frame after READY:
+//!   the runner's readiness signal before it waits for the page to go idle and scrolls.
+//! - `library_search` focuses `library.search` on the first frame after READY and arms trial 0
+//!   (clock samples, `BENCH_BEGIN`, `armed 0`). Each later query change marks `render n` and `armed n + 1` from
 //!   the notification that applied it: the next frame drawn is the one that shows the filtered
 //!   result, so it is the first commit after the mark (the runner's frame selection).
 
@@ -99,6 +99,21 @@ impl Probe {
     }
 }
 
+type FrameTask = Box<dyn FnOnce(&mut Window, &mut App)>;
+
+/// Runs `task` on the first frame after READY was written: the runner ignores markers that come
+/// before READY, and a warm 500-profile load can finish before the first frame is presented.
+/// Until then it re-checks once per frame (a few frames at startup).
+fn after_ready(window: &mut Window, task: FrameTask) {
+    window.on_next_frame(move |window, cx| {
+        if bench::ready_written() {
+            task(window, cx);
+        } else {
+            after_ready(window, task);
+        }
+    });
+}
+
 fn snapshot(library: &Entity<LibraryScreen>, cx: &App) -> Snapshot {
     let vm = library.read(cx).view_model();
     Snapshot {
@@ -133,21 +148,24 @@ pub(crate) fn attach(
                 Some(Action::ShowList) => library.update(cx, |screen, cx| {
                     screen.send(LibraryIntent::SetViewMode(LibraryViewMode::List), cx);
                 }),
-                Some(Action::Begin) => window.on_next_frame(|_, _| bench::begin()),
+                Some(Action::Begin) => after_ready(window, Box::new(|_, _| bench::begin())),
                 Some(Action::FocusAndArm) => {
                     let shell = shell.clone();
-                    window.on_next_frame(move |window, cx| {
-                        let focused = shell
-                            .update(cx, |shell, cx| {
-                                shell.focus_control(&FocusId::from(SEARCH_ID), window, cx)
-                            })
-                            .unwrap_or(false);
-                        if focused {
-                            bench::arm_input(scenario.name());
-                        } else {
-                            eprintln!("BENCH_ERROR: could not focus {SEARCH_ID}");
-                        }
-                    });
+                    after_ready(
+                        window,
+                        Box::new(move |window, cx| {
+                            let focused = shell
+                                .update(cx, |shell, cx| {
+                                    shell.focus_control(&FocusId::from(SEARCH_ID), window, cx)
+                                })
+                                .unwrap_or(false);
+                            if focused {
+                                bench::arm_input(scenario.name());
+                            } else {
+                                eprintln!("BENCH_ERROR: could not focus {SEARCH_ID}");
+                            }
+                        }),
+                    );
                 }
                 Some(Action::Rendered(trial)) => {
                     bench::scenario_mark(scenario.name(), trial, "render");

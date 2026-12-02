@@ -2,6 +2,7 @@
 
 use std::io::{self, BufRead};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -150,6 +151,14 @@ fn arm_hardware(scenario: &str) -> Result<(), String> {
 }
 
 static FEEDBACK: OnceLock<UnboundedSender<(u64, u64)>> = OnceLock::new();
+/// Set once the READY line was written. The runner reads markers only after READY, so the
+/// production-shell probe holds `BENCH_BEGIN` and its marks until then.
+static READY_WRITTEN: AtomicBool = AtomicBool::new(false);
+
+/// Whether READY was written (see [`READY_WRITTEN`]).
+pub(crate) fn ready_written() -> bool {
+    READY_WRITTEN.load(Ordering::Acquire)
+}
 
 extern "C" fn presented(tag: u64, ns: u64) {
     if let Some(sender) = FEEDBACK.get() {
@@ -272,7 +281,9 @@ async fn report(mut reports: UnboundedReceiver<(u64, u64)>, updates: UnboundedSe
 }
 
 async fn ready(ns: u64, updates: &UnboundedSender<Update>) {
-    match bench::signal_presented_ready(ns) {
+    let action = bench::signal_presented_ready(ns);
+    READY_WRITTEN.store(true, Ordering::Release);
+    match action {
         Ok(bench::ReadyAction::Exit) | Err(_) => {
             let _ = updates.send(Update::Quit);
         }
