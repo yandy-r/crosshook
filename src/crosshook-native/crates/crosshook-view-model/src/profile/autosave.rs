@@ -66,12 +66,6 @@ pub(super) struct InFlightSave {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct PendingSelfWrite {
-    pub(super) id: SaveId,
-    pub(super) revision: RevisionHash,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PendingReload {
     pub(super) id: ReloadId,
     pub(super) profile_name: String,
@@ -97,7 +91,7 @@ pub struct ProfileAutosave {
     pub(super) section_saved_revs: BTreeMap<AutosaveSection, RevisionHash>,
     pub(super) dirty_sections: BTreeMap<AutosaveSection, DirtyEntry>,
     pub(super) in_flight: Option<InFlightSave>,
-    pub(super) pending_self_writes: VecDeque<PendingSelfWrite>,
+    pub(super) pending_self_writes: VecDeque<SaveId>,
     pub(super) scheduled_tick: Option<AutosaveInstant>,
     pub(super) retry_attempt: u32,
     pub(super) next_edit_seq: u64,

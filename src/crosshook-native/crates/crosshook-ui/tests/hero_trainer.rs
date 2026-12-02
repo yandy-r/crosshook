@@ -96,6 +96,7 @@ fn trainer_autosave_is_byte_identical_to_classic() {
         enabled: true,
     }];
     let outcome = block_on_local(port.save(TrainerSaveJob {
+        origin: crosshook_app::WriteOrigin::new(1, 1),
         name: NAME.to_owned(),
         base: load.base,
         draft: draft.clone(),
@@ -132,6 +133,7 @@ fn trainer_autosave_is_byte_identical_to_classic() {
     // A stale expected revision is refused, never overwritten.
     let load = block_on_local(port.load(NAME.to_owned())).unwrap();
     let outcome = block_on_local(port.save(TrainerSaveJob {
+        origin: crosshook_app::WriteOrigin::new(1, 1),
         name: NAME.to_owned(),
         base: load.base,
         draft,

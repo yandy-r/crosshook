@@ -46,6 +46,7 @@ async fn favorite_publishes_only_favorite_toggled_and_touches_no_profile_state()
         Some(AppEvent::ProfilesChanged {
             reason: ProfileChangeReason::FavoriteToggled,
             names: vec!["Alpha".to_string()],
+            origin: None,
         })
     );
     assert_eq!(harness.next_event().await, None);
@@ -132,6 +133,7 @@ async fn rename_publishes_renamed_from_old_with_new_name() {
                 from: "Alpha".to_string(),
             },
             names: vec!["Beta".to_string()],
+            origin: None,
         })
     );
     assert_eq!(harness.next_event().await, None);

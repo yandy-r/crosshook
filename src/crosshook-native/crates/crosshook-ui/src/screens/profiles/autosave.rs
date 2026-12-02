@@ -151,7 +151,7 @@ pub struct AutosaveDriver<B> {
     /// write is adopted.
     pending_rename: Option<(String, String)>,
     /// Changes that arrived while a "Keep my changes" write ran; replayed
-    /// once it lands, when its committed revision identifies its own echo.
+    /// once it lands. Its tagged echo is then recognised by origin id.
     deferred: Vec<ExternalChange>,
 }
 

@@ -18,6 +18,7 @@ fn changed(reason: ProfileChangeReason, name: &str) -> AppEvent {
     AppEvent::ProfilesChanged {
         reason,
         names: vec![name.to_string()],
+        origin: None,
     }
 }
 

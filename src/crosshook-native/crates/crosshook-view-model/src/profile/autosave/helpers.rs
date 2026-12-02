@@ -10,7 +10,7 @@ use super::policy::{AutosavePolicy, AutosaveStatus};
 use super::state::{
     AutosaveInstant, AutosaveSection, AutosaveState, RevisionHash, SaveId, SaveTarget,
 };
-use super::{DirtyEntry, PendingSelfWrite, ProfileAutosave, MAX_PENDING_SELF_WRITES};
+use super::{DirtyEntry, ProfileAutosave, MAX_PENDING_SELF_WRITES};
 
 impl ProfileAutosave {
     pub(super) fn reset_working_state(&mut self) {
@@ -322,39 +322,19 @@ impl ProfileAutosave {
         }
     }
 
-    pub(super) fn record_pending_self_write(&mut self, id: SaveId, revision: RevisionHash) {
+    pub(super) fn record_pending_self_write(&mut self, id: SaveId) {
         if self.pending_self_writes.len() >= MAX_PENDING_SELF_WRITES {
             self.pending_self_writes.pop_front();
         }
-        self.pending_self_writes
-            .push_back(PendingSelfWrite { id, revision });
+        self.pending_self_writes.push_back(id);
     }
 
     pub(super) fn remove_pending_self_write_by_id(&mut self, id: SaveId) -> bool {
-        if let Some(pos) = self.pending_self_writes.iter().position(|w| w.id == id) {
+        if let Some(pos) = self.pending_self_writes.iter().position(|w| *w == id) {
             self.pending_self_writes.remove(pos);
             true
         } else {
             false
-        }
-    }
-
-    pub(super) fn remove_pending_self_write_by_rev(&mut self, rev: &RevisionHash) -> bool {
-        if let Some(pos) = self
-            .pending_self_writes
-            .iter()
-            .position(|w| &w.revision == rev)
-        {
-            self.pending_self_writes.remove(pos);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub(super) fn update_pending_self_write(&mut self, id: SaveId, new: &RevisionHash) {
-        if let Some(slot) = self.pending_self_writes.iter_mut().find(|w| w.id == id) {
-            slot.revision = new.clone();
         }
     }
 

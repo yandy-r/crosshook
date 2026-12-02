@@ -342,9 +342,6 @@ impl ProfileAutosave {
         } else {
             self.disk_base_matches = false;
         }
-        if committed_rev != in_flight.revision {
-            self.update_pending_self_write(in_flight.id, &committed_rev);
-        }
         for (sec, entry) in &in_flight.entries {
             if sec.save_target() != SaveTarget::FullProfile {
                 self.section_saved_revs.insert(*sec, entry.revision.clone());

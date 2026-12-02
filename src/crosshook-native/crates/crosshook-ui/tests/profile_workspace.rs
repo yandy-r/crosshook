@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crosshook_app::bootstrap::BootstrappedApp;
+use crosshook_app::AppEvent;
 use crosshook_ui::bridge::{
     AppProfileActions, AppProfileAutosave, AppProfileEditor, ProfileChanges, ProfileEditorEffects,
     ProfileEditorIntent as I, UnavailableChooser,
@@ -280,6 +281,48 @@ fn edits_autosave_after_the_debounce_and_keep_saving_after_the_first_save(cx: &m
         view.editor().read(cx).autosave_status().tone == AutosaveTone::Idle
     });
     assert!(!h.timer_armed(cx));
+}
+
+#[gpui::test]
+fn normalized_native_autosave_publishes_origin_without_a_false_conflict(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    let art = h.fixture.root().join("outside-cover.png");
+    fs::write(&art, include_bytes!("../../../src-tauri/icons/icon.png")).unwrap();
+    let source = art.to_string_lossy().into_owned();
+    let path = h.dir().join(format!("{PROFILE}.toml"));
+    let mut events = h.app().subscribe();
+
+    h.edit(cx, ProfileField::CoverArtPath, &source);
+    h.settle(cx, |view, cx| {
+        !view.editor().read(cx).has_unsaved_changes()
+            && fs::read_to_string(&path).is_ok_and(|text| {
+                !text.contains(&source)
+                    && text.contains("custom_cover_art_path = \"")
+                    && !text.contains("custom_cover_art_path = \"\"")
+            })
+    });
+
+    let text = toml(&h.dir(), PROFILE);
+    assert!(
+        !text.contains(&source),
+        "the writer imported the art: {text}"
+    );
+    assert!(text.contains("/media/covers/"), "managed art path: {text}");
+    let event = block_on(h.app(), async move { events.recv().await });
+    let Some(AppEvent::ProfilesChanged {
+        reason: crosshook_app::ProfileChangeReason::Saved,
+        names,
+        origin: Some(_),
+    }) = event
+    else {
+        panic!("expected the autosave's origin-tagged Saved event, got {event:?}");
+    };
+    assert_eq!(names, [PROFILE]);
+    h.view.read_with(cx, |view, cx| {
+        assert_eq!(view.overlays().depth(cx), 0);
+        assert!(!view.editor().read(cx).has_unsaved_changes());
+    });
 }
 
 #[gpui::test]

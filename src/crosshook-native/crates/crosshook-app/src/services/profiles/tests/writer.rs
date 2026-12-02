@@ -9,7 +9,7 @@ use crosshook_core::profile::GameProfile;
 use super::helpers::{Harness, Metadata};
 use crate::services::profiles::types::{Effect, Persisted, ProfileMutation};
 use crate::services::profiles::writer::CommitContext;
-use crate::{AppError, AppErrorKind, AppEvent, ProfileChangeReason};
+use crate::{AppError, AppErrorKind, AppEvent, ProfileChangeReason, WriteOrigin};
 
 /// Saves `profile` as `name` and requests the standard save effects.
 struct TestSave {
@@ -70,7 +70,36 @@ fn saved(name: &str) -> AppEvent {
     AppEvent::ProfilesChanged {
         reason: ProfileChangeReason::Saved,
         names: vec![name.to_string()],
+        origin: None,
     }
+}
+
+#[tokio::test]
+async fn save_with_origin_publishes_the_caller_token_and_save_stays_untagged() {
+    let mut harness = Harness::new(Metadata::Enabled);
+    let origin = WriteOrigin::new(7, 11);
+
+    harness
+        .writer
+        .save_with_origin("Alpha".to_string(), GameProfile::default(), origin)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        harness.next_event().await,
+        Some(AppEvent::ProfilesChanged {
+            reason: ProfileChangeReason::Saved,
+            names: vec!["Alpha".to_string()],
+            origin: Some(origin),
+        })
+    );
+
+    harness
+        .writer
+        .save("Beta".to_string(), GameProfile::default())
+        .await
+        .unwrap();
+    assert_eq!(harness.next_event().await, Some(saved("Beta")));
 }
 
 #[tokio::test]
