@@ -84,6 +84,12 @@ pub struct EnvironmentTab {
     load_error: Option<String>,
     /// The load in flight answers a reload the machine asked for.
     reload_answers_machine: bool,
+    /// The user chose "Reload from disk": the next reload drops the draft's
+    /// edits. An automatic reload keeps edits the machine has not seen.
+    reload_discards: bool,
+    /// The host cleared the tab while writes were running or queued: the
+    /// clear completes once they settle.
+    pending_clear: bool,
     /// A profile switch waiting for the outgoing profile's writes to settle.
     pending_switch: Option<(String, LaunchMethod)>,
     writes: Vec<WriteInFlight>,
@@ -114,6 +120,8 @@ impl EnvironmentTab {
             loading: false,
             load_error: None,
             reload_answers_machine: false,
+            reload_discards: false,
+            pending_clear: false,
             pending_switch: None,
             writes: Vec::new(),
             table: None,
@@ -193,8 +201,9 @@ impl EnvironmentTab {
         };
         let profile = profile.trim().to_owned();
         if self.profile.as_deref() == Some(profile.as_str()) {
-            // Returning to the shown profile cancels a deferred switch.
+            // Returning to the shown profile cancels a deferred switch or clear.
             self.pending_switch = None;
+            self.pending_clear = false;
             if method != self.method {
                 self.method = method;
                 self.section_scope_changed(self.scope(), cx);
@@ -212,6 +221,7 @@ impl EnvironmentTab {
         self.report(cx);
         if self.profile.is_some() && (self.autosave.has_unsaved() || self.autosave.is_saving()) {
             self.section_flush(cx);
+            self.pending_clear = false;
             self.pending_switch = Some((profile, method));
             cx.notify();
             return;
@@ -220,13 +230,27 @@ impl EnvironmentTab {
     }
 
     /// Clears the tab: no profile, no draft, and a landing write adopts nothing.
-    /// Pending valid edits are written first; the runner then forgets the
-    /// profile, so showing it again starts clean.
+    /// Pending valid edits are written first: while a write runs or is
+    /// queued behind one, the clear waits for them to settle (as a profile
+    /// switch does). The runner then forgets the profile, so showing it again
+    /// starts clean.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.pending_switch = None;
         if self.profile.is_some() {
             self.report(cx);
             self.section_flush(cx);
+            if self.autosave.is_saving() || self.autosave.has_unsaved() {
+                self.pending_clear = true;
+                cx.notify();
+                return;
+            }
         }
+        self.clear_now(cx);
+    }
+
+    /// Clears the tab at once (see [`Self::clear`]).
+    fn clear_now(&mut self, cx: &mut Context<Self>) {
+        self.pending_clear = false;
         self.section_discard(cx);
         self.load_generation += 1;
         self.profile = None;
@@ -237,7 +261,7 @@ impl EnvironmentTab {
         self.loading = false;
         self.load_error = None;
         self.reload_answers_machine = false;
-        self.pending_switch = None;
+        self.reload_discards = false;
         conflict::close(self, cx);
         cx.notify();
     }
@@ -330,6 +354,7 @@ impl EnvironmentTab {
     /// nothing, so the "Saved automatically" hold runs its course.
     fn adopt_load(&mut self, load: EnvironmentLoad, cx: &mut Context<Self>) {
         let answers_machine = std::mem::take(&mut self.reload_answers_machine);
+        let chosen_discard = std::mem::take(&mut self.reload_discards) && answers_machine;
         let unchanged = self.autosave.base_revision() == Some(&load.revision);
         let Some(draft) = self.draft.as_mut() else {
             self.base = Some(load.base);
@@ -343,7 +368,9 @@ impl EnvironmentTab {
             return;
         };
         let stands = draft.to_env_vars() == self.record.clone().unwrap_or_default();
-        let discard = answers_machine || stands;
+        // Only "Reload from disk" drops edits; an automatic reload keeps the
+        // ones the machine has not seen and reports them below.
+        let discard = chosen_discard || stands;
         self.base = Some(load.base);
         self.record = Some(load.env_vars.clone());
         if discard {
@@ -353,6 +380,9 @@ impl EnvironmentTab {
         self.load_error = None;
         if answers_machine || !unchanged {
             self.section_loaded(self.scope(), load.revision, cx);
+        }
+        if !discard {
+            self.report(cx);
         }
         // A reload that discarded edits also completes a retained profile switch.
         self.section_settle(cx);
@@ -487,6 +517,7 @@ impl EnvironmentTab {
 
     /// Resolves the open conflict.
     pub fn resolve_conflict(&mut self, keep_mine: bool, cx: &mut Context<Self>) {
+        self.reload_discards = !keep_mine;
         self.section_resolve(keep_mine, cx);
     }
 
@@ -564,6 +595,12 @@ impl SectionAutosaveHost for EnvironmentTab {
 
     /// A deferred profile switch completes once the outgoing writes settle.
     fn section_settled(&mut self, ok: bool, cx: &mut Context<Self>) {
+        // A deferred clear completes either way: nothing shows the profile
+        // any more, so a failed write has no one to retry it.
+        if self.pending_clear {
+            self.clear_now(cx);
+            return;
+        }
         if !ok {
             return;
         }

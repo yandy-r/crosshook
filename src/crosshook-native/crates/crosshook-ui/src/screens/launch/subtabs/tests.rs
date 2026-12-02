@@ -32,6 +32,10 @@ pub(super) struct Backend {
     pub fail: bool,
     /// Every write without keep-mine finds the file changed on disk.
     pub changed: bool,
+    /// Writes land on disk at once but answer only when released.
+    pub hold: bool,
+    /// The answers of held writes, oldest first.
+    pub held: Vec<tokio::sync::oneshot::Sender<()>>,
     /// The readiness report every check returns.
     pub report: Option<OfflineReport>,
     pub readiness_checks: Vec<String>,
@@ -96,6 +100,17 @@ impl LaunchOptionsPort for Fake {
         backend.saves.push((job.name.clone(), job.env_vars.clone()));
         backend.records.insert(job.name, job.env_vars.clone());
         let loaded = environment_test_load(&job.env_vars);
+        if backend.hold {
+            let (release, released) = tokio::sync::oneshot::channel();
+            backend.held.push(release);
+            return Box::pin(async move {
+                let _ = released.await;
+                EnvironmentSaveOutcome::Committed {
+                    revision: loaded.revision.clone(),
+                    loaded: Box::new(loaded),
+                }
+            });
+        }
         Box::pin(ready(EnvironmentSaveOutcome::Committed {
             revision: loaded.revision.clone(),
             loaded: Box::new(loaded),
@@ -464,4 +479,92 @@ fn syncing_the_same_profile_again_does_not_redraw(cx: &mut TestAppContext) {
     }
     cx.run_until_parked();
     assert_eq!(notified.get(), 0);
+}
+
+/// Answers the oldest held write.
+fn release(fake: &Fake, cx: &mut TestAppContext) {
+    let release = fake.0.borrow_mut().held.remove(0);
+    release.send(()).expect("write waiting");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_clear_waits_for_the_running_write_and_the_one_queued_behind_it(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    fake.0.borrow_mut().hold = true;
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "1")], Some(0), cx);
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    // A second edit queues behind the running write; then the host clears.
+    edit_rows(&tabs, vec![KeyValueRow::new("A", "2")], Some(0), cx);
+    tabs.update(cx, |t, cx| t.sync_profile(None, cx));
+    cx.run_until_parked();
+    release(&fake, cx);
+    release(&fake, cx);
+    assert_eq!(
+        fake.0.borrow().saves,
+        [
+            ("alpha".to_owned(), record(&[("A", "1")])),
+            ("alpha".to_owned(), record(&[("A", "2")])),
+        ]
+    );
+    assert_eq!(
+        tabs.read_with(cx, |t, cx| t
+            .environment()
+            .read(cx)
+            .profile()
+            .map(str::to_owned)),
+        None
+    );
+}
+
+#[gpui::test]
+fn an_automatic_reload_keeps_edits_the_autosave_has_not_seen(cx: &mut TestAppContext) {
+    use crosshook_view_model::profile::autosave::{
+        ExternalChange, ProfileChangeKind, RevisionHash,
+    };
+    let fake = Fake::default();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    // Typed, never blurred; meanwhile another writer changes the file.
+    edit_rows(&tabs, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&tabs, vec![KeyValueRow::new("MINE", "1")], None, cx);
+    fake.0
+        .borrow_mut()
+        .records
+        .insert("alpha".into(), record(&[("THEIRS", "1")]));
+    tabs.update(cx, |t, cx| {
+        t.on_external_change(
+            ExternalChange {
+                profile_name: Some("alpha".into()),
+                reason: ProfileChangeKind::Saved,
+                revision: Some(RevisionHash::new("outside".to_owned())),
+                origin_save_id: None,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let rows = tabs.read_with(cx, |t, cx| {
+        t.environment()
+            .read(cx)
+            .draft()
+            .map(crosshook_view_model::launch::options::EnvironmentDraft::to_env_vars)
+    });
+    assert_eq!(rows, Some(record(&[("MINE", "1")])));
+    tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves.last().cloned(),
+        Some(("alpha".to_owned(), record(&[("MINE", "1")])))
+    );
 }

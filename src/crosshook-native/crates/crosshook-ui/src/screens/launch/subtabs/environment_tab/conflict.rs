@@ -13,7 +13,6 @@ use gpui::Context;
 
 use super::EnvironmentTab;
 use crate::screens::profiles::dialogs;
-use crate::screens::profiles::section_autosave::SectionAutosaveHost as _;
 
 /// Dialog title.
 pub(super) const TITLE: &str = "Profile changed on disk";
@@ -131,6 +130,6 @@ impl EnvironmentTab {
     /// A conflict button: closes the dialog and resolves.
     fn choose(&mut self, keep_mine: bool, cx: &mut Context<Self>) {
         close(self, cx);
-        self.section_resolve(keep_mine, cx);
+        self.resolve_conflict(keep_mine, cx);
     }
 }
