@@ -68,6 +68,8 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         library: Some(crate::bridge::library_host(session)),
         hero: Some(crate::bridge::hero_host(session)),
         launch,
+        // The fixture owns its instance lock.
+        instance_unguarded: false,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     }

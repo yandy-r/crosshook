@@ -28,6 +28,14 @@
 //!   fixed [`ArtNotice`]s and [`EditorSignal::ArtChanged`]. `EditorContext`
 //!   carries offline mode and whether a SteamGridDB API key exists, never
 //!   the key.
+//! - **Hints** (`hints`, YAN-2690): the umu coverage note, the game
+//!   metadata bar and the community runtime suggestion are advisory lookups
+//!   with the same discipline as the async helpers: never per keystroke,
+//!   memoized by what they read, stale answers dropped. They are requested
+//!   when a profile or the context loads, on commit-style edits and when the
+//!   field they read loses focus. The same text-suggestion widget serves the
+//!   Profile Name (`profile_name_suggestions`) and the prefix dependency
+//!   input (`prefix_dependency_suggestions`).
 //! - **Focus and announcements** after a save are [`EditorSignal`]s the view
 //!   drains with [`ProfileEditor::take_signals`].
 //!
@@ -38,7 +46,9 @@ mod app;
 pub mod autopopulate;
 pub mod fields;
 mod helpers;
+pub mod hints;
 pub mod intents;
+mod load;
 mod media;
 mod persisted;
 mod reduce;
@@ -60,6 +70,13 @@ pub use autopopulate::{
 pub use fields::{
     launch_method_id, runtime_title, EditorSection, FieldKind, FileFilter, PickerSpec,
     PickerTarget, ProfileField, ALL_FIELDS, LAUNCH_METHOD_OPTIONS,
+};
+pub use hints::{
+    loading_lookup, normalize_app_id, runtime_suggestion_body, GameMetadataBar, ProtonMatchStatus,
+    ProtonSuggestion, RuntimeSuggestionBanner, SteamAppDetails, SteamGenre,
+    SteamMetadataLookupResult, SteamMetadataLookupState, UmuCoverageNote, METADATA_CACHED_LABEL,
+    RUNTIME_SUGGESTION_DISMISS, RUNTIME_SUGGESTION_INSTALL, RUNTIME_SUGGESTION_INSTALLING,
+    RUNTIME_SUGGESTION_TITLE, UMU_COVERAGE_HINT, UMU_COVERAGE_TOOLTIP,
 };
 pub use intents::{
     EditorEffect, EditorIntent, EditorSignal, LoadedProfile, OpenTarget, RequestId,

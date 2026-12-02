@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
-import type { CommunityIndexedProfileRow } from '@/hooks/profile/profileNotificationConstants';
-import { resolveProtonUpProviderForVersion, useProtonUp } from '@/hooks/useProtonUp';
+import { useProtonUp } from '@/hooks/useProtonUp';
 import { callCommand } from '@/lib/ipc';
 import type { ProtonInstallOption } from '@/types/proton';
 import type { ProtonUpSuggestion } from '@/types/protonup';
@@ -29,10 +28,10 @@ export function useProfilesPageProton({
 }: UseProfilesPageProtonArgs) {
   const [protonInstalls, setProtonInstalls] = useState<ProtonInstallOption[]>([]);
   const [protonInstallsError, setProtonInstallsError] = useState<string | null>(null);
-  const protonUp = useProtonUp({
-    steamClientInstallPath: effectiveSteamClientInstallPath,
-  });
-  const { getSuggestion, installVersion } = protonUp;
+  // Only the install wrappers are used here; the suggestion itself comes from
+  // the backend's `protonup_suggest_for_game` command.
+  const protonUp = useProtonUp();
+  const { installRecommended } = protonUp;
   const [suggestion, setSuggestion] = useState<ProtonUpSuggestion | null>(null);
   const [suggestionDismissed, setSuggestionDismissed] = useState(false);
   const [suggestionInstallError, setSuggestionInstallError] = useState<string | null>(null);
@@ -89,29 +88,17 @@ export function useProfilesPageProton({
       return;
     }
 
+    const steamClientInstallPath = effectiveSteamClientInstallPath.trim();
     let active = true;
 
+    // One backend call: the community row lookup and the runtime comparison
+    // both live in crosshook-app, so Classic and the native UI share them.
     async function fetchSuggestion() {
       try {
-        const rows = await callCommand<CommunityIndexedProfileRow[]>('community_list_indexed_profiles');
-        if (!active) {
-          return;
-        }
-
-        const normalizedGame = normalizedName.toLowerCase();
-        const match = rows.find(
-          (row) =>
-            typeof row.game_name === 'string' &&
-            row.game_name.trim().toLowerCase() === normalizedGame &&
-            typeof row.proton_version === 'string' &&
-            row.proton_version.trim().length > 0
-        );
-
-        if (!match?.proton_version) {
-          return;
-        }
-
-        const result = await getSuggestion(match.proton_version);
+        const result = await callCommand<ProtonUpSuggestion>('protonup_suggest_for_game', {
+          gameName: normalizedName,
+          steamClientInstallPath: steamClientInstallPath.length > 0 ? steamClientInstallPath : undefined,
+        });
         if (active) {
           setSuggestion(result);
         }
@@ -125,7 +112,7 @@ export function useProfilesPageProton({
     return () => {
       active = false;
     };
-  }, [gameName, getSuggestion, selectedProfile]);
+  }, [effectiveSteamClientInstallPath, gameName, selectedProfile]);
 
   const handleInstallSuggestedVersion = useCallback(async () => {
     if (!suggestion?.recommended_version) {
@@ -135,13 +122,8 @@ export function useProfilesPageProton({
     const recommendedVersion = suggestion.recommended_version;
     setSuggestionInstallError(null);
 
-    const provider = await resolveProtonUpProviderForVersion(recommendedVersion);
-    const result = await installVersion({
-      provider,
-      version: recommendedVersion,
-      // Empty: the backend installs into its default trusted install root.
-      target_root: '',
-    });
+    // The backend resolves the provider and installs into its default trusted root.
+    const result = await installRecommended(recommendedVersion);
     if (!result.success) {
       setSuggestionInstallError(result.error_message ?? result.error_kind ?? 'Install failed');
       return;
@@ -149,7 +131,7 @@ export function useProfilesPageProton({
 
     await reloadProtonInstalls();
     setSuggestionDismissed(true);
-  }, [installVersion, reloadProtonInstalls, suggestion]);
+  }, [installRecommended, reloadProtonInstalls, suggestion]);
 
   return {
     handleInstallSuggestedVersion,

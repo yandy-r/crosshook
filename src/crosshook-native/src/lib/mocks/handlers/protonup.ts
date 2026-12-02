@@ -5,6 +5,7 @@ import type {
   ProtonUpCatalogResponse,
   ProtonUpInstallRequest,
   ProtonUpInstallResult,
+  ProtonUpProvider,
   ProtonUpSuggestion,
 } from '../../../types/protonup';
 import { emitMockEvent } from '../eventBus';
@@ -95,6 +96,19 @@ function mockCatalogFor(provider: string | undefined): ProtonUpAvailableVersion[
 const activeInstalls = new Set<string>();
 const pendingInstallTimers = new Set<number>();
 
+/** Provider ids in the order `protonup_install_recommended` scans the catalogs. */
+const PROVIDER_SCAN_ORDER: ProtonUpProvider[] = ['ge-proton', 'proton-cachyos', 'proton-em'];
+
+/**
+ * Games the synthetic community index (./community.ts) recommends a Proton
+ * runtime for. Unknown or blank games yield `unknown`, like the backend.
+ */
+const COMMUNITY_RECOMMENDATIONS: Readonly<Record<string, string>> = {
+  'synthetic quest': 'GE-Proton9-20',
+  'dev test game': 'GE-Proton9-20',
+  'fixture runner pro': 'GE-Proton9-20',
+};
+
 function getMockCacheMeta(): {
   stale: boolean;
   offline: boolean;
@@ -117,6 +131,65 @@ function scheduleInstallEvent(delayMs: number, callback: () => void): void {
   pendingInstallTimers.add(id);
 }
 
+/** The mock install shared by `protonup_install_version` and `protonup_install_recommended`. */
+async function mockInstall(request: ProtonUpInstallRequest): Promise<ProtonUpInstallResult> {
+  if (!request?.version || !request?.provider) {
+    throw new Error('[dev-mock] protonup_install_version: missing required request fields');
+  }
+
+  const catalog = mockCatalogFor(request.provider);
+
+  const found = catalog.some((v) => v.version === request.version && v.provider === request.provider);
+
+  if (!found) {
+    return {
+      success: false,
+      error_kind: 'unknown',
+      error_message: `[dev-mock] version ${request.version} not found in catalog`,
+    };
+  }
+
+  const targetRoot = request.target_root || '/home/devuser/.steam/root/compatibilitytools.d';
+  const installedPath = `${targetRoot}/${request.version}`;
+
+  return {
+    success: true,
+    installed_path: installedPath,
+  };
+}
+
+/** The mock suggestion shared by `protonup_get_suggestion` and `protonup_suggest_for_game`. */
+function mockSuggestion(communityVersion: string | undefined): ProtonUpSuggestion {
+  const version = communityVersion?.trim() ?? '';
+
+  if (version.length === 0) {
+    return {
+      status: 'unknown',
+    };
+  }
+
+  // Simulate a match against the GE-Proton synthetic catalog
+  const lowerVersion = version.toLowerCase();
+  const matched = GE_PROTON_VERSIONS.find(
+    (v) => v.version.toLowerCase().includes(lowerVersion) || lowerVersion.includes(v.version.toLowerCase())
+  );
+
+  if (matched) {
+    return {
+      status: 'matched',
+      community_version: version,
+      matched_install_name: matched.version,
+      recommended_version: matched.version,
+    };
+  }
+
+  return {
+    status: 'missing',
+    community_version: version,
+    recommended_version: GE_PROTON_VERSIONS[0]?.version,
+  };
+}
+
 export function registerProtonUp(map: Map<string, Handler>): void {
   map.set('protonup_list_available_versions', async (args): Promise<ProtonUpCatalogResponse> => {
     const { provider } = (args ?? {}) as { provider?: string; forceRefresh?: boolean };
@@ -129,66 +202,39 @@ export function registerProtonUp(map: Map<string, Handler>): void {
 
   map.set('protonup_install_version', async (args): Promise<ProtonUpInstallResult> => {
     const { request } = (args ?? {}) as { request: ProtonUpInstallRequest };
-
-    if (!request?.version || !request?.provider) {
-      throw new Error('[dev-mock] protonup_install_version: missing required request fields');
-    }
-
-    const catalog = mockCatalogFor(request.provider);
-
-    const found = catalog.some((v) => v.version === request.version && v.provider === request.provider);
-
-    if (!found) {
-      return {
-        success: false,
-        error_kind: 'unknown',
-        error_message: `[dev-mock] version ${request.version} not found in catalog`,
-      };
-    }
-
-    const targetRoot = request.target_root || '/home/devuser/.steam/root/compatibilitytools.d';
-    const installedPath = `${targetRoot}/${request.version}`;
-
-    return {
-      success: true,
-      installed_path: installedPath,
-    };
+    return mockInstall(request);
   });
 
-  map.set('protonup_get_suggestion', (_args): ProtonUpSuggestion => {
-    const { communityVersion } = (_args ?? {}) as {
+  // The backend looks the game up in the indexed community profiles, then
+  // compares that version with the installed runtimes.
+  map.set('protonup_suggest_for_game', (args): ProtonUpSuggestion => {
+    const { gameName } = (args ?? {}) as { gameName?: string; steamClientInstallPath?: string };
+
+    const recommendedVersion = COMMUNITY_RECOMMENDATIONS[gameName?.trim().toLowerCase() ?? ''];
+    if (!recommendedVersion) {
+      return { status: 'unknown' };
+    }
+
+    return mockSuggestion(recommendedVersion);
+  });
+
+  // The backend picks the first catalog listing the version (GE first), else GE.
+  map.set('protonup_install_recommended', async (args): Promise<ProtonUpInstallResult> => {
+    const { version } = (args ?? {}) as { version?: string };
+    const trimmed = version?.trim() ?? '';
+
+    const provider =
+      PROVIDER_SCAN_ORDER.find((id) => mockCatalogFor(id).some((v) => v.version === trimmed)) ?? 'ge-proton';
+
+    return mockInstall({ provider, version: trimmed, target_root: '' });
+  });
+
+  map.set('protonup_get_suggestion', (args): ProtonUpSuggestion => {
+    const { communityVersion } = (args ?? {}) as {
       communityVersion?: string;
       steamClientInstallPath?: string;
     };
-
-    const version = communityVersion?.trim() ?? '';
-
-    if (version.length === 0) {
-      return {
-        status: 'unknown',
-      };
-    }
-
-    // Simulate a match against the GE-Proton synthetic catalog
-    const lowerVersion = version.toLowerCase();
-    const matched = GE_PROTON_VERSIONS.find(
-      (v) => v.version.toLowerCase().includes(lowerVersion) || lowerVersion.includes(v.version.toLowerCase())
-    );
-
-    if (matched) {
-      return {
-        status: 'matched',
-        community_version: version,
-        matched_install_name: matched.version,
-        recommended_version: matched.version,
-      };
-    }
-
-    return {
-      status: 'missing',
-      community_version: version,
-      recommended_version: GE_PROTON_VERSIONS[0]?.version,
-    };
+    return mockSuggestion(communityVersion);
   });
 
   // ── Batch 4 commands ──────────────────────────────────────────────────────

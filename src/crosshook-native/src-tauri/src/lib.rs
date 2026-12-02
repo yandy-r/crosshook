@@ -236,6 +236,8 @@ pub fn run() {
             commands::protonup::protonup_list_available_versions,
             commands::protonup::protonup_install_version,
             commands::protonup::protonup_get_suggestion,
+            commands::protonup::protonup_suggest_for_game,
+            commands::protonup::protonup_install_recommended,
             commands::protonup::protonup_list_providers,
             commands::protonup::protonup_resolve_install_roots,
             commands::protonup::protonup_install_version_async,

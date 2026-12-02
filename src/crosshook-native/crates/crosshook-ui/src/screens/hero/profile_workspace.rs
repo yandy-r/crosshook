@@ -100,7 +100,10 @@ impl HeroScreen {
                 }
                 return;
             }
-            WorkspaceEvent::ToggleFavorite(_) => return,
+            WorkspaceEvent::ToggleFavorite(name) => {
+                cx.emit(super::HeroEvent::ToggleFavorite(name.clone()));
+                return;
+            }
         };
         if self.vm.active_profile() == Some(from) {
             // Duplicate already opened the copy in the editor.

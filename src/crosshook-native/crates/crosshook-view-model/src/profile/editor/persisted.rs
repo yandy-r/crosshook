@@ -54,6 +54,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         {
             self.signal(EditorSignal::ArtChanged);
         }
+        // The write may have merged another side's game name or prefix path.
+        self.proton_suggestion_edited();
     }
 
     /// The backend profile the draft applies to; `None` when nothing is open.

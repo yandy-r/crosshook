@@ -122,8 +122,10 @@ fn new_profile_saves_with_trimmed_name_then_reloads_and_locks_the_name() {
                 request: rid(2),
                 result: loaded(Some("Gamma"), normalized),
             },
-            // No context loaded in this script, so no Proton discovery yet.
-            [],
+            // No context loaded in this script, so no Proton discovery yet;
+            // but the profile is saved now, so the runtime suggestion is
+            // asked for its (normalized) game name.
+            [suggestion_effect(3, "gamma", None)],
         )
         .assert_state(|e| {
             assert_eq!(e.draft().identity.game_name, "gamma");
@@ -145,16 +147,18 @@ fn reload_after_save_keeps_edits_made_meanwhile() {
                 result: Ok(()),
             },
             [Effect::LoadProfile {
-                request: rid(3),
+                request: rid(4),
                 name: "Alpha".to_owned(),
             }],
         )
         .step(
             Intent::Loaded {
-                request: rid(3),
+                request: rid(4),
                 result: loaded(Some("Alpha"), saved_draft()),
             },
-            [],
+            // The reload is a load: the suggestion follows the edited
+            // (unsaved) game name, as Classic's effect follows `gameName`.
+            [suggestion_effect(5, "Edited again", Some("/steam"))],
         )
         .assert_state(|e| {
             assert_eq!(e.draft().identity.game_name, "Edited again");
@@ -377,7 +381,7 @@ fn save_is_refused_after_a_failed_open() {
     editor.reduce(text(ProfileField::GameName, "x"));
     editor.reduce(Intent::Open(OpenTarget::Existing("Gone".to_owned())));
     editor.reduce(Intent::Loaded {
-        request: rid(3),
+        request: rid(4),
         result: Err(ServiceError::new(ServiceErrorKind::NotFound, "missing")),
     });
     assert!(editor.reduce(Intent::Save).is_empty());

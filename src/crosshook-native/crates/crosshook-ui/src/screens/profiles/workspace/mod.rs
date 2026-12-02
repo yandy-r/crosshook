@@ -17,9 +17,12 @@
 //! Every mutation runs through the bridge's `ProfileActionsPort`
 //! (`ProfileWriter`); pending autosave edits are written first (rename,
 //! duplicate) or dropped after the user confirmed (delete), and no write
-//! runs behind a delete.
+//! runs behind a delete. A rename the workspace does itself is opened by it
+//! right away, so the autosave machine does not hear the event's echo
+//! (`echo`).
 
 mod actions;
+mod echo;
 mod library_actions;
 pub use library_actions::ProfileAction;
 mod exchange;
@@ -43,6 +46,7 @@ use gpui::{
 use crate::bridge::{EventSource, ProfileActionsPort, ProfileAutosavePort, ProfileEditorRuntime};
 use crate::screens::profiles::editor::ProfileEditorView;
 
+use echo::RenameEchoes;
 pub use exchange::{FavoriteState, OPEN_FOLDER_ACTION};
 
 /// Shown when pending edits could not be written before an action.
@@ -104,6 +108,9 @@ pub struct ProfileWorkspaceView {
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
     rename_input: Entity<crosshook_widgets::form::TextInputState>,
+    /// The rename this workspace just performed, for the event stream to
+    /// skip its echo ([`echo`]).
+    echoes: Rc<RenameEchoes>,
     /// Exchange actions, when attached.
     exchange: Option<exchange::ExchangeHost>,
     /// The favorite toggle's state, when the host supplies it.
@@ -130,6 +137,10 @@ impl ProfileWorkspaceView {
         let owned = overlays.is_none();
         let overlays =
             overlays.unwrap_or_else(|| Overlays::new(cx).with_announcer(announcer.clone(), cx));
+        let echoes = Rc::new(RenameEchoes::default());
+        // The machine hears every outside write, but not the echo of a
+        // rename this workspace did itself (it opens the result).
+        let changes = echo::WithoutRenameEcho::new(changes, echoes.clone());
         let editor = cx.new(|cx| {
             let mut editor = ProfileEditorView::new(runner, window, cx);
             editor.attach_autosave(autosave, changes, cx);
@@ -152,6 +163,7 @@ impl ProfileWorkspaceView {
             library_action: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
+            echoes,
             exchange: None,
             favorite: None,
         };
@@ -167,6 +179,12 @@ impl ProfileWorkspaceView {
     /// The editor view.
     pub fn editor(&self) -> &Entity<ProfileEditorView> {
         &self.editor
+    }
+
+    /// Whether the workspace is still waiting to consume its own rename echo (test observation only).
+    #[cfg(feature = "test-support")]
+    pub fn rename_echo_pending_for_test(&self) -> bool {
+        self.echoes.pending().is_some()
     }
 
     /// The overlay host dialogs open in.

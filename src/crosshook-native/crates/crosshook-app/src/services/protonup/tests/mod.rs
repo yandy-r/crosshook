@@ -5,6 +5,7 @@ mod install;
 mod messages;
 mod owners;
 mod progress;
+mod recommended;
 mod security;
 mod steam_root;
 mod suggestion;

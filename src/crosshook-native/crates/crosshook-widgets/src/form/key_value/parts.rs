@@ -8,6 +8,7 @@ use gpui::{
 use gpui_component::input::{Input, InputState};
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crate::form::Suggestions;
 use crate::theme::styles::{self, ButtonSize, ButtonVariant};
 use crate::theme::Theme;
 
@@ -17,6 +18,8 @@ pub(in crate::form) struct TextCell<'a> {
     pub input: &'a Entity<InputState>,
     /// The accessible name. Fixed text, never the value.
     pub label: String,
+    /// The rows offered under the input while it has focus, if any.
+    pub suggestions: Option<&'a Suggestions>,
     pub zone: Zone,
     /// The modal layer for [`Zone::Overlay`] (0 outside a modal).
     pub layer: u32,
@@ -26,7 +29,8 @@ pub(in crate::form) struct TextCell<'a> {
 
 impl TextCell<'_> {
     /// Draws the input in the theme's input box (danger border when invalid, accent when
-    /// focused) and registers it with `layer` under its own Kit focus handle.
+    /// focused), offers `suggestions` under it unless it is disabled, and registers it with
+    /// `layer` under its own Kit focus handle.
     pub fn build(
         self,
         theme: &Theme,
@@ -43,17 +47,22 @@ impl TextCell<'_> {
         } else {
             style.border
         };
+        let suggestions = self.suggestions.filter(|_| !self.disabled);
+        let input = Input::new(self.input)
+            .appearance(false)
+            .disabled(self.disabled)
+            .aria_label(self.label.clone());
+        // Kit's own popup (the HTML `<input list>` counterpart) draws the rows.
+        let input = match suggestions {
+            Some(suggestions) => input.list(suggestions.attached(&self.id, self.input, cx)),
+            None => input,
+        };
         let field = style
             .apply(div())
             .border_color(border)
             .flex()
             .items_center()
-            .child(
-                Input::new(self.input)
-                    .appearance(false)
-                    .disabled(self.disabled)
-                    .aria_label(self.label.clone()),
-            );
+            .child(input);
         Focusable::new(
             self.id,
             self.zone,

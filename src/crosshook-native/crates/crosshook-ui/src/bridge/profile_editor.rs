@@ -19,8 +19,18 @@
 //! - **File chooser.** The shared [`FileChooser`] returns host-normalized
 //!   paths from the desktop portal, for existing fields and art imports. A
 //!   missing portal leaves typed-path editing available.
+//! - **Hints** (YAN-2690, `extras`): the umu coverage check, the Steam
+//!   metadata lookup, the community runtime suggestion and its install run
+//!   on the app runtime like every other call, never per keystroke (the
+//!   view-model asks on load, on blur and on commit-style edits, memoized).
+//!   Core's answers convert here through the view-model's `From`
+//!   implementations; a failed suggestion lookup goes back as `Err`, which
+//!   the view-model hides, and a failed install as the error its banner
+//!   shows. The editor context also lists the profile names once for the
+//!   Profile Name suggestions; a failed listing only costs the suggestions.
 
 mod art;
+mod extras;
 
 pub use art::{ProfileEditorArtHost, ProfileEditorRuntime};
 
@@ -28,10 +38,11 @@ use std::rc::Rc;
 
 use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
+use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect,
     EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption,
-    TrainerTypeOption,
+    ProtonSuggestion, SteamMetadataLookupResult, TrainerTypeOption,
 };
 use crosshook_view_model::ServiceError;
 
@@ -97,6 +108,23 @@ pub trait ProfileEditorPort: 'static {
     ) -> LocalFuture<Result<Option<String>, ServiceError>>;
     /// Full save through `ProfileWriter`.
     fn save(&self, name: String, profile: GameProfile) -> LocalFuture<Result<(), ServiceError>>;
+    /// Whether the umu database lists `app_id` (a local CSV read).
+    fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>>;
+    /// Steam Store details of `app_id`, cache first as the service decides.
+    fn fetch_game_metadata(
+        &self,
+        app_id: String,
+    ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>>;
+    /// The community Proton suggestion for `game_name` under `root`
+    /// (`None`: backend default).
+    fn proton_suggestion(
+        &self,
+        game_name: String,
+        steam_client_install_path: Option<String>,
+    ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>>;
+    /// Installs Proton `version` into the backend's trusted install root
+    /// through the legacy supervised install (waits for it to finish).
+    fn install_proton_version(&self, version: String) -> LocalFuture<Result<(), ServiceError>>;
     /// Production art adapters; path-only test ports may use the default.
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
         None
@@ -241,6 +269,48 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
                     })
                 })
             }
+            E::CheckUmuCoverage { request, app_id } => {
+                let check = self.port.check_umu_coverage(app_id);
+                Box::pin(async move {
+                    Some(I::UmuCoverageLoaded {
+                        request,
+                        result: check.await,
+                    })
+                })
+            }
+            E::FetchGameMetadata { request, app_id } => {
+                let lookup = self.port.fetch_game_metadata(app_id);
+                Box::pin(async move {
+                    Some(I::GameMetadataLoaded {
+                        request,
+                        result: lookup.await,
+                    })
+                })
+            }
+            E::LoadProtonSuggestion {
+                request,
+                game_name,
+                steam_client_install_path,
+            } => {
+                let lookup = self
+                    .port
+                    .proton_suggestion(game_name, steam_client_install_path);
+                Box::pin(async move {
+                    Some(I::ProtonSuggestionLoaded {
+                        request,
+                        result: lookup.await,
+                    })
+                })
+            }
+            E::InstallProtonVersion { request, version } => {
+                let install = self.port.install_proton_version(version);
+                Box::pin(async move {
+                    Some(I::ProtonVersionInstalled {
+                        request,
+                        result: install.await,
+                    })
+                })
+            }
         }
     }
 }
@@ -338,6 +408,7 @@ impl ProfileEditorPort for AppProfileEditor {
                         )
                     }
                 };
+            let profile_names = extras::profile_names(services).await;
             EditorContext {
                 default_steam_client_install_path,
                 trainer_types_error: None,
@@ -345,6 +416,7 @@ impl ProfileEditorPort for AppProfileEditor {
                 global_umu_preference,
                 offline_mode,
                 has_steamgriddb_api_key,
+                profile_names,
             }
         });
         Box::pin(work)
@@ -447,6 +519,29 @@ impl ProfileEditorPort for AppProfileEditor {
                 .map(|_| ())
         });
         Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn check_umu_coverage(&self, app_id: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
+        extras::check_umu_coverage(self, app_id)
+    }
+
+    fn fetch_game_metadata(
+        &self,
+        app_id: String,
+    ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>> {
+        extras::fetch_game_metadata(self, app_id)
+    }
+
+    fn proton_suggestion(
+        &self,
+        game_name: String,
+        steam_client_install_path: Option<String>,
+    ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
+        extras::proton_suggestion(self, game_name, steam_client_install_path)
+    }
+
+    fn install_proton_version(&self, version: String) -> LocalFuture<Result<(), ServiceError>> {
+        extras::install_proton_version(self, version)
     }
 }
 

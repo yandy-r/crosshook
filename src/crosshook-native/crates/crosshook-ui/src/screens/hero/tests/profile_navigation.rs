@@ -20,7 +20,7 @@ use crate::bridge::{
 use crate::screens::profiles::editor::{field_focus_id, ProfileEditorView};
 use crate::screens::profiles::workspace::ProfileWorkspaceView;
 
-struct NoChanges;
+pub(super) struct NoChanges;
 
 impl EventSource for NoChanges {
     type Item = ExternalChange;
@@ -31,13 +31,13 @@ impl EventSource for NoChanges {
 }
 
 #[derive(Default)]
-struct Saves {
+pub(super) struct Saves {
     pending: VecDeque<(SaveJob, oneshot::Sender<SaveOutcome>)>,
     profiles: HashMap<String, Box<LoadedProfile<ProfileBase>>>,
 }
 
 #[derive(Clone)]
-struct EditorBackend(Rc<RefCell<Saves>>, Rc<RefCell<Backend>>);
+pub(super) struct EditorBackend(Rc<RefCell<Saves>>, Rc<RefCell<Backend>>);
 
 impl EffectRunner<ProfileEditorModel> for EditorBackend {
     fn run(&self, effect: EditorEffect<ProfileBase>) -> LocalFuture<Option<ProfileEditorIntent>> {
@@ -130,7 +130,12 @@ impl ProfileActionsPort for EditorBackend {
 }
 
 impl EditorBackend {
-    fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {
+    /// The Library's backend this editor shares with the shell.
+    pub(super) fn library(&self) -> &Rc<RefCell<Backend>> {
+        &self.1
+    }
+
+    pub(super) fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {
         let mut saves = self.0.borrow_mut();
         let (job, respond) = saves
             .pending
@@ -167,13 +172,32 @@ fn open_editor(
     EditorBackend,
     &mut VisualTestContext,
 ) {
+    open_editor_with(cx, |_, _| {}, |_| {})
+}
+
+/// The type of `open_editor_with`'s workspace hook (exchange, favorites).
+pub(super) type AttachFn = fn(&mut ProfileWorkspaceView, &mut gpui::Context<ProfileWorkspaceView>);
+
+/// Opens alpha's Profiles tab with the editor mounted; `configure` adjusts the shell host and
+/// `attach` runs on each new workspace.
+pub(super) fn open_editor_with(
+    cx: &mut TestAppContext,
+    attach: AttachFn,
+    configure: fn(&mut ShellHost),
+) -> (
+    Entity<Shell>,
+    Entity<ProfileEditorView>,
+    EditorBackend,
+    &mut VisualTestContext,
+) {
     let (mut host, harness) = shell_host();
+    configure(&mut host);
     harness.backend.borrow_mut().profile_cards = Some(cards());
     let backend = EditorBackend(Rc::default(), harness.backend);
     let factory_backend = backend.clone();
     host.library.as_mut().unwrap().crud = Some(Rc::new(move |overlays, window, cx| {
         cx.new(|cx| {
-            ProfileWorkspaceView::new(
+            let mut view = ProfileWorkspaceView::new(
                 Rc::new(factory_backend.clone()),
                 factory_backend.clone(),
                 NoChanges,
@@ -181,7 +205,9 @@ fn open_editor(
                 Some(overlays),
                 window,
                 cx,
-            )
+            );
+            attach(&mut view, cx);
+            view
         })
     }));
     let (shell, cx) = open_with_host(cx, host);
@@ -204,7 +230,7 @@ fn open_editor(
     (shell, editor, backend, cx)
 }
 
-fn edit(editor: &Entity<ProfileEditorView>, value: &str, cx: &mut VisualTestContext) {
+pub(super) fn edit(editor: &Entity<ProfileEditorView>, value: &str, cx: &mut VisualTestContext) {
     editor.update(cx, |editor, cx| {
         editor.send(
             ProfileEditorIntent::SetText {
@@ -420,4 +446,30 @@ fn returning_from_settings_reopens_the_profile_restored_by_undo(cx: &mut TestApp
     settle(cx);
     assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
     assert_selected_profile(&shell, &editor, "alpha", cx);
+}
+
+fn leaving_waits_for_the_pending_edit(key: &str, cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    edit(&editor, key, cx);
+    if key == "back" {
+        focus(&shell, cx, BACK_ID);
+        cx.simulate_keystrokes("enter");
+    } else {
+        focus(&shell, cx, card_focus_id(0));
+        cx.simulate_keystrokes("escape");
+    }
+    settle(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles), "{key} waits");
+    backend.answer(key, true, cx);
+    assert!(tab(&shell, cx).is_none(), "{key} leaves once written");
+}
+
+#[gpui::test]
+fn back_writes_pending_edits_before_leaving_the_hero(cx: &mut TestAppContext) {
+    leaving_waits_for_the_pending_edit("back", cx);
+}
+
+#[gpui::test]
+fn escape_writes_pending_edits_before_leaving_the_hero(cx: &mut TestAppContext) {
+    leaving_waits_for_the_pending_edit("escape", cx);
 }

@@ -94,7 +94,7 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        use crosshook_view_model::profile::editor::{UmuPreference, LAUNCH_METHOD_OPTIONS};
+        use crosshook_view_model::profile::editor::LAUNCH_METHOD_OPTIONS;
         let draft = self.editor.draft().clone();
         match field {
             ProfileField::LaunchMethod => {
@@ -112,27 +112,7 @@ impl ProfileEditorView {
                     cx,
                 )
             }
-            ProfileField::UmuPreference => {
-                let global = self.editor.global_umu_preference();
-                let mut options = vec![SelectOption::new(
-                    None,
-                    UmuPreference::inherit_label(global),
-                )];
-                options.extend(
-                    UmuPreference::ALL
-                        .iter()
-                        .map(|&value| SelectOption::new(Some(value), value.label())),
-                );
-                self.select_field(
-                    field,
-                    options,
-                    Some(&draft.runtime.umu_preference),
-                    I::SetUmuPreference,
-                    focus,
-                    window,
-                    cx,
-                )
-            }
+            ProfileField::UmuPreference => self.umu_preference_field(focus, window, cx),
             ProfileField::TrainerType => {
                 let options = self
                     .editor
@@ -242,6 +222,8 @@ impl ProfileEditorView {
         let field = ProfileField::PrefixDependencies;
         let state = self.dependency_input.clone();
         let on_change = self.sender(cx, I::DependencyInput);
+        // Classic's known-verb `datalist`; accepting a row reports through
+        // `on_change` like typing, so Add stays a separate press.
         let input = crosshook_widgets::form::TextInput::new(
             field_focus_id(field).as_str().to_owned(),
             &state,
@@ -249,6 +231,7 @@ impl ProfileEditorView {
         )
         .label("Add prefix dependency")
         .placeholder(field.placeholder().unwrap_or_default())
+        .suggestions(&self.dependency_suggestions)
         .invalid(self.editor.dependency_error().is_some())
         .on_change(on_change)
         .on_submit({

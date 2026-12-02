@@ -98,8 +98,11 @@ impl ProfileEditorView {
         self.after_update(cx);
     }
 
-    /// The overlay host the conflict dialog opens in (the root view's).
+    /// The overlay host the editor shares with its window (the root view's,
+    /// when embedded): the conflict dialog opens in it and the view's
+    /// tooltips show through it. Every real host passes its handle.
     pub fn set_overlays(&mut self, overlays: Overlays) {
+        self.overlays = Some(overlays.clone());
         if let Some(host) = self.autosave.as_mut() {
             host.overlays = Some(overlays);
         }
@@ -267,6 +270,7 @@ impl ProfileEditorView {
     /// Feeds the editor's state to the driver after every editor update.
     pub(super) fn after_update(&mut self, cx: &mut Context<Self>) {
         self.observe_art_load();
+        self.sync_suggestions(cx);
         self.autosave_step(cx, super::super::autosave::AutosaveDriver::observe);
     }
 

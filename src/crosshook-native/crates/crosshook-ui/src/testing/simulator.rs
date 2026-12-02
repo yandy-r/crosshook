@@ -1,4 +1,7 @@
-use gpui::{AnyWindowHandle, App, AppContext as _, ElementId, TestAppContext, Window};
+use gpui::{
+    AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Pixels, TestAppContext,
+    VisualTestContext, Window,
+};
 use gpui_kit::test::TestWindowExt;
 
 use super::ElementSnapshot;
@@ -13,6 +16,11 @@ impl Simulator {
     /// Targets an existing Kit Root window.
     pub fn new(window: AnyWindowHandle) -> Self {
         Self { window }
+    }
+
+    /// The window this simulator drives.
+    pub fn window(&self) -> AnyWindowHandle {
+        self.window
     }
 
     /// Looks up an observed widget ID. Panics with the registered paths if
@@ -75,6 +83,12 @@ impl Simulator {
                 .max_by_key(|widget| widget.path().len())
                 .map(|widget| widget.path().to_vec())
         })
+    }
+
+    /// Bounds of a debug-selector element in the last frame; `None` when it
+    /// was not painted.
+    pub fn drawn(&self, cx: &mut TestAppContext, selector: &'static str) -> Option<Bounds<Pixels>> {
+        VisualTestContext::from_window(self.window, cx).debug_bounds(selector)
     }
 
     /// Processes queued effects and redraws after an external state change.

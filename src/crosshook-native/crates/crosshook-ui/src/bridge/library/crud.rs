@@ -1,4 +1,7 @@
-//! Reuses the profile workspace lifecycle dialogs for a selected Library profile.
+//! Builds the profile workspaces the Library hosts: the Hero Profiles tab's editor
+//! with its full actions bar, and the unmounted one behind the context menu's
+//! rename, duplicate and delete. Both get the exchange actions; attaching them
+//! only builds the port, so the context menu's copy costs nothing it uses.
 
 use std::rc::Rc;
 
@@ -12,8 +15,10 @@ pub(super) fn factory(session: Session) -> CrudFactory {
             bridge::AppProfileEditor::new(&session),
             Rc::new(bridge::PortalFileChooser::new(&session, cx)),
         );
+        let exchange = bridge::AppProfileExchange::new(&session);
+        let dialogs = bridge::file_dialogs(&session);
         gpui::AppContext::new(cx, |cx| {
-            ProfileWorkspaceView::new(
+            let mut view = ProfileWorkspaceView::new(
                 runner,
                 bridge::AppProfileAutosave::new(&session),
                 bridge::ProfileChanges::subscribe(&session),
@@ -21,7 +26,9 @@ pub(super) fn factory(session: Session) -> CrudFactory {
                 Some(overlays),
                 window,
                 cx,
-            )
+            );
+            view.attach_exchange(exchange, dialogs, cx);
+            view
         })
     })
 }

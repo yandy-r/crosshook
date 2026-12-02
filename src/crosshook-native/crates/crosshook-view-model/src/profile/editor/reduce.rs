@@ -1,16 +1,21 @@
-//! [`ProfileEditor`]: the editor's state and its reducer.
+//! [`ProfileEditor`]: the editor's state and its reducer. The handlers sit
+//! in sibling modules by concern: `load` (opening and loading), `helpers`
+//! (Proton discovery, auto-populate, the chooser), `media` (art), `hints`
+//! (umu coverage, game metadata, the runtime suggestion), `submit` (save)
+//! and `persisted` (autosave results).
 
 use std::fmt::Debug;
 
 use super::autopopulate::AutoPopulateState;
 use super::fields::{EditorSection, ProfileField};
-use super::intents::{
-    EditorEffect, EditorIntent, EditorSignal, LoadedProfile, OpenTarget, RequestId,
-};
+use super::hints::metadata::GameMetadataState;
+use super::hints::suggestion::SuggestionState;
+use super::hints::umu::UmuCoverageState;
+use super::intents::{EditorEffect, EditorIntent, EditorSignal, OpenTarget, RequestId};
 use super::sections::identity::derived_working_directory;
 use super::state::{EditorContext, ProfileDraft, ProtonInstallOption, TrainerTypeOption};
 use super::validation::check_prefix_dependency;
-use crate::error::{ServiceError, ServiceErrorKind};
+use crate::error::ServiceErrorKind;
 use crate::form::Form;
 use crate::launch::LaunchMethod;
 use crate::ViewModel;
@@ -79,6 +84,12 @@ pub struct ProfileEditor<B> {
     pub(super) pick_request: Option<RequestId>,
     pub(super) picker_notice: Option<(ProfileField, String)>,
     pub(super) media: super::media::MediaSlots,
+    /// umu coverage check (`hints::umu`).
+    pub(super) umu: UmuCoverageState,
+    /// Game metadata lookup (`hints::metadata`).
+    pub(super) metadata: GameMetadataState,
+    /// Community runtime suggestion (`hints::suggestion`).
+    pub(super) suggestion: SuggestionState,
     /// An open requested while a save ran; issued once the save finishes.
     pub(super) pending_open: Option<OpenTarget>,
     pub(super) signals: Vec<EditorSignal>,
@@ -106,6 +117,9 @@ impl<B> Default for ProfileEditor<B> {
             pick_request: None,
             picker_notice: None,
             media: super::media::MediaSlots::default(),
+            umu: UmuCoverageState::default(),
+            metadata: GameMetadataState::default(),
+            suggestion: SuggestionState::default(),
             pending_open: None,
             signals: Vec::new(),
             next_request: 0,
@@ -133,12 +147,18 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
                 self.set_text(field, value);
                 Vec::new()
             }
-            I::SetLaunchMethod(method) => self.edit(ProfileField::LaunchMethod, |d| {
-                d.runtime.launch_method = method;
-            }),
-            I::SetUmuPreference(value) => self.edit(ProfileField::UmuPreference, |d| {
-                d.runtime.umu_preference = value;
-            }),
+            I::SetLaunchMethod(method) => {
+                self.edit(ProfileField::LaunchMethod, |d| {
+                    d.runtime.launch_method = method;
+                });
+                self.hints_sync_umu_and_metadata()
+            }
+            I::SetUmuPreference(value) => {
+                self.edit(ProfileField::UmuPreference, |d| {
+                    d.runtime.umu_preference = value;
+                });
+                self.sync_umu_coverage()
+            }
             I::SetTrainerType(id) => self.edit(ProfileField::TrainerType, |d| {
                 d.trainer.trainer_type = id;
             }),
@@ -212,6 +232,26 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
                 Vec::new()
             }
             I::ApplyAutoPopulate(target) => self.apply_autopopulate(target),
+            I::UmuCoverageLoaded { request, result } => {
+                self.umu_coverage_loaded(request, result);
+                Vec::new()
+            }
+            I::GameMetadataLoaded { request, result } => {
+                self.game_metadata_loaded(request, result);
+                Vec::new()
+            }
+            I::ProtonSuggestionLoaded { request, result } => {
+                self.proton_suggestion_loaded(request, result);
+                Vec::new()
+            }
+            I::DismissSuggestion => {
+                self.dismiss_suggestion();
+                Vec::new()
+            }
+            I::InstallSuggestedProton => self.install_suggested_proton(),
+            I::ProtonVersionInstalled { request, result } => {
+                self.proton_version_installed(request, result)
+            }
             I::OpenSettings => {
                 self.signal(EditorSignal::OpenSettings);
                 Vec::new()
@@ -251,124 +291,6 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             return Vec::new();
         }
         vec![EditorEffect::LoadContext]
-    }
-
-    pub(super) fn open(&mut self, target: OpenTarget) -> Vec<EditorEffect<B>> {
-        // Replacing the form mid-save would drop the save's result.
-        if self.is_saving() {
-            self.pending_open = Some(target);
-            return Vec::new();
-        }
-        self.pending_open = None;
-        let request = self.request_id();
-        self.load_request = Some(request);
-        self.reload_after_save = None;
-        self.load = LoadState::Loading;
-        self.media.clear();
-        vec![match target {
-            OpenTarget::Existing(name) => EditorEffect::LoadProfile { request, name },
-            OpenTarget::New => EditorEffect::CreateProfile { request },
-        }]
-    }
-
-    fn loaded(
-        &mut self,
-        request: RequestId,
-        result: Result<Box<LoadedProfile<B>>, ServiceError>,
-    ) -> Vec<EditorEffect<B>> {
-        if self.load_request != Some(request) {
-            return Vec::new();
-        }
-        self.load_request = None;
-        let after_save = self.reload_after_save.take() == Some(request);
-        match result {
-            // A save's reload never replaces edits made while it ran
-            // (Classic `keepDraftEditedSince`) nor a save started since. It
-            // still adopts the saved profile as the base, so the next save
-            // writes every field that differs from what is on disk.
-            Ok(profile) if after_save && (self.form.is_form_dirty() || self.is_saving()) => {
-                let profile = *profile;
-                self.opened = Some(Opened {
-                    name: profile.name,
-                    base: profile.base,
-                });
-                self.load = LoadState::Ready;
-                Vec::new()
-            }
-            Ok(profile) => {
-                let profile = *profile;
-                // Keep the shown section when a post-save reload refreshes.
-                if !after_save {
-                    self.section = EditorSection::Identity;
-                    self.autopopulate = AutoPopulateState::Idle;
-                    self.autopopulate_request = None;
-                    self.dependency_input.clear();
-                    self.dependency_error = None;
-                    self.picker_notice = None;
-                    self.pick_request = None;
-                }
-                self.form.reset(profile.draft);
-                self.opened = Some(Opened {
-                    name: profile.name,
-                    base: profile.base,
-                });
-                self.load = LoadState::Ready;
-                if !self.section.available(self.method()) {
-                    self.section = EditorSection::Identity;
-                }
-                self.request_proton_installs(false)
-            }
-            Err(error) if error.kind == ServiceErrorKind::Cancelled => {
-                self.load = self.ready_or_empty();
-                Vec::new()
-            }
-            Err(error) if after_save => {
-                // The save itself succeeded; keep showing what was saved.
-                self.load = LoadState::Ready;
-                self.form.show_error(&error);
-                Vec::new()
-            }
-            Err(error) => {
-                self.signal(EditorSignal::Announce {
-                    message: error.message.clone(),
-                    assertive: true,
-                });
-                self.load = LoadState::Failed(error.message);
-                Vec::new()
-            }
-        }
-    }
-
-    fn ready_or_empty(&self) -> LoadState {
-        if self.opened.is_some() {
-            LoadState::Ready
-        } else {
-            LoadState::Empty
-        }
-    }
-
-    fn context_loaded(
-        &mut self,
-        result: Result<EditorContext, ServiceError>,
-    ) -> Vec<EditorEffect<B>> {
-        let context = match result {
-            Ok(context) => context,
-            Err(error) if error.kind == ServiceErrorKind::Cancelled => {
-                // Let the next mount retry.
-                self.context_requested = false;
-                return Vec::new();
-            }
-            Err(error) => EditorContext {
-                default_steam_client_install_path: String::new(),
-                trainer_types: Vec::new(),
-                trainer_types_error: Some(error.message),
-                global_umu_preference: super::sections::UmuPreference::Auto,
-                offline_mode: false,
-                has_steamgriddb_api_key: false,
-            },
-        };
-        self.context = Some(context);
-        self.request_proton_installs(false)
     }
 
     /// Applies an edit of `field` when a profile is open and the field is
@@ -416,16 +338,27 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 *text = value;
             }
         });
+        // A changed game name or Steam root makes the runtime suggestion
+        // stale; it is asked again when the field is committed.
+        self.proton_suggestion_edited();
     }
 
     fn blur(&mut self, field: ProfileField) -> Vec<EditorEffect<B>> {
         self.form.touch(field);
+        let mut effects = Vec::new();
         // The derived Steam root may change with the prefix path; refetch
         // on blur, never per keystroke.
         if field == ProfileField::SteamCompatdataPath {
-            return self.request_proton_installs(false);
+            effects.extend(self.request_proton_installs(false));
+            effects.extend(self.sync_proton_suggestion());
         }
-        Vec::new()
+        if field == ProfileField::GameName {
+            effects.extend(self.sync_proton_suggestion());
+        }
+        if Self::is_app_id_field(field) {
+            effects.extend(self.hints_sync_umu_and_metadata());
+        }
+        effects
     }
 
     fn add_dependency(&mut self) -> Vec<EditorEffect<B>> {

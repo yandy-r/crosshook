@@ -2,13 +2,20 @@
 //! and gating helpers. Gating uses `Notify` and the job's cancel token, never
 //! timing sleeps; no helper touches process environment.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use crosshook_core::community::{
+    CommunityProfileIndex, CommunityProfileIndexEntry, CommunityProfileManifest,
+    CommunityProfileMetadata, CommunityTapSubscription, CommunityTapSyncResult,
+    CommunityTapSyncStatus, CommunityTapWorkspace,
+};
 use crosshook_core::metadata::MetadataStore;
+use crosshook_core::profile::GameProfile;
 use crosshook_core::protonup::install::InstallError;
 use crosshook_core::protonup::install_root::{InstallRootCandidate, InstallRootKind};
 use crosshook_core::protonup::progress::{Phase, ProgressEmitter};
@@ -26,26 +33,41 @@ use super::super::{InstallOwner, ProtonUpService};
 use crate::jobs::JobRegistry;
 use crate::services::{BoxFuture, SteamService};
 
-/// Catalog fake returning a fixed response and recording its calls.
+/// Catalog fake serving one response for every provider unless a
+/// provider-specific one is set, and recording every call.
 pub(super) struct FakeCatalog {
     response: Mutex<ProtonUpCatalogResponse>,
+    /// Responses served only for the named provider id.
+    by_provider: Mutex<HashMap<String, ProtonUpCatalogResponse>>,
     pub calls: AtomicUsize,
     /// `(provider_id, force_refresh, include_prereleases)` of the last call.
     pub last_args: Mutex<Option<(String, bool, bool)>>,
+    /// The same tuple for every call, in order.
+    pub args_log: Mutex<Vec<(String, bool, bool)>>,
 }
 
 impl FakeCatalog {
     pub(super) fn new(response: ProtonUpCatalogResponse) -> Self {
         Self {
             response: Mutex::new(response),
+            by_provider: Mutex::new(HashMap::new()),
             calls: AtomicUsize::new(0),
             last_args: Mutex::new(None),
+            args_log: Mutex::new(Vec::new()),
         }
     }
 
     /// Replaces the response served from now on.
     pub(super) fn set_response(&self, response: ProtonUpCatalogResponse) {
         *self.response.lock().unwrap_or_else(PoisonError::into_inner) = response;
+    }
+
+    /// Serves `response` for `provider` only; other providers keep the default.
+    pub(super) fn set_provider_response(&self, provider: &str, response: ProtonUpCatalogResponse) {
+        self.by_provider
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(provider.to_string(), response);
     }
 }
 
@@ -57,16 +79,27 @@ impl ProtonCatalogSource for FakeCatalog {
         include_prereleases: bool,
     ) -> BoxFuture<'a, ProtonUpCatalogResponse> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let args = (provider_id.to_string(), force_refresh, include_prereleases);
         *self
             .last_args
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) =
-            Some((provider_id.to_string(), force_refresh, include_prereleases));
-        let response = self
-            .response
+            .unwrap_or_else(PoisonError::into_inner) = Some(args.clone());
+        self.args_log
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+            .push(args);
+        let response = self
+            .by_provider
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(provider_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                self.response
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone()
+            });
         Box::pin(async move { response })
     }
 }
@@ -261,6 +294,8 @@ pub(super) struct Harness {
     pub service: ProtonUpService,
     pub jobs: JobRegistry,
     pub settings: SettingsStore,
+    /// The in-memory store the service reads the community index from.
+    pub metadata: MetadataStore,
     pub catalog: Arc<FakeCatalog>,
     pub installer: Arc<FakeInstaller>,
 }
@@ -283,7 +318,7 @@ impl Harness {
         let settings = SettingsStore::with_base_path(root.path().join("config"));
         let metadata = MetadataStore::open_in_memory().unwrap();
         let jobs = JobRegistry::default();
-        let steam = SteamService::new(metadata, settings.clone());
+        let steam = SteamService::new(metadata.clone(), settings.clone());
         let catalog = Arc::new(FakeCatalog::new(ge_catalog()));
         let installer = Arc::new(FakeInstaller::new(mode, root.path().to_path_buf()));
         let steam_root = root.path().join("Steam");
@@ -293,6 +328,7 @@ impl Harness {
             None => FakeRoots::new(vec![steam_root.clone()], Vec::new()),
         };
         let service = ProtonUpService::with_seams(
+            metadata.clone(),
             settings.clone(),
             steam,
             jobs.clone(),
@@ -305,6 +341,7 @@ impl Harness {
             service,
             jobs,
             settings,
+            metadata,
             catalog,
             installer,
         }
@@ -316,6 +353,56 @@ impl Harness {
         settings.offline_mode = true;
         self.settings.save(&settings).unwrap();
         self
+    }
+
+    /// Indexes `(game_name, proton_version)` community rows the way a sync
+    /// would, so `suggestion_for_game` can find them.
+    pub(super) fn index_community_profiles(&self, profiles: &[(&str, &str)]) {
+        const TAP_URL: &str = "https://example.invalid/tap.git";
+        static SYNC: AtomicUsize = AtomicUsize::new(0);
+        let entries = profiles
+            .iter()
+            .enumerate()
+            .map(
+                |(index, (game_name, proton_version))| CommunityProfileIndexEntry {
+                    tap_url: TAP_URL.to_string(),
+                    tap_branch: Some("main".to_string()),
+                    tap_path: PathBuf::from("/tmp/tap"),
+                    manifest_path: PathBuf::from(format!(
+                        "/tmp/tap/profiles/{index}/community.json"
+                    )),
+                    relative_path: PathBuf::from(format!("profiles/{index}/community.json")),
+                    manifest: CommunityProfileManifest::new(
+                        CommunityProfileMetadata {
+                            game_name: (*game_name).to_string(),
+                            proton_version: (*proton_version).to_string(),
+                            ..CommunityProfileMetadata::default()
+                        },
+                        GameProfile::default(),
+                    ),
+                },
+            )
+            .collect();
+        let result = CommunityTapSyncResult {
+            workspace: CommunityTapWorkspace {
+                subscription: CommunityTapSubscription {
+                    url: TAP_URL.to_string(),
+                    branch: Some("main".to_string()),
+                    ..CommunityTapSubscription::default()
+                },
+                local_path: PathBuf::from("/tmp/tap"),
+            },
+            status: CommunityTapSyncStatus::Updated,
+            // A fresh watermark per call: an unchanged HEAD skips the re-index.
+            head_commit: format!("{:0>40}", SYNC.fetch_add(1, Ordering::SeqCst)),
+            index: CommunityProfileIndex {
+                entries,
+                ..CommunityProfileIndex::default()
+            },
+            from_cache: false,
+            last_sync_at: None,
+        };
+        self.metadata.index_community_tap_result(&result).unwrap();
     }
 
     /// `<root>/Steam`, which contains `steamapps/`.
@@ -370,6 +457,27 @@ pub(super) fn ge_catalog() -> ProtonUpCatalogResponse {
     }
 }
 
+/// A catalog listing `versions` (exact strings) for `provider`; the fake
+/// installer never reads the download metadata, so it stays empty.
+pub(super) fn catalog_of(provider: &str, versions: &[&str]) -> ProtonUpCatalogResponse {
+    ProtonUpCatalogResponse {
+        versions: versions
+            .iter()
+            .map(|version| ProtonUpAvailableVersion {
+                provider: provider.to_string(),
+                version: (*version).to_string(),
+                release_url: None,
+                download_url: None,
+                checksum_url: None,
+                checksum_kind: None,
+                asset_size: None,
+                published_at: None,
+            })
+            .collect(),
+        cache: ProtonUpCacheMeta::default(),
+    }
+}
+
 /// An install request for `version` from the `ge-proton` provider.
 pub(super) fn request(version: &str) -> ProtonUpInstallRequest {
     ProtonUpInstallRequest {
@@ -383,6 +491,13 @@ pub(super) fn request(version: &str) -> ProtonUpInstallRequest {
 /// An [`InstallOwner`] for `label`.
 pub(super) fn owner(label: &str) -> InstallOwner {
     InstallOwner::new(label)
+}
+
+/// Corrupts the harness settings file so `offline_mode` cannot be read.
+pub(super) fn corrupt_settings(harness: &Harness) {
+    let path = harness.settings.settings_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, b"offline_mode = [not valid toml").unwrap();
 }
 
 /// Waits until every job has been finished and reaped (`job_counts() == (0, 0)`).

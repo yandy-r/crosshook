@@ -1,5 +1,6 @@
 //! Form primitives: [`Select`], [`Combobox`], [`NumberInput`], [`TabStrip`], [`KeyValueTable`],
-//! [`SecretInput`], [`TextInput`], the [`Field`] wrapper and the [`AutosaveChip`].
+//! [`SecretInput`], [`TextInput`] (with [`Suggestions`]), the [`Field`] wrapper and the
+//! [`AutosaveChip`].
 //!
 //! # Data flow
 //!
@@ -26,7 +27,11 @@
 //! - an open [`Select`] or [`Combobox`] list takes Up, Down, Home, End and Escape;
 //! - a [`TabStrip`] takes the arrows along its orientation, plus Home and End;
 //! - a [`NumberInput`] steps with Up and Down (and the wheel); in controller mode Left and Right
-//!   (the D-pad) step instead, and Up and Down move focus like on any other control.
+//!   (the D-pad) step instead, and Up and Down move focus like on any other control;
+//! - a [`TextInput`] with [`Suggestions`] (GPUI Kit's own `<input list>` popup) opens its rows
+//!   with Down while they are closed, moves the highlight with Up and Down, accepts with Enter or
+//!   a click and closes with Escape while a row is highlighted; otherwise the keys stay the
+//!   input's.
 //!
 //! In controller mode ([`crate::theme::ThemeOptions::controller_mode`]) select lists open as a
 //! full-height list.
@@ -44,6 +49,7 @@ mod number;
 mod secret_input;
 mod select;
 mod status;
+mod suggestions;
 mod tabs;
 mod text_input;
 
@@ -58,6 +64,7 @@ pub use number::{NumberInput, NumberInputState, NumberSpec};
 pub use secret_input::{SecretInput, SecretInputState};
 pub use select::{filter_options, type_ahead_match, Select, SelectOption, SelectState};
 pub use status::FieldStatus;
+pub use suggestions::Suggestions;
 pub use tabs::{Orientation, Tab, TabStrip};
 pub use text_input::{TextInput, TextInputState};
 

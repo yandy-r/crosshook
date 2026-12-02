@@ -34,6 +34,8 @@ use crate::shell::route::Route;
 use crate::shell::{Shell, ShellHost};
 
 #[cfg(feature = "test-support")]
+mod profile_actions;
+#[cfg(feature = "test-support")]
 mod profile_navigation;
 
 const SNAPSHOT: &str = concat!(

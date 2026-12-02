@@ -13,10 +13,11 @@ use crate::error::{ServiceError, ServiceErrorKind};
 use crate::launch::LaunchMethod;
 
 impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
-    /// Steam client root the Proton list is detected under (Hero editor
-    /// parity): the default client path, else the one derived from the
-    /// Steam prefix path; `None` lets the backend pick its default.
-    pub(super) fn proton_search_root(&self) -> Option<String> {
+    /// The effective Steam client root (Classic `effectiveSteamClientInstallPath`
+    /// of the Hero editor): the context's default client path, else the one
+    /// derived from the Steam prefix path (`deriveSteamClientInstallPath`);
+    /// `None` when neither is known and the backend picks its default.
+    pub fn effective_steam_client_install_path(&self) -> Option<String> {
         let default = self
             .context
             .as_ref()
@@ -36,7 +37,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         if self.context.is_none() || self.opened.is_none() {
             return Vec::new();
         }
-        let root = self.proton_search_root();
+        let root = self.effective_steam_client_install_path();
         if !force && self.proton_root.as_ref() == Some(&root) {
             return Vec::new();
         }
@@ -114,7 +115,11 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             Ok(Some(path)) if !path.is_empty() => {
                 self.set_text(field, path);
                 if field == ProfileField::SteamCompatdataPath {
-                    return self.request_proton_installs(false);
+                    // A commit of the prefix path: the Proton list and the
+                    // runtime suggestion follow the new Steam root.
+                    let mut effects = self.request_proton_installs(false);
+                    effects.extend(self.sync_proton_suggestion());
+                    return effects;
                 }
             }
             Ok(_) => {}
@@ -166,9 +171,16 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             AutoPopulateTarget::ProtonPath => ProfileField::SteamProtonPath,
         };
         self.set_text(field, card.proposed);
+        // An applied value is a commit of that field: the hints that read
+        // it re-check now, never per keystroke.
+        let mut effects = Vec::new();
         if field == ProfileField::SteamCompatdataPath {
-            return self.request_proton_installs(false);
+            effects.extend(self.request_proton_installs(false));
+            effects.extend(self.sync_proton_suggestion());
         }
-        Vec::new()
+        if field == ProfileField::SteamAppId {
+            effects.extend(self.hints_sync_umu_and_metadata());
+        }
+        effects
     }
 }

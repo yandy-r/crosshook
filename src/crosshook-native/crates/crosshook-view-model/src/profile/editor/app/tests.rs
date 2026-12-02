@@ -1,7 +1,9 @@
 use crosshook_core::profile::{normalize_profile, GameProfile, GamescopeConfig};
+use crosshook_core::umu_database::CsvCoverage as CoreCsvCoverage;
 use proptest::prelude::*;
 
 use super::*;
+use crate::profile::editor::normalize_app_id;
 use crate::profile::editor::validation::is_valid_steam_app_id;
 
 /// Classic `createEmptyProfile()` as it crosses IPC (JSON), verbatim.
@@ -230,4 +232,126 @@ fn apply_draft_onto_replays_only_the_users_edits_on_another_profile() {
         apply_draft(&base, &draft),
         apply_draft_onto(&base, &base, &draft)
     );
+}
+
+#[test]
+fn umu_game_id_is_loaded_context_that_no_field_edits_or_writes() {
+    let mut base = alpha();
+    base.runtime.umu_game_id = "umu-42".to_owned();
+    let draft = ProfileDraft::from_profile(&base, "Alpha");
+    assert_eq!(draft.runtime.umu_game_id, "umu-42");
+    assert_eq!(draft.runtime.umu_app_id(), "umu-42");
+    // Not a field: the draft reads it, never writes it, and two drafts that
+    // differ only in it are not dirty under any field.
+    for &field in ALL_FIELDS {
+        assert_ne!(field.id(), "runtime.umu_game_id");
+        assert!(
+            !draft.field_changed(&ProfileDraft::from_profile(&alpha(), "Alpha"), field),
+            "{field:?}"
+        );
+    }
+    let mut edited = draft.clone();
+    edited.runtime.runtime_steam_app_id = "440".to_owned();
+    let saved = apply_draft(&base, &edited);
+    assert_eq!(saved.runtime.umu_game_id, "umu-42");
+    assert_eq!(saved.runtime.steam_app_id, "440");
+    let reloaded = ProfileDraft::from_profile(&saved, "Alpha");
+    assert_eq!(reloaded, edited, "the save semantics are unchanged");
+    // A blank one reads empty and the umu app id falls through.
+    base.runtime.umu_game_id.clear();
+    let draft = ProfileDraft::from_profile(&base, "Alpha");
+    assert_eq!(draft.runtime.umu_game_id, "");
+    assert_eq!(draft.runtime.umu_app_id(), "1245620");
+    assert_eq!(ProfileDraft::default().runtime.umu_game_id, "");
+}
+
+#[test]
+fn hint_conversions_map_core_one_to_one() {
+    use crosshook_core::steam_metadata::normalize_app_id as core_normalize_app_id;
+    let core = CoreLookupResult {
+        app_id: "570".to_owned(),
+        state: CoreLookupState::Stale,
+        app_details: Some(CoreAppDetails {
+            name: Some("Dota 2".to_owned()),
+            short_description: None,
+            header_image: Some("https://img".to_owned()),
+            genres: vec![CoreGenre {
+                id: "1".to_owned(),
+                description: "Action".to_owned(),
+            }],
+        }),
+        from_cache: true,
+        is_stale: true,
+    };
+    assert_eq!(
+        SteamMetadataLookupResult::from(core.clone()),
+        SteamMetadataLookupResult {
+            app_id: "570".to_owned(),
+            state: SteamMetadataLookupState::Stale,
+            app_details: Some(SteamAppDetails {
+                name: Some("Dota 2".to_owned()),
+                short_description: None,
+                header_image: Some("https://img".to_owned()),
+                genres: vec![SteamGenre {
+                    id: "1".to_owned(),
+                    description: "Action".to_owned(),
+                }],
+            }),
+            from_cache: true,
+            is_stale: true,
+        }
+    );
+    for (core, ours) in [
+        (CoreLookupState::Idle, SteamMetadataLookupState::Idle),
+        (CoreLookupState::Ready, SteamMetadataLookupState::Ready),
+        (CoreLookupState::Stale, SteamMetadataLookupState::Stale),
+        (
+            CoreLookupState::Unavailable,
+            SteamMetadataLookupState::Unavailable,
+        ),
+    ] {
+        assert_eq!(SteamMetadataLookupState::from(core), ours);
+    }
+    let suggestion = ProtonSuggestion {
+        status: ProtonMatchStatus::Missing,
+        community_version: Some("GE-9".to_owned()),
+        matched_install_name: None,
+        recommended_version: Some("GE-Proton9-27".to_owned()),
+    };
+    assert_eq!(
+        ProtonSuggestion::from(CoreSuggestion {
+            status: CoreMatchStatus::Missing,
+            community_version: Some("GE-9".to_owned()),
+            matched_install_name: None,
+            recommended_version: Some("GE-Proton9-27".to_owned()),
+        }),
+        suggestion
+    );
+    for (core, ours) in [
+        (CoreMatchStatus::Matched, ProtonMatchStatus::Matched),
+        (CoreMatchStatus::Missing, ProtonMatchStatus::Missing),
+        (CoreMatchStatus::Unknown, ProtonMatchStatus::Unknown),
+    ] {
+        assert_eq!(ProtonMatchStatus::from(core), ours);
+    }
+    // The umu coverage answer converts through the launch module's type.
+    let coverage: crate::launch::preview::CsvCoverage = CoreCsvCoverage::Missing.into();
+    assert_eq!(coverage, crate::launch::preview::CsvCoverage::Missing);
+    for value in [" 570 ", "570", "", "  ", "12a", "1.5"] {
+        assert_eq!(
+            Some(normalize_app_id(value)).filter(|id| !id.is_empty()),
+            core_normalize_app_id(value).as_deref()
+        );
+    }
+}
+
+proptest! {
+    #[test]
+    fn metadata_app_id_rule_agrees_with_core(value in "[0-9a-z١ .-]{0,14}") {
+        let core = crosshook_core::steam_metadata::normalize_app_id(&value);
+        prop_assert_eq!(
+            Some(normalize_app_id(&value)).filter(|id| !id.is_empty()),
+            core.as_deref()
+        );
+    }
 }

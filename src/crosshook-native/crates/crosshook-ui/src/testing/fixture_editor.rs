@@ -9,8 +9,10 @@ use crate::bridge::{
     UnavailableChooser,
 };
 use crate::screens::profiles::editor::ProfileEditorView;
+use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::profile::editor::{
     empty_profile, ArtKind, AutoPopulateResult, EditorContext, OpenTarget, ProtonInstallOption,
+    ProtonMatchStatus, ProtonSuggestion, SteamMetadataLookupResult, SteamMetadataLookupState,
     TrainerTypeOption, UmuPreference,
 };
 use crosshook_view_model::ServiceError;
@@ -60,6 +62,7 @@ impl ProfileEditorPort for FixedPort {
             global_umu_preference: UmuPreference::Auto,
             offline_mode: false,
             has_steamgriddb_api_key: false,
+            profile_names: vec!["Alpha Quest".to_owned(), "Beta Racer".to_owned()],
         })))
     }
 
@@ -106,6 +109,36 @@ impl ProfileEditorPort for FixedPort {
         _: String,
         _: ProfileEditorTestProfile,
     ) -> LocalFuture<Result<(), ServiceError>> {
+        Box::pin(ready(Err(unused())))
+    }
+
+    fn check_umu_coverage(&self, _: String) -> LocalFuture<Result<CsvCoverage, ServiceError>> {
+        Box::pin(ready(Ok(CsvCoverage::Found)))
+    }
+
+    fn fetch_game_metadata(
+        &self,
+        _: String,
+    ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>> {
+        // No details, as an unreachable store: the metadata bar hides.
+        Box::pin(ready(Ok(SteamMetadataLookupResult {
+            state: SteamMetadataLookupState::Unavailable,
+            ..Default::default()
+        })))
+    }
+
+    fn proton_suggestion(
+        &self,
+        _: String,
+        _: Option<String>,
+    ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
+        Box::pin(ready(Ok(ProtonSuggestion {
+            status: ProtonMatchStatus::Unknown,
+            ..Default::default()
+        })))
+    }
+
+    fn install_proton_version(&self, _: String) -> LocalFuture<Result<(), ServiceError>> {
         Box::pin(ready(Err(unused())))
     }
 }

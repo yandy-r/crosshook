@@ -51,6 +51,31 @@ pub async fn protonup_get_suggestion(
         .await)
 }
 
+/// Advisory suggestion for `game_name`: the Proton version its indexed
+/// community profiles recommend, compared with the installed runtimes.
+#[tauri::command]
+pub async fn protonup_suggest_for_game(
+    game_name: String,
+    steam_client_install_path: Option<String>,
+    app: AppState<'_>,
+) -> IpcResult<ProtonUpSuggestion> {
+    ipc(app
+        .services()
+        .protonup
+        .suggestion_for_game(game_name, steam_client_install_path)
+        .await)
+}
+
+/// Installs a recommended `version`; the backend resolves the provider and
+/// the trusted install root.
+#[tauri::command]
+pub async fn protonup_install_recommended(
+    version: String,
+    app: AppState<'_>,
+) -> IpcResult<ProtonUpInstallResult> {
+    ipc(app.services().protonup.install_recommended(version).await)
+}
+
 #[tauri::command]
 pub async fn protonup_list_providers(
     app: AppState<'_>,

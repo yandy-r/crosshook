@@ -13,11 +13,22 @@
 
 use crosshook_core::offline::TrainerTypeEntry;
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
+use crosshook_core::protonup::{
+    ProtonUpMatchStatus as CoreMatchStatus, ProtonUpSuggestion as CoreSuggestion,
+};
 use crosshook_core::settings::UmuPreference as CoreUmu;
 use crosshook_core::steam::{ProtonInstall, SteamAutoPopulateFieldState, SteamAutoPopulateResult};
+use crosshook_core::steam_metadata::{
+    SteamAppDetails as CoreAppDetails, SteamGenre as CoreGenre,
+    SteamMetadataLookupResult as CoreLookupResult, SteamMetadataLookupState as CoreLookupState,
+};
 
 use super::autopopulate::{AutoPopulateResult, Discovery, DiscoveryState};
 use super::fields::{launch_method_id, ProfileField, ALL_FIELDS};
+use super::hints::{
+    ProtonMatchStatus, ProtonSuggestion, SteamAppDetails, SteamGenre, SteamMetadataLookupResult,
+    SteamMetadataLookupState,
+};
 use super::sections::trainer::UNKNOWN_TRAINER_TYPE;
 use super::sections::{
     IdentityDraft, MediaDraft, RuntimeDraft, TrainerDraft, TrainerLoadingMode, UmuPreference,
@@ -94,6 +105,7 @@ impl ProfileDraft {
                 working_directory: profile.runtime.working_directory.clone(),
                 umu_preference: profile.runtime.umu_preference.map(Into::into),
                 runtime_proton_path: profile.runtime.proton_path.clone(),
+                umu_game_id: profile.runtime.umu_game_id.clone(),
             },
             trainer: TrainerDraft {
                 path: profile.trainer.path.clone(),
@@ -275,6 +287,74 @@ impl From<SteamAutoPopulateResult> for AutoPopulateResult {
             ),
             diagnostics: result.diagnostics,
             manual_hints: result.manual_hints,
+        }
+    }
+}
+
+// Hints (YAN-2690). The umu coverage answer converts through the launch
+// module's `From<CoreCsvCoverage> for CsvCoverage`. Every enum match is
+// exhaustive on purpose: a new core variant must fail to compile here.
+
+impl From<CoreLookupState> for SteamMetadataLookupState {
+    fn from(state: CoreLookupState) -> Self {
+        match state {
+            CoreLookupState::Idle => Self::Idle,
+            CoreLookupState::Ready => Self::Ready,
+            CoreLookupState::Stale => Self::Stale,
+            CoreLookupState::Unavailable => Self::Unavailable,
+        }
+    }
+}
+
+impl From<CoreGenre> for SteamGenre {
+    fn from(genre: CoreGenre) -> Self {
+        Self {
+            id: genre.id,
+            description: genre.description,
+        }
+    }
+}
+
+impl From<CoreAppDetails> for SteamAppDetails {
+    fn from(details: CoreAppDetails) -> Self {
+        Self {
+            name: details.name,
+            short_description: details.short_description,
+            header_image: details.header_image,
+            genres: details.genres.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<CoreLookupResult> for SteamMetadataLookupResult {
+    fn from(result: CoreLookupResult) -> Self {
+        Self {
+            app_id: result.app_id,
+            state: result.state.into(),
+            app_details: result.app_details.map(Into::into),
+            from_cache: result.from_cache,
+            is_stale: result.is_stale,
+        }
+    }
+}
+
+impl From<CoreMatchStatus> for ProtonMatchStatus {
+    fn from(status: CoreMatchStatus) -> Self {
+        match status {
+            CoreMatchStatus::Matched => Self::Matched,
+            CoreMatchStatus::Missing => Self::Missing,
+            CoreMatchStatus::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<CoreSuggestion> for ProtonSuggestion {
+    fn from(suggestion: CoreSuggestion) -> Self {
+        Self {
+            status: suggestion.status.into(),
+            community_version: suggestion.community_version,
+            matched_install_name: suggestion.matched_install_name,
+            recommended_version: suggestion.recommended_version,
         }
     }
 }

@@ -9,6 +9,7 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 
 use super::key_value::parts::TextCell;
+use super::Suggestions;
 use crate::focus::{FocusId, FocusLayer, Zone};
 
 type ChangeFn = Rc<dyn Fn(String, &mut Window, &mut App)>;
@@ -106,13 +107,15 @@ impl TextInputState {
 /// The value lives in the screen's form: pass it every frame and turn [`TextInput::on_change`]
 /// into a form edit. [`TextInput::on_blur`] fires once when focus leaves the field (for
 /// touched state or work that must not run per keystroke) and [`TextInput::on_submit`] on
-/// Enter. Focus id: `<id>`.
+/// Enter. [`TextInput::suggestions`] offers rows under the field while the user types. Focus
+/// id: `<id>`.
 pub struct TextInput {
     id: SharedString,
     state: Entity<TextInputState>,
     value: SharedString,
     label: SharedString,
     placeholder: Option<SharedString>,
+    suggestions: Option<Suggestions>,
     zone: Zone,
     layer: u32,
     disabled: bool,
@@ -135,6 +138,7 @@ impl TextInput {
             value: value.into(),
             label: SharedString::default(),
             placeholder: None,
+            suggestions: None,
             zone: Zone::Content,
             layer: 0,
             disabled: false,
@@ -154,6 +158,13 @@ impl TextInput {
     /// Text shown while the input is empty.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Offers `suggestions` under the field while it has focus (see [`Suggestions`]). A disabled
+    /// field offers none.
+    pub fn suggestions(mut self, suggestions: &Suggestions) -> Self {
+        self.suggestions = Some(suggestions.clone());
         self
     }
 
@@ -223,6 +234,7 @@ impl TextInput {
             id: FocusId::from(self.id.to_string()),
             input: &input,
             label: self.label.to_string(),
+            suggestions: self.suggestions.as_ref(),
             zone: self.zone,
             layer: self.layer,
             invalid: self.invalid,

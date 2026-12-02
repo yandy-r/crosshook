@@ -37,6 +37,15 @@ impl ProfileEditorView {
         frame
     }
 
+    /// Replaces the Profile Name rows with the context's existing profile
+    /// names. They arrive once with the editor context, so this is never a
+    /// service call; `Suggestions::set` changes nothing while they are the
+    /// same.
+    pub(super) fn sync_suggestions(&self, cx: &mut gpui::App) {
+        self.name_suggestions
+            .set(self.editor.profile_name_suggestions().iter().cloned(), cx);
+    }
+
     /// The bare text input of a text field.
     pub(super) fn text_input(
         &mut self,
@@ -68,6 +77,11 @@ impl ProfileEditorView {
                 })
                 .ok();
             });
+        // Classic's Profile Name `datalist`: the existing names. A saved
+        // profile's name is read-only, and a disabled field offers none.
+        if field == ProfileField::ProfileName {
+            input = input.suggestions(&self.name_suggestions);
+        }
         if let Some(placeholder) = field.placeholder() {
             input = input.placeholder(placeholder);
         }
