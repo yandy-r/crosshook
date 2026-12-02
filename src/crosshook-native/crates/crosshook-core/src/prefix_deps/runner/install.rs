@@ -2,7 +2,7 @@ use std::process::Stdio;
 
 use tokio::process::Command;
 
-use super::command::build_prefix_dep_mutation_command;
+use super::command::{build_prefix_dep_mutation_command, ToolCommand};
 use super::snapshot::{is_windows_version_verb, snapshot_prefix_windows_version};
 use crate::platform::normalize_flatpak_host_path;
 use crate::prefix_deps::validation::validate_protontricks_verbs;
@@ -46,17 +46,25 @@ impl PreparedPrefixDependencyInstall {
 /// - .kill_on_drop(true)
 /// - Prefix path normalized via resolve_wine_prefix_path()
 /// - pfx/ existence check
+/// - winetricks runs with the Proton build at `proton_path` (required), never
+///   the host's system Wine
 pub fn prepare_install_packages(
     binary_path: &str,
     prefix_path: &str,
     verbs: &[String],
     tool_type: PrefixDepsTool,
     steam_app_id: Option<&str>,
+    proton_path: Option<&str>,
 ) -> Result<PreparedPrefixDependencyInstall, PrefixDepsError> {
     // Validate verbs first (security gate).
     validate_protontricks_verbs(verbs)?;
 
-    let (mut cmd, resolved_prefix) = build_prefix_dep_mutation_command(binary_path, prefix_path)?;
+    let (mut cmd, resolved_prefix) = build_prefix_dep_mutation_command(ToolCommand {
+        binary_path,
+        prefix_path,
+        tool: tool_type,
+        proton_path,
+    })?;
 
     // Protontricks takes app_id first, then -q.
     if matches!(tool_type, PrefixDepsTool::Protontricks) {
@@ -87,6 +95,7 @@ pub fn prepare_install_packages(
             tool_type,
             steam_app_id: steam_app_id.map(str::to_string),
             restore_verb: snapshot_prefix_windows_version(&resolved_prefix)?,
+            proton_path: proton_path.map(str::to_string),
         })
     };
 

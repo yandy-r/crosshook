@@ -24,10 +24,13 @@ use crate::jobs::{JobRegistry, LogDir};
 
 pub use messages::{
     msg_already_installing, MSG_APP_ID_REQUIRED, MSG_NO_TOOL_CHECK, MSG_NO_TOOL_INSTALL,
-    MSG_OFFLINE, MSG_REPAIR_REQUIRED,
+    MSG_OFFLINE, MSG_PROTONTRICKS_PREFIX_MISMATCH, MSG_REPAIR_REQUIRED,
 };
 pub use status::PrefixActivity;
-pub use tools::{profile_steam_app_id, resolve_tool, ResolvedTool, ToolSelectionError};
+pub use tools::{
+    is_steam_compatdata_prefix, profile_proton_path, profile_steam_app_id, resolve_tool,
+    ResolvedTool, ToolContext, ToolSelectionError,
+};
 pub(crate) use types::{completion_payload, DepLogPayload};
 pub use types::{
     DepCompletePayload, DepInstallCompletion, LastRecovery, PrefixVersionRepairStatus,
@@ -35,9 +38,12 @@ pub use types::{
 };
 
 use journal::{PrefixVersionJournal, RecoveryResult};
-use seams::{CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ToolProbe};
+use seams::{
+    CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ProtonBuildLocator,
+    ToolProbe,
+};
 #[cfg(test)]
-use seams::{JournalStore, PrefixInUse, PrefixVersionRestorer};
+use seams::{JournalStore, PrefixInUse, PrefixVersionRestorer, ProtonLocator};
 
 /// Registry kind of a dependency install job.
 pub const PREFIX_DEPS_INSTALL_JOB_KIND: &str = "prefix-deps-install";
@@ -127,7 +133,11 @@ impl PrefixDepsService {
             Arc::new(MetadataJournalStore(metadata.clone())),
             Arc::new(CoreRestorer),
             Arc::new(ProcPrefixInUse),
-        );
+        )
+        .with_proton_locator(Arc::new(ProtonBuildLocator {
+            profiles: profiles.clone(),
+            metadata: metadata.clone(),
+        }));
         Self {
             settings,
             profiles,
@@ -151,6 +161,7 @@ impl PrefixDepsService {
         restorer: Arc<dyn PrefixVersionRestorer>,
         in_use: Arc<dyn PrefixInUse>,
         tools: Arc<dyn ToolProbe>,
+        proton: Arc<dyn ProtonLocator>,
         log_dir: LogDir,
     ) -> Self {
         Self {
@@ -158,7 +169,7 @@ impl PrefixDepsService {
             profiles,
             metadata,
             jobs,
-            journal: PrefixVersionJournal::new(store, restorer, in_use),
+            journal: PrefixVersionJournal::new(store, restorer, in_use).with_proton_locator(proton),
             tools,
             recoveries: RecoveryLedger::default(),
             log_dir,

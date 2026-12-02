@@ -98,7 +98,8 @@ async fn vanished_prefix_row_is_marked_failed_and_never_executed() {
         Arc::new(MetadataJournalStore(h.metadata.clone())),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &stored)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     let rows = journal.recovery_rows().unwrap();
     assert_eq!(
@@ -165,7 +166,8 @@ async fn blocking_recovery_work_runs_off_the_executor() {
         Arc::new(MetadataJournalStore(h.metadata.clone())),
         h.restorer(),
         probe.clone(),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     let result = journal
         .recover(&h.prefix, false, true, &CancellationToken::new())

@@ -268,6 +268,10 @@ async fn j4g_spawn_failure_keeps_row_pending() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unindexed_profile_is_refused_before_spawn() {
     let h = Harness::new();
+    // A saved but never indexed profile, so tool selection succeeds.
+    h.profiles
+        .save("ghost", &h.profiles.load(PROFILE).unwrap())
+        .unwrap();
     let tool = h.tool(&ToolScript::default());
     let jobs = JobRegistry::default();
     let service = h.service(jobs.clone(), &tool);

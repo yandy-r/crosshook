@@ -108,7 +108,7 @@ impl PrefixDepsService {
         if settings.offline_mode {
             return Err(AppError::new(AppErrorKind::Unavailable, MSG_OFFLINE));
         }
-        let tool = self.resolve_profile_tool(&settings, &profile_name, false)?;
+        let tool = self.resolve_profile_tool(&settings, &profile_name, &prefix_path, false)?;
         validate_protontricks_verbs(&packages).map_err(|error| deps_error("packages", error))?;
         let (canonical, _) = prefix_job_key(&prefix_path)?;
         let (path, file) = create_log_file_in(
@@ -175,6 +175,7 @@ async fn run_install(
             &packages,
             tool.tool,
             tool.steam_app_id.as_deref(),
+            tool.proton_path.as_deref(),
         )
         .map_err(|error| deps_error("prefix_path", error))?
         .into_parts();

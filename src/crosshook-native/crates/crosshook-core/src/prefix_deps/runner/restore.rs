@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::bounded::{run_bounded, BoundedError, Limits, DRAIN_GRACE};
 
-use super::command::build_prefix_dep_mutation_command;
+use super::command::{build_prefix_dep_mutation_command, ToolCommand};
 use super::sanitize::sanitize_stderr;
 use super::snapshot::{is_windows_version_verb, snapshot_prefix_windows_version};
 use crate::prefix_deps::{
@@ -48,11 +48,27 @@ pub(super) async fn restore_prefix_windows_version_with_limits(
         return failed_restore("invalid Windows version restore verb".to_string());
     }
 
-    let (mut cmd, resolved_prefix) =
-        match build_prefix_dep_mutation_command(&plan.binary_path, &plan.prefix_path) {
-            Ok(command) => command,
-            Err(error) => return failed_restore(error.to_string()),
-        };
+    // Building resolves the prefix and the Proton Wine with host file tests
+    // (`flatpak-spawn` under Flatpak), so it stays off the async workers.
+    let owned = plan.clone();
+    let built = tokio::task::spawn_blocking(move || {
+        build_prefix_dep_mutation_command(ToolCommand {
+            binary_path: &owned.binary_path,
+            prefix_path: &owned.prefix_path,
+            tool: owned.tool_type,
+            proton_path: owned.proton_path.as_deref(),
+        })
+    })
+    .await;
+    let (mut cmd, resolved_prefix) = match built {
+        Ok(Ok(command)) => command,
+        Ok(Err(error)) => return failed_restore(error.to_string()),
+        Err(error) => {
+            return failed_restore(format!(
+                "failed to prepare the Windows version restore: {error}"
+            ))
+        }
+    };
     if matches!(plan.tool_type, PrefixDepsTool::Protontricks) {
         let Some(app_id) = plan.steam_app_id.as_deref() else {
             return failed_restore(

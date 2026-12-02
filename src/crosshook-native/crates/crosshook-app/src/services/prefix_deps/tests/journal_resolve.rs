@@ -68,7 +68,8 @@ fn j4b_delete_failure_after_verified_restore_marks_failed() {
         store.clone(),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
     let ticket = journal
         .record(&plan_for(&h, "winetricks"), &h.profile_id)
         .unwrap();
@@ -105,7 +106,8 @@ fn j4c_delete_and_mark_failure_leaves_row_pending() {
         store.clone(),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
     let ticket = journal
         .record(&plan_for(&h, "winetricks"), &h.profile_id)
         .unwrap();
@@ -232,7 +234,8 @@ fn status_maps_pending_and_failed_rows_and_rejects_invalid_ones() {
             Arc::new(RawRowStore(row)),
             h.restorer(),
             Arc::new(FakeInUse::new(false, "/games/example/pfx")),
-        );
+        )
+        .with_proton_locator(h.proton_locator());
         let error = journal.status("/games/example/pfx").unwrap_err();
         assert!(matches!(
             error.kind(),
@@ -253,7 +256,8 @@ fn j4f_failed_record_returns_error_and_writes_nothing() {
         store,
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
 
     assert!(journal
         .record(&plan_for(&h, "winetricks"), &h.profile_id)
@@ -264,7 +268,8 @@ fn j4f_failed_record_returns_error_and_writes_nothing() {
         Arc::new(MetadataJournalStore(MetadataStore::disabled())),
         h.restorer(),
         Arc::new(FakeInUse::new(false, &h.prefix)),
-    );
+    )
+    .with_proton_locator(h.proton_locator());
     let error = disabled
         .record(&plan_for(&h, "winetricks"), &h.profile_id)
         .unwrap_err();
@@ -300,6 +305,7 @@ fn j4h_explicit_version_verb_has_no_plan() {
         &["win7".to_string()],
         PrefixDepsTool::Winetricks,
         None,
+        Some(&h.proton),
     )
     .unwrap();
     assert!(prepared.restore_plan().is_none());

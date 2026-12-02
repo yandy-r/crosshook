@@ -12,7 +12,8 @@ use crosshook_core::prefix_deps::{
 };
 
 use super::super::seams::{
-    JournalStore, MetadataJournalStore, PrefixInUse, PrefixVersionRestorer, ToolProbe,
+    JournalStore, MetadataJournalStore, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
+    ToolProbe,
 };
 use crate::services::BoxFuture;
 
@@ -213,6 +214,7 @@ impl PrefixInUse for FakeInUse {
 pub(crate) struct FakeProbe {
     pub detection: BinaryDetectionResult,
     pub winetricks: Option<String>,
+    pub protontricks: Option<String>,
     pub settings_paths: Mutex<Vec<String>>,
 }
 
@@ -226,6 +228,7 @@ impl FakeProbe {
         Self {
             detection: detection(Some(binary), Some(tool)),
             winetricks,
+            protontricks: None,
             settings_paths: Mutex::new(Vec::new()),
         }
     }
@@ -235,6 +238,7 @@ impl FakeProbe {
         Self {
             detection: detection(None, None),
             winetricks: None,
+            protontricks: None,
             settings_paths: Mutex::new(Vec::new()),
         }
     }
@@ -251,6 +255,19 @@ impl ToolProbe for FakeProbe {
 
     fn winetricks_on_path(&self) -> Option<String> {
         self.winetricks.clone()
+    }
+
+    fn protontricks_on_path(&self) -> Option<String> {
+        self.protontricks.clone()
+    }
+}
+
+/// Locator answering every row with the same Proton path.
+pub(crate) struct FixedProtonLocator(pub Option<String>);
+
+impl ProtonLocator for FixedProtonLocator {
+    fn proton_for(&self, _canonical_prefix: &Path, _profile_id: Option<&str>) -> Option<String> {
+        self.0.clone()
     }
 }
 
