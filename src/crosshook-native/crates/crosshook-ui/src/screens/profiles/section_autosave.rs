@@ -177,6 +177,21 @@ impl SectionAutosave {
         std::mem::take(&mut self.waiters)
     }
 
+    /// The view moves to another profile: unless a write still runs, a fresh machine
+    /// starts, so the previous profile's status (a "Saved automatically" hold) does not
+    /// show while the next one loads. Waiters are kept.
+    fn reset(&mut self) {
+        if !self.in_flight.is_empty() {
+            return;
+        }
+        self.machine =
+            ProfileAutosave::with_policy(AutosaveScope::default(), None, self.policy.clone());
+        self.timer = None;
+        self.keep_mine = false;
+        self.pending_reload = None;
+        self.deferred.clear();
+    }
+
     fn take_write(&mut self, id: SaveId) -> Option<InFlightWrite> {
         let index = self.in_flight.iter().position(|job| job.id == id)?;
         Some(self.in_flight.remove(index))

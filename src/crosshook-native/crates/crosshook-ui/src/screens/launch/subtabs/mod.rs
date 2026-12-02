@@ -289,8 +289,9 @@ impl LaunchSubTabs {
 
     /// An app event: `ProfilesChanged` for the shown profile (or a
     /// conservative resync of every profile) refetches a clean Environment
-    /// record; `Resync` also re-runs the readiness check. Favourite toggles
-    /// change no content and are ignored.
+    /// record and re-runs the readiness check (the trainer type or a path can
+    /// change while the name, method and trainer path stay), as does
+    /// `Resync`. Favourite toggles change no content and are ignored.
     pub fn on_ui_event(&mut self, event: &UiEvent, cx: &mut Context<Self>) {
         if self.profile.is_none() {
             return;
@@ -308,6 +309,7 @@ impl LaunchSubTabs {
             } if names.is_empty() || names.iter().any(|name| Some(name.as_str()) == shown) => {
                 self.environment
                     .update(cx, environment_tab::EnvironmentTab::refresh_if_clean);
+                self.offline.update(cx, offline_tab::OfflineTab::recheck);
             }
             _ => {}
         }

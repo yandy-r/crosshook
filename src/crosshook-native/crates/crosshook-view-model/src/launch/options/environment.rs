@@ -24,7 +24,7 @@ mod app_tests;
 mod tests;
 
 pub use validation::{
-    is_reserved_env_key, EnvRowError, BLOCKED_ENV_KEY_PREFIXES, RESERVED_ENV_KEYS,
+    classic_trim, is_reserved_env_key, EnvRowError, BLOCKED_ENV_KEY_PREFIXES, RESERVED_ENV_KEYS,
 };
 
 /// Identifies one row of the table across edits (the row's `crypto.randomUUID`).
@@ -116,7 +116,7 @@ impl EnvironmentDraft {
     pub fn to_env_vars(&self) -> EnvVarRecord {
         self.rows
             .iter()
-            .filter(|row| !row.key.trim().is_empty())
+            .filter(|row| !classic_trim(&row.key).is_empty())
             .map(|row| (row.key.clone(), row.value.clone()))
             .collect()
     }

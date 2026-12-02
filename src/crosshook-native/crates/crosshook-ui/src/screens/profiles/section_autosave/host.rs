@@ -297,11 +297,13 @@ pub trait SectionAutosaveHost: Sized + 'static {
         self.set_section_conflict(false, cx);
     }
 
-    /// The view is about to show another profile: no conflict of the previous one
-    /// applies. (The load that follows feeds [`Self::section_loaded`], which resets the
-    /// machine.)
+    /// The view is about to show another profile: no conflict or status of the previous
+    /// one applies, so the chip is idle while the next one loads (the load then feeds
+    /// [`Self::section_loaded`]). A write still running keeps its machine.
     fn section_reset(&mut self, cx: &mut Context<Self>) {
+        self.autosave().reset();
         set_conflict(self, false, cx);
+        cx.notify();
     }
 }
 

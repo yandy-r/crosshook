@@ -22,8 +22,8 @@ pub use chip::{launch_autosave_status, AutosaveSectionLabel};
 mod parity_tests;
 
 pub use environment::{
-    is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId, EnvVarRecord,
-    EnvVarRow, EnvironmentDraft,
+    classic_trim, is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId,
+    EnvVarRecord, EnvVarRow, EnvironmentDraft,
 };
 pub use offline::{
     readiness_state_text, OfflineBadge, OfflineBadgeKind, OfflineCheck, OfflineEffect,

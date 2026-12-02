@@ -352,3 +352,32 @@ fn the_mirror_lists_core_reserved_keys() {
     assert!(is_reserved_env_key(" ld_preload "));
     assert!(!is_reserved_env_key("LD"));
 }
+
+#[test]
+fn whitespace_follows_classic_trim_for_zwnbsp_and_nel() {
+    // JavaScript `trim()` strips U+FEFF but keeps U+0085; Rust's is the reverse.
+    assert_eq!(classic_trim("\u{FEFF} KEY \u{FEFF}"), "KEY");
+    assert_eq!(classic_trim("\u{0085}KEY"), "\u{0085}KEY");
+    assert_eq!(classic_trim("  KEY\t"), "KEY");
+
+    // A ZWNBSP-only key is blank: its value asks for a name and nothing saves.
+    let draft = typed(&[("\u{FEFF}", "1")]);
+    assert_eq!(
+        draft.row_error(draft.rows[0].id),
+        Some(EnvRowError::EmptyKeyWithValue)
+    );
+    assert!(draft.to_env_vars().is_empty());
+
+    // A NEL key is a name to Classic: it is kept as typed.
+    let draft = typed(&[("\u{0085}", "1")]);
+    assert_eq!(draft.row_error(draft.rows[0].id), None);
+    assert_eq!(draft.to_env_vars(), record(&[("\u{0085}", "1")]));
+
+    // Duplicates compare Classic-trimmed keys.
+    let draft = typed(&[("A", "1"), ("\u{FEFF}A", "2")]);
+    assert_eq!(
+        draft.row_error(draft.rows[1].id),
+        Some(EnvRowError::DuplicateKey)
+    );
+    assert!(is_reserved_env_key("\u{FEFF}path"));
+}

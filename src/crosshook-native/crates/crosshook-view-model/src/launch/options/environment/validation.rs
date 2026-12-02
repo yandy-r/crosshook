@@ -28,6 +28,25 @@ pub const RESERVED_ENV_KEYS: &[&str] = &[
 /// Key prefixes reserved the same way (`BLOCKED_ENV_KEY_PREFIXES` in core).
 pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
 
+/// Whether `c` is whitespace to JavaScript's `String.prototype.trim`, which
+/// Classic's checks use: Unicode `White_Space` without U+0085 (NEL), plus
+/// U+FEFF (ZWNBSP). Rust's `str::trim` differs on exactly those two.
+const fn is_classic_whitespace(c: char) -> bool {
+    match c {
+        '\u{FEFF}' => true,
+        '\u{0085}' => false,
+        c => c.is_whitespace(),
+    }
+}
+
+/// `text` trimmed as Classic's `trim()` does (see [`is_classic_whitespace`]).
+/// Blank checks, duplicate detection and the reserved-key check use it; keys
+/// are still saved as typed.
+#[must_use]
+pub fn classic_trim(text: &str) -> &str {
+    text.trim_matches(is_classic_whitespace)
+}
+
 /// Whether `key` names a variable CrossHook's runtime manages: once trimmed
 /// and uppercased, it is one of [`RESERVED_ENV_KEYS`] or starts with one of
 /// [`BLOCKED_ENV_KEY_PREFIXES`].
@@ -36,7 +55,7 @@ pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
 /// cannot call without the `app` feature); a test under that feature checks
 /// both agree.
 pub fn is_reserved_env_key(key: &str) -> bool {
-    let normalized = key.trim().to_uppercase();
+    let normalized = classic_trim(key).to_uppercase();
     RESERVED_ENV_KEYS.contains(&normalized.as_str())
         || BLOCKED_ENV_KEY_PREFIXES
             .iter()
@@ -82,14 +101,14 @@ impl EnvRowError {
 pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for row in rows {
-        let trimmed = row.key.trim();
+        let trimmed = classic_trim(&row.key);
         if !trimmed.is_empty() {
             *counts.entry(trimmed).or_insert(0) += 1;
         }
     }
     rows.iter()
         .filter(|row| {
-            let trimmed = row.key.trim();
+            let trimmed = classic_trim(&row.key);
             counts.get(trimmed).is_some_and(|count| *count > 1)
         })
         .map(|row| row.id)
@@ -99,7 +118,7 @@ pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
 /// The key field's own error (Classic `customEnvKeyFieldError`): `None` for
 /// a blank key, otherwise the first of `=`, NUL, reserved.
 fn key_field_error(key: &str) -> Option<EnvRowError> {
-    let trimmed = key.trim();
+    let trimmed = classic_trim(key);
     if trimmed.is_empty() {
         return None;
     }
@@ -125,6 +144,6 @@ pub(super) fn row_error(row: &EnvVarRow, duplicates: &HashSet<EnvRowId>) -> Opti
     if row.value.contains('\0') {
         return Some(EnvRowError::ValueNul);
     }
-    (row.key.trim().is_empty() && !row.value.trim().is_empty())
+    (classic_trim(&row.key).is_empty() && !classic_trim(&row.value).is_empty())
         .then_some(EnvRowError::EmptyKeyWithValue)
 }

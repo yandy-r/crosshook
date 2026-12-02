@@ -17,6 +17,7 @@ use gpui::{AppContext as _, Entity, TestAppContext};
 use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 
 mod drawn;
+mod switching;
 use crate::bridge::{
     environment_test_load, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
     LaunchOptionsPort, LocalFuture,
@@ -482,7 +483,7 @@ fn syncing_the_same_profile_again_does_not_redraw(cx: &mut TestAppContext) {
 }
 
 /// Answers the oldest held write.
-fn release(fake: &Fake, cx: &mut TestAppContext) {
+pub(super) fn release(fake: &Fake, cx: &mut TestAppContext) {
     let release = fake.0.borrow_mut().held.remove(0);
     release.send(()).expect("write waiting");
     cx.run_until_parked();

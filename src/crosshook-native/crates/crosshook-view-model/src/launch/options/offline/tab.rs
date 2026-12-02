@@ -8,13 +8,16 @@
 //! "Computing…"), and a `Clear` does not cancel a check in flight, so its
 //! result still lands.
 //!
-//! Deviations from Classic: a profile change drops every result in flight
-//! (Classic's effect cleanup did that for the readiness check only; the hash
-//! update had no stale guard and its busy flag was reset anyway), and the
-//! hash update is refused while one runs (Classic disabled the button).
+//! Deviations from Classic: a change to another profile drops every result
+//! in flight (Classic's effect cleanup did that for the readiness check
+//! only; the hash update had no stale guard and its busy flag was reset
+//! anyway), a `Clear` drops a hash update in flight, and the hash update is
+//! refused while one runs (Classic disabled the button). A re-check of the
+//! same profile leaves a running hash update alone.
 //!
 //! The bridge echoes the `generation` of each effect in the result intent;
-//! a result of another generation is ignored.
+//! a result of another generation is ignored. Readiness checks and hash
+//! updates count their generations separately.
 
 use crate::launch::preview::Severity;
 use crate::launch::warnings::LaunchWarning;
@@ -124,6 +127,7 @@ pub struct OfflineTabState {
     warnings: Vec<LaunchWarning>,
     hash_busy: bool,
     generation: u64,
+    hash_generation: u64,
 }
 
 impl OfflineTabState {
@@ -138,6 +142,7 @@ impl OfflineTabState {
             warnings: Vec::new(),
             hash_busy: false,
             generation: 0,
+            hash_generation: 0,
         }
     }
 
@@ -178,10 +183,16 @@ impl OfflineTabState {
         self.hash_busy
     }
 
-    /// The generation to echo in results of the effects emitted now.
+    /// The generation of the readiness check emitted now.
     #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// The generation of the hash update emitted now.
+    #[must_use]
+    pub const fn hash_generation(&self) -> u64 {
+        self.hash_generation
     }
 
     /// Classic `offlineWarning`: a report whose score is under
@@ -221,8 +232,9 @@ impl OfflineTabState {
         method: LaunchMethod,
     ) -> Vec<OfflineEffect> {
         self.generation += 1;
-        self.hash_busy = false;
         if profile_name != self.profile_name {
+            self.hash_generation += 1;
+            self.hash_busy = false;
             self.profile_name = profile_name.clone();
             self.report = None;
             self.error = None;
@@ -282,12 +294,12 @@ impl ViewModel for OfflineTabState {
                 }
                 self.hash_busy = true;
                 return vec![OfflineEffect::VerifyTrainerHash {
-                    generation: self.generation,
+                    generation: self.hash_generation,
                     profile_name: self.profile_name.clone(),
                 }];
             }
             OfflineIntent::HashVerified { generation, .. } => {
-                if generation == self.generation {
+                if generation == self.hash_generation {
                     self.warnings.retain(|warning| {
                         !matches!(
                             warning.code.as_deref(),
@@ -301,7 +313,7 @@ impl ViewModel for OfflineTabState {
                 generation,
                 message,
             } => {
-                if generation == self.generation {
+                if generation == self.hash_generation {
                     // Classic replaces an earlier failure instead of stacking.
                     self.warnings.retain(|warning| {
                         warning.code.as_deref() != Some(TRAINER_HASH_VERIFY_FAILED)
@@ -324,6 +336,8 @@ impl ViewModel for OfflineTabState {
                 self.error = None;
                 self.loading = false;
                 self.warnings.clear();
+                // A hash update in flight is dropped; a readiness check still lands.
+                self.hash_generation += 1;
                 self.hash_busy = false;
             }
         }

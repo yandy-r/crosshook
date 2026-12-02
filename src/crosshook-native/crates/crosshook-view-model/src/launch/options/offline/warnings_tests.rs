@@ -276,3 +276,111 @@ fn clear_empties_everything_but_the_profile() {
         .assert_state(|s| assert_eq!(s.report(), Some(&ready())))
         .into_inner();
 }
+
+#[test]
+fn a_hash_update_started_before_clear_changes_nothing_after_it() {
+    let hash = VerifiedTrainerHash {
+        hash: "abc".into(),
+        from_cache: false,
+        file_size: 3,
+    };
+    Script::new(OfflineTabState::new())
+        .step(
+            changed("Game", "/t.exe", LaunchMethod::ProtonRun),
+            [check(1, "Game")],
+        )
+        .step(
+            OfflineIntent::UpdateStoredHash,
+            [OfflineEffect::VerifyTrainerHash {
+                generation: 1,
+                profile_name: "Game".into(),
+            }],
+        )
+        .step(OfflineIntent::Clear, [])
+        .step(
+            OfflineIntent::PathWarnings(vec![warning(TRAINER_HASH_MISMATCH)]),
+            [],
+        )
+        .step(
+            OfflineIntent::UpdateStoredHash,
+            [OfflineEffect::VerifyTrainerHash {
+                generation: 2,
+                profile_name: "Game".into(),
+            }],
+        )
+        // The update from before the clear lands late: the new one keeps
+        // running and no failure warning is added.
+        .step(
+            OfflineIntent::HashUpdateFailed {
+                generation: 1,
+                message: "late".into(),
+            },
+            [],
+        )
+        .step(
+            OfflineIntent::HashVerified {
+                generation: 1,
+                hash: hash.clone(),
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert!(s.is_hash_busy());
+            assert_eq!(s.warnings(), [warning(TRAINER_HASH_MISMATCH)]);
+        })
+        .step(OfflineIntent::UpdateStoredHash, [])
+        .step(
+            OfflineIntent::HashVerified {
+                generation: 2,
+                hash,
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert!(!s.is_hash_busy());
+            assert!(s.warnings().is_empty());
+        })
+        .into_inner();
+}
+
+#[test]
+fn a_recheck_of_the_same_profile_keeps_a_running_hash_update() {
+    let hash = VerifiedTrainerHash {
+        hash: "abc".into(),
+        from_cache: false,
+        file_size: 3,
+    };
+    Script::new(OfflineTabState::new())
+        .step(
+            changed("Game", "/t.exe", LaunchMethod::ProtonRun),
+            [check(1, "Game")],
+        )
+        .step(
+            OfflineIntent::PathWarnings(vec![warning(TRAINER_HASH_MISMATCH)]),
+            [],
+        )
+        .step(
+            OfflineIntent::UpdateStoredHash,
+            [OfflineEffect::VerifyTrainerHash {
+                generation: 1,
+                profile_name: "Game".into(),
+            }],
+        )
+        .step(
+            changed("Game", "/t.exe", LaunchMethod::ProtonRun),
+            [check(2, "Game")],
+        )
+        .assert_state(|s| assert!(s.is_hash_busy()))
+        .step(
+            OfflineIntent::HashVerified {
+                generation: 1,
+                hash,
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert!(!s.is_hash_busy());
+            assert!(s.warnings().is_empty());
+        })
+        .into_inner();
+}

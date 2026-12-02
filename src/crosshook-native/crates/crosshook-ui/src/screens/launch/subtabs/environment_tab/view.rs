@@ -76,7 +76,7 @@ pub(crate) fn build(
     cx: &mut App,
 ) -> AnyElement {
     let table = tab.update(cx, |tab, cx| tab.table_state(window, cx));
-    let (rows, errors, has_draft, loading, load_error, conflict, has_overlays) = {
+    let (rows, errors, has_draft, loading, load_error, conflict, has_overlays, switching) = {
         let state = tab.read(cx);
         let (rows, errors) = match state.draft() {
             Some(draft) => (
@@ -93,6 +93,9 @@ pub(crate) fn build(
             state.load_error().map(str::to_owned),
             state.conflict(),
             state.has_overlays(),
+            state
+                .switching()
+                .map(|(from, to)| format!("Saving {from}'s variables before showing {to}…")),
         )
     };
     let weak = tab.downgrade();
@@ -113,7 +116,16 @@ pub(crate) fn build(
             ),
         ));
     }
-    if has_draft {
+    if let Some(switching) = &switching {
+        // The outgoing profile's draft is not editable under the incoming
+        // profile's name: the switch completes once its writes settle (the
+        // chip offers Retry when one failed).
+        section = section.body(status_line(
+            theme,
+            "launch.options.environment.switching",
+            &one_line(switching, LINE_MAX),
+        ));
+    } else if has_draft {
         if rows.is_empty() {
             section = section.body(
                 text_line(

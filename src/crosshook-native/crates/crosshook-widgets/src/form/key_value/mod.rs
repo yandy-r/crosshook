@@ -40,9 +40,10 @@ impl CellErrors {
 /// An editable table of key/value rows: each row has a name input, a value input and a remove
 /// button, and an add button closes the table.
 ///
-/// The rows live in the screen's form: pass the current rows every frame and turn
-/// [`KeyValueTable::on_change`] (the full new list) into a form edit, or save on
-/// [`KeyValueTable::on_blur`], as Classic does. Each row shows one error message under it
+/// The rows live in the screen's form: pass the current rows every frame and always turn
+/// [`KeyValueTable::on_change`] (the full new list) into a form edit, or the next frame
+/// resets the typed text. [`KeyValueTable::on_blur`] is the optional persistence hook on
+/// top of that (save on blur, as Classic does), never a replacement for `on_change`. Each row shows one error message under it
 /// (debug selector `kv-error:<id>:<row>`), and every cell with an error gets a danger border
 /// (debug selector `kv-invalid:<id>:<row>.<cell>`). The errors are the table's own
 /// [`row_errors`] unless the screen validates the rows itself and passes them with
