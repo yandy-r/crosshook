@@ -114,9 +114,7 @@
   "flatpak": false,
   "run_id": "b4db6d3a107e42f197b0850042ac96ed",
   "scenarios": {
-    "G8": [
-      "replay_scroll"
-    ]
+    "G8": ["replay_scroll"]
   },
   "schema": "crosshook-bench-provenance/1",
   "shim": {
