@@ -4,7 +4,9 @@
 //! [`super::SAVE_DEBOUNCE`] merge into one write (newest field wins);
 //! every waiter is answered with the reloaded snapshot, and the model
 //! ignores the stale ids. Writes run sequentially, so two sections can
-//! never interleave a load-modify-save.
+//! never interleave a load-modify-save. [`SettingsWriter::flush`]
+//! writes everything pending at once (Restart now flushes first, so a
+//! renderer/profiles edit inside the debounce window still persists).
 
 use std::collections::BTreeMap;
 
@@ -20,33 +22,50 @@ use crate::bridge::Session;
 #[derive(Clone)]
 pub struct SettingsWriter {
     requests: mpsc::UnboundedSender<QueuedSave>,
+    flushes: mpsc::UnboundedSender<oneshot::Sender<()>>,
 }
 
 impl SettingsWriter {
     /// Starts the writer task on `handle`.
     pub fn spawn(session: Session, handle: &tokio::runtime::Handle) -> Self {
         let (requests, mut queue) = mpsc::unbounded_channel::<QueuedSave>();
+        let (flushes, mut flush_queue) = mpsc::unbounded_channel::<oneshot::Sender<()>>();
         handle.spawn(async move {
-            while let Some(first) = queue.recv().await {
-                let mut pending: BTreeMap<SettingsSection, QueuedSave> = BTreeMap::new();
-                insert(&mut pending, first);
-                // Debounce: keep merging until the queue stays quiet.
-                loop {
-                    match tokio::time::timeout(super::SAVE_DEBOUNCE, queue.recv()).await {
-                        Ok(Some(next)) => insert(&mut pending, next),
-                        Ok(None) => break,
-                        Err(_) => break,
+            let mut pending: BTreeMap<SettingsSection, QueuedSave> = BTreeMap::new();
+            loop {
+                // Wait for work, a flush, or the debounce deadline.
+                let deadline = tokio::time::sleep(super::SAVE_DEBOUNCE);
+                tokio::pin!(deadline);
+                let flushed = tokio::select! {
+                    next = queue.recv() => {
+                        match next {
+                            Some(save) => {
+                                insert(&mut pending, save);
+                                continue;
+                            }
+                            None => break,
+                        }
                     }
-                }
-                for (_, save) in pending {
-                    let result = write_one(&session, save.patch).await;
-                    for reply in save.replies {
-                        let _ = reply.send(result.clone());
+                    flush = flush_queue.recv() => {
+                        match flush {
+                            Some(ack) => {
+                                write_all(&session, &mut pending).await;
+                                let _ = ack.send(());
+                                continue;
+                            }
+                            None => break,
+                        }
                     }
-                }
+                    _ = &mut deadline, if !pending.is_empty() => false,
+                };
+                let _ = flushed;
+                write_all(&session, &mut pending).await;
             }
         });
-        Self { requests }
+        Self {
+            requests,
+            flushes,
+        }
     }
 
     /// Queues `patch` for `section`; resolves with the reloaded
@@ -72,6 +91,31 @@ impl SettingsWriter {
                 return Err(super::shutting_down());
             }
             answer.await.unwrap_or_else(|_| Err(super::shutting_down()))
+        }
+    }
+
+    /// Writes every pending save now and resolves once they land.
+    /// Resolves immediately when nothing is pending or the writer is
+    /// gone (shutdown: the restart that follows is moot).
+    pub fn flush(&self) -> impl std::future::Future<Output = ()> + 'static {
+        let (ack, answer) = oneshot::channel();
+        let queued = self.flushes.send(ack).is_ok();
+        async move {
+            if queued {
+                let _ = answer.await;
+            }
+        }
+    }
+}
+
+async fn write_all(
+    session: &Session,
+    pending: &mut BTreeMap<SettingsSection, QueuedSave>,
+) {
+    for (_, save) in std::mem::take(pending) {
+        let result = write_one(session, save.patch).await;
+        for reply in save.replies {
+            let _ = reply.send(result.clone());
         }
     }
 }

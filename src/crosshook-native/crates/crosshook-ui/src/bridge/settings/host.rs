@@ -18,6 +18,7 @@ use crate::screens::settings::SettingsHost;
 /// starts `None`; the shell fills it with its history.
 pub fn settings_host(session: &Session) -> SettingsHost {
     let writer = SettingsWriter::spawn(session.clone(), session.handle());
+    let flush_writer = writer.clone();
     let restart_session = session.clone();
     let appearance_session = session.clone();
     SettingsHost {
@@ -25,7 +26,17 @@ pub fn settings_host(session: &Session) -> SettingsHost {
         dialogs: file_dialogs(session),
         links: external_links(session),
         on_section: None,
-        restart: Some(Rc::new(move |cx| restart_app(&restart_session, cx))),
+        restart: Some(Rc::new(move |cx| {
+            // Flush the debounce first: a renderer/profiles edit made
+            // moments ago must persist before the re-exec (Codex P2).
+            let flush = flush_writer.flush();
+            let session = restart_session.clone();
+            cx.spawn(async move |_cx| {
+                flush.await;
+                restart_app(&session);
+            })
+            .detach();
+        })),
         on_appearance: Some(Rc::new(
             move |contrast, motion, density, scale, controller, cx| {
                 appearance_session.update_live(
@@ -82,7 +93,7 @@ fn density_to(c: DensityChoice) -> Density {
 /// without a fallback marker). Shutdown and exec run on the Tokio
 /// runtime (`shutdown_app` asserts it is off the UI thread), spawned
 /// through the session handle like the renderer relaunch.
-pub fn restart_app(session: &Session, _cx: &mut gpui::App) {
+pub fn restart_app(session: &Session) {
     let app = session.app().clone();
     let plan = session.plan().clone();
     let handle = session.handle().clone();

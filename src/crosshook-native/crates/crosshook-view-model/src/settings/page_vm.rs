@@ -584,6 +584,25 @@ impl ViewModel for SettingsPageModel {
                 result,
             } => {
                 if self.pending.get(&section) != Some(&id) {
+                    // A newer save superseded this one. Its success is
+                    // covered by the newer write, but its failure must
+                    // not lose the fields only it carried: re-emit every
+                    // still-unconfirmed field (Codex P2).
+                    if result.is_err() {
+                        if let Some(patch) = self.inflight.get(&section).cloned() {
+                            if !patch.is_empty() {
+                                self.save_seq += 1;
+                                let new_id = SaveId(self.save_seq);
+                                self.pending.insert(section, new_id);
+                                self.saves.insert(section, SectionSave::Saving);
+                                return vec![PageEffect::SaveSection {
+                                    section,
+                                    id: new_id,
+                                    patch: Box::new(patch),
+                                }];
+                            }
+                        }
+                    }
                     return Vec::new();
                 }
                 self.pending.remove(&section);

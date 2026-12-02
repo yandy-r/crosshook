@@ -204,6 +204,36 @@ fn steam_key_saves_only_through_the_dedicated_effect_and_stays_redacted() {
 }
 
 #[test]
+fn a_failed_superseded_save_reemits_its_unconfirmed_fields() {
+    let mut vm = loaded_vm();
+    // First edit (auto-load) starts a save; a second field edits while
+    // it is in flight, superseding its id.
+    let first = vm.reduce(PageIntent::Edit(SettingsEdit::AutoLoad(true)));
+    let (section, first_id) = save_effect(&first);
+    let second = vm.reduce(PageIntent::Edit(SettingsEdit::DefaultProtonPath(
+        "/opt/proton".to_owned(),
+    )));
+    let (_, second_id) = save_effect(&second);
+    assert_ne!(first_id, second_id);
+    // The first write fails late: its field must be re-emitted, not lost.
+    let retry = vm.reduce(PageIntent::SaveFinished {
+        section,
+        id: first_id,
+        result: Err(ServiceError::new(ServiceErrorKind::Io, "disk full")),
+    });
+    match retry.as_slice() {
+        [PageEffect::SaveSection { patch, .. }] => {
+            assert_eq!(patch.auto_load_last_profile, Some(true));
+            assert_eq!(
+                patch.default_proton_path.as_deref(),
+                Some("/opt/proton")
+            );
+        }
+        other => panic!("expected a recovery SaveSection, got {other:?}"),
+    }
+}
+
+#[test]
 fn placeholders_and_advanced_emit_no_section_save() {
     let mut vm = loaded_vm();
     for section in [
