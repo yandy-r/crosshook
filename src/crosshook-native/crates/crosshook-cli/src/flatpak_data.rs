@@ -12,10 +12,10 @@
 //!   host data. Without it, a CLI write before the GUI's first start would
 //!   populate the sandbox tree and make the GUI skip its import for good.
 //!
-//! The import stages each copy and renames it into place, so a destination
-//! is never left half-written; when the GUI runs its own import at the same
-//! moment, one of the two logs an error and the other completes. Import
-//! failures are reported on stderr and never stop the command, like the GUI.
+//! The import holds a cross-process lock, so when the GUI starts its own
+//! first run at the same moment one of the two waits, then finds the tree
+//! populated and imports nothing. Import failures are reported on stderr and
+//! never stop the command, like the GUI.
 
 /// How the CLI resolves its data directories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -6,6 +6,7 @@
 
 mod copier;
 mod detector;
+mod lock;
 mod prefix_root;
 mod types;
 
@@ -42,6 +43,9 @@ pub fn is_host_xdg_opt_in() -> bool {
 /// - Otherwise, derives host paths from `HOME` and sandbox paths from `BaseDirs::new()`, and
 ///   imports host config verbatim + selective data subtrees. Idempotent: subsequent calls find
 ///   the sandbox populated and short-circuit.
+/// - Holds an exclusive cross-process lock for the whole import, so a GUI start and a CLI run
+///   never import at the same time; the later one waits and then finds nothing to import. A
+///   lock that cannot be taken fails the import (best-effort for callers) rather than racing.
 ///
 /// Failure policy: continue-on-error. One subtree failing does not abort the rest.
 pub fn run() -> Result<MigrationOutcome, FlatpakMigrationError> {
@@ -59,6 +63,12 @@ pub fn run() -> Result<MigrationOutcome, FlatpakMigrationError> {
     let sandbox_config_root = base_dirs.config_dir().join(CONFIG_ROOT_SEGMENT);
     let sandbox_data_root = base_dirs.data_local_dir().to_path_buf();
 
+    // The GUI and the CLI can both start a first run; see `lock`.
+    let _import_lock =
+        lock::acquire(&sandbox_data_root).map_err(|source| FlatpakMigrationError::Io {
+            path: lock::lock_path(&sandbox_data_root),
+            source,
+        })?;
     run_impl(&home, &sandbox_config_root, &sandbox_data_root)
 }
 

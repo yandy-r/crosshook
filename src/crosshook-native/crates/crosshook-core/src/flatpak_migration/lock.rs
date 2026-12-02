@@ -1,0 +1,91 @@
+//! Cross-process lock around the first-run import.
+//!
+//! The GUI imports under its instance lock, but the CLI runs beside the GUI
+//! without it. Both import into the same sandbox tree through the same
+//! `<dst>.migrating` stage paths, and the metadata DB trio is copied in place,
+//! so two concurrent imports could delete each other's stage or let one
+//! process open a half-copied `metadata.db`. Every import therefore holds an
+//! exclusive `flock` on one file next to the sandbox data root; the second
+//! process waits, then finds the tree populated and imports nothing.
+
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+
+/// Lock file name, beside (not inside) the imported `crosshook/` subtree so
+/// it never counts as imported data.
+const LOCK_FILE_NAME: &str = ".crosshook-flatpak-import.lock";
+
+/// The lock file used for `sandbox_data_root`.
+pub(crate) fn lock_path(sandbox_data_root: &Path) -> PathBuf {
+    sandbox_data_root.join(LOCK_FILE_NAME)
+}
+
+/// Blocks until this process holds the import lock. The lock is released
+/// when the returned file is dropped (or the process exits).
+pub(crate) fn acquire(sandbox_data_root: &Path) -> io::Result<File> {
+    fs::create_dir_all(sandbox_data_root)?;
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits() | nix::fcntl::OFlag::O_CLOEXEC.bits())
+        .open(lock_path(sandbox_data_root))?;
+    file.lock()?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn a_second_holder_waits_for_the_first() {
+        let root = tempfile::tempdir().unwrap();
+        let first = acquire(root.path()).unwrap();
+
+        let (tx, rx) = mpsc::channel();
+        let dir = root.path().to_path_buf();
+        let waiter = std::thread::spawn(move || {
+            let _second = acquire(&dir).unwrap();
+            tx.send(()).unwrap();
+        });
+
+        assert!(
+            rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "the second holder must wait while the first holds the lock"
+        );
+        drop(first);
+        rx.recv_timeout(Duration::from_secs(10))
+            .expect("the second holder gets the lock once the first releases it");
+        waiter.join().unwrap();
+    }
+
+    #[test]
+    fn creates_the_data_root_and_a_private_lock_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let data_root = root.path().join("data");
+        drop(acquire(&data_root).unwrap());
+        let mode = fs::metadata(lock_path(&data_root))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn refuses_a_symlinked_lock_file() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("elsewhere");
+        fs::write(&target, b"").unwrap();
+        std::os::unix::fs::symlink(&target, lock_path(root.path())).unwrap();
+        assert!(acquire(root.path()).is_err());
+    }
+}

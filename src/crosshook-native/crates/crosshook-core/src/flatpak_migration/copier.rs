@@ -13,8 +13,9 @@
 //! The SQLite WAL trio (`.db`, `.db-wal`, `.db-shm`) lives **inside** the
 //! `crosshook/` subtree and is copied file-by-file with [`std::fs::copy`],
 //! not through the directory-level staged-rename path. This is safe because
-//! the migration runs at startup before `MetadataStore::try_new` opens any
-//! handle. The `.db` file is always copied first so WAL and SHM cannot arrive
+//! the migration runs before its process opens any `MetadataStore` handle,
+//! and under the cross-process import lock (`super::lock`), so another
+//! process that starts during the import waits for it before opening the DB. The `.db` file is always copied first so WAL and SHM cannot arrive
 //! without the journal they belong to. The config-history HMAC key
 //! (`config_history_hmac.key`, ADR-0005) is handled only together with a DB
 //! import: a leftover sandbox key (from a sandbox DB that no longer exists) is

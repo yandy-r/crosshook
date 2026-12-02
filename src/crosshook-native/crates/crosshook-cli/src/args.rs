@@ -63,7 +63,14 @@ impl Command {
     /// Whether the command reads or writes CrossHook profiles, settings or
     /// metadata. Only those resolve the Flatpak data directories first.
     pub fn uses_data(&self) -> bool {
-        !matches!(self, Command::Completions { .. })
+        match self {
+            Command::Launch(_)
+            | Command::Profile(_)
+            | Command::Diagnostics(_)
+            | Command::Status => true,
+            // Steam discovery reads only Steam's own files on the host.
+            Command::Steam(_) | Command::Completions { .. } => false,
+        }
     }
 }
 
@@ -174,7 +181,7 @@ mod tests {
     use super::{Cli, Command, DiagnosticsCommand, ProfileCommand, SteamCommand};
 
     #[test]
-    fn only_completions_skips_the_data_directories() {
+    fn only_data_commands_resolve_the_data_directories() {
         let uses_data = |args: &[&str]| {
             Cli::try_parse_from(args)
                 .expect("parser should accept the command")
@@ -182,10 +189,10 @@ mod tests {
                 .uses_data()
         };
         assert!(!uses_data(&["crosshook", "completions", "bash"]));
+        assert!(!uses_data(&["crosshook", "steam", "discover"]));
         assert!(uses_data(&["crosshook", "status"]));
         assert!(uses_data(&["crosshook", "profile", "list"]));
         assert!(uses_data(&["crosshook", "launch", "--profile", "p"]));
-        assert!(uses_data(&["crosshook", "steam", "discover"]));
         assert!(uses_data(&["crosshook", "diagnostics", "export"]));
     }
 
