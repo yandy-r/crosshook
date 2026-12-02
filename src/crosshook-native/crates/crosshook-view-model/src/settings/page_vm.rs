@@ -476,7 +476,14 @@ impl ViewModel for SettingsPageModel {
                 // Keep in-flight sections Saving: their SaveFinished carries
                 // its own snapshot and will reset baselines when it lands.
                 let pending = self.pending.clone();
-                self.draft = SettingsDraft::from_snapshot(&snapshot);
+                // Controls are editable before a slow first load lands:
+                // fields the user already changed keep their typed value
+                // instead of snapping back to the loaded one (Codex P2).
+                let mut draft = SettingsDraft::from_snapshot(&snapshot);
+                let defaults = SettingsDraft::from_snapshot(&SettingsSnapshot::default());
+                Self::overlay_user_edits(&mut draft, &self.draft, &defaults);
+                draft.steamgriddb_key = self.draft.steamgriddb_key.clone();
+                self.draft = draft;
                 self.snapshot = snapshot;
                 self.loaded = true;
                 self.load_error = None;
@@ -650,6 +657,47 @@ impl ViewModel for SettingsPageModel {
 }
 
 impl SettingsPageModel {
+    /// Copies every field the user changed before the first load
+    /// (`current` differs from the pre-load `defaults`) into `draft`.
+    fn overlay_user_edits(
+        draft: &mut SettingsDraft,
+        current: &SettingsDraft,
+        defaults: &SettingsDraft,
+    ) {
+        macro_rules! keep {
+            ($field:ident) => {
+                if current.$field != defaults.$field {
+                    draft.$field = current.$field.clone();
+                }
+            };
+        }
+        keep!(auto_load_last_profile);
+        keep!(default_proton_path);
+        keep!(default_launch_method);
+        keep!(default_bundled_preset_id);
+        keep!(default_trainer_loading_mode);
+        keep!(runner);
+        keep!(umu_lookup_enabled);
+        keep!(proton_provider);
+        keep!(proton_install_root);
+        keep!(proton_include_prereleases);
+        keep!(proton_auto_suggest);
+        keep!(proton_binary_path);
+        keep!(ui_scale_text);
+        keep!(density);
+        keep!(renderer);
+        keep!(log_filter);
+        keep!(console_expanded_default);
+        keep!(recent_files_limit_text);
+        keep!(contrast);
+        keep!(motion);
+        keep!(controller);
+        keep!(protontricks_path);
+        keep!(auto_install_prefix_deps);
+        keep!(profiles_directory);
+        keep!(config_history_text);
+    }
+
     /// Copies `section`'s saved values from a reload into the baseline,
     /// without touching other sections' drafts or baselines.
     fn merge_section_baseline(&mut self, section: SettingsSection, saved: &SettingsSnapshot) {

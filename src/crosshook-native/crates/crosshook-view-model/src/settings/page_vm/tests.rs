@@ -234,6 +234,21 @@ fn a_failed_superseded_save_reemits_its_unconfirmed_fields() {
 }
 
 #[test]
+fn edits_made_before_the_first_load_survive_it() {
+    let mut vm = SettingsPageModel::new();
+    // The page is editable while the first load is in flight.
+    vm.reduce(PageIntent::Edit(SettingsEdit::DefaultProtonPath(
+        "/user/typed".to_owned(),
+    )));
+    let mut snap = snapshot();
+    snap.default_proton_path = "/loaded".to_owned();
+    snap.last_used_profile = "game".to_owned();
+    vm.reduce(PageIntent::Loaded(snap));
+    assert_eq!(vm.draft().default_proton_path, "/user/typed");
+    assert_eq!(vm.snapshot().default_proton_path, "/loaded");
+}
+
+#[test]
 fn placeholders_and_advanced_emit_no_section_save() {
     let mut vm = loaded_vm();
     for section in [
