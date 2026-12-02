@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _,
 };
 
-use BackgroundProtection::*;
+use BackgroundProtection::{Denied, Granted, NotApplicable, Pending, Unavailable};
 
 pub(crate) fn explanation(state: BackgroundProtection) -> &'static str {
     match state {

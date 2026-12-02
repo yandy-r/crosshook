@@ -276,7 +276,7 @@ impl SettingsScreen {
         .on_change(move |profile, _, cx| {
             target
                 .update(cx, |view, cx| {
-                    view.runtime_intent(Intent::Select(profile.clone()), cx)
+                    view.runtime_intent(Intent::Select(profile.clone()), cx);
                 })
                 .ok();
         })
