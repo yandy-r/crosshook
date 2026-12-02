@@ -207,7 +207,9 @@ impl TrainerTab {
     /// Shows `profile` (the hero's active profile). While the outgoing
     /// profile still has unsaved edits or a running write, the switch is
     /// deferred (its draft stays, flushed) until those writes settle, so
-    /// no edit is abandoned; a failed write cancels the switch.
+    /// no edit is abandoned; a failed write keeps the outgoing profile
+    /// (switch retained, never retried by renders) until Retry or a
+    /// conflict resolution completes it.
     pub fn sync_profile(&mut self, profile: &str, method: LaunchMethod, cx: &mut Context<Self>) {
         let profile = profile.trim().to_owned();
         if profile.is_empty() {
@@ -567,10 +569,12 @@ impl TrainerTab {
             if let Some((profile, method)) = self.pending_switch.take() {
                 self.switch_to(profile, method, cx);
             }
-        } else {
-            // Stay on the outgoing profile; its edits remain for Retry.
-            self.pending_switch = None;
         }
+        // On failure the pending switch is retained: `sync_profile`
+        // already returns early for its target, so renders cannot retry
+        // the write on their own — only Retry, a conflict resolution or
+        // a later successful save (which re-enters here) completes it.
+        // The outgoing profile and its edits stay meanwhile.
     }
 
     /// Flushes, then runs `then` once the writes settle (committed or

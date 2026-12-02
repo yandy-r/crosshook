@@ -10,6 +10,7 @@ use crate::bridge::{trainer_test_load, InjectionSeverity, LocalFuture, TrainerSa
 #[derive(Default)]
 struct Backend {
     saves: Vec<(String, TrainerDraft)>,
+    attempts: usize,
     fail: bool,
     load_draft: TrainerDraft,
 }
@@ -24,6 +25,7 @@ impl TrainerPort for Fake {
     }
 
     fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome> {
+        self.0.borrow_mut().attempts += 1;
         if self.0.borrow().fail {
             return Box::pin(ready(TrainerSaveOutcome::Failed(ServiceError::new(
                 crosshook_view_model::ServiceErrorKind::Internal,
@@ -304,6 +306,44 @@ fn an_edit_made_while_a_refresh_loads_survives_its_adoption(cx: &mut TestAppCont
         "unedited fields take the outside values, keeping the merge baseline honest"
     );
     assert!(tab.read_with(cx, |tab, _| tab.has_unsaved()));
+}
+
+#[gpui::test]
+fn a_failed_switch_is_not_retried_by_renders(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    fake.0.borrow_mut().fail = true;
+    let tab = tab_with(fake.clone(), cx);
+    tab.update(cx, |tab, cx| {
+        tab.sync_profile("Alpha", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    tab.update(cx, |tab, cx| {
+        tab.draft.as_mut().unwrap().injection.timeout_ms = 100;
+        tab.edited(cx);
+        tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
+        Some("Alpha".to_owned())
+    );
+    let attempts = fake.0.borrow().attempts;
+    assert!(attempts >= 1, "the switch flushed once");
+    // Further renders (sync calls) must not retry the failed write.
+    tab.update(cx, |tab, cx| {
+        tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+        tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(fake.0.borrow().attempts, attempts, "no render-driven retry");
+    // Retry after the failure clears completes the retained switch.
+    fake.0.borrow_mut().fail = false;
+    tab.update(cx, super::TrainerTab::retry);
+    cx.run_until_parked();
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
+        Some("Beta".to_owned())
+    );
 }
 
 #[gpui::test]

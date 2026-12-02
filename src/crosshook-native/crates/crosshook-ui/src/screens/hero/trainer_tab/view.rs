@@ -408,7 +408,11 @@ pub(crate) fn build(
     if snapshot.pending_switch.is_some() {
         page = page.child(muted(
             theme,
-            "Saving trainer settings before switching profiles…",
+            if matches!(tone, Tone::Danger) {
+                "Trainer settings failed to save — fix the problem, then Retry to switch profiles."
+            } else {
+                "Saving trainer settings before switching profiles…"
+            },
         ));
     }
     if !editable && draft.is_none() && !loading {
