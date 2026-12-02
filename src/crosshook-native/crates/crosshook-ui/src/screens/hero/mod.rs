@@ -282,10 +282,13 @@ impl HeroScreen {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
                 HeroEffect::OpenInClassic { tab, profile } => {
-                    // Hand off only once pending trainer writes settle
-                    // (committed or failed), so quitting the native UI
-                    // cannot cancel a save in flight. With nothing pending
-                    // the event goes out directly.
+                    // Hand off only once pending trainer writes commit, so
+                    // quitting the native UI cannot cancel a save in flight
+                    // or destroy a retained draft. A failed or conflicting
+                    // write cancels the handoff: the native UI stays open
+                    // on the Trainer tab, where Retry and the conflict
+                    // controls are. With nothing pending the event goes
+                    // out directly.
                     if !self.trainer.read(cx).has_unsaved() {
                         cx.emit(HeroEvent::OpenInClassic { tab, profile });
                         continue;
@@ -293,12 +296,19 @@ impl HeroScreen {
                     let weak = cx.weak_entity();
                     self.trainer.update(cx, |trainer, cx| {
                         trainer.settle_then(
-                            std::rc::Rc::new(move |_settled, cx| {
-                                let profile = profile.clone();
-                                weak.update(cx, move |_screen, cx| {
-                                    cx.emit(HeroEvent::OpenInClassic { tab, profile });
-                                })
-                                .ok();
+                            std::rc::Rc::new(move |settled, cx| {
+                                if settled {
+                                    let profile = profile.clone();
+                                    weak.update(cx, move |_screen, cx| {
+                                        cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                                    })
+                                    .ok();
+                                } else {
+                                    weak.update(cx, |screen, cx| {
+                                        screen.send(HeroIntent::SelectTab(HeroTab::Trainer), cx);
+                                    })
+                                    .ok();
+                                }
                             }),
                             cx,
                         );
