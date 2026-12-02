@@ -123,17 +123,30 @@ impl<R> NavHistory<R> {
     }
 }
 
+impl<R: PartialEq> NavHistory<R> {
+    /// Whether the intent would leave the current location.
+    pub fn will_navigate(&self, intent: &Navigation<R>) -> bool {
+        match intent {
+            Navigation::Push(to) | Navigation::Redirect(to) => !self.current.same_location(to),
+            Navigation::Back => self.can_go_back(),
+            Navigation::Forward => self.can_go_forward(),
+            Navigation::RememberViewport(_) | Navigation::RememberHeroTab(_) => false,
+        }
+    }
+}
+
 impl<R: PartialEq> ViewModel for NavHistory<R> {
     type Intent = Navigation<R>;
     type Effect = NavigationEffect;
 
     fn reduce(&mut self, intent: Self::Intent) -> Vec<Self::Effect> {
+        let navigates = self.will_navigate(&intent);
         match intent {
-            Navigation::Push(to) if !self.current.same_location(&to) => {
+            Navigation::Push(to) if navigates => {
                 push_capped(&mut self.back, std::mem::replace(&mut self.current, to));
                 self.forward.clear();
             }
-            Navigation::Redirect(to) if !self.current.same_location(&to) => {
+            Navigation::Redirect(to) if navigates => {
                 if self
                     .back
                     .back()

@@ -44,7 +44,6 @@ use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
 
 use gamepad::GamepadLink;
-use navigation::AutosaveHandler;
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
@@ -115,7 +114,6 @@ pub struct Shell {
     /// The window's live regions; screens announce through it.
     announcer: Announcer,
     history: NavHistory<Route>,
-    autosave: Option<AutosaveHandler>,
     host: ShellHost,
     prefs: LayoutPrefs,
     /// The structure for the last [`LayoutKey`]; rebuilt only when it, the route's inspector or
@@ -176,7 +174,12 @@ impl Shell {
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
-                cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+                let factory = library.crud.clone();
+                cx.observe_in(&screen, window, move |shell, screen, window, cx| {
+                    shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
+                    cx.notify();
+                })
+                .detach();
                 cx.subscribe_in(&screen, window, Self::on_hero_event)
                     .detach();
                 library.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
@@ -207,7 +210,6 @@ impl Shell {
             overlays,
             announcer,
             history: NavHistory::new(RouteState::page(Route::HOME)),
-            autosave: None,
             host,
             prefs,
             layout: None,

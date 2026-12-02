@@ -2,14 +2,12 @@
 //! `crosshook_view_model::profile::editor::ProfileEditor`.
 //!
 //! State lives in the view-model; this view draws it and turns input into
-//! intents. Typing notifies only this entity (the editor subtree) and calls
-//! no service. Service calls run through [`ProfileEditorEffects`] on the app
+//! intents. Typing updates the form and schedules autosave when enabled.
+//! Service calls run through [`ProfileEditorEffects`] on the app
 //! runtime, never on the UI thread.
 //!
-//! Hosting: the Profiles route and the Hero Profiles tab mount one
-//! [`ProfileEditorView`] each and call [`ProfileEditorView::open`]. The view
-//! owns its focus layer and live-region announcer until a host passes its
-//! own (a seam for the route ports); it is not wired into navigation yet.
+//! The gallery uses the editor as a standalone view. Hero Profiles draws
+//! the same form in the shell's focus scope.
 
 mod art;
 mod autosave_view;
@@ -18,6 +16,7 @@ mod chip;
 mod conflict;
 mod controls;
 mod media;
+mod render;
 mod runtime;
 mod sections;
 
@@ -29,18 +28,12 @@ use std::rc::Rc;
 
 use crosshook_view_model::profile::autosave::ConflictDetails;
 use crosshook_view_model::profile::editor::{
-    EditorSection, EditorSignal, LoadState, OpenTarget, ProfileField, ALL_FIELDS,
+    EditorSignal, LoadState, OpenTarget, ProfileField, ALL_FIELDS,
 };
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
-use crosshook_widgets::form::{SelectState, Tab, TabStrip, TextInputState};
-use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
-use crosshook_widgets::theme::{ColorToken, Theme};
-use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, AppContext as _, Context, Entity,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-};
+use crosshook_widgets::form::{SelectState, TextInputState};
+use gpui::{AppContext as _, Context, Entity, ScrollHandle, Subscription, Window};
 
 use crate::bridge::{
     dispatch_observed, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime,
@@ -64,7 +57,7 @@ fn in_body(id: &FocusId) -> bool {
 
 /// The profile editor view.
 pub struct ProfileEditorView {
-    focus: FocusLayer,
+    standalone_focus: Option<FocusLayer>,
     editor: ProfileEditorModel,
     runner: Rc<dyn ProfileEditorRuntime>,
     art: Option<art::EditorArt>,
@@ -182,7 +175,7 @@ impl ProfileEditorView {
         .map(|field| (field, cx.new(|_| SelectState::new())))
         .collect();
         let mut view = Self {
-            focus: FocusLayer::new(ID_PREFIX, cx),
+            standalone_focus: Some(FocusLayer::new(ID_PREFIX, cx)),
             editor: ProfileEditorModel::default(),
             runner,
             art,
@@ -230,12 +223,12 @@ impl ProfileEditorView {
 
     /// The editor control holding keyboard focus, if any.
     pub fn focused(&self) -> Option<&FocusId> {
-        self.focus.zones().focused()
+        self.standalone_focus.as_ref()?.zones().focused()
     }
 
     /// The bounds of the focused control in the last frame.
     pub fn focused_rect(&self) -> Option<crosshook_widgets::focus::Rect> {
-        self.focus.focused_rect()
+        self.standalone_focus.as_ref()?.focused_rect()
     }
 
     /// Reduces `intent` and runs its effects. With autosave on, Save on a
@@ -282,7 +275,9 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        overlays.attach(window, cx, |view: &mut Self| &mut view.focus);
+        overlays.attach(window, cx, |view: &mut Self| {
+            view.standalone_focus.as_mut().expect("standalone editor")
+        });
         self.root_overlays = Some(overlays.clone());
         self.set_overlays(overlays);
     }
@@ -338,14 +333,11 @@ impl ProfileEditorView {
 
     /// Whether keyboard focus is in one of the editor's text inputs (F2 and
     /// other shortcuts leave typing alone).
-    pub fn is_typing(&self) -> bool {
-        let Some(focused) = self.focus.zones().focused() else {
-            return false;
-        };
-        *focused == field_focus_id(ProfileField::PrefixDependencies)
-            || ALL_FIELDS
-                .iter()
-                .any(|&field| field.is_text() && *focused == field_focus_id(field))
+    pub fn is_typing(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.texts
+            .values()
+            .chain([&self.dependency_input])
+            .any(|state| state.read(cx).contains_focus(window, cx))
     }
 
     fn reduce_and_run(&mut self, intent: ProfileEditorIntent, cx: &mut Context<Self>) {
@@ -383,10 +375,15 @@ impl ProfileEditorView {
         cx.notify();
     }
 
-    fn apply_pending_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn apply_pending_focus(
+        &mut self,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_actionable() {
             if let Some(id) = self.focus_when_ready.take() {
-                if !self.focus.focus_and_reveal(&id, window, cx) {
+                if !focus.focus_and_reveal(&id, window, cx) {
                     self.focus_when_ready = Some(id);
                     cx.notify();
                 }
@@ -395,9 +392,7 @@ impl ProfileEditorView {
         let Some((field, attempts)) = self.pending_focus.take() else {
             return;
         };
-        let ok = self
-            .focus
-            .focus_and_reveal(&field_focus_id(field), window, cx);
+        let ok = focus.focus_and_reveal(&field_focus_id(field), window, cx);
         if !ok && attempts > 1 {
             self.pending_focus = Some((field, attempts - 1));
             cx.notify();
@@ -421,159 +416,11 @@ impl ProfileEditorView {
                 }
                 EditorSignal::ArtChanged => self.invalidate_art(cx),
                 EditorSignal::OpenSettings => {
-                    window.dispatch_action(Box::new(crate::shell::actions::OpenSettings), cx);
+                    window.defer(cx, |window, cx| {
+                        window.dispatch_action(Box::new(crate::shell::actions::OpenSettings), cx);
+                    });
                 }
             }
         }
-    }
-
-    fn tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = self
-            .editor
-            .sections()
-            .into_iter()
-            .map(|section| Tab::new(section, section.label()))
-            .collect();
-        let on_select = self.sender(cx, |section: EditorSection| {
-            ProfileEditorIntent::SelectSection(section)
-        });
-        let theme = Theme::global(cx).clone();
-        let style = self.backdrop_style(&theme);
-        let mut strip = TabStrip::new(format!("{ID_PREFIX}.section"), tabs, self.editor.section())
-            .on_select(move |section, window, cx| on_select(*section, window, cx));
-        if let Some(style) = style {
-            strip = strip.tint(style.accent.to_hsla(), backdrop::active_background(&style));
-        }
-        let tabs = strip.build(&mut self.focus, window, cx);
-        match style {
-            Some(style) => self.draw_backdrop(tabs, &theme, style),
-            None => tabs,
-        }
-    }
-
-    fn header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let chip = self.chip(theme, window, cx);
-        let title = match self.editor.saved_name() {
-            Some(name) => name.to_owned(),
-            None if self.editor.is_open() => "New profile".to_owned(),
-            None => "No profile open".to_owned(),
-        };
-        let autosaved = self.autosave.is_some() && self.editor.saved_name().is_some();
-        let status = match self.editor.load_state() {
-            LoadState::Loading => Some("Loading profile…".to_owned()),
-            LoadState::Failed(message) => Some(message.clone()),
-            // The autosave chip reports a saved profile's state.
-            _ if autosaved => None,
-            _ if self.editor.is_saving() => Some("Saving…".to_owned()),
-            _ if self.editor.is_dirty() => Some("Unsaved changes".to_owned()),
-            _ => None,
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme.spacing(4.0))
-            .child(
-                styles::text(theme, TextRole::Eyebrow)
-                    .apply(div())
-                    .child("Profile"),
-            )
-            .child(
-                styles::text(theme, TextRole::Heading)
-                    .apply(div())
-                    .debug_selector(|| format!("{ID_PREFIX}.title"))
-                    .child(title),
-            )
-            .children(status.map(|status| {
-                styles::text(theme, TextRole::Muted)
-                    .apply(div())
-                    .debug_selector(|| format!("{ID_PREFIX}.status"))
-                    .child(status)
-            }))
-            .children(chip)
-            .into_any_element()
-    }
-
-    /// Form-level errors and errors on fields the method hides.
-    fn banner(&self, theme: &Theme) -> Option<AnyElement> {
-        let mut lines: Vec<String> = self.editor.hidden_field_errors();
-        if let Some(error) = self.editor.form_error() {
-            lines.insert(0, error.message.clone());
-        }
-        if lines.is_empty() {
-            return None;
-        }
-        Some(
-            styles::surface(theme, SurfaceKind::Inset)
-                .apply(div())
-                .id(format!("{ID_PREFIX}.banner"))
-                .role(gpui::Role::Alert)
-                .debug_selector(|| format!("{ID_PREFIX}.banner"))
-                .p(theme.spacing(12.0))
-                .text_color(theme.color(ColorToken::Danger))
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(4.0))
-                .children(lines.into_iter().map(|line| div().child(line)))
-                .into_any_element(),
-        )
-    }
-}
-
-impl Render for ProfileEditorView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Before `begin_frame`, which clears the last frame's controls.
-        self.apply_pending_focus(window, cx);
-        self.focus.begin_frame(window, cx);
-        self.focus.track_scroll(&self.body_scroll, in_body);
-        self.apply_signals(window, cx);
-        self.sync_art(window, cx);
-        let theme = Theme::global(cx).clone();
-        let actionable = self.is_actionable();
-        let toolbar = self
-            .toolbar
-            .clone()
-            .map(|toolbar| toolbar(actionable, &mut self.focus, window, cx));
-        let header = self.header(&theme, window, cx);
-        let banner = self.banner(&theme);
-        let body = if self.editor.is_open() {
-            let tabs = self.tabs(window, cx);
-            let section = self.section(self.editor.section(), &theme, window, cx);
-            let footer = self.footer(&theme, window, cx);
-            Some((tabs, section, footer))
-        } else {
-            None
-        };
-        let mut root = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(theme.spacing(16.0))
-            .p(theme.spacing(24.0))
-            .bg(theme.color(ColorToken::Bg))
-            .text_color(theme.color(ColorToken::Text))
-            .children(toolbar)
-            .child(header)
-            .children(banner)
-            .when_some(body, |root, (tabs, section, footer)| {
-                root.child(tabs)
-                    .child(
-                        div()
-                            .id(format!("{ID_PREFIX}.body"))
-                            .flex_1()
-                            .overflow_y_scroll()
-                            .track_scroll(&self.body_scroll)
-                            .child(section),
-                    )
-                    .child(footer)
-            })
-            .child(self.announcer.view());
-        if let Some(overlays) = self.root_overlays.clone() {
-            if let Some(layer) = overlays.render(&mut self.focus, window, cx) {
-                root = root.child(layer);
-            }
-            root = overlays.install(root, cx);
-        }
-        self.focus
-            .install(root, |view: &mut Self| &mut view.focus, cx)
     }
 }

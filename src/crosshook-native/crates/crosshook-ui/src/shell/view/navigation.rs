@@ -3,7 +3,6 @@
 use std::time::Instant;
 
 use crosshook_view_model::hero::{HeroIntent, TabRequest};
-use crosshook_view_model::profile::AutosaveEvent;
 use crosshook_view_model::ViewModel;
 use crosshook_widgets::focus::RouteKey;
 use gpui::{point, px, App, Context, Window};
@@ -12,21 +11,10 @@ use super::{Route, Shell};
 use crate::screens::hero::selected_tab_focus_id;
 use crate::shell::history::{Navigation, NavigationEffect, RouteState, Viewport};
 
-pub(super) type AutosaveHandler = Box<dyn FnOnce(AutosaveEvent, &mut Window, &mut App)>;
-
 impl Shell {
     /// The current history entry. The visible screen's latest state is captured on departure.
     pub fn route_state(&self) -> &RouteState<Route> {
         self.history.current()
-    }
-
-    /// Registers a dispatcher for the active editor's next departure. The dispatcher
-    /// hands off save effects to a bridge that outlives the editor view.
-    pub fn set_navigation_autosave(
-        &mut self,
-        handler: impl FnOnce(AutosaveEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.autosave = Some(Box::new(handler));
     }
 
     /// A user navigation to a top-level page (sidebar, palette, link).
@@ -65,6 +53,16 @@ impl Shell {
         self.apply_navigation(Navigation::Redirect(destination), window, cx);
     }
 
+    /// Whether history contains a back entry, for command availability.
+    pub fn can_go_back(&self) -> bool {
+        self.history.can_go_back()
+    }
+
+    /// Whether history contains a forward entry, for command availability.
+    pub fn can_go_forward(&self) -> bool {
+        self.history.can_go_forward()
+    }
+
     /// Go back, including when invoked by a palette command after it closes.
     pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.apply_navigation(Navigation::Back, window, cx);
@@ -81,6 +79,18 @@ impl Shell {
             && !self.focus.text_input_focused(window, cx)
     }
 
+    /// Hands off a departure to the visible workspace while it settles.
+    pub(super) fn defer_profile_departure(
+        &self,
+        cx: &mut Context<Self>,
+        resume: impl FnOnce(&mut App) + 'static,
+    ) -> bool {
+        let Some(workspace) = self.active_profile_workspace(cx) else {
+            return false;
+        };
+        workspace.update(cx, |workspace, cx| workspace.defer_departure(cx, resume))
+    }
+
     fn apply_navigation(
         &mut self,
         intent: Navigation<Route>,
@@ -89,15 +99,30 @@ impl Shell {
     ) {
         let from_hero = self.hero_page(cx).is_some();
         self.capture_route(cx);
-        for effect in self.history.reduce(intent) {
-            match effect {
-                NavigationEffect::Autosave(event) => {
-                    if let Some(handler) = self.autosave.take() {
-                        handler(event, window, cx);
-                    }
-                }
-                NavigationEffect::RestoreRoute => self.restore_route(from_hero, window, cx),
-            }
+        if !self.history.will_navigate(&intent) {
+            return;
+        }
+        let handle = window.window_handle();
+        let weak = cx.weak_entity();
+        let after_save = intent.clone();
+        if self.defer_profile_departure(cx, move |cx| {
+            handle
+                .update(cx, |_, window, cx| {
+                    weak.update(cx, |shell, cx| {
+                        shell.apply_navigation(after_save, window, cx);
+                    })
+                    .ok();
+                })
+                .ok();
+        }) {
+            return;
+        }
+        if self
+            .history
+            .reduce(intent)
+            .contains(&NavigationEffect::RestoreRoute)
+        {
+            self.restore_route(from_hero, window, cx);
         }
     }
 

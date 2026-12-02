@@ -4,7 +4,7 @@
 //! editor's polite live region (see `autosave_view`).
 
 use crosshook_view_model::profile::autosave::{AutosaveStatus, AutosaveTone};
-use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
+use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::{LengthToken, Theme};
 use gpui::{
@@ -34,6 +34,7 @@ impl ProfileEditorView {
     pub(super) fn chip(
         &mut self,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -64,7 +65,7 @@ impl ProfileEditorView {
             }
             _ => status.label.to_owned(),
         };
-        let action = self.chip_action(&status, theme, window, cx);
+        let action = self.chip_action(&status, theme, focus, window, cx);
         Some(
             div()
                 .flex()
@@ -80,6 +81,7 @@ impl ProfileEditorView {
         &mut self,
         status: &AutosaveStatus,
         theme: &Theme,
+        focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -110,7 +112,7 @@ impl ProfileEditorView {
                 })
                 .ok();
             })
-            .build(&mut self.focus, window, cx),
+            .build(focus, window, cx),
         )
     }
 }

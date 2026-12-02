@@ -33,6 +33,9 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::route::Route;
 use crate::shell::{Shell, ShellHost};
 
+#[cfg(feature = "test-support")]
+mod profile_navigation;
+
 const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/hero_layout.txt"
@@ -227,6 +230,15 @@ fn shell_host() -> (ShellHost, Harness) {
 }
 
 fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Harness) {
+    let (host, harness) = shell_host();
+    let (view, cx) = open_with_host(cx, host);
+    (view, cx, harness)
+}
+
+fn open_with_host(
+    cx: &mut TestAppContext,
+    host: ShellHost,
+) -> (Entity<Shell>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_component::init(cx);
         Theme::set_global(Theme::default(), cx);
@@ -238,11 +250,10 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Harn
         crate::screens::library::bind_keys(cx);
         super::bind_keys(cx);
     });
-    let (host, harness) = shell_host();
     let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));
     cx.run_until_parked();
-    (view, cx, harness)
+    (view, cx)
 }
 
 fn hero(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<HeroScreen> {

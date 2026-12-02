@@ -20,13 +20,24 @@ fn navigation_restores_library_viewport_and_hero_tab() {
         selection: Some("game".into()),
     };
     let _ = Script::new(NavHistory::new(library.clone()))
+        .assert_state(|history| {
+            assert!(!history.will_navigate(&Navigation::Back));
+            assert!(!history.will_navigate(&Navigation::Forward));
+            assert!(!history.will_navigate(&Navigation::Push(library.clone())));
+            assert!(!history.will_navigate(&Navigation::RememberViewport(viewport.clone())));
+            assert!(history.will_navigate(&Navigation::Push(hero.clone())));
+        })
         .step(Navigation::RememberViewport(viewport.clone()), [])
         .step(Navigation::Back, [])
         .step(Navigation::Push(library.clone()), [])
         .assert_state(|history| assert_eq!(history.current().viewport, viewport))
         .step(Navigation::Push(hero.clone()), TRANSITION)
+        .assert_state(|history| assert!(history.will_navigate(&Navigation::Back)))
         .step(Navigation::Back, TRANSITION)
-        .assert_state(|history| assert_eq!(history.current().viewport, viewport))
+        .assert_state(|history| {
+            assert_eq!(history.current().viewport, viewport);
+            assert!(history.will_navigate(&Navigation::Forward));
+        })
         .step(Navigation::Forward, TRANSITION)
         .assert_state(|history| assert_eq!(history.current(), &hero))
         .step(Navigation::Forward, [])

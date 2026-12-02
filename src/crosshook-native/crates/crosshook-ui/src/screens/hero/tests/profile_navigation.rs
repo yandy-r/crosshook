@@ -1,0 +1,304 @@
+//! Drives shell history against the mounted editor with writes held open by the test.
+
+use std::collections::{HashMap, VecDeque};
+use std::time::Duration;
+
+use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
+use crosshook_view_model::profile::editor::{
+    empty_profile, EditorEffect, LoadState, LoadedProfile, ProfileDraft, ProfileField,
+};
+use crosshook_view_model::ServiceErrorKind;
+use gpui::AppContext as _;
+use tokio::sync::oneshot;
+
+use super::*;
+use crate::bridge::{
+    draft_revision, EffectRunner, ProfileActionsPort, ProfileAutosavePort, ProfileBase,
+    ProfileEditorArtHost, ProfileEditorIntent, ProfileEditorModel, ProfileEditorRuntime, SaveJob,
+    SaveOutcome,
+};
+use crate::screens::profiles::editor::{field_focus_id, ProfileEditorView};
+use crate::screens::profiles::workspace::ProfileWorkspaceView;
+
+struct NoChanges;
+
+impl EventSource for NoChanges {
+    type Item = ExternalChange;
+
+    async fn next(&mut self) -> Option<ExternalChange> {
+        std::future::pending().await
+    }
+}
+
+#[derive(Default)]
+struct Saves {
+    pending: VecDeque<(SaveJob, oneshot::Sender<SaveOutcome>)>,
+    profiles: HashMap<String, Box<LoadedProfile<ProfileBase>>>,
+}
+
+#[derive(Clone, Default)]
+struct EditorBackend(Rc<RefCell<Saves>>);
+
+impl EffectRunner<ProfileEditorModel> for EditorBackend {
+    fn run(&self, effect: EditorEffect<ProfileBase>) -> LocalFuture<Option<ProfileEditorIntent>> {
+        let EditorEffect::LoadProfile { request, name } = effect else {
+            return Box::pin(ready(None));
+        };
+        let loaded = self
+            .0
+            .borrow()
+            .profiles
+            .get(&name)
+            .cloned()
+            .unwrap_or_else(|| {
+                let mut profile = empty_profile();
+                profile.game.name = "Alpha Quest".into();
+                profile.game.executable_path = "/games/alpha/alpha.exe".into();
+                let draft = ProfileDraft::from_profile(&profile, &name);
+                Box::new(LoadedProfile {
+                    name: Some(name),
+                    base: ProfileBase::new_for_test(profile),
+                    draft,
+                })
+            });
+        Box::pin(ready(Some(ProfileEditorIntent::Loaded {
+            request,
+            result: Ok(loaded),
+        })))
+    }
+}
+
+impl ProfileEditorRuntime for EditorBackend {
+    fn art_host(&self) -> Option<ProfileEditorArtHost> {
+        None
+    }
+}
+
+impl ProfileAutosavePort for EditorBackend {
+    fn save(&self, job: SaveJob) -> LocalFuture<SaveOutcome> {
+        let (respond, result) = oneshot::channel();
+        self.0.borrow_mut().pending.push_back((job, respond));
+        Box::pin(async move { result.await.expect("test answers each write") })
+    }
+
+    fn conflicting_fields(
+        &self,
+        _: String,
+        _: ProfileDraft,
+    ) -> LocalFuture<Result<Vec<ProfileField>, ServiceError>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+}
+
+impl ProfileActionsPort for EditorBackend {
+    fn list(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        unreachable!("history should only autosave")
+    }
+
+    fn rename(&self, _: String, _: String) -> LocalFuture<Result<bool, ServiceError>> {
+        unreachable!("history should only autosave")
+    }
+
+    fn duplicate(&self, _: String) -> LocalFuture<Result<String, ServiceError>> {
+        unreachable!("history should only autosave")
+    }
+
+    fn delete(&self, _: String) -> LocalFuture<Result<(), ServiceError>> {
+        unreachable!("history should only autosave")
+    }
+
+    fn has_launcher(&self, _: String) -> LocalFuture<Result<bool, ServiceError>> {
+        unreachable!("history should only autosave")
+    }
+}
+
+impl EditorBackend {
+    fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {
+        let mut saves = self.0.borrow_mut();
+        let (job, respond) = saves
+            .pending
+            .pop_front()
+            .unwrap_or_else(|| panic!("no pending write for {expected}"));
+        assert_eq!(job.name, "alpha");
+        assert_eq!(job.draft.identity.game_name, expected);
+        let outcome = if success {
+            let revision = draft_revision(&job.base, &job.draft);
+            let loaded = Box::new(LoadedProfile {
+                name: Some(job.name.clone()),
+                base: job.base,
+                draft: job.draft,
+            });
+            saves.profiles.insert(job.name, loaded.clone());
+            SaveOutcome::Committed { loaded, revision }
+        } else {
+            SaveOutcome::Failed(ServiceError::new(
+                ServiceErrorKind::Io,
+                "test write failure",
+            ))
+        };
+        respond.send(outcome).expect("editor is still alive");
+        drop(saves);
+        settle(cx);
+    }
+}
+
+fn open_editor(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    Entity<ProfileEditorView>,
+    EditorBackend,
+    &mut VisualTestContext,
+) {
+    let (mut host, _harness) = shell_host();
+    let backend = EditorBackend::default();
+    let factory_backend = backend.clone();
+    host.library.as_mut().unwrap().crud = Some(Rc::new(move |overlays, window, cx| {
+        cx.new(|cx| {
+            ProfileWorkspaceView::new(
+                Rc::new(factory_backend.clone()),
+                factory_backend.clone(),
+                NoChanges,
+                factory_backend.clone(),
+                Some(overlays),
+                window,
+                cx,
+            )
+        })
+    }));
+    let (shell, cx) = open_with_host(cx, host);
+    enter_alpha(&shell, cx);
+    focus(&shell, cx, EDIT_ID);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    let editor = hero(&shell, cx).read_with(cx, |hero, cx| {
+        hero.profile_workspace().unwrap().read(cx).editor().clone()
+    });
+    assert!(
+        cx.debug_bounds("profile-editor").is_some(),
+        "editor is mounted in Hero"
+    );
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.editor().load_state(), &LoadState::Ready);
+        assert_eq!(editor.editor().saved_name(), Some("alpha"));
+    });
+    (shell, editor, backend, cx)
+}
+
+fn edit(editor: &Entity<ProfileEditorView>, value: &str, cx: &mut VisualTestContext) {
+    editor.update(cx, |editor, cx| {
+        editor.send(
+            ProfileEditorIntent::SetText {
+                field: ProfileField::GameName,
+                value: value.into(),
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn history_waits_for_the_mounted_editor_in_both_directions(cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    edit(&editor, "back", cx);
+
+    // Keyboard history must stay inert while an editor text field owns focus.
+    focus(&shell, cx, field_focus_id(ProfileField::GameName));
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    assert!(backend.0.borrow().pending.is_empty());
+
+    focus(&shell, cx, tab_focus_id(1));
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    assert!(!shell.read_with(cx, |shell, _| shell.can_go_forward()));
+    // A later edit during the write must land before history advances.
+    edit(&editor, "latest", cx);
+    backend.answer("back", true, cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    // This newer edit arrived after the flush requested the first snapshot.
+    cx.executor().advance_clock(Duration::from_millis(350));
+    cx.run_until_parked();
+    backend.answer("latest", true, cx);
+    assert!(tab(&shell, cx).is_none());
+
+    shell.update_in(cx, |shell, window, cx| {
+        shell.go_forward(window, cx);
+        shell.navigate(Route::Settings, window, cx);
+        shell.go_back(window, cx);
+    });
+    settle(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    assert!(shell.read_with(cx, |shell, _| shell.can_go_forward()));
+
+    edit(&editor, "forward", cx);
+    shell.update_in(cx, Shell::go_forward);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.route()),
+        Route::Library
+    );
+    backend.answer("forward", true, cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.route()),
+        Route::Settings
+    );
+}
+
+#[gpui::test]
+fn direct_navigation_keeps_a_failed_draft_and_history_until_retry(cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    edit(&editor, "retained draft", cx);
+    let history = shell.read_with(cx, |shell, _| shell.history().back_len());
+    shell.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Settings, window, cx);
+    });
+    backend.answer("retained draft", false, cx);
+
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.history().back_len()),
+        history
+    );
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.autosave_status().tone, AutosaveTone::Error);
+        assert_eq!(editor.editor().draft().identity.game_name, "retained draft");
+    });
+
+    focus(&shell, cx, "profile-editor.autosave.action");
+    cx.simulate_keystrokes("enter");
+    backend.answer("retained draft", true, cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    shell.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Settings, window, cx);
+    });
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.route()),
+        Route::Settings
+    );
+}
+
+#[gpui::test]
+fn changing_the_active_profile_waits_for_the_current_draft(cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    edit(&editor, "alternate", cx);
+    focus(&shell, cx, card_focus_id(1));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor
+            .editor()
+            .saved_name()
+            .map(str::to_owned)),
+        Some("alpha".to_owned())
+    );
+    backend.answer("alternate", true, cx);
+    assert_eq!(
+        editor.read_with(cx, |editor, _| editor
+            .editor()
+            .saved_name()
+            .map(str::to_owned)),
+        Some("alpha-coop".to_owned())
+    );
+}

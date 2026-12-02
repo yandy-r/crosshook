@@ -179,8 +179,10 @@ impl ProfileWorkspaceView {
                 match result {
                     Ok(()) => {
                         let next = next_after_delete(&names, &name);
-                        let target = next.clone().map_or(OpenTarget::New, OpenTarget::Existing);
-                        view.editor.update(cx, |editor, cx| editor.open(target, cx));
+                        if !view.host_selects_after_delete {
+                            let target = next.clone().map_or(OpenTarget::New, OpenTarget::Existing);
+                            view.editor.update(cx, |editor, cx| editor.open(target, cx));
+                        }
                         view.overlays.toast(
                             ToastSpec::success(format!("Deleted ‘{}’", name_of(&name))),
                             cx,

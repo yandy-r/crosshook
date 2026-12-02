@@ -4,9 +4,8 @@
 //! with [`ProfileWorkspaceView::set_favorite`] the favorite toggle), F2
 //! rename, and the rename, delete-confirm and new-profile review dialogs.
 //!
-//! Hosting: the Hero Profiles tab and the Profiles route mount one
-//! [`ProfileWorkspaceView`] when they are ported (YAN-854 / M2-03); until
-//! then `--gallery=profile-editor` opens it alone. Pass the root view's
+//! The Hero Profiles tab embeds one [`ProfileWorkspaceView`].
+//! `--gallery=profile-editor` opens a standalone workspace. Pass the root view's
 //! [`Overlays`] when embedding; a standalone workspace owns and draws its
 //! own. Library cards and the M2-02 context menu call
 //! [`ProfileWorkspaceView::request_rename`] / `request_duplicate` /
@@ -33,6 +32,7 @@ use std::rc::Rc;
 use crosshook_view_model::profile::autosave::ExternalChange;
 use crosshook_view_model::profile::editor::OpenTarget;
 use crosshook_widgets::a11y::Announcer;
+use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -98,6 +98,8 @@ pub struct ProfileWorkspaceView {
     editor: Entity<ProfileEditorView>,
     actions: Rc<dyn ProfileActionsPort>,
     busy: Option<Busy>,
+    leaving: bool,
+    host_selects_after_delete: bool,
     library_action: Option<(String, ProfileAction)>,
     /// Shared with the dialog's content, which draws while this view renders.
     rename: Rc<std::cell::RefCell<Option<rename::RenameDialog>>>,
@@ -145,6 +147,8 @@ impl ProfileWorkspaceView {
             editor,
             actions: Rc::new(actions),
             busy: None,
+            leaving: false,
+            host_selects_after_delete: false,
             library_action: None,
             rename: Rc::default(),
             rename_input: cx.new(|cx| crosshook_widgets::form::TextInputState::new(window, cx)),
@@ -153,6 +157,11 @@ impl ProfileWorkspaceView {
         };
         view.install_hooks(cx);
         view
+    }
+
+    /// Leaves the post-delete selection to the host. Hero restricts the editor to its game.
+    pub(crate) fn host_selects_after_delete(&mut self) {
+        self.host_selects_after_delete = true;
     }
 
     /// The editor view.
@@ -206,6 +215,29 @@ impl ProfileWorkspaceView {
         });
     }
 
+    /// Returns true when the caller must wait or stay on this profile.
+    /// A second departure during the same save leaves the first one in charge.
+    pub(crate) fn defer_departure(
+        &mut self,
+        cx: &mut Context<Self>,
+        on_saved: impl FnOnce(&mut gpui::App) + 'static,
+    ) -> bool {
+        if self.leaving || self.busy.is_some() || self.rename.borrow().is_some() {
+            return true;
+        }
+        if !self.editor.read(cx).has_unsaved_changes() {
+            return false;
+        }
+        self.leaving = true;
+        let weak = cx.weak_entity();
+        self.leave_then(cx, move |saved, cx| {
+            if weak.update(cx, |view, _| view.leaving = false).is_ok() && saved {
+                on_saved(cx);
+            }
+        });
+        true
+    }
+
     /// Keeps `window` open until pending edits are written.
     pub fn guard_window_close(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
@@ -223,7 +255,10 @@ impl ProfileWorkspaceView {
     /// Like [`Self::actionable`] but ignoring an open rename dialog, so the
     /// bar's buttons stay enabled under it and focus can return to them.
     pub(super) fn can_act(&self, cx: &gpui::App) -> Option<String> {
-        if self.busy.is_some() || self.exchange().is_some_and(|model| model.busy().is_some()) {
+        if self.leaving
+            || self.busy.is_some()
+            || self.exchange().is_some_and(|model| model.busy().is_some())
+        {
             return None;
         }
         let editor = self.editor.read(cx);
@@ -249,16 +284,39 @@ impl ProfileWorkspaceView {
         });
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         if keystroke.key != "f2" || keystroke.modifiers.modified() {
             return;
         }
-        if self.overlays.depth(cx) > 0 || self.editor.read(cx).is_typing() {
+        if self.overlays.depth(cx) > 0 || self.editor.read(cx).is_typing(window, cx) {
             return;
         }
         self.request_rename(cx);
         cx.stop_propagation();
+    }
+
+    /// Registers the editor and its toolbar in the containing page's focus layer.
+    pub(crate) fn build_embedded(
+        entity: &Entity<Self>,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) -> gpui::Div {
+        let view = entity.read(cx);
+        let editor = view.editor.clone();
+        let announcer = view.announcer.clone();
+        let form = editor.update(cx, |editor, cx| editor.build_embedded(focus, window, cx));
+        let weak = entity.downgrade();
+        div()
+            .w_full()
+            .min_w_0()
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                weak.update(cx, |view, cx| view.on_key(event, window, cx))
+                    .ok();
+            })
+            .child(form)
+            .child(announcer.view())
     }
 
     fn toast_error(&self, title: String, cx: &mut Context<Self>) {
@@ -276,7 +334,9 @@ impl Render for ProfileWorkspaceView {
             .flex_col()
             .bg(theme.color(ColorToken::Bg))
             .text_color(theme.color(ColorToken::Text))
-            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| view.on_key(event, cx)))
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.on_key(event, window, cx);
+            }))
             .child(div().flex_1().min_h_0().child(self.editor.clone()))
             .child(self.announcer.view())
     }

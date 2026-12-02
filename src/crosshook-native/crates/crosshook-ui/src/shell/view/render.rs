@@ -30,6 +30,12 @@ impl Render for Shell {
         Theme::sync_viewport(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
+        if let Some(workspace) = self.active_profile_workspace(cx) {
+            let editor = workspace.read(cx).editor().clone();
+            editor.update(cx, |editor, cx| {
+                editor.apply_pending_focus(&mut self.focus, window, cx);
+            });
+        }
         self.focus.begin_frame(window, cx);
         self.focus.track_scroll(&self.sidebar_scroll, |id| {
             reveal::scroller_for(id) == Some(reveal::Scroller::Sidebar)
@@ -99,8 +105,12 @@ impl Render for Shell {
         let page = self.build_all(page, window, cx);
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
-            self.focus
-                .track_scroll(&scroll, |id| id.as_str().starts_with("hero."));
+            self.focus.track_scroll(&scroll, |id| {
+                let id = id.as_str();
+                id.starts_with("hero.")
+                    || id.starts_with("profile-editor.")
+                    || id.starts_with("profile-workspace.")
+            });
             self.close_hero_if_gone(window, cx);
         }
         let banner = hero.is_none();
