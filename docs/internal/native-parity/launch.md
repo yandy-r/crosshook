@@ -2,7 +2,7 @@
 
 - Classic screen and route: Hero Detail's Launch options tab and launch flow: `src/components/library/launch/HeroLaunchGate.tsx`, `LaunchDepGateModal.tsx`, `HeroDetailLaunchTab.tsx`, `src/components/layout/ConsoleDrawer.tsx`, `src/components/ConsoleView.tsx`, `src/components/ProfilePreviewModal.tsx`, `LaunchPanelFeedback.tsx`, the launch sub-tabs and `LaunchStateContext`; Playwright `tests/pipeline.spec.ts` and the "launch pipeline smoke" and "console chrome smoke" scenarios of `tests/smoke.spec.ts`
 - Native screen and route: `crates/crosshook-ui/src/screens/launch/` (M2-07: `flow`, `actions`, `gate_modal`, `preview_modal`, `diagnostic_modal`, `pipeline`), `src/screens/console/`, `src/shell/view/launch.rs`, the ports in `src/bridge/launch/`; state in `crosshook-view-model/src/launch/`
-- Tracking issues: Linear YAN-803 (M2-07) and YAN-865 (M2-02, the gate machine), Done; GitHub #800. Open: YAN-878 (M3-08, the option cards), YAN-2791 (the two differences below), YAN-2717 and YAN-2718 (manual and bench follow-ups), YAN-2789 (pipeline announcement)
+- Tracking issues: Linear YAN-803 (M2-07) and YAN-865 (M2-02, the gate machine), Done; GitHub #800. YAN-2791 (decided: match Classic on both launch-entry differences; implementation pending). Open: YAN-878 (M3-08, the option cards), YAN-2717 and YAN-2718 (manual and bench follow-ups), YAN-2789 (pipeline announcement)
 - Fixture and test paths: `crates/crosshook-ui/tests/core_loop/launch.rs` (the production shell over a fake launch runner: no host tool runs), `crates/crosshook-ui/src/screens/launch/flow/tests.rs`, `launch/tests.rs`, `launch/pipeline/tests.rs`, `screens/console/tests.rs`, `src/bridge/launch/tests.rs`, the view-model's `launch/` tests; text snapshot `crates/crosshook-ui/tests/snapshots/launch_pipeline.txt`
 
 Status legend: **Ported** (same behaviour), **Seam** (control present, its target is a later issue), **Deferred** (not drawn; owned by the named issue), **Differs** (approved difference, reason and issue given).
@@ -63,6 +63,6 @@ Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified 
 | Scenario                        | Fixture state and viewport | Approved hash (SHA-256)                                            |
 | ------------------------------- | -------------------------- | ------------------------------------------------------------------ |
 | `hero-launch-options-1280x800`  | Launch options, deck       | `383fbce0950f07533b09c854e11072da03a1b8c2278c9ead25d4d5af4e2809ac` |
-| `hero-launch-options-1920x1080` | Launch options, desk       | `8669589de0bba94870a5c6c322cebe4d3411f6b67c13fe28160468cf670d5077` |
+| `hero-launch-options-1920x1080` | Launch options, desk       | `a231284f54833ad1daeb044768ce84227926aac6f858c43cde0cf1d43c307dce` |
 
-- [x] Reviewed: the deck-width image (launch buttons, Dry-run, the pipeline and the Classic card); the desk image by dimensions and content profile.
+- [x] Reviewed: the deck-width image (launch buttons, Dry-run, the pipeline and the Classic card); the desk image by dimensions and content profile, then re-blessed after `main` changed two pixels of a glyph edge in the console drawer's text (verified by a pixel diff: 2 of 2,073,600, one unit each).
