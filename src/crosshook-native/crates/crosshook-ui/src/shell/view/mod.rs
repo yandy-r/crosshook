@@ -269,9 +269,17 @@ impl Shell {
             }));
             if hero.is_some() {
                 let shell = cx.weak_entity();
+                let window_handle = window.window_handle();
                 install.on_saved = Some(Rc::new(move |name, cx| {
-                    shell
-                        .update(cx, |shell, _| shell.pending_open = Some(name))
+                    let shell = shell.clone();
+                    window_handle
+                        .update(cx, |_, window, cx| {
+                            shell
+                                .update(cx, |shell, cx| {
+                                    shell.record_saved_profile(name, window, cx);
+                                })
+                                .ok();
+                        })
                         .ok();
                 }));
             }

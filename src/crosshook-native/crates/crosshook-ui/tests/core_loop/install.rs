@@ -15,7 +15,7 @@ use crosshook_ui::testing::{fixture_app, fixture_session};
 use crosshook_view_model::hero::HeroTab;
 use crosshook_view_model::install::{InstallField, InstallIntent, InstallStage, InstallTab};
 use crosshook_view_model::library::LoadState;
-use gpui::TestAppContext;
+use gpui::{TestAppContext, VisualTestContext};
 
 use crate::support::*;
 
@@ -148,6 +148,36 @@ fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAp
     h.settle(cx, |shell, _| shell.route() == ShellRoute::Install);
     h.shell.read_with(cx, |shell, _| {
         assert_eq!(shell.route(), ShellRoute::Install);
+    });
+}
+
+#[gpui::test]
+fn a_saved_destination_checks_the_already_loaded_library(cx: &mut TestAppContext) {
+    let h = open(cx);
+    assert_eq!(
+        h.shell
+            .read_with(cx, |shell, cx| library(shell, cx).load_state()),
+        LoadState::Loaded
+    );
+
+    // The profile-change refresh has already finished when the save callback
+    // records its destination; no later Library change will rescue it.
+    let mut window_cx = VisualTestContext::from_window(h.sim.window(), cx);
+    h.shell.update_in(&mut window_cx, |shell, window, cx| {
+        shell.record_saved_profile_for_test(crate::support::PROFILE, window, cx);
+    });
+    drop(window_cx);
+    cx.run_until_parked();
+
+    h.shell.read_with(cx, |shell, _| {
+        let hero = shell
+            .route_state()
+            .hero
+            .as_ref()
+            .expect("the loaded Library opens the destination immediately");
+        assert_eq!(hero.profile, crate::support::PROFILE);
+        assert_eq!(hero.tab, HeroTab::Profiles);
+        assert!(shell.pending_open().is_none(), "the slot is consumed");
     });
 }
 

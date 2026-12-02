@@ -33,7 +33,7 @@ fn the_update_tab_mounts_once_and_lists_proton_run_profiles(cx: &mut TestAppCont
     assert!(!o
         .screen
         .read_with(o.cx, |screen, _| screen.update_model().can_start()));
-    // Switching tabs and back keeps the mounted state: no second list.
+    // Switching tabs and back keeps the mounted state but refreshes profiles.
     o.select_tab(InstallTab::Install);
     o.select_tab(InstallTab::Update);
     assert_eq!(
@@ -41,6 +41,14 @@ fn the_update_tab_mounts_once_and_lists_proton_run_profiles(cx: &mut TestAppCont
             .calls()
             .iter()
             .filter(|call| *call == "list")
+            .count(),
+        2
+    );
+    assert_eq!(
+        o.update
+            .calls()
+            .iter()
+            .filter(|call| *call == "proton")
             .count(),
         1
     );

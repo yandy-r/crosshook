@@ -32,10 +32,12 @@ fn the_page_opens_on_install_with_three_tabs_in_order(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_tab_selection_is_a_history_push_and_back_returns_to_the_previous_tab(cx: &mut TestAppContext) {
+    let update = UpdateFake::default();
+    update.0.borrow_mut().list = vec!["alpha".to_owned()];
     let mut o = open(
         cx,
         InstallFake::default(),
-        UpdateFake::default(),
+        update.clone(),
         ReviewFake::default(),
     );
     let entries_before = o
@@ -75,20 +77,35 @@ fn a_tab_selection_is_a_history_push_and_back_returns_to_the_previous_tab(cx: &m
             .read_with(o.cx, |shell, _| shell.history().back_len()),
         back_len + 1
     );
+    update.0.borrow_mut().list.push("installed-game".to_owned());
 
-    // Back and Forward by keyboard move between the tabs.
+    // Back and Forward by keyboard move between the tabs. Each return to
+    // Update refreshes its retained list without another Proton discovery.
     o.key("alt-left");
     assert_eq!(o.tab(), InstallTab::Update);
+    assert_eq!(
+        o.screen
+            .read_with(o.cx, |screen, _| screen.update_model().profiles().to_vec()),
+        ["alpha".to_owned(), "installed-game".to_owned()]
+    );
     o.key("alt-left");
     assert_eq!(o.tab(), InstallTab::Install);
     o.key("alt-right");
     assert_eq!(o.tab(), InstallTab::Update);
-    // The Update flow kept its state: no second mount.
+    // The Update flow kept its state but refreshed on both history returns.
     assert_eq!(
         o.update
             .calls()
             .iter()
             .filter(|call| *call == "list")
+            .count(),
+        3
+    );
+    assert_eq!(
+        o.update
+            .calls()
+            .iter()
+            .filter(|call| *call == "proton")
             .count(),
         1
     );

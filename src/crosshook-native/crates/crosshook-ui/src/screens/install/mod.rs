@@ -188,11 +188,17 @@ impl InstallScreen {
         if self.tab != tab {
             self.tab = tab;
         }
-        if tab == InstallTab::Update && !self.update.mounted {
-            // Classic mounts the update flow when its tab first shows.
-            self.update.mounted = true;
-            self.send_update(UpdateIntent::Mount, cx);
-            self.reload_proton(Flow::Update, cx);
+        if tab == InstallTab::Update {
+            if self.update.mounted {
+                // The retained screen outlives profile saves and failed
+                // initial loads. Revisiting Update is an event-driven retry
+                // and picks up newly installed profiles; no polling needed.
+                self.send_update(UpdateIntent::ReloadProfiles, cx);
+            } else {
+                self.update.mounted = true;
+                self.send_update(UpdateIntent::Mount, cx);
+                self.reload_proton(Flow::Update, cx);
+            }
         }
         cx.notify();
     }
