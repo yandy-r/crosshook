@@ -3,6 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
@@ -15,6 +16,8 @@ use crosshook_app::instance_lock::{
 };
 use crosshook_app::{App, BootstrappedApp};
 use tempfile::TempDir;
+
+use super::Session;
 
 const BENCH_ROOT: &str = "@CROSSHOOK_BENCH_ROOT@";
 const PROFILES: &[(&str, &str)] = &[
@@ -102,6 +105,29 @@ pub fn fixture_app() -> Result<FixtureApp> {
         "fixture metadata store unavailable"
     );
     Ok(FixtureApp { app, runtime, root })
+}
+
+/// A [`Session`] over the fixture app, for tests that drive the production
+/// Library and Hero hosts (`library_host`, `hero_host`). The renderer plan is
+/// the one of a Phase A that did not run (nothing renders through it here),
+/// and the layout and pane preferences come from the fixture's own
+/// `settings.toml`; the display and controller preferences are their defaults.
+pub fn fixture_session(fixture: &FixtureApp) -> Session {
+    let prefs = super::renderer_policy::read_startup_prefs_from(&fixture.app.stores().settings);
+    let ui = super::renderer_policy::StartupUi {
+        theme: Default::default(),
+        high_contrast: Default::default(),
+        reduced_motion: Default::default(),
+        layout: prefs.layout,
+        panes: prefs.panes,
+        controller: Default::default(),
+    };
+    Session::new(
+        fixture.app.clone(),
+        fixture.runtime.handle().clone(),
+        Arc::new(super::startup::missing_plan()),
+        ui,
+    )
 }
 
 struct FixtureHost(InstanceLockPaths);

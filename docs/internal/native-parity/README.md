@@ -6,9 +6,9 @@ Start with the [screen parity checklist](TEMPLATE.md). Use Classic to identify t
 
 Add tests alongside the [example behavior tests](../../../src/crosshook-native/crates/crosshook-ui/tests/behavior.rs). Each `#[gpui::test]` receives a `TestAppContext`. Call `fixture_app()` for real application services and stores, and keep the returned fixture alive while the screen is using them. Prepare plain view data through the bridge before opening the window. The fixture uses temporary configuration and data roots and starts offline with startup scans and the session bus disabled. Each test gets a fresh copy of the synthetic M0-01 inputs. See their [provenance](../../../src/crosshook-native/crates/crosshook-ui/tests/fixtures/m0-01/README.md).
 
-- Open the screen with `testing::open` to use the Kit Root and CrossHook focus and overlay keymaps.
-- Give controls scoped, stable element IDs. `Focusable` and Kit controls expose their own observations. For a custom element, opt in with `gpui_kit::TestSupportExt` and `.id("screen.widget").test_support()`.
-- Use `find` and `try_find` to inspect the last rendered frame. Use `click`, `typewrite`, and `tap_key` to drive input. Assert the path returned by `focus_path` when testing focus.
+- Open the screen with `testing::open` to use the Kit Root and CrossHook focus and overlay keymaps; `testing::open_at` picks the viewport for screens whose layout depends on the breakpoint.
+- Give controls scoped, stable element IDs. `Focusable` and Kit controls expose their own observations. For a custom element, opt in with `gpui_kit::TestSupportExt` and `.id("screen.widget").test_support()`. Dialog titles, body text and toast cards are not observed: assert on their buttons and fields, or on the service outcome.
+- Use `find` and `try_find` to inspect the last rendered frame. Use `click`, `typewrite`, and `tap_key` to drive input. Assert the path returned by `focus_path` when testing focus; for the virtual grid read the focus layer (`Shell::focus().zones().focused()`), whose observed snapshot does not report focus.
 - Verify visible results, focus, accessible names and service outcomes. Call `render` after injecting an app event or updating an entity. Advance gpui's test clock for timers.
 - Record screen-reader, controller and real hardware checks in the parity checklist when the screen needs them.
 
@@ -17,9 +17,22 @@ cd src/crosshook-native
 env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test behavior
 ```
 
+## Core-loop parity tests
+
+The core loop (Library, Hero Detail, the profile editor and Launch) is checked against the React (Classic) oracle in `crates/crosshook-ui/tests/core_loop/`: the production `Shell` over a fixture app (`testing::fixture_session` builds the real Library and Hero hosts; `testing::fixture_shell_host` fills the rest, with a fake launch runner from `tests/support/fake_launch.rs` because no test may run a host tool). Each flow that saves compares the profile TOML and metadata with a Classic twin fixture: a second `fixture_app()` on which the test calls the same `ProfileWriter` methods the Tauri commands reach. The per-screen checklists in this directory map every Classic control and Playwright scenario to its test or to the issue that owns the gap.
+
+```sh
+cd src/crosshook-native
+env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test core_loop
+```
+
+The create, edit and autosave flows of the profile workspace, and export, import and known-good, run on the same fixture stores in the `profile_editor`, `profile_workspace`, `profile_exchange` and `hero_trainer` targets. CI runs the five fixture-store targets together in `.github/workflows/native-ui-snapshots.yml` under a 3-minute budget.
+
 ## Pixel snapshots
 
 Add scenarios to the [snapshot test](../../../src/crosshook-native/crates/crosshook-ui/tests/snapshots.rs). Use the same view and fixture as the behavior tests, a fixed viewport and deterministic input. Freeze any time-dependent values and register the embedded fonts. The test uses gpui's offscreen renderer with Mesa's lavapipe Vulkan driver. Install `mesa-vulkan-drivers` on Ubuntu, or point `CROSSHOOK_LAVAPIPE_ICD` at its ICD manifest. The reference environment is the Ubuntu 24.04 x86-64 runner.
+
+The core-loop screens have baselines at the Steam Deck (1280x800) and desk (1920x1080) widths, and at the ultrawide width of the context rail (3440x1440): the Library (`tests/support/library_rails.rs`), Hero Detail (`tests/support/hero_shell.rs`) and the profile editor over `testing::fixture_editor`. Nothing in them comes from a store or the host, so their pixels are stable. Text that the embedded fonts lack falls back to a system font and differs between machines, so keep such characters out of a snapshotted screen (the Launch options tab waits on YAN-2794 for that reason).
 
 ```sh
 cd src/crosshook-native

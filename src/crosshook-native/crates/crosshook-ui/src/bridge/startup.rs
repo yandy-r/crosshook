@@ -167,7 +167,9 @@ fn start_error(error: BootstrapError) -> StartError {
 }
 
 /// Phase A always runs the policy; this only guards a future refactor.
-fn missing_plan() -> RendererPlan {
+/// The plan of a Phase A that did not run the renderer policy (and the
+/// fixture session, `test-support`).
+pub(super) fn missing_plan() -> RendererPlan {
     RendererPlan {
         renderer: Renderer::Auto,
         source: RequestSource::Default,

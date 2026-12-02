@@ -5,6 +5,13 @@
 // never a UI thread.
 #![allow(clippy::disallowed_methods)]
 
+// The pixel snapshots need only the host builder; the core-loop suite drives
+// the whole runner (its event constructors and call log).
+#[allow(dead_code)]
+#[path = "support/fake_launch.rs"]
+mod fake_launch;
+#[path = "support/hero_shell.rs"]
+mod hero_shell;
 #[path = "support/library_rails.rs"]
 mod library_rails;
 mod support;
@@ -17,7 +24,7 @@ use std::{
 };
 
 use anyhow::{bail, ensure, Context as _, Result};
-use crosshook_ui::testing::{fixture_app, initialize, open_root};
+use crosshook_ui::testing::{fixture_app, fixture_editor, initialize, open_root_at};
 use crosshook_widgets::{
     icons::IconAssets,
     theme::{fonts, Contrast, Theme, ThemeOptions},
@@ -114,6 +121,23 @@ fn lavapipe_manifest() -> Result<PathBuf> {
     bail!("lavapipe manifest missing; install mesa-vulkan-drivers or set CROSSHOOK_LAVAPIPE_ICD");
 }
 
+/// The viewport in logical pixels, as `open_root_at` takes it.
+fn logical((width, height): (u32, u32)) -> (f32, f32) {
+    (width as f32, height as f32)
+}
+
+/// What a scenario opens.
+enum Scenario {
+    /// The example pages of `tests/support`.
+    Example(Route),
+    /// The real shell on the Library, over the rails fixture.
+    Rails,
+    /// The real shell on Hero Detail over deterministic data.
+    Hero,
+    /// The profile editor over its fixture profile.
+    Editor,
+}
+
 fn compare_cases() -> Result<()> {
     use gpui_kit::test::TestWindowExt as _;
 
@@ -138,20 +162,44 @@ fn compare_cases() -> Result<()> {
     })?;
 
     let mut changed = Vec::new();
-    for (name, route, viewport) in [
-        ("library", Some(Route::Library), (960, 600)),
-        ("settings", Some(Route::Settings), (960, 600)),
-        ("launch-log", Some(Route::Logs), (960, 600)),
-        ("library-1280x800", None, (1280, 800)),
-        ("library-1920x1080", None, (1920, 1080)),
-        ("library-3440x1440", None, (3440, 1440)),
+    // Every core-loop screen at the Steam Deck (1280x800) and desk (1920x1080)
+    // widths, and the context rail's ultrawide width.
+    // The Launch options tab has no pixel baseline yet: its pipeline draws the
+    // status marks as text characters outside the embedded font, so they come
+    // from a system font and differ between machines (YAN-2794).
+    for (name, scenario, viewport) in [
+        ("library", Scenario::Example(Route::Library), (960, 600)),
+        ("settings", Scenario::Example(Route::Settings), (960, 600)),
+        ("launch-log", Scenario::Example(Route::Logs), (960, 600)),
+        ("library-1280x800", Scenario::Rails, (1280, 800)),
+        ("library-1920x1080", Scenario::Rails, (1920, 1080)),
+        ("library-3440x1440", Scenario::Rails, (3440, 1440)),
+        ("hero-detail-1280x800", Scenario::Hero, (1280, 800)),
+        ("hero-detail-1920x1080", Scenario::Hero, (1920, 1080)),
+        ("hero-detail-3440x1440", Scenario::Hero, (3440, 1440)),
+        ("profile-editor-1280x800", Scenario::Editor, (1280, 800)),
+        ("profile-editor-1920x1080", Scenario::Editor, (1920, 1080)),
     ] {
-        let window = if let Some(route) = route {
-            let data = ExampleData::load(&fixture)?;
-            cx.update(|cx| open_root(cx, support::build(data, route)))?
-                .0
-        } else {
-            cx.update(|cx| library_rails::open(cx, viewport))?
+        let window = match scenario {
+            Scenario::Example(route) => {
+                let data = ExampleData::load(&fixture)?;
+                cx.update(|cx| open_root_at(logical(viewport), cx, support::build(data, route)))?
+                    .0
+            }
+            Scenario::Rails => cx.update(|cx| library_rails::open(cx, viewport))?,
+            Scenario::Hero => hero_shell::open(&mut cx, viewport)?,
+            Scenario::Editor => {
+                // The editor answers its loads at once; one drain settles them.
+                let (window, view) =
+                    cx.update(|cx| open_root_at(logical(viewport), cx, fixture_editor()))?;
+                cx.run_until_parked();
+                ensure!(
+                    cx.update(|cx| view.read(cx).editor().load_state()
+                        == &crosshook_view_model::profile::editor::LoadState::Ready),
+                    "{name}: the fixture editor did not load"
+                );
+                window
+            }
         };
         // GPUI's test display defaults to 2×. Set a fixed device pixel scale.
         cx.simulate_window_scale_factor_change(window, 1.0);
@@ -247,7 +295,8 @@ fn compare_high_contrast_case() -> Result<()> {
     });
 
     let data = ExampleData::load(&fixture)?;
-    let (window, _) = cx.update(|cx| open_root(cx, support::build(data, Route::Library)))?;
+    let (window, _) =
+        cx.update(|cx| open_root_at((960., 600.), cx, support::build(data, Route::Library)))?;
     cx.simulate_window_scale_factor_change(window, 1.0);
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| window.render_frame(cx))?;

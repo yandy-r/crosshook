@@ -3,7 +3,7 @@
 - **Classic**: `ProfileFormSections.tsx` (Profiles page) and `HeroProfileEditorSections.tsx` (Hero Detail Profiles tab), with `profile-sections/`, `profile-form/`, `AutoPopulate.tsx`, `profileValidation.ts` and `createEmptyProfile.ts`, plus the Hero-only `GameMetadataBar.tsx`, `HeroProfileEditorExtras.tsx` and `useProfilesPageProton.ts` (YAN-2690).
 - **Native**: `crosshook-ui/src/screens/profiles/editor/` (view, the YAN-2690 extras in `extras.rs`, shared rendering in `render.rs`), `crosshook-view-model/src/profile/editor/` (state, validation and the `hints/` selectors), `crosshook-ui/src/bridge/profile_editor.rs` and `profile_editor/extras.rs` (services). The Hero Profiles tab embeds the workspace in the shell's focus scope; `--gallery=profile-editor[:<profile>]` opens the standalone editor. For a manual run, use a `gallery` build against an isolated `XDG_*` setup.
 - **Tracking**: Linear YAN-881, YAN-819 and YAN-2690, GitHub #745, #769 and #836.
-- **Tests**: view-model unit tests (`profile/editor/tests/`, `profile/editor/app/tests.rs`, `profile/editor/tests/hints/`), bridge tests (`bridge/profile_editor/tests.rs`, `bridge/profile_editor/extras.rs`: payloads, the core → view-model conversions and the production port on fixture stores), behavior tests on fixture stores (`crosshook-ui/tests/profile_editor.rs`, counting every port call per kind), and media/backdrop, hint and style snapshots (`screens/profiles/editor/sim_tests/`).
+- **Tests**: view-model unit tests (`profile/editor/tests/`, `profile/editor/app/tests.rs`, `profile/editor/tests/hints/`), bridge tests (`bridge/profile_editor/tests.rs`, `bridge/profile_editor/extras.rs`: payloads, the core → view-model conversions and the production port on fixture stores), behavior tests on fixture stores (`crosshook-ui/tests/profile_editor.rs`, counting every port call per kind), and media/backdrop, hint and style snapshots (`screens/profiles/editor/sim_tests/`), the core-loop suite in CI (`core_loop`, `profile_editor`, `profile_workspace`, `profile_exchange`, `hero_trainer`: `.github/workflows/native-ui-snapshots.yml`), and pixel snapshots `profile-editor-{1280x800,1920x1080}`.
 
 Status: ✅ ported and tested · ➖ intentionally different (reason given) · ⏭ gap, linked issue.
 
@@ -138,3 +138,14 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 | Community Export (`community_export_profile`, save dialog)         | Community Export…: portal save dialog (`<slug>.json`, Classic name), then `CommunityService::export_profile_file`                                                | ✅; toast names the file, not the path                                                                                                                                              |
 | Mark known good (history panel, per revision)                      | Mark Known-Good in the workspace and hero: tags the newest revision; disabled without metadata with Classic's text                                               | ➖ per-revision marking stays with history (M4-13)                                                                                                                                  |
 | Legacy import (`profile_import_legacy`, removed in #593; CLI only) | Import Legacy…: portal open dialog (`.profile`), review modal, `ProfileWriter::import_legacy` (one `O_NOFOLLOW` read, regular file, ≤ 64 KiB), opens the profile | ➖ never replaces a profile: a taken name stops before the review                                                                                                                   |
+
+## Snapshots
+
+The editor over a fixed profile (`testing::fixture_editor`: no store, Steam install or network is read), verified three times per PR by `.github/workflows/native-ui-snapshots.yml` on lavapipe.
+
+| Scenario                   | Fixture state and viewport | Approved hash (SHA-256)                                            |
+| -------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| `profile-editor-1280x800`  | "Alpha Quest", deck        | `626bea34f49569a8605b18b3908a3beec59f724c69f48292e1258d1b786a7cad` |
+| `profile-editor-1920x1080` | "Alpha Quest", desk        | `bd4eaaf3e4b5c80e2ed6f196622c5d63998ee6363dd7e51266b2e5a8becd2061` |
+
+- [x] Reviewed: the deck-width image (the Identity section's fields with the fixture values); the desk image by dimensions and content profile.
