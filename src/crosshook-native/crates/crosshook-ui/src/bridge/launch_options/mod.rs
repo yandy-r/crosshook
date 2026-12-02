@@ -24,6 +24,7 @@
 mod app;
 mod command_args;
 mod environment;
+mod protondb;
 mod steam;
 
 use crosshook_view_model::launch::options::{
@@ -46,6 +47,7 @@ pub use environment::{
     apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
     EnvironmentSaveOutcome,
 };
+pub use protondb::{enabled_option_ids, AppProtonDb, ProtonDbPort};
 pub use steam::SteamPreviewRequest;
 
 /// The service calls the Offline and Environment sub-tabs need. Every future

@@ -157,6 +157,58 @@ impl EnvironmentTab {
             .or_else(|| self.pending.clone())
     }
 
+    /// The optimizations the loaded profile enables (empty before a load).
+    pub fn enabled_option_ids(&self) -> Vec<String> {
+        self.base
+            .as_ref()
+            .map(crate::bridge::enabled_option_ids)
+            .unwrap_or_default()
+    }
+
+    /// Replaces the record (ProtonDB's "Apply Suggested Env Vars"): the
+    /// table shows `record` and the autosave writes it. Rows being edited
+    /// are replaced, as Classic's resync does. Returns `false`, changing
+    /// nothing, before a load or while a profile switch waits.
+    pub fn replace_record(
+        &mut self,
+        record: crosshook_view_model::launch::options::EnvVarRecord,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.pending_switch.is_some() {
+            return false;
+        }
+        let Some(draft) = self.draft.as_mut() else {
+            return false;
+        };
+        draft.reseed(&record);
+        self.report(cx);
+        cx.notify();
+        true
+    }
+
+    /// Puts back the `entries` of profile `profile` whose keys the record no
+    /// longer has (a ProtonDB apply whose optimizations were not enabled).
+    pub fn restore_missing(
+        &mut self,
+        profile: &str,
+        entries: Vec<(String, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.profile.as_deref() != Some(profile) {
+            return;
+        }
+        let Some(mut record) = self.current_record() else {
+            return;
+        };
+        let before = record.len();
+        for (key, value) in entries {
+            record.entry(key).or_insert(value);
+        }
+        if record.len() != before {
+            self.replace_record(record, cx);
+        }
+    }
+
     /// Whether the conflict prompt is open.
     pub fn conflict(&self) -> bool {
         self.conflict

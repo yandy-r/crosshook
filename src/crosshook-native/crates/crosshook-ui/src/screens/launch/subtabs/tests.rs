@@ -13,6 +13,8 @@ use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 mod command_args;
 mod drawn;
 mod fake;
+mod protondb;
+mod protondb_switch;
 mod steam;
 mod switching;
 
@@ -42,6 +44,8 @@ pub(super) fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option
         name: name.into(),
         method,
         trainer_host_path: trainer.into(),
+        steam_app_id: String::new(),
+        trainer_version: None,
     })
 }
 
@@ -51,6 +55,8 @@ pub(super) fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSu
         clipboard: fake.0.borrow().clipboard.clone(),
         announcer: None,
         overlays: None,
+        protondb: Some(Rc::new(fake.clone())),
+        links: None,
     };
     cx.update(|cx| cx.new(|cx| LaunchSubTabs::new(host, cx)))
 }
