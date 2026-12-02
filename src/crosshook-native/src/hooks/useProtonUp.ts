@@ -8,13 +8,16 @@ import type {
   ProtonUpInstallRequest,
   ProtonUpInstallResult,
   ProtonUpProvider,
-  ProtonUpSuggestion,
 } from '../types/protonup';
 
 interface UseProtonUpOptions {
   /** Auto-fetch catalog on mount. Defaults to false. */
   autoFetchCatalog?: boolean;
-  /** Steam client install path override. */
+  /**
+   * Steam client install path override. Accepted for callers that still pass
+   * it; the hook itself no longer reads it (the game suggestion moved to the
+   * backend's `protonup_suggest_for_game`).
+   */
   steamClientInstallPath?: string;
   /** Which provider catalog to list (GE-Proton vs Proton-CachyOS). Defaults to `ge-proton`. */
   catalogProvider?: ProtonUpProvider;
@@ -33,43 +36,18 @@ interface UseProtonUpResult {
   refreshCatalog: () => void;
   /** Install a specific version. Returns the install result. */
   installVersion: (request: ProtonUpInstallRequest) => Promise<ProtonUpInstallResult>;
+  /**
+   * Install a community-recommended version (for example a suggestion's
+   * `recommended_version`). The backend resolves the provider (the first
+   * catalog listing the version) and installs into its default trusted root.
+   */
+  installRecommended: (version: string) => Promise<ProtonUpInstallResult>;
   /** Whether an install is currently in progress. */
   installing: boolean;
-  /** Get suggestion for a community version string. */
-  getSuggestion: (communityVersion: string) => Promise<ProtonUpSuggestion>;
 }
 
 function normalizeError(error: unknown): string {
   return formatInvokeError(error);
-}
-
-const CATALOG_PROVIDERS: ProtonUpProvider[] = ['ge-proton', 'proton-cachyos', 'proton-em'];
-
-/**
- * Find which catalog contains `version` (checks GE first, then Proton-CachyOS).
- * Falls back to `ge-proton` when the version is absent from both (legacy install attempt).
- */
-export async function resolveProtonUpProviderForVersion(version: string): Promise<ProtonUpProvider> {
-  const trimmed = version.trim();
-  if (trimmed.length === 0) {
-    return 'ge-proton';
-  }
-
-  for (const provider of CATALOG_PROVIDERS) {
-    try {
-      const response = await callCommand<ProtonUpCatalogResponse>('protonup_list_available_versions', {
-        provider,
-        forceRefresh: false,
-      });
-      if (response.versions.some((v) => v.version === trimmed)) {
-        return provider;
-      }
-    } catch {
-      // Advisory path: try next provider
-    }
-  }
-
-  return 'ge-proton';
 }
 
 export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult {
@@ -84,7 +62,6 @@ export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult
   // is superseded by an effect rerun so the replacement fetch still forces.
   const pendingForceRefreshRef = useRef(false);
 
-  const steamClientInstallPath = options.steamClientInstallPath?.trim() ?? '';
   const autoFetchCatalog = options.autoFetchCatalog ?? false;
   const catalogProvider = options.catalogProvider ?? 'ge-proton';
 
@@ -141,39 +118,37 @@ export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult
     setFetchVersion((current) => current + 1);
   }, []);
 
-  const installVersion = useCallback(async (request: ProtonUpInstallRequest): Promise<ProtonUpInstallResult> => {
-    setInstalling(true);
-    try {
-      const result = await callCommand<ProtonUpInstallResult>('protonup_install_version', {
-        request,
-      });
-      return result;
-    } catch (error) {
-      return {
-        success: false,
-        error_kind: 'unknown',
-        error_message: normalizeError(error),
-      };
-    } finally {
-      setInstalling(false);
-    }
-  }, []);
-
-  const getSuggestion = useCallback(
-    async (communityVersion: string): Promise<ProtonUpSuggestion> => {
+  /** Both install commands share one `installing` flag and failure envelope. */
+  const runInstall = useCallback(
+    async (
+      command: 'protonup_install_version' | 'protonup_install_recommended',
+      args: Record<string, unknown>
+    ): Promise<ProtonUpInstallResult> => {
+      setInstalling(true);
       try {
-        return await callCommand<ProtonUpSuggestion>('protonup_get_suggestion', {
-          communityVersion,
-          steamClientInstallPath: steamClientInstallPath.length > 0 ? steamClientInstallPath : undefined,
-        });
-      } catch (_error) {
+        return await callCommand<ProtonUpInstallResult>(command, args);
+      } catch (error) {
         return {
-          status: 'unknown',
-          community_version: communityVersion.trim().length > 0 ? communityVersion : undefined,
+          success: false,
+          error_kind: 'unknown',
+          error_message: normalizeError(error),
         };
+      } finally {
+        setInstalling(false);
       }
     },
-    [steamClientInstallPath]
+    []
+  );
+
+  const installVersion = useCallback(
+    (request: ProtonUpInstallRequest): Promise<ProtonUpInstallResult> =>
+      runInstall('protonup_install_version', { request }),
+    [runInstall]
+  );
+
+  const installRecommended = useCallback(
+    (version: string): Promise<ProtonUpInstallResult> => runInstall('protonup_install_recommended', { version }),
+    [runInstall]
   );
 
   return {
@@ -183,8 +158,8 @@ export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult
     catalogError,
     refreshCatalog,
     installVersion,
+    installRecommended,
     installing,
-    getSuggestion,
   };
 }
 

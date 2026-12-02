@@ -24,30 +24,39 @@ fn fetch_needs_a_valid_nonzero_art_app_id_and_says_so() {
         assert!(!editor.can_fetch_art(COVER), "{bad:?}");
         assert!(editor.reduce(Intent::FetchArt(COVER)).is_empty(), "{bad:?}");
     }
-    // The trimmed, nonzero id is what the effect carries.
-    editor.reduce(text(APP_ID, " 440 "));
-    assert!(editor.can_fetch_art(COVER));
-    assert_eq!(
-        editor.reduce(Intent::FetchArt(COVER)),
-        [fetch_effect(3, COVER, "440")]
-    );
-    assert_eq!(editor.art_action(COVER), Some(ArtAction::Fetch));
-    // The Steam App ID of `steam_applaunch` wins over the runtime one.
-    editor.reduce(Intent::SetLaunchMethod(LaunchMethod::SteamApplaunch));
-    editor.reduce(text(ProfileField::SteamAppId, "570"));
-    assert!(editor.can_fetch_art(PORTRAIT));
-    assert_eq!(
-        editor.reduce(Intent::FetchArt(PORTRAIT)),
-        [fetch_effect(4, PORTRAIT, "570")]
-    );
-    // Switching back must not keep using the inactive Steam-only id.
-    editor.reduce(Intent::SetLaunchMethod(LaunchMethod::ProtonRun));
-    assert_eq!(
-        editor.reduce(Intent::FetchArt(BACKGROUND)),
-        [fetch_effect(5, BACKGROUND, "440")]
-    );
     assert!(is_valid_art_app_id(" 570 "));
     assert!(!is_valid_art_app_id("0"));
+    let editor = Script::new(editor)
+        // The trimmed, nonzero id is what the effect carries.
+        .step(text(APP_ID, " 440 "), [])
+        .assert_state(|e| assert!(e.can_fetch_art(COVER)))
+        .step(Intent::FetchArt(COVER), [fetch_effect(4, COVER, "440")])
+        .assert_state(|e| assert_eq!(e.art_action(COVER), Some(ArtAction::Fetch)))
+        // The Steam App ID of `steam_applaunch` wins over the runtime one.
+        // The method change is also a commit of the metadata app id, which
+        // resolves Steam-first and so is still the runtime id here.
+        .step(
+            Intent::SetLaunchMethod(LaunchMethod::SteamApplaunch),
+            [metadata_effect(5, "440")],
+        )
+        .step(text(ProfileField::SteamAppId, "570"), [])
+        .assert_state(|e| assert!(e.can_fetch_art(PORTRAIT)))
+        .step(
+            Intent::FetchArt(PORTRAIT),
+            [fetch_effect(6, PORTRAIT, "570")],
+        )
+        // Switching back must not keep using the inactive Steam-only id;
+        // the metadata app id keeps the Steam-first priority.
+        .step(
+            Intent::SetLaunchMethod(LaunchMethod::ProtonRun),
+            [metadata_effect(7, "570")],
+        )
+        .step(
+            Intent::FetchArt(BACKGROUND),
+            [fetch_effect(8, BACKGROUND, "440")],
+        )
+        .into_inner();
+    assert_eq!(editor.art_action(BACKGROUND), Some(ArtAction::Fetch));
 }
 
 #[test]
@@ -56,7 +65,7 @@ fn fetch_success_is_runtime_art_and_never_edits_the_draft() {
         .step(text(APP_ID, "440"), [])
         .step(
             Intent::FetchArt(BACKGROUND),
-            [fetch_effect(3, BACKGROUND, "440")],
+            [fetch_effect(4, BACKGROUND, "440")],
         )
         .assert_state(|e| {
             assert_eq!(e.art_action(BACKGROUND), Some(ArtAction::Fetch));
@@ -66,7 +75,7 @@ fn fetch_success_is_runtime_art_and_never_edits_the_draft() {
         // No duplicate fetch while one is in flight.
         .step(Intent::FetchArt(BACKGROUND), [])
         .step(
-            fetched(3, BACKGROUND, Ok(Some("/cache/440/background.png"))),
+            fetched(4, BACKGROUND, Ok(Some("/cache/440/background.png"))),
             [],
         )
         .assert_state(|e| {
@@ -100,8 +109,8 @@ fn fetch_offline_explains_the_cache_fallback() {
         .step(text(APP_ID, "440"), [])
         // Offline does not block fetch: the lookup is cache first.
         .assert_state(|e| assert!(e.can_fetch_art(COVER)))
-        .step(Intent::FetchArt(COVER), [fetch_effect(3, COVER, "440")])
-        .step(fetched(3, COVER, Ok(Some("/cache/440/cover.png"))), [])
+        .step(Intent::FetchArt(COVER), [fetch_effect(4, COVER, "440")])
+        .step(fetched(4, COVER, Ok(Some("/cache/440/cover.png"))), [])
         .assert_state(|e| {
             assert_eq!(
                 e.art_notice(COVER),
@@ -110,9 +119,9 @@ fn fetch_offline_explains_the_cache_fallback() {
         })
         .step(
             Intent::FetchArt(PORTRAIT),
-            [fetch_effect(4, PORTRAIT, "440")],
+            [fetch_effect(5, PORTRAIT, "440")],
         )
-        .step(fetched(4, PORTRAIT, Ok(None)), [])
+        .step(fetched(5, PORTRAIT, Ok(None)), [])
         .assert_state(|e| {
             assert_eq!(
                 e.art_notice(PORTRAIT),
@@ -143,16 +152,16 @@ fn fetch_without_an_api_key_points_to_settings() {
         .step(text(APP_ID, "440"), [])
         // Keyless does not block fetch either.
         .assert_state(|e| assert!(e.can_fetch_art(COVER)))
-        .step(Intent::FetchArt(COVER), [fetch_effect(3, COVER, "440")])
-        .step(fetched(3, COVER, Ok(Some("/cache/440/cover.png"))), [])
+        .step(Intent::FetchArt(COVER), [fetch_effect(4, COVER, "440")])
+        .step(fetched(4, COVER, Ok(Some("/cache/440/cover.png"))), [])
         .assert_state(|e| {
             assert_eq!(
                 e.art_notice(COVER),
                 info("No SteamGridDB API key: Cover art loaded from the local cache.").as_ref()
             );
         })
-        .step(Intent::FetchArt(COVER), [fetch_effect(4, COVER, "440")])
-        .step(fetched(4, COVER, Ok(None)), [])
+        .step(Intent::FetchArt(COVER), [fetch_effect(5, COVER, "440")])
+        .step(fetched(5, COVER, Ok(None)), [])
         .assert_state(|e| {
             assert_eq!(
                 e.art_notice(COVER),
@@ -216,7 +225,7 @@ fn fetch_errors_show_the_sanitized_message_and_cancel_is_silent() {
     assert_eq!(editor.art_action(COVER), Some(ArtAction::Fetch));
     assert!(editor.take_signals().is_empty());
     editor.reduce(fetched(
-        3,
+        4,
         COVER,
         Err(ServiceError::new(
             ServiceErrorKind::Internal,
@@ -236,7 +245,7 @@ fn fetch_errors_show_the_sanitized_message_and_cancel_is_silent() {
         "a new fetch drops the old notice"
     );
     editor.reduce(fetched(
-        4,
+        5,
         COVER,
         Err(ServiceError::new(ServiceErrorKind::Cancelled, "")),
     ));
@@ -250,13 +259,13 @@ fn clear_waits_for_the_slots_operation() {
     let _ = Script::new(opened())
         .step(text(COVER, "/art/cover.png"), [])
         .step(text(APP_ID, "440"), [])
-        .step(Intent::FetchArt(COVER), [fetch_effect(3, COVER, "440")])
+        .step(Intent::FetchArt(COVER), [fetch_effect(4, COVER, "440")])
         .step(text(COVER, ""), [])
         .assert_state(|e| {
             assert_eq!(e.draft().media.cover_art_path, "/art/cover.png");
             assert!(!e.is_editable(COVER));
         })
-        .step(fetched(3, COVER, Ok(None)), [])
+        .step(fetched(4, COVER, Ok(None)), [])
         .step(text(COVER, ""), [])
         .assert_state(|e| {
             assert_eq!(e.draft().media.cover_art_path, "");
@@ -295,10 +304,10 @@ fn media_operations_need_an_open_profile_and_an_art_field() {
     editor.reduce(text(APP_ID, "440"));
     assert!(editor.reduce(Intent::FetchArt(icon)).is_empty());
     assert!(editor
-        .reduce(imported(3, ProfileField::GameName, Ok(Some("/x.png"))))
+        .reduce(imported(4, ProfileField::GameName, Ok(Some("/x.png"))))
         .is_empty());
     assert!(editor
-        .reduce(fetched(3, icon, Ok(Some("/x.png"))))
+        .reduce(fetched(4, icon, Ok(Some("/x.png"))))
         .is_empty());
     assert_eq!(editor.art_notice(icon), None);
     assert!(editor.take_signals().is_empty());

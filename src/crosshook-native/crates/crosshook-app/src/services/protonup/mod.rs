@@ -17,6 +17,7 @@ mod install_root;
 mod messages;
 mod owners;
 mod progress;
+mod recommended;
 mod roots;
 mod seams;
 mod types;
@@ -40,6 +41,9 @@ pub const DEFAULT_PROVIDER_ID: &str = "ge-proton";
 /// Toolkit-independent Proton catalog, install and uninstall operations.
 #[derive(Clone)]
 pub struct ProtonUpService {
+    /// The shared metadata store: the provider catalog's cache and the
+    /// indexed community profiles behind the game suggestion.
+    metadata: MetadataStore,
     settings: SettingsStore,
     steam: SteamService,
     jobs: JobRegistry,
@@ -58,11 +62,14 @@ impl ProtonUpService {
         steam: SteamService,
         jobs: JobRegistry,
     ) -> Self {
-        let catalog = Arc::new(CoreCatalogSource { metadata });
+        let catalog = Arc::new(CoreCatalogSource {
+            metadata: metadata.clone(),
+        });
         let roots = Arc::new(CoreProtonRoots {
             steam: steam.clone(),
         });
         Self {
+            metadata,
             settings,
             steam,
             jobs,
@@ -76,6 +83,7 @@ impl ProtonUpService {
     /// Builds the service with injected seams.
     #[cfg(test)]
     pub(crate) fn with_seams(
+        metadata: MetadataStore,
         settings: SettingsStore,
         steam: SteamService,
         jobs: JobRegistry,
@@ -84,6 +92,7 @@ impl ProtonUpService {
         roots: Arc<dyn ProtonRootSource>,
     ) -> Self {
         Self {
+            metadata,
             settings,
             steam,
             jobs,

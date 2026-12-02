@@ -8,6 +8,10 @@
 //!
 //! The gallery uses the editor as a standalone view. Hero Profiles draws
 //! the same form in the shell's focus scope.
+//! The YAN-2690 advisory extras (`extras`) draw between the header and the
+//! form-error banner, the umu coverage note sits by the Runner select, and
+//! the Profile Name and prefix dependency inputs offer text suggestions
+//! created once and synced from the view-model (never a service call).
 
 mod art;
 mod autosave_view;
@@ -15,6 +19,7 @@ mod backdrop;
 mod chip;
 mod conflict;
 mod controls;
+mod extras;
 mod media;
 mod render;
 mod runtime;
@@ -32,7 +37,8 @@ use crosshook_view_model::profile::editor::{
 };
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
-use crosshook_widgets::form::{SelectState, TextInputState};
+use crosshook_widgets::form::{SelectState, Suggestions, TextInputState};
+use crosshook_widgets::overlay::Overlays;
 use gpui::{AppContext as _, Context, Entity, ScrollHandle, Subscription, Window};
 
 use crate::bridge::{
@@ -59,6 +65,9 @@ fn in_body(id: &FocusId) -> bool {
 pub struct ProfileEditorView {
     standalone_focus: Option<FocusLayer>,
     editor: ProfileEditorModel,
+    #[cfg(feature = "test-support")]
+    /// Existing-profile open requests, including autosave reloads (test observation only).
+    opened_profiles: Vec<String>,
     runner: Rc<dyn ProfileEditorRuntime>,
     art: Option<art::EditorArt>,
     /// Art inputs may change on load/blur/import/Clear, never per keystroke.
@@ -70,6 +79,11 @@ pub struct ProfileEditorView {
     selects: HashMap<ProfileField, Entity<SelectState>>,
     proton_select: Entity<SelectState>,
     dependency_input: Entity<TextInputState>,
+    /// Rows the Profile Name input offers: the existing profile names,
+    /// synced from the editor context (no service call).
+    name_suggestions: Suggestions,
+    /// Rows the prefix dependency input offers: the static known verbs.
+    dependency_suggestions: Suggestions,
     /// The section body's scroll position, so keyboard focus moves reveal
     /// controls below the fold.
     body_scroll: ScrollHandle,
@@ -87,7 +101,11 @@ pub struct ProfileEditorView {
     /// so Tab reaches it and dialogs return focus to it.
     toolbar: Option<Toolbar>,
     /// Overlays this view draws as the root (a standalone workspace).
-    root_overlays: Option<crosshook_widgets::overlay::Overlays>,
+    root_overlays: Option<Overlays>,
+    /// The window's overlay host, passed by every real host (owned through
+    /// [`Self::host_overlays`] or embedded through [`Self::set_overlays`]);
+    /// tooltips open in it.
+    overlays: Option<Overlays>,
     /// A control to focus once the open profile is ready and it is enabled
     /// (a host returning focus after its action reloaded the editor).
     focus_when_ready: Option<FocusId>,
@@ -174,9 +192,22 @@ impl ProfileEditorView {
         .into_iter()
         .map(|field| (field, cx.new(|_| SelectState::new())))
         .collect();
+        // One `Suggestions` per input, created here and kept: the rows are
+        // replaced in place, never rebuilt per frame.
+        let name_suggestions = Suggestions::new(window, cx);
+        let dependency_suggestions = Suggestions::new(window, cx);
+        dependency_suggestions.set(
+            ProfileEditorModel::default()
+                .prefix_dependency_suggestions()
+                .iter()
+                .copied(),
+            cx,
+        );
         let mut view = Self {
             standalone_focus: Some(FocusLayer::new(ID_PREFIX, cx)),
             editor: ProfileEditorModel::default(),
+            #[cfg(feature = "test-support")]
+            opened_profiles: Vec::new(),
             runner,
             art,
             art_refresh: true,
@@ -186,6 +217,8 @@ impl ProfileEditorView {
             selects,
             proton_select: cx.new(|_| SelectState::new()),
             dependency_input: cx.new(|cx| TextInputState::new(window, cx)),
+            name_suggestions,
+            dependency_suggestions,
             body_scroll: ScrollHandle::new(),
             pending_focus: None,
             autosave: None,
@@ -194,6 +227,7 @@ impl ProfileEditorView {
             save_review: None,
             toolbar: None,
             root_overlays: None,
+            overlays: None,
             focus_when_ready: None,
             locked: false,
             _subscriptions: subscriptions,
@@ -205,6 +239,10 @@ impl ProfileEditorView {
 
     /// Opens a saved profile, or a new one.
     pub fn open(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
+        #[cfg(feature = "test-support")]
+        if let OpenTarget::Existing(name) = &target {
+            self.opened_profiles.push(name.clone());
+        }
         if let Some(host) = self.autosave.as_mut() {
             host.suspended = false;
         }
@@ -214,6 +252,12 @@ impl ProfileEditorView {
     /// The editor state (tests and hosts read selectors from it).
     pub fn editor(&self) -> &ProfileEditorModel {
         &self.editor
+    }
+
+    /// Existing-profile open requests, including autosave reloads (test observation only).
+    #[cfg(feature = "test-support")]
+    pub fn opened_profiles_for_test(&self) -> &[String] {
+        &self.opened_profiles
     }
 
     /// The live-region announcer the editor speaks through.
@@ -268,10 +312,11 @@ impl ProfileEditorView {
     }
 
     /// Makes this view the overlay root: `overlays` follows this view's
-    /// focus layer and is drawn by it (a standalone workspace window).
+    /// focus layer and is drawn by it (a standalone workspace window). The
+    /// handle is kept for the view's own tooltips (see [`Self::set_overlays`]).
     pub fn host_overlays(
         &mut self,
-        overlays: crosshook_widgets::overlay::Overlays,
+        overlays: Overlays,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

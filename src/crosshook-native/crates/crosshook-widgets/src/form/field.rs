@@ -13,14 +13,16 @@ use crate::theme::ColorToken;
 /// Wraps a control with its label (and a `*` when required), help text and error.
 ///
 /// The error comes from [`FieldStatus`] and replaces the help text while it shows, so the
-/// layout below the control keeps one line. The label, help and error carry debug selectors
-/// `field-label:<id>`, `field-help:<id>`, `field-error:<id>` and `field-required:<id>` for tests.
+/// layout below the control keeps one line; a [`Field::hint`] is a second line that stays. The
+/// label, help, hint and error carry debug selectors `field-label:<id>`, `field-help:<id>`,
+/// `field-hint:<id>`, `field-error:<id>` and `field-required:<id>` for tests.
 #[derive(IntoElement)]
 pub struct Field {
     id: SharedString,
     label: SharedString,
     required: bool,
     help: Option<SharedString>,
+    hint: Option<SharedString>,
     status: FieldStatus,
     control: Option<AnyElement>,
 }
@@ -33,6 +35,7 @@ impl Field {
             label: label.into(),
             required: false,
             help: None,
+            hint: None,
             status: FieldStatus::default(),
             control: None,
         }
@@ -47,6 +50,14 @@ impl Field {
     /// Help text under the control, hidden while an error shows.
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {
         self.help = Some(help.into());
+        self
+    }
+
+    /// A second line under the help text (or the error) for a remark that outlives both, such as
+    /// what a lookup found for the value. It shows alongside the help and stays while an error
+    /// shows.
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
         self
     }
 
@@ -81,7 +92,16 @@ impl RenderOnce for Field {
                         .child("*"),
                 )
             });
-        let below = match (self.status.error, self.help) {
+        // A line of secondary text under the control (the help, or the hint).
+        let line = |text: SharedString, selector: String| {
+            styles::text(&theme, TextRole::Caption)
+                .apply(div())
+                .text_color(theme.color(ColorToken::TextSubtle))
+                .debug_selector(move || selector.clone())
+                .child(text)
+                .into_any_element()
+        };
+        let help_or_error = match (self.status.error, self.help) {
             (Some(error), _) => {
                 let element = styles::text(&theme, TextRole::Caption)
                     .apply(div())
@@ -95,22 +115,17 @@ impl RenderOnce for Field {
                 let element = gpui_base::TestSupportExt::test_support(element);
                 Some(element.child(error).into_any_element())
             }
-            (None, Some(help)) => Some(
-                styles::text(&theme, TextRole::Caption)
-                    .apply(div())
-                    .text_color(theme.color(ColorToken::TextSubtle))
-                    .debug_selector(|| format!("field-help:{id}"))
-                    .child(help)
-                    .into_any_element(),
-            ),
+            (None, Some(help)) => Some(line(help, format!("field-help:{id}"))),
             (None, None) => None,
         };
+        let hint = self.hint.map(|hint| line(hint, format!("field-hint:{id}")));
         div()
             .flex()
             .flex_col()
             .gap(theme.spacing(6.0))
             .child(label)
             .children(self.control)
-            .children(below)
+            .children(help_or_error)
+            .children(hint)
     }
 }

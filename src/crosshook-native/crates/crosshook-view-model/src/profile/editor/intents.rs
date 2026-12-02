@@ -8,13 +8,21 @@
 //! hooks, injection) is written back unchanged. Unknown TOML keys never
 //! cross into the editor (the load clears them, as Classic's `profile_load`
 //! does); `ProfileWriter::save` restores them from the file on disk.
+//!
+//! The advisory hints (`super::hints`) add four effects and their answers:
+//! the umu coverage check, the game metadata lookup, the community runtime
+//! suggestion and its install. Like the other helpers they never run per
+//! keystroke: they are requested on load, on blur and on commit-style edits,
+//! and a late answer to an older request is dropped.
 
 use super::autopopulate::{AutoPopulateResult, AutoPopulateTarget};
 use super::fields::{EditorSection, PickerSpec, ProfileField};
+use super::hints::{ProtonSuggestion, SteamMetadataLookupResult};
 use super::sections::{TrainerLoadingMode, UmuPreference};
 use super::state::{EditorContext, ProfileDraft, ProtonInstallOption};
 use crate::error::ServiceError;
 use crate::form::SubmitId;
+use crate::launch::preview::CsvCoverage;
 use crate::launch::LaunchMethod;
 
 /// Identifies one request so a late answer to an older one is ignored.
@@ -146,6 +154,40 @@ pub enum EditorIntent<B> {
     },
     /// Apply one auto-populate proposal.
     ApplyAutoPopulate(AutoPopulateTarget),
+    /// Answer to [`EditorEffect::CheckUmuCoverage`].
+    UmuCoverageLoaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Coverage of the app id, or why the check failed (shown as
+        /// unknown).
+        result: Result<CsvCoverage, ServiceError>,
+    },
+    /// Answer to [`EditorEffect::FetchGameMetadata`].
+    GameMetadataLoaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// The lookup, or why it failed (shown as unavailable).
+        result: Result<SteamMetadataLookupResult, ServiceError>,
+    },
+    /// Answer to [`EditorEffect::LoadProtonSuggestion`].
+    ProtonSuggestionLoaded {
+        /// Request id from the effect.
+        request: RequestId,
+        /// The suggestion, or why the lookup failed (no suggestion then).
+        result: Result<ProtonSuggestion, ServiceError>,
+    },
+    /// Dismiss was pressed on the runtime suggestion banner.
+    DismissSuggestion,
+    /// Install recommended was pressed on the runtime suggestion banner.
+    InstallSuggestedProton,
+    /// Answer to [`EditorEffect::InstallProtonVersion`]: `Ok` once the
+    /// runtime is installed; an error's message is shown in the banner.
+    ProtonVersionInstalled {
+        /// Request id from the effect.
+        request: RequestId,
+        /// Install outcome.
+        result: Result<(), ServiceError>,
+    },
     /// Open Settings from a media helper (no service call).
     OpenSettings,
     /// Save was pressed.
@@ -250,6 +292,46 @@ pub enum EditorEffect<B> {
         field: ProfileField,
         /// Trimmed, valid, nonzero art app id.
         app_id: String,
+    },
+    /// Check whether the umu database has a row for `app_id`; answer with
+    /// [`EditorIntent::UmuCoverageLoaded`].
+    CheckUmuCoverage {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Trimmed umu app id (`RuntimeDraft::umu_app_id`), nonempty.
+        app_id: String,
+    },
+    /// Look up the Steam details of `app_id` (cache first, as the service
+    /// decides); answer with [`EditorIntent::GameMetadataLoaded`].
+    FetchGameMetadata {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Trimmed ASCII-digits app id, nonempty.
+        app_id: String,
+    },
+    /// Find the community Proton suggestion for `game_name`, reading the
+    /// installed runtimes under `steam_client_install_path` (`None` lets the
+    /// backend pick its default); answer with
+    /// [`EditorIntent::ProtonSuggestionLoaded`]. Matching the game name to a
+    /// community profile and comparing its Proton version with the installed
+    /// runtimes is the bridge's work.
+    LoadProtonSuggestion {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Trimmed game name, nonempty.
+        game_name: String,
+        /// Effective Steam client root; `None` when none is known.
+        steam_client_install_path: Option<String>,
+    },
+    /// Install Proton `version` (the banner's recommended version) into the
+    /// backend's default trusted install root; answer with
+    /// [`EditorIntent::ProtonVersionInstalled`]. Resolving the provider and
+    /// running the install job is the bridge's work.
+    InstallProtonVersion {
+        /// Echo in the answer.
+        request: RequestId,
+        /// Recommended version, nonblank.
+        version: String,
     },
     /// Save the profile through `ProfileWriter`; answer with
     /// [`EditorIntent::SaveFinished`].

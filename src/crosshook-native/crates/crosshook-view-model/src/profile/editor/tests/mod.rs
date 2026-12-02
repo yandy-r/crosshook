@@ -3,6 +3,7 @@
 
 mod art;
 mod async_helpers;
+mod hints;
 mod persisted;
 mod rules;
 mod save;
@@ -37,9 +38,10 @@ fn context() -> EditorContext {
             },
         ],
         trainer_types_error: None,
-        global_umu_preference: UmuPreference::Umu,
+        global_umu_preference: UmuPreference::Auto,
         offline_mode: false,
         has_steamgriddb_api_key: true,
+        profile_names: vec!["Alpha".to_owned(), "Beta".to_owned(), "gamma".to_owned()],
     }
 }
 
@@ -60,8 +62,39 @@ fn loaded(name: Option<&str>, draft: ProfileDraft) -> Result<Box<LoadedProfile<u
     }))
 }
 
+/// An answer that leaves no suggestion (the advisory path shows nothing).
+fn no_suggestion() -> Result<ProtonSuggestion, ServiceError> {
+    Ok(ProtonSuggestion::default())
+}
+
+/// The suggestion lookup `Alpha` starts on load (rid 3).
+fn suggestion_effect(request: u64, game_name: &str, root: Option<&str>) -> Effect {
+    Effect::LoadProtonSuggestion {
+        request: rid(request),
+        game_name: game_name.to_owned(),
+        steam_client_install_path: root.map(str::to_owned),
+    }
+}
+
+/// A game metadata lookup of `app_id`.
+fn metadata_effect(request: u64, app_id: &str) -> Effect {
+    Effect::FetchGameMetadata {
+        request: rid(request),
+        app_id: app_id.to_owned(),
+    }
+}
+
+/// A umu coverage check of `app_id`.
+fn umu_effect(request: u64, app_id: &str) -> Effect {
+    Effect::CheckUmuCoverage {
+        request: rid(request),
+        app_id: app_id.to_owned(),
+    }
+}
+
 /// Mounted, context loaded, `Alpha` open, Proton installs requested (rid 2)
-/// and answered with nothing.
+/// and answered with nothing, and the runtime suggestion (rid 3) answered
+/// with none.
 fn opened() -> Editor {
     opened_with(context())
 }
@@ -83,15 +116,25 @@ fn opened_with(context: EditorContext) -> Editor {
                 request: rid(1),
                 result: loaded(Some("Alpha"), saved_draft()),
             },
-            [Effect::ListProtonInstalls {
-                request: rid(2),
-                steam_client_install_path: Some("/steam".to_owned()),
-            }],
+            [
+                Effect::ListProtonInstalls {
+                    request: rid(2),
+                    steam_client_install_path: Some("/steam".to_owned()),
+                },
+                suggestion_effect(3, "Alpha Game", Some("/steam")),
+            ],
         )
         .step(
             Intent::ProtonInstallsLoaded {
                 request: rid(2),
                 result: Ok(Vec::new()),
+            },
+            [],
+        )
+        .step(
+            Intent::ProtonSuggestionLoaded {
+                request: rid(3),
+                result: no_suggestion(),
             },
             [],
         )
@@ -215,7 +258,7 @@ fn stale_load_answers_are_ignored() {
         .step(
             Intent::Open(OpenTarget::Existing("Beta".to_owned())),
             [Effect::LoadProfile {
-                request: rid(3),
+                request: rid(4),
                 name: "Beta".to_owned(),
             }],
         )
@@ -232,7 +275,7 @@ fn stale_load_answers_are_ignored() {
         })
         .step(
             Intent::Loaded {
-                request: rid(3),
+                request: rid(4),
                 result: Err(ServiceError::new(ServiceErrorKind::NotFound, "missing")),
             },
             [],

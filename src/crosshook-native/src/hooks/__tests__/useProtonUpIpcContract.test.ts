@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveProtonUpProviderForVersion, useProtonUp } from '../useProtonUp';
+import type { ProtonUpInstallResult } from '../../../types/protonup';
+import { useProtonUp } from '../useProtonUp';
 
 // Tauri v2 maps the Rust `force_refresh: Option<bool>` param to the top-level
 // invoke key `forceRefresh`. A snake_case key is dropped, so the param is
@@ -11,6 +12,7 @@ vi.mock('@/lib/ipc', () => ({
 }));
 
 const EMPTY_CATALOG = { versions: [], cache: { stale: false, offline: false } };
+const INSTALLED: ProtonUpInstallResult = { success: true, installed_path: '/compat/GE-Proton9-1' };
 
 function listVersionsCalls(): Record<string, unknown>[] {
   return callCommandMock.mock.calls
@@ -18,21 +20,14 @@ function listVersionsCalls(): Record<string, unknown>[] {
     .map(([, args]) => args as Record<string, unknown>);
 }
 
+function commandNames(): string[] {
+  return callCommandMock.mock.calls.map(([name]) => name);
+}
+
 describe('useProtonUp IPC contract', () => {
   beforeEach(() => {
     callCommandMock.mockReset();
     callCommandMock.mockResolvedValue(EMPTY_CATALOG);
-  });
-
-  it('resolveProtonUpProviderForVersion sends forceRefresh=false as a camelCase key', async () => {
-    await resolveProtonUpProviderForVersion('GE-Proton9-1');
-
-    const calls = listVersionsCalls();
-    expect(calls.length).toBeGreaterThan(0);
-    for (const args of calls) {
-      expect(args).toHaveProperty('forceRefresh', false);
-      expect(args).not.toHaveProperty('force_refresh');
-    }
   });
 
   it('sends forceRefresh=false on the initial fetch and forceRefresh=true after refreshCatalog', async () => {
@@ -98,5 +93,73 @@ describe('useProtonUp IPC contract', () => {
       refreshGate.resolve(EMPTY_CATALOG);
       await refreshGate.promise;
     });
+  });
+});
+
+describe('installRecommended IPC contract', () => {
+  beforeEach(() => {
+    callCommandMock.mockReset();
+    callCommandMock.mockResolvedValue(INSTALLED);
+  });
+
+  it('sends only the version: no provider scan and no request envelope', async () => {
+    const { result } = renderHook(() => useProtonUp());
+
+    await act(async () => {
+      await result.current.installRecommended('GE-Proton9-1');
+    });
+
+    expect(callCommandMock.mock.calls).toEqual([['protonup_install_recommended', { version: 'GE-Proton9-1' }]]);
+    expect(commandNames()).not.toContain('protonup_list_available_versions');
+    expect(commandNames()).not.toContain('protonup_install_version');
+  });
+
+  it('keeps installVersion on its request envelope', async () => {
+    const { result } = renderHook(() => useProtonUp());
+    const request = { provider: 'ge-proton', version: 'GE-Proton9-1', target_root: '' };
+
+    await act(async () => {
+      await result.current.installVersion(request);
+    });
+
+    expect(callCommandMock.mock.calls).toEqual([['protonup_install_version', { request }]]);
+  });
+
+  it('raises the shared installing flag while the recommended install is in flight', async () => {
+    const gate = Promise.withResolvers<ProtonUpInstallResult>();
+    callCommandMock.mockReturnValue(gate.promise);
+    const { result } = renderHook(() => useProtonUp());
+
+    expect(result.current.installing).toBe(false);
+    let pending!: Promise<ProtonUpInstallResult>;
+    act(() => {
+      pending = result.current.installRecommended('GE-Proton9-1');
+    });
+    await waitFor(() => expect(result.current.installing).toBe(true));
+
+    await act(async () => {
+      gate.resolve(INSTALLED);
+      await pending;
+    });
+    expect(result.current.installing).toBe(false);
+    await expect(pending).resolves.toEqual(INSTALLED);
+  });
+
+  it('turns a command failure into the failed result envelope and clears installing', async () => {
+    callCommandMock.mockRejectedValue(new Error('offline mode is enabled'));
+    const { result } = renderHook(() => useProtonUp());
+
+    let pending!: Promise<ProtonUpInstallResult>;
+    act(() => {
+      pending = result.current.installRecommended('GE-Proton9-1');
+    });
+    const settled = await pending;
+
+    expect(settled).toEqual({
+      success: false,
+      error_kind: 'unknown',
+      error_message: 'offline mode is enabled',
+    });
+    await waitFor(() => expect(result.current.installing).toBe(false));
   });
 });

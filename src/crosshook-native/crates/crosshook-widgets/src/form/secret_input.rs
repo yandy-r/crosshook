@@ -236,6 +236,7 @@ impl SecretInput {
             id: FocusId::from(self.id.to_string()),
             input: &input,
             label: self.label.to_string(),
+            suggestions: None,
             zone: self.zone,
             layer: 0,
             invalid: self.invalid,

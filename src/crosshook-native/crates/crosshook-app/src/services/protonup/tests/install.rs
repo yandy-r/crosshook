@@ -11,7 +11,7 @@ use super::super::messages::{
 };
 use super::super::progress::next_progress;
 use super::super::ProtonInstallStart;
-use super::helpers::{finished, ge_catalog, owner, request, Harness, Mode};
+use super::helpers::{corrupt_settings, finished, ge_catalog, owner, request, Harness, Mode};
 use crate::AppErrorKind;
 
 fn catalog_entry() -> crosshook_core::protonup::ProtonUpAvailableVersion {
@@ -286,12 +286,6 @@ async fn legacy_install_success_is_returned_and_the_job_is_reaped() {
         .unwrap();
     assert!(result.success, "{result:?}");
     assert_eq!(harness.jobs.job_counts(), (0, 0));
-}
-
-fn corrupt_settings(harness: &Harness) {
-    let path = harness.settings.settings_path();
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, b"offline_mode = [not valid toml").unwrap();
 }
 
 #[tokio::test]

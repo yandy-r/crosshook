@@ -259,6 +259,9 @@ impl ProfileWorkspaceView {
                     *view.rename.borrow_mut() = None;
                     view.set_busy(None, cx);
                     let host_selects_profile = view.host_selects_profile;
+                    // This workspace or its host opens the rename result;
+                    // the autosave machine need not reload the bus echo.
+                    view.echoes.expect(&old, &new);
                     view.editor.update(cx, |editor, cx| {
                         if !host_selects_profile {
                             editor.open(OpenTarget::Existing(new.clone()), cx);
@@ -358,6 +361,7 @@ impl ProfileWorkspaceView {
             view.set_busy(None, cx);
             match result {
                 Ok(_) => {
+                    view.echoes.expect(&current, &previous);
                     if !view.host_selects_profile {
                         view.editor.update(cx, |editor, cx| {
                             editor.open(OpenTarget::Existing(previous.clone()), cx);
