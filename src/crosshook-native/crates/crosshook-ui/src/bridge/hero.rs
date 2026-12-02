@@ -100,6 +100,7 @@ pub fn hero_intents(event: UiEvent) -> Vec<HeroIntent> {
         UiEvent::Session(_)
         | UiEvent::GameExited { .. }
         | UiEvent::GameArtChanged
+        | UiEvent::BackgroundProtectionChanged
         | UiEvent::StartupJobFinished(_) => Vec::new(),
     }
 }

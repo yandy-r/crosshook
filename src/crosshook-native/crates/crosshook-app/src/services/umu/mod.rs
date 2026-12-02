@@ -7,6 +7,8 @@ mod seams;
 use std::sync::Arc;
 
 use crosshook_core::metadata::MetadataStore;
+use crosshook_core::settings::SettingsStore;
+use tokio::sync::Mutex;
 
 use seams::{CoreUmuRefresher, UmuRefresher};
 
@@ -15,14 +17,18 @@ use seams::{CoreUmuRefresher, UmuRefresher};
 pub struct UmuService {
     metadata: MetadataStore,
     refresher: Arc<dyn UmuRefresher>,
+    refreshing: Arc<Mutex<()>>,
+    settings: Option<SettingsStore>,
 }
 
 impl UmuService {
     /// Builds the service with the production umu database refresher.
-    pub fn new(metadata: MetadataStore) -> Self {
+    pub fn new(metadata: MetadataStore, settings: SettingsStore) -> Self {
         Self {
             metadata,
             refresher: Arc::new(CoreUmuRefresher),
+            refreshing: Arc::default(),
+            settings: Some(settings),
         }
     }
 
@@ -34,6 +40,8 @@ impl UmuService {
         Self {
             metadata,
             refresher,
+            refreshing: Arc::default(),
+            settings: None,
         }
     }
 }

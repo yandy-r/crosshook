@@ -94,3 +94,55 @@ async fn refresh_errors_are_path_free_and_categorized() {
         assert!(!error.message().contains("http"));
     }
 }
+
+#[tokio::test]
+async fn bootstrap_and_manual_refresh_share_one_gate() {
+    use tokio::sync::Notify;
+
+    #[derive(Default)]
+    struct HeldRefresh {
+        entered: Notify,
+        release: Notify,
+    }
+
+    impl UmuRefresher for HeldRefresh {
+        fn refresh(&self) -> BoxFuture<'_, Result<UmuDatabaseRefreshStatus, Error>> {
+            Box::pin(async {
+                self.entered.notify_one();
+                self.release.notified().await;
+                Ok(status(true, "downloaded"))
+            })
+        }
+    }
+
+    let refresher = Arc::new(HeldRefresh::default());
+    let service =
+        UmuService::with_refresher(MetadataStore::open_in_memory().unwrap(), refresher.clone());
+    // Bootstrap uses a clone, just like the production startup job.
+    let startup = service.clone();
+    let job = tokio::spawn(async move { startup.refresh().await });
+    refresher.entered.notified().await;
+    let error = service.refresh().await.unwrap_err();
+    assert_eq!(error.kind(), AppErrorKind::Conflict);
+    refresher.release.notify_one();
+    assert!(job.await.unwrap().unwrap().refreshed);
+}
+
+#[tokio::test]
+async fn offline_refresh_returns_before_calling_the_refresher() {
+    use crosshook_core::settings::{AppSettingsData, SettingsStore};
+
+    let dir = tempfile::tempdir().unwrap();
+    let settings = SettingsStore::with_base_path(dir.path().to_owned());
+    settings
+        .save(&AppSettingsData {
+            offline_mode: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let mut service = service(Ok(status(true, "downloaded")));
+    service.settings = Some(settings);
+    let error = service.refresh().await.unwrap_err();
+    assert_eq!(error.kind(), AppErrorKind::Unavailable);
+    assert_eq!(error.message(), "Offline mode is enabled");
+}

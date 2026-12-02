@@ -197,3 +197,31 @@ fn protection_state_serializes_snake_case() {
     let json = serde_json::to_string(&BackgroundProtectionState::NotApplicable).unwrap();
     assert_eq!(json, "\"not_applicable\"");
 }
+
+#[tokio::test]
+async fn denied_request_can_be_retried_once_and_publishes_transitions() {
+    use crate::{AppEvent, EventBus};
+
+    let denied = FakePortal::new(true, Outcome::Fail(BackgroundRequestError::PortalDenied));
+    let granted = FakePortal::new(true, Outcome::Grant);
+    let holder = BackgroundGrantHolder::for_portal(&denied);
+    let bus = EventBus::default();
+    let mut events = bus.subscribe();
+    assert!(!holder.retry(&granted, &bus).await);
+    holder.request_and_store(&denied).await;
+    assert_eq!(holder.status(), (BackgroundProtectionState::Degraded, true));
+    assert!(holder.retry(&granted, &bus).await);
+    assert_eq!(
+        holder.status(),
+        (BackgroundProtectionState::Available, false)
+    );
+    assert_eq!(
+        events.recv().await,
+        Some(AppEvent::BackgroundProtectionChanged)
+    );
+    assert_eq!(
+        events.recv().await,
+        Some(AppEvent::BackgroundProtectionChanged)
+    );
+    assert!(!holder.retry(&denied, &bus).await);
+}

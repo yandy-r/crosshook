@@ -7,8 +7,8 @@
 //! this module draws it and turns input into intents. The framework is
 //! the reusable part later issues plug into: a section is one
 //! [`SettingsSection`] entry, one `*_section` builder and its patch
-//! fields. M3-09 (storage health, diagnostic export), M3-10 (Advanced
-//! content) and M4-08 (manage launchers) slots render as unwired
+//! fields. M3-09 (storage health, diagnostic export) and M4-08
+//! (manage launchers) slots render as unwired
 //! placeholders. Appearance/accessibility changes apply live through
 //! the theme; renderer and profiles-directory changes show the restart
 //! banner. The SteamGridDB key only ever travels as a [`Secret`].
@@ -29,12 +29,13 @@ mod steamgriddb;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crosshook_view_model::settings::runtime_services::RuntimeServices;
 use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
 use crosshook_widgets::form::{SecretInputState, SelectState, TextInputState};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::theme::Theme;
-use gpui::{App, AppContext as _, Context, Entity, ScrollHandle, Window};
+use gpui::{App, AppContext as _, Context, Entity, ScrollHandle, Task, Window};
 
 use crate::bridge::{dispatch_observed, EffectRunner};
 use crate::platform::dialogs::FileDialogs;
@@ -63,6 +64,8 @@ pub type AppearanceFn = Rc<
 pub struct SettingsHost {
     /// Runs the view-model's effects (load, saves, key, recent, reset).
     pub runner: Rc<dyn EffectRunner<SettingsPageModel>>,
+    /// App runtime and event source for Advanced Settings.
+    pub runtime_services: Option<crate::bridge::Session>,
     /// Portal file/directory pickers (M1-22, no gtk3).
     pub dialogs: Rc<dyn FileDialogs>,
     /// Allow-listed OpenURI links.
@@ -109,6 +112,9 @@ pub fn section_icon(section: SettingsSection) -> Icon {
 pub struct SettingsScreen {
     vm: SettingsPageModel,
     runner: Rc<dyn EffectRunner<SettingsPageModel>>,
+    runtime_services: RuntimeServices,
+    runtime_session: Option<crate::bridge::Session>,
+    runtime_events: Option<Task<()>>,
     dialogs: Rc<dyn FileDialogs>,
     links: Rc<dyn ExternalLinks>,
     overlays: Overlays,
@@ -145,6 +151,9 @@ impl SettingsScreen {
         Self {
             vm: SettingsPageModel::new(),
             runner: host.runner,
+            runtime_services: RuntimeServices::default(),
+            runtime_session: host.runtime_services,
+            runtime_events: None,
             dialogs: host.dialogs,
             links: host.links,
             overlays,
@@ -223,7 +232,7 @@ impl SettingsScreen {
             let callback = on_section.clone();
             window.defer(cx, move |window, cx| callback(section, window, cx));
         } else {
-            self.dispatch(PageIntent::SelectSection(section), cx);
+            self.restore_section(section, cx);
         }
     }
 
@@ -231,6 +240,11 @@ impl SettingsScreen {
     pub fn restore_section(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
         if self.vm.section() != section {
             self.dispatch(PageIntent::RestoreSection(section), cx);
+        }
+        if section == SettingsSection::Advanced {
+            // The shell retains this screen across routes. Lookups during a
+            // launch can change the cache without a profile event.
+            self.reload_runtime_services(cx);
         }
     }
 
@@ -350,6 +364,7 @@ const SELECT_IDS: &[&str] = &[
     "settings.general.launch-method",
     "settings.general.trainer-mode",
     "settings.runner.preference",
+    "settings.advanced.coverage-profile",
     "settings.appearance.density",
     "settings.appearance.renderer",
     "settings.appearance.log-filter",

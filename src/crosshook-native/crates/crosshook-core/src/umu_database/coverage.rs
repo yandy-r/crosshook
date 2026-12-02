@@ -36,31 +36,51 @@ pub fn check_coverage(app_id: &str, store: Option<&str>) -> CsvCoverage {
     if app_id.is_empty() {
         return CsvCoverage::Unknown;
     }
-    let Some(path) = paths::resolve_umu_database_path() else {
-        return CsvCoverage::Unknown;
-    };
-    let store_key = store.unwrap_or("steam").to_ascii_lowercase();
+    let store = store.unwrap_or("steam").to_ascii_lowercase();
+    with_index(|entry| {
+        if entry.index.contains_key(&(store, app_id.to_owned())) {
+            CsvCoverage::Found
+        } else {
+            CsvCoverage::Missing
+        }
+    })
+    .unwrap_or(CsvCoverage::Unknown)
+}
+
+/// The effective CSV snapshot, whether downloaded by CrossHook or installed locally.
+pub struct DatabaseSnapshot {
+    pub updated_at: SystemTime,
+    pub downloaded: bool,
+    pub entries: usize,
+}
+
+pub fn database_snapshot() -> Option<DatabaseSnapshot> {
+    let cache_path = paths::cache_path();
+    with_index(|entry| DatabaseSnapshot {
+        updated_at: entry.mtime,
+        downloaded: cache_path.as_ref() == Some(&entry.path),
+        entries: entry.index.len(),
+    })
+}
+
+fn with_index<T>(read: impl FnOnce(&CacheEntry) -> T) -> Option<T> {
+    let path = paths::resolve_umu_database_path()?;
     let mutex = CACHE.get_or_init(|| Mutex::new(None));
     let mut guard = mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (mtime, size) = match fs::metadata(&path) {
-        Ok(m) => match m.modified() {
-            Ok(t) => (t, m.len()),
-            Err(_) => return CsvCoverage::Unknown,
-        },
-        Err(_) => return CsvCoverage::Unknown,
-    };
+    let metadata = fs::metadata(&path).ok()?;
+    let mtime = metadata.modified().ok()?;
+    let size = metadata.len();
 
-    let needs_reload = match guard.as_ref() {
-        Some(e) => e.path != path || e.mtime != mtime || e.size != size,
-        None => true,
-    };
-    if needs_reload {
+    if guard
+        .as_ref()
+        .is_none_or(|entry| entry.path != path || entry.mtime != mtime || entry.size != size)
+    {
         match load_index(&path) {
             Ok(index) => {
                 *guard = Some(CacheEntry {
-                    path: path.clone(),
+                    path,
                     mtime,
                     size,
                     index,
@@ -69,21 +89,10 @@ pub fn check_coverage(app_id: &str, store: Option<&str>) -> CsvCoverage {
             Err(err) => {
                 tracing::warn!(path = %path.display(), %err, "failed to parse umu-database CSV");
                 *guard = None;
-                return CsvCoverage::Unknown;
             }
         }
     }
-
-    let Some(entry) = guard.as_ref() else {
-        return CsvCoverage::Unknown;
-    };
-    let found = entry.index.contains_key(&(store_key, app_id.to_string()));
-    tracing::debug!(app_id, store = ?store, found, "umu-database coverage lookup");
-    if found {
-        CsvCoverage::Found
-    } else {
-        CsvCoverage::Missing
-    }
+    guard.as_ref().map(read)
 }
 
 fn load_index(path: &Path) -> csv::Result<Index> {

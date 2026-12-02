@@ -120,6 +120,8 @@ impl SettingsPageModel {
                 if draft.runner != base.runner {
                     patch.runner = Some(draft.runner);
                 }
+            }
+            SettingsSection::Advanced => {
                 if draft.umu_lookup_enabled != base.umu_lookup_enabled {
                     patch.umu_lookup_enabled = Some(draft.umu_lookup_enabled);
                 }
@@ -212,7 +214,6 @@ impl SettingsPageModel {
                 }
             }
             SettingsSection::SteamGridDb
-            | SettingsSection::Advanced
             | SettingsSection::ManageLaunchers
             | SettingsSection::StorageHealth
             | SettingsSection::DiagnosticExport => return None,

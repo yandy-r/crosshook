@@ -156,6 +156,7 @@ pub fn is_bridged(event: &AppEvent) -> bool {
     !matches!(
         event,
         AppEvent::GameArtChanged
+            | AppEvent::BackgroundProtectionChanged
             | AppEvent::HealthScanCompleted { .. }
             | AppEvent::OfflineReadinessScanCompleted { .. }
             | AppEvent::VersionScanCompleted { .. }

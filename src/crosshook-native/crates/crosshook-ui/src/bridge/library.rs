@@ -209,7 +209,9 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
         UiEvent::Session(event) | UiEvent::GameExited { event, .. } => {
             vec![LibraryIntent::Session(event)]
         }
-        UiEvent::GameArtChanged | UiEvent::StartupJobFinished(_) => Vec::new(),
+        UiEvent::GameArtChanged
+        | UiEvent::StartupJobFinished(_)
+        | UiEvent::BackgroundProtectionChanged => Vec::new(),
     }
 }
 

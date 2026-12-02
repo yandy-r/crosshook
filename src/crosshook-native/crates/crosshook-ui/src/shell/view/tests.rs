@@ -105,6 +105,7 @@ impl ExternalLinks for NoLinks {
 fn fake_settings_host() -> crate::screens::settings::SettingsHost {
     crate::screens::settings::SettingsHost {
         runner: Rc::new(FakeSettingsRunner),
+        runtime_services: None,
         dialogs: Rc::new(NoDialogs),
         links: Rc::new(NoLinks),
         on_section: None,

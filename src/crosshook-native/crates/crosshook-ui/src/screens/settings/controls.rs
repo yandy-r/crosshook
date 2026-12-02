@@ -155,6 +155,29 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.command_button(
+            id,
+            label,
+            enabled,
+            move |view, cx| {
+                view.dispatch(intent.clone(), cx);
+            },
+            focus,
+            window,
+            cx,
+        )
+    }
+
+    pub(super) fn command_button(
+        &mut self,
+        id: impl Into<FocusId>,
+        label: &'static str,
+        enabled: bool,
+        activate: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = Theme::global(cx).clone();
         let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
             .apply(div().flex().items_center().justify_center())
@@ -162,15 +185,14 @@ impl SettingsScreen {
             .child(label);
         let view = cx.weak_entity();
         Focusable::new(
-            FocusId::from(id),
+            id.into(),
             Zone::Content,
             A11y::new(Role::Button, label),
             face,
         )
         .disabled(!enabled)
         .on_activate(move |_, cx| {
-            let intent = intent.clone();
-            view.update(cx, |view, cx| view.dispatch(intent, cx)).ok();
+            view.update(cx, |view, cx| activate(view, cx)).ok();
         })
         .build(focus, window, cx)
     }

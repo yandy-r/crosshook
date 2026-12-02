@@ -19,6 +19,8 @@ use super::Session;
 pub enum UiEvent {
     /// Events were missed: refetch every piece of state shown.
     Resync,
+    /// The Background portal retry changed state.
+    BackgroundProtectionChanged,
     /// Profiles changed on disk or in metadata.
     ProfilesChanged {
         /// Affected profiles; empty means "any profile".
@@ -51,6 +53,7 @@ impl UiEvent {
 pub fn ui_event(event: &AppEvent) -> Option<UiEvent> {
     match event {
         AppEvent::Resync { .. } => Some(UiEvent::Resync),
+        AppEvent::BackgroundProtectionChanged => Some(UiEvent::BackgroundProtectionChanged),
         AppEvent::ProfilesChanged { reason, names, .. } => Some(UiEvent::ProfilesChanged {
             names: names.clone(),
             favorite_only: *reason == ProfileChangeReason::FavoriteToggled,

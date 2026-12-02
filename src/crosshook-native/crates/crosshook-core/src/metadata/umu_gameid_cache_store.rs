@@ -214,6 +214,27 @@ pub(crate) fn get_stale_umu_gameid_cache_entry(
     )
 }
 
+pub(crate) fn counts(conn: &Connection) -> Result<super::UmuGameIdCacheCounts, MetadataStoreError> {
+    conn.query_row(
+        "SELECT COUNT(CASE WHEN status = 'found' THEN 1 END),
+                COUNT(CASE WHEN status = 'missing' THEN 1 END),
+                COUNT(CASE WHEN status = 'error' THEN 1 END)
+         FROM umu_gameid_lookup_cache",
+        [],
+        |row| {
+            Ok(super::UmuGameIdCacheCounts {
+                hits: row.get(0)?,
+                misses: row.get(1)?,
+                errors: row.get(2)?,
+            })
+        },
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "count umu GAMEID cache entries",
+        source,
+    })
+}
+
 pub(crate) fn clear_umu_gameid_cache(conn: &Connection) -> Result<usize, MetadataStoreError> {
     conn.execute("DELETE FROM umu_gameid_lookup_cache", [])
         .map_err(|source| MetadataStoreError::Database {
