@@ -5,7 +5,9 @@
 //! regression, never a reason to regenerate them. The only change since the
 //! baseline is the move onto the launch service (YAN-837): `proton_run` and
 //! native output reaches stdout and its diagnosis (N1, N2, P1) and the launched process's status
-//! is the exit code (N2, N3, S2). Only the temporary root and D4's two timestamp
+//! is the exit code (N2, N3, S2). D2's `proton_run` environment also lists the
+//! profile's Steam app ID as `SteamAppId`/`SteamGameId`/`STEAM_COMPAT_APP_ID`
+//! (YAN-2828). Only the temporary root and D4's two timestamp
 //! representations are masked. Every started launch writes one history row.
 //! Replay, invalid UTF-8, CRLF and unterminated lines are intentionally excluded.
 

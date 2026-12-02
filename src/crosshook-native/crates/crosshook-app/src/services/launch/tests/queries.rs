@@ -419,7 +419,7 @@ async fn enrich_umu_gameid_uses_the_steam_app_id_for_steam_requests() {
     enrich_umu_gameid(&harness.settings, &harness.metadata, &mut req).await;
 
     let resolution = req.resolved_umu_game_id.expect("resolution is set");
-    assert_eq!(resolution.game_id, "12345");
+    assert_eq!(resolution.game_id, "umu-12345");
     assert_eq!(req.method, METHOD_STEAM_APPLAUNCH);
 }
 

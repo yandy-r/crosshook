@@ -1,0 +1,114 @@
+//! The Steam app a `proton_run` launch belongs to, as the game and trainer
+//! processes see it.
+//!
+//! Games built on the Steam API read `SteamAppId`/`SteamGameId` when they ship
+//! no `steam_appid.txt`; without one they exit at once (YAN-2828). Direct
+//! Proton reads `STEAM_COMPAT_APP_ID` too. umu-run (1.4.4, `umu_run.py`
+//! `set_env`) overwrites all three from `GAMEID` and only derives a non-zero
+//! app ID from a `umu-<id>` GAMEID, so the umu path gets that form.
+
+use std::collections::BTreeMap;
+
+use crate::launch::LaunchRequest;
+use crate::steam::validate_steam_app_id;
+
+/// Environment keys that carry the Steam app ID to the game and to Proton.
+pub const STEAM_APP_ID_ENV_KEYS: [&str; 3] = ["SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID"];
+
+/// The Steam app ID of a launch: `steam.app_id`, else `runtime.steam_app_id`
+/// (the precedence the umu GAMEID resolver uses).
+///
+/// Only a valid, non-zero Steam app ID counts (1–12 ASCII digits); anything
+/// else is treated as no app ID, so a bad profile value never reaches the game.
+pub fn launch_steam_app_id(request: &LaunchRequest) -> Option<&str> {
+    pick_steam_app_id(&request.steam.app_id, &request.runtime.steam_app_id)
+}
+
+/// `steam_section` if set, else `runtime_field`, kept only when usable (see
+/// [`is_usable_steam_app_id`]). A set but unusable `steam_section` does not
+/// fall back.
+pub fn pick_steam_app_id<'a>(steam_section: &'a str, runtime_field: &'a str) -> Option<&'a str> {
+    let steam = steam_section.trim();
+    let id = if steam.is_empty() {
+        runtime_field.trim()
+    } else {
+        steam
+    };
+    is_usable_steam_app_id(id).then_some(id)
+}
+
+/// `true` for a non-empty, non-zero Steam app ID of 1–12 ASCII digits.
+pub fn is_usable_steam_app_id(id: &str) -> bool {
+    !id.is_empty() && validate_steam_app_id(id).is_ok() && id.bytes().any(|b| b != b'0')
+}
+
+/// The umu GAMEID that maps to a Steam app: `umu-<app id>`. A bare numeric
+/// GAMEID makes umu-run export app ID `0`.
+pub fn umu_game_id_for_steam_app_id(app_id: &str) -> String {
+    format!("umu-{app_id}")
+}
+
+/// Exports the launch's Steam app ID (see [`launch_steam_app_id`]) as
+/// [`STEAM_APP_ID_ENV_KEYS`]; does nothing when there is none.
+///
+/// Callers apply `custom_env_vars` afterwards, so a user value still wins.
+pub fn merge_steam_app_id_into_map(map: &mut BTreeMap<String, String>, request: &LaunchRequest) {
+    let Some(app_id) = launch_steam_app_id(request) else {
+        return;
+    };
+    for key in STEAM_APP_ID_ENV_KEYS {
+        map.insert(key.to_string(), app_id.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(steam: &str, runtime: &str) -> LaunchRequest {
+        let mut request = LaunchRequest::default();
+        request.steam.app_id = steam.to_string();
+        request.runtime.steam_app_id = runtime.to_string();
+        request
+    }
+
+    #[test]
+    fn steam_section_wins_over_runtime_field() {
+        assert_eq!(launch_steam_app_id(&request("70", "999")), Some("70"));
+        assert_eq!(launch_steam_app_id(&request("  ", " 999 ")), Some("999"));
+        assert_eq!(launch_steam_app_id(&request("", "")), None);
+    }
+
+    #[test]
+    fn invalid_steam_section_does_not_fall_back_to_runtime_field() {
+        assert_eq!(launch_steam_app_id(&request("12a", "999")), None);
+    }
+
+    #[test]
+    fn rejects_zero_non_digit_and_overlong_ids() {
+        for id in ["0", "000", "12a", "-1", "1 2", "1234567890123", "١٢"] {
+            assert!(!is_usable_steam_app_id(id), "{id:?}");
+        }
+        for id in ["1", "070", "2322010", "123456789012"] {
+            assert!(is_usable_steam_app_id(id), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn umu_game_id_uses_the_umu_prefix() {
+        assert_eq!(umu_game_id_for_steam_app_id("287700"), "umu-287700");
+    }
+
+    #[test]
+    fn merge_exports_all_keys_or_none() {
+        let mut map = BTreeMap::new();
+        merge_steam_app_id_into_map(&mut map, &request("", "2322010"));
+        for key in STEAM_APP_ID_ENV_KEYS {
+            assert_eq!(map.get(key).map(String::as_str), Some("2322010"), "{key}");
+        }
+
+        let mut empty = BTreeMap::new();
+        merge_steam_app_id_into_map(&mut empty, &request("", "0"));
+        assert!(empty.is_empty());
+    }
+}

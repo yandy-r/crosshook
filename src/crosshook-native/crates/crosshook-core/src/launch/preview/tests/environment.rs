@@ -10,7 +10,9 @@ use crate::profile::TrainerLoadingMode;
 
 #[test]
 fn preview_runtime_environment_matches_proton_setup_for_compat_root() {
-    let (_td, request) = proton_request();
+    let (_td, mut request) = proton_request();
+    // Direct Proton: umu-run gets the compat-data root as WINEPREFIX instead.
+    request.umu_preference = crate::settings::UmuPreference::Proton;
     let preview = build_launch_preview(&request).expect("preview");
     let environment = preview.environment.expect("environment");
     let proton_setup = preview.proton_setup.expect("proton setup");
@@ -31,6 +33,8 @@ fn preview_runtime_environment_matches_proton_setup_for_compat_root() {
 #[test]
 fn preview_runtime_environment_matches_proton_setup_for_pfx_root() {
     let (_td, mut request) = proton_request();
+    // Direct Proton: umu-run gets the compat-data root as WINEPREFIX instead.
+    request.umu_preference = crate::settings::UmuPreference::Proton;
     let prefix_path = Path::new(&request.runtime.prefix_path).join("pfx");
     fs::create_dir_all(&prefix_path).expect("create pfx dir");
     request.runtime.prefix_path = prefix_path.to_string_lossy().into_owned();
@@ -291,4 +295,52 @@ fn preview_steam_branch_does_not_push_protonpath() {
         preview.proton_setup.unwrap().umu_run_path.is_none(),
         "Steam ProtonSetup.umu_run_path must be None"
     );
+}
+
+/// The preview lists the Steam app ID and umu's compat-data WINEPREFIX exactly
+/// as the built game command carries them (YAN-2828, YAN-2829).
+#[test]
+fn preview_steam_identity_and_umu_prefix_match_the_runtime_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let umu_stub = dir.path().join("umu-run");
+    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    for preference in [
+        crate::settings::UmuPreference::Umu,
+        crate::settings::UmuPreference::Proton,
+    ] {
+        let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
+        let (td, mut request) = proton_request();
+        fs::create_dir_all(Path::new(&request.runtime.prefix_path).join("pfx")).unwrap();
+        request.runtime.steam_app_id = "2322010".to_string();
+        request.umu_preference = preference;
+
+        let preview = build_launch_preview(&request).expect("preview");
+        let environment = preview.environment.expect("environment");
+        let command = crate::launch::script_runner::build_proton_game_command(
+            &request,
+            &td.path().join("parity.log"),
+        )
+        .expect("command");
+
+        for key in [
+            "WINEPREFIX",
+            "STEAM_COMPAT_DATA_PATH",
+            "SteamAppId",
+            "SteamGameId",
+            "STEAM_COMPAT_APP_ID",
+        ] {
+            let previewed = environment
+                .iter()
+                .find(|variable| variable.key == key)
+                .map(|variable| variable.value.clone());
+            let built = command
+                .as_std()
+                .get_envs()
+                .find_map(|(k, v)| (k == key).then(|| v.map(|v| v.to_string_lossy().into_owned())));
+            assert_eq!(previewed, built.flatten(), "{preference:?} {key}");
+        }
+    }
 }

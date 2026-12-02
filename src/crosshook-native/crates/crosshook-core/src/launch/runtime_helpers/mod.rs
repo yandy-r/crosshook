@@ -2,6 +2,7 @@ pub mod environment;
 pub mod path_resolution;
 pub mod platform;
 pub mod proton_command;
+pub mod steam_app_identity;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,11 @@ pub use path_resolution::{
 };
 
 pub use platform::{is_unshare_net_available, resolve_umu_run_path};
+
+pub use steam_app_identity::{
+    is_usable_steam_app_id, launch_steam_app_id, merge_steam_app_id_into_map,
+    umu_game_id_for_steam_app_id, STEAM_APP_ID_ENV_KEYS,
+};
 
 pub use proton_command::{
     build_direct_proton_command_with_wrappers_in_directory, build_gamescope_args,

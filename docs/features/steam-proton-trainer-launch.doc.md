@@ -129,6 +129,15 @@ custom_args = ["-nologos"]
 
 Saved profiles autosave this section after a short debounce, like launch optimizations. For **`steam_applaunch`**, editing command arguments updates the copy/paste Steam line in the UI only — CrossHook still does not write into Steam; paste the new line into Steam’s Launch Options yourself. For **`proton_run`**, the same tokens are applied when CrossHook builds the real game command. **`native`** profiles do not support command arguments in the current implementation.
 
+## Steam games under `proton_run`
+
+When a **`proton_run`** profile has a Steam App ID (`steam.app_id`, else `runtime.steam_app_id`; 1–12 digits, not `0`), the game and trainer get it as `SteamAppId`, `SteamGameId` and `STEAM_COMPAT_APP_ID`. Games that ship no `steam_appid.txt` need this to start. Launch hooks see the same values.
+
+- **umu-run:** the GAMEID is `umu-<app id>`, with no `STORE`. umu-run derives the app ID only from that form, and umu-protonfixes looks up Steam games' fixes as `gamefixes-umu/umu-<app id>`. A **umu GAMEID** override in the profile is passed unchanged. umu-run gets the compat-data directory (`…/compatdata/<app id>`) as `WINEPREFIX`, so it leaves Steam's `pfx` alone instead of adding its own files and a `pfx -> .` link inside it.
+- **Direct Proton:** `WINEPREFIX` stays `…/pfx` and `STEAM_COMPAT_DATA_PATH` the compat-data directory, as before.
+
+Custom env vars still win: set `SteamAppId` or `SteamGameId` in the profile to override the derived value.
+
 ## Custom environment variables
 
 Per-profile custom env vars are edited in the Profile panel alongside launch settings. They apply after **Launch Optimizations** on the same key, so user-defined values override optimization-derived ones. For **`steam_applaunch`**, they appear in the generated Steam Launch Options string (not applied automatically to `steam -applaunch` — you must paste/update the line in Steam). **`proton_run`** applies them directly to CrossHook-built `proton run` commands.

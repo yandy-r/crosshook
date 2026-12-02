@@ -1,4 +1,10 @@
-use crate::launch::{runtime_helpers::resolve_umu_run_path, LaunchRequest, METHOD_STEAM_APPLAUNCH};
+use std::collections::BTreeMap;
+
+use crate::launch::request::UmuGameIdResolutionSource;
+use crate::launch::runtime_helpers::{
+    is_usable_steam_app_id, launch_steam_app_id, resolve_umu_run_path, umu_game_id_for_steam_app_id,
+};
+use crate::launch::{LaunchRequest, METHOD_STEAM_APPLAUNCH};
 
 /// Returns the best available identifier for umu-run's `GAMEID`.
 ///
@@ -20,29 +26,67 @@ pub(crate) fn resolve_steam_app_id_for_umu(request: &LaunchRequest) -> &str {
     ""
 }
 
+/// The `GAMEID` umu-run gets.
+///
+/// Precedence: the launch-time resolution → `runtime.umu_game_id` (explicit
+/// override, passed as-is) → the launch's Steam app ID → `umu-0`. A Steam app
+/// ID becomes `umu-<id>`: umu-run (1.4.4 `set_env`) derives `SteamAppId`,
+/// `SteamGameId` and `STEAM_COMPAT_APP_ID` only from a `umu-<id>` GAMEID and
+/// exports `0` for a bare number (YAN-2828).
 pub(super) fn resolved_umu_game_id_for_env(request: &LaunchRequest) -> String {
     if let Some(resolution) = &request.resolved_umu_game_id {
         let trimmed = resolution.game_id.trim();
         if !trimmed.is_empty() {
+            if resolution.source == UmuGameIdResolutionSource::SteamAppId
+                && is_usable_steam_app_id(trimmed)
+            {
+                return umu_game_id_for_steam_app_id(trimmed);
+            }
             return trimmed.to_string();
         }
     }
-    let trimmed = resolve_steam_app_id_for_umu(request).trim();
-    if trimmed.is_empty() {
-        "umu-0".to_string()
-    } else {
-        trimmed.to_string()
+    let explicit = request.runtime.umu_game_id.trim();
+    if !explicit.is_empty() {
+        return explicit.to_string();
     }
+    launch_steam_app_id(request)
+        .map(umu_game_id_for_steam_app_id)
+        .unwrap_or_else(|| "umu-0".to_string())
 }
 
+/// The `STORE` umu-run gets, if any. A GAMEID derived from a Steam app ID gets
+/// none: with `STORE=steam`, umu-protonfixes would look for
+/// `gamefixes-steam.umu-<id>`, which never exists, instead of the
+/// `gamefixes-umu.umu-<id>` links it ships for Steam games.
 pub(super) fn resolved_umu_store_for_env(request: &LaunchRequest) -> Option<String> {
     request
         .resolved_umu_game_id
         .as_ref()
+        .filter(|resolution| resolution.source != UmuGameIdResolutionSource::SteamAppId)
         .and_then(|resolution| resolution.store.as_deref())
         .map(str::trim)
         .filter(|store| !store.is_empty())
         .map(str::to_string)
+}
+
+/// Points umu-run's `WINEPREFIX` at the compat-data directory.
+///
+/// umu-run treats `WINEPREFIX` as the compat-data directory: it runs
+/// `setup_pfx` there and sets `STEAM_COMPAT_DATA_PATH` to it. Given a Steam
+/// compatdata `…/<appid>/pfx` it wrote a `pfx -> .` link and its compat files
+/// into the real Wine prefix (YAN-2829). Given the root, it finds Steam's
+/// `pfx` directory and leaves it alone. A prefix without a `pfx` directory has
+/// the same value in both keys, so it is unchanged. `custom_env_vars` are
+/// applied later and still win.
+pub(super) fn point_umu_wineprefix_at_compat_data(env: &mut BTreeMap<String, String>) {
+    let Some(compat_data) = env
+        .get("STEAM_COMPAT_DATA_PATH")
+        .filter(|path| !path.trim().is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    env.insert("WINEPREFIX".to_string(), compat_data);
 }
 
 pub(crate) fn force_no_umu_for_launch_request(request: &LaunchRequest) -> bool {
@@ -111,7 +155,10 @@ pub(super) fn warn_on_umu_fallback(request: &LaunchRequest) {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolved_umu_game_id_for_env, resolved_umu_store_for_env};
+    use super::{
+        point_umu_wineprefix_at_compat_data, resolved_umu_game_id_for_env,
+        resolved_umu_store_for_env,
+    };
     use crate::launch::request::{
         UmuGameIdLookupKey, UmuGameIdResolution, UmuGameIdResolutionSource,
     };
@@ -132,10 +179,35 @@ mod tests {
     }
 
     #[test]
-    fn resolved_umu_game_id_uses_runtime_steam_app_id_when_steam_app_id_empty() {
+    fn resolved_umu_game_id_maps_runtime_steam_app_id_when_steam_app_id_empty() {
         let mut request = LaunchRequest::default();
         request.runtime.steam_app_id = "999".to_string();
-        assert_eq!(resolved_umu_game_id_for_env(&request), "999");
+        assert_eq!(resolved_umu_game_id_for_env(&request), "umu-999");
+    }
+
+    #[test]
+    fn resolved_umu_game_id_ignores_an_unusable_steam_app_id() {
+        let mut request = LaunchRequest::default();
+        request.steam.app_id = "0".to_string();
+        assert_eq!(resolved_umu_game_id_for_env(&request), "umu-0");
+    }
+
+    #[test]
+    fn point_umu_wineprefix_uses_compat_data_path_only_when_set() {
+        let mut env = std::collections::BTreeMap::from([
+            ("WINEPREFIX".to_string(), "/c/287700/pfx".to_string()),
+            (
+                "STEAM_COMPAT_DATA_PATH".to_string(),
+                "/c/287700".to_string(),
+            ),
+        ]);
+        point_umu_wineprefix_at_compat_data(&mut env);
+        assert_eq!(env["WINEPREFIX"], "/c/287700");
+
+        let mut no_compat =
+            std::collections::BTreeMap::from([("WINEPREFIX".to_string(), "/p".to_string())]);
+        point_umu_wineprefix_at_compat_data(&mut no_compat);
+        assert_eq!(no_compat["WINEPREFIX"], "/p");
     }
 
     #[test]
