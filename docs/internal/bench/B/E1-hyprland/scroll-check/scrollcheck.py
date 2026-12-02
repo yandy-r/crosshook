@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""scrollcheck.py <label> <geom 'x,y wxh'> <cursor_x> <cursor_y> [header_h]
+"""scrollcheck.py <label> <geom 'x,y wxh'> <cursor_x> <cursor_y> [header_h] [mask x0-x1,...]
 Wheel-driven native scroll check (Hyprland natural_scroll=true, so +1 scrolls content down)."""
-import json, subprocess, sys, time
+import json, os, subprocess, sys, time
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 label, geom, cx, cy = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 header_h = int(sys.argv[5]) if len(sys.argv) > 5 else 0
 masks = [tuple(int(v) for v in m.split("-")) for m in sys.argv[6].split(",")] if len(sys.argv) > 6 and sys.argv[6] else []
-out = Path.home() / ".cache/crosshook-orch/yan2464/shots" / label; out.mkdir(parents=True, exist_ok=True)
-uin = str(Path.home() / ".cache/crosshook-orch/yan2464/tools/uin.py")
+out = Path(os.environ.get("SCROLLCHECK_OUT", Path.home() / ".cache/crosshook-scrollcheck")) / label
+out.mkdir(parents=True, exist_ok=True)
+uin = str(Path(__file__).resolve().with_name("uin.py"))
 def shot(name):
     p = out / f"{name}.ppm"; subprocess.run(["grim", "-t", "ppm", "-g", geom, str(p)], check=True); return p
 def diff(a, b, box=None):
