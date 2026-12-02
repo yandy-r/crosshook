@@ -145,7 +145,7 @@ pub(super) fn install_proton_version(
     Box::pin(async move { work.await? })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
     use crosshook_view_model::profile::editor::{ProtonMatchStatus, SteamMetadataLookupState};
