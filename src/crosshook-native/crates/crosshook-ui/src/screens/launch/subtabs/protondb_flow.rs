@@ -21,6 +21,8 @@ use crosshook_view_model::launch::options::protondb::{
 };
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::ServiceError;
+use crosshook_widgets::overlay::ToastSpec;
+use crosshook_widgets::text::one_line;
 use gpui::{App, Context};
 
 use super::environment_tab::EnvironmentTab;
@@ -301,9 +303,22 @@ impl LaunchSubTabs {
             return;
         }
         let work = restore_missing_env(self.host.port.clone(), profile, removed);
-        call(cx, work, |_: &mut Self, result, _| {
-            if let Err(error) = result {
-                tracing::warn!(error = %error.message, "restoring ProtonDB-replaced variables failed");
+        let name = enable.profile.clone();
+        call(cx, work, move |this: &mut Self, result, cx| {
+            let Err(error) = result else {
+                return;
+            };
+            tracing::warn!(error = %error.message, "restoring ProtonDB-replaced variables failed");
+            // The profile may not be shown any more: tell the user with a toast.
+            if let Some(overlays) = this.host.overlays.as_ref() {
+                overlays.toast(
+                    ToastSpec::error(format!(
+                        "Could not restore the environment variables of \"{}\": {}",
+                        one_line(&name, 80),
+                        one_line(&error.message, 160)
+                    )),
+                    cx,
+                );
             }
         })
         .detach();
