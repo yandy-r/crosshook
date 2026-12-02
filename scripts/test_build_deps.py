@@ -249,10 +249,17 @@ esac''')
         (repo / "scripts/lib").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/build-release-binary.sh", repo / "scripts/build-release-binary.sh")
         shutil.copy2(ROOT / "scripts/lib/build-paths.sh", repo / "scripts/lib/build-paths.sh")
+        shutil.copy2(ROOT / "scripts/lib/runtime-helpers.sh", repo / "scripts/lib/runtime-helpers.sh")
         install_deps = repo / "scripts/install-native-build-deps.sh"
         install_deps.write_text("#!/usr/bin/env bash\nexit 0\n")
         install_deps.chmod(0o755)
-        (repo / "src/crosshook-native").mkdir(parents=True)
+        helpers = repo / "src/crosshook-native/runtime-helpers"
+        helpers.mkdir(parents=True)
+        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
+                     "steam-host-trainer-runner.sh"):
+            helper = helpers / name
+            helper.write_text("#!/bin/sh\n")
+            helper.chmod(0o755)
         return repo, repo / "scripts/build-release-binary.sh"
 
     def install_classic_cli_stub(self, path, name):
@@ -301,6 +308,30 @@ chmod +x "{out}/crosshook-native"
         self.assertIn("Built release binaries (stripped size):", result.stdout)
         self.assertIn("crosshook-native  0.0B", result.stdout)
         self.assertIn("crosshook-ui  0.0B", result.stdout)
+
+    def test_release_build_stages_runtime_helpers_next_to_binaries(self):
+        self.stub("pkg-config", "exit 0")
+        result = self.run_script("build-release-binary.sh", "--only-native")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dist = Path(self.env["DIST_DIR"])
+        source_dir = ROOT / "src/crosshook-native/runtime-helpers"
+        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
+                     "steam-host-trainer-runner.sh"):
+            staged = dist / name
+            self.assertTrue(staged.is_file(), name)
+            self.assertTrue(os.access(staged, os.X_OK), name)
+            self.assertEqual(staged.stat().st_mode & 0o777, 0o755, name)
+            self.assertEqual(staged.read_bytes(), (source_dir / name).read_bytes(), name)
+            self.assertIn(str(staged), result.stdout)
+
+    def test_release_build_fails_when_a_runtime_helper_is_missing(self):
+        repo, script = self.fallback_repo("missing-helper")
+        (repo / "src/crosshook-native/runtime-helpers/steam-launch-trainer.sh").unlink()
+        result = subprocess.run([str(script), "--only-tauri"], env=self.env,
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("steam-launch-trainer.sh", result.stderr)
+        self.assertIn("runtime helper", result.stderr)
 
     def test_only_tauri_skips_the_native_ui_build_and_its_check(self):
         result = self.run_script("build-release-binary.sh", "--only-tauri")
@@ -452,6 +483,20 @@ class DevNativeScriptTest(ScriptStubTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("cargo is required", result.stderr)
         self.assertFalse(self.log.exists())
+
+    def test_native_release_stages_runtime_helpers_next_to_binary(self):
+        result = self.run_dev("--native", "--release")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        target = Path(self.env["CARGO_TARGET_DIR"]) / "release"
+        source_dir = ROOT / "src/crosshook-native/runtime-helpers"
+        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
+                     "steam-host-trainer-runner.sh"):
+            staged = target / name
+            self.assertTrue(staged.is_file(), name)
+            self.assertTrue(os.access(staged, os.X_OK), name)
+            self.assertEqual(staged.stat().st_mode & 0o777, 0o755, name)
+            self.assertEqual(staged.read_bytes(), (source_dir / name).read_bytes(), name)
+            self.assertIn(str(staged), result.stdout)
 
     def test_renderer_and_release_need_native_mode(self):
         for args in (("--renderer", "gl"), ("--release",), ("--browser", "--release")):

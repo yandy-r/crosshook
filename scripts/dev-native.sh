@@ -6,6 +6,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib/build-paths.sh"
 # shellcheck source=lib/pick-free-port.sh
 source "$ROOT_DIR/scripts/lib/pick-free-port.sh"
+# shellcheck source=lib/runtime-helpers.sh
+source "$ROOT_DIR/scripts/lib/runtime-helpers.sh"
 NATIVE_DIR="$ROOT_DIR/src/crosshook-native"
 
 # The renderers crosshook-ui accepts for --renderer (crates/crosshook-ui/README.md).
@@ -121,6 +123,18 @@ run_native_ui_dev() {
     cargo_args+=(-- --renderer "$NATIVE_UI_RENDERER")
   fi
   export RUST_LOG="${RUST_LOG-$NATIVE_UI_RUST_LOG_DEFAULT}"
+
+  # Release builds have no source-tree fallback in runtime_helpers::resolve,
+  # so stage the helpers next to the binary cargo is about to run.
+  if (( NATIVE_UI_RELEASE )); then
+    local staged_helpers staged_helper
+    staged_helpers="$(stage_runtime_helpers "$CARGO_TARGET_DIR/$profile")" \
+      || die "failed to stage runtime helpers into $CARGO_TARGET_DIR/$profile"
+    echo "Runtime helpers:"
+    while IFS= read -r staged_helper; do
+      printf '  %s\n' "$staged_helper"
+    done <<< "$staged_helpers"
+  fi
 
   echo "Starting CrossHook native UI (crosshook-ui)..."
   echo "  profile=$profile"
