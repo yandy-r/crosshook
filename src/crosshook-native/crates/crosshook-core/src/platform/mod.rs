@@ -40,7 +40,9 @@ pub use host_fs::{
 pub use picked_path::{
     resolve_picked_host_path_default, resolve_picked_sandbox_path, HostPathError, PickedPathUse,
 };
-pub use steam_deck::is_steam_deck;
+pub use steam_deck::{
+    classify_handheld, is_steam_deck, Handheld, HandheldEnv, HandheldSignal, DECK_PANEL,
+};
 pub use xdg::override_xdg_for_flatpak_host_access;
 
 pub(crate) use env::{EnvSink, SystemEnv};

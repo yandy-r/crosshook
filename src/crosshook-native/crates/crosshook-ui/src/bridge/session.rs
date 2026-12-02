@@ -1,13 +1,14 @@
 //! Cheap handle to the bootstrapped app for gpui callbacks.
 
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::jobs::JobId;
 use crosshook_app::App;
 use crosshook_view_model::ServiceError;
 
+use super::controller_session::{self, ControllerSession};
 use super::layout_prefs::LayoutWriter;
 use super::pane_prefs::{PaneState, PaneWriter};
 use super::renderer_policy::StartupUi;
@@ -30,6 +31,8 @@ pub struct Session {
     ui: StartupUi,
     layout_writer: LayoutWriter,
     pane_writer: PaneWriter,
+    /// The controller resolution, fixed by [`Session::resolve_controller`].
+    controller: Arc<OnceLock<ControllerSession>>,
 }
 
 impl Session {
@@ -52,6 +55,7 @@ impl Session {
             ui,
             layout_writer,
             pane_writer,
+            controller: Arc::default(),
         }
     }
 
@@ -66,8 +70,34 @@ impl Session {
         ThemeOptions {
             contrast: resolve_contrast(self.ui.high_contrast, portal.high_contrast),
             reduced_motion: resolve_reduced_motion(self.ui.reduced_motion, portal.reduced_motion),
+            controller_mode: self.controller().enabled,
             ..self.ui.theme
         }
+    }
+
+    /// Fixes the session's controller mode and pad layout against the primary display's
+    /// logical size (`None` when unknown), which only the Deck fallback reads. The first call
+    /// wins; call it once the event loop runs, before the theme is installed.
+    pub fn resolve_controller(&self, display_size: Option<(u32, u32)>) -> ControllerSession {
+        *self.controller.get_or_init(|| {
+            let session = controller_session::resolve(self.ui.controller, display_size);
+            tracing::info!(
+                controller_mode = session.enabled,
+                steam_deck = session.steam_deck,
+                ?display_size,
+                "controller session resolved"
+            );
+            session
+        })
+    }
+
+    /// The session's controller mode and pad layout: the resolved value, or Phase A's
+    /// (no display known) before [`Session::resolve_controller`] runs.
+    pub fn controller(&self) -> ControllerSession {
+        self.controller
+            .get()
+            .copied()
+            .unwrap_or_else(|| controller_session::resolve(self.ui.controller, None))
     }
 
     /// The shell layout `settings.toml` held at startup.

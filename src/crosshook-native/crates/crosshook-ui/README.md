@@ -68,6 +68,21 @@ handoff, which `app.rs` fills from the bridge.
 - **Routes.** `Route` has the nine Classic routes; `Route::info()` is the
   registration table (sidebar label, section and icon, banner eyebrow, title,
   summary and art, the focus zones the route draws, whether it is ported).
+- **Banners.** Each page opens with its route's banner (`panels::banner`): only
+  the title is in the accessibility tree, as the page's level-1 heading
+  (`page.heading`); the eyebrow, summary and `Icon::Art*` illustration are
+  decorative.
+- **Skip link and prompt legend (YAN-813, `view/assist.rs`).** "Skip to main
+  content" is the first Tab stop: an empty sidebar-zone focusable drawn as the
+  root's first child (registration follows the element tree), shown as a pill
+  painted above the regions only while focused, and never a zone's remembered
+  item: it is Tab-only (`Focusable::tab_only`), so arrows, the D-pad,
+  Home/End, F6 and the bumpers never land on it. Activating it runs
+  `Shell::skip_to_content`. In controller mode a legend strip comes off the
+  bottom of the page body and is drawn above the overlays: A/B only while a
+  dialog or overlay is open, Y only when the focused control has a context menu
+  (gpui's `is_action_available(OpenContextMenu)`), plus LB/RB and LT/RT
+  (`crosshook_view_model::navigation::prompts`, `crosshook_widgets::prompts`).
 - **Layout.** `LayoutKey` is Classic's bucket (deck < 1100, narrow, desk ≥ 1440,
   uw ≥ 2200) plus three thresholds: height ≤ 820 (narrow uses the rail
   sidebar), height ≤ 720 (the console is a status bar) and width ≥ 3300 (the
@@ -247,7 +262,7 @@ and the gpui side in `input/`:
   fixed CrossHook-owned lines are logged: `gamepad input unavailable` and
   `gamepad input stopped`.
 
-`[ui].controller_mode` is startup-read and resolved once in Phase A (see _Theme_);
+`[ui].controller_mode` is startup-read and resolved once per session (see _Theme_);
 there is no live reload, no host command for input and no new persisted datum. The
 tests are synthetic: `cargo test -p crosshook-ui input` drives `normalize` and
 `PadState` with synthetic `EventType`s and the entity over an injected channel; no
@@ -410,14 +425,21 @@ a gpui global, and points GPUI Kit's theme at the same tokens and fonts (`platfo
 follows `SettingChanged`: `high_contrast = "auto"` follows the portal's contrast live, while
 explicit `on`/`off` remains authoritative. Portal absence or invalid values mean normal contrast
 and debug-only logging. Automatic reduced motion is still off until its detector lands.
-`[ui].controller_mode` (`auto`, the default, `on` or `off`) resolves once in Phase A
+`[ui].controller_mode` (`auto`, the default, `on` or `off`) resolves in Phase A
 (`bridge/renderer_policy.rs`, through `theme_prefs::controller_enabled`): `on` and `off` are
-explicit, and `auto` turns on when core's `is_inside_gamescope_session()` or `is_steam_deck()`
-says this is a gamescope session or a Steam Deck. The detection runs after the settings read, so
-a missing or unreadable `settings.toml` still gets it (its mode is `auto`). The one resolved
-Boolean is `ThemeOptions.controller_mode` (Classic's larger hit targets, paddings and focus
-rings) and the same value, read back through `Session::theme_options`, decides whether the
-gamepad reader starts (see _Controller input_): theme and input never disagree. The root view
+explicit, and `auto` follows core's Deck detection (`platform::HandheldEnv::detect` and
+`classify_handheld`, YAN-813): the `SteamDeck`/`SteamOS` env flags or a SteamOS os-release
+(Game Mode and Desktop Mode), else a gamescope session (`GAMESCOPE_WAYLAND_DISPLAY`). The
+detection runs after the settings read, so a missing or unreadable `settings.toml` still gets it
+(its mode is `auto`). Once the event loop runs, `app.rs` calls `Session::resolve_controller` with
+the primary display's logical size before installing the theme, which fixes the result for the
+session (`bridge/controller_session.rs`): only there does the fallback apply, a Steam-launched
+session (`SteamEnv=1`, `SteamGameId` or `SteamAppId`) on a display no larger than 1280x800. With
+nothing conclusive the desktop defaults stay. The one resolved Boolean is
+`ThemeOptions.controller_mode` (Classic's larger hit targets, paddings and focus rings) and the
+same value, read back through `Session::controller`, decides whether the gamepad reader starts
+and the prompt legend shows (see _Controller input_): theme and input never disagree. A Deck
+session also picks the Deck's glyphs for the legend (`ShellHost::pad_layout`; Xbox otherwise). The root view
 calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings-file changes
 take effect at the next start until the Settings page (M3-06) applies them live.
 

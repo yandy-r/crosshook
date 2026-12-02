@@ -19,6 +19,8 @@ pub enum PadButton {
     Confirm,
     /// East face button: B, Circle.
     Back,
+    /// North face button: Y, Triangle (the focused control's context menu).
+    ContextMenu,
     LeftBumper,
     RightBumper,
     LeftTrigger,
@@ -35,9 +37,10 @@ impl PadLayout {
 }
 
 impl PadButton {
-    pub const ALL: [PadButton; 7] = [
+    pub const ALL: [PadButton; 8] = [
         PadButton::Confirm,
         PadButton::Back,
+        PadButton::ContextMenu,
         PadButton::LeftBumper,
         PadButton::RightBumper,
         PadButton::LeftTrigger,
@@ -52,6 +55,7 @@ impl PadButton {
         match (layout, self) {
             (L::Xbox, B::Confirm) => Icon::XboxA,
             (L::Xbox, B::Back) => Icon::XboxB,
+            (L::Xbox, B::ContextMenu) => Icon::XboxY,
             (L::Xbox, B::LeftBumper) => Icon::XboxLb,
             (L::Xbox, B::RightBumper) => Icon::XboxRb,
             (L::Xbox, B::LeftTrigger) => Icon::XboxLt,
@@ -59,6 +63,7 @@ impl PadButton {
             (L::Xbox, B::Dpad) => Icon::XboxDpad,
             (L::PlayStation, B::Confirm) => Icon::PlaystationCross,
             (L::PlayStation, B::Back) => Icon::PlaystationCircle,
+            (L::PlayStation, B::ContextMenu) => Icon::PlaystationTriangle,
             (L::PlayStation, B::LeftBumper) => Icon::PlaystationL1,
             (L::PlayStation, B::RightBumper) => Icon::PlaystationR1,
             (L::PlayStation, B::LeftTrigger) => Icon::PlaystationL2,
@@ -66,6 +71,7 @@ impl PadButton {
             (L::PlayStation, B::Dpad) => Icon::PlaystationDpad,
             (L::SteamDeck, B::Confirm) => Icon::SteamDeckA,
             (L::SteamDeck, B::Back) => Icon::SteamDeckB,
+            (L::SteamDeck, B::ContextMenu) => Icon::SteamDeckY,
             (L::SteamDeck, B::LeftBumper) => Icon::SteamDeckL1,
             (L::SteamDeck, B::RightBumper) => Icon::SteamDeckR1,
             (L::SteamDeck, B::LeftTrigger) => Icon::SteamDeckL2,

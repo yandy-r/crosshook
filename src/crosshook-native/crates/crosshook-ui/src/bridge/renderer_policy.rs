@@ -3,10 +3,11 @@
 //! `settings.toml` and applies the renderer override before CrossHook starts
 //! any thread (`EnvPolicy`, run inside `pre_runtime` after both migrations
 //! and the Flatpak gate, so settings resolve to the right directory). The
-//! event loop starts from the same read. This is where `[ui].controller_mode`
-//! resolves once against the host: gamescope or a Steam Deck turns `auto` on,
-//! and the one resulting Boolean both shapes the theme and decides whether the
-//! gamepad reader starts (YAN-839).
+//! event loop starts from the same read. This is also where the host's handheld
+//! signals are read once (`HandheldEnv::detect`: env flags, then the host
+//! os-release); the session resolves `[ui].controller_mode` against them and the
+//! primary display (`controller_session`, YAN-813), and that one Boolean both
+//! shapes the theme and decides whether the gamepad reader starts (YAN-839).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -14,18 +15,18 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
-use crosshook_core::launch::is_inside_gamescope_session;
 use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
-use crosshook_core::platform::is_steam_deck;
+use crosshook_core::platform::HandheldEnv;
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference,
     SettingsStore, UiRenderer,
 };
 use crosshook_widgets::theme::ThemeOptions;
 
+use super::controller_session::ControllerStartup;
 use super::layout_prefs::layout_prefs;
 use super::pane_prefs::{pane_prefs, PaneState};
-use super::theme_prefs::{controller_enabled, theme_options};
+use super::theme_prefs::theme_options;
 use crate::platform::renderer::{self, EnvAccess, FileProbe, RendererInputs, RendererPlan};
 use crate::shell::LayoutPrefs;
 
@@ -38,6 +39,9 @@ pub(super) struct StartupUi {
     pub layout: LayoutPrefs,
     /// `[ui.panes]`, handed to the pane writer when the session starts.
     pub panes: BTreeMap<String, PaneState>,
+    /// The raw controller preference and the host signals, for the session's final
+    /// resolution once the display is known.
+    pub controller: ControllerStartup,
 }
 
 /// Phase A's [`EnvPolicy`]: applies the renderer plan and hands it out through `slot`, with
@@ -60,9 +64,10 @@ impl StartupEnvPolicy {
 
 impl EnvPolicy for StartupEnvPolicy {
     fn apply(&self, env: &mut PreRuntimeEnv<'_>) {
-        let mut prefs = read_startup_prefs();
-        // After the read, so loaded, missing and unreadable settings all get here.
-        resolve_controller_mode(&mut prefs, controller_session_detected());
+        let prefs = read_startup_prefs();
+        // After the read, so loaded, missing and unreadable settings all get here; the session
+        // resolves `[ui].controller_mode` against it (`controller_session`).
+        let handheld = HandheldEnv::detect();
         let inputs = RendererInputs {
             flag: self.flag.clone(),
             settings: prefs.renderer,
@@ -83,23 +88,12 @@ impl EnvPolicy for StartupEnvPolicy {
             reduced_motion: prefs.reduced_motion,
             layout: prefs.layout,
             panes: prefs.panes,
+            controller: ControllerStartup {
+                preference: prefs.controller_mode,
+                env: handheld,
+            },
         });
     }
-}
-
-/// Whether this is a controller-first session: inside a gamescope compositor
-/// session, or on a Steam Deck. Core's detectors only (an environment probe,
-/// then the host `os-release` read); never a host input command. Called once,
-/// here in Phase A, and nowhere in a render or UI callback.
-fn controller_session_detected() -> bool {
-    is_inside_gamescope_session() || is_steam_deck()
-}
-
-/// Sets the theme's controller Boolean from the raw `[ui].controller_mode`:
-/// `on`/`off` are explicit, `auto` follows `auto_active`. Pure, so the
-/// resolution is testable without the host detectors.
-pub(super) fn resolve_controller_mode(prefs: &mut StartupPrefs, auto_active: bool) {
-    prefs.theme.controller_mode = controller_enabled(prefs.controller_mode, auto_active);
 }
 
 /// What children must get back: the user's value (or none) of every loader
@@ -122,7 +116,7 @@ pub(super) struct StartupPrefs {
     renderer: Option<String>,
     gpu_device: Option<String>,
     /// Defaults when the file is missing or unreadable. Its `controller_mode` is only the
-    /// explicit `on` until [`resolve_controller_mode`] runs on the raw mode below.
+    /// explicit `on`; the session replaces it with the resolved value (`controller_session`).
     theme: ThemeOptions,
     /// The raw `[ui].controller_mode`, unresolved. `auto` (the default) when the file is
     /// missing or unreadable, so those still get detected instead of silently staying off.
@@ -232,6 +226,8 @@ impl FileProbe for SystemFiles {
 mod tests {
     use crosshook_widgets::theme::Contrast;
 
+    use crate::bridge::controller_session;
+
     use super::*;
 
     /// A store whose `settings.toml` lives under a temporary directory.
@@ -287,8 +283,21 @@ mod tests {
         assert_eq!(prefs.high_contrast, HighContrastPreference::On);
     }
 
-    // No test here calls the host detectors: `resolve_controller_mode` takes their
-    // answer as input, and `controller_session_detected` has the one production call.
+    // No test here calls the host detectors: `controller_session::resolve` takes their
+    // answer as input, and `HandheldEnv::detect` has the one production call (in `apply`).
+
+    /// The controller mode `prefs` resolves to on a Deck (`deck`) or a desktop.
+    fn resolved(prefs: &StartupPrefs, deck: bool) -> bool {
+        let env = HandheldEnv {
+            steam_deck: deck,
+            ..HandheldEnv::default()
+        };
+        let startup = ControllerStartup {
+            preference: prefs.controller_mode,
+            env,
+        };
+        controller_session::resolve(startup, None).enabled
+    }
 
     #[test]
     fn default_prefs_hold_auto_and_do_no_host_io() {
@@ -300,10 +309,9 @@ mod tests {
     #[test]
     fn missing_settings_still_detect_auto() {
         let (_dir, store) = temp_store();
-        let mut prefs = read_startup_prefs_from(&store);
+        let prefs = read_startup_prefs_from(&store);
         assert_eq!(prefs.controller_mode, ControllerMode::Auto);
-        resolve_controller_mode(&mut prefs, true);
-        assert!(prefs.theme.controller_mode);
+        assert!(resolved(&prefs, true));
     }
 
     #[test]
@@ -312,19 +320,17 @@ mod tests {
         let mut settings = AppSettingsData::default();
         settings.ui.controller_mode = ControllerMode::Off;
         store.save(&settings).expect("settings save");
-        let mut off = read_startup_prefs_from(&store);
+        let off = read_startup_prefs_from(&store);
         assert_eq!(off.controller_mode, ControllerMode::Off);
         // An explicit `off` wins on a Deck.
-        resolve_controller_mode(&mut off, true);
-        assert!(!off.theme.controller_mode);
+        assert!(!resolved(&off, true));
 
         settings.ui.controller_mode = ControllerMode::On;
         store.save(&settings).expect("settings save");
-        let mut on = read_startup_prefs_from(&store);
+        let on = read_startup_prefs_from(&store);
         assert_eq!(on.controller_mode, ControllerMode::On);
         // An explicit `on` wins off it.
-        resolve_controller_mode(&mut on, false);
-        assert!(on.theme.controller_mode);
+        assert!(resolved(&on, false));
     }
 
     #[test]
@@ -332,30 +338,9 @@ mod tests {
     fn unreadable_settings_still_detect_auto() {
         let (_dir, store) = temp_store();
         std::fs::write(store.settings_path(), b"[ui controller_mode = ").expect("settings");
-        let mut prefs = read_startup_prefs_from(&store);
+        let prefs = read_startup_prefs_from(&store);
         assert!(prefs.warning.is_some());
         assert_eq!(prefs.controller_mode, ControllerMode::Auto);
-        resolve_controller_mode(&mut prefs, true);
-        assert!(prefs.theme.controller_mode);
-    }
-
-    #[test]
-    fn resolution_matches_the_shared_mapping_for_every_mode() {
-        for auto_active in [false, true] {
-            for mode in [
-                ControllerMode::Auto,
-                ControllerMode::On,
-                ControllerMode::Off,
-            ] {
-                let mut prefs = StartupPrefs::default();
-                prefs.controller_mode = mode;
-                resolve_controller_mode(&mut prefs, auto_active);
-                assert_eq!(
-                    prefs.theme.controller_mode,
-                    controller_enabled(mode, auto_active),
-                    "{mode:?} with auto_active={auto_active}"
-                );
-            }
-        }
+        assert!(resolved(&prefs, true));
     }
 }

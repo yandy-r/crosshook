@@ -146,6 +146,7 @@ pub fn start<T>(
         reduced_motion: Default::default(),
         layout: read_startup_prefs_defaults(),
         panes: Default::default(),
+        controller: Default::default(),
     });
     let started = Started {
         session: Session::new(app, runtime.handle().clone(), Arc::new(plan), ui),

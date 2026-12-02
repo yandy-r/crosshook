@@ -87,6 +87,8 @@ pub enum Icon {
     PlaystationR1,
     /// `assets/icons/controller/playstation/r2.svg`
     PlaystationR2,
+    /// `assets/icons/controller/playstation/triangle.svg`
+    PlaystationTriangle,
     /// `assets/icons/lucide/refresh-cw.svg`
     RefreshCw,
     /// `assets/icons/lucide/settings.svg`
@@ -111,6 +113,8 @@ pub enum Icon {
     SteamDeckR1,
     /// `assets/icons/controller/steam-deck/r2.svg`
     SteamDeckR2,
+    /// `assets/icons/controller/steam-deck/y.svg`
+    SteamDeckY,
     /// `assets/icons/lucide/terminal.svg`
     Terminal,
     /// `assets/icons/lucide/triangle-alert.svg`
@@ -135,6 +139,8 @@ pub enum Icon {
     XboxRb,
     /// `assets/icons/controller/xbox/rt.svg`
     XboxRt,
+    /// `assets/icons/controller/xbox/y.svg`
+    XboxY,
 }
 
 impl Icon {
@@ -182,6 +188,7 @@ impl Icon {
         Icon::PlaystationL2,
         Icon::PlaystationR1,
         Icon::PlaystationR2,
+        Icon::PlaystationTriangle,
         Icon::RefreshCw,
         Icon::Settings,
         Icon::ShieldCheck,
@@ -194,6 +201,7 @@ impl Icon {
         Icon::SteamDeckL2,
         Icon::SteamDeckR1,
         Icon::SteamDeckR2,
+        Icon::SteamDeckY,
         Icon::Terminal,
         Icon::TriangleAlert,
         Icon::User,
@@ -206,6 +214,7 @@ impl Icon {
         Icon::XboxLt,
         Icon::XboxRb,
         Icon::XboxRt,
+        Icon::XboxY,
     ];
 
     /// The asset path served by [`super::IconAssets`].
@@ -253,6 +262,7 @@ impl Icon {
             Icon::PlaystationL2 => "crosshook/icons/controller/playstation/l2.svg",
             Icon::PlaystationR1 => "crosshook/icons/controller/playstation/r1.svg",
             Icon::PlaystationR2 => "crosshook/icons/controller/playstation/r2.svg",
+            Icon::PlaystationTriangle => "crosshook/icons/controller/playstation/triangle.svg",
             Icon::RefreshCw => "crosshook/icons/lucide/refresh-cw.svg",
             Icon::Settings => "crosshook/icons/lucide/settings.svg",
             Icon::ShieldCheck => "crosshook/icons/lucide/shield-check.svg",
@@ -265,6 +275,7 @@ impl Icon {
             Icon::SteamDeckL2 => "crosshook/icons/controller/steam-deck/l2.svg",
             Icon::SteamDeckR1 => "crosshook/icons/controller/steam-deck/r1.svg",
             Icon::SteamDeckR2 => "crosshook/icons/controller/steam-deck/r2.svg",
+            Icon::SteamDeckY => "crosshook/icons/controller/steam-deck/y.svg",
             Icon::Terminal => "crosshook/icons/lucide/terminal.svg",
             Icon::TriangleAlert => "crosshook/icons/lucide/triangle-alert.svg",
             Icon::User => "crosshook/icons/lucide/user.svg",
@@ -277,6 +288,7 @@ impl Icon {
             Icon::XboxLt => "crosshook/icons/controller/xbox/lt.svg",
             Icon::XboxRb => "crosshook/icons/controller/xbox/rb.svg",
             Icon::XboxRt => "crosshook/icons/controller/xbox/rt.svg",
+            Icon::XboxY => "crosshook/icons/controller/xbox/y.svg",
         }
     }
 
@@ -468,6 +480,10 @@ impl Icon {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/controller/playstation/r2.svg"
             )),
+            Icon::PlaystationTriangle => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/controller/playstation/triangle.svg"
+            )),
             Icon::RefreshCw => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/refresh-cw.svg"
@@ -516,6 +532,10 @@ impl Icon {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/controller/steam-deck/r2.svg"
             )),
+            Icon::SteamDeckY => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/controller/steam-deck/y.svg"
+            )),
             Icon::Terminal => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/lucide/terminal.svg"
@@ -563,6 +583,10 @@ impl Icon {
             Icon::XboxRt => include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/icons/controller/xbox/rt.svg"
+            )),
+            Icon::XboxY => include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/icons/controller/xbox/y.svg"
             )),
         }
     }

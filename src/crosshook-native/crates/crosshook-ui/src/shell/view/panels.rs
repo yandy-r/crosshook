@@ -6,7 +6,7 @@ use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, px, AnyElement, Div, InteractiveElement as _, IntoElement, MouseButton,
+    accesskit, div, px, AnyElement, Div, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 
@@ -134,8 +134,14 @@ pub(super) fn page_frame(theme: &Theme, shell: &Shell, built: Vec<AnyElement>) -
         .child(card.flex_none())
 }
 
+/// Element id of the banner title, the page's level-1 heading.
+pub const PAGE_HEADING_ID: &str = "page.heading";
+
 /// The page banner: eyebrow, title (the page heading) and summary, with the route's
 /// decorative illustration.
+///
+/// Only the title is in the accessibility tree, as the page's level-1 heading; the eyebrow,
+/// the summary and the illustration are decorative (no element id, so no AccessKit node).
 pub fn banner(theme: &Theme, route: Route) -> Div {
     let info = route.info();
     div()
@@ -157,6 +163,10 @@ pub fn banner(theme: &Theme, route: Route) -> Div {
                 .child(
                     styles::text(theme, TextRole::Title)
                         .apply(div())
+                        .id(PAGE_HEADING_ID)
+                        .role(accesskit::Role::Heading)
+                        .aria_level(1)
+                        .aria_label(info.banner_title)
                         .child(info.banner_title),
                 )
                 .child(

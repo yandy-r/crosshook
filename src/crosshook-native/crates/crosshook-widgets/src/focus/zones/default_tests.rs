@@ -1,7 +1,7 @@
 //! Tests for declared defaults ([`FocusZones::register_default`]): where focus lands when a zone
 //! has no valid memory, and that a stale, disabled or missing default never traps focus.
 
-use super::super::geometry::Rect;
+use super::super::geometry::{Dir, Rect};
 use super::super::item::{A11y, FocusId, FocusItem, ModalZone, Role, Zone};
 use super::FocusZones;
 
@@ -238,4 +238,37 @@ fn a_default_never_pulls_focus_out_of_a_modal() {
         .collect();
     assert_eq!(z.sync(&closed), None);
     assert_eq!(focused(&z), None);
+}
+
+#[test]
+fn a_tab_only_item_is_reached_only_by_tab_and_direct_focus() {
+    let mut items = vec![
+        item("skip", Zone::Sidebar, 0.0, 0.0).tab_only(),
+        item("nav.a", Zone::Sidebar, 0.0, 50.0),
+        item("nav.b", Zone::Sidebar, 0.0, 100.0),
+        item("page.main", Zone::Content, 200.0, 50.0),
+    ];
+    let mut z = FocusZones::new("install");
+    // Tab from nothing lands on it, and it is focused but not remembered.
+    assert_eq!(z.next(&items, true), Some(id("skip")));
+    assert_eq!(z.remembered(Zone::Sidebar), None);
+    assert!(z.focus(&items, &id("page.main")));
+    assert_eq!(
+        z.cycle_zone(&items, false),
+        Some(id("nav.a")),
+        "F6 skips it"
+    );
+    // Arrows (and the D-pad) and Home never pick it.
+    assert_eq!(
+        z.arrow(&items, Dir::Up),
+        Some(id("nav.b")),
+        "Up wraps past it"
+    );
+    assert_eq!(z.edge(&items, false), Some(id("nav.a")), "Home skips it");
+    // Leaving it remembers nothing new, and a repair lands on a navigable item.
+    assert!(z.focus(&items, &id("skip")));
+    assert_eq!(z.remembered(Zone::Sidebar), Some(&id("nav.a")));
+    items.retain(|item| item.id.as_str() != "nav.a" && item.id.as_str() != "nav.b");
+    items.retain(|item| item.id.as_str() != "skip");
+    assert_eq!(z.sync(&items), Some(id("page.main")));
 }

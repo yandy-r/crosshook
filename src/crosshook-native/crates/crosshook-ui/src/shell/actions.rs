@@ -15,8 +15,8 @@ actions!(
         NavigateBack,
         /// Alt+Right, mouse button 5, the header forward button: the next route.
         NavigateForward,
-        /// Moves focus to the page's main control (replaces Classic's skip link; M1-41 adds the
-        /// visible first Tab stop).
+        /// Moves focus to the page's main control: what the "Skip to main content" link (the
+        /// first Tab stop, YAN-813) and gamepad B outside the content zone do.
         SkipToContent,
         /// A content link asks the shell to open Settings.
         OpenSettings,

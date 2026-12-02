@@ -212,6 +212,7 @@ fn shell_host() -> (ShellHost, Harness) {
         hero: Some(hero),
         launch: None,
         controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
     (
         host,

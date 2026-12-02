@@ -13,7 +13,7 @@ use gpui::{
     Window,
 };
 
-use super::{chrome, panels, reveal, Drag, DragKind, Shell};
+use super::{assist, chrome, panels, reveal, Drag, DragKind, Shell};
 use crate::shell::actions::{
     NavigateBack, NavigateForward, NextRoute, OpenSettings, PreviousRoute, SkipToContent,
     ToggleSidebar, SHELL_CONTEXT,
@@ -51,7 +51,21 @@ impl Render for Shell {
             console: console_mode,
             ..layout
         };
-        let regions = drawn_layout.regions(viewport, self.prefs, scale);
+        let mut regions = drawn_layout.regions(viewport, self.prefs, scale);
+        // Controller mode gives the bottom of the body to the prompt legend.
+        let legend = self.controller_mode().then(|| {
+            (
+                assist::split_legend(regions.body, scale),
+                self.prompt_context(window, cx),
+            )
+        });
+        if let Some(((body, _), _)) = legend {
+            regions.body = body;
+        }
+        self.legend = legend.map(|(_, context)| context);
+        if let Some(context) = self.legend {
+            self.recheck_legend(context, window);
+        }
         self.drawn = Some((regions, scale));
         if let Some(screen) = &self.library {
             let inspector = library.is_some() && regions.inspector.is_some();
@@ -69,7 +83,8 @@ impl Render for Shell {
         }
         self.log_route_switch(window);
 
-        // Build in Tab order.
+        // Build in Tab order: the skip link is the first Tab stop.
+        let skip_link = assist::skip_link(self).build(&mut self.focus, window, cx);
         let sidebar = chrome::sidebar(self, &theme, layout.sidebar);
         let header = chrome::header(self, &theme);
         let page = panels::page(self, &theme);
@@ -137,7 +152,11 @@ impl Render for Shell {
             cx,
         );
 
-        let mut root = div().size_full().relative();
+        // The skip link first: the registry follows the element tree.
+        let mut root = div()
+            .size_full()
+            .relative()
+            .child(assist::skip_link_anchor(skip_link));
         root = root
             .child(
                 self.region("sidebar", regions.sidebar)
@@ -167,12 +186,24 @@ impl Render for Shell {
         if let Some(rect) = regions.context_rail {
             root = root.child(self.region("context-rail", rect).children(context_rail));
         }
+        if self.skip_link_visible() {
+            root = root.child(assist::skip_link_pill(self, &theme));
+        }
         // The live regions take no space and no focus.
         root = root.child(self.announcer.view());
         // Overlays last: their controls register after the base UI and paint above it.
         let overlays = self.overlays.clone();
         if let Some(layers) = overlays.render(&mut self.focus, window, cx) {
             root = root.child(layers);
+        }
+        // Above the overlays: inside a dialog the legend shows its A/B entries.
+        if let Some(((_, strip), context)) = legend {
+            root = root.child(assist::legend_strip(
+                &theme,
+                self.host.pad_layout,
+                context,
+                strip,
+            ));
         }
         let root = root.bg(theme.color(ColorToken::Bg));
         let root = self

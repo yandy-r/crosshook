@@ -75,6 +75,7 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
         hero: None,
         launch: None,
         controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     }
 }
 

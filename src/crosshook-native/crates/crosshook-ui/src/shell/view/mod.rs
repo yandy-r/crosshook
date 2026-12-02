@@ -5,6 +5,9 @@
 //! The shell never calls the app: persistence and the Classic handoff come in through
 //! [`ShellHost`], which `crate::app` fills from the bridge and tests fill with fakes.
 
+mod assist;
+#[cfg(test)]
+mod assist_tests;
 mod chrome;
 mod gamepad;
 #[cfg(test)]
@@ -21,8 +24,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crosshook_view_model::navigation::prompts::PromptContext;
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
+use crosshook_widgets::icons::PadLayout;
 use crosshook_widgets::overlay::Overlays;
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, WeakEntity,
@@ -71,8 +76,11 @@ pub struct ShellHost {
     /// shell; tests leave it `false` and attach a synthetic source with
     /// [`Shell::attach_gamepad`] instead.
     pub controller_mode: bool,
+    /// Whose button glyphs the controller prompt legend shows (the Deck's on a Steam Deck).
+    pub pad_layout: PadLayout,
 }
 
+pub use assist::{LEGEND_HEIGHT, SKIP_LINK_ID, SKIP_LINK_LABEL};
 pub use launch::ShellLaunchHost;
 
 /// Focus id of the main control of an unported page ("Open in Classic UI"): the route table's
@@ -139,6 +147,8 @@ pub struct Shell {
     launch: Option<Entity<LaunchFlow>>,
     /// The controller source, when one was started or attached.
     gamepad: Option<GamepadLink>,
+    /// The prompt legend's context in the last frame; `None` when no legend was drawn.
+    legend: Option<PromptContext>,
 }
 
 impl Shell {
@@ -217,6 +227,7 @@ impl Shell {
             console,
             launch,
             gamepad: None,
+            legend: None,
         };
         if controller_mode {
             shell.start_gamepad(window, cx);
@@ -242,6 +253,17 @@ impl Shell {
         let done = self.focus.focus(id, window, cx);
         cx.notify();
         done
+    }
+
+    /// The page body's rectangle as last drawn (tests).
+    #[cfg(test)]
+    pub(crate) fn drawn_body(&self) -> Option<super::layout::Rect> {
+        self.drawn.map(|(regions, _)| regions.body)
+    }
+
+    /// The prompt legend's context as last drawn; `None` outside controller mode.
+    pub fn drawn_legend(&self) -> Option<PromptContext> {
+        self.legend
     }
 
     /// The Library page (tests and later panes).
