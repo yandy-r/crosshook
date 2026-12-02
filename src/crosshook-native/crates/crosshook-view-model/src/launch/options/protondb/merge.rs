@@ -72,6 +72,9 @@ pub struct GroupApply {
     pub unchanged_keys: Vec<String>,
     /// Optimizations to enable (not already enabled), in order.
     pub toggled_option_ids: Vec<String>,
+    /// Applied variables that are an optimization catalog pair (they left
+    /// the raw variables, whether or not their optimization was enabled).
+    pub catalog_keys: Vec<String>,
 }
 
 /// Classic `applyProtonDbGroupToProfile`: the merge, then each applied
@@ -89,12 +92,14 @@ pub fn apply_group(
     let mut env_vars = merge.merged;
     let mut enabled: Vec<String> = enabled_option_ids.to_vec();
     let mut toggled_option_ids = Vec::new();
+    let mut catalog_keys = Vec::new();
     for key in &merge.applied_keys {
         let Some(value) = env_vars.get(key).cloned() else {
             continue;
         };
         if let Some(entry) = catalog.entry_for(key, &value) {
             env_vars.remove(key);
+            catalog_keys.push(key.clone());
             if !enabled.iter().any(|id| id == entry) {
                 enabled.push(entry.to_owned());
                 toggled_option_ids.push(entry.to_owned());
@@ -106,6 +111,7 @@ pub fn apply_group(
         applied_keys: merge.applied_keys,
         unchanged_keys: merge.unchanged_keys,
         toggled_option_ids,
+        catalog_keys,
     }
 }
 
@@ -122,8 +128,10 @@ pub fn apply_status_message(apply: &GroupApply) -> String {
         if toggled > 0 {
             parts.push(plural(toggled, "optimization", "optimizations"));
         }
-        // Classic subtracts the toggled count from the applied keys.
-        let env = applied.saturating_sub(toggled);
+        // The raw variables only. Classic subtracts the toggled count, which
+        // miscounts an already-enabled optimization or one enabled by two
+        // variables.
+        let env = applied.saturating_sub(apply.catalog_keys.len());
         if env > 0 {
             parts.push(plural(env, "env var", "env vars"));
         }

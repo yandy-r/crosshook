@@ -41,12 +41,18 @@ fn applied(message: &str) -> ProtonDbIntent {
     }
 }
 
-/// A card showing app 620, its first lookup and suggestions requested.
+/// A card showing app 620: its lookup landed and the suggestions it held
+/// back are requested (generation 3).
 fn showing_620() -> Script<ProtonDbGuidance> {
-    Script::new(ProtonDbGuidance::default()).step(
-        show("A", " 620 "),
-        [lookup(2, "620", false), load(2, "620")],
-    )
+    Script::new(ProtonDbGuidance::default())
+        .step(show("A", " 620 "), [lookup(2, "620", false)])
+        .step(
+            ProtonDbIntent::LookupFinished {
+                generation: 2,
+                result: Ok(LookupResult::default()),
+            },
+            [load(3, "620")],
+        )
 }
 
 #[test]
@@ -54,16 +60,14 @@ fn an_app_id_change_resets_and_drops_old_results() {
     Script::new(ProtonDbGuidance::default())
         .step(ProtonDbIntent::Refresh, [])
         .step(ProtonDbIntent::ReloadSuggestions, [])
-        .step(
-            show("A", " 620 "),
-            [lookup(2, "620", false), load(2, "620")],
-        )
+        // The suggestions wait for the lookup, so they read what it cached.
+        .step(show("A", " 620 "), [lookup(2, "620", false)])
         .step(show("A", "620"), [])
         .assert_state(|s| {
             assert!(s.is_loading());
             assert_eq!(s.lookup().state, LookupState::Loading);
         })
-        .step(show("A", "730"), [lookup(4, "730", false), load(4, "730")])
+        .step(show("A", "730"), [lookup(4, "730", false)])
         .step(
             ProtonDbIntent::LookupFinished {
                 generation: 2,
@@ -72,13 +76,31 @@ fn an_app_id_change_resets_and_drops_old_results() {
             [],
         )
         .assert_state(|s| assert!(s.is_loading(), "the old id's result is dropped"))
+        .step(
+            ProtonDbIntent::LookupFinished {
+                generation: 4,
+                result: Ok(LookupResult::default()),
+            },
+            [load(6, "730")],
+        )
+        // A reload asked for during a Refresh waits for it; the request
+        // that started before it is outdated.
         .step(ProtonDbIntent::Refresh, [lookup(5, "730", true)])
+        .step(ProtonDbIntent::ReloadSuggestions, [])
+        .step(
+            ProtonDbIntent::SuggestionsFinished {
+                generation: 6,
+                result: Ok(SuggestionSet::default()),
+            },
+            [],
+        )
+        .assert_state(|s| assert!(s.suggestions().is_none()))
         .step(
             ProtonDbIntent::LookupFinished {
                 generation: 5,
                 result: Err(ServiceError::new(ServiceErrorKind::Internal, "offline")),
             },
-            [],
+            [load(8, "730")],
         )
         .assert_state(|s| {
             assert_eq!(s.lookup().state, LookupState::Unavailable);
@@ -86,6 +108,27 @@ fn an_app_id_change_resets_and_drops_old_results() {
         })
         .step(show("A", ""), [])
         .assert_state(|s| assert_eq!(s.lookup(), &LookupResult::default()))
+        .into_inner();
+}
+
+#[test]
+fn no_profile_drops_the_suggestions_in_flight() {
+    showing_620()
+        .step(
+            ProtonDbIntent::Show {
+                profile: None,
+                app_id: "620".into(),
+            },
+            [],
+        )
+        .step(
+            ProtonDbIntent::SuggestionsFinished {
+                generation: 3,
+                result: Ok(SuggestionSet::default()),
+            },
+            [],
+        )
+        .assert_state(|s| assert!(s.suggestions().is_none()))
         .into_inner();
 }
 
@@ -108,10 +151,10 @@ fn suggestions_land_by_generation_and_dismiss_removes_at_once() {
         is_stale: false,
     };
     showing_620()
-        .step(ProtonDbIntent::ReloadSuggestions, [load(3, "620")])
+        .step(ProtonDbIntent::ReloadSuggestions, [load(4, "620")])
         .step(
             ProtonDbIntent::SuggestionsFinished {
-                generation: 2,
+                generation: 3,
                 result: Ok(SuggestionSet::default()),
             },
             [],
@@ -119,7 +162,7 @@ fn suggestions_land_by_generation_and_dismiss_removes_at_once() {
         .assert_state(|s| assert!(s.suggestions().is_none()))
         .step(
             ProtonDbIntent::SuggestionsFinished {
-                generation: 3,
+                generation: 4,
                 result: Ok(set),
             },
             [],
@@ -153,10 +196,10 @@ fn accept_runs_one_at_a_time_and_a_new_set_clears_its_error() {
             assert!(!s.accept_pending());
             assert_eq!(s.accept_error(), Some("Launch settings are still saving."));
         })
-        .step(ProtonDbIntent::ReloadSuggestions, [load(3, "620")])
+        .step(ProtonDbIntent::ReloadSuggestions, [load(4, "620")])
         .step(
             ProtonDbIntent::SuggestionsFinished {
-                generation: 3,
+                generation: 4,
                 result: Ok(SuggestionSet::default()),
             },
             [],
@@ -196,7 +239,17 @@ fn apply_opens_the_confirmation_on_conflicts_with_keep_current_defaults() {
                 session: 1,
             }],
         )
-        .assert_state(|s| assert!(s.pending_overwrite().is_none()))
+        .assert_state(|s| {
+            assert!(s.pending_overwrite().is_none());
+            assert_eq!(
+                s.applying_group(),
+                Some("g"),
+                "a confirmed overwrite is busy too"
+            );
+        })
+        // One apply at a time: another group waits for this one.
+        .step(apply(&clean, "h"), [])
+        .step(applied("g done"), [ProtonDbEffect::HoldStatus { token: 2 }])
         // Without conflicts it applies at once and marks the group busy.
         .step(
             apply(&clean, "h"),
@@ -209,17 +262,17 @@ fn apply_opens_the_confirmation_on_conflicts_with_keep_current_defaults() {
         .assert_state(|s| assert_eq!(s.applying_group(), Some("h")))
         .step(
             applied("Applied 1 env var."),
-            [ProtonDbEffect::HoldStatus { token: 2 }],
+            [ProtonDbEffect::HoldStatus { token: 3 }],
         )
         .assert_state(|s| {
             assert_eq!(s.applying_group(), None);
             assert_eq!(s.status(), Some("Applied 1 env var."));
         })
         .step(apply(&group("e", &[]), "e"), [])
-        .step(applied("later"), [ProtonDbEffect::HoldStatus { token: 3 }])
-        .step(ProtonDbIntent::ClearStatus { token: 2 }, [])
-        .assert_state(|s| assert_eq!(s.status(), Some("later")))
+        .step(applied("later"), [ProtonDbEffect::HoldStatus { token: 4 }])
         .step(ProtonDbIntent::ClearStatus { token: 3 }, [])
+        .assert_state(|s| assert_eq!(s.status(), Some("later")))
+        .step(ProtonDbIntent::ClearStatus { token: 4 }, [])
         .assert_state(|s| assert_eq!(s.status(), None))
         .into_inner();
 }
@@ -280,7 +333,7 @@ fn another_profile_of_the_same_app_drops_what_the_old_one_showed() {
     showing_620()
         .step(
             ProtonDbIntent::SuggestionsFinished {
-                generation: 2,
+                generation: 3,
                 result: Ok(SuggestionSet::default()),
             },
             [],
@@ -301,7 +354,7 @@ fn another_profile_of_the_same_app_drops_what_the_old_one_showed() {
             applied("A's line"),
             [ProtonDbEffect::HoldStatus { token: 2 }],
         )
-        .step(show("B", "620"), [load_for(3, "620", "B")])
+        .step(show("B", "620"), [load_for(4, "620", "B")])
         .assert_state(|s| {
             assert_eq!(s.profile(), Some("B"));
             assert_eq!(s.session(), 2);
@@ -309,7 +362,7 @@ fn another_profile_of_the_same_app_drops_what_the_old_one_showed() {
             assert!(s.pending_overwrite().is_none());
             assert!(!s.accept_pending());
             assert_eq!(s.status(), None);
-            assert_eq!(s.lookup().state, LookupState::Loading, "the lookup stays");
+            assert_eq!(s.lookup(), &LookupResult::default(), "the lookup stays");
         })
         // What A started lands on nothing.
         .step(

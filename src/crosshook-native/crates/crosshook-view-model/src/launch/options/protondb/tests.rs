@@ -198,6 +198,11 @@ fn a_catalog_pair_enables_its_optimization_instead_of_a_raw_variable() {
     );
     assert!(again.toggled_option_ids.is_empty());
     assert!(!again.env_vars.contains_key("DXVK_ASYNC"));
+    assert_eq!(
+        apply_status_message(&again),
+        "Applied 1 env var.",
+        "an already-enabled optimization is not counted as a raw variable"
+    );
 }
 
 #[test]
@@ -207,6 +212,11 @@ fn status_messages_match_classic() {
         applied_keys: applied.iter().map(|k| (*k).to_owned()).collect(),
         unchanged_keys: unchanged.iter().map(|k| (*k).to_owned()).collect(),
         toggled_option_ids: toggled.iter().map(|k| (*k).to_owned()).collect(),
+        catalog_keys: applied
+            .iter()
+            .take(toggled.len())
+            .map(|k| (*k).to_owned())
+            .collect(),
     };
     assert_eq!(
         apply_status_message(&with(&["A", "B"], &["C"], &[])),

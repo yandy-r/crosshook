@@ -13,7 +13,7 @@ use gpui::{Entity, TestAppContext};
 
 use super::super::protondb_flow::STILL_SAVING;
 use super::super::{LaunchProfile, LaunchSubTabs, ProtonDbCard};
-use super::{edit_rows, env_record, record, tabs_with, Fake};
+use super::{edit_rows, env_record, record, release, tabs_with, Fake};
 use crate::platform::clipboard::Clipboard as _;
 
 pub(super) fn group(id: &str, vars: &[(&str, &str)]) -> RecommendationGroup {
@@ -206,8 +206,19 @@ fn a_catalog_pair_is_enabled_through_the_checked_accept_after_the_write(cx: &mut
     )]);
     let suggested = group("g", &[("DXVK_ASYNC", "1"), ("PROTON_LOG", "1")]);
     let (tabs, card) = open(&fake, cx);
+    fake.0.borrow_mut().hold = true;
     tabs.update(cx, |t, cx| t.protondb_apply(suggested, "g".into(), cx));
     flush(&tabs, cx);
+    assert!(
+        !fake.0.borrow().held.is_empty(),
+        "the Environment write is held"
+    );
+    assert!(
+        fake.0.borrow().accepts.is_empty(),
+        "the optimization waits for the write"
+    );
+    fake.0.borrow_mut().hold = false;
+    release(&fake, cx);
     assert_eq!(
         fake.0.borrow().saves.last().cloned(),
         Some(("alpha".to_owned(), record(&[("PROTON_LOG", "1")])))

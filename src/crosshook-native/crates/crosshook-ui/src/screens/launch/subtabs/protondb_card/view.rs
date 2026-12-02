@@ -340,7 +340,8 @@ fn recommendation_group(
                 "Apply Suggested Env Vars"
             },
             ButtonVariant::Primary,
-            editable && !applying,
+            // One apply at a time.
+            editable && state.applying_group().is_none(),
             move |_, cx| {
                 let (group, key) = (group.clone(), key.clone());
                 tabs.update(cx, |tabs, cx| tabs.protondb_apply(group, key, cx))

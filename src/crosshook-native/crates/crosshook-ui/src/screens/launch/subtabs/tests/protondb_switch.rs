@@ -49,6 +49,11 @@ fn an_accept_clicked_before_a_switch_writes_to_the_profile_it_was_clicked_on(
         );
     });
     cx.run_until_parked();
+    assert!(!fake.0.borrow().held.is_empty(), "alpha's write is held");
+    assert!(
+        fake.0.borrow().accepts.is_empty(),
+        "the accept waits for the write"
+    );
     // The user moves to beta, a profile of the same game.
     tabs.update(cx, |t, cx| {
         t.sync_profile(with_app("beta", LaunchMethod::ProtonRun, "620"), cx);

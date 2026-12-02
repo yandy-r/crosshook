@@ -38,6 +38,8 @@ pub enum OverwriteResolution {
 pub struct PendingOverwrite {
     /// The group being applied.
     pub group: RecommendationGroup,
+    /// Its card key (for "Applying…").
+    pub group_key: String,
     /// Its conflicting variables.
     pub conflicts: Vec<EnvConflict>,
     /// The choice per conflicting key.
@@ -70,6 +72,9 @@ pub struct ProtonDbGuidance {
     lookup_generation: u64,
     suggestions: Option<SuggestionSet>,
     suggestions_generation: u64,
+    /// Suggestions asked for while a lookup ran: they load once it lands,
+    /// so they derive from what it cached.
+    suggestions_after_lookup: bool,
     accept_pending: bool,
     accept_error: Option<String>,
     pending_overwrite: Option<PendingOverwrite>,
@@ -192,9 +197,13 @@ impl ProtonDbGuidance {
         }]
     }
 
-    fn finish_lookup(&mut self, generation: u64, result: Result<LookupResult, ServiceError>) {
+    fn finish_lookup(
+        &mut self,
+        generation: u64,
+        result: Result<LookupResult, ServiceError>,
+    ) -> Vec<ProtonDbEffect> {
         if generation != self.lookup_generation {
-            return;
+            return Vec::new();
         }
         self.loading = false;
         self.lookup = result.unwrap_or(LookupResult {
@@ -202,6 +211,10 @@ impl ProtonDbGuidance {
             cache: None,
             snapshot: None,
         });
+        if std::mem::take(&mut self.suggestions_after_lookup) {
+            return self.begin_suggestions();
+        }
+        Vec::new()
     }
 
     /// Another profile of the same app: what was shown for the old one goes.
@@ -233,14 +246,20 @@ impl ProtonDbGuidance {
         self.begin_suggestions()
     }
 
+    /// Asks for the suggestions; any older request is outdated, even when
+    /// none can start (no profile or app id) or one waits for the lookup.
     fn begin_suggestions(&mut self) -> Vec<ProtonDbEffect> {
+        self.suggestions_generation += 1;
         let Some(profile) = self.profile.clone() else {
             return Vec::new();
         };
         if self.app_id.is_empty() {
             return Vec::new();
         }
-        self.suggestions_generation += 1;
+        if self.loading {
+            self.suggestions_after_lookup = true;
+            return Vec::new();
+        }
         vec![ProtonDbEffect::LoadSuggestions {
             generation: self.suggestions_generation,
             app_id: self.app_id.clone(),
@@ -274,7 +293,8 @@ impl ProtonDbGuidance {
         group_key: String,
         current: &EnvVarRecord,
     ) -> Vec<ProtonDbEffect> {
-        if group.env_vars.is_empty() {
+        // One apply at a time: its completion closes what it opened.
+        if group.env_vars.is_empty() || self.applying_group.is_some() {
             return Vec::new();
         }
         let merge = merge_env_group(current, &group, &[]);
@@ -290,6 +310,7 @@ impl ProtonDbGuidance {
         self.status = None;
         self.pending_overwrite = Some(PendingOverwrite {
             group,
+            group_key,
             resolutions: merge
                 .conflicts
                 .iter()
@@ -313,6 +334,7 @@ impl ProtonDbGuidance {
             return Vec::new();
         };
         let overwrite = pending.overwrite_keys();
+        self.applying_group = Some(pending.group_key);
         vec![ProtonDbEffect::Apply {
             group: pending.group,
             overwrite,
@@ -355,8 +377,7 @@ impl crate::ViewModel for ProtonDbGuidance {
             ProtonDbIntent::Show { profile, app_id } => self.show(profile, &app_id),
             ProtonDbIntent::Refresh => self.begin_lookup(true),
             ProtonDbIntent::LookupFinished { generation, result } => {
-                self.finish_lookup(generation, result);
-                Vec::new()
+                self.finish_lookup(generation, result)
             }
             ProtonDbIntent::ReloadSuggestions => self.begin_suggestions(),
             ProtonDbIntent::SuggestionsFinished { generation, result } => {
