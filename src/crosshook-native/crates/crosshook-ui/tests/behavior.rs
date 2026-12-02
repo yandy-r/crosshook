@@ -221,12 +221,22 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     const CLEAR: &str = "settings.advanced.umu-clear";
     let fixture = fixture_app().unwrap();
     let cache = &fixture.app().stores().metadata;
-    cache
-        .put_umu_gameid_cache_entry(
-            &UmuGameIdCacheRow::found("steam", "10", "umu-10", None, "2026-01-01T00:00:00Z", None)
+    let seed_cache = || {
+        cache
+            .put_umu_gameid_cache_entry(
+                &UmuGameIdCacheRow::found(
+                    "steam",
+                    "10",
+                    "umu-10",
+                    None,
+                    "2026-01-01T00:00:00Z",
+                    None,
+                )
                 .unwrap(),
-        )
-        .unwrap();
+            )
+            .unwrap()
+    };
+    seed_cache();
 
     let session = fixture_session(&fixture);
     let host = fixture_shell_host(&session, None);
@@ -245,7 +255,7 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
         sim.render(cx);
         if sim
             .try_find(cx, CLEAR)
-            .is_some_and(|button| button.disabled() != Some(true))
+            .is_some_and(|button| button.focused().is_some())
         {
             break;
         }
@@ -290,10 +300,30 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         sim.render(cx);
-        if cache.umu_gameid_cache_counts().unwrap().hits == 0 {
+        if cache.umu_gameid_cache_counts().unwrap().hits == 0
+            && sim.find(cx, CLEAR).focused().is_none()
+        {
             break;
         }
         assert!(Instant::now() < deadline, "confirmed clear did not finish");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // A lookup can add rows while the retained Settings screen is hidden.
+    // Returning to the same Advanced section must enable clearing again.
+    sim.click(cx, "nav.library");
+    seed_cache();
+    cx.dispatch_action(sim.window(), crosshook_ui::shell::actions::OpenSettings);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        sim.render(cx);
+        if sim.find(cx, CLEAR).focused().is_some() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "returning to Advanced left the cache disabled"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
 }

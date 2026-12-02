@@ -16,27 +16,26 @@ use crate::screens::background_protection;
 use super::SettingsScreen;
 
 impl SettingsScreen {
-    pub(super) fn start_runtime_services(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn reload_runtime_services(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.runtime_session.as_ref() else {
             return;
         };
-        if self.runtime_events.is_some() {
-            return;
+        if self.runtime_events.is_none() {
+            self.runtime_events = Some(bridge::app_events(session, cx, |view, event, cx| {
+                let intent = match event {
+                    UiEvent::Resync
+                    | UiEvent::StartupJobFinished(StartupJob::UmuRefresh)
+                    | UiEvent::ProfilesChanged {
+                        favorite_only: false,
+                        ..
+                    } => Intent::CoverageChanged,
+                    UiEvent::StartupJobFinished(StartupJob::BackgroundPortal)
+                    | UiEvent::BackgroundProtectionChanged => Intent::Reload,
+                    _ => return,
+                };
+                view.runtime_intent(intent, cx);
+            }));
         }
-        self.runtime_events = Some(bridge::app_events(session, cx, |view, event, cx| {
-            let intent = match event {
-                UiEvent::Resync
-                | UiEvent::StartupJobFinished(StartupJob::UmuRefresh)
-                | UiEvent::ProfilesChanged {
-                    favorite_only: false,
-                    ..
-                } => Intent::CoverageChanged,
-                UiEvent::StartupJobFinished(StartupJob::BackgroundPortal)
-                | UiEvent::BackgroundProtectionChanged => Intent::Reload,
-                _ => return,
-            };
-            view.runtime_intent(intent, cx);
-        }));
         self.runtime_intent(Intent::Reload, cx);
     }
 
@@ -65,7 +64,6 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.start_runtime_services(cx);
         let rows = self.umu_rows(theme, focus, window, cx);
         let umu = self.section_card(
             theme,

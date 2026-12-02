@@ -232,7 +232,7 @@ impl SettingsScreen {
             let callback = on_section.clone();
             window.defer(cx, move |window, cx| callback(section, window, cx));
         } else {
-            self.dispatch(PageIntent::SelectSection(section), cx);
+            self.restore_section(section, cx);
         }
     }
 
@@ -240,6 +240,11 @@ impl SettingsScreen {
     pub fn restore_section(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
         if self.vm.section() != section {
             self.dispatch(PageIntent::RestoreSection(section), cx);
+        }
+        if section == SettingsSection::Advanced {
+            // The shell retains this screen across routes. Lookups during a
+            // launch can change the cache without a profile event.
+            self.reload_runtime_services(cx);
         }
     }
 
