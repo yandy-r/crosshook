@@ -47,52 +47,12 @@ pub(super) fn sidebar(
             continue;
         }
         for route in Route::in_section(section) {
-            let me = shell.me.clone();
-            let info = route.info();
-            items.push(
-                Focusable::new(
-                    nav_id(route),
-                    Zone::Sidebar,
-                    A11y::new(Role::Tab, info.nav_label).selected(route == current),
-                    nav_row(
-                        theme,
-                        variant,
-                        info.nav_icon,
-                        info.nav_label,
-                        route == current,
-                        None,
-                    ),
-                )
-                .on_activate(move |window, cx| {
-                    me.update(cx, |shell, cx| shell.navigate(route, window, cx))
-                        .ok();
-                }),
-            );
+            items.push(route_item(shell, theme, variant, current, route));
         }
     }
     items.extend(quick_filters(shell, theme, variant, cx));
     for route in Route::in_section(SidebarSection::Footer) {
-        let me = shell.me.clone();
-        let info = route.info();
-        items.push(
-            Focusable::new(
-                nav_id(route),
-                Zone::Sidebar,
-                A11y::new(Role::Tab, info.nav_label).selected(route == current),
-                nav_row(
-                    theme,
-                    variant,
-                    info.nav_icon,
-                    info.nav_label,
-                    route == current,
-                    None,
-                ),
-            )
-            .on_activate(move |window, cx| {
-                me.update(cx, |shell, cx| shell.navigate(route, window, cx))
-                    .ok();
-            }),
-        );
+        items.push(route_item(shell, theme, variant, current, route));
     }
     let collapsed = shell.prefs.sidebar_collapsed;
     let (icon, label) = if collapsed {
@@ -113,6 +73,35 @@ pub(super) fn sidebar(
         }),
     );
     items
+}
+
+/// One route's sidebar focusable, shared by every sidebar section.
+fn route_item(
+    shell: &Shell,
+    theme: &Theme,
+    variant: SidebarVariant,
+    current: Route,
+    route: Route,
+) -> Focusable {
+    let me = shell.me.clone();
+    let info = route.info();
+    Focusable::new(
+        nav_id(route),
+        Zone::Sidebar,
+        A11y::new(Role::Tab, info.nav_label).selected(route == current),
+        nav_row(
+            theme,
+            variant,
+            info.nav_icon,
+            info.nav_label,
+            route == current,
+            None,
+        ),
+    )
+    .on_activate(move |window, cx| {
+        me.update(cx, |shell, cx| shell.navigate(route, window, cx))
+            .ok();
+    })
 }
 
 /// The Favorites and Currently Playing quick filters (YAN-2790, Classic
