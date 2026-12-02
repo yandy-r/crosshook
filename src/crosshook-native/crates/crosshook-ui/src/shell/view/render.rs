@@ -103,8 +103,10 @@ impl Render for Shell {
             .then(|| panels::drawer_handle(self, (regions.console.w, strip)));
         let sidebar = self.build_all(sidebar, window, cx);
         let header = self.build_all(header, window, cx);
-        let page = self.build_all(page, window, cx);
+        // The warning is drawn above the page, so register its Dismiss before
+        // the page controls: Tab reaches it first.
         let warning = self.build_all(warning, window, cx);
+        let page = self.build_all(page, window, cx);
         let warning =
             (!warning.is_empty()).then(|| panels::instance_warning_strip(&theme, warning));
         if let Some(hero) = &hero {
