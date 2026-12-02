@@ -1,0 +1,2 @@
+scenario,p50_ms,p95_ms,p99_ms,stddev_ms,over_interval_percent,frames,memory_growth_mb,peak_pss_mb,gpu_growth_mb,gpu_source,follow,status
+replay_scroll,170.643,264.4127,265.22556000000003,51.930791563772644,100.0,100,113.212890625,893.4150390625,0.0,nvidia-smi,on,captured

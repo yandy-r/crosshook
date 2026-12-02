@@ -1,10 +1,13 @@
 """Regression cases for the native headless comparison and idle samples."""
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from bench_headless import BUDGETS, compare, parse_cpu, parse_wakeups, periodic, replay
+import bench_headless
+from bench_headless import BUDGETS, compare, configure, display_context, parse_cpu, parse_wakeups, periodic, replay
 
 
 class HeadlessGateTests(unittest.TestCase):
@@ -86,6 +89,51 @@ class HeadlessGateTests(unittest.TestCase):
             parse_cpu(cpu, {42, 43})
         normal_header = cpu.replace("Average: UID", "15:36:49 UID")
         self.assertEqual(parse_cpu(normal_header, {42}), 0.13)
+
+
+class DisplayModeTests(unittest.TestCase):
+    def tearDown(self):
+        bench_headless.APP_ARGS[:] = ["--renderer", "lavapipe"]
+
+    def test_renderer_defaults_follow_the_display(self):
+        headless = SimpleNamespace(display="headless", renderer=None)
+        configure(headless)
+        self.assertEqual((headless.renderer, bench_headless.APP_ARGS), ("lavapipe", ["--renderer", "lavapipe"]))
+        host = SimpleNamespace(display="host", renderer=None)
+        configure(host)
+        self.assertEqual((host.renderer, bench_headless.APP_ARGS), ("auto", []))
+        explicit = SimpleNamespace(display="host", renderer="vulkan")
+        configure(explicit)
+        self.assertEqual(bench_headless.APP_ARGS, ["--renderer", "vulkan"])
+
+    def test_host_display_never_starts_cage(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            import socket
+            path = Path(runtime) / "wayland-test"
+            server = socket.socket(socket.AF_UNIX)
+            server.bind(str(path))
+            try:
+                with (
+                    patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime, "WAYLAND_DISPLAY": "wayland-test"}),
+                    patch("bench_headless.subprocess.Popen") as popen,
+                ):
+                    with display_context(SimpleNamespace(display="host"), Path(runtime), Path(runtime)):
+                        pass
+                popen.assert_not_called()
+            finally:
+                server.close()
+
+    def test_host_display_requires_a_wayland_socket(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            with patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime, "WAYLAND_DISPLAY": "missing"}):
+                with self.assertRaisesRegex(RuntimeError, "does not exist"):
+                    with display_context(SimpleNamespace(display="host"), Path(runtime), Path(runtime)):
+                        pass
+            env = {k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"}
+            with patch.dict(os.environ, env, clear=True):
+                with self.assertRaisesRegex(RuntimeError, "needs WAYLAND_DISPLAY"):
+                    with display_context(SimpleNamespace(display="host"), Path(runtime), Path(runtime)):
+                        pass
 
 
 if __name__ == "__main__":

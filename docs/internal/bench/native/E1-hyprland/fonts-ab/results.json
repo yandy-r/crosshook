@@ -1,0 +1,128 @@
+{
+  "display": "host",
+  "compositor": "Hyprland",
+  "fixture": "empty",
+  "kernel": "7.2.15-4-omarchy",
+  "rounds": [
+    {
+      "round": 1,
+      "variant": "base",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-base",
+      "warm_ready_ms": [
+        287.669929, 256.017915, 246.504687, 248.619264, 263.870706, 265.93449, 240.842917, 259.300498, 258.101305,
+        263.983402
+      ],
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1428143,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 231356,
+            "uss_kb": 223388,
+            "rss_kb": 371688
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1428143,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 231433,
+            "uss_kb": 223388,
+            "rss_kb": 371688
+          }
+        ],
+        "presentations_total": 3
+      }
+    },
+    {
+      "round": 1,
+      "variant": "nofonts",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-nofonts",
+      "warm_ready_ms": [
+        246.325943, 245.68346, 265.82027, 235.887162, 252.857129, 240.41266, 250.765896, 257.09323, 244.471014,
+        237.414046
+      ],
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1437453,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 229261,
+            "uss_kb": 221172,
+            "rss_kb": 369892
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1437453,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 229261,
+            "uss_kb": 221172,
+            "rss_kb": 369892
+          }
+        ],
+        "presentations_total": 3
+      }
+    },
+    {
+      "round": 2,
+      "variant": "base",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-base",
+      "warm_ready_ms": [
+        254.265591, 259.328906, 259.527838, 254.558266, 287.988965, 253.14038, 246.593781, 250.621416, 249.354602,
+        255.431138
+      ],
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1446351,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 229235,
+            "uss_kb": 221192,
+            "rss_kb": 369528
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1446351,
+            "comm": "crosshook-ui-ba",
+            "pss_kb": 229236,
+            "uss_kb": 221192,
+            "rss_kb": 369528
+          }
+        ],
+        "presentations_total": 3
+      }
+    },
+    {
+      "round": 2,
+      "variant": "nofonts",
+      "binary": "~/.cache/crosshook-orch/yan788/bin/crosshook-ui-nofonts",
+      "warm_ready_ms": [
+        245.777707, 250.298678, 240.388215, 265.888462, 229.36828, 270.26781, 280.230787, 250.215646, 241.728534,
+        245.508752
+      ],
+      "idle": {
+        "processes_start": [
+          {
+            "pid": 1456025,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 228826,
+            "uss_kb": 220760,
+            "rss_kb": 369336
+          }
+        ],
+        "processes_end": [
+          {
+            "pid": 1456025,
+            "comm": "crosshook-ui-no",
+            "pss_kb": 228826,
+            "uss_kb": 220760,
+            "rss_kb": 369336
+          }
+        ],
+        "presentations_total": 3
+      }
+    }
+  ]
+}

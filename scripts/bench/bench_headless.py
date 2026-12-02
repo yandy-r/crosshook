@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import math
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,12 +22,17 @@ from bench_collect import MIN_ITERATION_INTERVALS
 from bench_memory import read_proc_memory
 from bench_present import frame_intervals_ms, parse_dir, require_clock, toplevel_frames
 from bench_shim import build
+from checkpoint_samplers import IdleSampler
 
 SCENARIOS = ("search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch")
 READY = r"READY (\d+)"
 REPLAY_START = r"BENCH_REPLAY (\d+) start 50000"
 REPLAY_DONE = r"BENCH_REPLAY (\d+) done 50000"
 ROOT = Path(__file__).resolve().parents[2]
+DISPLAYS = ("headless", "host")
+RENDERERS = ("auto", "vulkan", "gl", "lavapipe", "llvmpipe-gl")
+# The app's renderer flag; `configure` sets it from --renderer before any launch.
+APP_ARGS = ["--renderer", "lavapipe"]
 TARGET = ROOT / "src/crosshook-native/target/release"
 BUDGETS = {
     "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 240,
@@ -110,7 +115,7 @@ def app(binary, root, shim, out, extra):
     with stderr.open("wb") as log:
         started = time.monotonic_ns()
         proc = subprocess.Popen(
-            [str(binary), "--renderer", "lavapipe"], env=env, stdin=subprocess.PIPE,
+            [str(binary), *APP_ARGS], env=env, stdin=subprocess.PIPE,
             stdout=log, stderr=log,
         )
         try:
@@ -154,6 +159,29 @@ def compositor(work, out):
         os.environ.update(old)
 
 
+@contextmanager
+def host_display():
+    """Use the caller's Wayland session; nothing is started or torn down."""
+    runtime, display = os.environ.get("XDG_RUNTIME_DIR"), os.environ.get("WAYLAND_DISPLAY")
+    if not display:
+        raise RuntimeError("--display host needs WAYLAND_DISPLAY (run inside a Wayland session)")
+    socket = Path(display) if os.path.isabs(display) else Path(runtime or "") / display
+    if not runtime and not os.path.isabs(display) or not socket.is_socket():
+        raise RuntimeError(f"--display host: Wayland socket {socket} does not exist")
+    yield
+
+
+def display_context(args, work, out):
+    return host_display() if args.display == "host" else compositor(work, out)
+
+
+def configure(args):
+    """Resolve the renderer default per display and set the app's renderer flag."""
+    if args.renderer is None:
+        args.renderer = "auto" if args.display == "host" else "lavapipe"
+    APP_ARGS[:] = [] if args.renderer == "auto" else ["--renderer", args.renderer]
+
+
 def materialize(generator, fixture, root):
     subprocess.run([str(generator), "materialize", "--from", str(fixture), "--root", str(root)],
                    check=True, timeout=30)
@@ -178,7 +206,8 @@ def child(args):
 def startup(args, roots, shim, out, warm, inject=False):
     out.mkdir()
     argv = [sys.executable, __file__, "--child", "--binary", str(args.binary), "--out", str(out),
-            "--root", str(roots), "--shim", str(shim)]
+            "--root", str(roots), "--shim", str(shim), "--display", args.display,
+            "--renderer", args.renderer]
     if warm:
         argv += ["--warm"]
         with app(args.binary, roots / "warm", shim, out / "warmup", {"CROSSHOOK_BENCH_EXIT": "1"}) as run:
@@ -213,7 +242,9 @@ def idle(args, root, shim, out, inject=False):
         pss = [pss_mb(pid)]
         buckets = []
         seconds = args.idle_seconds
-        with (out / "pidstat.txt").open("w") as log:
+        # On the host the idle window also samples GPU wake and battery discharge.
+        sampler = IdleSampler() if args.display == "host" else None
+        with (sampler or nullcontext()), (out / "pidstat.txt").open("w") as log:
             cpu = subprocess.Popen(["pidstat", "-u", "-p", ",".join(map(str, sorted(procs))),
                                     str(seconds), "1"], stdout=log, env={**os.environ, "LC_ALL": "C"})
             try:
@@ -241,7 +272,8 @@ def idle(args, root, shim, out, inject=False):
         end_ns = start_ns + seconds * 1_000_000_000
         stamps = [f.presented_ns for f in run.frames() if start_ns <= f.presented_ns <= end_ns]
         pss.append(pss_mb(pid))
-        return {"idle_pss_mb": pss, "idle_cpu_percent": [total_cpu],
+        extra = {"idle_host": sampler.result()} if sampler else {}
+        return {**extra, "idle_pss_mb": pss, "idle_cpu_percent": [total_cpu],
                 "idle_wakeups_per_s": [] if wakeups is None else [wakeups],
                 "idle_wakeup_buckets": buckets,
                 "idle_periodic_present": periodic(stamps, start_ns, end_ns),
@@ -394,7 +426,9 @@ def main(args):
         raise ValueError("runner baseline must specify one nonnegative median for each gate metric")
     report = {
         "budgets": BUDGETS, "baseline": baseline, "attempts": [], "status": "failed",
-        "renderer": "lavapipe", "compositor": "cage-headless-pixman",
+        "display": args.display, "renderer": args.renderer,
+        "compositor": (os.environ.get("XDG_CURRENT_DESKTOP") or "unknown") if args.display == "host"
+        else "cage-headless-pixman",
         "kernel": os.uname().release, "architecture": os.uname().machine,
         "startup_runs": args.runs, "idle_seconds": args.idle_seconds,
     }
@@ -405,7 +439,7 @@ def main(args):
             subprocess.run([str(args.generator), "--seed", "42", "--out", str(fixture)],
                            check=True, timeout=60)
             shim = builder(work)
-            with compositor(work, args.out):
+            with display_context(args, work, args.out):
                 for index in range(1, 3):
                     try:
                         result = attempt(args, work / f"attempt-{index}", args.out / f"attempt-{index}",
@@ -453,6 +487,10 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--runs", type=int, default=10, choices=range(2, 21, 2))
     parser.add_argument("--idle-seconds", type=int, default=60, choices=range(1, 61))
+    parser.add_argument("--display", choices=DISPLAYS, default="headless",
+                        help="headless: private Cage with pixman; host: the current Wayland session")
+    parser.add_argument("--renderer", choices=RENDERERS,
+                        help="app renderer (default lavapipe headless, auto on the host)")
     parser.add_argument("--perf-sudo", action="store_true")
     parser.add_argument("--skip-wakeups", action="store_true")
     parser.add_argument("--verify-regressions", action="store_true")
@@ -462,6 +500,7 @@ if __name__ == "__main__":
     parser.add_argument("--warm", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--inject-startup", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
+    configure(options)
     if options.child:
         child(options)
     else:

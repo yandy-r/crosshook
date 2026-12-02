@@ -1,0 +1,16 @@
+# Debug crosshook-ui (main a0cf25d1 + the cover trace), seed-42 fixtures with cover rows, fast Library scroll
+# (3 x 150 notches down and back at 15 ms). sudo perf record -F 999 -g -p <pid> -- sleep 30, then
+# perf script -F tid,ip,sym; a sample counts as decode when a frame matches zune_jpeg, image::codecs,
+# decode_cover, decode_bounded, imageops or image_webp.
+samples on the UI (main) thread: 15416
+samples on other threads:        36120
+decode samples on the UI thread: 0   (4 regex hits were Vec::resize / hashbrown resize, not decoding)
+decode samples on other threads: 19802
+top decode frames (all off the UI thread):
+  5259 zune_jpeg::color_convert::avx::ycbcr_to_rgb_baseline_no_clamp
+  4138 zune_jpeg::color_convert::avx::ycbcr_to_rgb_avx2_1
+  2212 zune_jpeg::upsampler::avx2::upsample_horizontal_avx2
+  1144 zune_jpeg::unsafe_utils_avx2::transpose
+   904 zune_jpeg::idct::avx2::idct_avx2_4x4
+   630 image::imageops::sample::thumbnail_sample_block
+stall detector (debug build, warns over 4 ms): no warnings in either debug run

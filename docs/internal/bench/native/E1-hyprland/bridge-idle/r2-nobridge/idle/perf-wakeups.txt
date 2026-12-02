@@ -1,0 +1,11 @@
+event syntax error: 'sched:sched_wakeup'
+                     \___ can't access trace events
+
+Error:	No permissions to read /sys/kernel/tracing//events/sched/sched_wakeup
+Hint:	Try 'sudo mount -o remount,mode=755 /sys/kernel/tracing/'
+
+Run 'perf list' for a list of valid events
+
+ Usage: perf stat [<options>] [<command>]
+
+    -e, --event <event>   event selector. use 'perf list' to list available events
