@@ -219,6 +219,21 @@ fn only_an_https_docs_url_is_kept() {
         ("https:/example.test", false),
         ("", false),
         ("é", false),
+        ("https://", false),
+        ("https:///path", false),
+        ("https://?q", false),
+        ("https://:443/docs", false),
+        ("https://example.test:8443/docs", true),
+        ("https://[::1]/docs", true),
+        ("https://x\n--flag", false),
+        ("https://exa mple.test", false),
+        ("https://example.test/a\tb", false),
+        ("https://github.com@evil.example/", false),
+        ("https://user:pw@example.test/", false),
+        ("https://example.test\\@evil.example/", false),
+        ("https://exämple.test/", false),
+        ("https://example.test/\u{202E}gpj", false),
+        ("https://example.test/docs?a=b@c", true),
     ] {
         let row = HostToolRow::from(&tool(None, url));
         assert_eq!(row.docs_url.is_some(), kept, "{url:?}");
@@ -261,13 +276,20 @@ fn umu_and_deck_guidance_drop_a_non_https_docs_url() {
 }
 
 #[test]
-fn a_command_or_alternative_with_a_control_character_is_dropped() {
+fn a_command_with_an_unsafe_character_is_dropped_but_alternatives_stay() {
     for bad in [
         "sudo pacman -S x\nrm -rf ~",
         "a\rb",
         "tab\there",
         "esc\u{1b}[31m",
         "nul\0",
+        "line\u{2028}sep",
+        "para\u{2029}sep",
+        "rlo\u{202E}x",
+        "lri\u{2066}x",
+        "zw\u{200B}x",
+        "lrm\u{200E}x",
+        "bom\u{FEFF}x",
     ] {
         let row = HostToolRow::from(&tool(
             Some(HostToolInstallCommand {
@@ -278,26 +300,54 @@ fn a_command_or_alternative_with_a_control_character_is_dropped() {
             "",
         ));
         assert_eq!(row.install_command, None, "{bad:?}");
-        assert_eq!(row.alternatives, None, "{bad:?}");
+        assert_eq!(row.alternatives.as_deref(), Some(bad), "{bad:?}");
         assert_eq!(row.install_distro_family.as_deref(), Some("Arch"));
     }
-    let mixed = HostToolRow::from(&tool(
+    let blank = HostToolRow::from(&tool(
         Some(HostToolInstallCommand {
             distro_family: "Arch".into(),
             command: "sudo pacman -S gamescope".into(),
-            alternatives: "line one\nline two".into(),
+            alternatives: " \t ".into(),
         }),
         "",
     ));
     assert_eq!(
-        mixed.install_command.as_deref(),
+        blank.install_command.as_deref(),
         Some("sudo pacman -S gamescope")
     );
-    assert_eq!(mixed.alternatives, None);
+    assert_eq!(blank.alternatives, None);
 }
 
 #[test]
-fn a_umu_install_command_with_a_control_character_is_dropped() {
+fn a_check_message_and_remediation_have_unsafe_characters_replaced() {
+    // Core formats the catalog's umu command into the remediation, so a
+    // user-override catalog can put a newline there.
+    let check = ReadinessCheck::from(&HealthIssue {
+        field: "umu_run".into(),
+        path: String::new(),
+        message: "umu-run\nis missing\u{202E}".into(),
+        remediation: "Install it: pipx install umu-launcher\nrm -rf ~".into(),
+        severity: HealthIssueSeverity::Warning,
+    });
+    assert_eq!(check.message, "umu-run is missing ");
+    assert_eq!(
+        check.remediation.as_deref(),
+        Some("Install it: pipx install umu-launcher rm -rf ~")
+    );
+    let only_controls = ReadinessCheck::from(&issue(HealthIssueSeverity::Info, "\n\r"));
+    assert_eq!(only_controls.remediation, None);
+}
+
+#[test]
+fn a_umu_install_command_with_an_unsafe_character_is_dropped() {
+    for bad in ["pipx install umu-launcher\nbad", "pipx install\u{2066} umu"] {
+        let guidance = UmuGuidance::from(&UmuInstallGuidance {
+            install_command: bad.into(),
+            docs_url: String::new(),
+            description: "umu".into(),
+        });
+        assert_eq!(guidance.install_command, None, "{bad:?}");
+    }
     let guidance = UmuGuidance::from(&UmuInstallGuidance {
         install_command: "pipx install umu-launcher\nbad".into(),
         docs_url: "https://example.test/umu".into(),

@@ -532,3 +532,54 @@ fn reopening_resets_the_wizard() {
             assert!(w.banner().is_none() && w.readiness().snapshot.is_none());
         });
 }
+
+fn saving() -> Script<OnboardingWizard> {
+    at_review().step(
+        save("Game", &[]),
+        [E::SaveDraft {
+            name: "Game".into(),
+        }],
+    )
+}
+
+#[test]
+fn back_next_and_skip_are_ignored_while_saving() {
+    let _ = saving()
+        .assert_state(|w| assert!(w.is_busy() && !w.can_go_back()))
+        .step(I::Back { method: ProtonRun }, [])
+        .step(I::Next { method: ProtonRun }, [])
+        .step(I::Skip, [])
+        .assert_state(|w| {
+            assert_eq!(w.stage(), S::Review);
+            assert!(w.is_saving());
+        })
+        .step(I::SaveFinished(Ok("Game".into())), [E::DismissOnboarding])
+        .assert_state(|w| assert!(w.is_busy() && !w.can_go_back()))
+        .step(I::Back { method: ProtonRun }, [])
+        .assert_state(|w| assert_eq!(w.stage(), S::Review));
+}
+
+#[test]
+fn back_is_ignored_while_a_skip_dismisses() {
+    let _ = at_review()
+        .step(I::Skip, [E::DismissOnboarding])
+        .assert_state(|w| assert!(w.is_busy() && !w.is_saving() && !w.can_go_back()))
+        .step(I::Back { method: ProtonRun }, [])
+        .assert_state(|w| assert_eq!(w.stage(), S::Review));
+}
+
+#[test]
+fn open_is_ignored_while_a_save_is_in_flight() {
+    let _ = saving()
+        .step(I::Open { seed: None }, [])
+        .assert_state(|w| assert!(w.is_saving() && w.stage() == S::Review))
+        .step(I::SaveFinished(Ok("Game".into())), [E::DismissOnboarding])
+        .step(I::Open { seed: None }, [])
+        .step(
+            I::Dismissed(Ok(())),
+            [E::Close {
+                created: Some("Game".into()),
+            }],
+        )
+        .step(I::Open { seed: None }, [E::LoadCachedSnapshot, check(2)]);
+}

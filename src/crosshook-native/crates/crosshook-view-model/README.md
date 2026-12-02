@@ -735,8 +735,8 @@ assert equal output, so CI needs no Node.
   reference model. Strategies stay in `#[cfg(test)]` files; regressions are
   kept in `proptest-regressions/`.
 - Tests in `src/error/tests.rs`, `src/library/app/tests.rs`,
-  `src/launch/app/tests.rs`, and `src/profile/autosave/app/tests.rs` need the
-  `app` feature, so run both feature sets:
+  `src/launch/app/tests.rs`, `src/profile/autosave/app/tests.rs` and
+  `src/onboarding/app_tests.rs` need the `app` feature, so run both feature sets:
 
 ```bash
 cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-view-model
@@ -771,7 +771,8 @@ Workspace clippy and tests build default features only; CI adds the
   `crosshook-core` and the conversions (`From<&AppError>`/`From<AppError>` for
   `ServiceError`, `ProfileCard::from_summary`, `From` for `SessionId`,
   `SessionKind` and `RunningSession`, `running_snapshot`, `session_event`, and
-  the launch conversions listed in § _Launch and Hero Detail_).
+  the launch conversions listed in § _Launch and Hero Detail_, and the
+  onboarding readiness conversions listed in § _Onboarding wizard_).
   It is off because both crates depend on tokio, which would put tokio back in
   the tree. There is no self dev-dependency with features for the same reason.
   A bridge crate (which already depends on `crosshook-app`) enables it.
@@ -935,8 +936,14 @@ the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
 fields satisfied) and does nothing otherwise. Skip and a successful save both
 dismiss onboarding and close, even if the dismiss fails (Classic left Skip
 open without a message); there is no completed stage. Catalog text is
-untrusted: the `app` conversions keep only `https://` docs URLs and drop an
-install command or alternative with a control character. Nag dismissals are
-M3-12's. All state is
+untrusted: the `app` conversions (`From` for `CheckSeverity`,
+`ReadinessCheck`, `HostToolRow`, `UmuGuidance`, `DeckCaveats` and
+`ReadinessSnapshot`, from a live result or the cached snapshot) keep only a
+well-formed `https://` docs URL (non-empty host, no userinfo, no whitespace,
+control or non-ASCII character), drop an install command with a control,
+line-separator, bidi or format character, keep alternatives as prose, and
+replace control characters in check messages and remediations with spaces.
+Views still render every catalog text through the widgets sanitizer. Nag
+dismissals are M3-12's. All state is
 runtime-only; `dismiss_onboarding` writes `onboarding_completed` to
 `settings.toml` through the bridge.

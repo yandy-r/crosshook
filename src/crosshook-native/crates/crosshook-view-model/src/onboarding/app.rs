@@ -24,20 +24,57 @@ fn non_blank(text: &str) -> Option<String> {
 }
 
 /// The catalog can come from a user override file, so its text is untrusted.
-/// A documentation URL is kept only with an `https://` scheme (any case), so
-/// a view never offers a `file://` or `http://` link.
+/// A documentation URL is kept only when it is a well-formed `https://` URL
+/// (scheme in any case): every character is printable ASCII with no
+/// whitespace or backslash, and the authority has a non-empty host and no
+/// userinfo (`https://github.com@evil.example/` would really open
+/// `evil.example`). A view therefore never offers a `file://`, `http://` or
+/// disguised link.
 fn https_url(url: &str) -> Option<String> {
     let url = url.trim();
-    url.get(..HTTPS_SCHEME.len())
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case(HTTPS_SCHEME))
-        .then(|| url.to_owned())
+    let rest = url
+        .get(..HTTPS_SCHEME.len())
+        .filter(|scheme| scheme.eq_ignore_ascii_case(HTTPS_SCHEME))
+        .and_then(|_| url.get(HTTPS_SCHEME.len()..))?;
+    let printable = url.chars().all(|c| c.is_ascii_graphic() && c != '\\');
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once(':')
+        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    (printable && !authority.contains('@') && !host.is_empty()).then(|| url.to_owned())
 }
 
-/// A command or an alternatives text is kept only when it is non-blank and
-/// has no control character (a newline would run a second command when the
-/// text is pasted into a shell).
+/// A character that must never reach a shell or a single-line label: a
+/// control character, a line or paragraph separator, or an invisible bidi or
+/// format character (zero-width, direction marks and overrides, isolates,
+/// the byte-order mark) that can make a command read differently from what
+/// it runs. The widgets sanitizer flattens the same set.
+fn is_unsafe_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// A command is kept only when it is non-blank and has no unsafe character
+/// ([`is_unsafe_char`]): a newline would run a second command when the text
+/// is pasted into a shell, and a bidi override would hide what it runs.
 fn plain_command(text: &str) -> Option<String> {
-    non_blank(text).filter(|text| !text.chars().any(char::is_control))
+    non_blank(text).filter(|text| !text.chars().any(is_unsafe_char))
+}
+
+/// Prose shown on a row (a check message or remediation, which core can
+/// build from catalog text): every unsafe character becomes a space, so the
+/// text stays one paragraph and keeps its words.
+fn plain_text(text: &str) -> String {
+    text.chars()
+        .map(|c| if is_unsafe_char(c) { ' ' } else { c })
+        .collect()
 }
 
 impl From<&HealthIssueSeverity> for CheckSeverity {
@@ -55,9 +92,9 @@ impl From<&HealthIssue> for ReadinessCheck {
         Self {
             field: issue.field.clone(),
             path: issue.path.clone(),
-            message: issue.message.clone(),
+            message: plain_text(&issue.message),
             severity: (&issue.severity).into(),
-            remediation: non_blank(&issue.remediation),
+            remediation: non_blank(&plain_text(&issue.remediation)),
         }
     }
 }
@@ -73,7 +110,7 @@ impl From<&HostToolCheckResult> for HostToolRow {
             is_required: tool.is_required,
             install_distro_family: guidance.and_then(|guidance| non_blank(&guidance.distro_family)),
             install_command: guidance.and_then(|guidance| plain_command(&guidance.command)),
-            alternatives: guidance.and_then(|guidance| plain_command(&guidance.alternatives)),
+            alternatives: guidance.and_then(|guidance| non_blank(&guidance.alternatives)),
             docs_url: https_url(&tool.docs_url),
         }
     }

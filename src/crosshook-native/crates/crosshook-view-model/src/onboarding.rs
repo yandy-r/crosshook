@@ -17,7 +17,8 @@
 //!
 //! # Flow
 //!
-//! - `Open` resets the wizard and emits [`OnboardingEffect::LoadCachedSnapshot`]
+//! - `Open` resets the wizard (unless a save or dismiss is in flight, when
+//!   it is ignored) and emits [`OnboardingEffect::LoadCachedSnapshot`]
 //!   then [`OnboardingEffect::CheckReadiness`]: the review shows the cached
 //!   snapshot first while the probe runs in the background (Classic ran the
 //!   probe only on Run Checks).
@@ -89,6 +90,15 @@ pub const CHECK_FAILED: &str = "Failed to run readiness checks.";
 /// The save error when the profile writer gave no message.
 pub const SAVE_FAILED: &str = "Failed to save the profile.";
 
+/// The service's error message, or `fallback` when it is blank.
+fn message_or(error: crate::ServiceError, fallback: &str) -> String {
+    if error.message.trim().is_empty() {
+        fallback.to_owned()
+    } else {
+        error.message
+    }
+}
+
 /// The duplicate-name banner (Classic `handleComplete`).
 pub fn duplicate_name_message(name: &str) -> String {
     format!("A profile named \"{name}\" already exists. Choose a different name.")
@@ -150,7 +160,9 @@ impl OnboardingWizard {
         self.collision.as_deref().or(self.save_error.as_deref())
     }
 
-    /// A save or the final dismiss is in flight.
+    /// A profile save is in flight. It stays true through the dismiss that
+    /// follows a successful save, but is false during a Skip's dismiss; read
+    /// [`Self::is_busy`] for "a save or a dismiss is in flight".
     pub fn is_saving(&self) -> bool {
         self.saving
     }
@@ -201,7 +213,9 @@ impl OnboardingWizard {
         }
     }
 
-    fn is_busy(&self) -> bool {
+    /// A save or a dismiss (after a save, or from Skip) is in flight; the
+    /// footer's Back, Next, Skip and Save are ignored meanwhile.
+    pub fn is_busy(&self) -> bool {
         self.saving || self.dismissing
     }
 
@@ -233,11 +247,7 @@ impl OnboardingWizard {
                 self.check_error = None;
             }
             Err(error) => {
-                self.check_error = Some(if error.message.trim().is_empty() {
-                    CHECK_FAILED.to_owned()
-                } else {
-                    error.message
-                });
+                self.check_error = Some(message_or(error, CHECK_FAILED));
             }
         }
     }
@@ -271,6 +281,10 @@ impl ViewModel for OnboardingWizard {
 
     fn reduce(&mut self, intent: OnboardingIntent) -> Vec<OnboardingEffect> {
         match intent {
+            // A save or dismiss in flight keeps its state: resetting here
+            // would drop its answer, so the saved profile would never
+            // dismiss onboarding or close the wizard.
+            OnboardingIntent::Open { .. } if self.open && self.is_busy() => Vec::new(),
             OnboardingIntent::Open { seed } => self.open_with(seed),
             _ if !self.open => Vec::new(),
             intent => self.reduce_open(intent),
@@ -321,11 +335,7 @@ impl OnboardingWizard {
                 }
                 Err(error) => {
                     self.saving = false;
-                    self.save_error = Some(if error.message.trim().is_empty() {
-                        SAVE_FAILED.to_owned()
-                    } else {
-                        error.message
-                    });
+                    self.save_error = Some(message_or(error, SAVE_FAILED));
                     Vec::new()
                 }
             },

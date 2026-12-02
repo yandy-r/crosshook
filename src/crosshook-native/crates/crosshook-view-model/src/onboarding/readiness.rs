@@ -50,6 +50,15 @@ pub fn severity_badge(severity: CheckSeverity) -> (&'static str, BadgeTone) {
 }
 
 /// One system check row (`HealthIssue`).
+///
+/// Core can build `message` and `remediation` from readiness catalog text
+/// (the umu check formats the catalog's install command, alternatives and
+/// docs URL into its remediation), and a user override file can replace that
+/// catalog, so all text here is untrusted. Views must render it through
+/// `crosshook_widgets::text::one_line` or `visible`, never open a URL found
+/// in it, and offer a copy action only when that sanitizing left the text
+/// unchanged. The bridge conversion already replaces control, separator,
+/// bidi and format characters in `message` and `remediation` with spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadinessCheck {
     /// The profile or environment field the check is about.
@@ -70,8 +79,9 @@ pub struct ReadinessCheck {
 /// file can replace, so they are untrusted. Views must render them through
 /// `crosshook_widgets::text::one_line` or `visible`, and offer a copy action
 /// only when that sanitizing left the text unchanged. The bridge conversion
-/// already keeps only an `https://` `docs_url` and drops an install command
-/// or alternatives text that holds a control character.
+/// already keeps only a well-formed `https://` `docs_url` and drops an
+/// install command that holds a control, separator, bidi or format character;
+/// `alternatives` is prose and is kept as given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostToolRow {
     /// Stable tool id (`gamescope`, `umu_run`, ...).
@@ -86,15 +96,24 @@ pub struct HostToolRow {
     pub is_required: bool,
     /// Distro family the install hint is for, when there is one.
     pub install_distro_family: Option<String>,
-    /// Command that installs the tool; never holds a control character.
+    /// Command that installs the tool; never holds a control, separator,
+    /// bidi or format character.
     pub install_command: Option<String>,
-    /// Other ways to get the tool; never holds a control character.
+    /// Other ways to get the tool, as prose; may hold any character (a tab,
+    /// or a newline from a multi-line catalog string), so views sanitize it.
     pub alternatives: Option<String>,
-    /// Upstream documentation; always an `https://` URL.
+    /// Upstream documentation; always a well-formed `https://` URL with a
+    /// host and no userinfo.
     pub docs_url: Option<String>,
 }
 
 /// Guidance for installing umu-launcher on the host (`UmuInstallGuidance`).
+///
+/// The text comes from the readiness catalog, which a user override file can
+/// replace, so it is untrusted: views render `description` and
+/// `install_command` through `crosshook_widgets::text::one_line` or
+/// `visible` and offer a copy action only when that sanitizing left the text
+/// unchanged (see [`HostToolRow`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmuGuidance {
     /// Host shell command to run; `None` when the catalog's command was
@@ -108,6 +127,11 @@ pub struct UmuGuidance {
 }
 
 /// Steam Deck caveats (`SteamDeckCaveats`).
+///
+/// The text comes from the readiness catalog, which a user override file can
+/// replace, so it is untrusted: views render `description` and every item
+/// through `crosshook_widgets::text::one_line` or `visible` (see
+/// [`HostToolRow`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeckCaveats {
     /// Summary.
@@ -236,21 +260,36 @@ const CATEGORY_ORDER: [&str; 5] = [
     "prefix_tools",
 ];
 
-/// A category's heading. Known keys have fixed labels; any other key shows
-/// as given (Classic shows an unknown category lowercased, and the `other`
-/// bucket for a blank category as `other`).
+/// The group key of a category: trimmed and lowercased, `other` for a blank
+/// one (Classic `groupHostToolsByCategory`). [`group_tools`] groups and ranks
+/// by it and [`category_label`] labels by it, so both agree on padded or
+/// mixed-case input.
+fn category_key(category: &str) -> String {
+    let category = category.trim();
+    if category.is_empty() {
+        "other".to_owned()
+    } else {
+        category.to_lowercase()
+    }
+}
+
+/// A category's heading. Known keys have fixed labels; any other category
+/// shows trimmed as given (Classic shows an unknown category lowercased, and
+/// the `other` bucket for a blank category as `other`).
 ///
-/// The empty arm only serves direct callers: [`group_tools`] already maps a
-/// blank category to the key `other` (as Classic does), so its groups never
-/// pass an empty key here.
+/// The blank arm only serves direct callers: [`group_tools`] passes the key
+/// `other` for a blank category, so its groups never pass a blank key here.
 pub fn category_label(category: &str) -> String {
-    match category.trim().to_lowercase().as_str() {
+    let category = category.trim();
+    if category.is_empty() {
+        return "Other".to_owned();
+    }
+    match category_key(category).as_str() {
         "runtime" => "Runtime".to_owned(),
         "performance" => "Performance".to_owned(),
         "overlay" => "Overlay".to_owned(),
         "compatibility" => "Compatibility".to_owned(),
         "prefix_tools" => "Prefix tools".to_owned(),
-        _ if category.is_empty() => "Other".to_owned(),
         _ => category.to_owned(),
     }
 }
@@ -258,7 +297,7 @@ pub fn category_label(category: &str) -> String {
 /// One category of host tools.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolGroup<'a> {
-    /// Lowercased category key (`other` for a blank one).
+    /// Trimmed, lowercased category key (`other` for a blank one).
     pub key: String,
     /// Heading ([`category_label`] of the key).
     pub label: String,
@@ -274,11 +313,7 @@ pub struct ToolGroup<'a> {
 pub fn group_tools(tools: &[HostToolRow]) -> Vec<ToolGroup<'_>> {
     let mut buckets: Vec<(String, Vec<&HostToolRow>)> = Vec::new();
     for tool in tools {
-        let key = if tool.category.is_empty() {
-            "other".to_owned()
-        } else {
-            tool.category.to_lowercase()
-        };
+        let key = category_key(&tool.category);
         match buckets.iter_mut().find(|(existing, _)| *existing == key) {
             Some((_, bucket)) => bucket.push(tool),
             None => buckets.push((key, vec![tool])),

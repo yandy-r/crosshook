@@ -129,6 +129,8 @@ fn category_labels_match_classic() {
     assert_eq!(category_label(" Runtime "), "Runtime");
     assert_eq!(category_label("custom_x"), "custom_x");
     assert_eq!(category_label(""), "Other");
+    assert_eq!(category_label("   "), "Other");
+    assert_eq!(category_label(" custom_x "), "custom_x");
     let tools = [tool("a", "", true, false)];
     let groups = group_tools(&tools);
     assert_eq!(
@@ -140,4 +142,37 @@ fn category_labels_match_classic() {
 #[test]
 fn no_tools_no_groups() {
     assert!(group_tools(&[]).is_empty());
+}
+
+#[test]
+fn padded_and_blank_categories_group_and_label_like_their_trimmed_key() {
+    let tools = [
+        tool("z", "zeta", true, false),
+        tool("a", " runtime ", true, false),
+        tool("b", "Runtime", true, false),
+        tool("c", "   ", true, false),
+        tool("d", "", true, false),
+    ];
+    let groups = group_tools(&tools);
+    let summary: Vec<_> = groups
+        .iter()
+        .map(|g| {
+            (
+                g.key.as_str(),
+                g.label.as_str(),
+                g.tools
+                    .iter()
+                    .map(|t| t.tool_id.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("runtime", "Runtime", vec!["a", "b"]),
+            ("other", "other", vec!["c", "d"]),
+            ("zeta", "zeta", vec!["z"]),
+        ]
+    );
 }

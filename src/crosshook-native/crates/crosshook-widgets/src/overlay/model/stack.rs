@@ -79,7 +79,12 @@ impl DismissReason {
     /// Whether the user asked for it: Escape, the gamepad's B or an outside click. The other
     /// reasons come from code or from a control inside the overlay.
     pub fn is_user_dismissal(self) -> bool {
-        matches!(self, Self::Escape | Self::Back | Self::OutsideClick)
+        // Exhaustive on purpose: a new reason must be classified here, not silently honoured
+        // by every policy.
+        match self {
+            Self::Escape | Self::Back | Self::OutsideClick => true,
+            Self::Cancel | Self::Programmatic | Self::Action => false,
+        }
     }
 }
 
