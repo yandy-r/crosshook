@@ -31,7 +31,7 @@ use crosshook_core::protonup::progress::{Phase, ProtonInstallProgress};
 use crosshook_view_model::proton_manager::{
     CatalogPage, InstallPhase, InstallProgress, InstallRoot, InstalledTool,
     ProtonManagerEffect as Effect, ProtonManagerIntent as Intent, ProtonManagerViewModel,
-    ProviderInfo, VersionKey,
+    ProviderInfo, UninstallPlan, VersionKey,
 };
 use crosshook_view_model::ServiceError;
 use gpui::{Context, Task};
@@ -79,6 +79,11 @@ pub trait ProtonManagerPort: 'static {
     /// Cancels `op_id` if this window started it and it is still running;
     /// `NotFound` otherwise.
     fn cancel(&self, op_id: String) -> LocalFuture<Result<(), ServiceError>>;
+    /// Plans removing the installed tool at `path`; nothing is touched. A refusal is an error
+    /// with the service's path-free text.
+    fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>>;
+    /// Removes the installed tool at `path` (the service re-plans first).
+    fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>>;
 }
 
 /// An install's progress snapshots, as view-model values.
@@ -264,6 +269,14 @@ impl<P: ProtonManagerPort> EffectRunner<ProtonManagerViewModel> for ProtonManage
             Effect::CancelInstall { op_id } => Box::pin(async move {
                 let result = port.cancel(op_id.clone()).await;
                 Some(Intent::CancelAnswered { op_id, result })
+            }),
+            Effect::PlanUninstall { path } => Box::pin(async move {
+                let result = port.plan_uninstall(path.clone()).await;
+                Some(Intent::UninstallPlanned { path, result })
+            }),
+            Effect::Uninstall { path } => Box::pin(async move {
+                let result = port.uninstall(path.clone()).await;
+                Some(Intent::Uninstalled { path, result })
             }),
         }
     }

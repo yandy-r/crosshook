@@ -18,9 +18,13 @@ mod reduce;
 mod select;
 #[cfg(test)]
 mod tests;
+mod uninstall;
+#[cfg(test)]
+mod uninstall_tests;
 
 pub use reduce::{NO_WRITABLE_ROOT, OFFLINE_INSTALLS, STREAM_LOST};
 pub use select::{classify_install_provider, normalize_install_to_tag, InstalledRow};
+pub use uninstall::{PendingUninstall, UninstallPlan, UninstallStage};
 
 use crate::ServiceError;
 
@@ -138,8 +142,11 @@ pub struct CatalogPage {
 pub struct InstalledTool {
     /// Directory name.
     pub name: String,
-    /// The tool directory as discovered by the backend.
+    /// The tool directory as discovered by the backend; sent back unchanged to plan or
+    /// remove it.
     pub path: String,
+    /// The path for display (home shown as `~`).
+    pub display: String,
     /// Whether it is a Valve build (`steamapps/common/Proton …`).
     pub is_official: bool,
 }
@@ -306,6 +313,29 @@ pub enum ProtonManagerIntent {
     },
     /// Remove a finished progress card.
     Dismiss(String),
+    /// Uninstall the installed tool at this path (asks for its plan first).
+    Uninstall(String),
+    /// The removal plan of the tool at `path`.
+    UninstallPlanned {
+        /// The tool path.
+        path: String,
+        /// The plan, or why removal is refused (path-free text).
+        result: Result<UninstallPlan, ServiceError>,
+    },
+    /// The user answered the plan's confirm dialog.
+    UninstallAnswered {
+        /// The tool path.
+        path: String,
+        /// Only an explicit Confirm removes anything.
+        confirmed: bool,
+    },
+    /// The removal finished.
+    Uninstalled {
+        /// The tool path.
+        path: String,
+        /// Done, or why not (path-free text).
+        result: Result<(), ServiceError>,
+    },
 }
 
 /// Service calls, as data.
@@ -340,6 +370,16 @@ pub enum ProtonManagerEffect {
         /// The job id.
         op_id: String,
     },
+    /// Plan removing the tool at `path` (nothing is touched).
+    PlanUninstall {
+        /// A path from `InstallsLoaded`, unchanged.
+        path: String,
+    },
+    /// Remove the tool at `path` (sent only after an explicit confirm).
+    Uninstall {
+        /// A path from `InstallsLoaded`, unchanged.
+        path: String,
+    },
 }
 
 /// A banner above the lists.
@@ -355,6 +395,15 @@ pub enum Banner {
     NothingToCancel,
     /// The install roots or the installed tools could not be read.
     LoadFailed(String),
+    /// Uninstall was refused or failed; the service's path-free text.
+    UninstallFailed(String),
+    /// A tool was removed; Steam apps that still referenced it are listed.
+    Uninstalled {
+        /// The tool's directory name.
+        name: String,
+        /// Steam app ids whose mapping used it.
+        conflicting: Vec<String>,
+    },
 }
 
 /// The page's state.
@@ -382,6 +431,8 @@ pub struct ProtonManagerViewModel {
     starting: Vec<VersionKey>,
     active: Vec<ActiveInstall>,
     banners: Vec<Banner>,
+    uninstall: Option<PendingUninstall>,
+    uninstall_seq: u64,
 }
 
 impl ProtonManagerViewModel {

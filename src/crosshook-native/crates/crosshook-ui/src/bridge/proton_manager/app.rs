@@ -18,7 +18,7 @@ use crosshook_core::protonup::{
 };
 use crosshook_view_model::proton_manager::{
     CatalogPage, CatalogVersion, ChecksumKind, InstallRoot, InstalledTool, ProviderInfo, RootKind,
-    VersionKey,
+    UninstallPlan, VersionKey,
 };
 use crosshook_view_model::ServiceError;
 
@@ -101,10 +101,14 @@ impl ProtonManagerPort for AppProtonManager {
             let installs = steam.list_proton_installs(None).await?;
             Ok(installs
                 .into_iter()
-                .map(|install| InstalledTool {
-                    name: install.name,
-                    path: install.path.to_string_lossy().into_owned(),
-                    is_official: install.is_official,
+                .map(|install| {
+                    let path = install.path.to_string_lossy().into_owned();
+                    InstalledTool {
+                        name: install.name,
+                        display: display_path_tilde(&path),
+                        path,
+                        is_official: install.is_official,
+                    }
                 })
                 .collect())
         })
@@ -163,7 +167,65 @@ impl ProtonManagerPort for AppProtonManager {
             .map_err(|error| ServiceError::from(&error));
         Box::pin(async move { result })
     }
+
+    fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>> {
+        let call = self.uninstall_call(path, true);
+        Box::pin(async move {
+            Ok(UninstallPlan {
+                conflicting_app_ids: call.await?,
+            })
+        })
+    }
+
+    fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>> {
+        let call = self.uninstall_call(path, false);
+        Box::pin(async move { call.await.map(drop) })
+    }
 }
+
+impl AppProtonManager {
+    /// Plans (`plan`) or performs the removal of the tool at `path`. Only the tool path is
+    /// sent, never a Steam root, so the service derives its authority from the roots it
+    /// discovered itself. Resolves to the conflicting Steam app ids.
+    fn uninstall_call(
+        &self,
+        path: String,
+        plan: bool,
+    ) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let service = self.app.services().protonup.clone();
+        let work = self.run(async move {
+            Ok(if plan {
+                let response = service.plan_uninstall(path, None).await?;
+                (
+                    response.success,
+                    response.conflicting_app_ids,
+                    response.error_message,
+                )
+            } else {
+                let response = service.uninstall(path, None).await?;
+                (
+                    response.success,
+                    response.conflicting_app_ids,
+                    response.error_message,
+                )
+            })
+        });
+        Box::pin(async move {
+            let (success, ids, error) = work.await?;
+            if success {
+                Ok(ids)
+            } else {
+                Err(ServiceError::validation(
+                    "tool_path",
+                    error.unwrap_or_else(|| UNINSTALL_FAILED.to_owned()),
+                ))
+            }
+        })
+    }
+}
+
+/// Fallback text when a refusal carries none.
+const UNINSTALL_FAILED: &str = "Uninstall failed.";
 
 /// Keeps the response's entries for installs and returns the view's page.
 fn remember(

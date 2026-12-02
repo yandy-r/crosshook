@@ -134,6 +134,12 @@ impl ViewModel for ProtonManagerViewModel {
                 }
                 Vec::new()
             }
+            Intent::Uninstall(path) => self.request_uninstall(&path),
+            Intent::UninstallPlanned { path, result } => self.uninstall_planned(&path, result),
+            Intent::UninstallAnswered { path, confirmed } => {
+                self.uninstall_answered(&path, confirmed)
+            }
+            Intent::Uninstalled { path, result } => self.uninstalled(&path, result),
             Intent::Dismiss(op_id) => {
                 self.active
                     .retain(|card| card.op_id != op_id || !card.phase().is_terminal());
@@ -279,7 +285,7 @@ impl ProtonManagerViewModel {
     }
 
     /// Shows `banner`, replacing one of the same kind.
-    fn set_banner(&mut self, banner: Banner) {
+    pub(super) fn set_banner(&mut self, banner: Banner) {
         self.banners
             .retain(|shown| discriminant(shown) != discriminant(&banner));
         self.banners.push(banner);
