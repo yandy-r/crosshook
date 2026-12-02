@@ -1,4 +1,8 @@
 //! Grid and list card actions. Pointer and keyboard/controller paths share the same menu.
+//!
+//! Launch is the card's Launch button (Classic `LibraryPage.tsx` `handleLaunch`): it opens
+//! Hero Detail on the launch-options tab, and nothing starts until Launch Game is pressed
+//! there. The Library page has no way to start a game itself.
 
 use crosshook_view_model::library::LibraryIntent;
 use crosshook_widgets::overlay::{AnchorTarget, MenuItem};
@@ -21,7 +25,6 @@ pub(super) fn open(
             return;
         };
         let name = card.name.clone();
-        let launch = screen.launch.is_some() && !screen.vm.is_running(&name);
         let crud = screen.crud.is_some()
             && screen
                 .workspace
@@ -29,12 +32,7 @@ pub(super) fn open(
                 .is_none_or(|view| view.read(cx).accepts_library_action());
         (
             name,
-            menu_items(
-                card.is_favorite,
-                launch,
-                screen.vm.favorites_available(),
-                crud,
-            ),
+            menu_items(card.is_favorite, screen.vm.favorites_available(), crud),
             screen.overlays.clone(),
         )
     };
@@ -58,7 +56,7 @@ pub(super) fn open(
     );
 }
 
-fn menu_items(favorite: bool, launch: bool, favorites: bool, crud: bool) -> Vec<MenuItem> {
+fn menu_items(favorite: bool, favorites: bool, crud: bool) -> Vec<MenuItem> {
     let item = |id, label, enabled| {
         let item = MenuItem::action(id, label);
         if enabled {
@@ -68,7 +66,7 @@ fn menu_items(favorite: bool, launch: bool, favorites: bool, crud: bool) -> Vec<
         }
     };
     vec![
-        item("launch", "Launch", launch),
+        item("launch", "Launch", true),
         item("details", "Open details", true),
         item(
             "favorite",
@@ -82,15 +80,6 @@ fn menu_items(favorite: bool, launch: bool, favorites: bool, crud: bool) -> Vec<
     ]
 }
 
-pub(super) fn launch(screen: &Entity<LibraryScreen>, name: &str, cx: &mut App) {
-    let view = screen.read(cx);
-    if !view.vm.is_running(name) {
-        if let Some(launch) = view.launch.clone() {
-            launch(name, cx);
-        }
-    }
-}
-
 fn activate(
     screen: &Entity<LibraryScreen>,
     name: &str,
@@ -102,7 +91,7 @@ fn activate(
         return;
     }
     match action {
-        "launch" => launch(screen, name, cx),
+        "launch" => super::open_detail(screen, name, DetailTab::LaunchOptions, window, cx),
         "details" => super::open_detail(screen, name, DetailTab::Overview, window, cx),
         "favorite" => screen.update(cx, |s, cx| {
             s.send(LibraryIntent::ToggleFavorite(name.into()), cx);
@@ -160,10 +149,8 @@ fn crud(
 mod tests {
     use super::*;
 
-    #[test]
-    fn menu_order_and_disabled_rules() {
-        let items = menu_items(true, false, false, true);
-        let rows: Vec<_> = items
+    fn rows(items: &[MenuItem]) -> Vec<(&str, bool, bool)> {
+        items
             .iter()
             .filter_map(|item| match item {
                 MenuItem::Action {
@@ -174,11 +161,18 @@ mod tests {
                 } => Some((label.as_ref(), *disabled, *destructive)),
                 MenuItem::Separator => None,
             })
-            .collect();
+            .collect()
+    }
+
+    #[test]
+    fn launch_and_details_are_always_enabled_and_the_rest_follow_the_store() {
+        // Launch opens the launch-options tab like the card's button, so it needs no launch
+        // host and a running game is no reason to disable it (Classic `handleLaunch`).
+        let items = menu_items(true, false, true);
         assert_eq!(
-            rows,
+            rows(&items),
             [
-                ("Launch", true, false),
+                ("Launch", false, false),
                 ("Open details", false, false),
                 ("Unfavorite", true, false),
                 ("Rename", false, false),
@@ -187,5 +181,16 @@ mod tests {
             ]
         );
         assert_eq!(items[5], MenuItem::Separator);
+        assert_eq!(
+            rows(&menu_items(false, true, false)),
+            [
+                ("Launch", false, false),
+                ("Open details", false, false),
+                ("Favorite", false, false),
+                ("Rename", true, false),
+                ("Duplicate", true, false),
+                ("Delete", true, true),
+            ]
+        );
     }
 }

@@ -512,7 +512,7 @@ attaches, so output is separated by session id. Attaching a newer session of
 the same kind evicts the older ring (`ConsoleEffect::Evict`); a stream that
 ends without an exit is `Lost` (the UI shows an inline row). Only the user's
 collapse toggle is persisted (`ConsoleEffect::PersistCollapsed`); a launch
-opens the drawer without saving it.
+leaves the drawer as the user left it (Classic parity).
 
 `LaunchWarnings` (`launch::warnings`) holds the advisories of the latest
 started launch until the user confirms them; a list of an older launch

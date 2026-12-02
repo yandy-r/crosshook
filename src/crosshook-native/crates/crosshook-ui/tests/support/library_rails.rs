@@ -63,7 +63,6 @@ fn host() -> ShellHost {
             covers: Rc::new(Fixture),
             favorites_available: true,
             open_detail: None,
-            launch: Some(Rc::new(|_, _| {})),
             crud: None,
             selection: Some(Rc::new(Fixture)),
         }),

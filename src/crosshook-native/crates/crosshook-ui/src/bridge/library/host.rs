@@ -24,7 +24,6 @@ pub fn library_host(session: &Session) -> LibraryHost {
         covers: Rc::new(AppCoverArt::new(session.clone())),
         favorites_available,
         open_detail: None,
-        launch: None,
         crud: Some(crud::factory(session.clone())),
         selection: Some(Rc::new(selection::SelectionEffects(session.clone()))),
     }
