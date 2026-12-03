@@ -5,6 +5,7 @@
 mod app;
 pub mod dashboard;
 pub mod model;
+pub mod offline;
 pub mod signals;
 pub mod table;
 
@@ -23,3 +24,6 @@ mod favorites_tests;
 
 #[cfg(test)]
 mod versions_tests;
+
+#[cfg(test)]
+mod offline_tests;

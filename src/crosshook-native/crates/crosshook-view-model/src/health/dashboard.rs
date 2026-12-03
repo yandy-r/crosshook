@@ -7,14 +7,20 @@
 //! run a background batch: at most one runs, and changes during it collapse into one
 //! trailing re-run.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
 use super::model::{CachedSnapshot, Report, StartupHealth, Summary, UNKNOWN_PROFILE};
-use super::table::{self, Sort, SortField, StatusFilter};
+use super::offline::{HashCheck, OfflineReport, TrainerCatalog};
+use super::table::{self, Sort, StatusFilter};
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
 
 mod favorites;
+mod messages;
+mod offline_state;
+mod trainer_info;
+
+pub use messages::{HealthEffect, HealthIntent};
 mod versions;
 
 /// The text of the scan failure alert.
@@ -22,88 +28,6 @@ pub const SCAN_FAILED: &str = "Health scan failed. Check app logs for details.";
 /// The alert shown when the batch reported a profile it could not identify.
 pub const UNKNOWN_PROFILE_ALERT: &str =
     "One or more profiles could not be identified. Check app logs for details.";
-
-/// A user action or a service result.
-#[derive(Clone, Debug, PartialEq)]
-pub enum HealthIntent {
-    /// The page mounted (or must refetch everything, after a bus lag).
-    Mount,
-    /// The cached snapshots arrived. A failure means the metadata store is unavailable.
-    CachedLoaded(Result<Vec<CachedSnapshot>, ServiceError>),
-    /// The startup report's health batch was read.
-    StartupLoaded(Result<StartupHealth, ServiceError>),
-    /// The startup health batch finished: read the startup report again.
-    StartupFinished,
-    /// Re-check all profiles.
-    RecheckAll,
-    /// Re-check one profile.
-    Recheck(String),
-    /// Profiles changed on disk or in metadata (never favorite-only changes).
-    ProfilesChanged,
-    /// A batch finished.
-    BatchLoaded {
-        /// The batch's sequence number.
-        seq: u64,
-        /// Its result.
-        result: Result<Summary, ServiceError>,
-    },
-    /// One profile's re-check finished.
-    SingleLoaded {
-        /// Profile name.
-        name: String,
-        /// The profile generation the re-check started in.
-        epoch: u64,
-        /// Its fresh report (boxed: reports are large).
-        result: Result<Box<Report>, ServiceError>,
-    },
-    /// Sort by a column (flips the active one).
-    SortBy(SortField),
-    /// Pick a status filter pill.
-    Filter(StatusFilter),
-    /// Apply the (debounced) search text.
-    Search(String),
-    /// Check the version status of every displayed profile, one at a time.
-    CheckVersions,
-    /// One profile's version check finished.
-    VersionChecked {
-        /// Profile name.
-        name: String,
-        /// The computed status (`game_updated`, …); `None` when the check failed.
-        status: Option<String>,
-    },
-    /// Favorite flags changed: read them again (no re-validation).
-    FavoritesChanged,
-    /// The favorite profile names arrived.
-    FavoritesLoaded(Result<Vec<String>, ServiceError>),
-}
-
-/// A service call for the bridge to run.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum HealthEffect {
-    /// Read the cached health snapshots.
-    LoadCached,
-    /// Read the startup report's health batch.
-    LoadStartup,
-    /// Run a batch validation (a `health-batch` job).
-    Batch {
-        /// Sequence number echoed by [`HealthIntent::BatchLoaded`].
-        seq: u64,
-    },
-    /// Validate one profile.
-    Single {
-        /// Profile name.
-        name: String,
-        /// Echoed by [`HealthIntent::SingleLoaded`].
-        epoch: u64,
-    },
-    /// Read the favorite profile names.
-    LoadFavorites,
-    /// Check one profile's version status.
-    CheckVersion {
-        /// Profile name.
-        name: String,
-    },
-}
 
 /// "Check All Versions" in progress.
 #[derive(Clone, Debug, Default)]
@@ -148,6 +72,17 @@ pub struct HealthDashboard {
     /// the batch reads the stored snapshot, so they are laid over each batch until a
     /// profile change or game exit (which can record a new snapshot) or the next scan.
     version_statuses: std::collections::HashMap<String, String>,
+    /// Offline readiness by profile: the live scan over the cached snapshots.
+    offline: Arc<HashMap<String, OfflineReport>>,
+    offline_cached: Vec<OfflineReport>,
+    offline_live: Option<Vec<OfflineReport>>,
+    /// The live offline scan was started (once per page).
+    offline_started: bool,
+    trainer_catalog: Option<Arc<TrainerCatalog>>,
+    trainer_types_requested: bool,
+    trainer_catalog_failed: bool,
+    /// The last hash verification per profile; `None` while one runs.
+    hashes: HashMap<String, Option<Result<HashCheck, ServiceError>>>,
     /// The live favorite names, once read: they override the batch's flags.
     favorites: Option<Arc<BTreeSet<String>>>,
     sort: Sort,
@@ -292,6 +227,7 @@ impl HealthDashboard {
             self.filter,
             &self.query,
             self.sort,
+            &self.offline,
         ));
     }
 
@@ -399,11 +335,22 @@ impl ViewModel for HealthDashboard {
             HealthIntent::Mount => {
                 if self.summary.is_some() {
                     // A refetch: keep what is shown and refresh it quietly.
-                    let mut effects = vec![HealthEffect::LoadCached];
+                    // A missed readiness-job event is recovered here too: the job state is
+                    // read again (the scan still starts at most once).
+                    let mut effects = vec![
+                        HealthEffect::LoadCached,
+                        HealthEffect::LoadOfflineCached,
+                        HealthEffect::LoadStartupOffline,
+                    ];
                     effects.extend(self.background_batch());
                     return effects;
                 }
-                vec![HealthEffect::LoadCached, HealthEffect::LoadStartup]
+                vec![
+                    HealthEffect::LoadCached,
+                    HealthEffect::LoadStartup,
+                    HealthEffect::LoadOfflineCached,
+                    HealthEffect::LoadStartupOffline,
+                ]
             }
             HealthIntent::CachedLoaded(Ok(rows)) => {
                 self.degraded = false;
@@ -497,6 +444,34 @@ impl ViewModel for HealthDashboard {
             }
             HealthIntent::CheckVersions => self.check_versions(),
             HealthIntent::VersionChecked { name, status } => self.version_checked(name, status),
+            HealthIntent::OfflineCachedLoaded(result) => {
+                self.offline_cached_loaded(result);
+                Vec::new()
+            }
+            HealthIntent::StartupOfflineLoaded(Ok(false)) => Vec::new(),
+            HealthIntent::StartupOfflineLoaded(_) | HealthIntent::StartupOfflineFinished => {
+                self.scan_offline()
+            }
+            HealthIntent::OfflineScanned(result) => {
+                self.offline_scanned(result);
+                Vec::new()
+            }
+            HealthIntent::TrainerInfoOpened => self.trainer_info_opened(),
+            HealthIntent::TrainerTypesLoaded(result) => {
+                self.trainer_types_loaded(result);
+                Vec::new()
+            }
+            HealthIntent::VerifyHash(name) => self.verify_hash(name),
+            HealthIntent::HashVerified { name, result } => {
+                let verified = result.is_ok();
+                self.hashes.insert(name.clone(), Some(result));
+                // The readiness score and its blocking reasons count the hash: re-check
+                // the profile so the badge follows.
+                if verified {
+                    return self.reduce(HealthIntent::Recheck(name));
+                }
+                Vec::new()
+            }
             HealthIntent::FavoritesChanged => vec![HealthEffect::LoadFavorites],
             HealthIntent::FavoritesLoaded(result) => {
                 self.favorites_loaded(result);

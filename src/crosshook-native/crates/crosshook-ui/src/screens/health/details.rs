@@ -24,7 +24,16 @@ pub(super) fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let rechecking = screen.read(cx).vm.is_rechecking(&report.name);
+    let (rechecking, readiness) = {
+        let vm = &screen.read(cx).vm;
+        (
+            vm.is_rechecking(&report.name),
+            crosshook_view_model::health::offline::merged(report, vm.offline_for(&report.name)),
+        )
+    };
+    // Classic shows offline readiness first, when the profile has one.
+    let offline = readiness
+        .map(|r| super::offline::build(screen, theme, &report.name, &r, focus, window, cx));
     let name = report.name.clone();
     let label: gpui::SharedString = if rechecking {
         "Checking…"
@@ -137,6 +146,7 @@ pub(super) fn build(
                 .child(sanitize(&report.name, 80, "Unnamed profile")),
         )
         .child(muted(theme, meta.join(" · ")))
+        .children(offline)
         .children(issues)
         .child(
             div()

@@ -3,13 +3,32 @@
 use std::sync::Arc;
 
 use crosshook_app::services::health::{
-    CachedHealthSnapshot, EnrichedHealthSummary, EnrichedProfileHealthReport,
+    CachedHealthSnapshot, CachedOfflineReadinessSnapshot, EnrichedHealthSummary,
+    EnrichedProfileHealthReport,
 };
-use crosshook_core::profile::{HealthIssueSeverity, HealthStatus};
+use crosshook_core::offline::{
+    HashVerifyResult, OfflineCapability, OfflineReadinessReport, TrainerTypeEntry,
+};
+use crosshook_core::profile::{HealthIssue, HealthIssueSeverity, HealthStatus};
 
 use super::model::{
     CachedSnapshot, Issue, Metadata, OfflineBrief, Report, Severity, Status, Summary,
 };
+use super::offline::{HashCheck, OfflineReport, TrainerType};
+
+fn issue(issue: &HealthIssue) -> Issue {
+    Issue {
+        field: issue.field.clone(),
+        path: issue.path.clone(),
+        message: issue.message.clone(),
+        remediation: issue.remediation.clone(),
+        severity: match issue.severity {
+            HealthIssueSeverity::Error => Severity::Error,
+            HealthIssueSeverity::Warning => Severity::Warning,
+            HealthIssueSeverity::Info => Severity::Info,
+        },
+    }
+}
 
 fn status(value: &HealthStatus) -> Status {
     match value {
@@ -26,21 +45,7 @@ impl From<&EnrichedProfileHealthReport> for Report {
             name: core.name.clone(),
             status: status(&core.status),
             launch_method: core.launch_method.clone(),
-            issues: core
-                .issues
-                .iter()
-                .map(|issue| Issue {
-                    field: issue.field.clone(),
-                    path: issue.path.clone(),
-                    message: issue.message.clone(),
-                    remediation: issue.remediation.clone(),
-                    severity: match issue.severity {
-                        HealthIssueSeverity::Error => Severity::Error,
-                        HealthIssueSeverity::Warning => Severity::Warning,
-                        HealthIssueSeverity::Info => Severity::Info,
-                    },
-                })
-                .collect(),
+            issues: core.issues.iter().map(issue).collect(),
             checked_at: core.checked_at.clone(),
             metadata: report.metadata.as_ref().map(|m| Metadata {
                 last_success: m.last_success.clone(),
@@ -88,6 +93,64 @@ impl From<&CachedHealthSnapshot> for CachedSnapshot {
             status: Status::parse(&row.status).unwrap_or_default(),
             issue_count: row.issue_count,
             checked_at: row.checked_at.clone(),
+        }
+    }
+}
+
+impl From<&CachedOfflineReadinessSnapshot> for OfflineReport {
+    fn from(row: &CachedOfflineReadinessSnapshot) -> Self {
+        OfflineReport::from_snapshot(
+            &row.profile_name,
+            &row.readiness_state,
+            row.readiness_score,
+            &row.trainer_type,
+            row.blocking_reasons.as_deref(),
+            &row.checked_at,
+        )
+    }
+}
+
+impl From<&OfflineReadinessReport> for OfflineReport {
+    fn from(report: &OfflineReadinessReport) -> Self {
+        Self {
+            profile_name: report.profile_name.clone(),
+            score: report.score,
+            readiness_state: report.readiness_state.clone(),
+            trainer_type: report.trainer_type.clone(),
+            blocking_reasons: report.blocking_reasons.clone(),
+            checks: report.checks.iter().map(issue).collect(),
+            checked_at: report.checked_at.clone(),
+        }
+    }
+}
+
+impl From<&TrainerTypeEntry> for TrainerType {
+    fn from(entry: &TrainerTypeEntry) -> Self {
+        Self {
+            id: entry.id.clone(),
+            display_name: entry.display_name.clone(),
+            // The catalog's snake_case wire value.
+            offline_capability: match entry.offline_capability {
+                OfflineCapability::Full => "full",
+                OfflineCapability::FullWithRuntime => "full_with_runtime",
+                OfflineCapability::ConditionalKey => "conditional_key",
+                OfflineCapability::ConditionalSession => "conditional_session",
+                OfflineCapability::OnlineOnly => "online_only",
+                OfflineCapability::Unknown => "unknown",
+            }
+            .to_owned(),
+            requires_network: entry.requires_network,
+            info_modal: entry.info_modal.clone(),
+        }
+    }
+}
+
+impl From<&HashVerifyResult> for HashCheck {
+    fn from(result: &HashVerifyResult) -> Self {
+        Self {
+            hash: result.hash.clone(),
+            from_cache: result.from_cache,
+            file_size: result.file_size,
         }
     }
 }

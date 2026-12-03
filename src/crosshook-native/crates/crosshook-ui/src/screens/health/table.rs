@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::collections::HashMap;
 
 use chrono::{DateTime, FixedOffset};
+use crosshook_view_model::health::offline::{self, badge_text, OfflineReport};
 use crosshook_view_model::health::signals::{row_trends, Trend};
 use crosshook_view_model::health::table::version_label;
 use crosshook_view_model::health::{CachedSnapshot, HealthDashboard, Report, SortField, Status};
@@ -14,9 +15,11 @@ use gpui::{px, SharedString};
 
 use crate::format::format_relative_time;
 
-/// The fixed columns total 822 logical pixels (Status fits a trend and a cache age);
+/// The fixed columns total 918 logical pixels (Status fits a trend and a cache age);
 /// below this width the table scrolls sideways so Name keeps about 180 pixels.
-pub const MIN_TABLE_WIDTH: f32 = 1020.0;
+pub const MIN_TABLE_WIDTH: f32 = 1116.0;
+/// Width of the Offline column.
+const OFFLINE_WIDTH: f32 = 96.0;
 /// Longest profile name drawn in a cell.
 const NAME_CHARS: usize = 80;
 
@@ -32,6 +35,36 @@ pub struct HealthRow {
     pub trend: Option<Trend>,
     /// Age in days of a stale cached snapshot (Classic shows "(cached Nd ago)").
     pub cached_days: Option<i64>,
+    /// Offline readiness (Classic `mergeOfflineReadinessForRow`).
+    pub offline: Option<OfflineReport>,
+}
+
+/// One row of the cached table: the snapshot and its cached offline readiness.
+#[derive(Clone, Debug)]
+pub struct CachedRow {
+    /// The health snapshot.
+    pub snapshot: CachedSnapshot,
+    /// Its offline readiness (Classic `reportForProfile`).
+    pub offline: Option<OfflineReport>,
+}
+
+/// The cached table's rows.
+pub fn cached_rows(vm: &HealthDashboard) -> Vec<CachedRow> {
+    vm.cached_rows()
+        .into_iter()
+        .map(|snapshot| CachedRow {
+            offline: vm.offline_for(&snapshot.profile_name).cloned(),
+            snapshot,
+        })
+        .collect()
+}
+
+/// Classic's compact offline badge, or a dash without a report.
+pub(super) fn offline_cell(report: Option<&OfflineReport>) -> SharedString {
+    report.map_or_else(
+        || "—".into(),
+        |report| badge_text(Some(report), true).into(),
+    )
 }
 
 /// Classic `staleInfoByName`: days since the snapshot, when over the threshold (an
@@ -62,6 +95,7 @@ pub fn rows(vm: &HealthDashboard, now: DateTime<FixedOffset>) -> Vec<HealthRow> 
         .iter()
         .filter_map(|&index| all.get(index))
         .map(|report| HealthRow {
+            offline: offline::merged(report, vm.offline_for(&report.name)),
             trend: trends.get(&report.name).copied(),
             cached_days: ages.get(report.name.as_str()).copied(),
             report: report.clone(),
@@ -117,6 +151,7 @@ pub fn column_of(field: SortField) -> usize {
         SortField::Failures => 5,
         SortField::Favorite => 6,
         SortField::VersionStatus => 7,
+        SortField::OfflineScore => 8,
     }
 }
 
@@ -163,6 +198,11 @@ pub fn live_columns() -> Vec<Column<HealthRow>> {
         })
         .width(fixed(120.))
         .sortable_externally(),
+        Column::new("Offline", |row: &HealthRow| {
+            offline_cell(row.offline.as_ref())
+        })
+        .width(fixed(OFFLINE_WIDTH))
+        .sortable_externally(),
         Column::new("Source", |row: &HealthRow| {
             if row
                 .report
@@ -181,15 +221,17 @@ pub fn live_columns() -> Vec<Column<HealthRow>> {
 }
 
 /// Classic's cached table: shown before the first live batch, not sortable.
-pub fn cached_columns() -> Vec<Column<CachedSnapshot>> {
+pub fn cached_columns() -> Vec<Column<CachedRow>> {
     let fixed = |w: f32| ColumnWidth::Fixed(px(w));
     vec![
-        Column::new("Status", |r: &CachedSnapshot| status_text(r.status)).width(fixed(110.)),
-        Column::new("Name", |r: &CachedSnapshot| name(&r.profile_name)),
-        Column::new("Issues", |r: &CachedSnapshot| {
-            r.issue_count.to_string().into()
+        Column::new("Status", |r: &CachedRow| status_text(r.snapshot.status)).width(fixed(110.)),
+        Column::new("Name", |r: &CachedRow| name(&r.snapshot.profile_name)),
+        Column::new("Issues", |r: &CachedRow| {
+            r.snapshot.issue_count.to_string().into()
         })
         .width(fixed(64.)),
+        Column::new("Offline", |r: &CachedRow| offline_cell(r.offline.as_ref()))
+            .width(fixed(OFFLINE_WIDTH)),
     ]
 }
 
@@ -206,6 +248,6 @@ mod tests {
             assert!(columns[column].is_sortable(), "{field:?}");
             assert!(seen.insert(column), "{field:?} shares a column");
         }
-        assert!(!columns[8].is_sortable(), "Source does not sort");
+        assert!(!columns[9].is_sortable(), "Source does not sort");
     }
 }
