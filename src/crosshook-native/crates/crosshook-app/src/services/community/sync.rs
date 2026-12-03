@@ -2,7 +2,7 @@ use crosshook_core::community::CommunityTapSyncResult;
 
 use super::persist::{check_cancelled, finalize_sync_results};
 use super::{CommunityService, COMMUNITY_SYNC_JOB_KIND};
-use crate::jobs::{JobContext, JobHandle, JobId, JobSpec, Outcome, ResultClaim};
+use crate::jobs::{JobContext, JobHandle, JobId, JobProgress, JobSpec, Outcome, ResultClaim};
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
@@ -63,6 +63,7 @@ impl CommunityService {
     }
 
     async fn run_sync(&self, ctx: &JobContext) -> Result<Vec<CommunityTapSyncResult>, AppError> {
+        report_phase(ctx, 0, "Waiting to sync community taps");
         let _lock = tokio::select! {
             biased;
             () = ctx.cancelled() => return Err(AppError::cancelled()),
@@ -78,14 +79,24 @@ impl CommunityService {
                 "offline mode is enabled",
             ));
         }
+        report_phase(ctx, 1, "Syncing community taps");
         let runner = (self.runner_factory)(ctx.cancel_token().clone());
         let results = self
             .taps
             .sync_many_with_runner(&settings.community_taps, runner)
             .await?;
         check_cancelled(ctx)?;
+        report_phase(ctx, 2, "Updating the community catalog");
         let metadata = self.metadata.clone();
         let ctx = ctx.clone();
         run_blocking(move || finalize_sync_results(&metadata, results, &ctx)).await
     }
+}
+
+fn report_phase(ctx: &JobContext, current: u64, message: &str) {
+    ctx.progress(JobProgress {
+        current,
+        total: Some(3),
+        message: Some(message.to_owned()),
+    });
 }

@@ -23,6 +23,7 @@ mod appearance;
 pub(crate) mod bench;
 mod call;
 mod collections;
+pub mod community;
 mod controller_session;
 mod cover_art;
 mod crash;

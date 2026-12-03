@@ -5,6 +5,7 @@
 /// The autosave status chip the autosaved surfaces share.
 pub mod autosave_chip;
 pub(crate) mod background_protection;
+pub mod community;
 pub mod console;
 pub mod discover;
 pub mod hero;

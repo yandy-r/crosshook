@@ -271,6 +271,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         }),
         detail: Default::default(),
         proton_manager: Some(bridge::proton_manager_host(session)),
+        community: Some(Rc::new(bridge::community::AppCommunity::new(session))),
         discover: Some(bridge::discovery_host(session)),
         install: Some(bridge::install_host(session, cx)),
         onboarding: Some(onboarding),

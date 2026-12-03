@@ -469,6 +469,7 @@ pub(super) fn open(
         hero: None,
         launch: None,
         proton_manager: None,
+        community: None,
         discover: None,
         settings: None,
         nags: None,

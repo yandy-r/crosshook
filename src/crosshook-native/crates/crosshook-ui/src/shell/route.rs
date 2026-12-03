@@ -337,11 +337,14 @@ const COMMUNITY: RouteInfo = RouteInfo {
     nav_icon: Icon::Globe,
     eyebrow: "Community",
     banner_title: "Browse",
-    summary: "Search shared profiles from your taps and import them into your library.",
+    summary: "Manage and synchronize your community profile sources.",
     art: Icon::ArtCommunity,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: GamepadRouteContract {
+        default_focus: "community.tap.url",
+        ..UNPORTED
+    },
 };
 
 /// Discover's entry point: the catalog search input.

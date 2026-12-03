@@ -3,11 +3,34 @@ use std::process::Command;
 
 use crosshook_core::community::CommunityTapSyncStatus;
 
+use super::cancellation::finished;
 use super::helpers::{tap, write_manifest, Harness};
 use crate::{
     jobs::{JobEventKind, Outcome},
     AppErrorKind,
 };
+
+#[tokio::test]
+async fn sync_reports_ordered_phases_before_completion() {
+    let harness = Harness::new();
+    let mut handle = harness.service.start_sync().unwrap();
+    let mut phases = Vec::new();
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while let Some(event) = handle.recv().await {
+            match event.kind {
+                JobEventKind::Progress(progress) => phases.push((progress.current, progress.total)),
+                JobEventKind::Finished(outcome) => return outcome,
+                JobEventKind::Log(_) => {}
+            }
+        }
+        panic!("job event stream closed before Finished");
+    })
+    .await
+    .expect("job did not finish");
+
+    assert_eq!(phases, [(0, Some(3)), (1, Some(3)), (2, Some(3))]);
+    assert_eq!(outcome, Outcome::Succeeded);
+}
 
 fn git(directory: &Path, args: &[&str]) {
     let output = Command::new("git")
@@ -210,12 +233,9 @@ async fn community_sync_result_survives_outcome_eviction_and_another_sync() {
         ..crate::jobs::JobRegistryConfig::default()
     })
     .unwrap();
-    let mut first = harness.service.start_sync().unwrap();
+    let first = harness.service.start_sync().unwrap();
     let first_id = first.id().clone();
-    assert!(matches!(
-        first.recv().await.unwrap().kind,
-        JobEventKind::Finished(Outcome::Succeeded)
-    ));
+    assert_eq!(finished(first).await, Outcome::Succeeded);
     assert_eq!(
         harness
             .service

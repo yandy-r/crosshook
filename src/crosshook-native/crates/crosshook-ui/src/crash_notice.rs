@@ -161,6 +161,7 @@ mod tests {
             launch: None,
             settings: None,
             proton_manager: None,
+            community: None,
             discover: None,
             install: None,
             onboarding: None,

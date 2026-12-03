@@ -10,6 +10,29 @@ use crate::AppErrorKind;
 const URL: &str = "https://example.invalid/tap.git";
 const PIN: &str = "abcdef1234567";
 
+#[tokio::test]
+async fn tap_settings_reads_subscriptions_with_metadata_disabled() {
+    let harness = Harness::with_metadata(crosshook_core::metadata::MetadataStore::disabled());
+    harness.set_taps(vec![
+        tap_with(&format!(" {URL} "), Some(""), None),
+        tap(URL),
+    ]);
+    harness
+        .settings
+        .update(|settings| {
+            settings.offline_mode = true;
+            Ok::<_, ()>(())
+        })
+        .unwrap()
+        .unwrap();
+
+    let snapshot = harness.service.tap_settings().await.unwrap();
+    assert_eq!(snapshot.subscriptions, vec![tap(URL)]);
+    assert!(snapshot.offline);
+    assert!(!snapshot.catalog_available);
+    assert_eq!(harness.saved_taps().len(), 2);
+}
+
 fn tap_with(url: &str, branch: Option<&str>, pin: Option<&str>) -> CommunityTapSubscription {
     CommunityTapSubscription {
         url: url.to_string(),

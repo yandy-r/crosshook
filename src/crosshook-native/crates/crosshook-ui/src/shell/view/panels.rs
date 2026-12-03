@@ -184,23 +184,7 @@ pub(super) fn page_frame(
         )
         .child(div().flex().children(built));
     if let Some(error) = &shell.handoff_error {
-        card = card.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme.spacing(8.0))
-                .child(styles::icon(
-                    theme,
-                    Icon::TriangleAlert,
-                    IconSize::Sm,
-                    ColorToken::Warning,
-                ))
-                .child(
-                    styles::text(theme, TextRole::Body)
-                        .apply(div())
-                        .child(error.clone()),
-                ),
-        );
+        card = card.child(handoff_error(theme, error.clone()));
     }
     div()
         .id("page.scroll")
@@ -214,6 +198,24 @@ pub(super) fn page_frame(
         .child(banner(theme, route).flex_none())
         .children(warning)
         .child(card.flex_none())
+}
+
+pub(super) fn handoff_error(theme: &Theme, message: gpui::SharedString) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.spacing(8.0))
+        .child(styles::icon(
+            theme,
+            Icon::TriangleAlert,
+            IconSize::Sm,
+            ColorToken::Warning,
+        ))
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .child(message),
+        )
 }
 
 /// Element id of the banner title, the page's level-1 heading.

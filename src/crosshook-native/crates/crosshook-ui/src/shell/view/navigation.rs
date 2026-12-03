@@ -257,6 +257,9 @@ impl Shell {
         let viewport = destination.viewport;
         self.page_scroll
             .set_offset(point(px(0.0), px(viewport.scroll_y)));
+        if let Some(community) = self.community_page() {
+            community.update(cx, crate::screens::community::TapPanel::load);
+        }
 
         let filter = destination.library_filter;
         let mut key = destination.route.key();

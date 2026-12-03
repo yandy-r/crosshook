@@ -8,7 +8,33 @@ use super::CommunityService;
 use crate::services::run_blocking;
 use crate::AppError;
 
+/// Community settings and the availability of the local catalog store.
+#[derive(Debug)]
+pub struct CommunityTapSettings {
+    /// Current subscriptions, without settings extension fields.
+    pub subscriptions: Vec<CommunityTapSubscription>,
+    /// Whether network synchronization is disabled in settings.
+    pub offline: bool,
+    /// Whether the metadata store was opened.
+    pub catalog_available: bool,
+}
+
 impl CommunityService {
+    /// Reads tap management state even when the catalog store is unavailable.
+    pub async fn tap_settings(&self) -> Result<CommunityTapSettings, AppError> {
+        let settings = self.settings.clone();
+        let metadata = self.metadata.clone();
+        run_blocking(move || {
+            let settings = settings.load()?;
+            Ok(CommunityTapSettings {
+                subscriptions: cleared_taps(&normalize_taps(&settings.community_taps)),
+                offline: settings.offline_mode,
+                catalog_available: metadata.is_available(),
+            })
+        })
+        .await
+    }
+
     /// Normalizes and validates a subscription before atomically adding its identity.
     pub async fn add_tap(
         &self,
