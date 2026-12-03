@@ -1,5 +1,5 @@
-use super::support::{steam_request, test_trainer_log_path, write_executable_file};
-use crate::launch::script_runner::{build_proton_trainer_command, build_trainer_command};
+use super::support::{test_trainer_log_path, write_executable_file};
+use crate::launch::script_runner::build_proton_trainer_command;
 use crate::launch::LaunchRequest;
 
 #[test]
@@ -68,69 +68,6 @@ fn proton_trainer_command_prefers_enabled_trainer_gamescope() {
     assert!(args.contains(&"720".to_string()));
     assert!(args.contains(&"--".to_string()));
     assert!(args.contains(&proton_path.to_string_lossy().into_owned()));
-}
-
-#[test]
-fn trainer_command_for_steam_inherits_enabled_game_gamescope_when_trainer_disabled() {
-    let temp_dir = tempfile::tempdir().expect("temp dir");
-    let script_path = temp_dir.path().join("steam-launch-trainer.sh");
-    let log_path = temp_dir.path().join("trainer.log");
-    let mut request = steam_request();
-    request.launch_trainer_only = true;
-    request.launch_game_only = false;
-    request.gamescope = crate::profile::GamescopeConfig {
-        enabled: true,
-        fullscreen: true,
-        ..Default::default()
-    };
-    request.trainer_gamescope = Some(crate::profile::GamescopeConfig::default());
-
-    let command =
-        build_trainer_command(&request, &script_path, &log_path).expect("trainer command");
-    let args = command
-        .as_std()
-        .get_args()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
-
-    assert!(args.contains(&"--gamescope-enabled".to_string()));
-    assert!(!args.contains(&"--gamescope-inherit-runtime".to_string()));
-    assert!(
-        !args.contains(&"-f".to_string()),
-        "auto-generated trainer gamescope should clear fullscreen: {args:?}"
-    );
-}
-
-#[test]
-fn trainer_command_for_steam_includes_allow_nested_when_trainer_gamescope_allows_nested() {
-    let temp_dir = tempfile::tempdir().expect("temp dir");
-    let script_path = temp_dir.path().join("steam-launch-trainer.sh");
-    let log_path = temp_dir.path().join("trainer.log");
-    let mut request = steam_request();
-    request.launch_trainer_only = true;
-    request.launch_game_only = false;
-    request.gamescope = crate::profile::GamescopeConfig {
-        enabled: true,
-        fullscreen: true,
-        ..Default::default()
-    };
-    request.trainer_gamescope = Some(crate::profile::GamescopeConfig {
-        enabled: true,
-        allow_nested: true,
-        fullscreen: true,
-        ..Default::default()
-    });
-
-    let command =
-        build_trainer_command(&request, &script_path, &log_path).expect("trainer command");
-    let args = command
-        .as_std()
-        .get_args()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
-
-    assert!(args.contains(&"--gamescope-enabled".to_string()));
-    assert!(args.contains(&"--gamescope-allow-nested".to_string()));
 }
 
 #[test]

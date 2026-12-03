@@ -11,7 +11,7 @@ use super::support::write_executable_file;
 use crate::launch::runtime_helpers::FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT;
 use crate::launch::script_runner::gamescope_pid_capture_path;
 use crate::launch::script_runner::proton_trainer::{
-    build_proton_trainer_command_inner, flatpak_steam_trainer_request,
+    build_proton_trainer_command_inner, steam_trainer_request,
 };
 use crate::launch::{LaunchRequest, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crate::profile::GamescopeConfig;
@@ -91,7 +91,7 @@ fn expected_capture(log_path: &Path) -> String {
 #[test]
 fn flatpak_steam_trainer_with_gamescope_writes_the_watchdog_capture_file() {
     let fixture = steam_trainer_fixture(true);
-    let direct = flatpak_steam_trainer_request(&fixture.request);
+    let direct = steam_trainer_request(&fixture.request);
 
     let command = build_proton_trainer_command_inner(&direct, &fixture.log_path, true, true)
         .expect("flatpak steam trainer command");
@@ -125,7 +125,7 @@ fn flatpak_proton_run_trainer_with_gamescope_writes_the_watchdog_capture_file() 
 #[test]
 fn trainer_without_gamescope_writes_no_capture_file() {
     let fixture = steam_trainer_fixture(false);
-    let direct = flatpak_steam_trainer_request(&fixture.request);
+    let direct = steam_trainer_request(&fixture.request);
 
     let command = build_proton_trainer_command_inner(&direct, &fixture.log_path, true, true)
         .expect("flatpak steam trainer command");
@@ -136,7 +136,7 @@ fn trainer_without_gamescope_writes_no_capture_file() {
 #[test]
 fn host_trainer_with_gamescope_writes_no_capture_file() {
     let fixture = steam_trainer_fixture(true);
-    let direct = flatpak_steam_trainer_request(&fixture.request);
+    let direct = steam_trainer_request(&fixture.request);
 
     let command = build_proton_trainer_command_inner(&direct, &fixture.log_path, true, false)
         .expect("host trainer command");
@@ -146,10 +146,10 @@ fn host_trainer_with_gamescope_writes_no_capture_file() {
 }
 
 #[test]
-fn flatpak_steam_trainer_request_runs_as_proton_run_on_the_steam_prefix() {
+fn steam_trainer_request_runs_as_proton_run_on_the_steam_prefix() {
     let fixture = steam_trainer_fixture(true);
 
-    let direct = flatpak_steam_trainer_request(&fixture.request);
+    let direct = steam_trainer_request(&fixture.request);
 
     assert_eq!(direct.method, METHOD_PROTON_RUN);
     assert_eq!(

@@ -22,7 +22,6 @@ struct GoldenInput {
     steam_client_path: String,
     profile_name: String,
     umu_default: UmuPreference,
-    is_flatpak: bool,
 }
 
 #[derive(Deserialize)]
@@ -64,7 +63,7 @@ fn check_case(path: &Path) {
     let method = resolve_launch_method(&profile);
     assert_eq!(method, case.expected.method, "{name}: method");
     assert_eq!(
-        resolve_trainer_launch_method(method, case.input.is_flatpak),
+        resolve_trainer_launch_method(method),
         case.expected.trainer_method,
         "{name}: trainer_method"
     );

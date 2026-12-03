@@ -8,9 +8,7 @@ use crate::launch::request::{
     LaunchRequest, LaunchRequestError, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 use crate::launch::runtime_helpers::host_environment_map;
-use crate::launch::script_runner::{
-    build_flatpak_steam_trainer_command, build_proton_trainer_command,
-};
+use crate::launch::script_runner::{build_proton_trainer_command, build_steam_trainer_command};
 use crate::launch::test_support::write_executable_file;
 use crate::profile::{resolve_launch_method, GameProfile, GamescopeConfig};
 use crate::settings::UmuPreference;
@@ -260,7 +258,7 @@ fn steam_flatpak_trainer_matches_equivalent_proton_run_trainer() {
         .custom_env_vars
         .insert("DXVK_HUD".to_string(), "fps".to_string());
 
-    // Flatpak Steam trainers bypass umu, so the proton_run twin opts out too.
+    // Steam trainers bypass umu, so the proton_run twin opts out too.
     let mut proton_profile = steam_profile.clone();
     proton_profile.launch.method = METHOD_PROTON_RUN.to_string();
     proton_profile.runtime.prefix_path = compatdata;
@@ -287,7 +285,7 @@ fn steam_flatpak_trainer_matches_equivalent_proton_run_trainer() {
         proton_request.resolved_trainer_gamescope()
     );
     let steam_command =
-        build_flatpak_steam_trainer_command(&steam_request, std::path::Path::new(TEST_TRAINER_LOG))
+        build_steam_trainer_command(&steam_request, std::path::Path::new(TEST_TRAINER_LOG))
             .expect("steam trainer");
     let proton_command =
         build_proton_trainer_command(&proton_request, std::path::Path::new(TEST_TRAINER_LOG))

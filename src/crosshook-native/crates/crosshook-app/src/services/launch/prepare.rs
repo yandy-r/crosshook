@@ -62,7 +62,7 @@ impl LaunchService {
 
         enrich_umu_gameid(&self.settings, &self.umu_cache, &mut request).await;
         let collected = collect_launch_warnings(&request, &self.profiles, &self.metadata).await;
-        let method = execution_method(&request, kind, env);
+        let method = execution_method(&request, kind);
         let log_dir = self.log_dir.clone();
         let (prefix, slug) = self
             .log_name

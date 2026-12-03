@@ -18,10 +18,10 @@ pub const USE_GAMEMODE_OPTIMIZATION_ID: &str = "use_gamemode";
 /// register CrossHook's own sandbox PID with the host GameMode daemon.
 ///
 /// `effective_method` is the method the child will actually run under, not
-/// the method stored in the request. The two diverge for Flatpak Steam
-/// trainer launches, where the parent method is `steam_applaunch` but the
-/// helper rewrites the trainer subprocess to go through Proton directly
-/// (see `script_runner::build_flatpak_steam_trainer_command`). Per the
+/// the method stored in the request. The two diverge for Steam trainer
+/// launches, where the parent method is `steam_applaunch` but the trainer
+/// subprocess goes through Proton directly
+/// (see `script_runner::build_steam_trainer_command`). Per the
 /// repository's trainer-execution-parity rule, the portal decision must
 /// follow the actual runtime path, not the parent request method.
 ///
@@ -117,9 +117,9 @@ mod tests {
 
     #[test]
     fn should_register_gamemode_portal_follows_effective_method_not_request_method() {
-        // Regression: Flatpak Steam trainer launches carry
-        // `method = steam_applaunch` on the request but the helper rewrites
-        // the child to run under `proton_run` and applies `gamemoderun`.
+        // Regression: Steam trainer launches carry `method = steam_applaunch`
+        // on the request but the child runs under `proton_run` and applies
+        // `gamemoderun`.
         // The portal decision must follow the actual execution method.
         let mut request = gamemode_proton_request();
         request.method = METHOD_STEAM_APPLAUNCH.to_string();

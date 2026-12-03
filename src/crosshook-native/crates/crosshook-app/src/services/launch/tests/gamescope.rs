@@ -106,14 +106,15 @@ const TABLE: [Block; 12] = [
         required: NEVER,
         capture: NEVER,
     },
-    // Trainer, steam_applaunch: script-side gamescope outside Flatpak; the
-    // direct Proton builder (and so the watchdog) under Flatpak.
+    // Trainer, steam_applaunch: the direct Proton builder (and so the
+    // watchdog) natively and under Flatpak (YAN-2842); the capture file only
+    // in Flatpak.
     Block {
         method: METHOD_STEAM_APPLAUNCH,
         kind: SessionKind::Trainer,
         flatpak: false,
-        exec: METHOD_STEAM_APPLAUNCH,
-        required: NEVER,
+        exec: METHOD_PROTON_RUN,
+        required: WRAPPED,
         capture: NEVER,
     },
     Block {
@@ -208,7 +209,7 @@ fn truth_table_matches_execution_method_required_and_capture() {
             );
 
             assert_eq!(
-                execution_method(&req, block.kind, host),
+                execution_method(&req, block.kind),
                 block.exec,
                 "execution_method: {row}"
             );
@@ -247,12 +248,10 @@ fn table_covers_every_method_kind_and_flatpak_combination() {
 
 #[test]
 fn execution_method_resolves_a_blank_method_like_the_request() {
-    let host = env(false, false);
-
     let mut with_app_id = LaunchRequest::default();
     with_app_id.steam.app_id = "12345".to_string();
     assert_eq!(
-        execution_method(&with_app_id, SessionKind::Game, host),
+        execution_method(&with_app_id, SessionKind::Game),
         METHOD_STEAM_APPLAUNCH
     );
 
@@ -261,7 +260,7 @@ fn execution_method_resolves_a_blank_method_like_the_request() {
         ..Default::default()
     };
     assert_eq!(
-        execution_method(&windows_exe, SessionKind::Game, host),
+        execution_method(&windows_exe, SessionKind::Game),
         METHOD_PROTON_RUN
     );
 
@@ -269,31 +268,26 @@ fn execution_method_resolves_a_blank_method_like_the_request() {
         game_path: "/games/quest.sh".to_string(),
         ..Default::default()
     };
-    assert_eq!(
-        execution_method(&plain, SessionKind::Game, host),
-        METHOD_NATIVE
-    );
+    assert_eq!(execution_method(&plain, SessionKind::Game), METHOD_NATIVE);
 }
 
 #[test]
-fn blank_method_steam_game_makes_a_flatpak_trainer_proton_run() {
+fn blank_method_steam_game_makes_the_trainer_proton_run() {
     let mut req = LaunchRequest::default();
     req.steam.app_id = "12345".to_string();
     req.gamescope = gamescope(Config::Enabled);
 
     assert_eq!(
-        execution_method(&req, SessionKind::Trainer, env(true, false)),
+        execution_method(&req, SessionKind::Trainer),
         METHOD_PROTON_RUN
     );
-    assert_eq!(
-        execution_method(&req, SessionKind::Trainer, env(false, false)),
-        METHOD_STEAM_APPLAUNCH
-    );
-    assert!(gamescope_required(
-        &req,
-        SessionKind::Trainer,
-        env(true, false)
-    ));
+    for is_flatpak in [false, true] {
+        assert!(gamescope_required(
+            &req,
+            SessionKind::Trainer,
+            env(is_flatpak, false)
+        ));
+    }
     assert!(!gamescope_required(
         &req,
         SessionKind::Game,

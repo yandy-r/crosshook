@@ -48,10 +48,7 @@
       "launch": {
         "method": "",
         "optimizations": {
-          "enabled_option_ids": [
-            "disable_steam_input",
-            "enable_dxvk_async"
-          ]
+          "enabled_option_ids": ["disable_steam_input", "enable_dxvk_async"]
         },
         "command_arguments": {
           "enabled_argument_ids": [],
@@ -116,8 +113,7 @@
     },
     "steam_client_path": "/home/user/.steam/root",
     "profile_name": "test-game",
-    "umu_default": "auto",
-    "is_flatpak": true
+    "umu_default": "auto"
   },
   "expected": {
     "method": "steam_applaunch",
@@ -140,10 +136,7 @@
         "working_directory": "/games/test"
       },
       "optimizations": {
-        "enabled_option_ids": [
-          "disable_steam_input",
-          "enable_dxvk_async"
-        ]
+        "enabled_option_ids": ["disable_steam_input", "enable_dxvk_async"]
       },
       "launch_trainer_only": false,
       "launch_game_only": false,

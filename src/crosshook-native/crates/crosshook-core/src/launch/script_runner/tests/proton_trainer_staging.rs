@@ -1,13 +1,11 @@
 use std::fs;
 
 use super::support::{command_env_value, test_trainer_log_path, write_executable_file};
-use crate::launch::script_runner::{
-    build_flatpak_steam_trainer_command, build_proton_trainer_command,
-};
+use crate::launch::script_runner::{build_proton_trainer_command, build_steam_trainer_command};
 use crate::launch::LaunchRequest;
 
 #[test]
-fn flatpak_steam_trainer_command_reuses_direct_proton_builder_inputs() {
+fn steam_trainer_command_reuses_direct_proton_builder_inputs() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let compatdata_path = temp_dir.path().join("compatdata");
     let proton_path = temp_dir.path().join("proton");
@@ -46,7 +44,7 @@ fn flatpak_steam_trainer_command_reuses_direct_proton_builder_inputs() {
         ..Default::default()
     };
 
-    let command = build_flatpak_steam_trainer_command(&request, test_trainer_log_path())
+    let command = build_steam_trainer_command(&request, test_trainer_log_path())
         .expect("flatpak steam trainer command");
     let args = command
         .as_std()

@@ -15,6 +15,7 @@ mod sessions;
 mod snapshot;
 mod start;
 mod steam_cascade;
+mod steam_trainer;
 mod steam_watch;
 mod streaming;
 mod warnings;
