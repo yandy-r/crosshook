@@ -60,7 +60,7 @@ async fn reviewed_import_saves_a_trainer_hash_from_manifest_metadata() {
     write_metadata_hash(&path);
     let review = app.service.prepare_file_review(path).await.unwrap();
     let profile = review.preview().profile.clone();
-    assert!(profile.trainer.community_trainer_sha256.is_empty());
+    assert_eq!(profile.trainer.community_trainer_sha256, TRAINER_HASH);
 
     app.service
         .save_reviewed_import(review, "review-game".into(), profile)
@@ -71,45 +71,20 @@ async fn reviewed_import_saves_a_trainer_hash_from_manifest_metadata() {
 }
 
 #[tokio::test]
-async fn reviewed_import_discards_custom_launch_environment_for_both_sources() {
-    for from_catalog in [false, true] {
-        let app = Harness::new();
-        let folder = if from_catalog {
-            app.subscribe_workspace("https://example.invalid/catalog.git")
-        } else {
-            app.root.path().to_path_buf()
-        };
-        let path = folder.join("profile.json");
-        write_manifest(&path, "Review Game");
-        let mut json: serde_json::Value =
-            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        json["profile"]["launch"]["custom_env_vars"] =
-            serde_json::json!({"COMMUNITY_FIXTURE": "source"});
-        fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
-
-        let review = if from_catalog {
-            app.service.prepare_catalog_review(path).await.unwrap()
-        } else {
-            app.service.prepare_file_review(path).await.unwrap()
-        };
-        let mut profile = review.preview().profile.clone();
-        assert!(review.removed_launch_environment());
-        assert!(profile.launch.custom_env_vars.is_empty());
-        assert_eq!(
-            review.preview().manifest.profile.launch.custom_env_vars["COMMUNITY_FIXTURE"],
-            "source"
-        );
-        profile
-            .launch
-            .custom_env_vars
-            .insert("REVIEW_FIXTURE".into(), "draft".into());
-        app.service
-            .save_reviewed_import(review, "review-game".into(), profile)
-            .await
-            .unwrap();
-        let saved = app.profiles.load("review-game").unwrap();
-        assert!(saved.launch.custom_env_vars.is_empty());
-    }
+async fn reviewed_import_preserves_an_explicit_digest_edit() {
+    let app = Harness::new();
+    let path = app.root.path().join("trainer.json");
+    write_manifest(&path, "Review Game");
+    write_metadata_hash(&path);
+    let review = app.service.prepare_file_review(path).await.unwrap();
+    let mut profile = review.preview().profile.clone();
+    profile.trainer.community_trainer_sha256.clear();
+    app.service
+        .save_reviewed_import(review, "review-game".into(), profile)
+        .await
+        .unwrap();
+    let imported = app.profiles.load("review-game").unwrap();
+    assert!(imported.trainer.community_trainer_sha256.is_empty());
 }
 
 async fn assert_classic_twin(metadata_hash: bool) {

@@ -54,7 +54,7 @@ impl ProfileEditorView {
             self.editor.is_open() && (standalone || self.editor.load_state() == &LoadState::Ready);
         let body = show_form.then(|| {
             let tabs = self.tabs(focus, window, cx);
-            let section = self.section(self.editor.section(), &theme, focus, window, cx);
+            let section = self.section(self.editor.section(), &theme, &[], focus, window, cx);
             let footer = self.footer(&theme, focus, window, cx);
             (tabs, section, footer)
         });
@@ -98,7 +98,7 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.build_sections(std::slice::from_ref(&section), focus, window, cx)
+        self.build_sections(std::slice::from_ref(&section), &[], focus, window, cx)
     }
 
     /// Draws section bodies together with a single copy of the editor's notices
@@ -106,6 +106,7 @@ impl ProfileEditorView {
     pub(crate) fn build_sections(
         &mut self,
         sections: &[EditorSection],
+        excluded_fields: &[ProfileField],
         focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -120,7 +121,7 @@ impl ProfileEditorView {
             .copied()
             .filter(|_| ready)
             .map(|section| {
-                let body = self.section(section, &theme, focus, window, cx);
+                let body = self.section(section, &theme, excluded_fields, focus, window, cx);
                 if sections.len() == 1 {
                     body
                 } else {

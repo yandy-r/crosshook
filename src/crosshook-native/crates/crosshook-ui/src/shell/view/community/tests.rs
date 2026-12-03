@@ -75,12 +75,13 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     let (sim, shell) = open(cx, &app);
     activate(&shell, cx, manifest);
     await_element(&sim, cx, "profile-editor.profile");
+    assert!(sim.drawn(cx, "community.import.reset-settings").is_some());
     assert!(sim
-        .drawn(cx, "community.import.environment-removed")
+        .drawn(cx, "field-label:community.import.trainer-digest")
         .is_some());
     assert!(sim
         .drawn(cx, "community.import.prefix-dependencies")
-        .is_some());
+        .is_none());
     let modal = shell.update(cx, |shell, cx| {
         shell
             .community_import
@@ -97,6 +98,9 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     assert!(sim
         .try_find(cx, "profile-editor.game.executable_path")
         .is_some());
+    assert!(sim
+        .try_find(cx, "profile-editor.runtime.working_directory")
+        .is_none());
     sim.click(cx, next);
     await_element(&sim, cx, "community.import.error");
     assert_eq!(

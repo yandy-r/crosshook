@@ -4,6 +4,7 @@ use crosshook_view_model::profile::editor::{
     AutoPopulateResult, CardState, EditorSection, ProfileField,
 };
 use crosshook_widgets::focus::{A11y, FocusLayer, ModalZone, Role};
+use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::overlay::ModalCx;
 use crosshook_widgets::text::sanitize;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
@@ -14,6 +15,9 @@ use gpui::{
 };
 
 use super::ImportWizard;
+
+const DIGEST_FIELD: &str = "community.import.trainer-digest";
+const DIGEST_LABEL: &str = "Trainer SHA-256 (optional)";
 
 pub(super) fn build(
     target: &WeakEntity<ImportWizard>,
@@ -53,8 +57,23 @@ pub(super) fn build(
     );
     let body = match step {
         Step::Details => {
-            let name = focus.with_modal_scope(ModalZone::Overlay, modal.layer, |focus| {
-                editor.update(cx, |view, cx| view.build_name_field(focus, window, cx))
+            let (name, digest) = focus.with_modal_scope(ModalZone::Overlay, modal.layer, |focus| {
+                let name = editor.update(cx, |view, cx| view.build_name_field(focus, window, cx));
+                let (digest_input, trainer_digest) = {
+                    let wizard = wizard.read(cx);
+                    (wizard.digest_input.clone(), wizard.trainer_digest.clone())
+                };
+                let target = target.clone();
+                let digest = TextInput::new(DIGEST_FIELD, &digest_input, trainer_digest)
+                    .label(DIGEST_LABEL)
+                    .on_change(move |value, _, cx| {
+                        _ = target.update(cx, |wizard, cx| {
+                            wizard.trainer_digest = value;
+                            cx.notify();
+                        });
+                    })
+                    .build(focus, window, cx);
+                (name, digest)
             });
             div()
                 .flex()
@@ -67,18 +86,25 @@ pub(super) fn build(
                         .map(|(label, value)| fact(label, &value)),
                 )
                 .child(name)
-                .when(review.removed_launch_environment(), |view| {
+                .child(Field::new(DIGEST_FIELD, DIGEST_LABEL).child(digest))
+                .when(!review.reset_settings().is_empty(), |view| {
                     view.child(
                         styles::tone(&theme, Tone::Warning)
                             .apply(
                                 div()
-                                    .id("community.import.environment-removed")
+                                    .id("community.import.reset-settings")
                                     .role(gpui::Role::Status),
                             )
-                            .debug_selector(|| "community.import.environment-removed".to_owned())
+                            .debug_selector(|| "community.import.reset-settings".to_owned())
+                            .flex()
+                            .flex_col()
                             .p(theme.spacing(10.0))
-                            .child(
-                                "Custom launch environment entries from this source were removed.",
+                            .child("The import uses defaults for these settings.")
+                            .children(
+                                review
+                                    .reset_settings()
+                                    .iter()
+                                    .map(|setting| div().child(*setting)),
                             ),
                     )
                 })
@@ -123,6 +149,11 @@ pub(super) fn build(
                         EditorSection::Identity,
                         EditorSection::Runtime,
                         EditorSection::Trainer,
+                    ],
+                    &[
+                        ProfileField::WorkingDirectory,
+                        ProfileField::NetworkIsolation,
+                        ProfileField::TrainerGamescope,
                     ],
                     focus,
                     window,

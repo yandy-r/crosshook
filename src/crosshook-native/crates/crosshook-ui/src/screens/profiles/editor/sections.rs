@@ -22,6 +22,7 @@ impl ProfileEditorView {
         &mut self,
         section: EditorSection,
         theme: &Theme,
+        excluded_fields: &[ProfileField],
         focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -40,7 +41,12 @@ impl ProfileEditorView {
         if section == EditorSection::Media {
             children.extend(self.media_intro(theme, focus, window, cx));
         }
-        for &field in self.editor.fields(section) {
+        for &field in self
+            .editor
+            .fields(section)
+            .iter()
+            .filter(|field| !excluded_fields.contains(field))
+        {
             if field == ProfileField::LauncherIconPath {
                 children.push(Self::subheading(theme, "Launcher Icon"));
             }

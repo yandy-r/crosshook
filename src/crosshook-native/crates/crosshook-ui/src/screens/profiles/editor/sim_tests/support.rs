@@ -719,6 +719,7 @@ impl Render for EmbeddedRoot {
                         EditorSection::Runtime,
                         EditorSection::Trainer,
                     ],
+                    &[],
                     &mut self.focus,
                     window,
                     cx,

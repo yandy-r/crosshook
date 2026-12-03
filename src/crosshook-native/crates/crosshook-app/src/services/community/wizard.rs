@@ -8,6 +8,7 @@ use crosshook_core::profile::{
 };
 
 use super::containment::{contain_in_taps, require_regular_json};
+use super::review_policy::{reset_settings, reviewed_import_draft};
 use super::taps::current_workspaces;
 use super::CommunityService;
 use crate::services::run_blocking;
@@ -18,19 +19,24 @@ use crate::{AppError, AppErrorKind};
 pub struct CommunityImportReview {
     preview: CommunityImportPreview,
     catalog_path: Option<PathBuf>,
-    removed_launch_environment: bool,
+    reset_settings: Vec<&'static str>,
 }
 
 impl CommunityImportReview {
     fn new(mut preview: CommunityImportPreview, catalog_path: Option<PathBuf>) -> Self {
-        let removed_launch_environment = !preview.profile.launch.custom_env_vars.is_empty();
-        // Review and validation use the sanitized draft. Keep the original
-        // manifest intact for the catalog authorization check at save time.
-        preview.profile.launch.custom_env_vars.clear();
+        // Project the original values before the Classic preview's hydration
+        // can fold local overrides into editable paths and dependencies.
+        // Keep the original manifest intact for the catalog recheck on save.
+        let mut source = preview.manifest.profile.clone();
+        preview.manifest.apply_trainer_hash(&mut source);
+        let approved = reviewed_import_draft(&source);
+        let reset_settings = reset_settings(&source, &approved);
+        preview.required_prefix_deps = approved.trainer.required_protontricks.clone();
+        preview.profile = approved;
         Self {
             preview,
             catalog_path,
-            removed_launch_environment,
+            reset_settings,
         }
     }
 
@@ -39,9 +45,9 @@ impl CommunityImportReview {
         &self.preview
     }
 
-    /// Whether the source supplied a custom launch environment.
-    pub fn removed_launch_environment(&self) -> bool {
-        self.removed_launch_environment
+    /// Sanitized, static labels of settings omitted from the source profile.
+    pub fn reset_settings(&self) -> &[&'static str] {
+        &self.reset_settings
     }
 }
 
@@ -76,10 +82,9 @@ impl CommunityService {
         &self,
         review: CommunityImportReview,
         name: String,
-        mut profile: GameProfile,
+        profile: GameProfile,
     ) -> Result<(), AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
-        review.preview.manifest.apply_trainer_hash(&mut profile);
         if let Some(path) = review.catalog_path {
             let service = self.clone();
             run_blocking(move || {
@@ -96,9 +101,8 @@ impl CommunityService {
             })
             .await?;
         }
-        // The editor has no environment review in this flow. Enforce the
-        // import policy at the write boundary even for a modified draft.
-        profile.launch.custom_env_vars.clear();
+        // Enforce the same policy independently of the editor and validation.
+        let profile = reviewed_import_draft(&profile);
         self.writer.create(name, profile).await?;
         Ok(())
     }

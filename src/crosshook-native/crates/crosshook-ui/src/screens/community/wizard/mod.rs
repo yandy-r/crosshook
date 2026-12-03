@@ -5,6 +5,7 @@ use crosshook_view_model::community::wizard::{
 };
 use crosshook_view_model::profile::editor::{OpenTarget, ProfileField};
 use crosshook_view_model::{ServiceError, ViewModel as _};
+use crosshook_widgets::form::TextInputState;
 use crosshook_widgets::overlay::{
     DialogRole, DismissPolicy, ModalId, ModalSpec, Overlays, ToastSpec,
 };
@@ -23,6 +24,8 @@ pub(crate) struct ImportWizard {
     review: PreparedImport,
     pub(super) editor: Entity<ProfileEditorView>,
     pub(super) model: Wizard,
+    trainer_digest: String,
+    digest_input: Entity<TextInputState>,
     overlays: Overlays,
     modal: Option<ModalId>,
     pub(super) scroll: ScrollHandle,
@@ -47,6 +50,8 @@ impl ImportWizard {
         });
         cx.observe(&editor, |_, _, cx| cx.notify()).detach();
         Self {
+            trainer_digest: review.trainer_digest().to_owned(),
+            digest_input: cx.new(|cx| TextInputState::new(window, cx)),
             port,
             review,
             editor,
@@ -166,9 +171,12 @@ impl ImportWizard {
             self.send(Intent::Saved(Err(draft_unavailable())), cx);
             return;
         };
-        let work = self
-            .port
-            .save_import(self.review.clone(), base, editor.draft().clone());
+        let work = self.port.save_import(
+            self.review.clone(),
+            base,
+            editor.draft().clone(),
+            self.trainer_digest.clone(),
+        );
         bridge::call(cx, work, |wizard, result, cx| {
             wizard.send(Intent::Saved(result), cx);
         })
