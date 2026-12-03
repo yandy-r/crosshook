@@ -125,7 +125,9 @@ impl Shell {
                 {
                     return;
                 }
-                request_weak.update(cx, Shell::close_collection_view).ok();
+                request_weak
+                    .update(cx, Shell::request_close_collection_view)
+                    .ok();
             })
             .on_dismiss(move |_, _, _, _| {
                 let idle = dismiss_state
@@ -151,7 +153,7 @@ impl Shell {
                         shown,
                         view.query.clone(),
                         view.confirm_delete,
-                        view.busy,
+                        view.busy || view.defaults.saving,
                         view.error.clone(),
                         view.members_error.clone(),
                     )
@@ -220,7 +222,7 @@ impl Shell {
                             "Close".to_owned(),
                             ButtonVariant::Secondary,
                             !busy,
-                            Box::new(|shell, _, cx| shell.close_collection_view(cx)),
+                            Box::new(|shell, _, cx| shell.request_close_collection_view(cx)),
                             focus,
                             window,
                             cx,
@@ -341,7 +343,7 @@ impl Shell {
                     "Done".to_owned(),
                     ButtonVariant::Primary,
                     !busy,
-                    Box::new(|shell, _, cx| shell.close_collection_view(cx)),
+                    Box::new(|shell, _, cx| shell.request_close_collection_view(cx)),
                     focus,
                     window,
                     cx,
@@ -361,6 +363,30 @@ impl Shell {
             None => *self.collections.view.borrow_mut() = None,
         }
         cx.notify();
+    }
+
+    /// The user's Close / Done / Escape: refused while a delete or a defaults save (and its
+    /// re-read) is in flight, so its result still has a modal to land in.
+    pub(super) fn request_close_collection_view(&mut self, cx: &mut Context<Self>) {
+        if self.collection_view_busy() {
+            return;
+        }
+        self.close_collection_view(cx);
+    }
+
+    /// [`Self::collection_view_busy`] for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collection_view_busy_for_test(&self) -> bool {
+        self.collection_view_busy()
+    }
+
+    /// Whether the open view has a delete or a defaults save in flight.
+    pub(super) fn collection_view_busy(&self) -> bool {
+        self.collections
+            .view
+            .borrow()
+            .as_ref()
+            .is_some_and(|view| view.busy || view.defaults.saving)
     }
 
     /// Closes the view modal (and anything stacked on it).

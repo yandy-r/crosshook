@@ -109,3 +109,50 @@ fn test_collection_defaults_cascades_on_collection_delete() {
         "deleted collection defaults read should return Validation, got {result:?}"
     );
 }
+
+#[test]
+fn test_collection_defaults_update_reads_edits_and_writes() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let id = store.create_collection("Edit").unwrap();
+    let mut seeded = CollectionDefaultsSection::default();
+    seeded.method = Some("native".to_string());
+    seeded.network_isolation = Some(true);
+    store.set_collection_defaults(&id, Some(&seeded)).unwrap();
+
+    store
+        .update_collection_defaults(&id, |current| {
+            let mut defaults = current.expect("the stored defaults");
+            defaults.method = Some("proton_run".to_string());
+            Some(defaults)
+        })
+        .unwrap();
+    let loaded = store.get_collection_defaults(&id).unwrap().unwrap();
+    assert_eq!(loaded.method.as_deref(), Some("proton_run"));
+    assert_eq!(loaded.network_isolation, Some(true), "the rest is kept");
+
+    store.update_collection_defaults(&id, |_| None).unwrap();
+    assert!(store.get_collection_defaults(&id).unwrap().is_none());
+}
+
+#[test]
+fn test_collection_defaults_update_fails_on_corrupt_row_without_editing() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let id = store.create_collection("Broken").unwrap();
+    store
+        .with_sqlite_conn("seed corrupt defaults", |conn| {
+            conn.execute(
+                "UPDATE collections SET defaults_json = '{not json' WHERE collection_id = ?1",
+                params![id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let mut ran = false;
+    let result = store.update_collection_defaults(&id, |_| {
+        ran = true;
+        None
+    });
+    assert!(matches!(result, Err(MetadataStoreError::Corrupt(_))));
+    assert!(!ran, "edit never sees a corrupt row");
+}

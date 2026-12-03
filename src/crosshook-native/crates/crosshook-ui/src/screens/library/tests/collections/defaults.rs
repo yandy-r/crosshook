@@ -179,3 +179,77 @@ fn effective_values_are_tagged_and_follow_the_member(cx: &mut TestAppContext) {
         Some(&("rpg".to_owned(), "beta".to_owned()))
     );
 }
+
+#[gpui::test]
+fn the_editor_stays_locked_until_a_save_is_read_back(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    open_editor(&view, cx);
+    press(&view, cx, "defaults.method.proton_run");
+    store.0.borrow_mut().hold_saves = true;
+    press(&view, cx, "defaults.save");
+    let busy = |view: &Entity<Shell>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| shell.collection_view_busy_for_test())
+    };
+    assert!(busy(&view, cx), "saving locks the editor");
+    // Escape cannot close the modal mid-save.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "the modal stays for the save's result");
+
+    let held = std::mem::take(&mut store.0.borrow_mut().held_saves);
+    for sender in held {
+        let _ = sender.send(());
+    }
+    cx.run_until_parked();
+    assert!(!busy(&view, cx), "the re-read unlocks it");
+    let (draft, _) = state(&view, cx);
+    assert_eq!(
+        draft.method.as_deref(),
+        Some("proton_run"),
+        "shows what was stored"
+    );
+}
+
+#[gpui::test]
+fn a_defaults_read_from_an_earlier_open_is_dropped(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    store.0.borrow_mut().hold_defaults = true;
+    focus(&view, cx, "nav.collection.rpg");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    // The stored method changes, then the view opens again.
+    store.0.borrow_mut().defaults[0].1.method = Some("steam_applaunch".into());
+    focus(&view, cx, "nav.collection.rpg");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let mut held = std::mem::take(&mut store.0.borrow_mut().held_defaults);
+    assert_eq!(held.len(), 2);
+    let _ = held.remove(1).send(());
+    cx.run_until_parked();
+    let _ = held.remove(0).send(());
+    cx.run_until_parked();
+    let (draft, _) = state(&view, cx);
+    assert_eq!(draft.method.as_deref(), Some("steam_applaunch"));
+}
+
+#[gpui::test]
+fn effective_values_skip_members_the_library_does_not_list(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    store
+        .0
+        .borrow_mut()
+        .members
+        .insert(0, ("rpg".into(), "ghost".into()));
+    open_editor(&view, cx);
+    let reads = store.0.borrow().effective_reads.clone();
+    assert!(
+        reads.iter().all(|(_, name)| name != "ghost"),
+        "a hidden member is never shown: {reads:?}"
+    );
+    assert_eq!(reads.last().map(|(_, name)| name.as_str()), Some("alpha"));
+}

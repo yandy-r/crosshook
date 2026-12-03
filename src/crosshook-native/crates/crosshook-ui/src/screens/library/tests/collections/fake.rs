@@ -44,6 +44,11 @@ pub(super) struct Store {
     /// What `effective` answers, and every `(collection, profile)` it was asked for.
     pub(super) effective: EffectiveLaunch,
     pub(super) effective_reads: Vec<(String, String)>,
+    /// While true, `defaults` / `save_defaults` answer only when their senders fire.
+    pub(super) hold_defaults: bool,
+    pub(super) held_defaults: Vec<tokio::sync::oneshot::Sender<()>>,
+    pub(super) hold_saves: bool,
+    pub(super) held_saves: Vec<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, Default)]
@@ -206,12 +211,22 @@ impl CollectionsPort for FakeCollections {
 
     fn defaults(&self, collection_id: String) -> LocalFuture<Result<LaunchDefaults, ServiceError>> {
         let store = self.0.borrow();
+        // Snapshot now, so a held read answers with what the store held when it began.
         let found = store
             .defaults
             .iter()
             .find(|(id, _)| *id == collection_id)
             .map(|(_, defaults)| defaults.clone())
             .unwrap_or_default();
+        if store.hold_defaults {
+            drop(store);
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            self.0.borrow_mut().held_defaults.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(found)
+            });
+        }
         Box::pin(ready(Ok(found)))
     }
 
@@ -240,6 +255,14 @@ impl CollectionsPort for FakeCollections {
                 other_overrides: other,
             },
         ));
+        if store.hold_saves {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_saves.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(())
+            });
+        }
         Box::pin(ready(Ok(())))
     }
 

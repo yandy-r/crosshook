@@ -154,13 +154,22 @@ impl Shell {
         let (Some(port), Some(id)) = (self.host.collections.clone(), self.open_view_id()) else {
             return;
         };
+        self.collections.defaults_generation += 1;
+        let generation = self.collections.defaults_generation;
         let read = port.defaults(id.clone());
         call(cx, read, move |shell: &mut Shell, result, cx| {
+            // A newer read (or a reopen) started after this one: its answer wins.
+            if generation != shell.collections.defaults_generation {
+                return;
+            }
             if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
                 if view.row.id != id {
                     return;
                 }
                 let editor = &mut view.defaults;
+                // A save's re-read ends the save: the editor stays locked until the draft
+                // shows what was stored, so no edit made meanwhile is replaced.
+                editor.saving = false;
                 match result {
                     Ok(saved) => {
                         editor.draft = DefaultsDraft::from_saved(&saved);
@@ -220,16 +229,18 @@ impl Shell {
         let (id, edit) = request;
         let save = port.save_defaults(id.clone(), edit);
         call(cx, save, move |shell: &mut Shell, result, cx| {
-            if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
-                if view.row.id == id {
-                    view.defaults.saving = false;
-                    if let Err(error) = &result {
-                        view.defaults.save_error = Some(one_line(&error.message, 200));
+            match &result {
+                // Stay saving until the re-read lands (see `reload_collection_defaults`).
+                Ok(()) => shell.reload_collection_defaults(cx),
+                // A failed save keeps the draft and unlocks the editor.
+                Err(error) => {
+                    if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
+                        if view.row.id == id {
+                            view.defaults.saving = false;
+                            view.defaults.save_error = Some(one_line(&error.message, 200));
+                        }
                     }
                 }
-            }
-            if result.is_ok() {
-                shell.reload_collection_defaults(cx);
             }
             cx.notify();
         })
@@ -239,7 +250,7 @@ impl Shell {
     /// Shows the effective values of the member `step` places after the current one.
     pub(super) fn step_collection_effective(&mut self, step: isize, cx: &mut Context<Self>) {
         if let Some(view) = self.collections.view.borrow_mut().as_mut() {
-            let names = view.member_names.clone().unwrap_or_default();
+            let names = shown_names(view);
             if names.is_empty() {
                 return;
             }
@@ -261,7 +272,7 @@ impl Shell {
     /// its effective values.
     pub(super) fn refresh_collection_effective(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = self.collections.view.borrow_mut().as_mut() {
-            let names = view.member_names.clone().unwrap_or_default();
+            let names = shown_names(view);
             let keep = view
                 .defaults
                 .effective_for
@@ -310,6 +321,15 @@ impl Shell {
             .as_ref()
             .map(|view| view.row.id.clone())
     }
+}
+
+/// The members the modal lists (joined with the Library), the only ones whose effective
+/// values can be shown.
+fn shown_names(view: &super::ViewModal) -> Vec<String> {
+    view.members
+        .as_ref()
+        .map(|members| members.iter().map(|member| member.name.clone()).collect())
+        .unwrap_or_default()
 }
 
 /// Keeps one pair of text input states per env row, creating the missing ones.

@@ -81,7 +81,7 @@ pub struct LaunchDefaultsEdit {
 
 impl CollectionsService {
     /// Applies the inline editor's fields to a collection's stored defaults in
-    /// one read-modify-write: the optimizations, gamescope, trainer gamescope
+    /// one read-modify-write under the store's connection lock: the optimizations, gamescope, trainer gamescope
     /// and MangoHud overrides and unknown keys stay as stored. Defaults left
     /// with nothing set are cleared. A corrupt stored row fails the call.
     pub async fn update_launch_defaults(
@@ -92,19 +92,17 @@ impl CollectionsService {
         require_available(&self.metadata, "writing collection defaults")?;
         let metadata = self.metadata.clone();
         run_blocking(move || {
-            let mut defaults = metadata
-                .get_collection_defaults(&collection_id)
-                .map_err(store_error)?
-                .unwrap_or_default();
-            defaults.method = edit
-                .method
-                .map(|method| method.trim().to_owned())
-                .filter(|method| !method.is_empty());
-            defaults.network_isolation = edit.network_isolation;
-            defaults.custom_env_vars = edit.custom_env_vars;
-            let defaults = (!defaults.is_empty()).then_some(defaults);
             metadata
-                .set_collection_defaults(&collection_id, defaults.as_ref())
+                .update_collection_defaults(&collection_id, |stored| {
+                    let mut defaults = stored.unwrap_or_default();
+                    defaults.method = edit
+                        .method
+                        .map(|method| method.trim().to_owned())
+                        .filter(|method| !method.is_empty());
+                    defaults.network_isolation = edit.network_isolation;
+                    defaults.custom_env_vars = edit.custom_env_vars;
+                    (!defaults.is_empty()).then_some(defaults)
+                })
                 .map_err(store_error)
         })
         .await
