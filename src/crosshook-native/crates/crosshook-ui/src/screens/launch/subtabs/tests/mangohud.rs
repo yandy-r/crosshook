@@ -351,6 +351,8 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let tab = tabs.read_with(cx, |t, _| t.mangohud().clone());
+    // Draw the profile (no stat shown) first, so the section's default is read before the preset.
+    sim.render(cx);
     tab.update(cx, |tab, cx| tab.choose_preset("deck", cx));
     sim.render(cx);
     // "Displayed Stats" read its default (no stat shown) when the profile
