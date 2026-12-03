@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use crosshook_widgets::focus::{A11y, FocusId, Nav, Role, Zone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, point, px, size, Entity, Modifiers, MouseButton, NavigationDirection, ParentElement as _,
-    TestAppContext, VisualTestContext,
+    div, point, px, size, Context, Entity, Modifiers, MouseButton, NavigationDirection,
+    ParentElement as _, TestAppContext, VisualTestContext, Window,
 };
 
 use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
@@ -153,7 +153,17 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
 pub(super) fn open(
     cx: &mut TestAppContext,
     prefs: LayoutPrefs,
+    size: (f32, f32),
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<HostLog>>) {
+    open_with(cx, prefs, size, |_, _, _| {})
+}
+
+/// [`open`], with `setup` run on the new shell before its first frame is drawn.
+pub(super) fn open_with(
+    cx: &mut TestAppContext,
+    prefs: LayoutPrefs,
     (w, h): (f32, f32),
+    setup: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<HostLog>>) {
     let log = Rc::new(RefCell::new(HostLog::default()));
     cx.update(|cx| {
@@ -166,7 +176,11 @@ pub(super) fn open(
         actions::bind_keys(cx);
     });
     let shell_host = host(&log, prefs);
-    let (view, cx) = cx.add_window_view(|window, cx| Shell::new(shell_host, window, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut shell = Shell::new(shell_host, window, cx);
+        setup(&mut shell, window, cx);
+        shell
+    });
     resize(cx, w, h);
     (view, cx, log)
 }

@@ -3,10 +3,11 @@
 //! shares the harness of `super`.
 
 use crosshook_view_model::navigation::prompts::PromptContext;
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, TestAppContext, VisualTestContext};
+use tokio::sync::mpsc;
 
 use super::{depth, open, open_dialog, Harness, PadControl};
-use super::{tests, DEFAULTS, DESK};
+use super::{tests, Gamepad, CHANNEL_CAPACITY, DEFAULTS, DESK};
 use crate::shell::view::assist::LEGEND_HEIGHT;
 
 fn legend(h: &Harness, cx: &mut VisualTestContext) -> Option<PromptContext> {
@@ -52,4 +53,18 @@ fn the_legend_strip_comes_off_the_page_body(cx: &mut TestAppContext) {
     let body = body.expect("drawn");
     assert_eq!(body.y, regions.body.y);
     assert_eq!(body.h, regions.body.h - LEGEND_HEIGHT);
+}
+
+#[gpui::test]
+fn controller_mode_from_the_first_frame_draws_before_any_rendered_tree(cx: &mut TestAppContext) {
+    // Startup with controller mode on attaches the reader before the shell's first frame, when
+    // gpui has no rendered dispatch tree yet; asking it for the context menu then panicked.
+    let (_tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+    let (view, cx, _) = tests::open_with(cx, DEFAULTS, DESK, move |shell, window, cx| {
+        let gamepad = cx.new(|cx| Gamepad::from_receiver(rx, cx));
+        shell.attach_gamepad(&gamepad, window, cx);
+    });
+    cx.run_until_parked();
+    let drawn = view.read_with(cx, |shell, _| shell.drawn_legend());
+    assert_eq!(drawn.map(|context| context.modal), Some(false));
 }
