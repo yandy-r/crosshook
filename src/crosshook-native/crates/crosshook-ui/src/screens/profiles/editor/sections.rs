@@ -1,5 +1,5 @@
 //! Section bodies: the dispatcher, Identity, Trainer, and the Save footer.
-//! Runtime and Media live in their own modules.
+//! Runtime, Media and the Trainer gamescope panel live in their own modules.
 
 use crosshook_view_model::profile::editor::{
     EditorSection, FieldKind, ProfileField, TrainerLoadingMode,
@@ -187,27 +187,10 @@ impl ProfileEditorView {
                     cx,
                 )
             }
-            _ => {
-                let enabled = self.editor.draft().trainer.gamescope_enabled;
-                let help = self
-                    .editor
-                    .trainer_gamescope_notice()
-                    .or(field.help())
-                    .unwrap_or_default()
-                    .to_owned();
-                self.checkbox(
-                    field,
-                    enabled,
-                    false,
-                    help,
-                    |view| view.editor.draft().trainer.gamescope_enabled,
-                    I::SetTrainerGamescope,
-                    theme,
-                    focus,
-                    window,
-                    cx,
-                )
+            ProfileField::TrainerGamescope => {
+                self.trainer_gamescope_panel(theme, focus, window, cx)
             }
+            _ => unreachable!("{field:?} is not a toggle"),
         }
     }
 

@@ -148,7 +148,7 @@ pub(super) async fn bundled_presets(
 
 /// The host capabilities, from the cached readiness snapshot (probed once
 /// when none is cached yet, as the Steam Options advisories are).
-pub(super) async fn capabilities(
+pub(in crate::bridge) async fn capabilities(
     app: &BootstrappedApp,
 ) -> Result<Vec<CapabilityStatus>, ServiceError> {
     Ok(app

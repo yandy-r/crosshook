@@ -6,7 +6,8 @@
 //! snapshot boundary (typing alone loads nothing; blur does), the committed
 //! text/style snapshot of the tinted section tabs at the Deck and desk sizes,
 //! and the advisory extras: the game metadata bar, the umu coverage note,
-//! the runtime suggestion banner and the text suggestions.
+//! the runtime suggestion banner and the text suggestions, and the Trainer
+//! gamescope panel (derived notice, hint, draft save, keyboard reach).
 //! Headless evidence only: no real portal pick, display or on-screen contrast
 //! is claimed here (those stay manual follow-ups in the plan).
 
@@ -15,3 +16,4 @@ mod flows;
 mod hints;
 mod snapshot;
 mod support;
+mod trainer_gamescope;

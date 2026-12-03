@@ -59,7 +59,7 @@
 //! Sub-tab switches push no navigation-history entry: the M2 model remembers
 //! the Hero tab, as it does for Hero tabs. All state is runtime-only.
 
-mod capability;
+pub(crate) mod capability;
 mod chip;
 mod command_args_tab;
 mod environment_tab;
