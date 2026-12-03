@@ -569,12 +569,18 @@ impl Shell {
                     return;
                 };
                 let write = port.set_description(id.clone(), description.clone());
+                let (id, description) = (id.clone(), description.clone());
                 shell.update(cx, |_, cx| {
-                    call(cx, write, |shell: &mut Shell, result, cx| {
-                        if result.is_ok() {
-                            shell
-                                .overlays
-                                .toast(ToastSpec::success("Description saved"), cx);
+                    call(cx, write, move |shell: &mut Shell, result, cx| {
+                        match result {
+                            Ok(()) => {
+                                shell
+                                    .overlays
+                                    .toast(ToastSpec::success("Description saved"), cx);
+                            }
+                            // The toast closed when Retry ran: raise it again so the
+                            // unsaved description stays retryable.
+                            Err(_) => shell.description_retry_toast(id, description, cx),
                         }
                         shell.reload_collections(cx);
                     })

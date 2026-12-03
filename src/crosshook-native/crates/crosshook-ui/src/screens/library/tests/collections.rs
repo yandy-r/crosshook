@@ -18,6 +18,10 @@ struct Store {
     /// While true, `create` waits for `create_release`.
     hold_create: bool,
     create_release: Option<tokio::sync::oneshot::Sender<String>>,
+    /// How many `set_description` calls fail before one succeeds.
+    fail_descriptions: usize,
+    /// Every `set_description` call, in order.
+    descriptions: Vec<(String, Option<String>)>,
 }
 
 #[derive(Clone, Default)]
@@ -126,9 +130,18 @@ impl CollectionsPort for FakeCollections {
 
     fn set_description(
         &self,
-        _collection_id: String,
-        _description: Option<String>,
+        collection_id: String,
+        description: Option<String>,
     ) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.descriptions.push((collection_id, description));
+        if store.fail_descriptions > 0 {
+            store.fail_descriptions -= 1;
+            return Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Unavailable,
+                "description write failed",
+            ))));
+        }
         Box::pin(ready(Ok(())))
     }
 
@@ -371,5 +384,44 @@ fn escape_cancels_the_new_collection_dialog_without_writing(cx: &mut TestAppCont
     assert!(
         store.0.borrow().created.is_empty(),
         "an empty name is refused"
+    );
+}
+
+/// Presses the action button of the one visible toast.
+fn press_toast_action(view: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let pressed = (0..64).any(|n| {
+        let id = FocusId::new(format!("toast.{n}.action"));
+        view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx))
+    });
+    assert!(pressed, "no toast action to press");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_failed_description_retry_keeps_the_retry_toast(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    store.0.borrow_mut().fail_descriptions = 2;
+    focus(&view, cx, crate::shell::view::collections::NEW_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_input("Racing");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("Fast cars");
+    // Enter submits from the Name field.
+    cx.simulate_keystrokes("shift-tab enter");
+    cx.run_until_parked();
+    assert_eq!(store.0.borrow().created, ["Racing"]);
+    let wanted = ("new-0".to_owned(), Some("Fast cars".to_owned()));
+    assert_eq!(store.0.borrow().descriptions, std::slice::from_ref(&wanted));
+
+    // The first Retry fails too: the toast comes back with the same description.
+    press_toast_action(&view, cx);
+    assert_eq!(store.0.borrow().descriptions.len(), 2);
+    // The second Retry saves it.
+    press_toast_action(&view, cx);
+    assert_eq!(
+        store.0.borrow().descriptions,
+        [wanted.clone(), wanted.clone(), wanted]
     );
 }
