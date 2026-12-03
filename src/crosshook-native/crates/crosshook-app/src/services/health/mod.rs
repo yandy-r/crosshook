@@ -8,6 +8,8 @@ mod snapshots;
 mod steam;
 mod types;
 
+use std::sync::{Arc, OnceLock};
+
 use super::{run_blocking, run_job};
 use crate::jobs::{JobRegistry, JobSpec};
 use crate::{AppError, AppErrorKind};
@@ -28,6 +30,9 @@ pub struct HealthService {
     profiles: ProfileStore,
     metadata: MetadataStore,
     jobs: JobRegistry,
+    /// The snapshots of the previous session, read before this session's first batch
+    /// overwrote them (runtime-only; shared by clones).
+    baseline: Arc<OnceLock<Vec<CachedHealthSnapshot>>>,
 }
 
 impl HealthService {
@@ -38,6 +43,7 @@ impl HealthService {
             profiles,
             metadata,
             jobs,
+            baseline: Arc::default(),
         }
     }
 
@@ -76,6 +82,31 @@ impl HealthService {
                 .map_err(|error| AppError::new(AppErrorKind::Unavailable, error))
         })
         .await
+    }
+
+    /// Records the cached snapshots as this session's baseline, once, before the
+    /// startup batch replaces them. Classic reads them on app mount; the native
+    /// dashboard is built later, so it compares against this record instead. A failed
+    /// read leaves no baseline (callers then read the current snapshots).
+    pub async fn capture_session_baseline(&self) {
+        if self.baseline.get().is_some() {
+            return;
+        }
+        match self.cached_health_snapshots().await {
+            Ok(rows) => {
+                let _ = self.baseline.set(rows);
+            }
+            Err(error) => tracing::debug!(%error, "no health snapshot baseline"),
+        }
+    }
+
+    /// The previous session's snapshots when they were captured at startup, else the
+    /// snapshots stored now.
+    pub async fn session_snapshots(&self) -> Result<Vec<CachedHealthSnapshot>, AppError> {
+        match self.baseline.get() {
+            Some(rows) => Ok(rows.clone()),
+            None => self.cached_health_snapshots().await,
+        }
     }
 
     /// Reads cached offline readiness snapshots without scanning profiles.

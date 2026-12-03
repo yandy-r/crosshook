@@ -7,7 +7,7 @@
 //! run a background batch: at most one runs, and changes during it collapse into one
 //! trailing re-run.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use super::model::{CachedSnapshot, Report, StartupHealth, Summary, UNKNOWN_PROFILE};
@@ -15,6 +15,7 @@ use super::table::{self, Sort, SortField, StatusFilter};
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
 
 mod favorites;
+mod versions;
 
 /// The text of the scan failure alert.
 pub const SCAN_FAILED: &str = "Health scan failed. Check app logs for details.";
@@ -61,6 +62,10 @@ pub enum HealthIntent {
     Filter(StatusFilter),
     /// Apply the (debounced) search text.
     Search(String),
+    /// Check the version status of every displayed profile, one at a time.
+    CheckVersions,
+    /// One profile's version check finished (its result shows after the next batch).
+    VersionChecked(String),
     /// Favorite flags changed: read them again (no re-validation).
     FavoritesChanged,
     /// The favorite profile names arrived.
@@ -88,6 +93,19 @@ pub enum HealthEffect {
     },
     /// Read the favorite profile names.
     LoadFavorites,
+    /// Check one profile's version status.
+    CheckVersion {
+        /// Profile name.
+        name: String,
+    },
+}
+
+/// "Check All Versions" in progress.
+#[derive(Clone, Debug, Default)]
+struct VersionScan {
+    done: usize,
+    total: usize,
+    queue: VecDeque<String>,
 }
 
 /// Health dashboard state.
@@ -117,6 +135,7 @@ pub struct HealthDashboard {
     announce: bool,
     announcement: Option<String>,
     rechecking: BTreeSet<String>,
+    version_scan: Option<VersionScan>,
     /// The live favorite names, once read: they override the batch's flags.
     favorites: Option<Arc<BTreeSet<String>>>,
     sort: Sort,
@@ -379,8 +398,12 @@ impl ViewModel for HealthDashboard {
                 Vec::new()
             }
             HealthIntent::CachedLoaded(Err(error)) => {
-                // Snapshots are advisory; only an unavailable store degrades the page.
-                self.degraded = error.kind == ServiceErrorKind::Unavailable;
+                // Snapshots are advisory; only an unavailable store degrades the page, and
+                // then nothing cached is shown beside the banner.
+                if error.kind == ServiceErrorKind::Unavailable {
+                    self.degraded = true;
+                    self.cached = Arc::default();
+                }
                 Vec::new()
             }
             HealthIntent::StartupLoaded(result) => {
@@ -455,6 +478,8 @@ impl ViewModel for HealthDashboard {
                 self.refresh_visible();
                 Vec::new()
             }
+            HealthIntent::CheckVersions => self.check_versions(),
+            HealthIntent::VersionChecked(name) => self.version_checked(&name),
             HealthIntent::FavoritesChanged => vec![HealthEffect::LoadFavorites],
             HealthIntent::FavoritesLoaded(result) => {
                 self.favorites_loaded(result);

@@ -1,6 +1,7 @@
 //! The benchmark-only Library and console on the native renderer, and the production-shell
 //! Library probe ([`library`]).
 
+pub(crate) mod health;
 pub(crate) mod library;
 
 use std::time::Duration;

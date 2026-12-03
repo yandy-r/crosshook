@@ -35,6 +35,9 @@ pub trait HealthPort: 'static {
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>>;
     /// The favorite profile names (metadata only).
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
+    /// Checks one profile's version status (Classic `check_version_status`); the
+    /// result lands in metadata and shows after the next batch.
+    fn check_version(&self, name: String) -> LocalFuture<Result<(), ServiceError>>;
 }
 
 /// The production port over the bootstrapped app.
@@ -61,6 +64,11 @@ impl AppHealth {
 }
 
 impl HealthPort for AppHealth {
+    fn check_version(&self, name: String) -> LocalFuture<Result<(), ServiceError>> {
+        let version = self.app.services().version.clone();
+        self.run(async move { version.check_status(name).await.map(|_| ()) })
+    }
+
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
         let profiles = self.app.services().profiles.clone();
         self.run(async move { profiles.list_favorites().await })
@@ -85,7 +93,8 @@ impl HealthPort for AppHealth {
             if !app.stores().metadata.is_available() {
                 return Ok(None);
             }
-            let rows = health.cached_health_snapshots().await?;
+            // The previous session's snapshots, read before the startup batch replaced them.
+            let rows = health.session_snapshots().await?;
             Ok(Some(rows.iter().map(CachedSnapshot::from).collect()))
         });
         Box::pin(async move {
@@ -132,6 +141,13 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
             HealthEffect::Batch { seq } => Box::pin(async move {
                 let result = port.batch().await;
                 Some(HealthIntent::BatchLoaded { seq, result })
+            }),
+            HealthEffect::CheckVersion { name } => Box::pin(async move {
+                // Errors are ignored, as in Classic: the scan moves to the next profile.
+                if let Err(error) = port.check_version(name.clone()).await {
+                    tracing::debug!(%error, "version check failed");
+                }
+                Some(HealthIntent::VersionChecked(name))
             }),
             HealthEffect::LoadFavorites => {
                 Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })

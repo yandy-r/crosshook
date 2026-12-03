@@ -1,7 +1,7 @@
 //! The selected profile's details under the table: launch facts, every issue with its
 //! remediation, and a per-profile re-check.
 
-use crosshook_view_model::health::{HealthIntent, Report, Severity};
+use crosshook_view_model::health::{HealthIntent, Report, Severity, Status};
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
 use crosshook_widgets::text::sanitize;
 use crosshook_widgets::theme::styles::{self, TextRole};
@@ -42,9 +42,25 @@ pub(super) fn build(
             format!("Re-check {}", sanitize(&name, 80, "profile")),
         ),
         rechecking,
-        move |s, cx| s.send(HealthIntent::Recheck(name.clone()), cx),
+        move |s, _, cx| s.send(HealthIntent::Recheck(name.clone()), cx),
     )
     .build(focus, window, cx);
+    let fix = (report.status != Status::Healthy).then(|| {
+        let name = report.name.clone();
+        action(
+            theme,
+            screen,
+            "health.fix",
+            "Fix".into(),
+            A11y::new(
+                Role::Button,
+                format!("Fix {}", sanitize(&name, 80, "profile")),
+            ),
+            false,
+            move |s, window, cx| s.fix(name.clone(), window, cx),
+        )
+        .build(focus, window, cx)
+    });
     let mut meta = vec![format!(
         "Launch Method: {}",
         sanitize(&report.launch_method, 40, "")
@@ -122,6 +138,12 @@ pub(super) fn build(
         )
         .child(muted(theme, meta.join(" · ")))
         .children(issues)
-        .child(div().flex().child(recheck))
+        .child(
+            div()
+                .flex()
+                .gap(theme.spacing(8.0))
+                .child(recheck)
+                .children(fix),
+        )
         .into_any_element()
 }

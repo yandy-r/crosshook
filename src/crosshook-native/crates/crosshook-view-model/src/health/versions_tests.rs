@@ -1,0 +1,114 @@
+use std::sync::Arc;
+
+use super::*;
+use crate::testing::Script;
+use crate::ViewModel;
+
+fn report(name: &str, favorite: bool) -> Report {
+    Report {
+        name: name.to_owned(),
+        metadata: Some(Metadata {
+            is_favorite: favorite,
+            ..Metadata::default()
+        }),
+        ..Report::default()
+    }
+}
+
+fn loaded(names: &[&str]) -> HealthDashboard {
+    let mut summary = Summary {
+        profiles: Arc::new(names.iter().map(|n| Arc::new(report(n, false))).collect()),
+        ..Summary::default()
+    };
+    summary.recount();
+    let mut vm = HealthDashboard::default();
+    vm.reduce(HealthIntent::StartupLoaded(Ok(StartupHealth::Complete(
+        summary,
+    ))));
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 1,
+        result: Ok(vm.summary().cloned().expect("summary")),
+    });
+    vm
+}
+
+#[test]
+fn check_all_versions_runs_one_at_a_time_then_rescans() {
+    let mut vm = loaded(&["b", "a"]);
+    vm.reduce(HealthIntent::SortBy(SortField::Name));
+    let _ = Script::new(vm)
+        .step(
+            HealthIntent::CheckVersions,
+            [HealthEffect::CheckVersion { name: "a".into() }],
+        )
+        .assert_state(|vm| assert_eq!(vm.version_progress(), Some((0, 2))))
+        // A second press while it runs does nothing.
+        .step(HealthIntent::CheckVersions, [])
+        .step(
+            HealthIntent::VersionChecked("a".into()),
+            [HealthEffect::CheckVersion { name: "b".into() }],
+        )
+        .assert_state(|vm| assert_eq!(vm.version_progress(), Some((1, 2))))
+        .step(
+            HealthIntent::VersionChecked("b".into()),
+            [HealthEffect::Batch { seq: 2 }],
+        )
+        .assert_state(|vm| {
+            assert_eq!(vm.version_progress(), None);
+            assert!(vm.loading());
+            assert_eq!(vm.announcement(), None, "no announcement, as in Classic");
+        });
+}
+
+#[test]
+fn check_all_versions_with_nothing_shown_does_nothing() {
+    let mut vm = loaded(&["a"]);
+    vm.reduce(HealthIntent::Search("zzz".into()));
+    assert!(vm.reduce(HealthIntent::CheckVersions).is_empty());
+    assert_eq!(vm.version_progress(), None);
+}
+
+#[test]
+fn a_scan_ending_during_a_user_batch_reruns_once_after_it() {
+    let mut vm = loaded(&["a"]);
+    assert_eq!(
+        vm.reduce(HealthIntent::CheckVersions),
+        [HealthEffect::CheckVersion { name: "a".into() }]
+    );
+    assert_eq!(
+        vm.reduce(HealthIntent::RecheckAll),
+        [HealthEffect::Batch { seq: 2 }]
+    );
+    // The scan ends while the user's batch runs: it waits, then one quiet re-run.
+    assert!(vm
+        .reduce(HealthIntent::VersionChecked("a".into()))
+        .is_empty());
+    assert_eq!(
+        vm.reduce(HealthIntent::BatchLoaded {
+            seq: 2,
+            result: Ok(vm.summary().cloned().expect("summary")),
+        }),
+        [HealthEffect::Batch { seq: 3 }]
+    );
+    assert!(!vm.loading(), "the re-run is quiet");
+}
+
+#[test]
+fn an_unavailable_store_clears_the_cached_snapshots() {
+    let mut vm = HealthDashboard::default();
+    vm.reduce(HealthIntent::CachedLoaded(Ok(vec![
+        CachedSnapshot::default(),
+    ])));
+    vm.reduce(HealthIntent::CachedLoaded(Err(crate::ServiceError::new(
+        crate::ServiceErrorKind::Internal,
+        "transient",
+    ))));
+    assert!(!vm.degraded(), "only an unavailable store degrades");
+    assert_eq!(vm.cached().len(), 1);
+    vm.reduce(HealthIntent::CachedLoaded(Err(crate::ServiceError::new(
+        crate::ServiceErrorKind::Unavailable,
+        "off",
+    ))));
+    assert!(vm.degraded());
+    assert!(vm.cached().is_empty());
+}

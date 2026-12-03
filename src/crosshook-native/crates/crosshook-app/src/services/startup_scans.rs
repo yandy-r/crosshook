@@ -98,6 +98,9 @@ impl StartupScansService {
             return Outcome::Cancelled;
         }
         mark_running(startup, StartupJobKind::HealthBatch);
+        // Before the batch overwrites them: the dashboard's trends compare against the
+        // previous session's snapshots.
+        self.health.capture_session_baseline().await;
         let health_total = match self.health.batch_summary().await {
             Ok(summary) => {
                 let counts = AppEvent::HealthScanCompleted {

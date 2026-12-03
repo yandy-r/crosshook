@@ -127,6 +127,14 @@ pub(crate) fn library_scenario() -> Option<LibraryScenario> {
     bench::active_scenario().and_then(|scenario| LibraryScenario::parse(scenario.name))
 }
 
+/// G4 `health_scroll`: the production shell's Health page, scrolled by the runner.
+pub(crate) const HEALTH_SCROLL: &str = "health_scroll";
+
+/// Whether this process runs the native `health_scroll` probe.
+pub(crate) fn health_scroll() -> bool {
+    bench::active_scenario().is_some_and(|scenario| scenario.name == HEALTH_SCROLL)
+}
+
 /// `BENCH_BEGIN` for a scenario whose runner needs only a readiness signal (G4).
 pub(crate) fn begin() {
     if let Err(error) = bench::bench_begin() {

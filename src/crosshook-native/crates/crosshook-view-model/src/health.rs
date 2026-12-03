@@ -5,6 +5,7 @@
 mod app;
 pub mod dashboard;
 pub mod model;
+pub mod signals;
 pub mod table;
 
 pub use dashboard::{HealthDashboard, HealthEffect, HealthIntent};
@@ -19,3 +20,6 @@ mod tests;
 
 #[cfg(test)]
 mod favorites_tests;
+
+#[cfg(test)]
+mod versions_tests;

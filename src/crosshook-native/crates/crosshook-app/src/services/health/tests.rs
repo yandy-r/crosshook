@@ -206,3 +206,30 @@ async fn batch_summary_is_cancelled_when_the_registry_is_shut_down() {
 
     assert_eq!(error.kind(), AppErrorKind::Cancelled);
 }
+
+#[tokio::test]
+async fn the_session_baseline_keeps_the_snapshots_from_before_the_first_batch() {
+    let root = tempfile::tempdir().unwrap();
+    let (service, _) = windowed_service(root.path());
+    assert!(
+        service.session_snapshots().await.unwrap().is_empty(),
+        "without a baseline the current snapshots are read"
+    );
+
+    service.capture_session_baseline().await;
+    service.batch_summary().await.unwrap();
+    assert_eq!(service.cached_health_snapshots().await.unwrap().len(), 1);
+    assert!(
+        service.session_snapshots().await.unwrap().is_empty(),
+        "the baseline predates the batch"
+    );
+
+    // A second capture (a later startup scan) keeps the first record; clones share it.
+    service.capture_session_baseline().await;
+    assert!(service
+        .clone()
+        .session_snapshots()
+        .await
+        .unwrap()
+        .is_empty());
+}
