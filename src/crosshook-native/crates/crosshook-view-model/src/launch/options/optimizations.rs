@@ -296,7 +296,7 @@ impl OptimizationCatalog {
             .unwrap_or_default();
         let lines: Vec<String> = self
             .conflicts
-            .selected_conflicts(&self.selected(enabled))
+            .ordered_conflicts(&self.selected(enabled))
             .into_iter()
             .filter(|(a, b)| ids.contains(&a.as_str()) || ids.contains(&b.as_str()))
             .map(|(a, b)| {

@@ -132,3 +132,41 @@ fn a_plain_checkbox_reports_its_next_state(cx: &mut gpui::TestAppContext) {
     assert!(view.read_with(cx, |v, _| v.flag));
     assert!(drawn(cx, "checkbox-checked:flag"));
 }
+
+/// Two groups sharing one focus prefix, with a pill text repeated on every
+/// row: the keys keep the groups apart and each row scopes its pills.
+struct Twins {
+    focus: FocusLayer,
+}
+
+impl Render for Twins {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus.begin_frame(window, cx);
+        let shared = |id: &str| OptionRow {
+            pills: vec![OptionPill::new("Recommended", Tone::Accent)],
+            ..row(id, false, false)
+        };
+        let first = OptionGroup::new("args", "Graphics")
+            .key("args.graphics")
+            .rows(vec![shared("a"), shared("b")])
+            .build(&mut self.focus, window, cx);
+        let second = OptionGroup::new("args", "Compatibility")
+            .key("args.compat")
+            .rows(vec![shared("c")])
+            .build(&mut self.focus, window, cx);
+        let root = div().flex().flex_col().child(first).child(second);
+        self.focus.install(root, |v: &mut Twins| &mut v.focus, cx)
+    }
+}
+
+#[gpui::test]
+fn groups_sharing_a_prefix_are_keyed_apart(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = open(cx, |_, cx| Twins {
+        focus: FocusLayer::new("t", cx),
+    });
+    assert!(drawn(cx, "legend:args.graphics"));
+    assert!(drawn(cx, "legend:args.compat"));
+    assert!(drawn(cx, "pill:Recommended"));
+    keys(cx, "tab tab tab");
+    assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("args.b"));
+}

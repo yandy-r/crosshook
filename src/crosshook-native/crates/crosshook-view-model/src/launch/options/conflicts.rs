@@ -87,6 +87,23 @@ impl ConflictMatrix {
         }
         out
     }
+
+    /// The pairs of `selected` that conflict, lower id first, walked in
+    /// `selected` order (the launch optimization panel's
+    /// `findLaunchOptimizationConflicts`, which differs from the Command
+    /// Arguments rule in [`Self::selected_conflicts`]).
+    #[must_use]
+    pub fn ordered_conflicts(&self, selected: &[&str]) -> Vec<(String, String)> {
+        selected
+            .iter()
+            .flat_map(|id| {
+                self.blocking(id, selected)
+                    .into_iter()
+                    .filter(move |other| id < other)
+                    .map(move |other| ((*id).to_owned(), other.to_owned()))
+            })
+            .collect()
+    }
 }
 
 /// The ids of `enabled` that `known` accepts, deduplicated, in order.
@@ -149,6 +166,24 @@ mod tests {
             matrix.selected_conflicts(&["c", "a", "b"]),
             [
                 ("c".to_owned(), "a".to_owned()),
+                ("a".to_owned(), "b".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn ordered_pairs_put_the_lower_id_first() {
+        let a = ids(&["b", "c"]);
+        let none = ids(&[]);
+        let matrix = ConflictMatrix::new([
+            ("a", a.as_slice()),
+            ("b", none.as_slice()),
+            ("c", none.as_slice()),
+        ]);
+        assert_eq!(
+            matrix.ordered_conflicts(&["c", "b", "a"]),
+            [
+                ("a".to_owned(), "c".to_owned()),
                 ("a".to_owned(), "b".to_owned())
             ]
         );

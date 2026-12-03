@@ -145,7 +145,7 @@ fn a_group_warning_names_each_enabled_conflict_once() {
             OptimizationCategory::Input,
             &ids(&["b", "a"])
         ),
-        Some("B conflicts with A.".to_owned())
+        Some("A conflicts with B.".to_owned())
     );
     assert_eq!(
         catalog.group_warning(

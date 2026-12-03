@@ -260,6 +260,7 @@ fn group(
 ) -> AnyElement {
     let toggle = weak.clone();
     OptionGroup::new(format!("{PREFIX}.arg"), category.label())
+        .key(format!("{PREFIX}.group.{}", category.id()))
         .warning(catalog.group_warning(frame.section, category, &frame.enabled))
         .rows(
             ids.iter()

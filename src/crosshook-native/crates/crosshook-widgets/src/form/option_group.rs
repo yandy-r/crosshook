@@ -10,7 +10,9 @@
 //! Row `id` has focus ids `<prefix>.<id>` (the check box) and
 //! `<prefix>.<id>.info` (the info button); its tooltip key is
 //! `<prefix>.<id>.tooltip`. Pills carry the debug selector `pill:<text>`, the
-//! warning `banner:<text>` and the legend `legend:<prefix>`.
+//! warning `banner:<text>` and the legend `legend:<key>` (the key defaults to
+//! the prefix; see [`OptionGroup::key`]). Each row is an element scope
+//! `row:<prefix>.<id>`, so repeated pill texts keep distinct ids.
 
 use std::rc::Rc;
 
@@ -69,6 +71,7 @@ type OnToggle = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 /// One catalog group. See the module docs for ids and selectors.
 pub struct OptionGroup {
     prefix: SharedString,
+    key: SharedString,
     legend: SharedString,
     warning: Option<SharedString>,
     rows: Vec<OptionRow>,
@@ -80,8 +83,10 @@ pub struct OptionGroup {
 impl OptionGroup {
     /// A group whose controls' focus ids start with `prefix`, titled `legend`.
     pub fn new(prefix: impl Into<SharedString>, legend: impl Into<SharedString>) -> Self {
+        let prefix = prefix.into();
         Self {
-            prefix: prefix.into(),
+            key: prefix.clone(),
+            prefix,
             legend: legend.into(),
             warning: None,
             rows: Vec::new(),
@@ -89,6 +94,14 @@ impl OptionGroup {
             overlays: None,
             on_toggle: None,
         }
+    }
+
+    /// The group's element key when several groups share one focus prefix
+    /// (default: the prefix). Keeps sibling groups' element and accessibility
+    /// ids apart.
+    pub fn key(mut self, key: impl Into<SharedString>) -> Self {
+        self.key = key.into();
+        self
     }
 
     /// The warning banner above the rows (the group's enabled conflicts).
@@ -125,10 +138,10 @@ impl OptionGroup {
     /// Builds the group and registers its controls with `layer` for this frame.
     pub fn build(self, layer: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = super::theme(cx);
-        let prefix = self.prefix.clone();
+        let key = self.key.clone();
         let mut group = styles::surface(&theme, SurfaceKind::Panel)
             .apply(div())
-            .id(gpui::ElementId::Name(format!("group:{prefix}").into()))
+            .id(gpui::ElementId::Name(format!("group:{key}").into()))
             .role(gpui::Role::Group)
             .aria_label(self.legend.clone())
             .flex()
@@ -138,7 +151,7 @@ impl OptionGroup {
             .child(
                 styles::text(&theme, TextRole::Eyebrow)
                     .apply(div())
-                    .debug_selector(move || format!("legend:{prefix}"))
+                    .debug_selector(move || format!("legend:{key}"))
                     .child(self.legend.clone()),
             );
         if let Some(warning) = &self.warning {
@@ -188,7 +201,10 @@ impl OptionGroup {
                     .children(row.pills.iter().map(|p| pill(theme, p))),
             );
         }
+        // Each row is its own element scope, so pills that repeat a text on
+        // several rows keep distinct ids.
         let mut line = div()
+            .id(gpui::ElementId::Name(format!("row:{prefix}.{id}").into()))
             .flex()
             .items_start()
             .justify_between()
