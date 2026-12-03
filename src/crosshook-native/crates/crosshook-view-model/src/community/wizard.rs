@@ -1,8 +1,38 @@
 //! Steps and asynchronous outcomes for the Community import wizard.
 
 use crate::launch::preview::{PreviewValidation, Severity};
-use crate::profile::editor::AutoPopulateResult;
+use crate::profile::editor::{AutoPopulateResult, DiscoveryState, ProfileDraft, ProfileField};
 use crate::{ServiceError, ViewModel};
+
+/// Selects discovered values that can fill empty fields in the review draft.
+pub fn resolution_edits(
+    draft: &ProfileDraft,
+    report: &AutoPopulateResult,
+) -> Vec<(ProfileField, String)> {
+    let steam_prefix = ProfileField::SteamCompatdataPath;
+    let runtime_prefix = ProfileField::RuntimePrefixPath;
+    // Native keeps Classic's Steam suggestion for a later switch to Steam.
+    let proton = draft
+        .runtime
+        .proton_field()
+        .unwrap_or(ProfileField::SteamProtonPath);
+    let missing = |field| draft.text(field).is_some_and(|old| old.trim().is_empty());
+    [
+        (ProfileField::SteamAppId, &report.app_id),
+        (steam_prefix, &report.compatdata_path),
+        (runtime_prefix, &report.compatdata_path),
+        (proton, &report.proton_path),
+    ]
+    .into_iter()
+    .filter(|(field, value)| {
+        value.state == DiscoveryState::Found
+            && !value.value.trim().is_empty()
+            && missing(*field)
+            && (*field != runtime_prefix || missing(steam_prefix))
+    })
+    .map(|(field, value)| (field, value.value.clone()))
+    .collect()
+}
 
 /// The five steps of a Community profile import.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::launch::preview::ValidationIssue;
+use crate::launch::LaunchMethod;
 use crate::profile::editor::{Discovery, DiscoveryState};
 use crate::testing::Script;
 
@@ -32,6 +33,38 @@ fn resolved() -> Resolution {
             diagnostics: Vec::new(),
             manual_hints: Vec::new(),
         },
+    }
+}
+
+#[test]
+fn resolution_fills_the_proton_path_used_by_the_selected_runner() {
+    let mut report = resolved().report;
+    report.app_id.state = DiscoveryState::NotFound;
+    report.compatdata_path.state = DiscoveryState::NotFound;
+    report.proton_path.value = "/fixtures/Proton/proton".to_owned();
+    for (method, active, inactive) in [
+        (
+            LaunchMethod::ProtonRun,
+            ProfileField::RuntimeProtonPath,
+            ProfileField::SteamProtonPath,
+        ),
+        (
+            LaunchMethod::SteamApplaunch,
+            ProfileField::SteamProtonPath,
+            ProfileField::RuntimeProtonPath,
+        ),
+    ] {
+        let mut draft = ProfileDraft::default();
+        draft.runtime.launch_method = method;
+        *draft.text_mut(inactive).unwrap() = "/fixtures/other/proton".to_owned();
+        assert_eq!(
+            resolution_edits(&draft, &report),
+            [(active, report.proton_path.value.clone())]
+        );
+
+        *draft.text_mut(active).unwrap() = "/fixtures/preferred/proton".to_owned();
+        draft.text_mut(inactive).unwrap().clear();
+        assert!(resolution_edits(&draft, &report).is_empty());
     }
 }
 

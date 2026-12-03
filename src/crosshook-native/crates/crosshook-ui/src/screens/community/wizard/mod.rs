@@ -1,7 +1,9 @@
 use std::rc::Rc;
 
-use crosshook_view_model::community::wizard::{Effect, Intent, Resolution, Wizard};
-use crosshook_view_model::profile::editor::{DiscoveryState, OpenTarget, ProfileField};
+use crosshook_view_model::community::wizard::{
+    resolution_edits, Effect, Intent, Resolution, Wizard,
+};
+use crosshook_view_model::profile::editor::{OpenTarget, ProfileField};
 use crosshook_view_model::{ServiceError, ViewModel as _};
 use crosshook_widgets::overlay::{
     DialogRole, DismissPolicy, ModalId, ModalSpec, Overlays, ToastSpec,
@@ -128,39 +130,10 @@ impl ImportWizard {
         bridge::call(cx, work, |wizard, result, cx| {
             let result = result.map(|report| {
                 let fields_applied = wizard.editor.update(cx, |editor, cx| {
-                    let mut count = 0;
-                    let compatdata_missing = editor
-                        .editor()
-                        .draft()
-                        .text(ProfileField::SteamCompatdataPath)
-                        .is_some_and(|path| path.trim().is_empty());
-                    let fields = [
-                        (ProfileField::SteamAppId, &report.app_id),
-                        (ProfileField::SteamCompatdataPath, &report.compatdata_path),
-                        (ProfileField::RuntimePrefixPath, &report.compatdata_path),
-                        (ProfileField::SteamProtonPath, &report.proton_path),
-                    ];
-                    for (field, discovered) in fields {
-                        if field == ProfileField::RuntimePrefixPath && !compatdata_missing {
-                            continue;
-                        }
-                        if discovered.state == DiscoveryState::Found
-                            && !discovered.value.trim().is_empty()
-                            && editor
-                                .editor()
-                                .draft()
-                                .text(field)
-                                .is_some_and(|old| old.trim().is_empty())
-                        {
-                            editor.send(
-                                ProfileEditorIntent::SetText {
-                                    field,
-                                    value: discovered.value.clone(),
-                                },
-                                cx,
-                            );
-                            count += 1;
-                        }
+                    let edits = resolution_edits(editor.editor().draft(), &report);
+                    let count = edits.len();
+                    for (field, value) in edits {
+                        editor.send(ProfileEditorIntent::SetText { field, value }, cx);
                     }
                     count
                 });
