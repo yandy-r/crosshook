@@ -2,6 +2,7 @@
 
 mod list;
 mod matching;
+mod option;
 mod overlay;
 
 use std::rc::Rc;
@@ -17,9 +18,11 @@ pub(super) use list::{chevron, render as render_list, trigger_box, List, Popup, 
 use matching::TypeAhead;
 pub use matching::{filter_options, type_ahead_match};
 pub(super) use matching::{moved, Move};
+use option::report;
+pub use option::SelectOption;
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crate::overlay::{OverlayId, Overlays};
+use crate::overlay::Overlays;
 use crate::theme::styles::{self, TextRole};
 use crate::theme::ColorToken;
 
@@ -55,30 +58,6 @@ pub(super) fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// One choice of a [`Select`] or [`crate::form::Combobox`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct SelectOption<V> {
-    pub value: V,
-    pub label: SharedString,
-    /// Drawn but never highlighted or picked.
-    pub disabled: bool,
-}
-
-impl<V> SelectOption<V> {
-    pub fn new(value: V, label: impl Into<SharedString>) -> Self {
-        Self {
-            value,
-            label: label.into(),
-            disabled: false,
-        }
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-}
-
 /// A [`Select`]'s UI state: whether its list is open (in the window's overlays or inline), the
 /// inline list's highlight and the type-ahead word. Create it once per select with
 /// `cx.new(|_| SelectState::new())` and keep it.
@@ -86,7 +65,10 @@ impl<V> SelectOption<V> {
 pub struct SelectState {
     popup: Popup,
     /// The list open in the window's overlays.
-    overlay: Option<OverlayId>,
+    overlay: Option<overlay::Open>,
+    /// Reports a pick in the open overlay list against the select's props of the latest frame
+    /// (the selected option and `on_change` can change while the list is open).
+    pick: Option<PickFn>,
     /// Set by a press that starts while the overlay list is open, so the click it ends in (on the
     /// trigger) does not reopen the list the press closed.
     swallow_click: bool,
@@ -111,6 +93,9 @@ impl SelectState {
 
 pub(super) type ChangeFn<V> = Rc<dyn Fn(&V, &mut Window, &mut App)>;
 
+/// Reports the pick of an option index.
+type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
 /// A select: a focusable trigger showing the selected option's label that opens a list of
 /// options.
 ///
@@ -125,6 +110,11 @@ pub(super) type ChangeFn<V> = Rc<dyn Fn(&V, &mut Window, &mut App)>;
 /// past disabled options, Home and End jump to the ends, Enter, Space or a click on an option
 /// picks, and Escape, Tab or a click on the trigger closes without a change. Typing letters on a
 /// closed select picks the option whose label starts with them at once (like a native select).
+///
+/// The overlay list closes when the select is disabled or its options change while it is open.
+/// A pick reports through the latest frame's `on_change`, compared with the latest selection. A
+/// screen that stops drawing the select while its list is open must close the list
+/// ([`Overlays::dismiss_top`]); otherwise it stays open until dismissed.
 ///
 /// The select holds no value: pass the current one each frame and apply
 /// [`Select::on_change`]. Debug selectors: `select-trigger:<id>`, `select-list:<id>` and
@@ -208,7 +198,7 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
         let handle = layer.handle(&self.id, cx);
         let state = self.state.clone();
         let overlays = Overlays::for_window(window, cx);
-        overlay::sync(&state, overlays.as_ref(), self.disabled, cx);
+        overlay::sync(&state, overlays.as_ref(), &self.options, self.disabled, cx);
         // Tab, a click elsewhere or disabling the select closes the inline list.
         if state.read(cx).popup.is_open() && (self.disabled || !handle.contains_focused(window, cx))
         {
@@ -229,6 +219,8 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
             selected: self.selected,
             on_change: self.on_change,
         });
+        let pick = state.read(cx).overlay.is_some().then(|| ctl.reporter());
+        state.update(cx, |s, _| s.pick = pick);
 
         let text = match &value {
             Some(label) => div().child(label.clone()),
@@ -342,6 +334,7 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
     /// Enter or Space: opens the list on the selected option, or picks the highlighted one in an
     /// open inline list.
     fn activate(self: &Rc<Self>, overlays: Option<&Overlays>, window: &mut Window, cx: &mut App) {
+        overlay::forget_closed(&self.state, overlays, cx);
         if !self.state.read(cx).is_open() {
             self.open(overlays, cx);
         } else if let Some(index) = self.highlighted(cx) {
@@ -368,6 +361,7 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
         {
             return;
         }
+        overlay::forget_closed(&self.state, overlays, cx);
         if self.state.read(cx).is_open() {
             self.close(cx);
         } else {
@@ -383,9 +377,11 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
             .selected
             .filter(|&i| !disabled[i])
             .or_else(|| moved(&disabled, None, Move::First));
-        if let Some(id) = overlays.and_then(|overlays| overlay::open(overlays, self, start, cx)) {
+        if let Some(open) = overlays.and_then(|overlays| overlay::open(overlays, self, start, cx)) {
+            let pick = self.reporter();
             self.state.update(cx, |s, cx| {
-                s.overlay = Some(id);
+                s.overlay = Some(open);
+                s.pick = Some(pick);
                 cx.notify();
             });
             return;
@@ -413,15 +409,6 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
         });
     }
 
-    /// The overlay list closed on a pick of `index`: forgets it and reports the pick.
-    fn picked(&self, index: usize, window: &mut Window, cx: &mut App) {
-        self.state.update(cx, |s, cx| {
-            s.overlay = None;
-            cx.notify();
-        });
-        self.report(index, window, cx);
-    }
-
     /// Closes the list and reports `index` if it differs from the selected option.
     fn commit(&self, index: usize, window: &mut Window, cx: &mut App) {
         self.close(cx);
@@ -429,15 +416,24 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
     }
 
     fn report(&self, index: usize, window: &mut Window, cx: &mut App) {
-        let Some(option) = self.options.get(index) else {
-            return;
-        };
-        if option.disabled || self.selected == Some(index) {
-            return;
-        }
-        if let Some(on_change) = &self.on_change {
-            on_change(&option.value, window, cx);
-        }
+        report(
+            &self.options,
+            self.selected,
+            self.on_change.as_ref(),
+            index,
+            window,
+            cx,
+        );
+    }
+
+    /// [`Control::report`] as a closure that holds this frame's options, selection and
+    /// `on_change`, never the select's state (the state stores it).
+    fn reporter(&self) -> PickFn {
+        let (options, selected, on_change) =
+            (self.options.clone(), self.selected, self.on_change.clone());
+        Rc::new(move |index, window, cx| {
+            report(&options, selected, on_change.as_ref(), index, window, cx);
+        })
     }
 
     /// A printable key: extends the type-ahead word, then highlights (open) or picks (closed)

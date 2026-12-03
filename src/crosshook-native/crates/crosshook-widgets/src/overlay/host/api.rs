@@ -233,7 +233,8 @@ impl Overlays {
     /// and returns to the opener when the list closes. Arrows, Home, End and letters move between
     /// the enabled options; Enter, Space or the gamepad's A picks; Tab, Escape, B and a press
     /// outside close without a pick. `on_pick` runs with the picked option's index after the list
-    /// has closed and focus is restored. Closes are reported to [`Overlays::on_menu_closed`].
+    /// has closed and focus is restored. Unlike a menu's, its closes are not reported to
+    /// [`Overlays::on_menu_closed`].
     #[must_use = "`None` means nothing opened: a full stack, too many options, or none enabled"]
     pub fn open_listbox(
         &self,

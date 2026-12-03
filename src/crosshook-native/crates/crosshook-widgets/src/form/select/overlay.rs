@@ -3,11 +3,24 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Entity, MouseDownEvent, Window};
+use gpui::{App, Entity, MouseButton, MouseDownEvent, SharedString, Window};
 
-use super::{Control, SelectState};
+use super::{Control, SelectOption, SelectState};
 use crate::focus::Rect;
 use crate::overlay::{AnchorTarget, ListboxOption, ListboxSpec, OverlayId, Overlays};
+
+/// The overlay list a select has open, and the rows it was opened with.
+pub(super) struct Open {
+    id: OverlayId,
+    rows: Vec<(SharedString, bool)>,
+}
+
+fn rows<V>(options: &[SelectOption<V>]) -> Vec<(SharedString, bool)> {
+    options
+        .iter()
+        .map(|o| (o.label.clone(), o.disabled))
+        .collect()
+}
 
 /// Opens `ctl`'s options in `overlays` below the trigger, focused on option `start`. `None` when
 /// the trigger has not been drawn yet or the overlays refuse the list (a full stack, too many
@@ -17,7 +30,7 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
     ctl: &Rc<Control<V>>,
     start: Option<usize>,
     cx: &mut App,
-) -> Option<OverlayId> {
+) -> Option<Open> {
     let bounds = ctl.state.read(cx).popup.trigger()?;
     let trigger = Rect::new(
         bounds.origin.x.as_f32(),
@@ -34,46 +47,88 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
         .selected(ctl.selected)
         .highlighted(start)
         .min_width(Some(trigger.width));
-    // The host stores this closure: it holds the select's state, never the host.
-    let pick = Rc::clone(ctl);
-    overlays.open_listbox(
+    // The host stores this closure: it holds the select's state, never the host. The pick is
+    // reported with the props of the latest frame (`SelectState::pick`).
+    let state = ctl.state.clone();
+    let id = overlays.open_listbox(
         AnchorTarget::Rect(trigger),
         spec,
-        move |index, window, cx| pick.picked(index, window, cx),
+        move |index, window, cx| {
+            let pick = state.update(cx, |s, cx| {
+                s.overlay = None;
+                cx.notify();
+                s.pick.take()
+            });
+            if let Some(pick) = pick {
+                pick(index, window, cx);
+            }
+        },
         cx,
-    )
+    )?;
+    Some(Open {
+        id,
+        rows: rows(&ctl.options),
+    })
 }
 
 /// Forgets an overlay list that closed (a pick, Escape, B, Tab, a press outside, a replacing
-/// menu), and closes an open one when the select is disabled.
-pub(super) fn sync(
+/// menu), and closes an open one when the select is disabled or its options changed (a pick
+/// would then name the wrong option).
+pub(super) fn sync<V>(
     state: &Entity<SelectState>,
     overlays: Option<&Overlays>,
+    options: &[SelectOption<V>],
     disabled: bool,
     cx: &mut App,
 ) {
-    let Some(id) = state.read(cx).overlay else {
+    let Some(open) = &state.read(cx).overlay else {
         return;
     };
+    let id = open.id;
+    let stale = disabled || open.rows != rows(options);
     match overlays {
         Some(overlays) if overlays.is_open(id, cx) => {
-            if !disabled {
+            if !stale {
                 return;
             }
             overlays.close(id, cx);
         }
         _ => {}
     }
-    state.update(cx, |s, _| s.overlay = None);
+    forget(state, cx);
 }
 
-/// The trigger's capture-phase press handler: notes whether the press starts while the overlay
-/// list is open. The list closes on that press (outside it), so the click must not reopen it.
+/// Forgets an overlay list that already closed, before a key or click acts on the select (the
+/// select has not been drawn since it closed).
+pub(super) fn forget_closed(
+    state: &Entity<SelectState>,
+    overlays: Option<&Overlays>,
+    cx: &mut App,
+) {
+    let Some(open) = &state.read(cx).overlay else {
+        return;
+    };
+    if !overlays.is_some_and(|overlays| overlays.is_open(open.id, cx)) {
+        forget(state, cx);
+    }
+}
+
+fn forget(state: &Entity<SelectState>, cx: &mut App) {
+    state.update(cx, |s, _| {
+        s.overlay = None;
+        s.pick = None;
+    });
+}
+
+/// The trigger's capture-phase press handler: notes whether a primary press starts while the
+/// overlay list is open. The list closes on that press (outside it), so its click must not
+/// reopen it. Every press resets the note.
 pub(super) fn press_guard(
     state: &Entity<SelectState>,
 ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
     let state = state.clone();
-    move |_, _, cx| {
-        state.update(cx, |s, _| s.swallow_click = s.overlay.is_some());
+    move |event, _, cx| {
+        let primary = event.button == MouseButton::Left;
+        state.update(cx, |s, _| s.swallow_click = primary && s.overlay.is_some());
     }
 }

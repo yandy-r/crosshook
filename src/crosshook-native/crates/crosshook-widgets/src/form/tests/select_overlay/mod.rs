@@ -5,15 +5,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use accesskit_consumer::Tree;
 use gpui::{
-    accesskit, div, point, px, AppContext as _, Context, Entity, InteractiveElement as _,
-    IntoElement, Modifiers, ParentElement as _, Render, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext, Window,
+    div, point, px, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    Modifiers, ParentElement as _, Render, ScrollHandle, StatefulInteractiveElement as _,
+    Styled as _, TestAppContext, VisualTestContext, Window,
 };
 
 use super::{focused, keys, open as open_window};
-use crate::a11y::snapshot::{self, Recorder};
+
+mod a11y;
+mod lifecycle;
 use crate::focus::layer::{Activate, NextZone, PrevZone};
 use crate::focus::{A11y, FocusDown, FocusId, FocusLayer, Focusable, ModalZone, Rect, Role, Zone};
 use crate::form::{Select, SelectOption, SelectState};
@@ -39,6 +40,7 @@ struct View {
     value: Rc<RefCell<Option<&'static str>>>,
     changes: Changes,
     disabled: Rc<Cell<bool>>,
+    options: Rc<RefCell<Vec<SelectOption<&'static str>>>>,
     /// Draws the select below a spacer in a scroll container scrolled by this much.
     scrolled: Option<f32>,
     scroll: ScrollHandle,
@@ -46,6 +48,7 @@ struct View {
 
 fn build_select(
     id: &'static str,
+    options: Vec<SelectOption<&'static str>>,
     state: &Entity<SelectState>,
     value: &Rc<RefCell<Option<&'static str>>>,
     changes: &Changes,
@@ -56,7 +59,7 @@ fn build_select(
 ) -> gpui::AnyElement {
     let current = *value.borrow();
     let (store, changes) = (value.clone(), changes.clone());
-    Select::new(id, state, protons(), current.as_ref())
+    Select::new(id, state, options, current.as_ref())
         .label("Proton version")
         .disabled(disabled)
         .on_change(move |v, _, _| {
@@ -69,8 +72,10 @@ fn build_select(
 impl Render for View {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
+        let options = self.options.borrow().clone();
         let select = build_select(
             "runner",
+            options,
             &self.state,
             &self.value,
             &self.changes,
@@ -127,6 +132,7 @@ fn open_with<'a>(
             value: Rc::new(RefCell::new(value)),
             changes: Rc::default(),
             disabled: Rc::default(),
+            options: Rc::new(RefCell::new(protons())),
             scrolled,
             scroll: ScrollHandle::new(),
         }
@@ -146,6 +152,11 @@ fn open_view<'a>(
     value: Option<&'static str>,
 ) -> (Entity<View>, &'a mut VisualTestContext) {
     open_with(cx, value, None)
+}
+
+fn redraw_view(view: &Entity<View>, cx: &mut VisualTestContext) {
+    view.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
 }
 
 fn layer(v: &View) -> &FocusLayer {
@@ -405,7 +416,17 @@ fn the_list_stacks_above_a_modal_and_returns_focus_inside_it(cx: &mut TestAppCon
             ModalSpec::new("Settings"),
             move |mcx, focus, window, cx| {
                 focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| {
-                    build_select("inner", &state, &value, &changes, false, focus, window, cx)
+                    build_select(
+                        "inner",
+                        protons(),
+                        &state,
+                        &value,
+                        &changes,
+                        false,
+                        focus,
+                        window,
+                        cx,
+                    )
                 })
             },
             cx,
@@ -432,69 +453,4 @@ fn the_list_stacks_above_a_modal_and_returns_focus_inside_it(cx: &mut TestAppCon
     keys(cx, "escape");
     assert_eq!(depth(&view, cx), 0, "the next Escape closes the modal");
     assert_eq!(focused(&view, cx, layer).as_deref(), Some("runner"));
-}
-
-/// What a screen reader learns about one recorded node.
-#[derive(Debug, PartialEq)]
-struct Seen {
-    role: accesskit::Role,
-    name: Option<String>,
-    expanded: Option<bool>,
-    selected: Option<bool>,
-}
-
-fn seen(cx: &mut VisualTestContext, key: &str) -> Option<Seen> {
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    let index = keys.iter().position(|(k, _)| k == key)?;
-    let tree = Tree::new(update, true);
-    let state = tree.state();
-    let node = state.root().children().nth(index)?;
-    Some(Seen {
-        role: node.role(),
-        name: node.label(),
-        expanded: node.data().is_expanded(),
-        selected: node.is_selected(),
-    })
-}
-
-#[gpui::test]
-fn the_open_list_is_announced_as_a_list_box_with_its_selected_option(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(Recorder::default()));
-    let (view, cx) = open_view(cx, Some("ge"));
-    keys(cx, "tab");
-    assert_eq!(
-        seen(cx, "runner").map(|s| (s.role, s.name, s.expanded)),
-        Some((
-            accesskit::Role::ComboBox,
-            Some("Proton version".into()),
-            Some(false)
-        ))
-    );
-
-    keys(cx, "enter");
-    let prefix = option_prefix(&view, cx);
-    assert_eq!(
-        seen(cx, "runner").and_then(|s| s.expanded),
-        Some(true),
-        "the trigger is expanded while the list is open"
-    );
-    let list = seen(cx, &format!("{prefix}listbox")).expect("the list box was recorded");
-    assert_eq!(list.role, accesskit::Role::ListBox);
-    assert_eq!(list.name.as_deref(), Some("Proton version"));
-    assert_eq!(
-        seen(cx, &format!("{prefix}option-2")),
-        Some(Seen {
-            role: accesskit::Role::ListBoxOption,
-            name: Some("GE-Proton".into()),
-            expanded: None,
-            selected: Some(true),
-        })
-    );
-    assert_eq!(
-        seen(cx, &format!("{prefix}option-0")).and_then(|s| s.selected),
-        Some(false)
-    );
-
-    keys(cx, "escape");
-    assert_eq!(seen(cx, "runner").and_then(|s| s.expanded), Some(false));
 }

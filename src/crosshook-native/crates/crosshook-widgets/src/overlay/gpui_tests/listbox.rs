@@ -132,3 +132,31 @@ fn for_window_finds_the_overlays_the_root_view_attached(cx: &mut TestAppContext)
     let found = bare.update(|window, cx| Overlays::for_window(window, cx).is_some());
     assert!(!found, "a window without attached overlays has none");
 }
+
+#[gpui::test]
+fn list_box_closes_are_not_reported_as_menu_closes(cx: &mut TestAppContext) {
+    let (window, view) = open(
+        cx,
+        HarnessOpts {
+            focus_first: true,
+            ..HarnessOpts::default()
+        },
+    );
+    let closes = Rc::new(RefCell::new(0));
+    let count = closes.clone();
+    update(&view, window, cx, |shell, _, cx| {
+        shell
+            .overlays
+            .on_menu_closed(move |_, _, _, _| *count.borrow_mut() += 1, cx);
+        shell.overlays.open_listbox(
+            ANCHOR,
+            ListboxSpec::new("Runner", options(&["A"])),
+            |_, _, _| {},
+            cx,
+        )
+    })
+    .expect("the list opened");
+    keys(window, cx, "escape");
+    assert_eq!(*closes.borrow(), 0);
+    assert_eq!(focused(&view, cx).as_deref(), Some("base.open"));
+}

@@ -313,7 +313,10 @@ impl OverlayHost {
             }
             Some(EntryContent::Popover { spec, .. }) => spec.on_dismiss,
             Some(EntryContent::Menu {
-                on_select, chosen, ..
+                view,
+                on_select,
+                chosen,
+                ..
             }) => {
                 if let (DismissReason::Action, Some(item)) = (reason, chosen) {
                     self.effects
@@ -321,7 +324,12 @@ impl OverlayHost {
                             on_select(&item, window, cx);
                         })));
                 }
-                self.on_menu_closed.clone()
+                // A list box is a select's list, not a menu: its owner tracks it itself.
+                if view.listbox.is_some() {
+                    None
+                } else {
+                    self.on_menu_closed.clone()
+                }
             }
             None => None,
         };
