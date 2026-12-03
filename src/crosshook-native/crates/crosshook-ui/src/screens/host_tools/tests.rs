@@ -369,3 +369,14 @@ fn the_page_shows_the_board_nags_and_a_card_dismisses_its_reminder(cx: &mut Test
     rig.sim.click(cx, "host-tools.tool.0.guidance");
     assert!(rig.sim.try_find(cx, "host-tools.tool.0.dismiss").is_none());
 }
+
+#[test]
+fn the_page_scroller_reveals_its_own_controls_and_its_banners() {
+    use super::scrolls_with_page;
+    assert!(scrolls_with_page("host-tools.tool.0.guidance"));
+    assert!(scrolls_with_page("nag.winetricks.dismiss"));
+    assert!(scrolls_with_page(
+        crate::widgets::platform_banner::PLATFORM_STATUS_ID
+    ));
+    assert!(!scrolls_with_page("nav.host-tools"));
+}

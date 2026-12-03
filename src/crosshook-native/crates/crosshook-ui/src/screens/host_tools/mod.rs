@@ -220,6 +220,15 @@ impl HostToolsScreen {
     }
 }
 
+/// Whether a focused control is drawn in the page's scroller, so focusing
+/// it scrolls it into view: the page's own controls, and the platform strip
+/// and readiness banners drawn at its top.
+pub fn scrolls_with_page(id: &str) -> bool {
+    id.starts_with(FOCUS_PREFIX)
+        || id.starts_with(crate::widgets::nags::NAG_PREFIX)
+        || id.starts_with("platform.")
+}
+
 /// Builds the page and registers its controls with `focus`, in Tab order.
 pub fn build(
     screen: &Entity<HostToolsScreen>,
