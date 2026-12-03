@@ -261,6 +261,9 @@ impl Shell {
         if let Some(community) = self.community_page() {
             community.update(cx, crate::screens::community::BrowseScreen::load);
         }
+        if let Some(host_tools) = self.host_tools_page() {
+            host_tools.update(cx, crate::screens::host_tools::HostToolsScreen::load);
+        }
 
         let filter = destination.library_filter;
         let mut key = destination.route.key();

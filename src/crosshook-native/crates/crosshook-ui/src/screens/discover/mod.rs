@@ -10,7 +10,7 @@
 //! allow-listed [`ExternalLinks`] seam (a refusal shows a toast).
 
 mod cards;
-mod controls;
+pub(crate) mod controls;
 mod external;
 mod facets;
 pub mod modal;

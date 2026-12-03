@@ -212,6 +212,7 @@ fn open_with(
         proton_manager: Some(manager),
         community: None,
         discover: None,
+        host_tools: None,
         settings: None,
         install: None,
         onboarding: None,

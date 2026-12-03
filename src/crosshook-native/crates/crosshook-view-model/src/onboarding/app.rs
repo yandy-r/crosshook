@@ -19,7 +19,7 @@ const HTTPS_SCHEME: &str = "https://";
 
 /// `Some(text)` unless the backend sent an empty or blank string for an
 /// optional value (Classic tests these with a truthy or trimmed check).
-fn non_blank(text: &str) -> Option<String> {
+pub(crate) fn non_blank(text: &str) -> Option<String> {
     (!text.trim().is_empty()).then(|| text.to_owned())
 }
 
@@ -30,7 +30,7 @@ fn non_blank(text: &str) -> Option<String> {
 /// userinfo (`https://github.com@evil.example/` would really open
 /// `evil.example`) and at most a valid port. A view therefore never offers a
 /// `file://`, `http://` or disguised link.
-fn https_url(url: &str) -> Option<String> {
+pub(crate) fn https_url(url: &str) -> Option<String> {
     let url = url.trim();
     let rest = url
         .get(..HTTPS_SCHEME.len())
@@ -123,7 +123,7 @@ fn is_unsafe_char(c: char) -> bool {
 /// newline inside would run a second command when the text is pasted into a
 /// shell, and a bidi override would hide what it runs. A trailing newline from
 /// a multi-line catalog string is whitespace, not a second command.
-fn plain_command(text: &str) -> Option<String> {
+pub(crate) fn plain_command(text: &str) -> Option<String> {
     non_blank(text.trim()).filter(|text| !text.chars().any(is_unsafe_char))
 }
 

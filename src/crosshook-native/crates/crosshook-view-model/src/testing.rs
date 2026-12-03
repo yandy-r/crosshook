@@ -9,6 +9,7 @@ use std::fmt::Debug;
 use crate::ViewModel;
 
 pub mod fixtures;
+pub mod host_tools;
 
 /// Runs a sequence of intents against a view-model, asserting each step's
 /// effects exactly and the state in between.

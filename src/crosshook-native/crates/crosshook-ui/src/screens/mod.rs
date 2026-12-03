@@ -9,6 +9,7 @@ pub mod community;
 pub mod console;
 pub mod discover;
 pub mod hero;
+pub mod host_tools;
 pub mod install;
 pub mod launch;
 pub mod library;

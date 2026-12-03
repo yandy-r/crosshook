@@ -279,6 +279,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         proton_manager: None,
         community: None,
         discover: None,
+        host_tools: None,
         settings: None,
         nags: None,
         install: Some(InstallHost {

@@ -70,7 +70,7 @@
 //! effects the bridge runs.
 
 #[cfg(feature = "app")]
-mod app;
+pub(crate) mod app;
 mod readiness;
 mod seed;
 mod steps;

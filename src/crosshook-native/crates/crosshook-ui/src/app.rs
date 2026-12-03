@@ -273,6 +273,11 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         proton_manager: Some(bridge::proton_manager_host(session)),
         community: Some(Rc::new(bridge::community::AppCommunity::new(session))),
         discover: Some(bridge::discovery_host(session)),
+        host_tools: Some(crate::screens::host_tools::HostToolsHost {
+            port: Rc::new(bridge::host_tools::AppHostTools::new(session)),
+            clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),
+            links: bridge::external_links(session),
+        }),
         install: Some(bridge::install_host(session, cx)),
         onboarding: Some(onboarding),
         instance_unguarded: session.instance_unguarded(),

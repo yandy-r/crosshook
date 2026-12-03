@@ -144,6 +144,7 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
         proton_manager: None,
         community: None,
         discover: None,
+        host_tools: None,
         install: None,
         onboarding: None,
         instance_unguarded: false,

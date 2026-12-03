@@ -76,6 +76,7 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         proton_manager: None,
         community: None,
         discover: None,
+        host_tools: None,
         install: None,
         onboarding: None,
         instance_unguarded: false,
