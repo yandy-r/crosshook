@@ -340,6 +340,40 @@ fn a_command_with_an_unsafe_character_is_dropped_but_alternatives_stay() {
 }
 
 #[test]
+fn a_command_is_trimmed_before_its_characters_are_checked() {
+    for (raw, kept) in [
+        ("sudo pacman -S gamescope\n", "sudo pacman -S gamescope"),
+        ("\tflatpak install x", "flatpak install x"),
+        (
+            "\r\n  pipx install umu-launcher \r\n",
+            "pipx install umu-launcher",
+        ),
+    ] {
+        let row = HostToolRow::from(&tool(
+            Some(HostToolInstallCommand {
+                distro_family: "Arch".into(),
+                command: raw.into(),
+                alternatives: String::new(),
+            }),
+            "",
+        ));
+        assert_eq!(row.install_command.as_deref(), Some(kept), "{raw:?}");
+    }
+    let row = HostToolRow::from(&tool(
+        Some(HostToolInstallCommand {
+            distro_family: "Arch".into(),
+            command: " a\nb ".into(),
+            alternatives: String::new(),
+        }),
+        "",
+    ));
+    assert_eq!(
+        row.install_command, None,
+        "an inner newline is still refused"
+    );
+}
+
+#[test]
 fn a_check_message_and_remediation_have_unsafe_characters_replaced() {
     // Core formats the catalog's umu command into the remediation, so a
     // user-override catalog can put a newline there.

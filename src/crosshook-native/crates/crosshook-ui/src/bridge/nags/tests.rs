@@ -317,6 +317,37 @@ fn untrusted_catalog_text_is_sanitized() {
 }
 
 #[test]
+fn a_command_with_surrounding_newlines_is_still_offered() {
+    // A multi-line catalog string ends in a newline: trimmed, not dropped,
+    // through the whole probe mapping (as before YAN-2814).
+    let mut result = hostile_result();
+    result
+        .umu_install_guidance
+        .as_mut()
+        .expect("umu")
+        .install_command = "\tsudo pacman -S umu-launcher\n".to_owned();
+    result.tool_checks[2]
+        .install_guidance
+        .as_mut()
+        .expect("mangohud guidance")
+        .command = "flatpak install mangohud\r\n".to_owned();
+    let readiness = readiness(&result, "now".to_owned());
+    assert_eq!(
+        readiness.umu.expect("umu").install_command.as_deref(),
+        Some("sudo pacman -S umu-launcher")
+    );
+    assert_eq!(
+        readiness.tools[1]
+            .guidance
+            .as_ref()
+            .expect("guidance")
+            .install_command
+            .as_deref(),
+        Some("flatpak install mangohud")
+    );
+}
+
+#[test]
 fn links_go_through_the_wizards_shared_check() {
     // The link check lives in `onboarding::app` (its table is in
     // `onboarding/app_tests.rs`); the nag bridge maps through it (YAN-2814),

@@ -118,11 +118,13 @@ fn is_unsafe_char(c: char) -> bool {
         )
 }
 
-/// A command is kept only when it is non-blank and has no unsafe character
-/// ([`is_unsafe_char`]): a newline would run a second command when the text
-/// is pasted into a shell, and a bidi override would hide what it runs.
+/// A command is kept, trimmed, only when it is non-blank and has no unsafe
+/// character ([`is_unsafe_char`]) once surrounding whitespace is removed: a
+/// newline inside would run a second command when the text is pasted into a
+/// shell, and a bidi override would hide what it runs. A trailing newline from
+/// a multi-line catalog string is whitespace, not a second command.
 fn plain_command(text: &str) -> Option<String> {
-    non_blank(text).filter(|text| !text.chars().any(is_unsafe_char))
+    non_blank(text.trim()).filter(|text| !text.chars().any(is_unsafe_char))
 }
 
 /// Prose shown on a row (a check message or remediation, which core can
