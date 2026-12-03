@@ -311,3 +311,36 @@ fn any_edit_after_a_failed_save_clears_its_banner_and_a_retry_works(cx: &mut Tes
     rig.press(cx, "save");
     assert_eq!(*rig.closed.borrow(), [Some("My Game".to_owned())]);
 }
+
+#[gpui::test]
+fn the_host_tools_handoff_does_nothing_while_a_save_runs(cx: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let rig = rig(cx, false, |port, editor| {
+        *port.immediate.borrow_mut() = Some(Ok(snapshot("10:00")));
+        editor.hold_save.set(true);
+    });
+    let opened = Rc::new(Cell::new(0));
+    let counted = opened.clone();
+    rig.wizard(cx).update(cx, |wizard, _| {
+        wizard.host_tools = Some(Rc::new(move |_, _| counted.set(counted.get() + 1)));
+    });
+    rig.open(cx, None);
+    save_my_game(&rig, cx);
+    assert!(rig.vm(cx, OnboardingWizard::is_saving));
+
+    let handoff = rig.id(cx, crate::screens::onboarding::OPEN_HOST_TOOLS);
+    assert!(!rig.focus(cx, &handoff), "the handoff is disabled");
+    rig.wizard(cx)
+        .update(cx, OnboardingWizardView::open_host_tools);
+    rig.sim.render(cx);
+    assert_eq!(rig.depth(cx), 1, "the wizard stays open");
+    assert_eq!(opened.get(), 0);
+    assert!(rig.closed.borrow().is_empty());
+
+    rig.editor.release_save();
+    rig.sim.render(cx);
+    assert_eq!(*rig.closed.borrow(), [Some("My Game".to_owned())]);
+    assert_eq!(opened.get(), 0, "a finished save never opens Host Tools");
+}

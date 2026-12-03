@@ -52,8 +52,13 @@ impl OnboardingWizardView {
     }
 
     /// Closes the wizard as a plain close (no profile, no skip) and then
-    /// shows the Host Tools page. The draft is kept in the view-model.
+    /// shows the Host Tools page. The draft is kept in the view-model. Does
+    /// nothing while a save or a dismissal runs (the button is disabled
+    /// then): the wizard must stay open until it reports how that ended.
     pub(super) fn open_host_tools(&mut self, cx: &mut Context<Self>) {
+        if self.vm.is_busy() || self.save_pending {
+            return;
+        }
         let (Some(open), Some(window)) = (self.host_tools.clone(), self.window) else {
             return;
         };
@@ -74,7 +79,11 @@ pub(super) fn section(
     cx: &mut App,
 ) -> Option<AnyElement> {
     let text = description(stage)?;
-    wizard.read(cx).host_tools.as_ref()?;
+    let busy = {
+        let wizard = wizard.read(cx);
+        wizard.host_tools.as_ref()?;
+        wizard.vm.is_busy() || wizard.save_pending
+    };
     let theme = Theme::global(cx).clone();
     let target = wizard.downgrade();
     let button = dialogs::button(
@@ -83,7 +92,7 @@ pub(super) fn section(
         OPEN_HOST_TOOLS,
         OPEN_HOST_TOOLS_LABEL,
         ButtonVariant::Secondary,
-        true,
+        !busy,
         move |_, cx| {
             target
                 .update(cx, OnboardingWizardView::open_host_tools)
