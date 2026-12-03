@@ -295,6 +295,9 @@ impl HealthDashboard {
                 self.batch_applied = true;
                 self.startup_handled = true;
                 self.error = None;
+                // The batch read the favorite flags from metadata just now: the overlay of
+                // earlier toggles (keyed by name, so stale after a rename) is dropped.
+                self.favorites = None;
                 self.apply_summary(summary);
                 self.finish_announcement();
             }

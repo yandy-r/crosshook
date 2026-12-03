@@ -25,9 +25,17 @@ fn live_favorites_override_the_batch_flags_and_pin_first() {
         ..Summary::default()
     };
     summary.recount();
+    let mut renamed = Summary {
+        profiles: Arc::new(vec![
+            Arc::new(report("renamed", true)),
+            Arc::new(report("b", false)),
+        ]),
+        ..Summary::default()
+    };
+    renamed.recount();
     let mut vm = HealthDashboard::default();
     vm.reduce(HealthIntent::StartupLoaded(Ok(StartupHealth::Complete(
-        summary.clone(),
+        summary,
     ))));
     let _ = Script::new(vm)
         .step(
@@ -40,21 +48,25 @@ fn live_favorites_override_the_batch_flags_and_pin_first() {
             assert!(vm.report("b").is_some_and(Report::is_favorite));
             assert!(!vm.report("a").is_some_and(Report::is_favorite));
         })
-        // A later batch still shows the live flags.
-        .step(
-            HealthIntent::BatchLoaded {
-                seq: 1,
-                result: Ok(summary),
-            },
-            [],
-        )
-        .assert_state(|vm| assert!(vm.report("b").is_some_and(Report::is_favorite)))
         // A failed read keeps them.
         .step(
             HealthIntent::FavoritesLoaded(Err(ServiceError::new(ServiceErrorKind::Internal, "x"))),
             [],
         )
-        .assert_state(|vm| assert!(vm.report("b").is_some_and(Report::is_favorite)));
+        .assert_state(|vm| assert!(vm.report("b").is_some_and(Report::is_favorite)))
+        // A later batch carries fresh flags (a renamed favorite keeps its star), so the
+        // overlay of earlier toggles is dropped.
+        .step(
+            HealthIntent::BatchLoaded {
+                seq: 1,
+                result: Ok(renamed),
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert!(vm.report("renamed").is_some_and(Report::is_favorite));
+            assert!(!vm.report("a").is_some_and(Report::is_favorite));
+        });
 }
 
 #[test]
