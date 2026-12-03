@@ -2,7 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use crosshook_view_model::launch::{
-    DependencyState, DependencyStatus, InstallCompletion, RepairPrompt, RepairStatus, RestoreState,
+    DependencyState, DependencyStatus, InstallCompletion, RepairPrompt, RepairProton,
+    RepairProtonSource, RepairStatus, RestoreState,
 };
 use crosshook_view_model::prefix_deps::{ObservedDependency, Recovery, Snapshot};
 use crosshook_view_model::ServiceError;
@@ -34,7 +35,11 @@ struct Fake {
 }
 
 impl DepGatePort for Fake {
-    fn repair_status(&self, _: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair_status(
+        &self,
+        _: String,
+        _: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         unreachable!("the panel reads snapshots")
     }
 
@@ -66,7 +71,12 @@ impl DepGatePort for Fake {
         })
     }
 
-    fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+        assert_eq!(profile, PROFILE, "the repair names the requesting profile");
         assert_eq!(prefix, PREFIX);
         self.repairs.set(self.repairs.get() + 1);
         self.snapshot.borrow_mut().repair = Some(RepairStatus::default());
@@ -255,6 +265,7 @@ fn pending_repair_checks_the_job_result_and_busy_updates_are_event_driven(cx: &m
         state: Some(RestoreState::Pending),
         in_progress: true,
         last_error: None,
+        repair_proton: None,
     });
     activity.send(()).unwrap();
     cx.run_until_parked();
@@ -284,4 +295,24 @@ fn pending_repair_checks_the_job_result_and_busy_updates_are_event_driven(cx: &m
         assert!(model.snapshot().recovery.is_none());
         assert!(model.repair_cleared());
     });
+}
+
+// YAN-2843: the confirm names the Proton build the repair runs with.
+#[test]
+fn repair_confirm_names_the_requesting_profiles_proton_build() {
+    let status = RepairStatus {
+        required: true,
+        state: Some(RestoreState::Failed),
+        repair_proton: Some(RepairProton {
+            source: RepairProtonSource::RequestingProfile,
+            build_name: Some("GE-Proton11-16".into()),
+        }),
+        ..RepairStatus::default()
+    };
+
+    let spec = super::repair_confirm("Restore", Some(&status));
+    let details = spec.details.expect("the build is named");
+    assert!(details.contains("GE-Proton11-16"), "{details}");
+    assert!(details.contains("may update the prefix"), "{details}");
+    assert_eq!(super::repair_confirm("Restore", None).details, None);
 }

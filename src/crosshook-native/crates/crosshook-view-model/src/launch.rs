@@ -32,7 +32,8 @@ pub use console::{
 };
 pub use dep_gate::{
     DepGate, DependencyState, DependencyStatus, GateEffect, GateIntent, GateScope, GateState,
-    InstallCompletion, OpId, RepairPrompt, RepairStatus, RestoreState,
+    InstallCompletion, OpId, RepairPrompt, RepairProton, RepairProtonSource, RepairStatus,
+    RestoreState,
 };
 pub use diagnostic::{DiagnosticMatch, DiagnosticReport, DiagnosticSuggestion};
 pub use pipeline::{

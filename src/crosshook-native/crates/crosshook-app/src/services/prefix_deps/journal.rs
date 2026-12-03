@@ -14,7 +14,9 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use crosshook_core::metadata::PrefixVersionRestoreJournalRow;
-use crosshook_core::prefix_deps::runner::{normalize_prefix_path, sanitize_output_for_ui};
+use crosshook_core::prefix_deps::runner::{
+    normalize_prefix_path, proton_build_name, sanitize_output_for_ui,
+};
 use crosshook_core::prefix_deps::{
     PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
     PrefixVersionRestoreState,
@@ -27,7 +29,7 @@ use super::messages::{
 use super::seams::{
     JournalStore, NoProtonLocator, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
 };
-use super::types::PrefixVersionRepairStatus;
+use super::types::{PrefixVersionRepairStatus, RepairProton, RepairProtonSource};
 use super::RecoveryLedger;
 use crate::services::BoxFuture;
 use crate::{AppError, AppErrorKind};
@@ -198,24 +200,58 @@ impl PrefixVersionJournal {
             .collect())
     }
 
-    /// Persisted status of `canonical`; `in_progress`/`last_recovery` are
-    /// filled by the service.
+    /// Persisted status of `canonical` without a requesting profile.
+    ///
+    /// # Errors
+    /// See [`Self::status_for`].
+    #[cfg(test)]
+    pub(crate) fn status(&self, canonical: &str) -> Result<PrefixVersionRepairStatus, AppError> {
+        self.status_for(canonical, None, true)
+    }
+
+    /// Persisted status of `canonical`, with (when `resolve_proton`) the
+    /// Proton build an explicit repair from `requester` would run a winetricks
+    /// row with; `in_progress`/`last_recovery` are filled by the service.
+    /// Blocking.
     ///
     /// # Errors
     /// The store's load error, or `Validation { field: "prefix_path" }` for a
     /// row with an unknown tool or state (fail closed, I7).
-    pub(crate) fn status(&self, canonical: &str) -> Result<PrefixVersionRepairStatus, AppError> {
+    pub(crate) fn status_for(
+        &self,
+        canonical: &str,
+        requester: Option<&str>,
+        resolve_proton: bool,
+    ) -> Result<PrefixVersionRepairStatus, AppError> {
         let Some(row) = self.store.load(canonical)? else {
             return Ok(PrefixVersionRepairStatus::clean());
         };
-        let validated = parse_tool(&row.tool_type).and_then(|_| PendingOrFailed::parse(&row.state));
-        let state = validated.map_err(|error| AppError::validation("prefix_path", error))?;
+        let validated = parse_tool(&row.tool_type)
+            .and_then(|tool| PendingOrFailed::parse(&row.state).map(|state| (tool, state)));
+        let (tool, state) =
+            validated.map_err(|error| AppError::validation("prefix_path", error))?;
+        let repair_proton = (resolve_proton && tool == PrefixDepsTool::Winetricks).then(|| {
+            match self
+                .proton
+                .proton_for(Path::new(canonical), row.profile_id.as_deref(), requester)
+            {
+                Some(located) => RepairProton {
+                    source: located.source,
+                    build_name: proton_build_name(&located.path),
+                },
+                None => RepairProton {
+                    source: RepairProtonSource::Missing,
+                    build_name: None,
+                },
+            }
+        });
         Ok(PrefixVersionRepairStatus {
             required: true,
             state: Some(state.restore_state()),
             last_error: row.last_error,
             in_progress: false,
             last_recovery: None,
+            repair_proton,
         })
     }
 
@@ -288,7 +324,21 @@ impl PrefixVersionJournal {
         check_in_use: bool,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
-        self.recover_keyed(canonical, None, include_failed, check_in_use, cancel)
+        self.recover_keyed(canonical, None, include_failed, check_in_use, None, cancel)
+            .await
+    }
+
+    /// Explicit repair of `canonical` (pending or failed row, no in-use
+    /// check). A winetricks row whose prefix build and installing profile's
+    /// build are gone runs with the Proton of `requester`, the profile asking
+    /// for the repair, when that profile uses this prefix.
+    pub(crate) async fn repair(
+        &self,
+        canonical: &str,
+        requester: Option<&str>,
+        cancel: &CancellationToken,
+    ) -> RecoveryResult {
+        self.recover_keyed(canonical, None, true, false, requester, cancel)
             .await
     }
 
@@ -301,7 +351,7 @@ impl PrefixVersionJournal {
         row: &RecoveryRow,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
-        self.recover_keyed(&row.canonical, Some(&row.stored), false, true, cancel)
+        self.recover_keyed(&row.canonical, Some(&row.stored), false, true, None, cancel)
             .await
     }
 
@@ -311,13 +361,20 @@ impl PrefixVersionJournal {
         stored: Option<&str>,
         include_failed: bool,
         check_in_use: bool,
+        requester: Option<&str>,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
         let journal = self.clone();
         let key = canonical.to_string();
         let stored = stored.map(str::to_string);
+        let requester = requester.map(str::to_string);
         let prepared = blocking(move || {
-            journal.prepare(&key, stored.as_deref(), include_failed, check_in_use)
+            let scope = PrepareScope {
+                include_failed,
+                check_in_use,
+                requester: requester.as_deref(),
+            };
+            journal.prepare(&key, stored.as_deref(), &scope)
         })
         .await;
         let plan = match prepared {
@@ -339,9 +396,13 @@ impl PrefixVersionJournal {
         &self,
         canonical: &str,
         stored: Option<&str>,
-        include_failed: bool,
-        check_in_use: bool,
+        scope: &PrepareScope<'_>,
     ) -> Result<PrefixVersionRestorePlan, RecoveryResult> {
+        let PrepareScope {
+            include_failed,
+            check_in_use,
+            requester,
+        } = *scope;
         if !self.store.is_available() {
             return Err(RecoveryResult::StoreUnavailable);
         }
@@ -374,9 +435,14 @@ impl PrefixVersionJournal {
             return Err(RecoveryResult::SkippedInUse);
         }
         if entry.plan.tool_type == PrefixDepsTool::Winetricks {
-            entry.plan.proton_path = self
-                .proton
-                .proton_for(Path::new(canonical), profile_id.as_deref());
+            let located =
+                self.proton
+                    .proton_for(Path::new(canonical), profile_id.as_deref(), requester);
+            tracing::info!(
+                source = ?located.as_ref().map(|located| located.source),
+                "Windows-version restore replay Proton build"
+            );
+            entry.plan.proton_path = located.map(|located| located.path);
         }
         Ok(entry.plan)
     }
@@ -438,6 +504,14 @@ impl PrefixVersionJournal {
             tracing::warn!(%persist_error, "failed to mark prefix repair journal failed");
         }
     }
+}
+
+/// Which rows a recovery handles and whose Proton an explicit repair may use.
+#[derive(Debug, Clone, Copy)]
+struct PrepareScope<'a> {
+    include_failed: bool,
+    check_in_use: bool,
+    requester: Option<&'a str>,
 }
 
 /// Runs `work` on the blocking pool. A panic resumes on the caller (so it

@@ -53,6 +53,10 @@ fn repair_status_and_completion_convert_field_by_field() {
         last_error: Some("timed out".into()),
         in_progress: true,
         last_recovery: None,
+        repair_proton: Some(CoreRepairProton {
+            source: CoreRepairProtonSource::RequestingProfile,
+            build_name: Some("GE-Proton11-16".into()),
+        }),
     };
     assert_eq!(
         RepairStatus::from(&status),
@@ -61,6 +65,10 @@ fn repair_status_and_completion_convert_field_by_field() {
             state: Some(RestoreState::Failed),
             last_error: Some("timed out".into()),
             in_progress: true,
+            repair_proton: Some(RepairProton {
+                source: RepairProtonSource::RequestingProfile,
+                build_name: Some("GE-Proton11-16".into()),
+            }),
         }
     );
 

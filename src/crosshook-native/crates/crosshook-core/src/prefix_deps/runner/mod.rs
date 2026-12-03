@@ -21,7 +21,9 @@ pub use command::{normalize_prefix_path, CHECK_SCOPE_ENV};
 pub use install::prepare_install_packages;
 #[cfg(test)]
 pub(crate) use install::PreparedPrefixDependencyInstall;
-pub use proton_wine::{proton_path_from_compat_data, resolve_prefix_proton};
+pub use proton_wine::{
+    proton_build_is_usable, proton_build_name, proton_path_from_compat_data, resolve_prefix_proton,
+};
 pub use restore::restore_prefix_windows_version;
 pub use sanitize::sanitize_output_for_ui;
 pub use snapshot::is_windows_version_verb;

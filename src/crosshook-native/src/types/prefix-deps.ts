@@ -44,6 +44,43 @@ export interface PrefixVersionRepairStatus {
    */
   in_progress: boolean;
   last_recovery: PrefixLastRecovery | null;
+  /**
+   * The Proton build a repair of a winetricks row would run with (absent or
+   * null without a row, for a protontricks row, or from an older backend).
+   */
+  repair_proton?: RepairProton | null;
+}
+
+/** Where a winetricks restore replay finds its Proton build, in order. */
+export type RepairProtonSource = 'prefix_build' | 'install_profile' | 'requesting_profile' | 'missing';
+
+/** The Proton build a Windows-version repair would use. */
+export interface RepairProton {
+  source: RepairProtonSource;
+  /** The build's directory name (never a path); null when `missing`. */
+  build_name: string | null;
+}
+
+/**
+ * One-sentence text naming the Proton build a repair will use (native
+ * `RepairProton::notice`, same texts). Null when the status names no build.
+ */
+export function repairProtonNotice(status: PrefixVersionRepairStatus): string | null {
+  const proton = status.repair_proton;
+  if (!proton) {
+    return null;
+  }
+  const named = proton.build_name ? `, “${proton.build_name}”` : '';
+  switch (proton.source) {
+    case 'prefix_build':
+      return `The repair uses the Proton build that set up this prefix${named}.`;
+    case 'install_profile':
+      return `The repair uses the Proton build of the profile that installed the dependency${named}.`;
+    case 'requesting_profile':
+      return `The Proton build that set up this prefix is no longer installed, so the repair uses this profile's Proton build${named}. Wine may update the prefix to this build.`;
+    case 'missing':
+      return 'No installed Proton build is available for this repair. Set and save a Proton version on this profile, then retry.';
+  }
 }
 
 /**

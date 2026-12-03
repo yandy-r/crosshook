@@ -147,7 +147,11 @@ impl LaunchPort for Fake {
 }
 
 impl DepGatePort for Fake {
-    fn repair_status(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair_status(
+        &self,
+        _profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         self.log(format!("repair-status {prefix}"));
         let mut backend = self.0.borrow_mut();
         if backend.hold_repair {
@@ -201,7 +205,11 @@ impl DepGatePort for Fake {
         );
         Box::pin(ready(Ok(feed)))
     }
-    fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair(
+        &self,
+        _profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         self.log(format!("repair {prefix}"));
         Box::pin(ready(Ok(RepairStatus::default())))
     }

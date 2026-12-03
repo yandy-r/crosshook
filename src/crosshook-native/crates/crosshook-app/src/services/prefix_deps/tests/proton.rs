@@ -211,6 +211,13 @@ async fn replayed_restore_without_a_proton_build_fails_closed() {
     assert_eq!(row.state, "failed");
 }
 
+/// The path the locator picks without a requesting profile.
+fn path_for(locator: &ProtonBuildLocator, pfx: &Path, profile_id: Option<&str>) -> Option<String> {
+    locator
+        .proton_for(pfx, profile_id, None)
+        .map(|located| located.path)
+}
+
 fn locator(h: &Harness) -> ProtonBuildLocator {
     ProtonBuildLocator {
         profiles: h.profiles.clone(),
@@ -233,15 +240,15 @@ fn locator_falls_back_to_the_profile_by_metadata_id_or_name() {
     let locator = locator(&h);
 
     assert_eq!(
-        locator.proton_for(h.pfx(), Some(&h.profile_id)),
+        path_for(&locator, h.pfx(), Some(&h.profile_id)),
         Some(h.proton.clone())
     );
     assert_eq!(
-        locator.proton_for(h.pfx(), Some(PROFILE)),
+        path_for(&locator, h.pfx(), Some(PROFILE)),
         Some(h.proton.clone())
     );
-    assert_eq!(locator.proton_for(h.pfx(), Some("unknown")), None);
-    assert_eq!(locator.proton_for(h.pfx(), None), None);
+    assert_eq!(path_for(&locator, h.pfx(), Some("unknown")), None);
+    assert_eq!(path_for(&locator, h.pfx(), None), None);
 }
 
 // A row from before this change (or of a deleted profile) still replays with
@@ -261,8 +268,8 @@ fn locator_prefers_the_prefixs_own_proton_build() {
     let locator = locator(&h);
 
     let expected = Some(own.to_string_lossy().into_owned());
-    assert_eq!(locator.proton_for(h.pfx(), Some(&h.profile_id)), expected);
-    assert_eq!(locator.proton_for(h.pfx(), None), expected);
+    assert_eq!(path_for(&locator, h.pfx(), Some(&h.profile_id)), expected);
+    assert_eq!(path_for(&locator, h.pfx(), None), expected);
 }
 
 #[test]
@@ -275,10 +282,10 @@ fn locator_skips_a_build_that_is_gone_or_has_no_wine() {
         let locator = locator(&h);
 
         assert_eq!(
-            locator.proton_for(h.pfx(), Some(&h.profile_id)),
+            path_for(&locator, h.pfx(), Some(&h.profile_id)),
             Some(h.proton.clone())
         );
-        assert_eq!(locator.proton_for(h.pfx(), None), None);
+        assert_eq!(path_for(&locator, h.pfx(), None), None);
     }
 }
 

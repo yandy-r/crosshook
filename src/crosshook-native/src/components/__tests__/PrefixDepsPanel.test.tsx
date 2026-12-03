@@ -82,6 +82,38 @@ describe('PrefixDepsPanel', () => {
     expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
   });
 
+  // YAN-2843: the banner names the Proton build the repair will use.
+  it('names the requesting profile Proton build the repair will use', async () => {
+    mockRepairStatus({
+      required: true,
+      state: 'failed',
+      last_error: 'restore failed',
+      repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16' },
+    });
+    render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
+
+    const notice = await screen.findByTestId('prefix-deps-repair-proton');
+    expect(notice).toHaveTextContent('“GE-Proton11-16”');
+    expect(notice).toHaveTextContent('Wine may update the prefix to this build.');
+    expect(callCommandMock).toHaveBeenCalledWith('get_prefix_version_repair_status', {
+      profileName: 'Ghost',
+      prefixPath: '/prefix',
+    });
+  });
+
+  it('says what to fix when no Proton build is available for the repair', async () => {
+    mockRepairStatus({
+      required: true,
+      state: 'failed',
+      repair_proton: { source: 'missing', build_name: null },
+    });
+    render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
+
+    expect(await screen.findByTestId('prefix-deps-repair-proton')).toHaveTextContent(
+      'Set and save a Proton version on this profile, then retry.'
+    );
+  });
+
   it('repairs the prefix through IPC and refreshes the displayed state', async () => {
     const user = userEvent.setup();
     render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);

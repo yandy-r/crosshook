@@ -265,12 +265,16 @@ impl LaunchPort for AppLaunch {
 }
 
 impl DepGatePort for AppLaunch {
-    fn repair_status(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair_status(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
             app.services()
                 .prefix_deps
-                .repair_status(prefix)
+                .repair_status_for(prefix, Some(profile))
                 .await
                 .map(|status| RepairStatus::from(&status))
         });
@@ -329,12 +333,16 @@ impl DepGatePort for AppLaunch {
         })
     }
 
-    fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>> {
+    fn repair(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>> {
         let app = self.app.clone();
         let work = run_on(&self.app, async move {
             app.services()
                 .prefix_deps
-                .repair(prefix)
+                .repair_for(prefix, Some(profile))
                 .await
                 .map(|status| RepairStatus::from(&status))
         });

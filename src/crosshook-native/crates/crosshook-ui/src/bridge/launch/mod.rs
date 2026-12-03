@@ -136,8 +136,13 @@ impl EventSource for InstallFeed {
 
 /// The service calls the dependency gate needs (`PrefixDepsService`).
 pub trait DepGatePort: 'static {
-    /// The prefix's Windows-version repair status.
-    fn repair_status(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>>;
+    /// The prefix's Windows-version repair status, naming the Proton build a
+    /// repair from `profile` would use.
+    fn repair_status(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>>;
     /// The stored dependency status of the profile's prefix.
     fn dependency_status(
         &self,
@@ -152,8 +157,13 @@ pub trait DepGatePort: 'static {
         prefix: String,
         packages: Vec<String>,
     ) -> LocalFuture<Result<InstallFeed, ServiceError>>;
-    /// Repairs the prefix's Windows version.
-    fn repair(&self, prefix: String) -> LocalFuture<Result<RepairStatus, ServiceError>>;
+    /// Repairs the prefix's Windows version, asked for by `profile` (whose
+    /// Proton a winetricks row uses when the prefix's own builds are gone).
+    fn repair(
+        &self,
+        profile: String,
+        prefix: String,
+    ) -> LocalFuture<Result<RepairStatus, ServiceError>>;
 }
 
 /// Why a dependency install did not start, classified from the service's error so the UI can

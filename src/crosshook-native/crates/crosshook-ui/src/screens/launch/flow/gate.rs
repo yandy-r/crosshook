@@ -28,9 +28,11 @@ impl LaunchFlow {
             (
                 GateIntent::Repair,
                 GateState::RepairRequired {
-                    repairing: false, ..
+                    status,
+                    repairing: false,
+                    ..
                 },
-            ) => repair_confirm("Restore + Launch"),
+            ) => repair_confirm("Restore + Launch", Some(status)),
             _ => return,
         };
         let generation = self.target_generation;
@@ -183,11 +185,13 @@ fn run(flow: &mut LaunchFlow, effect: GateEffect, cx: &mut Context<LaunchFlow>) 
     let port = flow.host.gate.clone();
     match effect {
         GateEffect::CheckRepairStatus {
-            op, prefix_path, ..
+            op,
+            profile_name,
+            prefix_path,
         } => {
             call(
                 cx,
-                port.repair_status(prefix_path),
+                port.repair_status(profile_name, prefix_path),
                 move |flow, result, cx| {
                     flow.gate_intent(GateIntent::RepairStatusLoaded { op, result }, cx);
                 },
@@ -206,9 +210,12 @@ fn run(flow: &mut LaunchFlow, effect: GateEffect, cx: &mut Context<LaunchFlow>) 
             .detach();
         }
         GateEffect::RepairPrefixVersion {
-            op, prefix_path, ..
+            op,
+            profile_name,
+            prefix_path,
         } => {
-            call(cx, port.repair(prefix_path), move |flow, result, cx| {
+            let work = port.repair(profile_name, prefix_path);
+            call(cx, work, move |flow, result, cx| {
                 flow.gate_intent(GateIntent::RepairFinished { op, result }, cx);
             })
             .detach();

@@ -56,11 +56,32 @@ impl PrefixDepsService {
         &self,
         prefix_path: String,
     ) -> Result<PrefixVersionRepairStatus, AppError> {
+        self.repair_status_for(prefix_path, None).await
+    }
+
+    /// [`Self::repair_status`] for profile `requesting_profile`:
+    /// `repair_proton` names the build [`Self::repair_for`] from that profile
+    /// would run a winetricks row with.
+    ///
+    /// # Errors
+    /// See [`Self::repair_status`].
+    pub async fn repair_status_for(
+        &self,
+        prefix_path: String,
+        requesting_profile: Option<String>,
+    ) -> Result<PrefixVersionRepairStatus, AppError> {
         let service = self.clone();
+        let requester = requesting_profile.filter(|name| !name.trim().is_empty());
         run_blocking(move || {
             let (canonical, key) = prefix_job_key(&prefix_path)?;
-            let mut status = service.journal.status(&canonical)?;
-            status.in_progress = service.jobs.is_key_held(&key);
+            // A held prefix's row is provisional and no UI offers a repair
+            // then, so the Proton build (host file tests) is not resolved.
+            let in_progress = service.jobs.is_key_held(&key);
+            let mut status =
+                service
+                    .journal
+                    .status_for(&canonical, requester.as_deref(), !in_progress)?;
+            status.in_progress = in_progress;
             status.last_recovery = service.recoveries.get(&canonical);
             Ok(status)
         })

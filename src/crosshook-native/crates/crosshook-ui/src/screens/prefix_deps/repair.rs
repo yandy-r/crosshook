@@ -1,6 +1,6 @@
 //! Presentation of the Windows-version journal and the prefix lock.
 
-use crosshook_view_model::launch::RepairPrompt;
+use crosshook_view_model::launch::{RepairPrompt, RepairProtonSource};
 use crosshook_view_model::prefix_deps::{Action, Recovery};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::ColorToken;
@@ -35,6 +35,20 @@ impl Panel<'_> {
                 .as_ref()
                 .and_then(|status| status.last_error.as_deref())
                 .map(|error| one_line(error, 240));
+            let proton = model
+                .snapshot()
+                .repair
+                .as_ref()
+                .and_then(|status| status.repair_proton.as_ref())
+                .map(|proton| {
+                    let notice = proton.notice();
+                    if proton.source == RepairProtonSource::Missing {
+                        self.message(notice, ColorToken::Danger)
+                    } else {
+                        self.caption(notice)
+                    }
+                    .id("prefix-deps.repair-proton")
+                });
             let (message, label) = match prompt {
                 RepairPrompt::Restore => (
                     "A previous install left Windows-version recovery pending.",
@@ -52,6 +66,7 @@ impl Panel<'_> {
                     .child(self.caption(message))
                     .child(self.caption("Restore the recorded Windows version before launching the game or trainer or installing more dependencies."))
                     .children(detail.map(|detail| self.caption(detail)))
+                    .children(proton)
                     .child(action),
             );
         }
