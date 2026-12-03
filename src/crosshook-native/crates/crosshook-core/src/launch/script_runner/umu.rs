@@ -38,7 +38,7 @@ pub(crate) fn resolve_steam_app_id_for_umu(request: &LaunchRequest) -> &str {
 /// `SteamAppId` only reaches the game through GAMEID. See
 /// [`crate::launch::runtime_helpers::steam_app_identity`] for the protonfixes
 /// trade-off.
-pub(super) fn resolved_umu_game_id_for_env(request: &LaunchRequest) -> String {
+pub(crate) fn resolved_umu_game_id_for_env(request: &LaunchRequest) -> String {
     if let Some(custom) = custom_app_id_for_gameid(request) {
         return umu_game_id_for_steam_app_id(custom);
     }
@@ -75,7 +75,7 @@ fn custom_app_id_for_gameid(request: &LaunchRequest) -> Option<&str> {
 /// none: with `STORE=steam`, umu-protonfixes would look for
 /// `gamefixes-steam.umu-<id>`, which never exists, instead of
 /// `gamefixes-umu.umu-<id>`.
-pub(super) fn resolved_umu_store_for_env(request: &LaunchRequest) -> Option<String> {
+pub(crate) fn resolved_umu_store_for_env(request: &LaunchRequest) -> Option<String> {
     if custom_app_id_for_gameid(request).is_some() {
         return None;
     }

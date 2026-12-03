@@ -120,7 +120,8 @@ fn preview_proton_verb_for_game_and_trainer() {
     trainer.launch_game_only = false;
     assert_eq!(
         verb(&game),
-        Some(("waitforexitandrun".to_string(), EnvVarSource::ProtonRuntime))
+        None,
+        "direct Proton game takes the verb as an argument"
     );
     assert_eq!(verb(&trainer), None, "direct Proton trainer");
 

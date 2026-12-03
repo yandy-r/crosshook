@@ -44,7 +44,7 @@ where
     trimmed_address.to_string()
 }
 
-pub(super) fn resolve_host_dbus_session_bus_address() -> String {
+pub(crate) fn resolve_host_dbus_session_bus_address() -> String {
     let session_bus_address = env_value("DBUS_SESSION_BUS_ADDRESS", "");
     if !platform::is_flatpak() {
         return session_bus_address;

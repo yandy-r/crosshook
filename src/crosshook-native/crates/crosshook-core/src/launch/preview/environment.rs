@@ -4,13 +4,15 @@ use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
-    collect_pressure_vessel_paths, env_value, launch_steam_app_id, resolve_host_x11_display,
-    resolve_proton_paths, resolve_steam_client_install_path, DEFAULT_HOST_PATH,
-    STEAM_APP_ID_ENV_KEYS,
+    collect_pressure_vessel_paths, env_value, launch_steam_app_id,
+    resolve_host_dbus_session_bus_address, resolve_host_x11_display, resolve_proton_paths,
+    resolve_steam_client_install_path, DEFAULT_HOST_PATH, STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::{
-    proton_path_dirname, resolve_launch_proton_path, should_use_umu,
+    proton_path_dirname, resolve_launch_proton_path, resolved_umu_game_id_for_env,
+    resolved_umu_store_for_env, should_use_umu,
 };
+use crate::platform::normalize_flatpak_host_path;
 
 /// Collects host environment variables that will be passed through to the launch command.
 ///
@@ -26,11 +28,7 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
         ("SHELL", DEFAULT_SHELL),
         ("PATH", DEFAULT_HOST_PATH),
     ];
-    let session_vars: &[(&str, &str)] = &[
-        ("WAYLAND_DISPLAY", ""),
-        ("XDG_RUNTIME_DIR", ""),
-        ("DBUS_SESSION_BUS_ADDRESS", ""),
-    ];
+    let session_vars: &[(&str, &str)] = &[("WAYLAND_DISPLAY", ""), ("XDG_RUNTIME_DIR", "")];
     let host = |key: &str, value: String| PreviewEnvVar {
         key: key.to_string(),
         value,
@@ -49,6 +47,11 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
     for (key, default) in session_vars {
         env.push(host(key, env_value(key, default)));
     }
+    // Under Flatpak the builders pass the host bus, not the sandbox's.
+    env.push(host(
+        "DBUS_SESSION_BUS_ADDRESS",
+        resolve_host_dbus_session_bus_address(),
+    ));
 }
 
 /// Collects Proton runtime environment variables for `proton_run` launches.
@@ -62,7 +65,10 @@ pub(super) fn collect_runtime_proton_environment(
     force_no_umu: bool,
     env: &mut Vec<PreviewEnvVar>,
 ) {
-    let resolved_paths = resolve_proton_paths(Path::new(request.runtime.prefix_path.trim()));
+    // The builders resolve the prefix from its host path (Flatpak
+    // `/run/host/…` mounts mapped back).
+    let prefix_path = normalize_flatpak_host_path(&request.runtime.prefix_path);
+    let resolved_paths = resolve_proton_paths(Path::new(prefix_path.trim()));
     let (use_umu, _umu_run_path) = should_use_umu(request, force_no_umu);
     let compat_data_path = resolved_paths
         .compat_data_path
@@ -109,14 +115,28 @@ pub(super) fn collect_runtime_proton_environment(
         });
     }
 
-    // The trainer builder passes PROTON_VERB to umu-run only; a direct Proton
-    // trainer takes the verb as an argument.
-    let proton_verb = if !request.launch_trainer_only {
-        Some("waitforexitandrun")
-    } else if use_umu {
-        Some("runinprefix")
-    } else {
-        None
+    // umu-run gets the GAMEID (and STORE) the builders resolve.
+    if use_umu {
+        env.push(PreviewEnvVar {
+            key: "GAMEID".to_string(),
+            value: resolved_umu_game_id_for_env(request),
+            source: EnvVarSource::ProtonRuntime,
+        });
+        if let Some(store) = resolved_umu_store_for_env(request) {
+            env.push(PreviewEnvVar {
+                key: "STORE".to_string(),
+                value: store,
+                source: EnvVarSource::ProtonRuntime,
+            });
+        }
+    }
+
+    // The game and trainer builders pass PROTON_VERB to umu-run only; direct
+    // Proton takes the verb as an argument (`ProtonInvocation::Direct`).
+    let proton_verb = match (use_umu, request.launch_trainer_only) {
+        (false, _) => None,
+        (true, false) => Some("waitforexitandrun"),
+        (true, true) => Some("runinprefix"),
     };
     if let Some(proton_verb) = proton_verb {
         env.push(PreviewEnvVar {

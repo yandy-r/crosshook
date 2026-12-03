@@ -244,7 +244,7 @@ The console view in CrossHook streams the runner output in real-time so you can 
 
 ## Dry Run / Preview Mode
 
-Before launching, you can preview exactly what commands CrossHook will execute. Use the dry run option to see the full command line, environment variables, and launch sequence without starting any processes. This is useful for debugging launch configurations or verifying that paths are correct. The environment list is merged the same way as a real launch (including [custom environment variables](#custom-environment-variables)), and shows which values come from **Profile custom** versus optimizations. When command arguments are configured, the preview shows them after the game executable for `proton_run` and after `%command%` in the Steam launch-options string for `steam_applaunch`; trainer-only previews omit game arguments.
+Before launching, you can preview exactly what commands CrossHook will execute. Use the dry run option to see the full command line, environment variables, and launch sequence without starting any processes. This is useful for debugging launch configurations or verifying that paths are correct. The environment list is merged the same way as a real launch (including [custom environment variables](#custom-environment-variables)), and shows which values come from **Profile custom** versus optimizations. When command arguments are configured, the preview shows them after the game executable for `proton_run` and after `%command%` in the Steam launch-options string for `steam_applaunch`; trainer-only previews omit game arguments, and launch optimizations and the MangoHud config environment, which the trainer does not get.
 
 ## Launch Modes
 

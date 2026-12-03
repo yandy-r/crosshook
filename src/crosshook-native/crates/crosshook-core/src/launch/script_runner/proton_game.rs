@@ -35,6 +35,17 @@ pub fn build_proton_game_command(
     request: &LaunchRequest,
     log_path: &Path,
 ) -> std::io::Result<Command> {
+    build_proton_game_command_inner(request, log_path, platform::is_flatpak())
+}
+
+/// Shared game builder. `flatpak` decides whether a gamescope-wrapped game
+/// runs through the PID-capture shell, so tests can cover both shapes without
+/// a sandbox; the non-gamescope branch still detects the real sandbox.
+pub(crate) fn build_proton_game_command_inner(
+    request: &LaunchRequest,
+    log_path: &Path,
+    flatpak: bool,
+) -> std::io::Result<Command> {
     let directives = resolve_launch_directives(request).map_err(validation_error_to_io_error)?;
     let gamescope_active = request.gamescope.enabled && !should_skip_gamescope(&request.gamescope);
     let wrappers_had_mangohud = directives.wrappers.iter().any(|w| w.trim() == "mangohud");
@@ -120,7 +131,6 @@ pub fn build_proton_game_command(
     let mut command = if gamescope_active {
         let (gamescope_args, filtered_wrappers) =
             prepare_gamescope_launch(&request.gamescope, &directives.wrappers);
-        let flatpak = platform::is_flatpak();
         let pid_capture_path = gamescope_pid_capture_for(log_path, flatpak);
         build_proton_command_with_gamescope_pid_capture_in_directory_inner(
             program_path.as_str(),

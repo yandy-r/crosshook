@@ -10,7 +10,7 @@ use crate::launch::command_arguments::{resolve_command_arguments, CommandArgumen
 use crate::launch::env::WINE_ENV_VARS_TO_CLEAR;
 use crate::launch::optimizations::{
     build_steam_launch_options_command, resolve_launch_directives,
-    resolve_launch_directives_for_method,
+    resolve_launch_directives_for_method, LaunchDirectives,
 };
 use crate::launch::request::{
     is_inside_gamescope_session, validate_all, LaunchRequest, LaunchValidationIssue,
@@ -64,7 +64,11 @@ fn build_preview(
     // `steam_applaunch` uses the same optimization catalog as `proton_run` for Steam Launch Options,
     // without going through `resolve_launch_directives` (which is proton_run-only on the request).
     // This can fail independently of validation (e.g., missing wrapper binary).
+    // A trainer-only launch applies no launch optimizations: the trainer
+    // builder adds no optimization wrapper, optimization env or MangoHud
+    // config env (they stay game-only), so the preview resolves none either.
     let (directives, mut directives_error) = match request.resolved_method() {
+        _ if request.launch_trainer_only => (Some(LaunchDirectives::default()), None),
         METHOD_STEAM_APPLAUNCH => match resolve_launch_directives_for_method(
             &request.optimizations.enabled_option_ids,
             METHOD_PROTON_RUN,
@@ -97,7 +101,8 @@ fn build_preview(
     // Environment and command depend on successful directive resolution.
     let (environment, wrappers, wrapper_details, effective_command) = match &directives {
         Some(directives) => {
-            // Compute effective wrappers: prepend unshare for trainer-only + isolation.
+            // Trainer-only: the trainer builder's one wrapper is `unshare --net`
+            // under network isolation (its directives are empty).
             let effective_wrappers = if request.launch_trainer_only
                 && request.network_isolation
                 && is_unshare_net_available()
@@ -124,12 +129,15 @@ fn build_preview(
                     merge_custom_preview_env_only(request, &mut env);
                 }
             }
-            inject_mangohud_config_preview_env(
-                &mut env,
-                request,
-                gamescope_active,
-                wrappers_had_mangohud,
-            );
+            // Neither the trainer nor the native builder sets MangoHud config env.
+            if !request.launch_trainer_only && resolved_method != ResolvedLaunchMethod::Native {
+                inject_mangohud_config_preview_env(
+                    &mut env,
+                    request,
+                    gamescope_active,
+                    wrappers_had_mangohud,
+                );
+            }
             let effective_command = match build_effective_command_string(
                 request,
                 resolved_method,
