@@ -116,7 +116,7 @@ impl Render for Shell {
         // (YAN-904): their controls register after the warning's and before
         // the page's. The call registers them, so it runs before the page builds.
         let notices = self.library_nags(&theme, window, cx);
-        let mut page = self.build_all(page, window, cx);
+        let page = self.build_all(page, window, cx);
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus.track_scroll(&scroll, |id| {
@@ -139,9 +139,7 @@ impl Render for Shell {
                     cx,
                 ))
             }
-            None if self.route() == Route::Community => {
-                self.build_community(&theme, &mut page, window, cx)
-            }
+            None if self.route() == Route::Community => self.build_community(&theme, window, cx),
             None => match (
                 self.library_page().cloned(),
                 self.proton_manager_page().cloned(),

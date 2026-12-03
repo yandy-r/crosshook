@@ -91,6 +91,30 @@ impl FixtureApp {
         fs::write(&path, serde_json::to_vec(&document)?)?;
         Ok(path)
     }
+
+    /// Reads an export through the test fixture's temporary folder.
+    #[cfg(test)]
+    pub(crate) fn exported_manifest(&self, path: &Path) -> Result<Option<serde_json::Value>> {
+        anyhow::ensure!(
+            path.starts_with(self.root()),
+            "export test must stay in the fixture"
+        );
+        match fs::read(path) {
+            Ok(contents) => Ok(Some(serde_json::from_slice(&contents)?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Loads the executable field of a saved fixture profile.
+    #[cfg(test)]
+    pub(crate) fn saved_import_values(&self, name: &str) -> Result<(String, String)> {
+        let profile = self.app.stores().profiles.load(name)?;
+        Ok((
+            profile.game.executable_path,
+            profile.trainer.community_trainer_sha256,
+        ))
+    }
 }
 
 impl Drop for FixtureApp {

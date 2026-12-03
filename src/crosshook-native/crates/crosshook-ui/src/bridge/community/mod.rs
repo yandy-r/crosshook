@@ -1,6 +1,7 @@
 //! Native Community calls backed by the shared app services.
 
 mod catalog;
+mod export;
 mod sync;
 mod wizard;
 
