@@ -127,7 +127,8 @@ G5, G7 and G8 did not change beyond run-to-run noise. The re-captured checkpoint
 - **Builds:** release `crosshook-ui`.
   - base: `main` at `0f320c42` (sha256 `d05beccbfe510a56`).
   - final: this PR at `ee342590` (sha256 `740bd87e87adece1`).
-  - The PR's later review commits were not re-measured. They re-render the Library once after covers release their pixels, and they also reload covers after gpui's frame-error atlas reset. Neither changes what is allocated.
+  - The PR's later review commits re-render the Library once after covers release their pixels, and they also reload covers after gpui's frame-error atlas reset.
+  - A recheck of the PR head `df86e129` against base (`runs/recheck-*`, 01:0xZ) gave the same private anonymous memory as `ee342590`: 39.8 MB after routes and 38.8 MB after a scroll, against 88.5 and 225.0 MB for base.
   - Early runs (`early-*`) used `0f320c42` with `GLIBC_TUNABLES` variants, then the PR before review fixes (`v1`).
 - **Fixtures:** seed-42, 500 profiles. The 500 `portrait` cache rows were copied as `cover` rows in the materialized `metadata.db`, so the Library loads the seeded JPEGs offline (YAN-2798).
 - **Driver:** [`tools/memrun.py`](tools/memrun.py). It runs the production shell under the bench presentation shim (`CROSSHOOK_BENCH_NATIVE_IDLE=1`), in an isolated XDG tree.
