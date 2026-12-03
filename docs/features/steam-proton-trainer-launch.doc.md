@@ -232,7 +232,7 @@ Custom Proton versions are searched in:
    - Optionally stages the trainer bundle into the compatdata prefix when `Copy into prefix` is selected.
    - Does not pass on CrossHook's own WINE/Proton environment variables (~35 variables) to prevent conflicts.
    - Sets `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, and `WINEPREFIX`, then applies the profile's custom environment variables.
-   - Runs `proton run <trainer>` (inside its own gamescope window when trainer gamescope is enabled), with umu off.
+   - Runs `proton run <trainer>` (inside its own gamescope window when trainer gamescope is enabled), with umu off. If gamescope cannot start, the trainer launch fails, as for a `proton_run` trainer; it is not retried without gamescope.
 6. The trainer starts inside the game's WINE prefix and can modify the running game. CrossHook shows the trainer as running until the trainer itself exits, and ends it with the game as described in step 4.
 
 ### Trainer-only launch

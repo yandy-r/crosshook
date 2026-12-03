@@ -2,6 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use super::support::{command_env_value, test_trainer_log_path, write_executable_file};
+use crate::launch::script_runner::proton_trainer::{
+    build_proton_trainer_command_inner, steam_trainer_request,
+};
 use crate::launch::script_runner::{build_proton_trainer_command, build_steam_trainer_command};
 use crate::launch::LaunchRequest;
 
@@ -383,6 +386,16 @@ fn steam_trainer_command_inherits_pressure_vessel_allowlist() {
     );
 }
 
+fn removed(command: &tokio::process::Command, key: &str) -> bool {
+    command
+        .as_std()
+        .get_envs()
+        .any(|(env_key, value)| env_key == std::ffi::OsStr::new(key) && value.is_none())
+}
+
+const INHERITED_WINE_KEYS: [&str; 4] =
+    ["WINESERVER", "WINELOADER", "WINEDLLOVERRIDES", "PROTON_LOG"];
+
 /// YAN-2842: a Steam trainer now runs through this builder natively, so it
 /// must not inherit CrossHook's own Wine/Proton session, as the old host
 /// runner's `unset` list guaranteed. Values the command sets are kept.
@@ -391,17 +404,19 @@ fn steam_trainer_command_clears_inherited_wine_env_but_keeps_set_values() {
     let mut request = super::support::steam_request();
     request.custom_env_vars = BTreeMap::from([("LD_PRELOAD".to_string(), "keep.so".to_string())]);
 
-    let command =
-        build_steam_trainer_command(&request, test_trainer_log_path()).expect("trainer command");
-    let removed = |key: &str| {
-        command
-            .as_std()
-            .get_envs()
-            .any(|(env_key, value)| env_key == std::ffi::OsStr::new(key) && value.is_none())
-    };
+    let command = build_proton_trainer_command_inner(
+        &steam_trainer_request(&request),
+        test_trainer_log_path(),
+        /*force_no_umu=*/ true,
+        /*flatpak=*/ false,
+    )
+    .expect("trainer command");
 
-    for key in ["WINESERVER", "WINELOADER", "WINEDLLOVERRIDES", "PROTON_LOG"] {
-        assert!(removed(key), "{key} is removed from the inherited env");
+    for key in INHERITED_WINE_KEYS {
+        assert!(
+            removed(&command, key),
+            "{key} is removed from the inherited env"
+        );
     }
     assert_eq!(
         command_env_value(&command, "LD_PRELOAD"),
@@ -411,5 +426,51 @@ fn steam_trainer_command_clears_inherited_wine_env_but_keeps_set_values() {
     assert!(
         command_env_value(&command, "STEAM_COMPAT_LIBRARY_PATHS").is_some(),
         "a builder-set value survives"
+    );
+}
+
+/// The scrub is a trainer rule, not a Steam one: a native `proton_run`
+/// trainer gets it too, so both trainer paths see the same environment.
+#[test]
+fn proton_run_trainer_command_clears_inherited_wine_env_natively() {
+    let mut request = super::support::steam_request();
+    request.method = crate::launch::METHOD_PROTON_RUN.to_string();
+    request.runtime.prefix_path = request.steam.compatdata_path.clone();
+    request.runtime.proton_path = request.steam.proton_path.clone();
+    request.umu_preference = crate::settings::UmuPreference::Proton;
+
+    let command = build_proton_trainer_command_inner(
+        &request,
+        test_trainer_log_path(),
+        /*force_no_umu=*/ false,
+        /*flatpak=*/ false,
+    )
+    .expect("trainer command");
+    for key in INHERITED_WINE_KEYS {
+        assert!(
+            removed(&command, key),
+            "{key} is removed from the inherited env"
+        );
+    }
+}
+
+/// Inside Flatpak the host starts from `flatpak-spawn --clear-env`, so the
+/// builder leaves the sandbox-side process environment alone.
+#[test]
+fn flatpak_trainer_command_does_not_scrub_the_sandbox_process() {
+    let request = super::support::steam_request();
+    let command = build_proton_trainer_command_inner(
+        &steam_trainer_request(&request),
+        test_trainer_log_path(),
+        /*force_no_umu=*/ true,
+        /*flatpak=*/ true,
+    )
+    .expect("trainer command");
+    assert!(
+        !command
+            .as_std()
+            .get_envs()
+            .any(|(_, value)| value.is_none()),
+        "no env removals on the Flatpak shape"
     );
 }

@@ -193,17 +193,20 @@ pub(super) fn build_proton_trainer_command_inner(
         )
     };
     command.arg(trainer_launch_path);
-    clear_inherited_wine_env(&mut command);
+    if !flatpak {
+        clear_inherited_wine_env(&mut command);
+    }
     Ok(command)
 }
 
 /// Removes every [`WINE_ENV_VARS_TO_CLEAR`] variable the command does not set
-/// itself, so a trainer never inherits CrossHook's own Wine/Proton session
-/// (`WINESERVER`, `LD_PRELOAD`, …) on a native build.
+/// itself, so a native trainer (Steam or `proton_run`) never inherits
+/// CrossHook's own Wine/Proton session (`WINESERVER`, `LD_PRELOAD`, …), as
+/// the old Steam host runner's `unset` list guaranteed.
 ///
-/// Values the builder or the profile's custom map set are kept. Inside
-/// Flatpak the host process already starts from `flatpak-spawn --clear-env`;
-/// the removal then only touches the sandbox-side `flatpak-spawn` process.
+/// Values the builder or the profile's custom map set are kept. Only called
+/// outside Flatpak: there the host process already starts from
+/// `flatpak-spawn --clear-env`, and the env travels as `--env=` arguments.
 fn clear_inherited_wine_env(command: &mut Command) {
     let set: Vec<String> = command
         .as_std()

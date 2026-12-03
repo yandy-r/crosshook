@@ -29,7 +29,7 @@ fn exited(events: &[LaunchEvent]) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn native_steam_trainer_session_lives_until_the_trainer_and_ends_with_the_game() {
+async fn native_steam_trainer_session_lives_until_the_trainer_and_records_the_game_exit() {
     let harness = Harness::new(Metadata::Disabled);
     let service = harness.service.clone().with_env(NATIVE);
     let profile = "steam-trainer-lifetime";
@@ -47,24 +47,33 @@ async fn native_steam_trainer_session_lives_until_the_trainer_and_ends_with_the_
     let mut request = harness.steam_request(profile);
     assert_eq!(request.method, METHOD_STEAM_APPLAUNCH);
     request.profile_name = Some(profile.to_string());
+    let proton = request.steam.proton_path.clone();
+    let trainer = request.trainer_host_path.clone();
     let mut session = service
         .start_trainer(request)
         .await
         .expect("trainer starts");
     assert_eq!(session.kind, SessionKind::Trainer);
 
+    // The session's child is the trainer's own `proton run` (no gamescope
+    // here, umu off for Steam trainers), never the detaching helper.
     let command = harness.spawner.captured().remove(0);
-    assert!(
-        !command
-            .args
-            .iter()
-            .any(|arg| arg.to_string_lossy().ends_with("steam-launch-trainer.sh")),
-        "the trainer is not handed to the detaching helper: {command:?}"
+    assert_eq!(
+        command.program,
+        std::ffi::OsString::from(&proton),
+        "{command:?}"
+    );
+    assert_eq!(
+        command.args,
+        vec![
+            std::ffi::OsString::from("run"),
+            std::ffi::OsString::from(&trainer)
+        ],
+        "{command:?}"
     );
 
-    // Well past the ~5 s the old helper path lived is not needed: the old
-    // session ended as soon as its child exited, which here is never until
-    // the trainer is released.
+    // The old helper's session ended as soon as the helper exited; this one
+    // stays until the trainer's own process does.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
         registry
@@ -79,7 +88,9 @@ async fn native_steam_trainer_session_lives_until_the_trainer_and_ends_with_the_
         "no Exited while the trainer runs: {queued:?}"
     );
 
-    // The game ends: its cascade reaches the trainer session.
+    // The game ends: its cascade reaches the trainer session. Without trainer
+    // gamescope it only records the reason (LaunchService has no kill path);
+    // with gamescope, the session's own watchdog tears the compositor down.
     assert_eq!(
         registry.cancel_linked_children(game_id, TeardownReason::LinkedSessionExit),
         1,
