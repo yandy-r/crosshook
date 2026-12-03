@@ -31,6 +31,7 @@ impl HealthDashboard {
             done: 0,
             total,
             queue,
+            stale: false,
         });
         first
             .map(|name| HealthEffect::CheckVersion { name })
@@ -48,7 +49,7 @@ impl HealthDashboard {
         let Some(scan) = self.version_scan.as_mut() else {
             return Vec::new();
         };
-        if let Some(status) = status {
+        if let Some(status) = status.filter(|_| !std::mem::take(&mut scan.stale)) {
             self.version_statuses.insert(name, status);
         }
         scan.done += 1;

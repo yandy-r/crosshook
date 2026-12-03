@@ -111,6 +111,9 @@ struct VersionScan {
     done: usize,
     total: usize,
     queue: VecDeque<String>,
+    /// A profile changed while the running check was in flight: its result describes
+    /// the old state and is dropped.
+    stale: bool,
 }
 
 /// Health dashboard state.
@@ -463,6 +466,9 @@ impl ViewModel for HealthDashboard {
             HealthIntent::ProfilesChanged => {
                 self.epoch += 1;
                 self.version_statuses.clear();
+                if let Some(scan) = self.version_scan.as_mut() {
+                    scan.stale = true;
+                }
                 self.background_batch().into_iter().collect()
             }
             HealthIntent::BatchLoaded { seq, result } => self.batch_loaded(seq, result),

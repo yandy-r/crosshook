@@ -99,6 +99,26 @@ fn computed_statuses_show_over_the_stored_snapshot_until_a_profile_change() {
 }
 
 #[test]
+fn a_result_in_flight_across_a_profile_change_is_dropped() {
+    let mut vm = loaded(&["a", "b"]);
+    let stored = vm.summary().cloned().expect("summary");
+    vm.reduce(HealthIntent::CheckVersions);
+    // "a" is edited while its check runs: that result is stale, later ones are not.
+    vm.reduce(HealthIntent::ProfilesChanged);
+    vm.reduce(checked("a", Some("game_updated")));
+    let effects = vm.reduce(checked("b", Some("trainer_changed")));
+    let [HealthEffect::Batch { seq }] = effects.as_slice() else {
+        panic!("the scan ends with a batch: {effects:?}");
+    };
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: *seq,
+        result: Ok(stored),
+    });
+    assert_eq!(version(&vm, "a"), None);
+    assert_eq!(version(&vm, "b").as_deref(), Some("trainer_changed"));
+}
+
+#[test]
 fn check_all_versions_with_nothing_shown_does_nothing() {
     let mut vm = loaded(&["a"]);
     vm.reduce(HealthIntent::Search("zzz".into()));
