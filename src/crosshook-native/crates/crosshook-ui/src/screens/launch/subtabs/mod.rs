@@ -379,6 +379,7 @@ impl LaunchSubTabs {
 
     /// The user selected `tab`.
     fn select(&mut self, tab: LaunchSubTab, cx: &mut Context<Self>) {
+        self.pending_restore = None;
         if let Some(strip) = self.strip.as_mut() {
             strip.reduce(LaunchSubTabIntent::Select(tab));
         }

@@ -172,9 +172,8 @@ pub(super) fn build(
         .into_any_element()
 }
 
-/// An Overview action card: title, description and its button, then key/value lines.
 /// The launch summary's optimizations line: how many are enabled.
-pub fn optimizations_summary(enabled: Option<&[String]>) -> String {
+fn optimizations_summary(enabled: Option<&[String]>) -> String {
     match enabled.map(<[String]>::len) {
         None => "Not available".to_owned(),
         Some(0) => "None enabled".to_owned(),
@@ -183,6 +182,7 @@ pub fn optimizations_summary(enabled: Option<&[String]>) -> String {
     }
 }
 
+/// An Overview action card: title, description and its button, then key/value lines.
 fn action_card(
     theme: &Theme,
     title: &'static str,

@@ -127,11 +127,25 @@ fn hero_tab_and_sub_tab_switches_are_history_entries(cx: &mut TestAppContext) {
     {
         cx.simulate_keystrokes("alt-left");
         settle(cx);
-        seen.push((tab(&view, cx), sub_tab(&view, cx)));
+        let location = view.read_with(cx, |s, _| s.route_state().hero.clone());
+        let location = location.expect("a Hero location");
+        assert_eq!(
+            Some(location.tab),
+            tab(&view, cx),
+            "history and the shown tab agree"
+        );
+        if location.launch_tab.is_some() {
+            assert_eq!(
+                location.launch_tab,
+                sub_tab(&view, cx),
+                "the sub-tab is restored"
+            );
+        }
+        seen.push((location.tab, location.launch_tab));
     }
-    assert_eq!(seen.last(), Some(&(Some(HeroTab::Overview), Some(first))));
-    assert!(seen.contains(&(Some(HeroTab::LaunchOptions), Some(first))));
-    assert!(seen.contains(&(Some(HeroTab::Profiles), Some(first))));
+    assert_eq!(seen.last(), Some(&(HeroTab::Overview, None)));
+    assert!(seen.contains(&(HeroTab::LaunchOptions, Some(first))));
+    assert!(seen.contains(&(HeroTab::Profiles, None)));
 
     // Forward restores the visited sub-tab.
     for _ in 0..seen.len() {
@@ -251,4 +265,60 @@ fn entering_from_the_overview_focuses_the_sub_tabs_and_escape_returns_to_the_str
     settle(cx);
     assert_eq!(focused(&view, cx), Some(tab_focus_id(2).to_string()));
     assert_eq!(tab(&view, cx), Some(HeroTab::LaunchOptions));
+}
+
+#[gpui::test]
+fn a_sub_tab_pick_after_the_launch_button_is_still_a_history_entry(cx: &mut TestAppContext) {
+    let (view, cx, _fake) = open_with_options(cx);
+    enter_alpha(&view, cx);
+    // Launch shows the Launch options tab without a history entry.
+    hero(&view, cx).update(cx, |s, cx| s.send(HeroIntent::Launch, cx));
+    settle(cx);
+    assert_eq!(tab(&view, cx), Some(HeroTab::LaunchOptions));
+    walk_sub_tabs_to(&view, cx, LaunchSubTab::MangoHud);
+    let location = view.read_with(cx, |s, _| s.route_state().hero.clone());
+    assert_eq!(
+        location.map(|l| (l.tab, l.launch_tab)),
+        Some((HeroTab::LaunchOptions, Some(LaunchSubTab::MangoHud)))
+    );
+    // A Hero tab pick still routes from the shown tab.
+    cx.simulate_keystrokes("ctrl-pageup");
+    settle(cx);
+    assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
+}
+
+#[gpui::test]
+fn a_rename_in_the_profiles_editor_moves_the_sub_tabs_to_the_new_name(cx: &mut TestAppContext) {
+    let (view, cx, fake) = open_with_options(cx);
+    enter_alpha(&view, cx);
+    walk_to_launch_options(&view, cx);
+    // The game's second profile, so the renamed one leaves the game in the Library.
+    hero(&view, cx).update(cx, |s, cx| {
+        s.send(HeroIntent::SelectProfile("alpha-coop".into()), cx);
+    });
+    settle(cx);
+    assert_eq!(shown_profile(&view, cx).as_deref(), Some("alpha-coop"));
+    // An Environment edit typed but not yet blurred when the rename lands.
+    let options = options(&view, cx);
+    edit_rows(&options, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&options, vec![KeyValueRow::new("A", "1")], None, cx);
+    hero(&view, cx).update(cx, |s, cx| {
+        s.send(
+            HeroIntent::ProfileRenamed {
+                from: "alpha-coop".into(),
+                to: "alpha-duo".into(),
+            },
+            cx,
+        );
+    });
+    settle(cx);
+    assert_eq!(tab(&view, cx), Some(HeroTab::LaunchOptions));
+    assert_eq!(shown_profile(&view, cx).as_deref(), Some("alpha-duo"));
+    options.update(cx, LaunchSubTabs::flush);
+    settle(cx);
+    let saves = fake.0.borrow().saves.clone();
+    assert!(
+        saves.iter().all(|(name, _)| name != "alpha-coop"),
+        "nothing is written under the old name: {saves:?}"
+    );
 }

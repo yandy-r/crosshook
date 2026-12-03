@@ -111,11 +111,18 @@ impl Shell {
     }
 
     /// The current Hero location as a new destination at the page's scroll
-    /// offset, with its location; `None` while Hero is hidden.
+    /// offset, with its location; `None` while Hero is hidden. The tab is the
+    /// shown one: Launch and a cancelled handoff switch tabs without a
+    /// history entry, and the entry only learns that on departure.
     fn hero_destination(&self, cx: &App) -> Option<(RouteState<Route>, HeroLocation)> {
         let hero = self.hero_page(cx)?;
         let mut destination = self.route_state().clone();
-        let location = destination.hero.clone()?;
+        let mut location = destination.hero.clone()?;
+        if let Some(shown) = hero.read(cx).view_model().tab() {
+            if shown != location.tab {
+                location = HeroLocation::new(location.profile, shown);
+            }
+        }
         destination.viewport = Viewport {
             scroll_y: f32::from(hero.read(cx).scroll_handle().offset().y),
             selection: None,

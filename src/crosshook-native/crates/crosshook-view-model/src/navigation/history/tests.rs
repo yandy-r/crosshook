@@ -342,3 +342,21 @@ fn back_by_leaves_every_tab_entry_of_a_hero_page_in_one_transition() {
     .step(Navigation::Forward, TRANSITION)
     .assert_state(|history| assert_eq!(history.current(), &launch));
 }
+
+#[test]
+fn a_push_after_back_by_clears_the_skipped_entries() {
+    let library = RouteState::page("library");
+    let launch = hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Offline));
+    let _ = Script::new(NavHistory::new(library))
+        .step(
+            Navigation::Push(hero_at(HeroTab::Overview, None)),
+            TRANSITION,
+        )
+        .step(Navigation::Push(launch), TRANSITION)
+        .step(Navigation::BackBy(2), TRANSITION)
+        .step(Navigation::Push(RouteState::page("settings")), TRANSITION)
+        .assert_state(|history| {
+            assert_eq!(history.forward_len(), 0);
+            assert_eq!(history.back_len(), 1);
+        });
+}

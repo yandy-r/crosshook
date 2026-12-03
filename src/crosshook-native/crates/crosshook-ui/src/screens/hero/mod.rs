@@ -342,6 +342,9 @@ impl HeroScreen {
                 }
             }
         }
+        if let HeroIntent::ProfileRenamed { from, to } = &intent {
+            self.rename_launch_options(from, to, cx);
+        }
         self.retry_profile_load(&intent, cx);
         let cycling = matches!(intent, HeroIntent::CycleTab(_));
         // A reload (resync) also asks again for art that was missing, e.g. offline before.

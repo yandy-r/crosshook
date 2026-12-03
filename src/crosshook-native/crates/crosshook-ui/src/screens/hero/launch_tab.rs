@@ -20,6 +20,7 @@
 //! Tab selection, the sub-tab and the history entries are runtime-only.
 
 use crosshook_view_model::hero::{HeroDetailViewModel, HeroTab};
+use crosshook_view_model::profile::autosave::{ExternalChange, ProfileChangeKind};
 use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::theme::Theme;
 use gpui::{
@@ -83,6 +84,26 @@ impl HeroScreen {
             return None;
         }
         self.launch_options.as_ref()?.read(cx).selected_focus_id()
+    }
+
+    /// A rename of the profile the sub-tabs show (the Profiles editor):
+    /// they follow it, so later edits save under the new name.
+    pub(super) fn rename_launch_options(&self, from: &str, to: &str, cx: &mut App) {
+        let Some(options) = self.launch_options.clone() else {
+            return;
+        };
+        if options.read(cx).profile().is_none_or(|p| p.name != from) {
+            return;
+        }
+        let change = ExternalChange {
+            profile_name: Some(to.to_owned()),
+            reason: ProfileChangeKind::Renamed {
+                from: from.to_owned(),
+            },
+            revision: None,
+            origin_save_id: None,
+        };
+        options.update(cx, |options, cx| options.on_external_change(change, cx));
     }
 }
 

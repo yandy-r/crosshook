@@ -58,18 +58,19 @@ impl HeroScreen {
         self.trainer.update(cx, |trainer, cx| {
             trainer.settle_then(
                 Rc::new(move |settled, cx| {
-                    if settled {
-                        let profile = profile.clone();
-                        weak.update(cx, move |_screen, cx| {
-                            cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                    let (profile, weak) = (profile.clone(), weak.clone());
+                    // Deferred: a settled or failed write can answer at once,
+                    // while the hero is still being updated.
+                    cx.defer(move |cx| {
+                        weak.update(cx, move |screen, cx| {
+                            if settled {
+                                cx.emit(HeroEvent::OpenInClassic { tab, profile });
+                            } else {
+                                screen.send(HeroIntent::SelectTab(HeroTab::Trainer), cx);
+                            }
                         })
                         .ok();
-                    } else {
-                        weak.update(cx, |screen, cx| {
-                            screen.send(HeroIntent::SelectTab(HeroTab::Trainer), cx);
-                        })
-                        .ok();
-                    }
+                    });
                 }),
                 cx,
             );

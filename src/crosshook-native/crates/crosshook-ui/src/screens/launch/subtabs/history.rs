@@ -41,14 +41,14 @@ impl LaunchSubTabs {
         Some(FocusId::from(format!("{TABS_PREFIX}.{index}")))
     }
 
-    /// Applies a waiting restore for `profile` to the strip and drops it.
+    /// Applies a waiting restore for `profile` to the strip. Any waiting
+    /// restore is dropped: one for another profile is stale once a different
+    /// profile shows.
     pub(super) fn apply_pending_restore(&mut self, profile: &str) {
         let Some((name, tab)) = self.pending_restore.take() else {
             return;
         };
         if name != profile {
-            // Still waiting for its profile.
-            self.pending_restore = Some((name, tab));
             return;
         }
         if let Some(strip) = self.strip.as_mut() {
