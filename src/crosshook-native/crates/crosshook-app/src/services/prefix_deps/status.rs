@@ -74,10 +74,14 @@ impl PrefixDepsService {
         let requester = requesting_profile.filter(|name| !name.trim().is_empty());
         run_blocking(move || {
             let (canonical, key) = prefix_job_key(&prefix_path)?;
-            let mut status = service
-                .journal
-                .status_for(&canonical, requester.as_deref())?;
-            status.in_progress = service.jobs.is_key_held(&key);
+            // A held prefix's row is provisional and no UI offers a repair
+            // then, so the Proton build (host file tests) is not resolved.
+            let in_progress = service.jobs.is_key_held(&key);
+            let mut status =
+                service
+                    .journal
+                    .status_for(&canonical, requester.as_deref(), !in_progress)?;
+            status.in_progress = in_progress;
             status.last_recovery = service.recoveries.get(&canonical);
             Ok(status)
         })

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use crosshook_core::launch::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::metadata::{MetadataStore, MetadataStoreError, PrefixVersionRestoreJournalRow};
 use crosshook_core::platform::is_flatpak;
 use crosshook_core::prefix_deps::detection::{
@@ -15,7 +16,7 @@ use crosshook_core::prefix_deps::runner::{
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
 };
-use crosshook_core::profile::ProfileStore;
+use crosshook_core::profile::{resolve_launch_method, ProfileStore};
 
 use super::tools::profile_proton_path;
 use super::types::RepairProtonSource;
@@ -132,15 +133,20 @@ impl ProtonBuildLocator {
         profile_proton_path(&profile.effective_profile())
     }
 
-    /// The Proton of profile `name` when it uses `canonical_prefix`
-    /// (`runtime.prefix_path` or `steam.compatdata_path`).
+    /// The Proton of profile `name` when it launches in `canonical_prefix`:
+    /// its `steam.compatdata_path` for a Steam launch, its
+    /// `runtime.prefix_path` for a Proton run (the fields its Proton path
+    /// comes from, [`profile_proton_path`]).
     fn requester_proton(&self, name: &str, canonical_prefix: &Path) -> Option<String> {
         let profile = self.profiles.load(name).ok()?.effective_profile();
-        let uses_prefix = [&profile.runtime.prefix_path, &profile.steam.compatdata_path]
-            .into_iter()
-            .map(|path| path.trim())
+        let prefix = match resolve_launch_method(&profile) {
+            METHOD_STEAM_APPLAUNCH => &profile.steam.compatdata_path,
+            METHOD_PROTON_RUN => &profile.runtime.prefix_path,
+            _ => return None,
+        };
+        let uses_prefix = Some(prefix.trim())
             .filter(|path| !path.is_empty())
-            .any(|path| {
+            .is_some_and(|path| {
                 normalize_prefix_path(path)
                     .is_ok_and(|resolved| Path::new(&resolved) == canonical_prefix)
             });

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use crosshook_core::launch::METHOD_PROTON_RUN;
+use crosshook_core::launch::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::prefix_deps::MSG_PROTON_REQUIRED;
 use crosshook_core::profile::GameProfile;
 
@@ -96,6 +96,35 @@ fn requester_on_another_prefix_or_without_a_usable_build_is_ignored() {
             "{requester}"
         );
     }
+}
+
+#[test]
+fn steam_requester_matches_on_its_compat_data_root_only() {
+    let h = Harness::new();
+    uninstall_prefix_build(&h);
+    let mut steam = GameProfile::default();
+    steam.launch.method = METHOD_STEAM_APPLAUNCH.to_string();
+    steam.steam.compatdata_path = h.prefix_root.to_string_lossy().into_owned();
+    steam.steam.proton_path = h.proton.clone();
+    h.profiles.save(REQUESTER, &steam).unwrap();
+    // A Steam launch runs in its compat data: a stale runtime prefix on this
+    // prefix does not make the profile one that uses it.
+    let mut stale = steam.clone();
+    stale.steam.compatdata_path = h
+        .dir
+        .path()
+        .join("elsewhere")
+        .to_string_lossy()
+        .into_owned();
+    stale.runtime.prefix_path = h.prefix_root.to_string_lossy().into_owned();
+    h.profiles.save("stale", &stale).unwrap();
+    let locator = locator(&h);
+
+    assert_eq!(
+        locator.proton_for(h.pfx(), None, Some(REQUESTER)),
+        requested(RepairProtonSource::RequestingProfile, &h.proton)
+    );
+    assert_eq!(locator.proton_for(h.pfx(), None, Some("stale")), None);
 }
 
 #[test]
@@ -251,4 +280,25 @@ async fn status_names_no_build_for_a_protontricks_row_or_a_clean_prefix() {
 
     assert!(status.required);
     assert_eq!(status.repair_proton, None);
+}
+
+#[test]
+fn a_held_prefix_status_resolves_no_build() {
+    let h = Harness::new();
+    let tool = h.tool(&ToolScript::default());
+    h.seed_row(&pending_row(&h.prefix, &tool));
+    let (journal, _) = h.journal(false);
+
+    assert_eq!(
+        journal
+            .status_for(&h.prefix, None, false)
+            .unwrap()
+            .repair_proton,
+        None
+    );
+    assert!(journal
+        .status_for(&h.prefix, None, true)
+        .unwrap()
+        .repair_proton
+        .is_some());
 }

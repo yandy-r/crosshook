@@ -110,7 +110,7 @@ describe('PrefixDepsPanel', () => {
     render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
 
     expect(await screen.findByTestId('prefix-deps-repair-proton')).toHaveTextContent(
-      'Set a Proton version on this profile, then retry.'
+      'Set and save a Proton version on this profile, then retry.'
     );
   });
 

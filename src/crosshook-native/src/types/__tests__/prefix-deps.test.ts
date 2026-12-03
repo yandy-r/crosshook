@@ -10,7 +10,7 @@ describe('repairProtonNotice', () => {
   it('names the requesting profile build and warns that Wine may update the prefix', () => {
     const text = repairProtonNotice(status({ source: 'requesting_profile', build_name: 'GE-Proton11-16' }));
     expect(text).toContain('“GE-Proton11-16”');
-    expect(text).toContain("this profile's build");
+    expect(text).toContain("this profile's Proton build");
     expect(text).toContain('Wine may update the prefix to this build.');
   });
 
@@ -24,13 +24,13 @@ describe('repairProtonNotice', () => {
 
   it('says what to fix when no build is available', () => {
     expect(repairProtonNotice(status({ source: 'missing', build_name: null }))).toBe(
-      'No installed Proton build is available for this repair. Set a Proton version on this profile, then retry.'
+      'No installed Proton build is available for this repair. Set and save a Proton version on this profile, then retry.'
     );
   });
 
   it('falls back to a fixed text without a build name, and to nothing without a build', () => {
-    expect(repairProtonNotice(status({ source: 'requesting_profile', build_name: null }))).toContain(
-      'its Proton build'
+    expect(repairProtonNotice(status({ source: 'prefix_build', build_name: null }))).toBe(
+      'The repair uses the Proton build that set up this prefix.'
     );
     expect(repairProtonNotice(status(null))).toBeNull();
     expect(repairProtonNotice(status())).toBeNull();

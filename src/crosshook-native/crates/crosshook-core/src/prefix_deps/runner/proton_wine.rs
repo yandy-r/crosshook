@@ -77,9 +77,13 @@ pub fn proton_build_is_usable(proton_path: &str) -> bool {
     ProtonWine::resolve(proton_path).is_ok()
 }
 
+/// Longest build name shown to the user, in characters.
+const BUILD_NAME_MAX_CHARS: usize = 64;
+
 /// The display name of the Proton build at `proton_path`: the name of the
-/// build's directory (`GE-Proton11-16`), never a path. `None` for an empty or
-/// relative path. Blocking (host file test under Flatpak).
+/// build's directory (`GE-Proton11-16`), never a path, without control or
+/// bidi-override characters and capped at 64 characters. `None` for an empty
+/// or relative path. Blocking (host file test under Flatpak).
 pub fn proton_build_name(proton_path: &str) -> Option<String> {
     let normalized = normalize_flatpak_host_path(proton_path.trim());
     let path = Path::new(&normalized);
@@ -91,9 +95,21 @@ pub fn proton_build_name(proton_path: &str) -> Option<String> {
     } else {
         path.parent()?
     };
-    root.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .filter(|name| !name.is_empty())
+    let name: String = root
+        .file_name()?
+        .to_string_lossy()
+        .chars()
+        .filter(|c| !c.is_control() && !is_bidi_control(*c))
+        .take(BUILD_NAME_MAX_CHARS)
+        .collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// Unicode bidi marks and overrides, which could reorder the text around
+/// the name.
+fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Host paths of a Proton build's `wine`, `wineserver` and their `bin` dir.

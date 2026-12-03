@@ -474,6 +474,17 @@ fn proton_build_name_is_the_build_directory_never_a_path() {
         Some("Proton - Fake")
     );
     assert_eq!(proton_build_name("relative/proton"), None);
+    let hostile = tmp.path().join("Evil\u{202E}\nName");
+    assert_eq!(
+        proton_build_name(&format!("{}/proton", hostile.display())).as_deref(),
+        Some("EvilName")
+    );
+    let long = tmp.path().join("P".repeat(100));
+    fs::create_dir_all(&long).unwrap();
+    assert_eq!(
+        proton_build_name(long.to_str().unwrap()).map(|name| name.chars().count()),
+        Some(64)
+    );
     assert_eq!(proton_build_name("  "), None);
 }
 

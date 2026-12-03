@@ -835,13 +835,16 @@ requires Windows version repair before installing dependencies.` while one
   never touches a Proton prefix. Journal rows store no Proton path: a
   replayed winetricks restore picks the first usable build of the prefix's
   own, then the row's profile's, then (explicit repair only, YAN-2843) the
-  Proton of the profile asking for the repair when one of its prefix fields
-  resolves to the same `pfx` (`repair_for`/`repair_status_for`; the Tauri
+  Proton of the profile asking for the repair when the prefix it launches in
+  (`steam.compatdata_path` for a Steam launch, `runtime.prefix_path` for a
+  Proton run) resolves to the same `pfx` (`repair_for`/`repair_status_for`; the Tauri
   commands pass their `profile_name`). Startup and pre-install recovery never
   use a requesting profile. It fails closed (row `failed`) when none is
   available. The repair status's additive `repair_proton` (`source`:
   `prefix_build`, `install_profile`, `requesting_profile` or `missing`, plus
-  the build's directory name, never a path) lets Classic and native name the
+  the build's directory name, never a path, without control or bidi
+  characters and at most 64 characters; not resolved while a job holds the
+  prefix) lets Classic and native name the
   build before the user repairs; a requesting profile's build may update the
   prefix, and the text says so. With
   `offline_mode` on, `start_install` returns `Unavailable`

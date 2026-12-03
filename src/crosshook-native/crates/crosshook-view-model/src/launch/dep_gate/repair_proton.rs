@@ -30,27 +30,27 @@ impl RepairProton {
     /// around the build's name only (no path).
     #[must_use]
     pub fn notice(&self) -> String {
-        let build = |fallback: &str| {
+        let named = |prefix: &str| {
             self.build_name
                 .as_deref()
-                .map_or_else(|| fallback.to_owned(), |name| format!("“{name}”"))
+                .map_or_else(String::new, |name| format!("{prefix}“{name}”"))
         };
         match self.source {
             RepairProtonSource::PrefixBuild => format!(
-                "The repair uses {}, the Proton build that set up this prefix.",
-                build("the Proton build that set up this prefix")
+                "The repair uses the Proton build that set up this prefix{}.",
+                named(", ")
             ),
             RepairProtonSource::InstallProfile => format!(
-                "The repair uses {}, the Proton build of the profile that installed the dependency.",
-                build("the installing profile's Proton build")
+                "The repair uses the Proton build of the profile that installed the dependency{}.",
+                named(", ")
             ),
             RepairProtonSource::RequestingProfile => format!(
                 "The Proton build that set up this prefix is no longer installed, so the repair \
-                 uses this profile's build, {}. Wine may update the prefix to this build.",
-                build("its Proton build")
+                 uses this profile's Proton build{}. Wine may update the prefix to this build.",
+                named(", ")
             ),
             RepairProtonSource::Missing => "No installed Proton build is available for this \
-                 repair. Set a Proton version on this profile, then retry."
+                 repair. Set and save a Proton version on this profile, then retry."
                 .to_owned(),
         }
     }
@@ -75,7 +75,7 @@ mod tests {
         )
         .notice();
         assert!(text.contains("“GE-Proton11-16”"), "{text}");
-        assert!(text.contains("this profile's build"), "{text}");
+        assert!(text.contains("this profile's Proton build"), "{text}");
         assert!(text.contains("may update the prefix"), "{text}");
     }
 
@@ -95,15 +95,19 @@ mod tests {
     fn missing_notice_says_what_to_fix() {
         let text = proton(RepairProtonSource::Missing, None).notice();
         assert!(
-            text.contains("Set a Proton version on this profile"),
+            text.contains("Set and save a Proton version on this profile"),
             "{text}"
         );
     }
 
     #[test]
-    fn a_build_without_a_name_falls_back_to_a_fixed_text() {
+    fn a_build_without_a_name_reads_as_one_clean_sentence() {
+        assert_eq!(
+            proton(RepairProtonSource::PrefixBuild, None).notice(),
+            "The repair uses the Proton build that set up this prefix."
+        );
         let text = proton(RepairProtonSource::RequestingProfile, None).notice();
-        assert!(text.contains("its Proton build"), "{text}");
-        assert!(!text.contains('/'), "{text}");
+        assert!(text.contains("this profile's Proton build. Wine"), "{text}");
+        assert!(!text.contains('“'), "{text}");
     }
 }

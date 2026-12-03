@@ -206,12 +206,13 @@ impl PrefixVersionJournal {
     /// See [`Self::status_for`].
     #[cfg(test)]
     pub(crate) fn status(&self, canonical: &str) -> Result<PrefixVersionRepairStatus, AppError> {
-        self.status_for(canonical, None)
+        self.status_for(canonical, None, true)
     }
 
-    /// Persisted status of `canonical`, with the Proton build an explicit
-    /// repair from `requester` would run a winetricks row with;
-    /// `in_progress`/`last_recovery` are filled by the service. Blocking.
+    /// Persisted status of `canonical`, with (when `resolve_proton`) the
+    /// Proton build an explicit repair from `requester` would run a winetricks
+    /// row with; `in_progress`/`last_recovery` are filled by the service.
+    /// Blocking.
     ///
     /// # Errors
     /// The store's load error, or `Validation { field: "prefix_path" }` for a
@@ -220,6 +221,7 @@ impl PrefixVersionJournal {
         &self,
         canonical: &str,
         requester: Option<&str>,
+        resolve_proton: bool,
     ) -> Result<PrefixVersionRepairStatus, AppError> {
         let Some(row) = self.store.load(canonical)? else {
             return Ok(PrefixVersionRepairStatus::clean());
@@ -228,7 +230,7 @@ impl PrefixVersionJournal {
             .and_then(|tool| PendingOrFailed::parse(&row.state).map(|state| (tool, state)));
         let (tool, state) =
             validated.map_err(|error| AppError::validation("prefix_path", error))?;
-        let repair_proton = (tool == PrefixDepsTool::Winetricks).then(|| {
+        let repair_proton = (resolve_proton && tool == PrefixDepsTool::Winetricks).then(|| {
             match self
                 .proton
                 .proton_for(Path::new(canonical), row.profile_id.as_deref(), requester)

@@ -70,16 +70,16 @@ export function repairProtonNotice(status: PrefixVersionRepairStatus): string | 
   if (!proton) {
     return null;
   }
-  const build = (fallback: string) => (proton.build_name ? `“${proton.build_name}”` : fallback);
+  const named = proton.build_name ? `, “${proton.build_name}”` : '';
   switch (proton.source) {
     case 'prefix_build':
-      return `The repair uses ${build('the Proton build that set up this prefix')}, the Proton build that set up this prefix.`;
+      return `The repair uses the Proton build that set up this prefix${named}.`;
     case 'install_profile':
-      return `The repair uses ${build("the installing profile's Proton build")}, the Proton build of the profile that installed the dependency.`;
+      return `The repair uses the Proton build of the profile that installed the dependency${named}.`;
     case 'requesting_profile':
-      return `The Proton build that set up this prefix is no longer installed, so the repair uses this profile's build, ${build('its Proton build')}. Wine may update the prefix to this build.`;
+      return `The Proton build that set up this prefix is no longer installed, so the repair uses this profile's Proton build${named}. Wine may update the prefix to this build.`;
     case 'missing':
-      return 'No installed Proton build is available for this repair. Set a Proton version on this profile, then retry.';
+      return 'No installed Proton build is available for this repair. Set and save a Proton version on this profile, then retry.';
   }
 }
 
