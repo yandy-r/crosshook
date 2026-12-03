@@ -4,7 +4,7 @@
 
 ## Result
 
-Two changes in `crosshook-ui` cut the memory the app owns by more than half at idle, and by about 85 % after a full Library scroll:
+Two changes in `crosshook-ui` cut the memory the app owns. With the default renderer it is halved at idle and down by about 85 % after a full Library scroll. On NVIDIA and lavapipe it is down by 40–44 % at idle and by 72–77 % after a scroll:
 
 - **A fixed glibc mmap threshold.** `platform::allocator::tune()` sets `M_MMAP_THRESHOLD` to 128 KiB at startup.
 - **No CPU copy of painted covers.** `media::paint_cover` paints a Library cover, then `Cover::release_pixels` frees its decoded pixels. gpui's atlas keeps its own copy.
@@ -17,7 +17,7 @@ The app's private anonymous memory (malloc heap and anonymous mappings) changed 
 | NVIDIA (`VK_LOADER_DRIVERS_SELECT=nvidia*`) | 98.1                      | 58.4        | 255.8                                  | 58.0        |
 | lavapipe                                    | 123.9                     | 68.8        | 231.9                                  | 65.8        |
 
-Values are MB of private anonymous memory. Whole-process PSS fell by 41–54 MB at idle after routes, and by 135–210 MB after a scroll, with no change in scroll frame times ([`summary-final.md`](summary-final.md)):
+Values are MiB of private anonymous memory (the tools divide by 1024; the docs write MB). Whole-process PSS fell by 40–54 MB at idle after routes, and by 166–211 MB after a scroll ([`summary-final.md`](summary-final.md); frame intervals from `runs/*/scroll-frames.json`):
 
 | Run       | PSS after routes: before | After | PSS after scroll: before | After | Scroll frame interval p50 / p95: before | After       |
 | --------- | ------------------------ | ----- | ------------------------ | ----- | --------------------------------------- | ----------- |
@@ -26,21 +26,26 @@ Values are MB of private anonymous memory. Whole-process PSS fell by 41–54 MB 
 | NVIDIA    | 343.4                    | 302.9 | 502.1                    | 304.0 | 38.0 / 52.6                             | 38.4 / 52.4 |
 | lavapipe  | 334.1                    | 280.5 | 589.8                    | 423.6 | 37.9 / 48.4                             | 37.7 / 49.3 |
 
-Values are MB and ms. Frame intervals are compositor presentations during the scroll; the uinput driver sends a notch every 40 ms, so the scroll itself paces them. The memory no longer grows with scrolling on a GPU renderer: after the scroll it is at or below its idle-after-routes value.
+Values are MB and ms. Frame intervals are compositor presentations during the scroll. The uinput driver sends a notch every 40 ms, so the input rate paces them: the identical p50/p95 shows the change added no stall that the scroll could see, but this is not a frame-time benchmark (G4 is YAN-2797). Every run, before and after, has one presentation gap of 850–900 ms. The app's memory no longer grows with scrolling on a GPU renderer: private anonymous memory after the scroll is at or below its idle-after-routes value, and PSS within about 1 MB of it.
 
 ### Whether G3 is met depends on file-backed pages, not on the app
 
-PSS also counts the file pages a process has mapped: the `crosshook-ui` binary and every GPU driver library it loaded. That part is 100–150 MB on E1 and it moved by about 50 MB between captures of the same binary, about an hour apart (times are UTC):
+PSS also counts the file pages a process has mapped: the `crosshook-ui` binary and every GPU driver library it loaded. That part is 100–150 MB on E1. It moved by about 50 MB between captures of the same base binary, about an hour apart (times are UTC):
 
-| Mapping class (same base binary, `auto`, idle after routes) | 22:40Z capture | 23:45Z capture |
-| ----------------------------------------------------------- | -------------- | -------------- |
-| `crosshook-ui` binary                                       | 45.4           | 52.6           |
-| NVIDIA libraries (loaded and unused under RADV)             | 25.5           | 55.0           |
-| `libLLVM` (Mesa's GL driver, loaded and unused)             | 3.6            | 21.5           |
+| Mapping class (same base binary, `auto`, idle after routes) | 22:40Z PSS | 22:40Z RSS | 23:45Z PSS | 23:45Z RSS |
+| ----------------------------------------------------------- | ---------- | ---------- | ---------- | ---------- |
+| `crosshook-ui` binary                                       | 45.4       | 45.4       | 52.6       | 52.6       |
+| NVIDIA libraries (loaded and unused under RADV)             | 25.5       | 59.4       | 55.0       | 59.3       |
+| `libLLVM` (Mesa's GL driver, loaded and unused)             | 3.7        | 24.9       | 21.5       | 24.7       |
 
-Values are MB of PSS. These are clean, private file pages: no other process shares them, so USS matches PSS. How many the kernel maps on a fault depends on the page-cache folio sizes, which change with what else on the desktop has read those files. The app does not control that. As a result, the same code measured 130.9 MB idle after routes at 22:59Z ([`summary-early.md`](summary-early.md), `v1-auto`) and 191–192 MB at 23:47–23:52Z, with identical private anonymous memory (39.5 vs 39.7–39.9 MB).
+Values are MB. Two effects explain the swing:
 
-The checkpoint runner's G3 moves the same way: 124.1–124.9 MB at 23:09–23:25Z, and 174.7–174.8 MB at 00:09–00:24Z for the same code. See [Checkpoint G3 re-capture](#checkpoint-g3-re-capture).
+- **Shared pages.** The driver libraries had the same resident size in both captures. At 22:40Z other desktop processes mapped the same pages, so PSS split them between the processes. At 23:45Z nothing else did, so PSS equalled RSS. USS was 17 MB below PSS in the early runs and 2–3 MB below it in the late ones.
+- **The binary.** Its resident pages are private either way, and its resident size grew by 7 MB. That follows the kernel's page cache, not the app.
+
+The app controls neither. As a result, the PR before review fixes measured 130.9 MB idle after routes at 22:59Z ([`summary-early.md`](summary-early.md), `v1-auto`). The PR at `ee342590` measured 191–192 MB at 23:47–23:52Z. Their private anonymous memory was the same: 39.5 against 39.7–39.9 MB. The review fixes do not change memory behaviour; they only change when pixels are released and add a reload path after an atlas reset.
+
+The checkpoint runner's G3 moves the same way, for base and PR alike: 121.5–125.8 MB at 23:09–23:25Z, and 174.7–176.7 MB at 00:09–00:24Z. See [Checkpoint G3 re-capture](#checkpoint-g3-re-capture).
 
 ## Breakdown
 
@@ -85,7 +90,7 @@ On NVIDIA the driver alone takes about 160 MB of the process (libraries plus `/d
 
 ## Checkpoint G3 re-capture
 
-The runner is [`scripts/bench/hardware-checkpoint.sh`](../../../../../../scripts/bench/hardware-checkpoint.sh) with `--skip-classic` (native rows only), renderer `auto`, window placed by Hyprland, the seed-42 fixtures, binaries staged under `~/.cache` (btrfs). Its G3 is the start route without covers: the canonical fixture has no `cover` rows (YAN-2798). The cover change therefore does not show there; the malloc change does, a little.
+The runner is [`scripts/bench/hardware-checkpoint.sh`](../../../../../../scripts/bench/hardware-checkpoint.sh) with `--skip-classic` (native rows only), renderer `auto`, window placed by Hyprland, the seed-42 fixtures, binaries staged under `~/.cache` (btrfs). Its G3 is the start route without covers: the canonical fixture has no `cover` rows (YAN-2798). The cover change therefore does not show there. Neither does the malloc change: the PR and base differ by less than the run-to-run spread (4 MB).
 
 | Build                       | Renderer | G3 (MB)             | G1 (ms)             | G2 (ms)             | Captured (UTC) |
 | --------------------------- | -------- | ------------------- | ------------------- | ------------------- | -------------- |
@@ -98,7 +103,7 @@ The runner is [`scripts/bench/hardware-checkpoint.sh`](../../../../../../scripts
 | base `0f320c42`             | `auto`   | 176.7               | 485.5               | 351.9               | 00:21Z         |
 | this PR, `ee342590`         | `auto`   | 174.8               | 326.6               | 285.5               | 00:24Z         |
 
-The base and the PR measure the same in each window, since this G3 loads no covers; both moved by about 50 MB between the two windows. Review fixes changed no memory behaviour.
+The base and the PR measure the same in each window, since this G3 loads no covers. Both moved by about 50 MB between the two windows. Each `E1.md` records the checkout's HEAD as its `Commit`, not the staged binary: the build is in the directory name and in this table.
 
 The [2026-12-02 dry run](../../../../perf/checkpoints/dry-runs/2026-12-02-E1/README.md)'s 246.6 MB matches the NVIDIA rows, not `auto`: the earlier E1 captures in this tree selected NVIDIA with `VK_LOADER_DRIVERS_SELECT='nvidia*'`. The checkpoint JSON does not record the adapter, so the row alone cannot show which GPU it measured.
 
@@ -106,12 +111,12 @@ G5, G7 and G8 did not change beyond run-to-run noise. The re-captured checkpoint
 
 ## Decision needed
 
-`auto` on E1 meets the beta ratio (≤ 150 MB) or misses it depending on the page cache: 124–131 MB in the 22:59–23:25Z captures and 175–192 MB at 23:47–00:24Z, for identical app memory. NVIDIA cannot meet it, because the driver alone takes about 160 MB. Recommendation, not applied here (the gate thresholds are unchanged):
+`auto` on E1 meets the beta ratio (≤ 150 MB) or misses it depending on whether other desktop processes share the GPU driver libraries' pages, and on the page cache: 124–131 MB in the 22:59–23:25Z captures and 175–192 MB at 23:47–00:24Z, for identical app memory. NVIDIA cannot meet it, because the driver alone takes about 160 MB. Recommendation, not applied here (the gate thresholds are unchanged):
 
 1. Keep G3's 120 MB PSS target, and judge it with the default renderer.
-2. Have the checkpoint record the selected adapter, and the split of PSS into private anonymous and file-backed pages, so a gate failure shows whether the app or the page cache moved.
+2. Have the checkpoint record the selected adapter, and the split of PSS into private anonymous and file-backed pages, and RSS/USS beside PSS, so a gate failure shows whether the app or its neighbours moved.
 3. Track the file-backed part separately:
-   - Do not load unused GPU drivers: wgpu's all-backend adapter enumeration loads the NVIDIA ICD and Mesa GL under RADV, which costs 29–76 MB.
+   - Do not load unused GPU drivers: wgpu's all-backend adapter enumeration loads the NVIDIA ICD and Mesa GL under RADV. That costs 29–76 MB of PSS, and 84 MB of RSS when nothing else shares those pages.
    - Shrink the binary's resident text.
 
 ## Method
@@ -122,6 +127,7 @@ G5, G7 and G8 did not change beyond run-to-run noise. The re-captured checkpoint
 - **Builds:** release `crosshook-ui`.
   - base: `main` at `0f320c42` (sha256 `d05beccbfe510a56`).
   - final: this PR at `ee342590` (sha256 `740bd87e87adece1`).
+  - The PR's later review commits were not re-measured. They re-render the Library once after covers release their pixels, and they also reload covers after gpui's frame-error atlas reset. Neither changes what is allocated.
   - Early runs (`early-*`) used `0f320c42` with `GLIBC_TUNABLES` variants, then the PR before review fixes (`v1`).
 - **Fixtures:** seed-42, 500 profiles. The 500 `portrait` cache rows were copied as `cover` rows in the materialized `metadata.db`, so the Library loads the seeded JPEGs offline (YAN-2798).
 - **Driver:** [`tools/memrun.py`](tools/memrun.py). It runs the production shell under the bench presentation shim (`CROSSHOOK_BENCH_NATIVE_IDLE=1`), in an isolated XDG tree.
@@ -156,4 +162,7 @@ Per-run samples: [`runs/`](runs/). Raw `smaps`, heaptrack traces and screenshots
 - One host, one compositor, a 60 Hz output. The window position and size are fixed by the driver; the checkpoint runner lets Hyprland place it.
 - The file-backed share of PSS varied by about 50 MB between captures of the same binary. Compare runs captured together (the before/after pairs above are interleaved), and use private anonymous memory to compare builds.
 - Scroll frame timing comes from the presentation shim, not from a G4 collector (YAN-2797).
-- A lost GPU device (driver reset) empties gpui's atlas. Released covers cannot be uploaded again, so `CoverArt` reloads them on the next `want` after gpui logs its recovery. This path is unit-tested, not exercised on hardware.
+- gpui empties its atlas after a lost GPU device and after six consecutive frame errors. Released covers cannot be uploaded again, so `CoverArt` drops and reloads them on the next `want` after gpui logs either event.
+  - The detection is matched on gpui-pre 0.3.14's log lines.
+  - The reload is unit-tested; neither event was produced on hardware.
+- A cached Library tile view holds a clone of its cover until the screen renders again. `paint_cover` notifies the cache's observers when it frees pixels, so that happens on the next frame.
