@@ -160,10 +160,14 @@ impl Shell {
     /// What the legend depends on now. The context-menu check reads gpui's last rendered
     /// dispatch tree, so a control drawn for the first time this frame is rechecked once the
     /// frame is presented ([`Shell::recheck_legend`]).
+    ///
+    /// Before the shell's first frame there is no rendered tree, and gpui indexes into its empty
+    /// node list (a panic at startup with controller mode on), so the first frame assumes no
+    /// context menu and the recheck after it draws the real value.
     pub(super) fn prompt_context(&self, window: &Window, cx: &App) -> PromptContext {
         PromptContext {
             modal: self.focus.zones().modal().is_some() || self.overlays.depth(cx) > 0,
-            context_menu: window.is_action_available(&OpenContextMenu, cx),
+            context_menu: self.drawn.is_some() && window.is_action_available(&OpenContextMenu, cx),
         }
     }
 }

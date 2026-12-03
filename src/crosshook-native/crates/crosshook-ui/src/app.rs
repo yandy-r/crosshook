@@ -164,6 +164,9 @@ fn open_main_window(
                 .then(bridge::bench::library_scenario)
                 .flatten();
             let idle_probe = if bridge::bench::enabled() {
+                // G6: open the stall log (and write its header) before any window, so before
+                // READY; inert unless `CROSSHOOK_BENCH_STALL_LOG` is set.
+                bridge::bench::stall_log::arm();
                 if library_scenario.is_none()
                     && std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1")
                 {

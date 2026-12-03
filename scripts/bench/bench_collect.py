@@ -10,17 +10,23 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bench_capture import CaptureError, _signals_deferred, over_interval_percent, ready, stats, stop
+from bench_collect_pacing import (MANGOHUD_CONSOLE_DURATION_S, MANGOHUD_DURATION_S, PacingCapture,
+                                  pacing_scale_at, poke)
+from bench_pacing import observation_text
 from bench_drivers import (
+    CONSOLE_SCENARIOS,
     LIBRARY_SCENARIOS,
     LOG_ENV,
     DriveResult,
     drive_g4,
     drive_g9,
     prepare_scenario,
+    find_window,
     remove_scenario_settings,
     settle_device,
 )
-from bench_drivers_g5 import G5Result, drive_g5, mark_timeout_s
+from bench_drivers_g5 import G5_KEYS, GAMEPAD_SCENARIOS, G5Result, drive_g5, mark_timeout_s
+from bench_gamepad import GamepadDevice, prepare_settings, settle_gamepad
 from bench_drivers_g8 import SCENARIO as G8_SCENARIO
 from bench_drivers_g8 import G8Result, drive_g8, prepare_g8_scenario
 from bench_drivers_health import await_health_page
@@ -44,7 +50,9 @@ from bench_g8session import (
 from bench_g8session import summarize as summarize_g8
 from bench_guard import ENV_SCENARIO, require_no_instance
 from bench_input import InputDevice
-from bench_kwin import KWinScripts, require_kwin
+import bench_compositor
+import bench_stalls
+from bench_provenance import write_observation
 from bench_memory import MemoryBenchError, MemoryRow, MemorySampler, growth, peak_pss
 from bench_present import (
     check_refresh,
@@ -104,12 +112,15 @@ def _present_ms(present_dir: Path, launch_ns: int, ready_ns: int,
     return (present_ns - launch_ns) / 1e6, (content_ns - launch_ns) / 1e6
 
 
+def _present_path(env: dict[str, str], metric: str, number: int, scenario: str | None = None) -> Path:
+    base = Path(env["HOME"]).parent / "present" / metric
+    return (base if scenario is None else base / scenario) / f"iter-{number}"
+
+
 def _present_dir(env: dict[str, str], metric: str, number: int, scenario: str | None = None) -> Path:
-    base = Path(env["HOME"]).parent / "present"
-    parent = base / metric if scenario is None else base / metric / scenario
-    for directory in (base, base / metric, parent):
+    present_dir = _present_path(env, metric, number, scenario)
+    for directory in reversed(present_dir.parents[:2 if scenario is None else 3]):  # present, metric, scenario
         directory.mkdir(mode=0o700, exist_ok=True)
-    present_dir = parent / f"iter-{number}"
     try:
         present_dir.mkdir(mode=0o700)
     except FileExistsError:
@@ -118,9 +129,18 @@ def _present_dir(env: dict[str, str], metric: str, number: int, scenario: str | 
 
 
 def _launch_spec(command_for: Callable[[dict[str, str]], list[str]], env: dict[str, str],
-                 present_dir: Path) -> tuple[list[str], dict[str, str]]:
-    """Command and host env for one launch; Flatpak gets the shim variables only through --env."""
+                 present_dir: Path, stall_log: bool = False,
+                 inject_stall_ms: int | None = None) -> tuple[list[str], dict[str, str]]:
+    """Command and host env for one launch; Flatpak gets the shim variables only through --env.
+
+    `stall_log` arms the native UI's G6 stall log in the launch's present directory, and
+    `inject_stall_ms` its positive control (one stall of that length after READY).
+    """
     env_i = {**env, "CROSSHOOK_BENCH_PRESENT_DIR": str(present_dir)}
+    if stall_log:
+        env_i[bench_stalls.ENV] = str(present_dir / bench_stalls.LOG_NAME)
+        if inject_stall_ms is not None:
+            env_i[bench_stalls.INJECT_ENV] = str(inject_stall_ms)
     command_i = command_for(env_i)
     if command_i and Path(command_i[0]).name == "flatpak":
         for key in FLATPAK_ONLY_ENV:
@@ -160,9 +180,19 @@ def presentation_rows(args, command_for: Callable[[dict[str, str]], list[str]], 
     return rows
 
 
+def require_compositor() -> None:
+    """Select the compositor backend (KWin or Hyprland) the drivers place windows with."""
+    bench_compositor.select()
+
+
+def window_control(tools: Path, run_tag: str):
+    """Window control of the selected compositor for one launch."""
+    return bench_compositor.active().windows(tools, run_tag)
+
+
 def _drive(metric: str, scenario: str, proc, present_dir: Path, tools: Path, dev: InputDevice | None,
            before_prime: Callable[[], None] | None = None):
-    kwin = KWinScripts(tools, secrets.token_hex(4))
+    kwin = window_control(tools, secrets.token_hex(4))
     if metric == "G4":
         return drive_g4(proc, scenario, present_dir, kwin, dev, before_prime=before_prime,
                         events=getattr(proc, "events", None))
@@ -171,17 +201,27 @@ def _drive(metric: str, scenario: str, proc, present_dir: Path, tools: Path, dev
 
 def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], env: dict[str, str],
                       metric: str, scenario: str, number: int,
-                      dev: InputDevice | None) -> tuple[list[float], DriveResult]:
-    present_dir = _present_dir(env, metric, number, scenario)
+                      dev: InputDevice | None, session: str | None = None,
+                      pacing_rows: list[dict] | None = None) -> tuple[list[float], DriveResult]:
+    """`session` ("G6") files the launch under that metric and arms its stall log; `pacing_rows`
+    (G4 with --frame-pacing) gains this iteration's MangoHud and recording row."""
+    present_dir = _present_dir(env, session or metric, number, scenario)
     # G9's one scenario ("resize") needs no per-scenario setup; prepare_scenario only knows the G4 ones.
     env_s = prepare_scenario(scenario, env, args.flatpak) if metric == "G4" else env
-    command_i, env_i = _launch_spec(command_for, env_s, present_dir)
+    command_i, env_i = _launch_spec(command_for, env_s, present_dir, stall_log=session is not None,
+                                    inject_stall_ms=getattr(args, "inject_stall_ms", None))
+    pacing = None
+    if pacing_rows is not None:
+        duration = MANGOHUD_CONSOLE_DURATION_S if scenario in CONSOLE_SCENARIOS else MANGOHUD_DURATION_S
+        pacing = PacingCapture(present_dir, args.refresh_hz, find_window, pacing_scale_at, duration_s=duration)
+    if pacing is not None:
+        env_i.update(pacing.env)
     require_no_instance()  # a CrossHook started since the last check would absorb this launch
     health = metric == "G4" and scenario == G4_HEALTH
     library = metric == "G4" and scenario in LIBRARY_SCENARIOS
     # The health, library and console scenarios read the event stream (the page's readiness, the
     # console's reported bounds), so they are launched with events.
-    with_events = metric == "G4" and (health or library or scenario == "console")
+    with_events = metric == "G4" and (health or library or scenario in CONSOLE_SCENARIOS)
     proc, _ = ready(command_i, env_i, args.timeout, exit_after=False, events=with_events)
     try:
         before_prime = None
@@ -192,9 +232,20 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
         elif library:
             def before_prime() -> None:
                 await_library_page(proc, proc.events, present_dir, mark_timeout_s(args.timeout, args.flatpak))
+        if pacing is not None:
+            page_wait = before_prime
+
+            def before_prime() -> None:
+                if page_wait is not None:
+                    page_wait()
+                pacing.start(proc)  # the window is placed and settled; the scroll follows
         result = _drive(metric, scenario, proc, present_dir, Path(env["HOME"]).parent / "bench-tools", dev,
                         before_prime)
+        if pacing is not None:
+            pacing.finish(lambda: poke(proc, present_dir, dev))
     finally:
+        if pacing is not None:
+            pacing.close()
         _stop_app(proc)
     logs = parse_dir(present_dir)
     require_clock(logs)
@@ -202,8 +253,11 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
     check_refresh(frames, args.refresh_hz)
     if metric == "G4" and not any(frame.presented_ns > result.start_ns for frame in frames):
         raise CaptureError(f"INPUT_NOT_DELIVERED: {scenario}: no frame presented after the first scroll notch")
-    if discard_rate(logs, result.start_ns, result.end_ns) > MAX_DISCARD_RATE:
+    # A G6 session counts stalls, not pacing: discarded frames are G4's verdict, not a reason to stop it.
+    if session is None and discard_rate(logs, result.start_ns, result.end_ns) > MAX_DISCARD_RATE:
         raise CaptureError(f"DISCARD_RATE: {scenario}: more than {MAX_DISCARD_RATE:.0%} of frames were discarded")
+    if pacing is not None:
+        pacing_rows.append(pacing.summary(scenario, number, frames, result.start_ns, result.end_ns))
     return frame_intervals_ms(frames, result.start_ns, result.end_ns), result
 
 
@@ -220,16 +274,19 @@ def _stop_app(proc) -> None:
 
 
 def _g5_iteration(args, command_for: Callable[[dict[str, str]], list[str]], env: dict[str, str],
-                  scenario: str, number: int, dev: InputDevice, state: ToggleState | None) -> G5Result:
-    present_dir = _present_dir(env, "G5", number, scenario)
+                  scenario: str, number: int, dev: InputDevice, state: ToggleState | None,
+                  session: str | None = None) -> G5Result:
+    present_dir = _present_dir(env, session or "G5", number, scenario)
     env_s = {key: value for key, value in env.items() if key not in LOG_ENV}
     env_s[ENV_SCENARIO] = scenario
-    command_i, env_i = _launch_spec(command_for, env_s, present_dir)
+    prepare_settings(scenario, env, args.flatpak, scenario in GAMEPAD_SCENARIOS)
+    command_i, env_i = _launch_spec(command_for, env_s, present_dir, stall_log=session is not None,
+                                    inject_stall_ms=getattr(args, "inject_stall_ms", None))
     try:
         require_no_instance()  # a CrossHook started since the last check would absorb this launch
         proc, _ = ready(command_i, env_i, args.timeout, exit_after=False, events=True)
         try:
-            kwin = KWinScripts(Path(env["HOME"]).parent / "bench-tools", secrets.token_hex(4))
+            kwin = window_control(Path(env["HOME"]).parent / "bench-tools", secrets.token_hex(4))
             result = drive_g5(proc, scenario, present_dir, kwin, dev, proc.events, args.trials,
                               mark_timeout_s(args.timeout, args.flatpak))
         finally:
@@ -269,6 +326,29 @@ def _g5_row(args, command_for: Callable[[dict[str, str]], list[str]], env: dict[
     return summarize(scenario, [record.trial for record in records])
 
 
+def _g6_row(args, command_for: Callable[[dict[str, str]], list[str]], env: dict[str, str], dev: InputDevice,
+            pad: InputDevice | None) -> dict:
+    """G6: every scenario of the session driven `--iterations` times with the stall log armed.
+
+    Scroll scenarios run the G4 driver and typing or gamepad ones the G5 driver; each launch's log is
+    read after the app stopped and the observation CSV is rewritten per launch.
+    """
+    launches: list[bench_stalls.LaunchStalls] = []
+    for scenario in args.scenarios["G6"]:
+        for number in range(1, args.iterations + 1):
+            started = time.monotonic()
+            if scenario in G5_KEYS:
+                _g5_iteration(args, command_for, env, scenario, number,
+                              pad if scenario in GAMEPAD_SCENARIOS else dev, None, session="G6")
+            else:
+                _driven_iteration(args, command_for, env, "G4", scenario, number, dev, session="G6")
+            duration_s = time.monotonic() - started
+            log = bench_stalls.read(_present_path(env, "G6", number, scenario) / bench_stalls.LOG_NAME)
+            launches.append(bench_stalls.LaunchStalls(scenario, number, log, duration_s))
+            bench_stalls.write_observations(env, launches)
+    return bench_stalls.summarize(launches)
+
+
 @dataclass(frozen=True)
 class G8Capture:
     """One launch's contribution: the checked iteration, its raw rows and frames, and its provenance."""
@@ -287,7 +367,7 @@ def _g8_launch(args, command_for: Callable[[dict[str, str]], list[str]], env: di
     proc, _ = ready(command_i, env_i, args.timeout, exit_after=False, events=True, stdin=True)
     try:
         recorder, probe = PidRecorder(proc.pid, args.flatpak), GpuProbe()
-        kwin = KWinScripts(Path(env["HOME"]).parent / "bench-tools", secrets.token_hex(4))
+        kwin = window_control(Path(env["HOME"]).parent / "bench-tools", secrets.token_hex(4))
         result = drive_g8(proc, present_dir, kwin, dev, proc.events, MemorySampler(recorder, probe),
                           mark_timeout_s(args.timeout, args.flatpak), args.flatpak)
     finally:
@@ -376,7 +456,7 @@ def driven_rows(args, metric: str, command_for: Callable[[dict[str, str]], list[
     `evidence`, when given, gains `{metric: {scenario: [{iteration, injected, driven_s}, ...]}}`:
     what each iteration achieved, for provenance (the CSV schema has no column for it).
     """
-    require_kwin()
+    require_compositor()
     try:
         remove_scenario_settings(env, args.flatpak)  # an earlier metric's console file must not reach this one
         return _scenario_rows(args, metric, command_for, env, evidence)
@@ -387,20 +467,33 @@ def driven_rows(args, metric: str, command_for: Callable[[dict[str, str]], list[
 def _scenario_rows(args, metric: str, command_for: Callable[[dict[str, str]], list[str]],
                    env: dict[str, str], evidence: dict | None) -> list[dict]:
     rows = []
-    # Only G4, G5 and G8 inject uinput input; G9 resizes through KWin and never opens a device.
-    with (InputDevice() if metric in ("G4", "G5", "G8") else contextlib.nullcontext()) as dev:  # closed on every exit path
+    # Only G4, G5, G6 and G8 inject uinput input; G9 resizes through the compositor and opens no device.
+    with contextlib.ExitStack() as devices:  # every device is closed on every exit path
+        dev = devices.enter_context(InputDevice()) if metric in ("G4", "G5", "G6", "G8") else None
         if dev is not None:
             settle_device(dev)
+        pad = None
+        if metric in ("G5", "G6") and GAMEPAD_SCENARIOS & set(args.scenarios[metric]):
+            # Created before any launch, so the app's gamepad reader enumerates it at startup.
+            pad = devices.enter_context(GamepadDevice())
+            settle_gamepad(pad)
+        if metric == "G6":
+            return [_g6_row(args, command_for, env, dev, pad)]
+        pacing: list[dict] | None = [] if metric == "G4" and getattr(args, "frame_pacing", False) else None
         for scenario in args.scenarios[metric]:
             if metric == "G5":
-                rows.append(_g5_row(args, command_for, env, scenario, dev, evidence))
+                rows.append(_g5_row(args, command_for, env, scenario,
+                                    pad if scenario in GAMEPAD_SCENARIOS else dev, evidence))
                 continue
             if metric == "G8":
                 rows.append(_g8_row(args, command_for, env, dev, evidence))
                 continue
             values: list[float] = []
             for number in range(1, args.iterations + 1):
-                intervals, result = _driven_iteration(args, command_for, env, metric, scenario, number, dev)
+                intervals, result = _driven_iteration(args, command_for, env, metric, scenario, number, dev,
+                                                      pacing_rows=pacing)
+                if pacing is not None:  # rewritten per iteration, so a later failure keeps the evidence
+                    write_observation(env, "G4-pacing.csv", observation_text(pacing))
                 if evidence is not None:
                     evidence.setdefault(metric, {}).setdefault(scenario, []).append(
                         {"iteration": number, "injected": result.injected,

@@ -83,6 +83,12 @@ def targets(env: str, refresh_hz: float | None) -> dict[str, tuple[float | None,
         "G10-bundle": (12, "MB"),
         "G10-installed": (40, "MB"),
         "G10-delta": (30, "MB"),
+        # G4's pacing criteria (§9.2: frames over 1.5 intervals < 0.5 %, dropped < 1 %), reported with a
+        # verdict but outside every stage's required gates; the gate is the scroll p95 (G4).
+        "frame-pacing-mangohud": (0.5, "%"),
+        "frame-pacing-duplicates": (1.0, "%"),
+        # The §9.2 D-pad step target is the synthetic G5-dpad row; the real pad path has no target yet.
+        "gamepad-to-focus": (None, "ms"),
     }
 
 

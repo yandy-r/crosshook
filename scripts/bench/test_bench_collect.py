@@ -232,9 +232,9 @@ class DrivenTests(unittest.TestCase):
         self.instance_checks: list[int] = []
         for target, replacement in (
                 ("ready", self.fake), ("stop", self.stopped.append), ("InputDevice", FakeDevice),
-                ("KWinScripts", FakeKWin), ("drive_g4", lambda *a, **kw: self.drive_g4(*a, **kw)),
+                ("window_control", FakeKWin), ("drive_g4", lambda *a, **kw: self.drive_g4(*a, **kw)),
                 ("drive_g9", lambda *a: self.drive_g9(*a)), ("settle_device", self.settled.append),
-                ("require_kwin", self.count_kwin), ("require_no_instance", self.check_instance)):
+                ("require_compositor", self.count_kwin), ("require_no_instance", self.check_instance)):
             patcher = patch.object(bench_collect, target, replacement)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -422,7 +422,7 @@ class DrivenTests(unittest.TestCase):
     def test_unavailable_kwin_opens_no_device(self):
         def refuse():
             raise CaptureError("UNSUPPORTED_COMPOSITOR: KWin is required")
-        with patch.object(bench_collect, "require_kwin", refuse), \
+        with patch.object(bench_collect, "require_compositor", refuse), \
                 self.assertRaisesRegex(CaptureError, "^UNSUPPORTED_COMPOSITOR"):
             self.rows()
         self.assertEqual(FakeDevice.instances, [])

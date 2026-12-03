@@ -32,7 +32,7 @@ from bench_capture import CaptureError
 
 LINE_CAP = 65536
 G5_SCENARIOS = frozenset({"search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch",
-                          "health_table", "library_search"})
+                          "health_table", "library_search", "library_gamepad"})
 # G4 scenarios whose app reports readiness with BENCH_BEGIN (the native Library ones send only that).
 G4_BEGIN_SCENARIOS = frozenset({"health_scroll", "library_grid", "library_list"})
 SCENARIOS = G5_SCENARIOS | {"replay_scroll"} | G4_BEGIN_SCENARIOS

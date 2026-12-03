@@ -11,6 +11,8 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use super::Session;
 
+pub(crate) mod stall_log;
+
 const READY_TAG: u64 = 1;
 const MAX_TRIALS: u64 = 1000;
 
@@ -94,6 +96,8 @@ pub(crate) enum LibraryScenario {
     Grid,
     /// G4: scroll the Library list.
     List,
+    /// Controller D-pad moves between the Library's cards.
+    Gamepad,
 }
 
 impl LibraryScenario {
@@ -102,6 +106,7 @@ impl LibraryScenario {
             "library_search" => Self::Search,
             "library_grid" => Self::Grid,
             "library_list" => Self::List,
+            "library_gamepad" => Self::Gamepad,
             _ => return None,
         })
     }
@@ -112,6 +117,7 @@ impl LibraryScenario {
             Self::Search => "library_search",
             Self::Grid => "library_grid",
             Self::List => "library_list",
+            Self::Gamepad => "library_gamepad",
         }
     }
 }
@@ -383,6 +389,7 @@ mod tests {
             LibraryScenario::Search,
             LibraryScenario::Grid,
             LibraryScenario::List,
+            LibraryScenario::Gamepad,
         ] {
             assert_eq!(LibraryScenario::parse(scenario.name()), Some(scenario));
             assert!(Command::parse(scenario.name()).is_none());

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_drivers as bd
 import bench_drivers_g5 as g5
 import bench_input as bi
+from bench_gamepad import BTN_DPAD_LEFT, BTN_DPAD_RIGHT, GamepadDevice
 from bench_capture import CaptureError
 from bench_events import Begin, ClockSample, Mark
 from bench_g5select import AMBIGUOUS, EARLY, MEASURED, TIMEOUT
@@ -313,7 +314,12 @@ class TrialTests(G5TestCase):
 
     def test_every_scenario_has_an_allowlisted_key(self):
         for scenario, keys in g5.G5_KEYS.items():
-            self.assertTrue(set(keys) <= bi.ALLOWED_KEYS, scenario)
+            device = GamepadDevice if scenario in g5.GAMEPAD_SCENARIOS else bi.InputDevice
+            self.assertTrue(set(keys) <= device.ALLOWED, scenario)
+
+    def test_the_gamepad_scenario_alternates_d_pad_right_and_left(self):
+        self.drive("library_gamepad", trials=4)
+        self.assertEqual(self.key_trace(), [BTN_DPAD_RIGHT, BTN_DPAD_LEFT] * 2)
 
     def test_unknown_scenario_is_refused_before_anything_happens(self):
         for scenario in ("library", "", "x" * 50):

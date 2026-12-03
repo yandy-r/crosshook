@@ -69,14 +69,13 @@ def _syn() -> bytes:
     return _event(EV_SYN, SYN_REPORT, 0)
 
 
-def _require_allowed(codes) -> None:
-    for code in codes:
-        if code not in ALLOWED_KEYS:
-            raise ValueError(f"key code {code} is not in the bench input allowlist")
-
-
 class InputDevice:
-    """Context manager owning one virtual device that can only emit allowlisted input."""
+    """Context manager owning one virtual device that can only emit allowlisted input.
+
+    A subclass with another capability set (bench_gamepad) overrides `ALLOWED` and `_declare`.
+    """
+
+    ALLOWED: frozenset[int] = ALLOWED_KEYS
 
     def __init__(self) -> None:
         self._fd: int | None = None
@@ -110,18 +109,27 @@ class InputDevice:
             self.close()
             raise
 
-    def _setup(self) -> None:
-        fd = self._fd
+    def _declare(self, fd: int) -> None:
+        """Advertise the device's capabilities and identity (before UI_DEV_CREATE)."""
         _ioctl(fd, UI_SET_EVBIT, EV_KEY)
         _ioctl(fd, UI_SET_EVBIT, EV_REL)
         for code in sorted(ALLOWED_KEYS):
             _ioctl(fd, UI_SET_KEYBIT, code)
         _ioctl(fd, UI_SET_RELBIT, REL_WHEEL)  # never REL_WHEEL_HI_RES
         _ioctl(fd, UI_DEV_SETUP, _SETUP.pack(BUS_VIRTUAL, 0, 0, 0, DEVICE_NAME, 0))
+
+    def _setup(self) -> None:
+        fd = self._fd
+        self._declare(fd)
         _ioctl(fd, UI_DEV_CREATE, 0)
         self._created = True
         raw = _ioctl(fd, UI_GET_SYSNAME_80, bytes(80))
         self._sysname = bytes(raw).split(b"\0", 1)[0].decode("ascii", "replace")
+
+    def _require_allowed(self, codes) -> None:
+        for code in codes:
+            if code not in self.ALLOWED:
+                raise ValueError(f"key code {code} is not in the bench input allowlist")
 
     def sysname(self) -> str:
         if self._sysname is None or not _SYSNAME.fullmatch(self._sysname):
@@ -173,7 +181,7 @@ class InputDevice:
 
     def key_stamped(self, code: int) -> int:
         """Press and release one allowlisted key; returns the ns read immediately before the down write."""
-        _require_allowed((code,))
+        self._require_allowed((code,))
         try:
             stamp_ns = self._press(code)
             self._release(code)
@@ -184,7 +192,7 @@ class InputDevice:
 
     def chord(self, *codes: int) -> None:
         """Press in order, then release in reverse order."""
-        _require_allowed(codes)
+        self._require_allowed(codes)
         try:
             for code in codes:
                 self._press(code)

@@ -15,7 +15,9 @@
 //!   `toggle_optimization`, `dpad`, `route_switch`, `health_table` (the route switch into the
 //!   health table), `library_search` (native only: typing into the production Library's
 //!   search field); G4 scenarios: `health_scroll` (the health page scroll), `library_grid` and
-//!   `library_list` (native only: the production Library's grid or list scroll); G8 scenario:
+//!   `library_list` (native only: the production Library's grid or list scroll); input
+//!   scenario `library_gamepad` (native only: controller D-pad moves between the production
+//!   Library's cards); G8 scenario:
 //!   `replay_scroll`, which defers the replay (anything else: `BENCH_ERROR:`, no scenario).
 //!   No scenario other than `replay_scroll` defers the replay
 //!

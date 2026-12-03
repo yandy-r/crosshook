@@ -392,7 +392,7 @@ def capture(metric: str, args, command: list[str], env: dict[str, str], command_
         if not args.binary or not args.bundle or args.runtime_delta_mb is None:
             raise CaptureError("SIZE_INPUT_REQUIRED: --binary, --bundle, --runtime-delta-mb (measured download delta)")
         return [sizes(Path(args.binary), Path(args.bundle), args.branch, args.runtime_delta_mb)]
-    if metric in ("G4", "G5", "G8", "G9") and getattr(args, "collect", "csv") == "presentation":
+    if metric in ("G4", "G5", "G6", "G8", "G9") and getattr(args, "collect", "csv") == "presentation":
         from bench_collect import driven_rows
         return driven_rows(args, metric, command_for or (lambda _env: command), env, evidence)
     # External captures are raw observations, not invented samples or compositor rAF proxies.

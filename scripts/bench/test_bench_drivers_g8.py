@@ -141,6 +141,10 @@ class FakeKwin:
     def __init__(self, world):
         self.world = world
 
+    @staticmethod
+    def wheel_sign():
+        return 1
+
     def place(self, win, width, height, dx, dy):
         self.world.step("place", width, height, dx, dy)
         return win

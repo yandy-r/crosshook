@@ -3,7 +3,9 @@
 //! Every view-model reduce the bridge runs goes through [`time_update`]; a
 //! screen wraps its own update handlers the same way. Debug builds log a
 //! warning above [`WARN_BUDGET`], and this crate's tests panic above
-//! [`TEST_BUDGET`] (one 60 Hz frame). Release builds skip the timing.
+//! [`TEST_BUDGET`] (one 60 Hz frame). Release builds skip the timing, except in a bench process
+//! with the G6 stall log armed ([`super::bench::stall_log`]): then every update is timed and
+//! each one above [`TEST_BUDGET`] is logged. Unarmed, that costs one cached check.
 
 use std::time::Duration;
 
@@ -35,8 +37,27 @@ pub fn classify(elapsed: Duration) -> StallLevel {
 }
 
 /// Runs `update` and, in debug builds, reports it when it overran a budget.
-/// `label` names the update in the warning (e.g. the view-model type).
+/// `label` names the update in the warning (e.g. the view-model type). With the bench stall
+/// log armed it is also timed in release builds and logged above [`TEST_BUDGET`].
 pub fn time_update<R>(label: &str, update: impl FnOnce() -> R) -> R {
+    if let Some(log) = super::bench::stall_log::armed() {
+        // A view's update can run a view-model reduce that is timed again: only the outermost
+        // scope is one UI-thread stall, so nested scopes are not logged a second time.
+        let scope = Outermost::enter();
+        let start = std::time::Instant::now();
+        if scope.0 {
+            log.inject();
+        }
+        let result = update();
+        let elapsed = start.elapsed();
+        if scope.0 {
+            log.record(label, elapsed);
+        }
+        drop(scope);
+        #[cfg(debug_assertions)]
+        report(label, elapsed);
+        return result;
+    }
     #[cfg(debug_assertions)]
     {
         let start = std::time::Instant::now();
@@ -48,6 +69,29 @@ pub fn time_update<R>(label: &str, update: impl FnOnce() -> R) -> R {
     {
         let _ = label;
         update()
+    }
+}
+
+thread_local! {
+    /// Whether no timed update is running on this thread (the next one is the outermost).
+    static OUTERMOST: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Whether this timed update is the outermost one; dropping it frees the slot again when it is,
+/// also when the update panics.
+struct Outermost(bool);
+
+impl Outermost {
+    fn enter() -> Self {
+        Self(OUTERMOST.with(|free| free.replace(false)))
+    }
+}
+
+impl Drop for Outermost {
+    fn drop(&mut self) {
+        if self.0 {
+            OUTERMOST.with(|free| free.set(true));
+        }
     }
 }
 
@@ -73,6 +117,19 @@ fn report(label: &str, elapsed: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_outermost_timed_update_is_a_stall() {
+        let outer = Outermost::enter();
+        assert!(outer.0);
+        {
+            let inner = Outermost::enter();
+            assert!(!inner.0, "a reduce inside a view update is the same stall");
+        }
+        assert!(!Outermost::enter().0, "the outer update still runs");
+        drop(outer);
+        assert!(Outermost::enter().0, "the next update is outermost again");
+    }
 
     #[test]
     fn budgets_classify_durations() {

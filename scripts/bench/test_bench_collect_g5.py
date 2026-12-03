@@ -138,8 +138,8 @@ class G5CollectTestCase(unittest.TestCase):
 
         for target, replacement in (
                 ("ready", self.fake), ("stop", self.stopped.append), ("InputDevice", FakeDevice),
-                ("KWinScripts", FakeKWin), ("drive_g5", drive), ("settle_device", self.settled.append),
-                ("require_kwin", lambda: None),
+                ("window_control", FakeKWin), ("drive_g5", drive), ("settle_device", self.settled.append),
+                ("require_compositor", lambda: None),
                 ("require_no_instance", lambda: self.instance_checks.append(len(self.fake.calls)))):
             patcher = patch.object(bench_collect, target, replacement)
             patcher.start()
@@ -438,7 +438,7 @@ class G5GateTests(G5CollectTestCase):
     def test_unavailable_kwin_opens_no_device_and_launches_nothing(self):
         def refuse():
             raise CaptureError("UNSUPPORTED_COMPOSITOR: KWin is required")
-        with patch.object(bench_collect, "require_kwin", refuse), \
+        with patch.object(bench_collect, "require_compositor", refuse), \
                 self.assertRaisesRegex(CaptureError, "^UNSUPPORTED_COMPOSITOR"):
             self.rows()
         self.assertEqual((FakeDevice.instances, self.fake.calls), ([], []))

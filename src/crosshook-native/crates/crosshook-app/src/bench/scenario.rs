@@ -1,4 +1,4 @@
-//! The G4/G5/G8 scenario allowlist and the `CROSSHOOK_BENCH_SCENARIO` decision.
+//! The G4/G5/G6/G8 scenario allowlist and the `CROSSHOOK_BENCH_SCENARIO` decision.
 
 use std::sync::atomic::AtomicBool;
 
@@ -10,7 +10,7 @@ use super::util::claim;
 static SCENARIO_ERROR_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// Compiled-in scenario names, in the order the runner drives them.
-const ALL: [Scenario; 11] = [
+const ALL: [Scenario; 12] = [
     Scenario::Search,
     Scenario::ToggleFavorite,
     Scenario::ToggleOptimization,
@@ -22,6 +22,7 @@ const ALL: [Scenario; 11] = [
     Scenario::LibrarySearch,
     Scenario::LibraryGrid,
     Scenario::LibraryList,
+    Scenario::LibraryGamepad,
 ];
 
 /// The scenario the runner selected for this process.
@@ -47,6 +48,8 @@ pub(super) enum Scenario {
     LibraryGrid,
     /// Native only: G4 scroll of the production Library list.
     LibraryList,
+    /// Native only: controller D-pad moves between the production Library's cards.
+    LibraryGamepad,
 }
 
 impl Scenario {
@@ -64,6 +67,7 @@ impl Scenario {
             Self::LibrarySearch => "library_search",
             Self::LibraryGrid => "library_grid",
             Self::LibraryList => "library_list",
+            Self::LibraryGamepad => "library_gamepad",
         }
     }
 

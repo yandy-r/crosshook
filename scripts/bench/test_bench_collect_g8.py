@@ -173,8 +173,8 @@ class G8CollectTestCase(unittest.TestCase):
 
         for target, replacement in (
                 ("ready", self.fake), ("stop", self.stopped.append), ("InputDevice", FakeDevice),
-                ("KWinScripts", FakeKWin), ("drive_g8", drive), ("settle_device", lambda dev: None),
-                ("require_kwin", lambda: None), ("require_no_instance", lambda: None),
+                ("window_control", FakeKWin), ("drive_g8", drive), ("settle_device", lambda dev: None),
+                ("require_compositor", lambda: None), ("require_no_instance", lambda: None),
                 ("MemorySampler", FakeSampler), ("PidRecorder", recorder),
                 ("GpuProbe", lambda: bench_g8session.GpuProbe(lambda pids: self.sample(pids)))):
             patcher = patch.object(bench_collect, target, replacement)

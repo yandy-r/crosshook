@@ -75,8 +75,8 @@ class HealthCollectTests(unittest.TestCase):
 
         for target, replacement in (
                 ("ready", self.fake), ("stop", self.stopped.append), ("InputDevice", FakeDevice),
-                ("KWinScripts", FakeKWin), ("drive_g4", drive_g4), ("settle_device", lambda dev: None),
-                ("require_kwin", lambda: None), ("require_no_instance", lambda: None),
+                ("window_control", FakeKWin), ("drive_g4", drive_g4), ("settle_device", lambda dev: None),
+                ("require_compositor", lambda: None), ("require_no_instance", lambda: None),
                 ("await_health_page", await_health_page)):
             patcher = patch.object(bench_collect, target, replacement)
             patcher.start()

@@ -23,7 +23,7 @@ SUMS = "SHA256SUMS"
 LOCK_NAME = ".bench.lock"
 BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 MAX_WALK_LEVELS = 4
-OBSERVATION_GLOBS = ("G5-*.csv", "G8-*.csv")  # driven metrics' raw observations, sealed with the shim logs
+OBSERVATION_GLOBS = ("G4-*.csv", "G5-*.csv", "G6-*.csv", "G8-*.csv")  # driven metrics' raw observations, sealed with the shim logs
 
 
 def lock_output(output: Path) -> int:
@@ -84,6 +84,20 @@ def write_private(path: Path, data: str) -> None:
         handle.write(data)
 
 
+def write_observation(env: dict[str, str], name: str, text: str) -> Path:
+    """(Re)write `observations/<name>` in the bench root, beside the shim logs; `finalize_raw` seals it.
+
+    Collectors rewrite their file after every launch, so a later failure keeps the evidence so far.
+    """
+    directory = Path(env["HOME"]).parent / "observations"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    path = directory / name
+    if os.path.lexists(path):
+        path.unlink()
+    write_private(path, text)
+    return path
+
+
 def write_manifest(raw_dir: Path, data: dict) -> None:
     text = json.dumps({"schema": SCHEMA, **data}, indent=2, sort_keys=True) + "\n"
     write_private(raw_dir / MANIFEST, text)
@@ -120,13 +134,15 @@ def _copy_private(source: Path, target: Path) -> None:
 
 def finalize_raw(raw_dir: Path, root: Path | None, output: Path, written: list[Path],
                  manifest: dict, binary_sha256: str | None = None) -> None:
-    """Move shim logs, G5/G8 observation CSVs and result files into the raw run directory, then seal it.
+    """Move shim logs, G6 stall logs, observation CSVs and result files into the raw run directory, then seal it.
 
     Runs even after a failed capture so partial evidence stays checksummed. Only the
     result files this run wrote (`written`) are sealed; symlinks are never followed.
     """
     present = root / "present" if root else None
-    for log in sorted(present.rglob("wlpresent-*.log")) if present and present.is_dir() else []:
+    logs = ([*present.rglob("wlpresent-*.log"), *present.rglob("stalls.log"), *present.rglob("pacing/mangohud/*.csv")]
+            if present and present.is_dir() else [])
+    for log in sorted(logs):
         if log.is_file():
             _copy_private(log, raw_dir / "present" / log.relative_to(present))
     observations = root / "observations" if root else None

@@ -47,6 +47,7 @@ from bench_input import (
     LETTER_KEYS,
     InputDevice,
 )
+from bench_gamepad import BTN_DPAD_LEFT, BTN_DPAD_RIGHT
 from bench_kwin import KWinScripts
 from bench_present import FocusTail, toplevel_frames
 
@@ -57,7 +58,11 @@ G5_KEYS = {"search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE),
            "route_switch": (KEY_ENTER,),
            "health_table": (KEY_ENTER,),
            # Native only: the production Library's search field (bench_cli.NATIVE_SCENARIOS).
-           "library_search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE)}
+           "library_search": (LETTER_KEYS[ALLOWED_SEARCH], KEY_BACKSPACE),
+           # Native only: D-pad right/left on the bench gamepad move focus between Library cards. The
+           # caller passes a GamepadDevice as `dev` for it (bench_collect).
+           "library_gamepad": (BTN_DPAD_RIGHT, BTN_DPAD_LEFT)}
+GAMEPAD_SCENARIOS = frozenset({"library_gamepad"})
 CURSOR_DX, CURSOR_DY = 640, 450
 CLOCK_MAX_HALF_RTT_NS = 2_000_000    # a best round trip above 4 ms cannot support a frame-level mapping
 # The app's `t_perf_us` resolution, added to the uncertainty and the fast-pair tolerance. Classic's

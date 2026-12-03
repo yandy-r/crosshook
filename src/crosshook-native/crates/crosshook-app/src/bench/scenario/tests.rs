@@ -25,7 +25,8 @@ fn every_allowlisted_name_round_trips() {
             "health_scroll",
             "library_search",
             "library_grid",
-            "library_list"
+            "library_list",
+            "library_gamepad"
         ]
     );
     for scenario in ALL {
@@ -152,6 +153,7 @@ fn library_scenarios_are_selected_through_the_env_and_do_not_defer() {
         ("library_search", Scenario::LibrarySearch),
         ("library_grid", Scenario::LibraryGrid),
         ("library_list", Scenario::LibraryList),
+        ("library_gamepad", Scenario::LibraryGamepad),
     ] {
         assert_eq!(
             parse_scenario(&env(Some("1"), Some(raw))),
