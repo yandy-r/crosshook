@@ -41,6 +41,7 @@ impl Render for View {
         self.focus.begin_frame(window, cx);
         let before = checkbox("before", &mut self.focus, window, cx);
         let this = cx.entity().downgrade();
+        let body_ids = ["adv.nested", "adv.args"];
         let mut section = CollapsibleSection::new(SECTION, "Advanced");
         if self.holds {
             section = section.body_holds(|id| id.as_str().starts_with("adv."));
@@ -55,12 +56,12 @@ impl Render for View {
                 })
                 .ok();
             })
+            // The body borrows this frame's data: the closure need not be `'static`.
             .body(|focus, window, cx| {
                 div()
                     .flex()
                     .flex_col()
-                    .child(checkbox("adv.nested", focus, window, cx))
-                    .child(checkbox("adv.args", focus, window, cx))
+                    .children(body_ids.iter().map(|id| checkbox(id, focus, window, cx)))
                     .into_any_element()
             })
             .build(&mut self.focus, window, cx);

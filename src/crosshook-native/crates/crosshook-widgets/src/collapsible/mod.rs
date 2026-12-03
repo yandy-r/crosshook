@@ -38,13 +38,15 @@ use crate::theme::styles::{self, IconSize, TextRole};
 use crate::theme::{ColorToken, Theme};
 
 type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-type Body = Box<dyn FnOnce(&mut FocusLayer, &mut Window, &mut App) -> AnyElement>;
-type Holds = Box<dyn Fn(&FocusId) -> bool>;
+type Body<'a> = Box<dyn FnOnce(&mut FocusLayer, &mut Window, &mut App) -> AnyElement + 'a>;
+type Holds<'a> = Box<dyn Fn(&FocusId) -> bool + 'a>;
 
 /// A collapsible section. Its header's focus id is the id it is built with. Debug selectors:
 /// `collapsible:<id>` on the header, `collapsible-open:<id>` on its chevron while expanded, and
 /// `collapsible-body:<id>` on the drawn body.
-pub struct CollapsibleSection {
+///
+/// `'a` lets the body closure borrow the frame's data; it runs inside [`Self::build`].
+pub struct CollapsibleSection<'a> {
     id: SharedString,
     title: SharedString,
     expanded: bool,
@@ -52,11 +54,11 @@ pub struct CollapsibleSection {
     layer: u32,
     description: Option<SharedString>,
     on_toggle: Option<OnToggle>,
-    body: Option<Body>,
-    holds: Option<Holds>,
+    body: Option<Body<'a>>,
+    holds: Option<Holds<'a>>,
 }
 
-impl CollapsibleSection {
+impl<'a> CollapsibleSection<'a> {
     /// A collapsed section with header focus id `id` and title `title` (drawn uppercase, read
     /// as given).
     pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
@@ -106,7 +108,7 @@ impl CollapsibleSection {
     /// Builds the body; called only while expanded, so its controls register only then.
     pub fn body(
         mut self,
-        f: impl FnOnce(&mut FocusLayer, &mut Window, &mut App) -> AnyElement + 'static,
+        f: impl FnOnce(&mut FocusLayer, &mut Window, &mut App) -> AnyElement + 'a,
     ) -> Self {
         self.body = Some(Box::new(f));
         self
@@ -115,7 +117,7 @@ impl CollapsibleSection {
     /// Which focus ids the body's controls use (usually a prefix match). When the owner collapses
     /// the section while one of them holds focus, focus goes back to the header instead of
     /// wherever the focus layer would repair it.
-    pub fn body_holds(mut self, f: impl Fn(&FocusId) -> bool + 'static) -> Self {
+    pub fn body_holds(mut self, f: impl Fn(&FocusId) -> bool + 'a) -> Self {
         self.holds = Some(Box::new(f));
         self
     }
