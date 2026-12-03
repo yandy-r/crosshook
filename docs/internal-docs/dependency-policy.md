@@ -91,6 +91,18 @@ owns the pins and the upgrade policy:
 - `allow-git` stays empty unless ADR-0006's exit plan moves to a git pin; that PR
   adds the upstream URL.
 
+## Transitive version caps
+
+A transitive crate with an upstream regression is held back with a version range on a
+direct (dev-)dependency, which caps it in the one workspace lockfile for every crate
+(Classic and the CLI included), not with `[patch.crates-io]` or a git source. Each cap
+names its issue and ships with a test that fails on the bad release, so lifting the
+cap is a version bump plus a green test.
+
+| Crate      | Cap             | Declared in                         | Why                                                                                                                                                                   | Test                                       |
+| ---------- | --------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `blocking` | `>=1.6.2, <1.7` | `crosshook-ui` `[dev-dependencies]` | 1.7.0 keeps idle pool threads alive, each waking every 500 ms (YAN-2836, GitHub #961, upstream smol-rs/blocking#83). Lift once a release with the upstream fix ships. | `crosshook-ui/tests/idle_blocking_pool.rs` |
+
 ## Bundled assets
 
 `cargo deny` checks crate licences only. Third-party files embedded in a binary
