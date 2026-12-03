@@ -1,8 +1,9 @@
 //! The launch options sub-tabs (YAN-885): the strip of Classic's
 //! `LaunchSubTabs.tsx` and the Offline ([`OfflineTab`]), Environment
 //! ([`EnvironmentTab`], with the ProtonDB guidance card [`ProtonDbCard`]),
-//! Command Arguments ([`CommandArgsTab`]) and Steam Options
-//! ([`SteamOptionsTab`]) bodies. The Gamescope, MangoHud and Optimizations
+//! Command Arguments ([`CommandArgsTab`]), Steam Options
+//! ([`SteamOptionsTab`]) and Optimizations ([`OptimizationsTab`], on the
+//! shared [`record_tab::RecordTab`]) bodies. The Gamescope and MangoHud
 //! bodies show a placeholder naming the issue that ports them
 //! ([`body_owner`]).
 //!
@@ -63,9 +64,11 @@ mod command_args_tab;
 mod environment_tab;
 mod events;
 mod offline_tab;
+mod optimizations_tab;
 mod placeholder;
 mod protondb_card;
 mod protondb_flow;
+mod record_tab;
 mod section;
 mod steam_options_tab;
 
@@ -96,14 +99,17 @@ use crate::screens::autosave_chip::AutosaveChip;
 pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
 pub use offline_tab::OfflineTab;
+pub use optimizations_tab::{OptimizationsSpec, OptimizationsTab};
 pub use placeholder::body_owner;
 pub use protondb_card::ProtonDbCard;
+pub use record_tab::{RecordSpec, RecordTab};
 pub use steam_options_tab::SteamOptionsTab;
 
 use chip::ChipOwner;
 use command_args_tab::build as build_command_args;
 use environment_tab::build as build_environment;
 use offline_tab::build as build_offline;
+use optimizations_tab::build as build_optimizations;
 use section::hidden_heading;
 use steam_options_tab::build as build_steam_options;
 
@@ -159,6 +165,7 @@ pub struct LaunchSubTabs {
     offline: Entity<OfflineTab>,
     environment: Entity<EnvironmentTab>,
     command_args: Entity<CommandArgsTab>,
+    optimizations: Entity<OptimizationsTab>,
     steam_options: Entity<SteamOptionsTab>,
     /// The Environment tab's ProtonDB card, when the host has the port.
     protondb: Option<Entity<ProtonDbCard>>,
@@ -176,6 +183,8 @@ impl LaunchSubTabs {
             cx.new(|cx| EnvironmentTab::new(host.port.clone(), host.overlays.clone(), cx));
         let offline = cx.new(|_| OfflineTab::new(host.port.clone()));
         let command_args = cx.new(|cx| CommandArgsTab::new(host.port.clone(), cx));
+        let optimizations =
+            cx.new(|cx| OptimizationsTab::new(host.port.clone(), host.overlays.clone(), cx));
         let steam_options = cx.new(|_| {
             SteamOptionsTab::new(
                 host.port.clone(),
@@ -196,6 +205,7 @@ impl LaunchSubTabs {
         let subscriptions = vec![
             cx.observe(&environment, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&command_args, |this, _, cx| this.sections_changed(cx)),
+            cx.observe(&optimizations, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&offline, |this, _, cx| this.sync_offline_concern(cx)),
         ];
         Self {
@@ -205,6 +215,7 @@ impl LaunchSubTabs {
             offline,
             environment,
             command_args,
+            optimizations,
             steam_options,
             protondb,
             offline_concern: false,
@@ -226,6 +237,11 @@ impl LaunchSubTabs {
     /// The Command Arguments tab's state.
     pub fn command_args(&self) -> &Entity<CommandArgsTab> {
         &self.command_args
+    }
+
+    /// The Optimizations tab's state.
+    pub fn optimizations(&self) -> &Entity<OptimizationsTab> {
+        &self.optimizations
     }
 
     /// The ProtonDB card's state, when the host has the port.
@@ -303,6 +319,9 @@ impl LaunchSubTabs {
         self.command_args.update(cx, |tab, cx| {
             tab.sync_profile(Some((name.clone(), method)), cx);
         });
+        self.optimizations.update(cx, |tab, cx| {
+            tab.sync(Some((name.clone(), method)), cx);
+        });
         self.sync_steam_options(cx);
         self.sync_protondb(cx);
         self.offline
@@ -323,6 +342,7 @@ impl LaunchSubTabs {
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
         self.command_args
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
+        self.optimizations.update(cx, |tab, cx| tab.sync(None, cx));
         self.steam_options.update(cx, |tab, cx| tab.sync(None, cx));
         self.sync_protondb(cx);
         self.offline.update(cx, offline_tab::OfflineTab::unload);
@@ -351,50 +371,6 @@ impl LaunchSubTabs {
         cx.notify();
     }
 
-    /// A change of an autosaved tab: speak the merged chip's new status
-    /// through the polite region, refresh the Steam preview's inputs and redraw.
-    fn sections_changed(&mut self, cx: &mut Context<Self>) {
-        let status = chip::read(&self.environment, &self.command_args, cx).status;
-        if status.tone == AutosaveTone::Idle {
-            self.announced = None;
-        } else {
-            let message = AutosaveChip::message(&status);
-            if self.announced.as_deref() != Some(message.as_str()) {
-                if let Some(announcer) = self.host.announcer.as_ref() {
-                    announcer.announce(&message, Politeness::Polite, cx);
-                }
-                self.announced = Some(message);
-            }
-        }
-        self.sync_steam_options(cx);
-        cx.notify();
-    }
-
-    /// Hands the Steam Options tab the profile with the other tabs' current records.
-    fn sync_steam_options(&mut self, cx: &mut Context<Self>) {
-        // A tab still holding another profile (a deferred switch) lends no
-        // record: the preview then uses the shown profile's saved one.
-        let request = self.profile.as_ref().map(|profile| {
-            let name = profile.name.as_str();
-            let environment = self.environment.read(cx);
-            let env_vars = (environment.profile() == Some(name)
-                && environment.switching().is_none())
-            .then(|| environment.current_record())
-            .flatten();
-            let args_tab = self.command_args.read(cx);
-            let args = (args_tab.profile() == Some(name) && args_tab.switching().is_none())
-                .then(|| args_tab.current())
-                .flatten();
-            SteamPreviewRequest {
-                name: profile.name.clone(),
-                env_vars,
-                args,
-            }
-        });
-        self.steam_options
-            .update(cx, |tab, cx| tab.sync(request, cx));
-    }
-
     /// Builds the sub-tabs and registers their controls with `focus`: the
     /// hidden heading, the strip and the selected tab's body with the chip in
     /// its header. Empty while no profile is shown.
@@ -405,7 +381,16 @@ impl LaunchSubTabs {
         cx: &mut App,
     ) -> AnyElement {
         let theme = Theme::global(cx).clone();
-        let (strip, offline, environment, command_args, steam_options, merged, overlays) = {
+        let (
+            strip,
+            offline,
+            environment,
+            command_args,
+            optimizations,
+            steam_options,
+            merged,
+            overlays,
+        ) = {
             let this = tabs.read(cx);
             let Some(strip) = &this.strip else {
                 return div().into_any_element();
@@ -415,8 +400,9 @@ impl LaunchSubTabs {
                 this.offline.clone(),
                 this.environment.clone(),
                 this.command_args.clone(),
+                this.optimizations.clone(),
                 this.steam_options.clone(),
-                chip::read(&this.environment, &this.command_args, cx),
+                chip::read(this, cx),
                 this.host.overlays.clone(),
             )
         };
@@ -453,6 +439,15 @@ impl LaunchSubTabs {
             }
             LaunchSubTab::CommandArguments => build_command_args(
                 &command_args,
+                chip,
+                overlays.as_ref(),
+                &theme,
+                focus,
+                window,
+                cx,
+            ),
+            LaunchSubTab::Optimizations => build_optimizations(
+                &optimizations,
                 chip,
                 overlays.as_ref(),
                 &theme,

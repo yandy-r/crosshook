@@ -15,10 +15,9 @@ use super::section::{text_line, Section};
 /// The issue that ports `tab`'s body; `None` once the body is ported.
 pub fn body_owner(tab: LaunchSubTab) -> Option<&'static str> {
     match tab {
-        LaunchSubTab::Gamescope | LaunchSubTab::MangoHud | LaunchSubTab::Optimizations => {
-            Some("M3-02 (YAN-891)")
-        }
-        LaunchSubTab::Environment
+        LaunchSubTab::Gamescope | LaunchSubTab::MangoHud => Some("M3-02 (YAN-891)"),
+        LaunchSubTab::Optimizations
+        | LaunchSubTab::Environment
         | LaunchSubTab::Offline
         | LaunchSubTab::SteamOptions
         | LaunchSubTab::CommandArguments => None,

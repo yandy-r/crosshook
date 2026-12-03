@@ -36,7 +36,7 @@ impl Render for Harness {
     }
 }
 
-fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<LaunchSubTabs>) {
+pub(super) fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<LaunchSubTabs>) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
     let tabs = tabs_with(fake, cx);
     let host = tabs.clone();
@@ -120,7 +120,7 @@ fn the_bodies_follow_the_selection(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     sim.render(cx);
-    // A ready report causes no switch: the first tab's placeholder shows.
+    // A ready report causes no switch: the first tab (Optimizations) shows.
     assert!(sim.drawn(cx, "section:Launch Optimizations").is_some());
 
     tabs.update(cx, |t, cx| t.select(LaunchSubTab::Environment, cx));

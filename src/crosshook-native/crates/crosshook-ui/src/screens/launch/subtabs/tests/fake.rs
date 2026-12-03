@@ -10,14 +10,16 @@ use crosshook_view_model::launch::options::protondb::{
     Acceptance, CatalogEnvIndex, LookupResult, SuggestionSet,
 };
 use crosshook_view_model::launch::options::{
-    CommandArgEntry, CommandArgs, EnvVarRecord, OfflineReport, SteamPreview, VerifiedTrainerHash,
+    BundledPreset, CapabilityStatus, CommandArgEntry, CommandArgs, EnvVarRecord, OfflineReport,
+    OptimizationEntry, OptimizationsRecord, SteamPreview, VerifiedTrainerHash,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use crate::bridge::{
     command_args_test_load, environment_test_load, CommandArgsLoad, CommandArgsSaveJob,
     CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, LocalFuture, ProtonDbPort, SteamPreviewRequest,
+    LaunchOptionsPort, LocalFuture, OptimizationPresetAction, OptimizationsLoad,
+    OptimizationsSaveJob, OptimizationsSaveOutcome, ProtonDbPort, SteamPreviewRequest,
 };
 
 #[derive(Default)]
@@ -63,6 +65,18 @@ pub(in super::super) struct Backend {
     pub dismissals: Vec<(String, String, String)>,
     /// The optimization catalog's env pairs.
     pub catalog_env: CatalogEnvIndex,
+    /// The launch optimization catalog (`None`: loading it fails).
+    pub optimization_catalog: Option<Vec<OptimizationEntry>>,
+    /// The bundled presets.
+    pub bundled: Vec<BundledPreset>,
+    /// The host capabilities.
+    pub capabilities: Vec<CapabilityStatus>,
+    /// The optimizations each profile loads.
+    pub optimizations: BTreeMap<String, OptimizationsRecord>,
+    /// Every committed optimizations write.
+    pub optimization_saves: Vec<(String, OptimizationsRecord)>,
+    /// Every preset action.
+    pub preset_actions: Vec<OptimizationPresetAction>,
 }
 
 impl ProtonDbPort for Fake {
@@ -232,6 +246,45 @@ impl LaunchOptionsPort for Fake {
             });
         }
         Box::pin(ready(outcome))
+    }
+
+    fn optimization_catalog(&self) -> LocalFuture<Result<Vec<OptimizationEntry>, ServiceError>> {
+        let catalog = self.0.borrow().optimization_catalog.clone();
+        Box::pin(ready(catalog.ok_or_else(|| {
+            ServiceError::new(ServiceErrorKind::Internal, "catalog unavailable")
+        })))
+    }
+
+    fn bundled_optimization_presets(
+        &self,
+    ) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        Box::pin(ready(Ok(self.0.borrow().bundled.clone())))
+    }
+
+    fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
+        Box::pin(ready(Ok(self.0.borrow().capabilities.clone())))
+    }
+
+    fn load_optimizations(
+        &self,
+        name: String,
+    ) -> LocalFuture<Result<OptimizationsLoad, ServiceError>> {
+        Box::pin(ready(Ok(self.optimizations_load(&name))))
+    }
+
+    fn save_optimizations(
+        &self,
+        job: OptimizationsSaveJob,
+    ) -> LocalFuture<OptimizationsSaveOutcome> {
+        let outcome = self.optimizations_outcome(job);
+        self.held_or_ready(outcome)
+    }
+
+    fn optimization_preset(
+        &self,
+        action: OptimizationPresetAction,
+    ) -> LocalFuture<Result<OptimizationsLoad, ServiceError>> {
+        Box::pin(ready(Ok(self.apply_preset(action))))
     }
 
     fn steam_preview(

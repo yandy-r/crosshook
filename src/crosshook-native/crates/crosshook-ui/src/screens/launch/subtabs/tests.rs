@@ -11,8 +11,10 @@ use gpui::{AppContext as _, Entity, TestAppContext};
 use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 
 mod command_args;
-mod drawn;
+pub(super) mod drawn;
 mod fake;
+mod fake_optimizations;
+mod optimizations;
 mod protondb;
 mod protondb_switch;
 mod steam;
