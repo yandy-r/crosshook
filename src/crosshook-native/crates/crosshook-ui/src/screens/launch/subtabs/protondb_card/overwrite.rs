@@ -30,7 +30,9 @@ use crosshook_view_model::launch::options::protondb::{
     OverwriteResolution, ProtonDbIntent, OVERWRITE_TITLE,
 };
 use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::overlay::{DismissPolicy, ModalCx, ModalSpec, OverlayId, Overlays};
+use crosshook_widgets::overlay::{
+    DismissPolicy, ModalCx, ModalSpec, OverlayId, Overlays, WeakOverlays,
+};
 use crosshook_widgets::protondb::{OverwriteDialog, CANCEL};
 use gpui::{div, AnyElement, App, Context, IntoElement as _, ScrollHandle, WeakEntity, Window};
 
@@ -129,6 +131,7 @@ impl LaunchSubTabs {
         // A fresh handle per modal: it opens scrolled to the first conflict.
         let scroll = ScrollHandle::new();
         let (me, on_close) = (cx.weak_entity(), cx.weak_entity());
+        let stack = overlays.downgrade();
         let spec = ModalSpec::new(OVERWRITE_TITLE)
             .dismiss(DismissPolicy::DIALOG)
             .width(WIDTH)
@@ -140,7 +143,7 @@ impl LaunchSubTabs {
             });
         overlays.open_modal(
             spec,
-            move |mcx, focus, window, cx| content(&me, &scroll, mcx, focus, window, cx),
+            move |mcx, focus, window, cx| content(&me, &stack, &scroll, mcx, focus, window, cx),
             cx,
         )
     }
@@ -184,6 +187,7 @@ impl LaunchSubTabs {
 /// The modal's body, drawn from the card's current state.
 fn content(
     tabs: &WeakEntity<LaunchSubTabs>,
+    stack: &WeakOverlays,
     scroll: &ScrollHandle,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
@@ -191,8 +195,19 @@ fn content(
     cx: &mut App,
 ) -> AnyElement {
     let Some(entity) = tabs.upgrade() else {
+        close_when_orphaned(stack, mcx.id, cx);
         return div().into_any_element();
     };
+    let orphaned = entity
+        .read(cx)
+        .protondb()
+        .is_none_or(|card| card.read(cx).overwrite_modal != Some(mcx.id));
+    if orphaned {
+        // Forgotten while another overlay covered it (profile switch, card
+        // hidden, release): it goes as soon as it is on top again.
+        close_when_orphaned(stack, mcx.id, cx);
+        return div().into_any_element();
+    }
     let (pending, editable) = {
         let this = entity.read(cx);
         let Some(card) = this.protondb() else {
@@ -226,4 +241,20 @@ fn content(
             cancel.update(cx, LaunchSubTabs::protondb_cancel).ok();
         })
         .build(mcx, focus, window, cx)
+}
+
+/// Closes the forgotten confirmation `id` once it is the top overlay, so it
+/// never takes an overlay above it along. Deferred: closing runs its dismiss
+/// handler, which finds the handle gone and does nothing.
+fn close_when_orphaned(stack: &WeakOverlays, id: OverlayId, cx: &mut App) {
+    let Some(overlays) = stack.upgrade() else {
+        return;
+    };
+    if overlays.is_top(id, cx) {
+        cx.defer(move |cx| {
+            if overlays.is_top(id, cx) {
+                overlays.close(id, cx);
+            }
+        });
+    }
 }

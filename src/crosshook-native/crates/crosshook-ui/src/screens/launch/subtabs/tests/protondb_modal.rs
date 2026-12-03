@@ -395,6 +395,15 @@ fn closing_the_modal_leaves_another_overlay_above_it_alone(cx: &mut TestAppConte
         cx.read(|cx| page.overlays.is_open(above, cx)),
         "the other overlay was not closed with the confirmation"
     );
+    // Once the dialog above goes, the obsolete confirmation goes too.
+    cx.update(|cx| page.overlays.close(above, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.read(|cx| page.overlays.depth(cx)),
+        0,
+        "the forgotten confirmation closed itself once it was on top"
+    );
+    assert_nothing_written(&fake, &page, cx);
 }
 
 #[gpui::test]
