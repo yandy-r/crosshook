@@ -7,8 +7,34 @@ use gpui::{
 };
 
 use super::Shell;
-use crate::screens::health::{self, HealthScreen};
+use std::rc::Rc;
+
+use gpui::WeakEntity;
+
+use crate::screens::health::{self, HealthLinks, HealthScreen};
+use crate::screens::library::DetailTab;
 use crate::shell::Route;
+
+/// Fix opens the profile's editor in Hero Detail (Classic `handleFixNavigation`); the
+/// other links switch routes.
+fn health_links(shell: WeakEntity<Shell>) -> HealthLinks {
+    let open = shell.clone();
+    HealthLinks {
+        open_profile: Rc::new(move |name, window, cx| {
+            open.update(cx, |shell, cx| {
+                let shown = shell.hero.is_some() && shell.hero_card(name, cx).is_some();
+                if shown {
+                    shell.open_hero(name, DetailTab::Profiles, window, cx);
+                }
+                shown
+            })
+            .unwrap_or(false)
+        }),
+        navigate: Rc::new(move |route, window, cx| {
+            _ = shell.update(cx, |shell, cx| shell.navigate(route, window, cx));
+        }),
+    }
+}
 
 impl Shell {
     /// The Health page, when it is the current route and its host was given.
@@ -25,6 +51,8 @@ impl Shell {
         }
         if let Some(host) = self.host.health.clone() {
             let screen = cx.new(|cx| HealthScreen::new(host, window, cx));
+            let links = health_links(cx.entity().downgrade());
+            screen.update(cx, |screen, _| screen.set_links(links));
             cx.observe(&screen, |shell, _, cx| {
                 if shell.route() == Route::Health {
                     cx.notify();

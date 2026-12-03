@@ -164,16 +164,18 @@ fn open_main_window(
             let library_scenario = bridge::bench::enabled()
                 .then(bridge::bench::library_scenario)
                 .flatten();
+            let health_scroll = bridge::bench::enabled() && bridge::bench::health_scroll();
+            let shell_scenario = library_scenario.is_some() || health_scroll;
             let idle_probe = if bridge::bench::enabled() {
                 // G6: open the stall log (and write its header) before any window, so before
                 // READY; inert unless `CROSSHOOK_BENCH_STALL_LOG` is set.
                 bridge::bench::stall_log::arm();
-                if library_scenario.is_none()
+                if !shell_scenario
                     && std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1")
                 {
                     return crate::bench::open(options, session, cx);
                 }
-                if library_scenario.is_some() {
+                if shell_scenario {
                     // Marks carry CLOCK_MONOTONIC microseconds; declare the resolution.
                     bridge::bench::clock_floor();
                 }
@@ -200,6 +202,9 @@ fn open_main_window(
                 });
                 if let Some(scenario) = library_scenario {
                     crate::bench::library::attach(&shell, scenario, window, cx);
+                }
+                if health_scroll {
+                    crate::bench::health::attach(&shell, window, cx);
                 }
                 shell
             })?;

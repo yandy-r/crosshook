@@ -142,12 +142,12 @@ impl Probe {
     }
 }
 
-type FrameTask = Box<dyn FnOnce(&mut Window, &mut App)>;
+pub(super) type FrameTask = Box<dyn FnOnce(&mut Window, &mut App)>;
 
 /// Runs `task` on the first frame after READY was written: the runner ignores markers that come
 /// before READY, and a warm 500-profile load can finish before the first frame is presented.
 /// Until then it re-checks once per frame (a few frames at startup).
-fn after_ready(window: &mut Window, task: FrameTask) {
+pub(super) fn after_ready(window: &mut Window, task: FrameTask) {
     window.on_next_frame(move |window, cx| {
         if bench::ready_written() {
             task(window, cx);

@@ -7,7 +7,7 @@
 //! run a background batch: at most one runs, and changes during it collapse into one
 //! trailing re-run.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use super::model::{CachedSnapshot, Report, StartupHealth, Summary, UNKNOWN_PROFILE};
@@ -15,6 +15,7 @@ use super::table::{self, Sort, SortField, StatusFilter};
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
 
 mod favorites;
+mod versions;
 
 /// The text of the scan failure alert.
 pub const SCAN_FAILED: &str = "Health scan failed. Check app logs for details.";
@@ -61,6 +62,15 @@ pub enum HealthIntent {
     Filter(StatusFilter),
     /// Apply the (debounced) search text.
     Search(String),
+    /// Check the version status of every displayed profile, one at a time.
+    CheckVersions,
+    /// One profile's version check finished.
+    VersionChecked {
+        /// Profile name.
+        name: String,
+        /// The computed status (`game_updated`, …); `None` when the check failed.
+        status: Option<String>,
+    },
     /// Favorite flags changed: read them again (no re-validation).
     FavoritesChanged,
     /// The favorite profile names arrived.
@@ -88,6 +98,22 @@ pub enum HealthEffect {
     },
     /// Read the favorite profile names.
     LoadFavorites,
+    /// Check one profile's version status.
+    CheckVersion {
+        /// Profile name.
+        name: String,
+    },
+}
+
+/// "Check All Versions" in progress.
+#[derive(Clone, Debug, Default)]
+struct VersionScan {
+    done: usize,
+    total: usize,
+    queue: VecDeque<String>,
+    /// A profile changed while the running check was in flight: its result describes
+    /// the old state and is dropped.
+    stale: bool,
 }
 
 /// Health dashboard state.
@@ -117,6 +143,11 @@ pub struct HealthDashboard {
     announce: bool,
     announcement: Option<String>,
     rechecking: BTreeSet<String>,
+    version_scan: Option<VersionScan>,
+    /// Statuses the last version scan computed. The service does not store them, and
+    /// the batch reads the stored snapshot, so they are laid over each batch until a
+    /// profile change or game exit (which can record a new snapshot) or the next scan.
+    version_statuses: std::collections::HashMap<String, String>,
     /// The live favorite names, once read: they override the batch's flags.
     favorites: Option<Arc<BTreeSet<String>>>,
     sort: Sort,
@@ -248,6 +279,7 @@ impl HealthDashboard {
                 .iter()
                 .filter(|report| report.name != UNKNOWN_PROFILE)
                 .map(|report| favorites::overlay(report, favorites.as_deref()))
+                .map(|report| self.overlay_version(report))
                 .collect(),
         );
         self.summary = Some(summary);
@@ -379,8 +411,12 @@ impl ViewModel for HealthDashboard {
                 Vec::new()
             }
             HealthIntent::CachedLoaded(Err(error)) => {
-                // Snapshots are advisory; only an unavailable store degrades the page.
-                self.degraded = error.kind == ServiceErrorKind::Unavailable;
+                // Snapshots are advisory; only an unavailable store degrades the page, and
+                // then nothing cached is shown beside the banner.
+                if error.kind == ServiceErrorKind::Unavailable {
+                    self.degraded = true;
+                    self.cached = Arc::default();
+                }
                 Vec::new()
             }
             HealthIntent::StartupLoaded(result) => {
@@ -429,6 +465,10 @@ impl ViewModel for HealthDashboard {
             }
             HealthIntent::ProfilesChanged => {
                 self.epoch += 1;
+                self.version_statuses.clear();
+                if let Some(scan) = self.version_scan.as_mut() {
+                    scan.stale = true;
+                }
                 self.background_batch().into_iter().collect()
             }
             HealthIntent::BatchLoaded { seq, result } => self.batch_loaded(seq, result),
@@ -455,6 +495,8 @@ impl ViewModel for HealthDashboard {
                 self.refresh_visible();
                 Vec::new()
             }
+            HealthIntent::CheckVersions => self.check_versions(),
+            HealthIntent::VersionChecked { name, status } => self.version_checked(name, status),
             HealthIntent::FavoritesChanged => vec![HealthEffect::LoadFavorites],
             HealthIntent::FavoritesLoaded(result) => {
                 self.favorites_loaded(result);

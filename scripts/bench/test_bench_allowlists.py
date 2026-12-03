@@ -20,6 +20,9 @@ UNION_MEMBER = re.compile(r"^\s*\| '([a-z_]+)'", re.MULTILINE)
 PHASE_UNION = re.compile(r"export type BenchMarkPhase =(.*?);", re.DOTALL)
 FIXTURE_ROWS = NATIVE / "crates/crosshook-core/examples/bench_fixtures/tests.rs"
 FIXTURE_MIN_ROWS = re.compile(r"const HEALTH_MIN_ROWS: usize = (\d+);")
+NATIVE_HEALTH_PROBE = NATIVE / "crates/crosshook-ui/src/bench/health.rs"
+NATIVE_MIN_ROWS = re.compile(r"const HEALTH_MIN_ROWS: usize = (\d+);")
+NATIVE_WAIT = re.compile(r"const HEALTH_WAIT: Duration = Duration::from_secs\((\d+)\);")
 
 
 def read(path: Path) -> str:
@@ -82,6 +85,12 @@ class TypeScriptAllowlistTests(unittest.TestCase):
         fixture = FIXTURE_MIN_ROWS.search(read(FIXTURE_ROWS))
         self.assertIsNotNone(fixture, "bench_fixtures/tests.rs: HEALTH_MIN_ROWS not found; update this test")
         self.assertEqual(int(fixture.group(1)), bench_events.HEALTH_MIN_ROWS)
+        native = read(NATIVE_HEALTH_PROBE)
+        rows, wait = NATIVE_MIN_ROWS.search(native), NATIVE_WAIT.search(native)
+        self.assertIsNotNone(rows, "crosshook-ui bench/health.rs: HEALTH_MIN_ROWS not found; update this test")
+        self.assertIsNotNone(wait, "crosshook-ui bench/health.rs: HEALTH_WAIT not found; update this test")
+        self.assertEqual(int(rows.group(1)), bench_events.HEALTH_MIN_ROWS)
+        self.assertEqual(int(wait.group(1)), bench_events.HEALTH_WAIT_S)
 
 
 class RunnerAllowlistTests(unittest.TestCase):

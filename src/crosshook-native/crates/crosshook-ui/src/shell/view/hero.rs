@@ -176,7 +176,7 @@ impl Shell {
 
     /// Opens Hero Detail for library card `name`: the card becomes the Library's selection (so
     /// Back returns to it) and the shown tab gets focus once drawn.
-    fn open_hero(
+    pub(super) fn open_hero(
         &mut self,
         name: &str,
         tab: DetailTab,

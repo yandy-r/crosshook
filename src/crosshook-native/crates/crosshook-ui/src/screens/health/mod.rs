@@ -11,16 +11,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crosshook_view_model::health::{
-    CachedSnapshot, HealthDashboard, HealthIntent, Report, SortDirection as VmDirection, SortField,
+    CachedSnapshot, HealthDashboard, HealthIntent, SortDirection as VmDirection, SortField,
 };
 use crosshook_widgets::form::TextInputState;
 use crosshook_widgets::r#virtual::{SortDirection, SortState, VirtualTableState};
 use crosshook_widgets::theme::Theme;
-use gpui::{AppContext as _, Context, Entity, Task, Window};
+use gpui::{App, AppContext as _, Context, Entity, Task, Window};
 
 use crate::bridge::{self, EffectRunner};
+use crate::shell::Route;
 
 mod details;
+mod overview;
+mod panels;
 mod table;
 mod view;
 
@@ -51,11 +54,25 @@ pub struct HealthHost {
     pub events: EventsFn,
 }
 
+/// Opens Hero Detail's Profiles tab for a profile; `false` when the Library cannot show it.
+pub type OpenProfileFn = Rc<dyn Fn(&str, &mut Window, &mut App) -> bool>;
+/// Switches the shell to a route.
+pub type NavigateFn = Rc<dyn Fn(Route, &mut Window, &mut App)>;
+
+/// The page's ways out, given by the shell once it builds the page.
+#[derive(Clone)]
+pub struct HealthLinks {
+    /// "Fix": the profile's editor in Hero Detail.
+    pub open_profile: OpenProfileFn,
+    /// "Go to Library" and "Fix Proton Paths" (the Proton Manager's migration review).
+    pub navigate: NavigateFn,
+}
+
 /// The page's state.
 pub struct HealthScreen {
     vm: HealthDashboard,
     runner: Rc<dyn EffectRunner<HealthDashboard>>,
-    live: VirtualTableState<Arc<Report>>,
+    live: VirtualTableState<table::HealthRow>,
     cached: VirtualTableState<CachedSnapshot>,
     /// The visible rows last handed to the table.
     shown: Option<Arc<Vec<usize>>>,
@@ -66,6 +83,14 @@ pub struct HealthScreen {
     debounce: Option<Task<()>>,
     /// The profile whose details show under the table.
     selected: Option<String>,
+    /// Which supporting panels are open (runtime-only; Classic opens the first).
+    panels_open: [bool; panels::COUNT],
+    links: Option<HealthLinks>,
+    /// The panels' rollups, for the rows below (by pointer).
+    rollups: Rc<panels::Rollups>,
+    rolled: Option<Arc<Vec<Arc<crosshook_view_model::health::Report>>>>,
+    /// "Could not open …" after a Fix the Library could not show.
+    fix_failed: Option<String>,
     _events: Task<()>,
 }
 
@@ -86,6 +111,11 @@ impl HealthScreen {
             search_text: String::new(),
             debounce: None,
             selected: None,
+            panels_open: panels::OPEN_BY_DEFAULT,
+            links: None,
+            fix_failed: None,
+            rollups: Rc::default(),
+            rolled: None,
             _events: events,
         };
         screen.send(HealthIntent::Mount, cx);
@@ -98,7 +128,7 @@ impl HealthScreen {
     }
 
     /// The live table's state (tests and the bench probe).
-    pub fn live_table(&self) -> &VirtualTableState<Arc<Report>> {
+    pub fn live_table(&self) -> &VirtualTableState<table::HealthRow> {
         &self.live
     }
 
@@ -123,27 +153,33 @@ impl HealthScreen {
     /// Hands the view-model's rows to the tables when they changed.
     fn sync_tables(&mut self, _: &mut Context<Self>) {
         let visible = self.vm.visible().clone();
-        if self
-            .shown
+        let cached = self.vm.cached().clone();
+        let cached_changed = self
+            .shown_cached
             .as_ref()
-            .is_none_or(|shown| !Arc::ptr_eq(shown, &visible))
+            .is_none_or(|shown| !Arc::ptr_eq(shown, &cached));
+        if cached_changed
+            || self
+                .shown
+                .as_ref()
+                .is_none_or(|shown| !Arc::ptr_eq(shown, &visible))
         {
-            let rows = self.vm.rows();
-            self.live.set_rows(
-                visible
-                    .iter()
-                    .filter_map(|&index| rows.get(index).cloned())
-                    .collect(),
-            );
+            // Trends and cache ages compare against the snapshots, so both inputs count.
+            self.live
+                .set_rows(table::rows(&self.vm, chrono::Local::now().fixed_offset()));
             self.live.show_sort(Some(table_sort(self.vm.sort())));
             self.shown = Some(visible);
         }
-        let cached = self.vm.cached().clone();
+        let rows = self.vm.rows().clone();
         if self
-            .shown_cached
+            .rolled
             .as_ref()
-            .is_none_or(|shown| !Arc::ptr_eq(shown, &cached))
+            .is_none_or(|rolled| !Arc::ptr_eq(rolled, &rows))
         {
+            self.rollups = Rc::new(panels::Rollups::of(self.vm.summary(), &rows));
+            self.rolled = Some(rows);
+        }
+        if cached_changed {
             self.cached.set_rows(self.vm.cached_rows());
             self.shown_cached = Some(cached);
         }
@@ -158,6 +194,27 @@ impl HealthScreen {
             if !shown {
                 self.selected = None;
             }
+        }
+    }
+
+    /// The shell's navigation for Fix, Go to Library and Fix Proton Paths.
+    pub fn set_links(&mut self, links: HealthLinks) {
+        self.links = Some(links);
+    }
+
+    /// Fix: opens the profile's editor, or explains why it could not.
+    fn fix(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let opened = self
+            .links
+            .clone()
+            .is_some_and(|links| (links.open_profile)(&name, window, cx));
+        self.fix_failed = (!opened).then_some(name);
+        cx.notify();
+    }
+
+    fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(links) = self.links.clone() {
+            (links.navigate)(route, window, cx);
         }
     }
 

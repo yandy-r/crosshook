@@ -26,6 +26,7 @@ struct Backend {
     cached: Option<Result<Vec<CachedSnapshot>, ServiceError>>,
     batches: VecDeque<Pending<Summary>>,
     singles: Vec<(String, Pending<Report>)>,
+    versions: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +48,11 @@ impl HealthPort for Fake {
     fn cached(&self) -> LocalFuture<Result<Vec<CachedSnapshot>, ServiceError>> {
         let answer = self.0.borrow().cached.clone().unwrap_or(Ok(Vec::new()));
         Box::pin(std::future::ready(answer))
+    }
+
+    fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
+        self.0.borrow_mut().versions.push(name);
+        Box::pin(std::future::ready(Ok("matched".to_owned())))
     }
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
@@ -466,4 +472,208 @@ fn five_hundred_profiles_sort_filter_and_scroll_within_budget(cx: &mut TestAppCo
         assert!(range.end == 500, "the last row is drawn: {range:?}");
         assert!(range.len() < 50, "rows are culled: {range:?}");
     });
+}
+
+/// A recorder for the shell's links.
+#[derive(Default)]
+struct Links {
+    opened: RefCell<Vec<String>>,
+    routes: RefCell<Vec<Route>>,
+}
+
+fn link(o: &Opened, cx: &mut TestAppContext, can_open: bool) -> Rc<Links> {
+    let links = Rc::new(Links::default());
+    let (open, nav) = (links.clone(), links.clone());
+    o.harness.update(cx, |h, cx| {
+        h.screen.update(cx, |screen, _| {
+            screen.set_links(HealthLinks {
+                open_profile: Rc::new(move |name, _, _| {
+                    open.opened.borrow_mut().push(name.to_owned());
+                    can_open
+                }),
+                navigate: Rc::new(move |route, _, _| nav.routes.borrow_mut().push(route)),
+            });
+        });
+    });
+    links
+}
+
+fn proton_issue(mut report: Report) -> Report {
+    report.issues = vec![Issue {
+        field: "steam.proton_path".into(),
+        ..Issue::default()
+    }];
+    report
+}
+
+#[gpui::test]
+fn panels_toggle_and_show_classic_rollups(cx: &mut TestAppContext) {
+    let mut failing = report("crashy", Status::Broken, 1);
+    if let Some(m) = failing.metadata.as_mut() {
+        m.failure_count_30d = 2;
+    }
+    let o = open(
+        cx,
+        startup(vec![failing, report("fine", Status::Healthy, 0)]),
+    );
+    assert!(o
+        .sim
+        .drawn(cx, "collapsible-body:health.panel.issues")
+        .is_some());
+    assert!(o
+        .sim
+        .drawn(cx, "collapsible-body:health.panel.failures")
+        .is_none());
+    o.sim.click(cx, "health.panel.failures");
+    assert!(o
+        .sim
+        .drawn(cx, "collapsible-body:health.panel.failures")
+        .is_some());
+    o.harness.read_with(cx, |h, cx| {
+        assert_eq!(h.screen.read(cx).panels_open, [true, true, false, false]);
+    });
+}
+
+#[gpui::test]
+fn check_all_versions_shows_progress_then_rescans(cx: &mut TestAppContext) {
+    let o = open(
+        cx,
+        startup(vec![
+            report("a", Status::Healthy, 0),
+            report("b", Status::Stale, 1),
+        ]),
+    );
+    let before = o.backend.borrow().batches.len();
+    o.sim.click(cx, "health.check-versions");
+    cx.run_until_parked();
+    assert_eq!(o.backend.borrow().versions, ["b", "a"], "display order");
+    assert_eq!(model(&o, cx, HealthDashboard::version_progress), None);
+    assert_eq!(
+        o.backend.borrow().batches.len(),
+        before + 1,
+        "then one batch"
+    );
+    assert!(model(&o, cx, HealthDashboard::loading));
+}
+
+#[gpui::test]
+fn fix_opens_the_profile_or_says_why_it_could_not(cx: &mut TestAppContext) {
+    let o = open(cx, startup(vec![report("broken", Status::Broken, 1)]));
+    let links = link(&o, cx, false);
+    focus_rows(&o, cx);
+    o.sim.tap_key(cx, "enter");
+    o.sim.click(cx, "health.fix");
+    assert_eq!(*links.opened.borrow(), ["broken"]);
+    assert!(o.sim.drawn(cx, "health.fix-failed").is_some());
+
+    let links = link(&o, cx, true);
+    o.sim.click(cx, "health.fix");
+    assert_eq!(*links.opened.borrow(), ["broken"]);
+    assert!(o.sim.drawn(cx, "health.fix-failed").is_none());
+}
+
+#[gpui::test]
+fn fix_proton_paths_appears_for_two_profiles_and_opens_the_proton_manager(cx: &mut TestAppContext) {
+    let o = open(
+        cx,
+        startup(vec![
+            proton_issue(report("a", Status::Broken, 0)),
+            proton_issue(report("b", Status::Broken, 0)),
+        ]),
+    );
+    let links = link(&o, cx, true);
+    o.sim.click(cx, "health.fix-proton");
+    assert_eq!(*links.routes.borrow(), [Route::ProtonManager]);
+}
+
+#[gpui::test]
+fn status_cells_show_trends_and_stale_cached_snapshots(cx: &mut TestAppContext) {
+    let o = open(
+        cx,
+        Backend {
+            cached: Some(Ok(vec![
+                CachedSnapshot {
+                    profile_name: "worse".into(),
+                    status: Status::Healthy,
+                    issue_count: 0,
+                    checked_at: "2026-01-01T00:00:00Z".into(),
+                },
+                CachedSnapshot {
+                    profile_name: "same".into(),
+                    status: Status::Stale,
+                    issue_count: 1,
+                    checked_at: chrono::Utc::now().to_rfc3339(),
+                },
+            ])),
+            ..startup(vec![
+                report("worse", Status::Broken, 1),
+                report("same", Status::Stale, 1),
+            ])
+        },
+    );
+    let rows = o.harness.read_with(cx, |h, cx| {
+        table::rows(
+            h.screen.read(cx).model(),
+            chrono::Local::now().fixed_offset(),
+        )
+    });
+    let worse = rows.iter().find(|r| r.report.name == "worse").expect("row");
+    assert_eq!(
+        worse.trend,
+        Some(crosshook_view_model::health::signals::Trend::Up)
+    );
+    assert!(worse.cached_days.is_some_and(|d| d > 7));
+    let same = rows.iter().find(|r| r.report.name == "same").expect("row");
+    assert_eq!((same.trend, same.cached_days), (None, None));
+}
+
+#[gpui::test]
+fn an_empty_library_offers_go_to_library(cx: &mut TestAppContext) {
+    let o = open(cx, startup(Vec::new()));
+    let tx = o
+        .backend
+        .borrow_mut()
+        .batches
+        .pop_front()
+        .expect("quiet refresh");
+    tx.send(Ok(summary(Vec::new()))).unwrap();
+    cx.run_until_parked();
+    let links = link(&o, cx, true);
+    o.sim.click(cx, "health.go-library");
+    assert_eq!(*links.routes.borrow(), [Route::Library]);
+}
+
+#[test]
+fn the_status_cell_reads_its_trend_and_cache_age() {
+    let row = |trend, cached_days| table::HealthRow {
+        report: Arc::new(report("x", Status::Broken, 1)),
+        trend,
+        cached_days,
+    };
+    use crosshook_view_model::health::signals::Trend;
+    assert_eq!(table::status_cell(&row(None, None)).as_ref(), "✕ Broken");
+    assert_eq!(
+        table::status_cell(&row(Some(Trend::Up), Some(12))).as_ref(),
+        "✕ Broken ↓ (cached 12d ago)"
+    );
+    assert_eq!(
+        table::status_cell(&row(Some(Trend::Down), None)).as_ref(),
+        "✕ Broken ↑"
+    );
+}
+
+#[test]
+fn a_snapshot_is_stale_past_seven_whole_days_like_classic() {
+    let now = chrono::DateTime::parse_from_rfc3339("2026-12-10T12:00:00Z").unwrap();
+    assert_eq!(
+        table::stale_days("2026-12-03T00:00:00Z", now),
+        Some(7),
+        "7.5 days"
+    );
+    assert_eq!(
+        table::stale_days("2026-12-03T12:00:00Z", now),
+        None,
+        "exactly 7"
+    );
+    assert_eq!(table::stale_days("not a date", now), Some(8));
 }

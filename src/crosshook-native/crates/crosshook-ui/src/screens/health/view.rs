@@ -6,16 +6,16 @@ use crosshook_view_model::health::{HealthIntent, StatusFilter};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::r#virtual::VirtualTable;
-use crosshook_widgets::skeleton::Skeleton;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
-use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
+use crosshook_widgets::theme::{LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Div, Entity, InteractiveElement as _,
     IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::{field_of, HealthScreen, RECHECK_ALL_ID, TABLE_HEIGHT, TABLE_ID};
-use crate::format::format_relative_time;
+use crate::shell::Route;
+use crosshook_widgets::text::sanitize;
 
 /// Draws the page and registers its controls in the content zone.
 pub fn build(
@@ -34,13 +34,21 @@ pub fn build(
     let unknown = vm.has_unknown_profile();
     let degraded = vm.degraded();
     let announcement = vm.announcement().map(str::to_owned);
-    let cards = cards(&theme, view, cx);
-    let pills = status_pills(&theme, view);
+    let fix_failed = view.fix_failed.clone();
+    let cards = super::overview::cards(&theme, view, cx);
+    let pills = super::overview::status_pills(&theme, view);
 
     let retry = failed.then(|| {
-        button(&theme, screen, "health.retry", "Retry", false, |s, cx| {
-            s.send(HealthIntent::RecheckAll, cx);
-        })
+        button(
+            &theme,
+            screen,
+            "health.retry",
+            "Retry",
+            false,
+            |s, _, cx| {
+                s.send(HealthIntent::RecheckAll, cx);
+            },
+        )
         .build(focus, window, cx)
     });
     let recheck_label = if loading {
@@ -54,13 +62,23 @@ pub fn build(
         RECHECK_ALL_ID,
         recheck_label,
         loading,
-        |s, cx| s.send(HealthIntent::RecheckAll, cx),
+        |s, _, cx| s.send(HealthIntent::RecheckAll, cx),
     )
     .build(focus, window, cx);
 
     let mut page = div().flex().flex_col().gap(theme.spacing(12.0));
     if let Some(retry) = retry {
         page = page.child(alert(&theme, "health.error", SCAN_FAILED).child(retry));
+    }
+    if let Some(name) = fix_failed {
+        page = page.child(alert_text(
+            &theme,
+            "health.fix-failed",
+            format!(
+                "Could not open {}. The profile may have been removed from the library.",
+                sanitize(&name, 80, "the profile")
+            ),
+        ));
     }
     if unknown {
         page = page.child(alert(&theme, "health.unknown", UNKNOWN_PROFILE_ALERT));
@@ -94,12 +112,31 @@ pub fn build(
         );
     if let Some(summary) = &summary {
         if !loading && summary.total == 0 {
-            page = page.child(muted(&theme, "No profiles configured yet."));
+            let go = button(
+                &theme,
+                screen,
+                "health.go-library",
+                "Go to Library",
+                false,
+                |s, window, cx| s.navigate(Route::Library, window, cx),
+            )
+            .build(focus, window, cx);
+            page = page.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme.spacing(8.0))
+                    .child(muted(&theme, "No profiles configured yet."))
+                    .child(go),
+            );
+        } else if summary.broken == 0 && summary.stale == 0 && summary.total > 0 {
+            page = page.child(muted(&theme, "All profiles are healthy."));
         }
     }
 
     if summary.is_some() {
         page = page.child(live_section(screen, &theme, focus, window, cx));
+        page = page.child(super::panels::build(screen, &theme, focus, window, cx));
     } else if has_cached {
         page = page.child(cached_section(screen, &theme, focus, window, cx));
     }
@@ -121,7 +158,7 @@ fn button(
     id: &'static str,
     label: &'static str,
     disabled: bool,
-    on: impl Fn(&mut HealthScreen, &mut gpui::Context<HealthScreen>) + 'static,
+    on: impl Fn(&mut HealthScreen, &mut Window, &mut gpui::Context<HealthScreen>) + 'static,
 ) -> Focusable {
     action(
         theme,
@@ -141,7 +178,7 @@ pub(super) fn action(
     label: gpui::SharedString,
     a11y: A11y,
     disabled: bool,
-    on: impl Fn(&mut HealthScreen, &mut gpui::Context<HealthScreen>) + 'static,
+    on: impl Fn(&mut HealthScreen, &mut Window, &mut gpui::Context<HealthScreen>) + 'static,
 ) -> Focusable {
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
         .apply(div().flex().items_center().justify_center())
@@ -151,12 +188,20 @@ pub(super) fn action(
     let screen = screen.downgrade();
     Focusable::new(id, Zone::Content, a11y, face)
         .disabled(disabled)
-        .on_activate(move |_, cx| {
-            _ = screen.update(cx, |screen, cx| on(screen, cx));
+        .on_activate(move |window, cx| {
+            _ = screen.update(cx, |screen, cx| on(screen, window, cx));
         })
 }
 
 fn alert(theme: &Theme, id: &'static str, text: &'static str) -> gpui::Stateful<Div> {
+    alert_text(theme, id, text)
+}
+
+fn alert_text(
+    theme: &Theme,
+    id: &'static str,
+    text: impl Into<gpui::SharedString>,
+) -> gpui::Stateful<Div> {
     styles::tone(theme, Tone::Danger)
         .apply(div().id(id).role(gpui::Role::Alert))
         .debug_selector(move || id.to_owned())
@@ -165,7 +210,7 @@ fn alert(theme: &Theme, id: &'static str, text: &'static str) -> gpui::Stateful<
         .gap(theme.spacing(8.0))
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
-        .child(text)
+        .child(text.into())
 }
 
 fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str) -> AnyElement {
@@ -184,7 +229,12 @@ pub(super) fn muted(theme: &Theme, text: impl Into<gpui::SharedString>) -> Div {
         .child(text.into())
 }
 
-fn heading(theme: &Theme, eyebrow: &str, title: &'static str, description: &'static str) -> Div {
+pub(super) fn heading(
+    theme: &Theme,
+    eyebrow: &str,
+    title: &'static str,
+    description: &'static str,
+) -> Div {
     div()
         .flex()
         .flex_col()
@@ -202,107 +252,6 @@ fn heading(theme: &Theme, eyebrow: &str, title: &'static str, description: &'sta
         .child(muted(theme, description))
 }
 
-fn cards(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyElement {
-    let vm = &view.vm;
-    let row = div()
-        .id("health.cards")
-        .debug_selector(|| "health.cards".to_owned())
-        .flex()
-        .flex_wrap()
-        .gap(theme.spacing(12.0));
-    if vm.loading() && vm.summary().is_none() {
-        // Static under reduced motion (the skeleton checks it).
-        return row
-            .children((0..4).map(|i| {
-                Skeleton::card(gpui::ElementId::NamedInteger(
-                    "health.card.skeleton".into(),
-                    i,
-                ))
-                .size(theme.scaled(160.), theme.scaled(72.))
-                .lines(2)
-                .build(theme, cx)
-            }))
-            .into_any_element();
-    }
-    let summary = vm.summary();
-    let value = |pick: fn(&crosshook_view_model::health::Summary) -> usize| {
-        summary.map_or_else(|| "—".to_owned(), |s| pick(s).to_string())
-    };
-    let cards = [
-        ("Total", value(|s| s.total), ColorToken::Accent),
-        ("Healthy", value(|s| s.healthy), ColorToken::Success),
-        ("Stale", value(|s| s.stale), ColorToken::Warning),
-        ("Broken", value(|s| s.broken), ColorToken::Danger),
-    ];
-    row.children(cards.into_iter().map(|(label, value, accent)| {
-        let id = format!("health.card.{}", label.to_lowercase());
-        div()
-            .id(gpui::SharedString::from(id.clone()))
-            .debug_selector(move || id.clone())
-            .role(gpui::Role::Group)
-            .aria_label(format!("{label}: {value}"))
-            .min_w(theme.scaled(140.))
-            .flex()
-            .flex_col()
-            .px(theme.spacing(12.0))
-            .py(theme.spacing(8.0))
-            .rounded(theme.spacing(8.0))
-            .border_1()
-            .border_color(theme.color(ColorToken::BorderMuted))
-            .bg(theme.color(ColorToken::Surface))
-            .child(
-                styles::text(theme, TextRole::Title)
-                    .apply(div())
-                    .text_color(theme.color(accent))
-                    .child(value),
-            )
-            .child(muted(theme, label))
-    }))
-    .into_any_element()
-}
-
-fn status_pills(theme: &Theme, view: &HealthScreen) -> AnyElement {
-    let vm = &view.vm;
-    let mut pills: Vec<String> = Vec::new();
-    if vm.loading() {
-        pills.push("Checking profile health…".to_owned());
-    }
-    match vm.summary() {
-        Some(summary) => {
-            if !summary.validated_at.is_empty() {
-                pills.push(format!(
-                    "Last checked {}",
-                    format_relative_time(
-                        &summary.validated_at,
-                        chrono::Local::now().fixed_offset()
-                    )
-                ));
-            }
-            if summary.broken == 0 && summary.stale == 0 && summary.total > 0 {
-                pills.push("All profiles are currently healthy".to_owned());
-            }
-        }
-        None if !vm.cached().is_empty() => {
-            pills.push("Showing cached results while refreshing".to_owned());
-        }
-        None => {}
-    }
-    div()
-        .id("health.pills")
-        .role(gpui::Role::Status)
-        .flex()
-        .flex_wrap()
-        .gap(theme.spacing(6.0))
-        .children(pills.into_iter().map(|text| {
-            styles::tone(theme, Tone::Neutral)
-                .apply(div())
-                .px(theme.spacing(8.0))
-                .rounded_full()
-                .child(text)
-        }))
-        .into_any_element()
-}
-
 fn live_section(
     screen: &Entity<HealthScreen>,
     theme: &Theme,
@@ -318,6 +267,43 @@ fn live_section(
     let search_text = view.search_text.clone();
     let search_state = view.search.clone();
     let selected = view.selected.clone();
+    let progress = view.vm.version_progress();
+    let proton = view.rollups.missing_proton;
+
+    let versions_label: gpui::SharedString = match progress {
+        Some((done, total)) => format!("Checking {done}/{total}…").into(),
+        None => "Check All Versions".into(),
+    };
+    let versions = action(
+        theme,
+        screen,
+        "health.check-versions",
+        versions_label,
+        A11y::new(
+            Role::Button,
+            "Check version status for all displayed profiles",
+        ),
+        progress.is_some(),
+        |s, _, cx| s.send(HealthIntent::CheckVersions, cx),
+    )
+    .build(focus, window, cx);
+    // Classic's Fix Proton Paths opens the migration review, which lives in the
+    // Proton Manager natively.
+    let fix_proton = (proton >= 2).then(|| {
+        action(
+            theme,
+            screen,
+            "health.fix-proton",
+            format!("Fix Proton Paths ({proton})").into(),
+            A11y::new(
+                Role::Button,
+                format!("Fix {proton} profiles with stale Proton paths"),
+            ),
+            false,
+            |s, window, cx| s.navigate(Route::ProtonManager, window, cx),
+        )
+        .build(focus, window, cx)
+    });
 
     let pills: Vec<AnyElement> = StatusFilter::PILLS
         .into_iter()
@@ -409,7 +395,9 @@ fn live_section(
                         Field::new("health.search", "Filter profiles by name").child(search),
                     ),
                 )
-                .child(muted(theme, format!("Showing {shown} of {total}"))),
+                .child(muted(theme, format!("Showing {shown} of {total}")))
+                .child(versions)
+                .children(fix_proton),
         )
         .child(wide(theme, "health.table.scroll", TABLE_HEIGHT, table))
         .when(shown == 0 && total > 0, |el| {
