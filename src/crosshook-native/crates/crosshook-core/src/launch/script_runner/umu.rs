@@ -98,7 +98,7 @@ pub(crate) fn resolved_umu_store_for_env(request: &LaunchRequest) -> Option<Stri
 /// `pfx` directory and leaves it alone. A prefix without a `pfx` directory has
 /// the same value in both keys, so it is unchanged. `custom_env_vars` are
 /// applied later and still win.
-pub(super) fn point_umu_wineprefix_at_compat_data(env: &mut BTreeMap<String, String>) {
+pub(crate) fn point_umu_wineprefix_at_compat_data(env: &mut BTreeMap<String, String>) {
     let Some(compat_data) = env
         .get("STEAM_COMPAT_DATA_PATH")
         .filter(|path| !path.trim().is_empty())

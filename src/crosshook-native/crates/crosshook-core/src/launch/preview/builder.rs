@@ -4,10 +4,10 @@ use super::environment::{
     inject_mangohud_config_preview_env, merge_custom_preview_env_only,
     merge_optimization_and_custom_preview_env,
 };
-use super::sections::{build_proton_setup, build_trainer_info, resolve_working_directory};
+use super::proton_paths::ResolvedProtonPaths;
+use super::sections::{build_cleared_variables, build_trainer_info, resolve_working_directory};
 use super::types::{LaunchPreview, PreviewValidation, ResolvedLaunchMethod, UmuDecisionPreview};
 use crate::launch::command_arguments::{resolve_command_arguments, CommandArgumentResolveError};
-use crate::launch::env::WINE_ENV_VARS_TO_CLEAR;
 use crate::launch::optimizations::{
     build_steam_launch_options_command, resolve_launch_directives,
     resolve_launch_directives_for_method, LaunchDirectives,
@@ -54,8 +54,21 @@ fn build_preview(
     let gamescope_config = request.effective_gamescope_config();
 
     let inside_gamescope_session = is_inside_gamescope_session();
-    let gamescope_active =
-        gamescope_config.enabled && (gamescope_config.allow_nested || !inside_gamescope_session);
+    // The native builder runs the game directly: it never wraps it in gamescope.
+    let gamescope_supported = resolved_method != ResolvedLaunchMethod::Native;
+    let gamescope_active = gamescope_supported
+        && gamescope_config.enabled
+        && (gamescope_config.allow_nested || !inside_gamescope_session);
+    // The Proton paths the builder runs with (none for native).
+    let proton_paths = match resolved_method {
+        ResolvedLaunchMethod::ProtonRun => {
+            Some(ResolvedProtonPaths::for_proton_run(request, force_no_umu))
+        }
+        ResolvedLaunchMethod::SteamApplaunch => {
+            Some(ResolvedProtonPaths::for_steam_applaunch(request))
+        }
+        ResolvedLaunchMethod::Native => None,
+    };
 
     let (resolved_argument_tokens, command_arguments_error) =
         resolve_preview_command_arguments(request);
@@ -93,6 +106,7 @@ fn build_preview(
         .is_some_and(|d| d.wrappers.iter().any(|w| w.trim() == "mangohud"));
     let gamescope_decision = super::details::build_gamescope_decision(
         &gamescope_config,
+        gamescope_supported,
         gamescope_active,
         inside_gamescope_session,
         gamescope_active && wrappers_had_mangohud,
@@ -116,16 +130,16 @@ fn build_preview(
 
             let mut env = Vec::new();
             collect_host_environment(&mut env);
-            match resolved_method {
-                ResolvedLaunchMethod::SteamApplaunch => {
-                    collect_steam_proton_environment(request, &mut env);
+            match (resolved_method, &proton_paths) {
+                (ResolvedLaunchMethod::SteamApplaunch, Some(paths)) => {
+                    collect_steam_proton_environment(paths, &mut env);
                     merge_optimization_and_custom_preview_env(request, directives, &mut env);
                 }
-                ResolvedLaunchMethod::ProtonRun => {
-                    collect_runtime_proton_environment(request, force_no_umu, &mut env);
+                (ResolvedLaunchMethod::ProtonRun, Some(paths)) => {
+                    collect_runtime_proton_environment(request, paths, &mut env);
                     merge_optimization_and_custom_preview_env(request, directives, &mut env);
                 }
-                ResolvedLaunchMethod::Native => {
+                _ => {
                     merge_custom_preview_env_only(request, &mut env);
                 }
             }
@@ -201,16 +215,16 @@ fn build_preview(
     };
 
     // These sections are independent of directive resolution.
-    let proton_setup = build_proton_setup(request, resolved_method.as_str(), force_no_umu);
+    let proton_setup = proton_paths
+        .as_ref()
+        .map(ResolvedProtonPaths::to_proton_setup);
     let trainer = build_trainer_info(request, resolved_method.as_str());
-    let cleared_variables = if resolved_method != ResolvedLaunchMethod::Native {
-        WINE_ENV_VARS_TO_CLEAR
-            .iter()
-            .map(std::string::ToString::to_string)
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let cleared_variables = build_cleared_variables(
+        request,
+        resolved_method.as_str(),
+        environment.iter().flatten().map(|var| var.key.as_str()),
+        crate::platform::is_flatpak(),
+    );
     let working_directory = resolve_working_directory(request, resolved_method.as_str());
     let generated_at = chrono::Utc::now().to_rfc3339();
 
@@ -287,8 +301,9 @@ fn build_umu_decision_preview(request: &LaunchRequest, force_no_umu: bool) -> Um
         will_use_umu,
         reason,
         csv_coverage,
-        // A GAMEID applies only when umu can run; a Steam trainer never uses it.
-        gameid_resolution: (!force_no_umu)
+        // A GAMEID applies only when umu-run runs the launch (never for a
+        // Steam trainer, nor on direct Proton).
+        gameid_resolution: will_use_umu
             .then(|| request.resolved_umu_game_id.clone())
             .flatten(),
     }

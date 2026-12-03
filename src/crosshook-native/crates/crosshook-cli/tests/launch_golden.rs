@@ -11,7 +11,10 @@
 //! verb, the one Steam and umu use and the only one protonfixes run under
 //! (YAN-2841). D2's environment no longer lists `PROTON_VERB`: direct Proton
 //! takes the verb as that argument, and only umu-run gets it as a variable
-//! (YAN-2860). Only the temporary root and D4's two timestamp
+//! (YAN-2860). D4's Steam game preview lists no `cleared_variables` (and no
+//! `[cleared_variables]` display section): the Steam helper that launches the
+//! game removes no inherited variable; only the trainer builder does
+//! (YAN-2864). Only the temporary root and D4's two timestamp
 //! representations are masked. Every started launch writes one history row.
 //! Replay, invalid UTF-8, CRLF and unterminated lines are intentionally excluded.
 
