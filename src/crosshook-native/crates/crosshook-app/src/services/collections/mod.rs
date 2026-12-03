@@ -5,6 +5,8 @@ mod crud;
 mod defaults;
 mod transfer;
 
+pub use defaults::LaunchDefaultsEdit;
+
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
 

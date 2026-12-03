@@ -21,6 +21,8 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _,
 };
 
+mod defaults;
+mod defaults_render;
 mod members;
 
 use super::super::super::Shell;
@@ -43,6 +45,7 @@ pub(super) struct ViewModal {
     members_error: Option<String>,
     query: String,
     confirm_delete: bool,
+    defaults: defaults::DefaultsEditor,
     busy: bool,
     error: Option<String>,
 }
@@ -96,6 +99,7 @@ impl Shell {
             members_error: None,
             query: String::new(),
             confirm_delete: false,
+            defaults: defaults::DefaultsEditor::default(),
             busy: false,
             error: None,
         });
@@ -103,6 +107,8 @@ impl Shell {
         let request_state = state.clone();
         let dismiss_state = state.clone();
         let search_input = self.collections.search_input.clone();
+        let env_inputs = self.collections.env_inputs.clone();
+        env_inputs.borrow_mut().clear();
         let weak = cx.weak_entity();
         let request_weak = weak.clone();
         let spec = ModalSpec::new(title)
@@ -111,11 +117,11 @@ impl Shell {
             .width(VIEW_WIDTH)
             .initial_focus("edit")
             .on_dismiss_request(move |_, _, cx| {
-                // A delete is in flight: keep the modal until it settles.
+                // A delete or defaults save is in flight: keep the modal until it settles.
                 if request_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| view.busy)
+                    .is_some_and(|view| view.busy || view.defaults.saving)
                 {
                     return;
                 }
@@ -125,7 +131,7 @@ impl Shell {
                 let idle = dismiss_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| !view.busy);
+                    .is_some_and(|view| !view.busy && !view.defaults.saving);
                 if idle {
                     *dismiss_state.borrow_mut() = None;
                 }
@@ -221,6 +227,19 @@ impl Shell {
                         ))
                         .into_any_element(),
                 );
+                let editor = state.borrow().as_ref().map(|view| view.defaults.clone());
+                if let Some(editor) = editor {
+                    let dcx = defaults_render::DefaultsCx {
+                        mcx,
+                        theme: &theme,
+                        shell: weak.clone(),
+                        env_inputs: &env_inputs,
+                        busy,
+                    };
+                    body.extend(defaults_render::defaults_section(
+                        &dcx, &editor, focus, window, cx,
+                    ));
+                }
                 let search_state = state.clone();
                 let search_weak = weak.clone();
                 let search_id = mcx.focus_id("search").as_str().to_owned();
@@ -337,6 +356,7 @@ impl Shell {
                     view.modal = Some(id);
                 }
                 self.reload_collection_members(cx);
+                self.reload_collection_defaults(cx);
             }
             None => *self.collections.view.borrow_mut() = None,
         }
