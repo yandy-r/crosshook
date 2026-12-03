@@ -252,7 +252,17 @@ fn open(cx: &mut TestAppContext, with_board: bool) -> Opened {
         let board = with_board.then(|| {
             let port = port.clone();
             let overlays = overlays.clone();
-            cx.new(|cx| NagBoard::new(NagBoardHost { port, events: None }, overlays, cx))
+            cx.new(|cx| {
+                NagBoard::new(
+                    NagBoardHost {
+                        port,
+                        events: None,
+                        links: None,
+                    },
+                    overlays,
+                    cx,
+                )
+            })
         });
         let clipboard: Rc<dyn Clipboard> = Rc::new(MemoryClipboard::default());
         let console = cx.new(|_| Console::new(true, Rc::new(|_, _| {}), clipboard.clone()));

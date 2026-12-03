@@ -7,15 +7,22 @@
 //! and an action row) and its controls are built in that order, so Tab (and
 //! the D-pad and A, which the shell sends as the arrow keys and Enter)
 //! reaches every banner before the page's own controls: Copy install
-//! command, when the catalog has one, then Dismiss, always a labelled
-//! button. Catalog text is untrusted: every line goes through `one_line`.
-//! Nothing here has a timer, polls or calls the app; the buttons only
-//! report to the board, which owns the dismissal and its write.
+//! command, when the catalog has one, then Open documentation, when the
+//! nag has a documentation link and the board a link backend, then
+//! Dismiss, always a labelled button. Catalog text is untrusted: every line
+//! goes through `one_line`. Nothing here has a timer, polls or calls the
+//! app; Copy and Dismiss report to the board, which owns the dismissal and
+//! its write, and Open documentation hands the link to
+//! [`open_link`](crate::platform::links::open_link), which checks it
+//! against the `crosshook-app` allow-list before the OpenURI portal sees it
+//! and toasts a fixed, link-free error when it is refused or fails.
 
 mod readiness;
 mod steam_deck_caveats;
 mod umu_install;
 
+#[cfg(all(test, feature = "test-support"))]
+mod docs_tests;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
 
@@ -37,6 +44,7 @@ use gpui::{
 };
 
 use crate::platform::clipboard::{Clipboard, SystemClipboard};
+use crate::platform::links::open_link;
 use crate::screens::nag_board::NagBoard;
 
 /// Focus-id prefix of every nag banner and its controls.
@@ -50,6 +58,8 @@ const MAX_LINE: usize = crosshook_view_model::nags::MAX_GUIDANCE_LINE;
 const MAX_NAME: usize = 80;
 /// The visible label of every Copy button.
 const COPY_LABEL: &str = "Copy install command";
+/// The visible label of every Open documentation button.
+const DOCS_LABEL: &str = "Open documentation";
 /// The visible label of every Dismiss button.
 const DISMISS_LABEL: &str = "Dismiss";
 /// The toast title once the install command is on the clipboard.
@@ -93,7 +103,7 @@ struct Banner {
     icon: (Icon, ColorToken),
     /// The body lines under the heading.
     body: Vec<AnyElement>,
-    /// The action row: Copy install command, then Dismiss.
+    /// The action row: Copy install command, Open documentation, then Dismiss.
     actions: Vec<AnyElement>,
 }
 
@@ -263,6 +273,39 @@ fn copy(
         overlays.toast(ToastSpec::info(COPIED), cx);
     })
     .build(focus, window, cx)
+}
+
+/// The Open documentation button of the nag: `nag.<key>.docs`, labelled
+/// `label` for assistive tech. Opens `url` (an `https://` link the bridge
+/// kept) through the board's link backend: the allow-list check, then the
+/// OpenURI portal; a refused or failed link raises a fixed error toast and
+/// the banner stays. `None` when the board has no link backend, so no
+/// button is drawn that could not act.
+#[allow(clippy::too_many_arguments)] // The banner's drawing context travels together.
+fn docs(
+    board: &Entity<NagBoard>,
+    id: &NagId,
+    url: &str,
+    label: String,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let links = board.read(cx).links()?.clone();
+    let overlays = board.read(cx).overlays().clone();
+    let url = url.to_owned();
+    Some(
+        action(
+            control_id(id, "docs"),
+            label,
+            ButtonVariant::Secondary,
+            DOCS_LABEL,
+            theme,
+        )
+        .on_activate(move |_, cx| open_link(links.clone(), &overlays, url.clone(), cx).detach())
+        .build(focus, window, cx),
+    )
 }
 
 /// The tool's display name, flattened and bounded, for titles and labels.

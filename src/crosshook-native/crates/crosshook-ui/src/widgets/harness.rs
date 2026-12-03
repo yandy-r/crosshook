@@ -20,6 +20,7 @@ use gpui::{
 
 use super::{nags, platform_banner};
 use crate::bridge::{LocalFuture, NagsPort};
+use crate::platform::links::{ExternalLinks, LinkOpenError};
 use crate::screens::nag_board::fake::{FakePort, Script};
 use crate::screens::nag_board::{NagBoard, NagBoardHost};
 use crate::testing::{self, Simulator};
@@ -139,18 +140,70 @@ impl Render for Harness {
     }
 }
 
-/// Opens the host on `page` over `port`. The first frame is drawn, so a port
-/// that answers at once has already answered.
+/// A link backend that records every link it is asked to open and answers
+/// with `answer`, the way the bridge's allow-listed portal backend would.
+pub(super) struct FakeLinks {
+    /// The links asked for, in order.
+    pub(super) opened: RefCell<Vec<String>>,
+    /// What every open answers.
+    pub(super) answer: Result<(), LinkOpenError>,
+}
+
+impl FakeLinks {
+    /// A backend whose every open answers `answer`.
+    pub(super) fn answering(answer: Result<(), LinkOpenError>) -> Rc<Self> {
+        Rc::new(Self {
+            opened: RefCell::default(),
+            answer,
+        })
+    }
+
+    /// The links asked for so far, in order.
+    pub(super) fn opened(&self) -> Vec<String> {
+        self.opened.borrow().clone()
+    }
+}
+
+impl ExternalLinks for FakeLinks {
+    fn open(&self, url: String, _: &mut gpui::App) -> LocalFuture<Result<(), LinkOpenError>> {
+        self.opened.borrow_mut().push(url);
+        let answer = self.answer;
+        Box::pin(async move { answer })
+    }
+}
+
+/// Opens the host on `page` over `port`, with no link backend, so no banner
+/// offers Open documentation. The first frame is drawn, so a port that
+/// answers at once has already answered.
 pub(super) fn open(
     cx: &mut TestAppContext,
     page: Page,
     port: Rc<dyn NagsPort>,
 ) -> (Simulator, Entity<Harness>, Entity<NagBoard>) {
+    open_with_links(cx, page, port, None)
+}
+
+/// [`open`] with `links` as the board's link backend.
+pub(super) fn open_with_links(
+    cx: &mut TestAppContext,
+    page: Page,
+    port: Rc<dyn NagsPort>,
+    links: Option<Rc<dyn ExternalLinks>>,
+) -> (Simulator, Entity<Harness>, Entity<NagBoard>) {
     let (sim, view) = testing::open(cx, |window, cx| {
         let announced = Recording::default();
         let overlays = Overlays::new(cx).with_announcer(announced.clone(), cx);
-        let board =
-            cx.new(|cx| NagBoard::new(NagBoardHost { port, events: None }, overlays.clone(), cx));
+        let board = cx.new(|cx| {
+            NagBoard::new(
+                NagBoardHost {
+                    port,
+                    events: None,
+                    links,
+                },
+                overlays.clone(),
+                cx,
+            )
+        });
         cx.new(|cx| {
             overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
             cx.observe(&board, |_, _, cx| cx.notify()).detach();

@@ -8,11 +8,12 @@ use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{AnyElement, App, Entity, Window};
 
-use super::{copy, dismiss, display_name, frame, guidance, Banner};
+use super::{copy, dismiss, display_name, docs, frame, guidance, Banner};
 use crate::screens::nag_board::NagBoard;
 
 /// The missing-tool banner. Its controls come first, in Tab order: Copy
-/// install command when the guidance has one, then Dismiss.
+/// install command when the guidance has one, Open documentation when it
+/// has a link, then Dismiss.
 pub(super) fn banner(
     board: &Entity<NagBoard>,
     tool: &ToolNag,
@@ -35,6 +36,22 @@ pub(super) fn banner(
         .and_then(|guidance| guidance.install_command.as_deref())
     {
         actions.push(copy(board, &id, command, theme, focus, window, cx));
+    }
+    if let Some(url) = tool
+        .guidance
+        .as_ref()
+        .and_then(|guidance| guidance.docs_url.as_deref())
+    {
+        actions.extend(docs(
+            board,
+            &id,
+            url,
+            format!("Open {name} documentation"),
+            theme,
+            focus,
+            window,
+            cx,
+        ));
     }
     actions.push(dismiss(
         board,

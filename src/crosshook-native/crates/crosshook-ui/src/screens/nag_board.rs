@@ -29,6 +29,7 @@ use crosshook_widgets::overlay::{Overlays, ToastSpec};
 use gpui::{Context, Task};
 
 use crate::bridge::{self, NagsEffects, NagsPort, Session};
+use crate::platform::links::ExternalLinks;
 
 /// A scripted port for the tests of every surface that renders from the board.
 #[cfg(all(test, feature = "test-support"))]
@@ -47,6 +48,10 @@ pub struct NagBoardHost {
     /// The app to subscribe to for resyncs and background-protection
     /// changes; `None` for a board driven by hand (tests).
     pub events: Option<Session>,
+    /// Opens a banner's documentation link through the allow-listed portal
+    /// path; `None` hides every Open documentation button (tests of the
+    /// shell alone).
+    pub links: Option<Rc<dyn ExternalLinks>>,
 }
 
 /// The shell's one nag registry: runs the view-model, its effects and the
@@ -55,6 +60,7 @@ pub struct NagBoard {
     registry: NagRegistry,
     runner: Rc<NagsEffects>,
     overlays: Overlays,
+    links: Option<Rc<dyn ExternalLinks>>,
     /// Kept so the subscription lives as long as the board; dropping it
     /// unsubscribes.
     _events: Option<Task<()>>,
@@ -77,6 +83,7 @@ impl NagBoard {
             registry: NagRegistry::default(),
             runner,
             overlays,
+            links: host.links,
             _events: events,
         };
         board.send(Intent::Reload, cx);
@@ -92,6 +99,12 @@ impl NagBoard {
     /// install command).
     pub fn overlays(&self) -> &Overlays {
         &self.overlays
+    }
+
+    /// The link backend of the banners' Open documentation buttons, when
+    /// the host gave one.
+    pub fn links(&self) -> Option<&Rc<dyn ExternalLinks>> {
+        self.links.as_ref()
     }
 
     /// Reduces `intent` and runs the effects it returns, answering each one

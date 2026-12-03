@@ -668,6 +668,7 @@ mod fixture_port {
                         NagBoardHost {
                             port: Rc::new(FakePort(script)),
                             events: Some(session),
+                            links: None,
                         },
                         overlays,
                         cx,
