@@ -109,10 +109,10 @@ pub(super) fn point_umu_wineprefix_at_compat_data(env: &mut BTreeMap<String, Str
     env.insert("WINEPREFIX".to_string(), compat_data);
 }
 
+/// Whether umu is off for this request: a Steam trainer runs through the
+/// direct Proton builder without umu on every build (YAN-2842).
 pub(crate) fn force_no_umu_for_launch_request(request: &LaunchRequest) -> bool {
-    request.launch_trainer_only
-        && crate::platform::is_flatpak()
-        && request.resolved_method() == METHOD_STEAM_APPLAUNCH
+    request.launch_trainer_only && request.resolved_method() == METHOD_STEAM_APPLAUNCH
 }
 
 /// The Steam app ID that keeps umu preference `auto` on direct Proton, if any:

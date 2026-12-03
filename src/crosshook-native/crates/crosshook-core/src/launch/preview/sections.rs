@@ -4,13 +4,21 @@ use super::types::{PreviewTrainerInfo, ProtonSetup};
 use crate::launch::request::{
     LaunchRequest, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
-use crate::launch::runtime_helpers::{resolve_proton_paths, resolve_steam_client_install_path};
-use crate::launch::script_runner::{force_no_umu_for_launch_request, should_use_umu};
+use crate::launch::runtime_helpers::{
+    resolve_effective_working_directory, resolve_proton_paths, resolve_steam_client_install_path,
+};
+use crate::launch::script_runner::should_use_umu;
 use crate::launch::trainer_paths::build_staged_trainer_path;
+use crate::platform::normalize_flatpak_host_path;
 use crate::profile::TrainerLoadingMode;
 
 /// Builds Proton setup details. Returns `None` for native method.
-pub(super) fn build_proton_setup(request: &LaunchRequest, method: &str) -> Option<ProtonSetup> {
+/// `force_no_umu` mirrors the builders' umu opt-out for this request.
+pub(super) fn build_proton_setup(
+    request: &LaunchRequest,
+    method: &str,
+    force_no_umu: bool,
+) -> Option<ProtonSetup> {
     match method {
         METHOD_PROTON_RUN => {
             let resolved_paths =
@@ -20,7 +28,6 @@ pub(super) fn build_proton_setup(request: &LaunchRequest, method: &str) -> Optio
                 resolve_steam_client_install_path(request.steam.steam_client_install_path.trim())
                     .unwrap_or_default();
 
-            let force_no_umu = force_no_umu_for_launch_request(request);
             let (use_umu, umu_run_path) = should_use_umu(request, force_no_umu);
             let umu_run_path_field = if use_umu { umu_run_path } else { None };
 
@@ -95,24 +102,26 @@ pub(super) fn build_trainer_info(
     })
 }
 
-/// Resolves the working directory shown in preview output.
+/// Resolves the working directory shown in preview output, as the builders
+/// do: the configured directory, else the directory of the game or, for a
+/// trainer-only launch, of the trainer.
 ///
-/// `steam_applaunch` intentionally reports no working directory because
-/// the launch path does not apply one at runtime.
+/// A `steam_applaunch` game intentionally reports no working directory
+/// because Steam starts it; a Steam trainer is previewed as its `proton_run`
+/// twin, which has one.
 pub(super) fn resolve_working_directory(request: &LaunchRequest, method: &str) -> String {
     if method == METHOD_STEAM_APPLAUNCH {
         return String::new();
     }
 
-    let configured = request.runtime.working_directory.trim();
-    if !configured.is_empty() {
-        return configured.to_string();
-    }
-
-    let game_path = Path::new(request.game_path.trim());
-    game_path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    let primary_path = if request.launch_trainer_only {
+        &request.trainer_host_path
+    } else {
+        &request.game_path
+    };
+    resolve_effective_working_directory(
+        normalize_flatpak_host_path(&request.runtime.working_directory).trim(),
+        Path::new(normalize_flatpak_host_path(primary_path).trim()),
+    )
+    .unwrap_or_default()
 }

@@ -98,31 +98,48 @@ fn preview_proton_dxvk_custom_matches_runtime_command_env() {
     assert_eq!(cmd_val.as_deref(), Some("0"));
 }
 
+/// Game previews show `waitforexitandrun`. A trainer shows `runinprefix` on
+/// the umu path only, as the trainer builder sets it; a direct Proton trainer
+/// gets no PROTON_VERB.
 #[test]
-fn preview_proton_verb_is_waitforexitandrun_for_game_and_runinprefix_for_trainer() {
-    // Game launch: PROTON_VERB should be "waitforexitandrun"
-    let (_td, request) = proton_request();
-    let preview = build_launch_preview(&request).expect("preview");
-    let env = preview.environment.expect("environment");
-    let verb = env
-        .iter()
-        .find(|v| v.key == "PROTON_VERB")
-        .expect("PROTON_VERB in game preview env");
-    assert_eq!(verb.value, "waitforexitandrun");
-    assert_eq!(verb.source, EnvVarSource::ProtonRuntime);
+fn preview_proton_verb_for_game_and_trainer() {
+    let verb = |request: &crate::launch::LaunchRequest| {
+        build_launch_preview(request)
+            .expect("preview")
+            .environment
+            .expect("environment")
+            .into_iter()
+            .find(|v| v.key == "PROTON_VERB")
+            .map(|v| (v.value, v.source))
+    };
 
-    // Trainer-only launch: PROTON_VERB should be "runinprefix"
-    let (_td2, mut trainer_request) = proton_request();
-    trainer_request.launch_trainer_only = true;
-    trainer_request.launch_game_only = false;
-    let trainer_preview = build_launch_preview(&trainer_request).expect("trainer preview");
-    let trainer_env = trainer_preview.environment.expect("trainer environment");
-    let trainer_verb = trainer_env
-        .iter()
-        .find(|v| v.key == "PROTON_VERB")
-        .expect("PROTON_VERB in trainer preview env");
-    assert_eq!(trainer_verb.value, "runinprefix");
-    assert_eq!(trainer_verb.source, EnvVarSource::ProtonRuntime);
+    let (_td, mut game) = proton_request();
+    game.umu_preference = crate::settings::UmuPreference::Proton;
+    let mut trainer = game.clone();
+    trainer.launch_trainer_only = true;
+    trainer.launch_game_only = false;
+    assert_eq!(
+        verb(&game),
+        Some(("waitforexitandrun".to_string(), EnvVarSource::ProtonRuntime))
+    );
+    assert_eq!(verb(&trainer), None, "direct Proton trainer");
+
+    let umu_dir = tempfile::tempdir().unwrap();
+    let umu_stub = umu_dir.path().join("umu-run");
+    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _guard = ScopedCommandSearchPath::new(umu_dir.path());
+    game.umu_preference = crate::settings::UmuPreference::Umu;
+    trainer.umu_preference = crate::settings::UmuPreference::Umu;
+    assert_eq!(
+        verb(&game),
+        Some(("waitforexitandrun".to_string(), EnvVarSource::ProtonRuntime))
+    );
+    assert_eq!(
+        verb(&trainer),
+        Some(("runinprefix".to_string(), EnvVarSource::ProtonRuntime))
+    );
 }
 
 #[test]
