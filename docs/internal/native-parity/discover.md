@@ -13,18 +13,19 @@
 - [x] Record approved differences and link the decision.
 
 Approved differences vs Classic:
+
 - Profile import stays on Browse (YAN-907); Discover rows Select a trainer (typed `SelectedTrainer`) instead of importing in place. Decided in PR https://github.com/yandy-r/crosshook/pull/1006.
 - External links open only through the existing Rust allow-list + OpenURI portal; non-allow-listed hosts (most catalog sources today) are refused with a toast. The allow-list was not widened; Classic opened any URL via the Tauri shell plugin.
 - The Trainer tab entry stores and displays the typed selection; it does not rewrite `trainer_path` (a catalog manifest is a community profile, not a trainer executable).
 
 ## IPC and application services
 
-| Classic command or event | Payload or observable result | Native service, effect or event | Test |
-| --- | --- | --- | --- |
-| `discovery_catalog` | `CatalogPage` (entries, facets, totals, degraded) | `DiscoveryService::catalog` via `DiscoveryEffect::LoadCatalog` | view-model reducer tests; `screens/discover` gpui tests |
-| `discovery_search_external` | `ExternalTrainerSearchResponse` / offline `Unavailable` | `DiscoveryService::search_external` via `DiscoveryEffect::SearchExternal` | offline reducer test; service tests (existing) |
-| settings save (`discovery_enabled`, `external_trainer_sources`) | TOML settings | `SettingsService::update` via `SaveDiscoveryEnabled` / `SaveSources` | source add/remove reducer tests |
-| shell `open(url)` | browser opens URL | `external_links::validate` + OpenURI portal (`platform::links::open_link`), refusal toast | `crosshook-app` `external_links` unit tests; `bridge/dialogs_tests.rs` |
+| Classic command or event                                        | Payload or observable result                            | Native service, effect or event                                                           | Test                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `discovery_catalog`                                             | `CatalogPage` (entries, facets, totals, degraded)       | `DiscoveryService::catalog` via `DiscoveryEffect::LoadCatalog`                            | view-model reducer tests; `screens/discover` gpui tests                |
+| `discovery_search_external`                                     | `ExternalTrainerSearchResponse` / offline `Unavailable` | `DiscoveryService::search_external` via `DiscoveryEffect::SearchExternal`                 | offline reducer test; service tests (existing)                         |
+| settings save (`discovery_enabled`, `external_trainer_sources`) | TOML settings                                           | `SettingsService::update` via `SaveDiscoveryEnabled` / `SaveSources`                      | source add/remove reducer tests                                        |
+| shell `open(url)`                                               | browser opens URL                                       | `external_links::validate` + OpenURI portal (`platform::links::open_link`), refusal toast | `crosshook-app` `external_links` unit tests; `bridge/dialogs_tests.rs` |
 
 - [x] Compare success, failure, cancellation and event ordering where applicable.
 - [x] Verify writes through the application service and reload the result from the fixture store.
@@ -47,8 +48,8 @@ Headless note: real display, screen-reader, GPU and controller checks were not r
 
 ## Snapshots
 
-| Scenario | Fixture state and viewport | Approved hash | CI evidence |
-| --- | --- | --- | --- |
-| Discover route (placeholder replaced) | existing snapshot suite | n/a — no new baseline committed from the headless server (baselines are blessed on Ubuntu 24.04) | PR CI headless UI runs |
+| Scenario                              | Fixture state and viewport | Approved hash                                                                                    | CI evidence            |
+| ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------- |
+| Discover route (placeholder replaced) | existing snapshot suite    | n/a — no new baseline committed from the headless server (baselines are blessed on Ubuntu 24.04) | PR CI headless UI runs |
 
 - [x] Review the current image and the diff for each changed baseline.
