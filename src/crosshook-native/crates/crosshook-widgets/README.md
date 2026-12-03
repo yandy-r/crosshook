@@ -296,3 +296,14 @@ on a fake clock (frame requests counted with `simulate_next_frame`), the 60 s id
 keyboard selection through the real keymap, a 5,000-line copy from a virtualized log, and the
 reduced-motion snapshot `tests/snapshots/selectable_skeleton_reduced.txt` (update with
 `UPDATE_SELECTABLE_SNAPSHOTS=1`).
+
+## Collapsible section (`src/collapsible/`, YAN-2950)
+
+`collapsible::CollapsibleSection` is Classic's `CollapsibleSection`: a disclosure header (a chevron and the uppercase title over a hairline) and a body that folds away.
+
+- **Stateless.** The owner passes `expanded` every frame and turns `on_toggle(next)` into its own state. `collapsible::Disclosure` keeps Classic's two open rules: `latched(default)` reads `defaultOpen` once, then the user's toggles win; `following(value)` follows a value (the gamescope body follows "enabled") until the user toggles, and starts following again when the value changes. Every owner passes its own default (Classic's `defaultOpen` defaults to open; here there is no implicit one), and reads a nested section's default outside its parent's body closure, since Classic mounts nested sections with their panel. Collapsed state is runtime-only, as in Classic, and never persisted.
+- **Header.** One focus stop with the button role, the title (as given, not uppercase) as its name and the expanded state, which AT-SPI reports on toggle. A click, Enter, Space and the controller's A (sent as Enter by the shell) toggle it, and focus stays on the header. A header without `on_toggle` does nothing, and Classic's `meta` slot is not ported (no caller uses it). Inside a dialog, pass the modal's zone and `layer`.
+- **Body.** Built through `body(|focus, window, cx| …)` only while expanded, so collapsed controls are neither focus stops nor in the accessibility tree. If an owner collapses a section whose body holds focus, `body_holds(|id| …)` (usually a prefix match on the body's focus ids) sends focus back to the header; without it the focus layer repairs focus onto some drawn control.
+- **Motion.** None: the body shows on the toggle's own frame and nothing requests frames, so the reduced-motion preference has nothing to reduce.
+
+`cargo test -p crosshook-widgets --lib collapsible` covers the open rules, Enter/Space and click toggles, the Tab order with the body open and closed, the header's accessible name and state with collapsed controls absent from the tree, focus kept on the header and handed back to it after an owner's collapse, and that a toggle asks for no animation frame.

@@ -12,6 +12,7 @@
 pub mod gallery;
 
 pub mod a11y;
+pub mod collapsible;
 pub mod focus;
 pub mod form;
 pub mod icons;
