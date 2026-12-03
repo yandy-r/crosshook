@@ -1,13 +1,16 @@
 //! The ProtonDB guidance card of the Environment sub-tab: the lookup and the
 //! smart suggestions of the shown profile's Steam App ID, Copy, Refresh,
-//! Open in ProtonDB, Dismiss, and the status line and overwrite
-//! confirmation of "Apply Suggested Env Vars".
+//! Open in ProtonDB, Dismiss, and the status line of "Apply Suggested Env
+//! Vars".
 //!
 //! Parity oracle: React `ProtonDbLookupCard.tsx` with `useProtonDbLookup`,
-//! `useProtonDbSuggestions` and `useProtonDbApply`. Applying a group and
+//! `useProtonDbSuggestions` and `useProtonDbApply`. The drawing is the shared
+//! `crosshook_widgets::protondb::ProtonDbCard` ([`view`] is the adapter that
+//! feeds it this card's state and wires its callbacks). Applying a group and
 //! accepting a suggestion touch the Environment tab and the profile, so
 //! [`super::LaunchSubTabs`] runs them (`protondb_flow.rs`); the card holds the
-//! state and runs the calls that only read or dismiss. Shown only for
+//! state and runs the calls that only read or dismiss. Conflicting variables
+//! are confirmed in a modal ([`overwrite`]). Shown only for
 //! `steam_applaunch` and `proton_run` with a Steam App ID, as in Classic.
 
 use std::collections::BTreeMap;
@@ -19,13 +22,14 @@ use crosshook_view_model::launch::options::protondb::{
 };
 use crosshook_view_model::launch::options::steam_options::COPY_LABEL_HOLD_MS;
 use crosshook_view_model::ViewModel as _;
-use crosshook_widgets::overlay::Overlays;
-use gpui::{Context, Task};
+use crosshook_widgets::overlay::{OverlayId, Overlays};
+use gpui::{Context, ScrollHandle, Task};
 
 use crate::bridge::{call, ProtonDbPort};
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::{open_link, ExternalLinks};
 
+pub(super) mod overwrite;
 mod view;
 
 pub(super) use view::build;
@@ -47,6 +51,10 @@ pub struct ProtonDbCard {
     /// One pending label reset per copied item.
     copy_resets: BTreeMap<String, Task<()>>,
     status_clear: Option<Task<()>>,
+    /// The open overwrite confirmation modal (see [`overwrite`]).
+    overwrite_modal: Option<OverlayId>,
+    /// The confirmation's conflict list scroll position, kept across frames.
+    overwrite_scroll: ScrollHandle,
 }
 
 impl ProtonDbCard {
@@ -68,12 +76,20 @@ impl ProtonDbCard {
             catalog_loading: false,
             copy_resets: BTreeMap::new(),
             status_clear: None,
+            overwrite_modal: None,
+            overwrite_scroll: ScrollHandle::new(),
         }
     }
 
     /// The view-model.
     pub fn state(&self) -> &ProtonDbGuidance {
         &self.state
+    }
+
+    /// The open overwrite confirmation modal, while a confirmation is pending
+    /// and the host's overlays could show it.
+    pub fn overwrite_modal(&self) -> Option<OverlayId> {
+        self.overwrite_modal
     }
 
     /// The profile the card shows.

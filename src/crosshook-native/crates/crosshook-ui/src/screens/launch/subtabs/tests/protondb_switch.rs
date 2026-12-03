@@ -116,28 +116,6 @@ fn nothing_is_applied_while_a_switch_waits_for_the_old_profile(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn a_profile_switch_closes_the_old_confirmation(cx: &mut TestAppContext) {
-    let fake = Fake::default();
-    fake.0
-        .borrow_mut()
-        .records
-        .insert("alpha".into(), record(&[("A", "old")]));
-    let (tabs, card) = open(&fake, cx);
-    tabs.update(cx, |t, cx| {
-        t.protondb_apply(group("g", &[("A", "new")]), "g".into(), cx);
-    });
-    assert!(card.read_with(cx, |card, _| card.state().pending_overwrite().is_some()));
-    tabs.update(cx, |t, cx| {
-        t.sync_profile(with_app("beta", LaunchMethod::ProtonRun, "620"), cx);
-    });
-    cx.run_until_parked();
-    assert!(card.read_with(cx, |card, _| card.state().pending_overwrite().is_none()));
-    tabs.update(cx, LaunchSubTabs::protondb_confirm);
-    flush(&tabs, cx);
-    assert!(fake.0.borrow().saves.is_empty());
-}
-
-#[gpui::test]
 fn a_failed_enable_puts_the_replaced_variables_back(cx: &mut TestAppContext) {
     let fake = Fake::default();
     fake.0.borrow_mut().catalog_env = CatalogEnvIndex::new([(

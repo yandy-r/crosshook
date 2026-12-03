@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 
-use super::{CacheInfo, LookupState, Snapshot};
+use super::{CacheInfo, LookupResult, LookupState, Snapshot};
 
 /// The card title.
 pub const TITLE: &str = "ProtonDB Guidance";
@@ -100,6 +100,29 @@ pub fn format_relative_time(iso: &str, now: DateTime<Utc>) -> String {
         7..=29 => plural(days / 7, "week"),
         _ => plural(days / 30, "month"),
     }
+}
+
+/// The badge next to the tier when the lookup shows cached data after a failed live lookup
+/// (`LookupState::Stale`; core marks a lookup stale exactly then): `"Stale · <relative age>"`, or
+/// `"Stale"` when no readable fetch time is known. `None` for any other state.
+#[must_use]
+pub fn stale_badge(lookup: &LookupResult, now: DateTime<Utc>) -> Option<String> {
+    if lookup.state != LookupState::Stale {
+        return None;
+    }
+    let cached = lookup.cache.as_ref().map(|cache| cache.fetched_at.as_str());
+    let fetched = [
+        cached,
+        lookup.snapshot.as_ref().map(|s| s.fetched_at.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    .map(str::trim)
+    .find(|at| DateTime::parse_from_rfc3339(at).is_ok());
+    Some(match fetched {
+        Some(at) => format!("Stale · {}", format_relative_time(at, now)),
+        None => "Stale".to_owned(),
+    })
 }
 
 /// One row of the summary list.

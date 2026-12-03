@@ -103,6 +103,61 @@ fn meta_items_keep_classics_order_and_skip_empty_values() {
 }
 
 #[test]
+fn the_stale_badge_names_the_age_of_cached_data_only_for_a_stale_lookup() {
+    let lookup = |state, cache_at: Option<&str>, snapshot_at: &str| LookupResult {
+        state,
+        cache: cache_at.map(|at| CacheInfo {
+            fetched_at: at.into(),
+            from_cache: true,
+        }),
+        snapshot: Some(Snapshot {
+            fetched_at: snapshot_at.into(),
+            ..Snapshot::default()
+        }),
+    };
+    // The cache's fetch time wins; the snapshot's is the fallback.
+    assert_eq!(
+        stale_badge(
+            &lookup(LookupState::Stale, Some("2026-11-28T12:00:00Z"), ""),
+            now()
+        )
+        .as_deref(),
+        Some("Stale · 4 days ago")
+    );
+    assert_eq!(
+        stale_badge(
+            &lookup(LookupState::Stale, None, "2026-11-10T12:00:00Z"),
+            now()
+        )
+        .as_deref(),
+        Some("Stale · 3 weeks ago")
+    );
+    // No readable time: the badge still says it is stale.
+    for (cache, snapshot) in [(None, ""), (Some("not a date"), "also not")] {
+        assert_eq!(
+            stale_badge(&lookup(LookupState::Stale, cache, snapshot), now()).as_deref(),
+            Some("Stale")
+        );
+    }
+    // Fresh, loading, unavailable and idle lookups show no badge, cached or not.
+    for state in [
+        LookupState::Ready,
+        LookupState::Loading,
+        LookupState::Unavailable,
+        LookupState::Idle,
+    ] {
+        assert_eq!(
+            stale_badge(
+                &lookup(state, Some("2026-11-28T12:00:00Z"), "2026-11-28T12:00:00Z"),
+                now()
+            ),
+            None,
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
 fn banners_follow_classics_order() {
     let cache = CacheInfo {
         fetched_at: String::new(),

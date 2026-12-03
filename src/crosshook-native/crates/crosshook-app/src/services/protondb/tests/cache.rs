@@ -109,3 +109,32 @@ async fn dismiss_preserves_validation_texts_and_thirty_day_retention_without_evi
         Ok(())
     }).unwrap();
 }
+
+#[tokio::test]
+async fn a_dismissal_survives_closing_and_reopening_the_metadata_store() {
+    let db_dir = tempfile::tempdir().unwrap();
+    let db_path = db_dir.path().join("metadata.db");
+    let harness = Harness::new(MetadataStore::with_path(&db_path).unwrap());
+    harness.profile(true);
+    harness
+        .service
+        .dismiss_suggestion("Game".into(), "123".into(), "WINEDEBUG".into())
+        .await
+        .unwrap();
+    let id = harness.metadata.lookup_profile_id("Game").unwrap().unwrap();
+    drop(harness);
+
+    // A new process opens the same file: the dismissal is still there, for that
+    // profile and app id only.
+    let reopened = MetadataStore::with_path(&db_path).unwrap();
+    let reopened_id = reopened.lookup_profile_id("Game").unwrap().unwrap();
+    assert_eq!(reopened_id, id);
+    assert!(reopened
+        .get_dismissed_keys(&reopened_id, "123")
+        .unwrap()
+        .contains("WINEDEBUG"));
+    assert!(reopened
+        .get_dismissed_keys(&reopened_id, "456")
+        .unwrap()
+        .is_empty());
+}

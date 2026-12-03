@@ -207,6 +207,9 @@ impl LaunchSubTabs {
             cx.observe(&gamescope, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&offline, |this, _, cx| this.sync_offline_concern(cx)),
         ];
+        if let Some(card) = &protondb {
+            subscriptions.push(cx.observe(card, |this, _, cx| this.sync_protondb_modal(cx)));
+        }
         if let Some(board) = &host.nags {
             subscriptions.push(cx.observe(board, |this, _, cx| this.sync_gamescope_session(cx)));
         }
@@ -471,7 +474,7 @@ impl LaunchSubTabs {
         let body = match selected {
             LaunchSubTab::Offline => build_offline(&offline, chip, &theme, focus, window, cx),
             LaunchSubTab::Environment => {
-                let card = protondb_card::build(tabs, &theme, focus, window, cx);
+                let card = protondb_card::build(tabs, focus, window, cx);
                 build_environment(&environment, chip, card, &theme, focus, window, cx)
             }
             LaunchSubTab::CommandArguments => build_command_args(
