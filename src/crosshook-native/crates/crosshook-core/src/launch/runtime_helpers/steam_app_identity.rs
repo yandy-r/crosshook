@@ -74,8 +74,8 @@ pub fn custom_steam_app_id(custom_env_vars: &BTreeMap<String, String>) -> Option
 /// The Steam app ID that makes umu preference `auto` choose direct Proton, if
 /// any (YAN-2841).
 ///
-/// `Some` when the launch has a usable Steam app ID (`app_id`, or a custom
-/// `SteamAppId`), its prefix is Steam-managed (`…/compatdata/<id>` or its
+/// `Some` when the launch has a usable Steam app ID (a custom `SteamAppId`
+/// when the profile sets one, else `app_id`), its prefix is Steam-managed (`…/compatdata/<id>` or its
 /// `pfx`), and the profile asks for no particular umu GAMEID (an explicit
 /// `runtime.umu_game_id` or a custom `GAMEID`). Such a game keeps both its app
 /// ID and its `gamefixes-steam/<id>` protonfix only on direct Proton.
@@ -92,7 +92,12 @@ pub fn direct_proton_steam_app_id<'a>(
     if prefix_path.is_empty() || !is_steam_compatdata_prefix(Path::new(prefix_path)) {
         return None;
     }
-    custom_steam_app_id(custom_env_vars).or(app_id)
+    // A custom `SteamAppId` is what the game sees, so it decides alone: an
+    // unusable one gives protonfixes no Steam fix to load.
+    if custom_env_vars.contains_key("SteamAppId") {
+        return custom_steam_app_id(custom_env_vars);
+    }
+    app_id
 }
 
 /// `true` when the Proton build at `proton_path` (its `proton` script) ships
@@ -208,6 +213,11 @@ mod tests {
         assert_eq!(
             direct_proton_steam_app_id(None, root, "", &custom),
             Some("70")
+        );
+        let unusable = BTreeMap::from([("SteamAppId".to_string(), "abc".to_string())]);
+        assert_eq!(
+            direct_proton_steam_app_id(Some("2322010"), root, "", &unusable),
+            None
         );
     }
 
