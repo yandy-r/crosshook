@@ -63,11 +63,14 @@ mod display;
 mod footer;
 mod frame;
 mod guidance;
+mod handoff;
 mod modal;
 mod nags;
 mod review;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
+
+pub use handoff::{OpenHostTools, OPEN_HOST_TOOLS, OPEN_HOST_TOOLS_LABEL};
 
 use std::rc::Rc;
 
@@ -176,6 +179,8 @@ pub struct OnboardingWizardView {
     /// The shell's nag board, which the Review stage's reminders follow ([`nags`]).
     nags: Option<Entity<crate::screens::nag_board::NagBoard>>,
     _nags: Option<Subscription>,
+    /// The way to the Host Tools page, when the shell gave one ([`handoff`]).
+    host_tools: Option<handoff::OpenHostTools>,
     _editor: Subscription,
 }
 
@@ -206,6 +211,7 @@ impl OnboardingWizardView {
             landing_pending: false,
             nags: None,
             _nags: None,
+            host_tools: None,
             _editor: subscription,
         }
     }

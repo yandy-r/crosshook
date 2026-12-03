@@ -40,7 +40,7 @@ use gpui::{App, AppContext as _, Context, Entity, WeakEntity, Window};
 
 use super::Shell;
 use crate::bridge::stall;
-use crate::screens::onboarding::{OnboardingHost, OnboardingWizardView};
+use crate::screens::onboarding::{OnboardingHost, OnboardingWizardView, OpenHostTools};
 use crate::shell::Route;
 
 /// The toast when Add game or Run setup wizard cannot open the wizard.
@@ -88,6 +88,15 @@ pub(super) fn open_wizard_fn(shell: WeakEntity<Shell>) -> Rc<dyn Fn(&mut Window,
             .update(cx, |shell, cx| {
                 shell.open_wizard(window, cx);
             })
+            .ok();
+    })
+}
+
+/// The wizard's way to the Host Tools page: the shell navigates there once the wizard closed.
+fn open_host_tools_fn(shell: WeakEntity<Shell>) -> OpenHostTools {
+    Rc::new(move |window, cx| {
+        shell
+            .update(cx, |shell, cx| shell.navigate(Route::HostTools, window, cx))
             .ok();
     })
 }
@@ -228,6 +237,9 @@ impl Shell {
     /// cancels a wizard waiting for a startup notice.
     fn try_open_wizard(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let nags = self.nags.clone();
+        // The Runtime and Review stages link to Host Tools when its page is hosted (YAN-2817).
+        let host_tools = (self.host.host_tools.is_some() && nags.is_some())
+            .then(|| open_host_tools_fn(cx.weak_entity()));
         let Some(onboarding) = &mut self.onboarding else {
             return false;
         };
@@ -238,8 +250,12 @@ impl Shell {
                 // The Review stage's reminders follow the shell's nag board (YAN-2814).
                 let wizard = cx.new(|cx| {
                     let wizard = OnboardingWizardView::new(host, window, cx);
-                    match nags {
+                    let wizard = match nags {
                         Some(board) => wizard.with_nags(board, cx),
+                        None => wizard,
+                    };
+                    match host_tools {
+                        Some(open) => wizard.with_host_tools(open),
                         None => wizard,
                     }
                 });

@@ -141,3 +141,76 @@ fn the_empty_library_offers_add_game(cx: &mut TestAppContext) {
     rig.settle(cx, "the wizard opens", Rig::wizard_open);
     assert!(!rig.completed(), "opening the wizard changes nothing");
 }
+
+/// Runtime and Review link to Host Tools (YAN-2817): the link closes the wizard, shows Host Tools
+/// and leaves `onboarding_completed` unchanged.
+#[gpui::test]
+fn the_runtime_and_review_stages_link_to_host_tools_without_finishing_setup(
+    cx: &mut TestAppContext,
+) {
+    use crosshook_ui::screens::onboarding::OPEN_HOST_TOOLS_LABEL;
+    use crosshook_view_model::profile::editor::ProfileField;
+
+    let rig = open(
+        cx,
+        Options {
+            no_first_run: true,
+            viewport: (1280., 2400.),
+            host_tools: true,
+            ..DEFAULT
+        },
+        |_| {},
+    );
+    rig.settle(cx, "the library loads", Rig::library_loaded);
+
+    // Runtime stage.
+    rig.sim.click(cx, "library.add-game");
+    rig.settle(cx, "the wizard opens", Rig::wizard_open);
+    rig.form_drawn(cx);
+    assert!(
+        rig.widget(cx, OPEN_HOST_TOOLS_LABEL).is_none(),
+        "not on the first stage"
+    );
+    rig.type_field(cx, ProfileField::ProfileName, "Handoff");
+    rig.type_field(cx, ProfileField::GameName, "Handoff");
+    rig.type_field(cx, ProfileField::ExecutablePath, "/games/handoff/game.exe");
+    rig.click_label(cx, "Next");
+    rig.settle(cx, "the runtime stage links to Host Tools", |rig, cx| {
+        rig.widget(cx, OPEN_HOST_TOOLS_LABEL).is_some()
+    });
+    rig.click_label(cx, OPEN_HOST_TOOLS_LABEL);
+    rig.settle(cx, "the wizard closes onto Host Tools", |rig, cx| {
+        !rig.wizard_open(cx) && rig.route(cx) == Route::HostTools
+    });
+    assert_eq!(rig.depth(cx), 0);
+    assert!(!rig.completed(), "onboarding is not dismissed");
+    assert_eq!(rig.profiles(), PROFILES, "nothing was saved");
+
+    // Review stage.
+    rig.sim.click(cx, "nav.library");
+    rig.settle(cx, "the library shows", |rig, cx| {
+        rig.route(cx) == Route::Library
+    });
+    rig.sim.click(cx, "library.add-game");
+    rig.settle(cx, "the wizard opens again", Rig::wizard_open);
+    rig.form_drawn(cx);
+    rig.type_field(cx, ProfileField::ProfileName, "Handoff Review");
+    rig.type_field(cx, ProfileField::GameName, "Handoff Review");
+    rig.type_field(cx, ProfileField::ExecutablePath, "/games/handoff/game.exe");
+    for _ in 0..5 {
+        if rig.widget(cx, "Save Profile").is_some() {
+            break;
+        }
+        rig.click_label(cx, "Next");
+        rig.idle(cx);
+    }
+    rig.settle(cx, "the review stage links to Host Tools", |rig, cx| {
+        rig.widget(cx, "Save Profile").is_some() && rig.widget(cx, OPEN_HOST_TOOLS_LABEL).is_some()
+    });
+    rig.click_label(cx, OPEN_HOST_TOOLS_LABEL);
+    rig.settle(cx, "the wizard closes onto Host Tools again", |rig, cx| {
+        !rig.wizard_open(cx) && rig.route(cx) == Route::HostTools
+    });
+    assert!(!rig.completed(), "onboarding is still not dismissed");
+    assert_eq!(rig.profiles(), PROFILES);
+}

@@ -301,6 +301,7 @@ fn body(
         }
         (None, None) => div().into_any_element(),
     };
+    let handoff = super::handoff::section(frame.stage, wizard, mcx, focus, window, cx);
     // Skip Setup and the footer sit outside the scroller: focusing them reveals nothing.
     let chrome: Vec<_> = std::iter::once(SKIP)
         .chain(footer::SUFFIXES)
@@ -313,6 +314,7 @@ fn body(
         .overflow_y_scroll()
         .track_scroll(&frame.scroll)
         .child(stage)
+        .children(handoff)
         .into_any_element()
 }
 

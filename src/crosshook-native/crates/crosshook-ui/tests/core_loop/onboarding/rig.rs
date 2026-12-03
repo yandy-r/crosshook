@@ -7,13 +7,16 @@ use std::rc::Rc;
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
+use crosshook_ui::bridge::host_tools::AppHostTools;
 use crosshook_ui::bridge::{
-    onboarding_host, AppOnboarding, EffectRunner, LocalFuture, OnboardingEffects,
+    external_links, onboarding_host, AppOnboarding, EffectRunner, LocalFuture, OnboardingEffects,
 };
+use crosshook_ui::platform::clipboard::MemoryClipboard;
+use crosshook_ui::screens::host_tools::HostToolsHost;
 use crosshook_ui::shell::{Route, Shell, StartupNotice};
 use crosshook_ui::testing::{
-    fixture_app, fixture_session, fixture_shell_host, isolated_editor_runner, open_at, FixtureApp,
-    Simulator,
+    fixture_app, fixture_nag_board_host, fixture_session, fixture_shell_host,
+    isolated_editor_runner, open_at, FixtureApp, Simulator,
 };
 use crosshook_view_model::onboarding::{OnboardingEffect, OnboardingIntent, OnboardingWizard};
 use crosshook_view_model::profile::editor::ProfileField;
@@ -83,6 +86,8 @@ pub(super) struct Options {
     /// Answer the read with this instead of the startup report (the host answers `false` when
     /// the report cannot be read).
     pub(super) answer: Option<bool>,
+    /// Host the Host Tools page and the nag board, so the wizard links there (YAN-2817).
+    pub(super) host_tools: bool,
 }
 
 pub(super) const DEFAULT: Options = Options {
@@ -90,6 +95,7 @@ pub(super) const DEFAULT: Options = Options {
     no_first_run: false,
     viewport: VIEWPORT,
     answer: None,
+    host_tools: false,
 };
 
 pub(super) fn open(
@@ -102,6 +108,14 @@ pub(super) fn open(
     prepare(&fixture);
     let session = fixture_session(&fixture);
     let mut host = fixture_shell_host(&session, None);
+    if options.host_tools {
+        host.nags = Some(fixture_nag_board_host(&session));
+        host.host_tools = Some(HostToolsHost {
+            port: Rc::new(AppHostTools::new(&session)),
+            clipboard: Rc::new(MemoryClipboard::default()),
+            links: external_links(&session),
+        });
+    }
     let (reads, answered) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
     let (counted, done) = (reads.clone(), answered.clone());
     let (sim, shell) = open_at(cx, options.viewport, |window, cx| {
