@@ -203,6 +203,7 @@ fn shell_host() -> (ShellHost, Harness) {
         known_good: None,
         trainer: None,
         trainer_clipboard: None,
+        discover: None,
     };
     let handoffs = backend.clone();
     let host = ShellHost {

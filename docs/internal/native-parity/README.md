@@ -8,6 +8,7 @@ Each ported screen has a filled-in copy of the checklist, in this folder:
 
 - [Library](library.md), [Hero Detail](hero-detail.md), [Launch](launch.md) and the [profile editor](profile-editor.md): the core loop.
 - [Proton Manager](proton-manager.md), [Advanced Settings](settings-advanced.md) and the [onboarding wizard](onboarding.md) (a modal with three entry points: first run, Library Add game, Settings > General).
+- [Discover](discover.md): trainer catalog search, facets, external sources and the TrainerDiscovery modal (Discover page + Hero Trainer tab entry points).
 - Cross-cutting maps and checks: [dialogs](dialog-map.md), [icons](icon-map.md), the [Orca checklist](a11y-orca.md) and the [alpha 2 screen-reader checkpoint](a11y-checkpoint-alpha2.md).
 
 ## Behavior tests

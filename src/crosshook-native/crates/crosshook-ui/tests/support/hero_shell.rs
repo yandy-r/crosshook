@@ -109,6 +109,7 @@ fn host() -> ShellHost {
             known_good: None,
             trainer: None,
             trainer_clipboard: None,
+            discover: None,
         }),
         launch: Some(fake_launch::launch_host(
             &fake_launch::FakeLaunch::default(),

@@ -206,6 +206,50 @@ fn facet_toggle_and_show_more_reach_the_port(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn modal_opens_selects_and_closes_by_keyboard(cx: &mut TestAppContext) {
+    let (view, cx, _backend) = open(cx);
+    let page = screen(&view, cx);
+    page.update_in(cx, |s, _, cx| s.open_trainer_modal(cx));
+    cx.run_until_parked();
+    assert_eq!(page.read_with(cx, super::DiscoverScreen::overlay_depth), 1);
+    let modal_id = page
+        .read_with(cx, |s, _| s.trainer_modal().expect("modal id"))
+        .get();
+    // Focus the first trainer row in the overlay zone and activate it.
+    let row_id = crosshook_widgets::focus::FocusId::new(format!("overlay.{modal_id}.trainer.0"));
+    let focused = view.update_in(cx, |shell, window, cx| {
+        shell.focus_control(&row_id, window, cx)
+    });
+    assert!(focused, "modal row is focusable in the overlay zone");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let selected = page.read_with(cx, |s, _| s.last_selection.clone());
+    assert_eq!(
+        selected.expect("typed selection").game_name,
+        "Elden Ring",
+        "the modal returns the selected trainer to the caller"
+    );
+    assert_eq!(
+        page.read_with(cx, super::DiscoverScreen::overlay_depth),
+        0,
+        "selection closes the modal"
+    );
+}
+
+#[gpui::test]
+fn modal_closes_on_escape_without_a_selection(cx: &mut TestAppContext) {
+    let (view, cx, _backend) = open(cx);
+    let page = screen(&view, cx);
+    page.update_in(cx, |s, _, cx| s.open_trainer_modal(cx));
+    cx.run_until_parked();
+    assert_eq!(page.read_with(cx, super::DiscoverScreen::overlay_depth), 1);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(page.read_with(cx, super::DiscoverScreen::overlay_depth), 0);
+    assert!(page.read_with(cx, |s, _| s.last_selection.is_none()));
+}
+
+#[gpui::test]
 fn offline_degraded_state_is_visible_in_the_view_model(cx: &mut TestAppContext) {
     let (view, cx, _backend) = open(cx);
     let page = screen(&view, cx);

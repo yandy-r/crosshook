@@ -237,6 +237,9 @@ impl Shell {
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
+                screen.update(cx, |hero, cx| {
+                    hero.set_trainer_overlays(overlays.clone(), cx);
+                });
                 let factory = library.crud.clone();
                 cx.observe_in(&screen, window, move |shell, screen, window, cx| {
                     shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);

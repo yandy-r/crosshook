@@ -398,6 +398,9 @@ pub(crate) fn build(
     let hook_name_state = snapshot.hook_name_input.clone();
     let hook_path_state = snapshot.hook_path_input.clone();
     let timeout_state = snapshot.timeout_input.clone();
+    let has_discover = snapshot.discover.is_some();
+    let discovered = snapshot.discovered.clone();
+    let pending_switch = snapshot.pending_switch.is_some();
     let type_select = snapshot.type_select.clone();
     let loading_select = snapshot.loading_select.clone();
     let method_select = snapshot.method_select.clone();
@@ -405,7 +408,31 @@ pub(crate) fn build(
     let fallback_select = snapshot.fallback_select.clone();
 
     let mut page = div().flex().flex_col().gap(theme.spacing(16.0));
-    if snapshot.pending_switch.is_some() {
+    if has_discover {
+        let weak_find = weak.clone();
+        let find = button(
+            theme,
+            fid("discovery"),
+            "Find a trainer…",
+            None,
+            ButtonVariant::Secondary,
+            move |_, cx| {
+                weak_find.update(cx, super::TrainerTab::open_discovery).ok();
+            },
+        );
+        page = page.child(find.build(focus, window, cx));
+        if let Some(selected) = &discovered {
+            page = page.child(muted(
+                theme,
+                format!(
+                    "Discovered trainer for {}: {}",
+                    selected.game_name,
+                    selected.trainer_name.as_deref().unwrap_or("trainer")
+                ),
+            ));
+        }
+    }
+    if pending_switch {
         page = page.child(muted(
             theme,
             if matches!(tone, Tone::Danger) {

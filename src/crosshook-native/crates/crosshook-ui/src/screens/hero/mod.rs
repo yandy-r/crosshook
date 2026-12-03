@@ -104,6 +104,9 @@ pub struct HeroHost {
     pub trainer: Option<Rc<dyn crate::bridge::TrainerPort>>,
     /// Where the tail's copied rows go; `None` uses gpui's clipboard.
     pub trainer_clipboard: Option<Rc<dyn crate::platform::clipboard::Clipboard>>,
+    /// Discover's link to the app for the Trainer tab's TrainerDiscovery
+    /// modal; `None` hides the Find-a-trainer entry.
+    pub discover: Option<crate::screens::discover::DiscoverHost>,
 }
 
 /// What the screen asks the shell to do.
@@ -181,7 +184,12 @@ impl HeroScreen {
     pub fn new(host: HeroHost, cx: &mut Context<Self>) -> Self {
         let covers = cx.new(|cx| CoverArt::new(host.covers.clone(), cx));
         let trainer = cx.new(|cx| {
-            trainer_tab::TrainerTab::new(host.trainer.clone(), host.trainer_clipboard.clone(), cx)
+            trainer_tab::TrainerTab::new(
+                host.trainer.clone(),
+                host.trainer_clipboard.clone(),
+                host.discover.clone(),
+                cx,
+            )
         });
         let mut subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
         subscriptions.push(cx.observe(&trainer, |_, _, cx| cx.notify()));
@@ -209,6 +217,15 @@ impl HeroScreen {
     /// The Trainer tab's state (the shell's launch sink, tests).
     pub fn trainer(&self) -> &Entity<trainer_tab::TrainerTab> {
         &self.trainer
+    }
+
+    /// Gives the Trainer tab the window's overlays (its discovery modal).
+    pub fn set_trainer_overlays(
+        &mut self,
+        overlays: crosshook_widgets::overlay::Overlays,
+        cx: &mut Context<Self>,
+    ) {
+        self.trainer.update(cx, |tab, _| tab.set_overlays(overlays));
     }
 
     /// The view-model (tests, the shell).
