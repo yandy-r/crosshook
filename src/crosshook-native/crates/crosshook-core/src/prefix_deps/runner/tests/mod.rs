@@ -7,6 +7,7 @@ mod bounded;
 mod check;
 mod install;
 mod normalize;
+mod proton_select;
 mod proton_wine;
 mod restore;
 mod sanitize;

@@ -8,10 +8,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crosshook_core::launch::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
+use crosshook_core::prefix_deps::runner::{ProtonBuild, ProtonBuildSource};
 use crosshook_core::prefix_deps::MSG_PROTON_REQUIRED;
 use crosshook_core::profile::GameProfile;
 
-use super::super::seams::{LocatedProton, MetadataJournalStore, ProtonBuildLocator, ProtonLocator};
+use super::super::seams::{MetadataJournalStore, ProtonBuildLocator, ProtonLocator};
 use super::super::{PrefixDepsService, RepairProton, RepairProtonSource};
 use super::fakes::{FakeInUse, FakeProbe};
 use super::helpers::{fake_proton, pending_row, read_calls, Harness, ToolScript, PROFILE};
@@ -23,7 +24,7 @@ const REQUESTER: &str = "other-game";
 /// Metadata id of the deleted profile that installed the dependency.
 const DELETED_PROFILE_ID: &str = "deleted-profile-id";
 
-fn locator(h: &Harness) -> ProtonBuildLocator {
+pub(super) fn locator(h: &Harness) -> ProtonBuildLocator {
     ProtonBuildLocator {
         profiles: h.profiles.clone(),
         metadata: h.metadata.clone(),
@@ -31,7 +32,7 @@ fn locator(h: &Harness) -> ProtonBuildLocator {
 }
 
 /// Saves a `proton_run` profile `name` on `prefix` with Proton `proton`.
-fn save_profile(h: &Harness, name: &str, prefix: &Path, proton: &str) {
+pub(super) fn save_profile(h: &Harness, name: &str, prefix: &Path, proton: &str) {
     let mut profile = GameProfile::default();
     profile.launch.method = METHOD_PROTON_RUN.to_string();
     profile.runtime.prefix_path = prefix.to_string_lossy().into_owned();
@@ -40,7 +41,7 @@ fn save_profile(h: &Harness, name: &str, prefix: &Path, proton: &str) {
 }
 
 /// Proton's `config_info` for the harness prefix, naming an uninstalled build.
-fn uninstall_prefix_build(h: &Harness) {
+pub(super) fn uninstall_prefix_build(h: &Harness) {
     let gone = h.dir.path().join("Uninstalled Proton");
     fs::write(
         h.prefix_root.join("config_info"),
@@ -54,10 +55,11 @@ fn build(h: &Harness, name: &str) -> String {
     fake_proton(&h.dir.path().join(name))
 }
 
-fn requested(source: RepairProtonSource, path: &str) -> Option<LocatedProton> {
-    Some(LocatedProton {
+fn requested(source: ProtonBuildSource, path: &str) -> Option<ProtonBuild> {
+    Some(ProtonBuild {
         path: path.to_string(),
         source,
+        usable: true,
     })
 }
 
@@ -70,7 +72,7 @@ fn requester_on_the_prefix_is_used_when_prefix_build_and_installing_profile_are_
 
     assert_eq!(
         locator.proton_for(h.pfx(), Some(DELETED_PROFILE_ID), Some(REQUESTER)),
-        requested(RepairProtonSource::RequestingProfile, &h.proton)
+        requested(ProtonBuildSource::RequestingProfile, &h.proton)
     );
     assert_eq!(
         locator.proton_for(h.pfx(), Some(DELETED_PROFILE_ID), None),
@@ -80,22 +82,48 @@ fn requester_on_the_prefix_is_used_when_prefix_build_and_installing_profile_are_
 }
 
 #[test]
-fn requester_on_another_prefix_or_without_a_usable_build_is_ignored() {
+fn requester_on_another_prefix_or_without_a_profile_is_no_candidate() {
     let h = Harness::new();
     uninstall_prefix_build(&h);
     let elsewhere = h.dir.path().join("elsewhere");
     fs::create_dir_all(elsewhere.join("pfx")).unwrap();
     save_profile(&h, REQUESTER, &elsewhere, &h.proton);
-    save_profile(&h, "broken", &h.prefix_root, "/nonexistent/Proton/proton");
     let locator = locator(&h);
 
-    for requester in [REQUESTER, "broken", "missing-profile"] {
+    for requester in [REQUESTER, "missing-profile"] {
         assert_eq!(
             locator.proton_for(h.pfx(), Some(DELETED_PROFILE_ID), Some(requester)),
             None,
             "{requester}"
         );
     }
+}
+
+// YAN-2857: an uninstalled last candidate is kept, unusable, so the restore
+// fails with "no wine and wineserver"; the status still shows no build.
+#[test]
+fn an_uninstalled_requester_build_is_the_unusable_last_candidate() {
+    let h = Harness::new();
+    uninstall_prefix_build(&h);
+    save_profile(&h, "broken", &h.prefix_root, "/nonexistent/Proton/proton");
+
+    let build = locator(&h).proton_for(h.pfx(), Some(DELETED_PROFILE_ID), Some("broken"));
+
+    assert_eq!(
+        build,
+        Some(ProtonBuild {
+            path: "/nonexistent/Proton/proton".to_string(),
+            source: ProtonBuildSource::RequestingProfile,
+            usable: false,
+        })
+    );
+    assert_eq!(
+        RepairProton::for_build(build.as_ref()),
+        RepairProton {
+            source: RepairProtonSource::Missing,
+            build_name: None,
+        }
+    );
 }
 
 #[test]
@@ -122,7 +150,7 @@ fn steam_requester_matches_on_its_compat_data_root_only() {
 
     assert_eq!(
         locator.proton_for(h.pfx(), None, Some(REQUESTER)),
-        requested(RepairProtonSource::RequestingProfile, &h.proton)
+        requested(ProtonBuildSource::RequestingProfile, &h.proton)
     );
     assert_eq!(locator.proton_for(h.pfx(), None, Some("stale")), None);
 }
@@ -136,7 +164,7 @@ fn prefix_build_then_installing_profile_win_over_the_requester() {
 
     assert_eq!(
         locator.proton_for(h.pfx(), Some(&h.profile_id), Some(REQUESTER)),
-        requested(RepairProtonSource::InstallProfile, &h.proton)
+        requested(ProtonBuildSource::Profile, &h.proton)
     );
 
     let own = build(&h, "owner");
@@ -148,7 +176,7 @@ fn prefix_build_then_installing_profile_win_over_the_requester() {
     .unwrap();
     assert_eq!(
         locator.proton_for(h.pfx(), Some(&h.profile_id), Some(REQUESTER)),
-        requested(RepairProtonSource::PrefixBuild, &own_dir.to_string_lossy())
+        requested(ProtonBuildSource::PrefixBuild, &own_dir.to_string_lossy())
     );
 }
 
@@ -164,12 +192,12 @@ fn an_uninstalled_installing_profile_build_falls_through_to_the_requester() {
 
     assert_eq!(
         locator(&h).proton_for(h.pfx(), Some(&h.profile_id), Some(REQUESTER)),
-        requested(RepairProtonSource::RequestingProfile, &h.proton)
+        requested(ProtonBuildSource::RequestingProfile, &h.proton)
     );
 }
 
 /// Service over the real journal, restorer and Proton locator.
-fn service(h: &Harness, tool: &str) -> PrefixDepsService {
+pub(super) fn service(h: &Harness, tool: &str) -> PrefixDepsService {
     PrefixDepsService::with_seams(
         h.settings.clone(),
         h.profiles.clone(),
