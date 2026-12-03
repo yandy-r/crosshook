@@ -7,7 +7,9 @@
 //! native output reaches stdout and its diagnosis (N1, N2, P1) and the launched process's status
 //! is the exit code (N2, N3, S2). D2's `proton_run` environment also lists the
 //! profile's Steam app ID as `SteamAppId`/`SteamGameId`/`STEAM_COMPAT_APP_ID`
-//! (YAN-2828). Only the temporary root and D4's two timestamp
+//! (YAN-2828), and its command starts the game with Proton's `waitforexitandrun`
+//! verb, the one Steam and umu use and the only one protonfixes run under
+//! (YAN-2841). Only the temporary root and D4's two timestamp
 //! representations are masked. Every started launch writes one history row.
 //! Replay, invalid UTF-8, CRLF and unterminated lines are intentionally excluded.
 

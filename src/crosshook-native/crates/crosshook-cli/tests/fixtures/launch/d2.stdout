@@ -1,6 +1,6 @@
 Method:     proton_run
 Game:       @ROOT@/Game.exe
-Command:    @ROOT@/proton run @ROOT@/Game.exe
+Command:    @ROOT@/proton waitforexitandrun @ROOT@/Game.exe
 Environment:
   HOME=@ROOT@/home
   USER=tester

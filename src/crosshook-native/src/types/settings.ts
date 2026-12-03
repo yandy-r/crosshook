@@ -98,7 +98,7 @@ export interface SettingsSaveRequest {
   protonup_default_install_root?: string;
   /** When true, include pre-release versions in the native Proton manager catalog. */
   protonup_include_prereleases?: boolean;
-  /** Non-Steam launch preference: `auto` (umu when available, else Proton), `umu` (always umu-run), `proton` (always direct Proton). */
+  /** Non-Steam launch preference: `auto` (umu when available, else Proton; a Steam game in a Steam compatdata prefix on a Proton with protonfixes uses direct Proton), `umu` (always umu-run), `proton` (always direct Proton). */
   umu_preference: UmuPreference;
   /** Opt-in online `(store,codename) -> umu GAMEID` lookup. */
   umu_database_lookup: UmuDatabaseLookupPreference;

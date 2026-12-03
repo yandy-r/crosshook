@@ -41,26 +41,12 @@ pub(super) fn trust_anchor_prefixes(references: &[PrefixReference]) -> Vec<Strin
             continue;
         }
         let key = normalized_path_string(Path::new(&reference.resolved_prefix_path));
-        if key.is_empty() || is_in_steam_compatdata(Path::new(&key)) {
+        if key.is_empty() || crate::steam::is_steam_compatdata_prefix(Path::new(&key)) {
             continue;
         }
         anchors.insert(key);
     }
     anchors.into_iter().collect()
-}
-
-/// True for `<…>/compatdata/<id>` and `<…>/compatdata/<id>/pfx`.
-fn is_in_steam_compatdata(prefix: &Path) -> bool {
-    let compat_dir = if prefix.file_name().and_then(|name| name.to_str()) == Some("pfx") {
-        prefix.parent()
-    } else {
-        Some(prefix)
-    };
-    compat_dir
-        .and_then(Path::parent)
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-        == Some("compatdata")
 }
 
 pub(super) fn discover_candidate_prefixes(referenced_prefixes: &[String]) -> BTreeSet<String> {

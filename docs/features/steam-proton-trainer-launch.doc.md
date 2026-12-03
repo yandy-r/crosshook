@@ -104,7 +104,7 @@ This mode launches a Linux-native executable directly on the host system without
 The **Launch Optimizations** panel appears in the right column for `proton_run` and `steam_applaunch` profiles.
 
 - It presents curated toggles instead of raw env-var editing, using the same mapping to Proton env vars and host wrappers as the `proton_run` launch path.
-- For **`proton_run`**, selections apply when CrossHook builds the game/trainer `proton run` commands.
+- For **`proton_run`**, selections apply when CrossHook builds the game and trainer Proton commands (`proton waitforexitandrun` for games, `proton run` for trainers, or `umu-run`).
 - For **`steam_applaunch`**, CrossHook does not apply those settings to the `steam -applaunch` step automatically. Use the **Steam launch options** panel to copy a one-line string into Steam’s per-game Launch Options; env vars and wrappers come before `%command%`, and any **command arguments** come after `%command%`.
 - Option labels stay grouped by area (input, performance, display, graphics, compatibility). Every visible option has an info icon with help text.
 - Saved profiles autosave this section after a short debounce; new profiles show a save-first warning until they are written once.
@@ -116,7 +116,7 @@ The **Command Arguments** panel sits in the same launch configuration surface as
 
 - **Curated toggles:** CrossHook ships a conservative catalog (for example renderer switches and launcher-skip flags). Each entry has help text and may be gated by launch method or conflict with other entries.
 - **Custom token rows:** Add ordered one-token-per-row arguments (for example `-nologos` or `+fps_max 60`). Tokens are stored as structured strings, not a single shell line, so CrossHook can append them safely with `Command::arg`.
-- **Placement for `proton_run`:** Resolved tokens appear immediately after the game executable in CrossHook-built `proton run` or `umu-run` commands — wrappers and Proton/umu setup come first, then the game path, then the arguments. The same rule applies when CrossHook routes through `umu-run` under a `proton_run` profile.
+- **Placement for `proton_run`:** Resolved tokens appear immediately after the game executable in CrossHook-built `proton waitforexitandrun` or `umu-run` commands — wrappers and Proton/umu setup come first, then the game path, then the arguments. The same rule applies when CrossHook routes through `umu-run` under a `proton_run` profile.
 - **Placement for `steam_applaunch`:** The **Steam launch options** preview appends resolved tokens after `%command%`. Env vars and wrappers stay before `%command%`; game arguments stay after it.
 - **No trainer inheritance:** Game command arguments apply only to the game launch path. Trainer launches (including trainer-only) do not receive the profile’s game argument tokens.
 - **Profile TOML persistence:** Selections are saved under `[launch.command_arguments]` in the profile file. The section is omitted when empty.
@@ -138,7 +138,15 @@ When a **`proton_run`** profile has a Steam App ID (`steam.app_id`, else `runtim
 
 Custom env vars still win. On the umu path umu-run overwrites `SteamAppId`/`SteamGameId` from the GAMEID, so CrossHook builds the GAMEID from a custom `SteamAppId` instead. A **umu GAMEID** override in the profile is passed unchanged and wins over both; a bare number there makes umu-run report app ID `0`, so use the `umu-<app id>` form.
 
-**Protonfixes trade-off (GE-Proton, UMU-Proton):** with a `umu-<app id>` GAMEID, umu-protonfixes applies only the fixes it lists under `gamefixes-umu/umu-<app id>`, which cover few Steam games, not the `gamefixes-steam/<app id>` fix. umu-run 1.4.4 has no GAMEID that gives both the app ID and the Steam fix. If a game needs its Steam protonfix, set the profile's umu preference to **Proton**: direct Proton exports the numeric app ID, which protonfixes uses to find the Steam fix. Valve Proton has no protonfixes.
+**Which runner a Steam game gets (umu preference):** GE-Proton and UMU-Proton apply a game's protonfix from umu-protonfixes. umu-run 1.4.4 offers no GAMEID that gives a Steam game both its app ID and its `gamefixes-steam/<app id>` fix: `umu-<app id>` keeps the app ID but loads only `gamefixes-umu/umu-<app id>`, which covers few Steam games, and a bare number loads the Steam fix but gives the game app ID `0`. So:
+
+- **Auto** runs a Steam game whose prefix is Steam's (`…/compatdata/<id>` or its `pfx`) on **direct Proton**, game and trainer alike, when its Proton ships protonfixes (a `protonfixes` directory next to the `proton` script, as in GE-Proton and UMU-Proton). Valve Proton keeps umu-run. Protonfixes then reads the numeric app ID and applies the Steam fix. This needs a usable Steam App ID (or a custom `SteamAppId`) and no umu GAMEID of your own: a **umu GAMEID** override or a custom `GAMEID` keeps umu-run. Prefixes outside Steam's `compatdata` keep umu-run. The cost is that the launch does not run inside umu-run's Steam Linux Runtime container.
+- **Umu** always uses umu-run when it is installed, with the `umu-<app id>` GAMEID above.
+- **Proton** always uses direct Proton.
+
+Direct Proton starts games with Proton's `waitforexitandrun` verb, like Steam and umu-run: protonfixes run only under it. It first waits for the prefix's wineserver to exit, so a game relaunched while an earlier game or trainer still runs in that prefix starts only once they have exited. Trainers keep `run`, so they join the running game. The launch preview's umu decision says which runner a launch gets and why.
+
+Exported trainer launchers follow the same rule, decided when you export: under **Auto**, a launcher for a Steam game in a Steam compatdata prefix on a Proton with protonfixes runs the trainer on direct Proton and has no umu-run branch. This also covers `steam_applaunch` profiles, whose prefix is Steam's compatdata.
 
 ## Custom environment variables
 
@@ -184,7 +192,7 @@ CrossHook supports a dry run mode that shows exactly what commands, environment 
 - Debugging launch configurations that fail silently.
 - Sharing your launch configuration with others for troubleshooting.
 
-The dry run output includes the full `proton run` command line (with **command arguments** after the game executable when configured), the generated Steam launch-options string (with arguments after `%command%` when applicable), all exported environment variables (including merged **Profile custom** entries), and the trainer staging steps (if applicable). Trainer-only previews omit game command arguments.
+The dry run output includes the full Proton or `umu-run` command line (with **command arguments** after the game executable when configured), the umu decision (which runner the launch gets and why), the generated Steam launch-options string (with arguments after `%command%` when applicable), all exported environment variables (including merged **Profile custom** entries), and the trainer staging steps (if applicable). Trainer-only previews omit game command arguments.
 
 ## Auto-Populate and Steam Discovery
 

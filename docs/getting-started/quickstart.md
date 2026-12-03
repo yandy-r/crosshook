@@ -203,7 +203,7 @@ For **`proton_run`** and **`steam_applaunch`** profiles, **Command Arguments** l
 
 **Where tokens go**
 
-- **`proton_run`:** CrossHook appends resolved tokens immediately after the game executable in built `proton run` / `umu-run` commands.
+- **`proton_run`:** CrossHook appends resolved tokens immediately after the game executable in built `proton waitforexitandrun` / `umu-run` commands.
 - **`steam_applaunch`:** The **Steam launch options** preview places tokens after `%command%`. CrossHook does not write into Steam; copy the updated line into the game’s Launch Options after you change arguments.
 
 **Persistence and scope**

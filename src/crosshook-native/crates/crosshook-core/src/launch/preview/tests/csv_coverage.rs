@@ -182,3 +182,73 @@ fn auto_preference_preview_explains_fallback_when_umu_missing() {
         "preference = Auto but umu-run was not found on the backend PATH — falling back to direct Proton"
     );
 }
+
+/// YAN-2841: under Auto, a Steam game in a Steam compatdata prefix previews
+/// direct Proton with `waitforexitandrun`, no GAMEID, and says why.
+#[test]
+fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let umu_stub = dir.path().join("umu-run");
+    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
+
+    let mut request = LaunchRequest {
+        method: METHOD_PROTON_RUN.to_string(),
+        game_path: "/tmp/game.exe".to_string(),
+        umu_preference: crate::settings::UmuPreference::Auto,
+        ..Default::default()
+    };
+    let ge = tempfile::tempdir().unwrap();
+    std::fs::create_dir(ge.path().join("protonfixes")).unwrap();
+    let proton = ge.path().join("proton").to_string_lossy().into_owned();
+    request.runtime.proton_path = proton.clone();
+    request.runtime.prefix_path = "/s/steamapps/compatdata/2322010".to_string();
+    request.runtime.steam_app_id = "2322010".to_string();
+
+    let preview = build_launch_preview(&request).unwrap();
+    let decision = preview.umu_decision.as_ref().unwrap();
+    assert!(!decision.will_use_umu);
+    assert!(
+        decision
+            .reason
+            .contains("Steam app 2322010 in a Steam compatdata prefix")
+            && decision.reason.contains("gamefixes-steam/2322010"),
+        "{}",
+        decision.reason
+    );
+    assert_eq!(
+        preview.effective_command.as_deref(),
+        Some(format!("{proton} waitforexitandrun /tmp/game.exe").as_str())
+    );
+    let env = preview.environment.as_deref().unwrap_or_default();
+    let value = |key: &str| {
+        env.iter()
+            .find(|var| var.key == key)
+            .map(|var| var.value.as_str())
+    };
+    assert_eq!(value("SteamAppId"), Some("2322010"));
+    assert_eq!(value("GAMEID"), None);
+
+    let mut trainer = request.clone();
+    trainer.launch_trainer_only = true;
+    trainer.trainer_path = "/tmp/trainer.exe".to_string();
+    trainer.trainer_host_path = "/tmp/trainer.exe".to_string();
+    let preview = build_launch_preview(&trainer).unwrap();
+    assert!(!preview.umu_decision.as_ref().unwrap().will_use_umu);
+    let command = preview.effective_command.unwrap_or_default();
+    assert!(command.starts_with(&format!("{proton} run ")), "{command}");
+
+    request.umu_preference = crate::settings::UmuPreference::Umu;
+    let preview = build_launch_preview(&request).unwrap();
+    assert!(preview.umu_decision.as_ref().unwrap().will_use_umu);
+
+    std::fs::remove_dir(ge.path().join("protonfixes")).unwrap();
+    request.umu_preference = crate::settings::UmuPreference::Auto;
+    let preview = build_launch_preview(&request).unwrap();
+    assert!(
+        preview.umu_decision.as_ref().unwrap().will_use_umu,
+        "Valve Proton keeps umu-run"
+    );
+}

@@ -14,7 +14,7 @@ use crate::launch::runtime_helpers::{
     build_proton_command_with_gamescope_pid_capture_in_directory_inner,
     collect_pressure_vessel_paths, host_environment_map, is_unshare_net_available,
     merge_runtime_proton_into_map, merge_steam_app_id_into_map,
-    resolve_effective_working_directory,
+    resolve_effective_working_directory, ProtonInvocation,
 };
 use crate::launch::{LaunchRequest, METHOD_PROTON_RUN, WINE_ENV_VARS_TO_CLEAR};
 use crate::platform::{self, normalize_flatpak_host_path};
@@ -180,7 +180,7 @@ pub(super) fn build_proton_trainer_command_inner(
             &request.custom_env_vars,
             pid_capture_path.as_deref(),
             flatpak,
-            use_umu,
+            ProtonInvocation::for_target(use_umu, true),
         )
     } else {
         build_direct_proton_command_with_wrappers_in_directory(
@@ -189,7 +189,7 @@ pub(super) fn build_proton_trainer_command_inner(
             &env,
             effective_working_directory.as_deref(),
             &request.custom_env_vars,
-            use_umu,
+            ProtonInvocation::for_target(use_umu, true),
         )
     };
     command.arg(trainer_launch_path);

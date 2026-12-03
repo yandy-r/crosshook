@@ -1,6 +1,6 @@
 use crate::launch::runtime_helpers::{
-    build_gamescope_args, custom_steam_app_id, pick_steam_app_id, umu_game_id_for_steam_app_id,
-    STEAM_APP_ID_ENV_KEYS,
+    build_gamescope_args, custom_steam_app_id, direct_proton_steam_app_id, pick_steam_app_id,
+    proton_ships_protonfixes, umu_game_id_for_steam_app_id, STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::resolve_launch_proton_path;
 use crate::profile::GamescopeConfig;
@@ -231,6 +231,14 @@ fi
         "unset GAMEID PROTON_VERB PROTONPATH\nexec {prefix}\"$PROTON\" run {target_path}\n"
     );
 
+    if let Some(app_id) = auto_direct_proton_export_app_id(request) {
+        block.push_str(&format!(
+            "# umu preference auto: Steam app {app_id} in a Steam compatdata prefix on a Proton with protonfixes runs on direct Proton, like the game, so the game keeps its gamefixes-steam protonfix.\n"
+        ));
+        block.push_str(&direct_proton_exec);
+        return block;
+    }
+
     match request.umu_preference {
         UmuPreference::Proton => {
             block.push_str(&direct_proton_exec);
@@ -273,6 +281,27 @@ fn build_umu_env_exports(request: &SteamExternalLauncherExportRequest) -> String
         shell_single_quoted(&resolve_umu_game_id_for_env(request)),
         shell_single_quoted(&proton_path_dirname(&resolved_proton_path))
     )
+}
+
+/// The launch builders' umu `auto` rule (YAN-2841): a Steam game in a Steam
+/// compatdata prefix, on a Proton that ships protonfixes, runs on direct
+/// Proton, so its trainer does too. Decided when the launcher is exported.
+fn auto_direct_proton_export_app_id(request: &SteamExternalLauncherExportRequest) -> Option<&str> {
+    if request.umu_preference != UmuPreference::Auto {
+        return None;
+    }
+    direct_proton_steam_app_id(
+        export_steam_app_id(request),
+        &request.prefix_path,
+        &request.umu_game_id,
+        &request.custom_env_vars,
+    )
+    .filter(|_| {
+        proton_ships_protonfixes(&resolve_launch_proton_path(
+            &request.proton_path,
+            &request.steam_client_install_path,
+        ))
+    })
 }
 
 fn export_steam_app_id(request: &SteamExternalLauncherExportRequest) -> Option<&str> {

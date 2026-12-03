@@ -1,5 +1,8 @@
 //! Steam app identity and compat-data layout of `proton_run` game and trainer
 //! launches (YAN-2828, YAN-2829), on the umu-run and direct Proton paths.
+//! The umu-path tests pin the explicit `Umu` preference: under `Auto` a Steam
+//! game in a Steam compatdata prefix runs on direct Proton (YAN-2841, see
+//! `steam_protonfixes_runner.rs`).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,17 +17,17 @@ use crate::launch::test_support::ScopedCommandSearchPath;
 use crate::launch::LaunchRequest;
 use crate::settings::UmuPreference;
 
-const APP_ID: &str = "2322010";
+pub(super) const APP_ID: &str = "2322010";
 
-struct Fixture {
+pub(super) struct Fixture {
     _temp: tempfile::TempDir,
     /// `…/steamapps/compatdata/2322010`, holding a real `pfx` directory.
-    compat_root: PathBuf,
-    request: LaunchRequest,
+    pub(super) compat_root: PathBuf,
+    pub(super) request: LaunchRequest,
 }
 
 impl Fixture {
-    fn pfx(&self) -> PathBuf {
+    pub(super) fn pfx(&self) -> PathBuf {
         self.compat_root.join("pfx")
     }
 }
@@ -32,7 +35,7 @@ impl Fixture {
 /// A Steam game set up as `proton_run`: the prefix is Steam's compat-data
 /// root and `runtime.steam_app_id` names the game. `umu` decides whether a
 /// fake `umu-run` is on the command search path.
-fn steam_game_fixture(preference: UmuPreference) -> Fixture {
+pub(super) fn steam_game_fixture(preference: UmuPreference) -> Fixture {
     let temp = tempfile::tempdir().expect("temp dir");
     let compat_root = temp.path().join("steamapps/compatdata").join(APP_ID);
     fs::create_dir_all(compat_root.join("pfx/drive_c")).expect("pfx dir");
@@ -69,32 +72,32 @@ fn steam_game_fixture(preference: UmuPreference) -> Fixture {
 }
 
 /// Puts a fake `umu-run` on the command search path for the guard's lifetime.
-fn umu_on_path() -> (tempfile::TempDir, ScopedCommandSearchPath) {
+pub(super) fn umu_on_path() -> (tempfile::TempDir, ScopedCommandSearchPath) {
     let dir = tempfile::tempdir().expect("umu dir");
     write_executable_file(&dir.path().join("umu-run"));
     let guard = ScopedCommandSearchPath::new(dir.path());
     (dir, guard)
 }
 
-fn no_umu_on_path() -> (tempfile::TempDir, ScopedCommandSearchPath) {
+pub(super) fn no_umu_on_path() -> (tempfile::TempDir, ScopedCommandSearchPath) {
     let dir = tempfile::tempdir().expect("empty dir");
     let guard = ScopedCommandSearchPath::new(dir.path());
     (dir, guard)
 }
 
-fn game_command(request: &LaunchRequest) -> Command {
+pub(super) fn game_command(request: &LaunchRequest) -> Command {
     let log_dir = tempfile::tempdir().expect("log dir");
     build_proton_game_command(request, &log_dir.path().join("game.log")).expect("game command")
 }
 
-fn trainer_command(request: &LaunchRequest) -> Command {
+pub(super) fn trainer_command(request: &LaunchRequest) -> Command {
     let mut trainer = request.clone();
     trainer.launch_trainer_only = true;
     trainer.launch_game_only = false;
     build_proton_trainer_command(&trainer, test_trainer_log_path()).expect("trainer command")
 }
 
-fn program(command: &Command) -> String {
+pub(super) fn program(command: &Command) -> String {
     command
         .as_std()
         .get_program()
@@ -102,15 +105,15 @@ fn program(command: &Command) -> String {
         .into_owned()
 }
 
-fn env(command: &Command, key: &str) -> Option<String> {
+pub(super) fn env(command: &Command, key: &str) -> Option<String> {
     command_env_value(command, key)
 }
 
-fn path_str(path: &Path) -> String {
+pub(super) fn path_str(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn assert_steam_app_id_exported(command: &Command, app_id: &str) {
+pub(super) fn assert_steam_app_id_exported(command: &Command, app_id: &str) {
     assert_eq!(env(command, "SteamAppId").as_deref(), Some(app_id));
     assert_eq!(env(command, "SteamGameId").as_deref(), Some(app_id));
     assert_eq!(env(command, "STEAM_COMPAT_APP_ID").as_deref(), Some(app_id));
@@ -205,7 +208,7 @@ fn custom_env_vars_override_the_derived_steam_app_id() {
 
 #[test]
 fn umu_game_gets_a_umu_gameid_that_maps_to_the_steam_app_id() {
-    let fixture = steam_game_fixture(UmuPreference::Auto);
+    let fixture = steam_game_fixture(UmuPreference::Umu);
     let _path = umu_on_path();
 
     let command = game_command(&fixture.request);
@@ -218,7 +221,7 @@ fn umu_game_gets_a_umu_gameid_that_maps_to_the_steam_app_id() {
 
 #[test]
 fn umu_trainer_gets_a_umu_gameid_that_maps_to_the_steam_app_id() {
-    let fixture = steam_game_fixture(UmuPreference::Auto);
+    let fixture = steam_game_fixture(UmuPreference::Umu);
     let _path = umu_on_path();
 
     let command = trainer_command(&fixture.request);
@@ -231,7 +234,7 @@ fn umu_trainer_gets_a_umu_gameid_that_maps_to_the_steam_app_id() {
 
 #[test]
 fn umu_gameid_maps_a_steam_app_id_resolution_from_the_resolver() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.resolved_umu_game_id = Some(UmuGameIdResolution {
         game_id: APP_ID.to_string(),
         store: Some("steam".to_string()),
@@ -254,7 +257,7 @@ fn umu_gameid_maps_a_steam_app_id_resolution_from_the_resolver() {
 
 #[test]
 fn umu_keeps_an_explicit_gameid_override() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.runtime.umu_game_id = "umu-custom".to_string();
     let _path = umu_on_path();
 
@@ -269,7 +272,7 @@ fn umu_keeps_an_explicit_gameid_override() {
 
 #[test]
 fn umu_without_a_steam_app_id_keeps_umu_0() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.runtime.steam_app_id.clear();
     let _path = umu_on_path();
 
@@ -282,7 +285,7 @@ fn umu_without_a_steam_app_id_keeps_umu_0() {
 
 #[test]
 fn umu_game_gets_the_compat_data_root_as_wineprefix() {
-    let fixture = steam_game_fixture(UmuPreference::Auto);
+    let fixture = steam_game_fixture(UmuPreference::Umu);
     let _path = umu_on_path();
 
     let command = game_command(&fixture.request);
@@ -297,7 +300,7 @@ fn umu_game_gets_the_compat_data_root_as_wineprefix() {
 
 #[test]
 fn umu_trainer_gets_the_compat_data_root_as_wineprefix() {
-    let fixture = steam_game_fixture(UmuPreference::Auto);
+    let fixture = steam_game_fixture(UmuPreference::Umu);
     let _path = umu_on_path();
 
     let command = trainer_command(&fixture.request);
@@ -312,7 +315,7 @@ fn umu_trainer_gets_the_compat_data_root_as_wineprefix() {
 
 #[test]
 fn umu_maps_a_configured_pfx_path_to_its_compat_data_root() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.runtime.prefix_path = path_str(&fixture.pfx());
     let _path = umu_on_path();
 
@@ -346,7 +349,7 @@ fn direct_proton_keeps_the_real_pfx_as_wineprefix() {
 
 #[test]
 fn umu_standalone_prefix_without_pfx_is_unchanged() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     let standalone = fixture.compat_root.parent().unwrap().join("standalone");
     fs::create_dir_all(standalone.join("drive_c")).expect("standalone prefix");
     fixture.request.runtime.prefix_path = path_str(&standalone);
@@ -362,7 +365,7 @@ fn umu_standalone_prefix_without_pfx_is_unchanged() {
 
 #[test]
 fn custom_wineprefix_still_wins_on_the_umu_path() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.custom_env_vars =
         BTreeMap::from([("WINEPREFIX".to_string(), "/custom/prefix".to_string())]);
     let _path = umu_on_path();
@@ -380,7 +383,7 @@ fn custom_wineprefix_still_wins_on_the_umu_path() {
 
 #[test]
 fn custom_steam_app_id_reaches_umu_through_the_gameid() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.custom_env_vars =
         BTreeMap::from([("SteamAppId".to_string(), "287700".to_string())]);
     let _path = umu_on_path();
@@ -396,7 +399,7 @@ fn custom_steam_app_id_reaches_umu_through_the_gameid() {
 
 #[test]
 fn explicit_gameid_override_beats_a_custom_steam_app_id() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.runtime.umu_game_id = "umu-custom".to_string();
     fixture.request.custom_env_vars =
         BTreeMap::from([("SteamAppId".to_string(), "287700".to_string())]);
@@ -408,7 +411,7 @@ fn explicit_gameid_override_beats_a_custom_steam_app_id() {
 
 #[test]
 fn steam_trainer_request_carries_the_steam_app_id() {
-    let mut fixture = steam_game_fixture(UmuPreference::Auto);
+    let mut fixture = steam_game_fixture(UmuPreference::Umu);
     fixture.request.method = crate::launch::METHOD_STEAM_APPLAUNCH.to_string();
     fixture.request.runtime.steam_app_id.clear();
     fixture.request.steam.app_id = "287700".to_string();

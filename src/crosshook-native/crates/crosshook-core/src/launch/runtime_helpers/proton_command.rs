@@ -12,6 +12,55 @@ use crate::profile::{GamescopeConfig, GamescopeFilter, TrainerLoadingMode};
 
 use super::FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT;
 
+/// How a launch command invokes Proton.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtonInvocation {
+    /// umu-run is the program; it passes `PROTON_VERB` to Proton itself.
+    Umu,
+    /// `<proton> <verb>`.
+    Direct(ProtonVerb),
+}
+
+/// The Proton verb of a direct Proton launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtonVerb {
+    /// `run`: starts the target in the running prefix. Trainers use it so they
+    /// join the game's wineserver instead of waiting for it.
+    Run,
+    /// `waitforexitandrun`: waits for the prefix's wineserver to exit, then
+    /// runs. Steam and the umu path start games with it, and protonfixes
+    /// (GE-Proton, UMU-Proton) only apply a game's fix under this verb
+    /// (umu-protonfixes `check_conditions`).
+    WaitForExitAndRun,
+}
+
+impl ProtonVerb {
+    /// The verb argument as Proton reads it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::WaitForExitAndRun => "waitforexitandrun",
+        }
+    }
+}
+
+impl ProtonInvocation {
+    /// The invocation for a game (`waitforexitandrun`) or a trainer (`run`).
+    pub fn for_target(use_umu: bool, is_trainer: bool) -> Self {
+        match (use_umu, is_trainer) {
+            (true, _) => Self::Umu,
+            (false, true) => Self::Direct(ProtonVerb::Run),
+            (false, false) => Self::Direct(ProtonVerb::WaitForExitAndRun),
+        }
+    }
+
+    fn push_verb(self, command: &mut Command) {
+        if let Self::Direct(verb) = self {
+            command.arg(verb.as_str());
+        }
+    }
+}
+
 fn normalize_host_command_entry(raw_entry: &str) -> String {
     normalize_flatpak_host_path(raw_entry).trim().to_string()
 }
@@ -71,7 +120,7 @@ pub fn build_direct_proton_command_with_wrappers_in_directory(
     env: &BTreeMap<String, String>,
     working_directory: Option<&str>,
     custom_env_vars: &BTreeMap<String, String>,
-    use_umu: bool,
+    invocation: ProtonInvocation,
 ) -> Command {
     let trimmed_proton = normalize_host_command_entry(proton_path);
     let normalized_wrappers: Vec<_> = wrappers
@@ -86,9 +135,7 @@ pub fn build_direct_proton_command_with_wrappers_in_directory(
             working_directory,
             custom_env_vars,
         );
-        if !use_umu {
-            command.arg("run");
-        }
+        invocation.push_verb(&mut command);
         return command;
     }
 
@@ -102,9 +149,7 @@ pub fn build_direct_proton_command_with_wrappers_in_directory(
         command.arg(wrapper);
     }
     command.arg(trimmed_proton);
-    if !use_umu {
-        command.arg("run");
-    }
+    invocation.push_verb(&mut command);
     command
 }
 
@@ -204,7 +249,7 @@ pub(crate) fn build_proton_command_with_gamescope_pid_capture_in_directory_inner
     custom_env_vars: &BTreeMap<String, String>,
     pid_capture_path: Option<&Path>,
     flatpak: bool,
-    use_umu: bool,
+    invocation: ProtonInvocation,
 ) -> Command {
     let normalized_proton = normalize_host_command_entry(proton_path);
     let normalized_wrappers: Vec<_> = wrappers
@@ -237,9 +282,7 @@ pub(crate) fn build_proton_command_with_gamescope_pid_capture_in_directory_inner
                 command.arg(wrapper);
             }
             command.arg(normalized_proton);
-            if !use_umu {
-                command.arg("run");
-            }
+            invocation.push_verb(&mut command);
             return command;
         }
     }
@@ -259,8 +302,6 @@ pub(crate) fn build_proton_command_with_gamescope_pid_capture_in_directory_inner
         command.arg(wrapper);
     }
     command.arg(normalized_proton);
-    if !use_umu {
-        command.arg("run");
-    }
+    invocation.push_verb(&mut command);
     command
 }

@@ -20,6 +20,6 @@ pub use steam_helpers::build_helper_command;
 
 pub(crate) use proton_resolution::resolve_launch_proton_path;
 pub(crate) use umu::{
-    force_no_umu_for_launch_request, proton_path_dirname, resolve_steam_app_id_for_umu,
-    should_use_umu,
+    auto_direct_proton_steam_app_id, force_no_umu_for_launch_request, proton_path_dirname,
+    resolve_steam_app_id_for_umu, should_use_umu,
 };

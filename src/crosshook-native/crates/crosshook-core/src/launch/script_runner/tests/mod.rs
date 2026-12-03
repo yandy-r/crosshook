@@ -6,5 +6,6 @@ mod proton_trainer_staging;
 mod proton_trainer_umu;
 mod steam_app_identity;
 mod steam_helpers;
+mod steam_protonfixes_runner;
 mod support;
 mod trainer_modes;
