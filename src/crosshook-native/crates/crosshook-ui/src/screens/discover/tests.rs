@@ -137,6 +137,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<R
         hero: None,
         launch: None,
         proton_manager: None,
+        community: None,
         discover: Some(super::DiscoverHost {
             runner: Rc::new(DiscoveryEffects::new(Fake(backend.clone()))),
             links: Rc::new(NoLinks),

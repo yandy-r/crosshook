@@ -29,6 +29,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
         self.ensure_proton_manager(cx);
+        self.ensure_community(window, cx);
         self.ensure_discover(window, cx);
         self.ensure_install(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
@@ -115,7 +116,7 @@ impl Render for Shell {
         // (YAN-904): their controls register after the warning's and before
         // the page's. The call registers them, so it runs before the page builds.
         let notices = self.library_nags(&theme, window, cx);
-        let page = self.build_all(page, window, cx);
+        let mut page = self.build_all(page, window, cx);
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus.track_scroll(&scroll, |id| {
@@ -137,6 +138,9 @@ impl Render for Shell {
                     window,
                     cx,
                 ))
+            }
+            None if self.route() == Route::Community => {
+                self.build_community(&theme, &mut page, window, cx)
             }
             None => match (
                 self.library_page().cloned(),

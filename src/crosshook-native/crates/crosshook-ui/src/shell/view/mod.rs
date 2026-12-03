@@ -9,6 +9,7 @@ mod assist;
 #[cfg(test)]
 mod assist_tests;
 mod chrome;
+mod community;
 mod gamepad;
 #[cfg(test)]
 mod gamepad_tests;
@@ -88,6 +89,8 @@ pub struct ShellHost {
     /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
     /// unported placeholder on its route. The page is built on its first visit.
     pub proton_manager: Option<ProtonManagerHost>,
+    /// The Community route's native connection to the tap service.
+    pub community: Option<Rc<crate::bridge::community::AppCommunity>>,
     /// The Discover page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub discover: Option<DiscoverHost>,
@@ -176,6 +179,8 @@ pub struct Shell {
     library: Option<Entity<LibraryScreen>>,
     /// Built on the first visit to its route (its mount reads the catalog).
     proton_manager: Option<Entity<ProtonManagerScreen>>,
+    /// Built lazily when the Community route is first shown.
+    community: Option<Entity<crate::screens::community::TapPanel>>,
     /// Built on the first visit to Discover (its mount reads settings).
     discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
@@ -348,6 +353,7 @@ impl Shell {
             probe: None,
             library,
             proton_manager: None,
+            community: None,
             discover: None,
             install: None,
             hero,
@@ -470,6 +476,7 @@ impl Shell {
         match self.route() {
             Route::Library => self.library_page().is_some(),
             Route::ProtonManager => self.host.proton_manager.is_some(),
+            Route::Community => self.host.community.is_some(),
             Route::Discover => self.host.discover.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
