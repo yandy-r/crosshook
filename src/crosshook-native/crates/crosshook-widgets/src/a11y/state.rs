@@ -114,6 +114,7 @@ pub(crate) fn accessible_role(role: Role) -> accesskit::Role {
         Role::ListItem => accesskit::Role::ListItem,
         Role::Menu => accesskit::Role::Menu,
         Role::MenuItem => accesskit::Role::MenuItem,
+        Role::ListBoxOption => accesskit::Role::ListBoxOption,
         Role::Text => accesskit::Role::Paragraph,
     }
 }
@@ -234,6 +235,7 @@ mod tests {
             (Role::ListItem, accesskit::Role::ListItem),
             (Role::Menu, accesskit::Role::Menu),
             (Role::MenuItem, accesskit::Role::MenuItem),
+            (Role::ListBoxOption, accesskit::Role::ListBoxOption),
             (Role::Text, accesskit::Role::Paragraph),
         ];
         for (role, accesskit) in expected {

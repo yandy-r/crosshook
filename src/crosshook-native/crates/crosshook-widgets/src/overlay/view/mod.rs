@@ -4,6 +4,7 @@
 //!   modal is opened with.
 //! - [`dialog`]: the confirm and alert dialogs, the content of a modal.
 //! - [`menu`]: the context-menu and popover surfaces.
+//! - [`listbox`]: the specs of a list box, an open select's list on the menu surface.
 //! - [`toast`]: the toast region.
 //! - [`tooltip`]: the tooltip bubble.
 //!
@@ -11,6 +12,7 @@
 //! wrappers that do (context menu, tooltip) live in [`crate::overlay::triggers`].
 
 pub(super) mod dialog;
+pub(crate) mod listbox;
 pub(super) mod menu;
 pub(crate) mod menu_item;
 mod menu_search;

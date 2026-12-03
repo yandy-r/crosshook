@@ -26,6 +26,7 @@
 mod api;
 mod entries;
 mod notifications;
+mod window;
 
 #[cfg(test)]
 mod tests;

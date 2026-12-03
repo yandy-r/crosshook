@@ -7,6 +7,7 @@ pub(crate) mod harness;
 
 mod dialog;
 mod layering;
+mod listbox;
 mod menus;
 mod modal;
 mod motion;

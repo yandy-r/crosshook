@@ -21,7 +21,7 @@
 //!
 //! | Band | Priority | Holds |
 //! | --- | --- | --- |
-//! | Modals | `1 + i` | The `i`-th open modal, dialog, menu or popover, bottom to top |
+//! | Modals | `1 + i` | The `i`-th open modal, dialog, menu, list box or popover, bottom to top |
 //! | Toasts | `900`, or `0` while a modal is open | The toast region: above menus and popovers, but under a modal's backdrop |
 //! | Tooltip | `1000` | The tooltip bubble, above everything |
 //!
@@ -29,7 +29,9 @@
 //!
 //! The root view owns a [`crate::focus::FocusLayer`] and an [`Overlays`], and:
 //!
-//! 1. calls [`Overlays::attach`] once when it is built;
+//! 1. calls [`Overlays::attach`] once when it is built (this also records the overlays as the
+//!    window's, so a widget can find them with [`Overlays::for_window`]: a
+//!    [`crate::form::Select`] opens its list there);
 //! 2. in `render`, builds the base UI and adds [`Overlays::render`] as its last child;
 //! 3. calls [`crate::focus::FocusLayer::install`] and [`Overlays::install`] on the same root.
 //!
@@ -91,6 +93,7 @@ pub use placement::{Align, AnchorTarget, Placement, Side};
 pub use triggers::context_menu::context_menu;
 pub use triggers::tooltip::Tooltip;
 pub use view::dialog::{AlertSpec, ConfirmSpec, CONFIRM_ARM_DELAY};
+pub use view::listbox::{ListboxOption, ListboxSpec};
 pub use view::menu::SelectFn;
 pub use view::menu_item::{MenuItem, MAX_MENU_ITEMS};
 pub use view::modal::{
