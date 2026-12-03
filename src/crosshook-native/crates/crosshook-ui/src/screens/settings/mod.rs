@@ -49,6 +49,7 @@ use crate::format::FormatLocale;
 use crate::platform::clipboard::Clipboard;
 use crate::platform::dialogs::FileDialogs;
 use crate::platform::links::{ExternalLinks, LinkOpenError};
+use crate::screens::nag_board::NagBoard;
 
 /// Section navigation callback (the shell records it in history).
 pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
@@ -177,6 +178,10 @@ pub struct SettingsScreen {
     storage_rows: VirtualListState,
     /// Date and size formatting.
     locale: FormatLocale,
+    /// The shell's nag board (YAN-904), given by the shell with
+    /// [`Self::with_nags`]: General's "Dismissed tips" block resets through it.
+    /// `None` (hostless tests) leaves that block out.
+    nags: Option<Entity<NagBoard>>,
 }
 
 impl SettingsScreen {
@@ -228,7 +233,17 @@ impl SettingsScreen {
                 0,
             ),
             locale: FormatLocale::from_environment(),
+            nags: None,
         }
+    }
+
+    /// Gives the page the shell's nag board (YAN-904): General's "Dismissed tips" block
+    /// reads the registry and resets the dismissed tips through it. The page re-renders when
+    /// the board changes, so the button's state follows the registry.
+    pub fn with_nags(mut self, board: Entity<NagBoard>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&board, |_, _, cx| cx.notify()).detach();
+        self.nags = Some(board);
+        self
     }
 
     /// Loads the settings once (mount). Later calls are no-ops.
@@ -434,6 +449,8 @@ const SELECT_IDS: &[&str] = &[
     "settings.accessibility.controller",
 ];
 
+/// Focus id of General's "Reset dismissed tips" button (YAN-904).
+pub use general::RESET_TIPS_ID;
 #[cfg(test)]
 mod tests;
 

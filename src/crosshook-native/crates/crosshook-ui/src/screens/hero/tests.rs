@@ -232,6 +232,7 @@ fn shell_host() -> (ShellHost, Harness) {
         install: None,
         onboarding: None,
         instance_unguarded: false,
+        nags: None,
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };

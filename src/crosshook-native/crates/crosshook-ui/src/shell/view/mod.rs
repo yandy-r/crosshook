@@ -14,6 +14,11 @@ mod gamepad;
 mod gamepad_tests;
 mod hero;
 mod launch;
+mod nags;
+#[cfg(all(test, feature = "test-support"))]
+mod nags_launch_tests;
+#[cfg(all(test, feature = "test-support"))]
+mod nags_tests;
 mod navigation;
 mod onboarding;
 mod panels;
@@ -44,6 +49,7 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::install::{InstallHost, InstallScreen};
 use crate::screens::launch::flow::LaunchFlow;
 use crate::screens::library::{LibraryHost, LibraryScreen};
+use crate::screens::nag_board::{NagBoard, NagBoardHost};
 use crate::screens::onboarding::OnboardingHost;
 use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
 use crate::screens::settings::{SettingsHost, SettingsScreen};
@@ -92,6 +98,9 @@ pub struct ShellHost {
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
     /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
     pub instance_unguarded: bool,
+    /// The nag registry's link to the app (YAN-904). `None` (tests of the shell alone) shows
+    /// no nag or platform banner.
+    pub nags: Option<NagBoardHost>,
     /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
     /// the theme and the input source share. `true` starts the controller reader with the
     /// shell; tests leave it `false` and attach a synthetic source with
@@ -181,6 +190,9 @@ pub struct Shell {
     settings: Option<Entity<SettingsScreen>>,
     /// The onboarding wizard and its first-run state, when the onboarding host was given.
     onboarding: Option<onboarding::Onboarding>,
+    /// The shell's one nag board (YAN-904), created at startup when its host was given; the
+    /// Library draws its banners and Settings › General resets through it.
+    nags: Option<Entity<NagBoard>>,
     /// Whether the controller reader should run (startup resolution,
     /// then the Settings page's live choice).
     gamepad_on: bool,
@@ -240,6 +252,8 @@ impl Shell {
             .detach();
             screen
         });
+        // Before the Settings page: it resets the dismissed tips through the board.
+        let nags = nags::create(&host, &overlays, cx);
         let settings = host.settings.clone().map(|mut settings_host| {
             if open_wizard.is_some() {
                 settings_host.setup_wizard = open_wizard;
@@ -253,7 +267,14 @@ impl Shell {
                     .ok();
             }));
             let overlays = overlays.clone();
-            cx.new(|cx| SettingsScreen::new(settings_host, overlays, window, cx))
+            let nags = nags.clone();
+            cx.new(|cx| {
+                let screen = SettingsScreen::new(settings_host, overlays, window, cx);
+                match nags {
+                    Some(board) => screen.with_nags(board, cx),
+                    None => screen,
+                }
+            })
         });
         // The Install page reports its tab (a history push) and the profiles
         // its review saves (opened once the Library lists them).
@@ -284,7 +305,9 @@ impl Shell {
                 }));
             }
         }
-        let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, cx);
+        // The board exists before the launch flows, which draw the launch area's banners from it.
+        let (console, launch) =
+            launch::create(&host, &overlays, &announcer, &hero, nags.as_ref(), cx);
         let mut focus = FocusLayer::new(Route::HOME.key(), cx);
         // Where focus lands on each route when its zone has no valid memory there: the route's
         // declared default (memory → default → first item), registered before any route is drawn.
@@ -327,6 +350,7 @@ impl Shell {
             launch,
             settings,
             onboarding,
+            nags,
             gamepad_on: controller_mode,
             gamepad: None,
             legend: None,

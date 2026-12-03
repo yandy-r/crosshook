@@ -470,6 +470,7 @@ pub(super) fn open(
         launch: None,
         proton_manager: None,
         settings: None,
+        nags: None,
         install: Some(InstallHost {
             run: Rc::new(RunUnused),
             install: Rc::new(install.clone()),
