@@ -394,6 +394,7 @@ fn rig_with(
                 let host = crate::screens::nag_board::NagBoardHost {
                     port: Rc::new(crate::screens::nag_board::fake::FakePort(script)),
                     events: None,
+                    links: None,
                 };
                 let overlays = overlays.clone();
                 cx.new(|cx| crate::screens::nag_board::NagBoard::new(host, overlays, cx))
