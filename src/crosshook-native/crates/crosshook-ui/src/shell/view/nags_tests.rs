@@ -384,6 +384,7 @@ fn settings_general_offers_check_again_when_the_probe_after_a_reset_fails(cx: &m
                 inner: FakePort(script.clone()),
             }),
             events: None,
+            links: None,
         });
     });
     let sim = fixture.sim;
