@@ -5,15 +5,16 @@
 use crosshook_view_model::nags::ToolNag;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::icons::Icon;
+use crosshook_widgets::theme::styles::TextRole;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{AnyElement, App, Entity, Window};
 
-use super::{copy, dismiss, display_name, docs, frame, guidance, Banner};
+use super::{copy, dismiss, display_name, docs, frame, guidance, line, Banner};
 use crate::screens::nag_board::NagBoard;
 
 /// The missing-tool banner. Its controls come first, in Tab order: Copy
-/// install command when the guidance has one, Open documentation when it
-/// has a link, then Dismiss.
+/// install command when the guidance has one, Open documentation when the
+/// tool has a docs link (with or without guidance), then Dismiss.
 pub(super) fn banner(
     board: &Entity<NagBoard>,
     tool: &ToolNag,
@@ -37,11 +38,7 @@ pub(super) fn banner(
     {
         actions.push(copy(board, &id, command, theme, focus, window, cx));
     }
-    if let Some(url) = tool
-        .guidance
-        .as_ref()
-        .and_then(|guidance| guidance.docs_url.as_deref())
-    {
+    if let Some(url) = tool.docs_url.as_deref() {
         actions.extend(docs(
             board,
             &id,
@@ -67,12 +64,16 @@ pub(super) fn banner(
     } else {
         (Icon::Info, ColorToken::AccentStrong)
     };
-    // Without guidance the heading says it all: a plain reminder.
-    let body = tool
-        .guidance
-        .as_ref()
-        .map(|install| guidance(theme, install))
-        .unwrap_or_default();
+    // Without guidance the heading says it all: a plain reminder, with the
+    // docs link the Open documentation button opens.
+    let body = match &tool.guidance {
+        Some(install) => guidance(theme, install),
+        None => tool
+            .docs_url
+            .as_deref()
+            .map(|url| vec![line(theme, TextRole::Muted, url)])
+            .unwrap_or_default(),
+    };
     frame(
         theme,
         Banner {

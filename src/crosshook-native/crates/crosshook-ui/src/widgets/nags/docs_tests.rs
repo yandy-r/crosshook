@@ -11,7 +11,7 @@ use crosshook_widgets::overlay::Politeness;
 use gpui::TestAppContext;
 
 use crate::platform::links::{ExternalLinks, LinkOpenError};
-use crate::screens::nag_board::fake::{guidance, inputs, Script};
+use crate::screens::nag_board::fake::{inputs, Script, TOOL_DOCS};
 use crate::widgets::harness::{self, FakeLinks, Page, PAGE_BUTTON_ID};
 
 /// The umu nag's documentation link in the scripted probe answer.
@@ -34,14 +34,13 @@ fn backend(links: &Rc<FakeLinks>) -> Option<Rc<dyn ExternalLinks>> {
 
 #[gpui::test]
 fn each_nag_with_a_link_offers_a_labelled_open_documentation_button(cx: &mut TestAppContext) {
-    let mut probe = inputs();
-    // The tool now has guidance with a link, as the catalog's tools do.
-    probe.readiness.tools[0].guidance = Some(guidance("winetricks"));
+    // The tool has a docs link but no install guidance (no command for the
+    // host's distro): it still offers Open documentation.
     let links = FakeLinks::answering(Ok(()));
     let (sim, view, _board) = harness::open_with_links(
         cx,
         Page::HostTools,
-        harness::scripted(script_with(probe)),
+        harness::scripted(script_with(inputs())),
         backend(&links),
     );
 
@@ -59,11 +58,18 @@ fn each_nag_with_a_link_offers_a_labelled_open_documentation_button(cx: &mut Tes
         assert_ne!(docs.disabled(), Some(true), "{id} is enabled");
     }
 
-    // The same banners on the Library and the launch area.
+    assert!(
+        sim.try_find(cx, "nag.winetricks.copy").is_none(),
+        "no command"
+    );
+    sim.click(cx, "nag.winetricks.docs");
+    assert_eq!(links.opened(), [TOOL_DOCS], "the tool's own link");
+
+    // The same banners on the Library.
     harness::show(&view, &sim, cx, Page::Library);
     assert!(sim.try_find(cx, "nag.umu_run.docs").is_some());
     assert!(sim.try_find(cx, "nag.steam_deck_caveats.docs").is_some());
-    assert!(links.opened().is_empty(), "showing opens nothing");
+    assert_eq!(links.opened(), [TOOL_DOCS], "showing opens nothing");
 }
 
 #[gpui::test]
@@ -82,9 +88,10 @@ fn no_link_or_no_backend_means_no_open_documentation_button(cx: &mut TestAppCont
         assert!(sim.try_find(cx, id).is_none(), "{id} without a backend");
     }
 
-    // A backend, but links the bridge dropped (not https) and a tool without
-    // guidance: no button, the rest of the banner unchanged.
+    // A backend, but links the bridge dropped (not https): no button, the
+    // rest of the banner unchanged.
     let mut probe = inputs();
+    probe.readiness.tools[0].docs_url = None;
     if let Some(umu) = probe.readiness.umu.as_mut() {
         umu.docs_url = None;
     }

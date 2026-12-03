@@ -90,7 +90,8 @@ impl InstallGuidance {
 impl ToolNag {
     /// A missing tool's nag. It has guidance when the catalog gave an
     /// install hint for the host's distro family: the catalog's own
-    /// alternatives text, else a fixed sentence naming the tool.
+    /// alternatives text, else a fixed sentence naming the tool. The docs
+    /// link is kept either way.
     #[must_use]
     pub fn from_row(row: &HostToolRow, text: &impl GuidanceText) -> Self {
         let has_hint = row.install_distro_family.is_some()
@@ -111,6 +112,7 @@ impl ToolNag {
                     .and_then(|command| text.command(command)),
                 docs_url: row.docs_url.clone(),
             }),
+            docs_url: row.docs_url.clone(),
         }
     }
 }

@@ -88,6 +88,10 @@ pub struct ToolNag {
     pub is_required: bool,
     /// Install guidance, when one applies (Flatpak) and was not dismissed.
     pub guidance: Option<InstallGuidance>,
+    /// The catalog's documentation link, when it passed the `https://`
+    /// check. Set with or without guidance: a tool whose catalog entry has
+    /// no command for the host's distro still links its docs.
+    pub docs_url: Option<String>,
 }
 
 impl ToolNag {

@@ -85,6 +85,9 @@ fn written(failing: bool) -> Result<(), ServiceError> {
     }
 }
 
+/// The missing tool's documentation link in [`inputs`].
+pub(crate) const TOOL_DOCS: &str = "https://wiki.winehq.org/Winetricks";
+
 /// Install guidance with a command and a link.
 pub(crate) fn guidance(command: &str) -> InstallGuidance {
     InstallGuidance {
@@ -95,7 +98,7 @@ pub(crate) fn guidance(command: &str) -> InstallGuidance {
 }
 
 /// A probe answer with something on every surface: the umu nag, the Steam
-/// Deck caveats and one optional missing tool without guidance.
+/// Deck caveats and one optional missing tool without guidance but with a docs link.
 pub(crate) fn inputs() -> NagInputs {
     NagInputs {
         readiness: Readiness {
@@ -111,6 +114,7 @@ pub(crate) fn inputs() -> NagInputs {
                 display_name: "Winetricks".to_owned(),
                 is_required: false,
                 guidance: None,
+                docs_url: Some(TOOL_DOCS.to_owned()),
             }],
             steam_client: true,
             umu_available: false,

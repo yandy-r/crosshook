@@ -24,6 +24,7 @@ pub(super) fn tool(id: &str, required: bool, with_guidance: bool) -> ToolNag {
         display_name: id.to_uppercase(),
         is_required: required,
         guidance: with_guidance.then(|| guidance(id)),
+        docs_url: None,
     }
 }
 
