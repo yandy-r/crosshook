@@ -54,16 +54,39 @@ fn activate(shell: &Entity<Shell>, cx: &mut TestAppContext, path: std::path::Pat
 }
 
 #[allow(clippy::disallowed_methods)] // The test driver waits for the separate Tokio runtime.
-fn await_element(sim: &Simulator, cx: &mut TestAppContext, id: &'static str) {
+fn settle(
+    sim: &Simulator,
+    cx: &mut TestAppContext,
+    expected: &str,
+    ready: impl Fn(&mut TestAppContext) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         sim.render(cx);
-        if sim.try_find(cx, id).is_some() {
+        if ready(cx) {
             return;
         }
-        assert!(Instant::now() < deadline, "{id} was never drawn");
+        assert!(Instant::now() < deadline, "{expected} did not settle");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+fn await_element(sim: &Simulator, cx: &mut TestAppContext, id: &'static str) {
+    settle(sim, cx, id, |cx| sim.try_find(cx, id).is_some());
+}
+
+fn wizard_modal(shell: &Entity<Shell>, cx: &mut TestAppContext) -> u64 {
+    shell.update(cx, |shell, cx| {
+        shell
+            .community_import
+            .wizard
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .modal_id()
+            .unwrap()
+            .get()
+    })
 }
 
 #[gpui::test]
@@ -93,17 +116,8 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     assert!(sim
         .drawn(cx, "community.import.prefix-dependencies")
         .is_none());
-    let modal = shell.update(cx, |shell, cx| {
-        shell
-            .community_import
-            .wizard
-            .as_ref()
-            .unwrap()
-            .read(cx)
-            .modal_id()
-            .unwrap()
-    });
-    let next = format!("overlay.{}.next", modal.get());
+    let modal = wizard_modal(&shell, cx);
+    let next = format!("overlay.{modal}.next");
     sim.click(cx, next.clone());
     sim.click(cx, next.clone());
     assert!(sim
@@ -123,6 +137,52 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     shell.update(cx, |shell, _| {
         assert!(shell.community_import.wizard.is_none());
     });
+}
+
+#[gpui::test]
+fn community_wizard_saves_a_validated_draft_from_the_summary(cx: &mut TestAppContext) {
+    let app = testing::fixture_app().unwrap();
+    let manifest = app.community_manifest().unwrap();
+    let (sim, shell) = open(cx, &app);
+    activate(&shell, cx, manifest);
+    await_element(&sim, cx, "profile-editor.profile");
+
+    sim.click(cx, "profile-editor.profile");
+    sim.tap_key(cx, "ctrl-a");
+    sim.type_text(cx, "ui-community-fixture");
+    let modal = wizard_modal(&shell, cx);
+    let next = format!("overlay.{modal}.next");
+    sim.click(cx, next.clone());
+    sim.click(cx, next.clone());
+    let executable = "profile-editor.game.executable_path";
+    sim.click(cx, executable);
+    sim.type_text(cx, "/bin/true");
+    sim.click(cx, next.clone());
+    settle(&sim, cx, "launch validation", |cx| {
+        sim.try_find(cx, next.clone())
+            .is_some_and(|button| button.disabled() != Some(true))
+    });
+    sim.click(cx, next);
+
+    let save = format!("overlay.{modal}.save");
+    assert_eq!(
+        sim.find(cx, save.clone()).label(),
+        Some("Save imported profile")
+    );
+    cx.update_window(sim.window(), |_, window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell.focus.focus(&FocusId::new(save), window, cx));
+        });
+    })
+    .unwrap();
+    sim.tap_key(cx, "enter");
+    settle(&sim, cx, "wizard save", |cx| {
+        shell.read_with(cx, |shell, _| shell.community_import.wizard.is_none())
+    });
+    assert_eq!(
+        app.saved_executable("ui-community-fixture").unwrap(),
+        "/bin/true"
+    );
 }
 
 struct SaveDialog {

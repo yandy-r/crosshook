@@ -105,6 +105,12 @@ impl FixtureApp {
             Err(error) => Err(error.into()),
         }
     }
+
+    /// Loads the executable field of a saved fixture profile.
+    #[cfg(test)]
+    pub(crate) fn saved_executable(&self, name: &str) -> Result<String> {
+        Ok(self.app.stores().profiles.load(name)?.game.executable_path)
+    }
 }
 
 impl Drop for FixtureApp {
