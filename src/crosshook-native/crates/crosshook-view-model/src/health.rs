@@ -16,3 +16,6 @@ pub use table::{Sort, SortDirection, SortField, StatusFilter};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod favorites_tests;

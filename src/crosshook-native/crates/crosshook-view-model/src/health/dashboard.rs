@@ -14,6 +14,8 @@ use super::model::{CachedSnapshot, Report, StartupHealth, Summary, UNKNOWN_PROFI
 use super::table::{self, Sort, SortField, StatusFilter};
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
 
+mod favorites;
+
 /// The text of the scan failure alert.
 pub const SCAN_FAILED: &str = "Health scan failed. Check app logs for details.";
 /// The alert shown when the batch reported a profile it could not identify.
@@ -57,6 +59,10 @@ pub enum HealthIntent {
     Filter(StatusFilter),
     /// Apply the (debounced) search text.
     Search(String),
+    /// Favorite flags changed: read them again (no re-validation).
+    FavoritesChanged,
+    /// The favorite profile names arrived.
+    FavoritesLoaded(Result<Vec<String>, ServiceError>),
 }
 
 /// A service call for the bridge to run.
@@ -76,6 +82,8 @@ pub enum HealthEffect {
         /// Profile name.
         name: String,
     },
+    /// Read the favorite profile names.
+    LoadFavorites,
 }
 
 /// Health dashboard state.
@@ -102,6 +110,8 @@ pub struct HealthDashboard {
     announce: bool,
     announcement: Option<String>,
     rechecking: BTreeSet<String>,
+    /// The live favorite names, once read: they override the batch's flags.
+    favorites: Option<Arc<BTreeSet<String>>>,
     sort: Sort,
     filter: StatusFilter,
     query: String,
@@ -223,12 +233,13 @@ impl HealthDashboard {
     }
 
     fn apply_summary(&mut self, summary: Summary) {
+        let favorites = self.favorites.clone();
         self.rows = Arc::new(
             summary
                 .profiles
                 .iter()
                 .filter(|report| report.name != UNKNOWN_PROFILE)
-                .cloned()
+                .map(|report| favorites::overlay(report, favorites.as_deref()))
                 .collect(),
         );
         self.summary = Some(summary);
@@ -408,6 +419,11 @@ impl ViewModel for HealthDashboard {
             HealthIntent::Search(query) => {
                 self.query = query;
                 self.refresh_visible();
+                Vec::new()
+            }
+            HealthIntent::FavoritesChanged => vec![HealthEffect::LoadFavorites],
+            HealthIntent::FavoritesLoaded(result) => {
+                self.favorites_loaded(result);
                 Vec::new()
             }
         }

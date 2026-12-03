@@ -49,6 +49,10 @@ impl HealthPort for Fake {
         Box::pin(std::future::ready(answer))
     }
 
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        Box::pin(std::future::ready(Ok(Vec::new())))
+    }
+
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>> {
         let answer = self
             .0

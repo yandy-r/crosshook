@@ -33,6 +33,8 @@ pub trait HealthPort: 'static {
     fn cached(&self) -> LocalFuture<Result<Vec<CachedSnapshot>, ServiceError>>;
     /// The startup health batch, as the startup report holds it.
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>>;
+    /// The favorite profile names (metadata only).
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
 }
 
 /// The production port over the bootstrapped app.
@@ -59,6 +61,11 @@ impl AppHealth {
 }
 
 impl HealthPort for AppHealth {
+    fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let profiles = self.app.services().profiles.clone();
+        self.run(async move { profiles.list_favorites().await })
+    }
+
     fn batch(&self) -> LocalFuture<Result<Summary, ServiceError>> {
         let health = self.app.services().health.clone();
         self.run(async move { Ok(Summary::from(&health.batch_summary().await?)) })
@@ -126,6 +133,9 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
                 let result = port.batch().await;
                 Some(HealthIntent::BatchLoaded { seq, result })
             }),
+            HealthEffect::LoadFavorites => {
+                Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })
+            }
             HealthEffect::Single { name } => Box::pin(async move {
                 let result = port.single(name.clone()).await.map(Box::new);
                 Some(HealthIntent::SingleLoaded { name, result })
@@ -136,11 +146,15 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
 
 /// The dashboard intent an app event asks for, if any. A bus lag refetches, the
 /// startup batch's finish re-reads the startup report, and a profile change (never a
-/// favorite-only one), a game exit or the startup version scan's finish (new version
+/// favorite-only one, which re-reads the favorites instead), a game exit or the startup version scan's finish (new version
 /// status) re-validates in the background.
 pub fn health_intent(event: &UiEvent) -> Option<HealthIntent> {
     match event {
         UiEvent::Resync => Some(HealthIntent::Mount),
+        UiEvent::ProfilesChanged {
+            favorite_only: true,
+            ..
+        } => Some(HealthIntent::FavoritesChanged),
         UiEvent::StartupJobFinished(StartupJob::Health) => Some(HealthIntent::StartupFinished),
         UiEvent::ProfilesChanged {
             favorite_only: false,
@@ -200,7 +214,7 @@ mod tests {
                 names: vec!["a".into()],
                 favorite_only: true,
             }),
-            None
+            Some(HealthIntent::FavoritesChanged)
         );
     }
 }

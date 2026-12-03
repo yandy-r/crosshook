@@ -411,7 +411,7 @@ fn live_section(
                 )
                 .child(muted(theme, format!("Showing {shown} of {total}"))),
         )
-        .child(div().h(theme.scaled(TABLE_HEIGHT)).child(table))
+        .child(wide(theme, "health.table.scroll", TABLE_HEIGHT, table))
         .when(shown == 0 && total > 0, |el| {
             el.child(muted(theme, "No profiles match the current filter."))
         })
@@ -447,6 +447,22 @@ fn cached_section(
         .child(
             div()
                 .h(theme.scaled(36. * (rows.min(10) as f32 + 1.)))
+                .child(table),
+        )
+        .into_any_element()
+}
+
+/// A table box `height` tall that scrolls sideways below [`super::table::MIN_TABLE_WIDTH`],
+/// so the Name column stays readable at the narrowest window.
+fn wide(theme: &Theme, id: &'static str, height: f32, table: AnyElement) -> AnyElement {
+    div()
+        .id(id)
+        .w_full()
+        .overflow_x_scroll()
+        .child(
+            div()
+                .min_w(theme.scaled(super::table::MIN_TABLE_WIDTH))
+                .h(theme.scaled(height))
                 .child(table),
         )
         .into_any_element()

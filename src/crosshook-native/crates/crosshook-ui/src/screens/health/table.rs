@@ -10,6 +10,9 @@ use gpui::{px, SharedString};
 
 use crate::format::format_relative_time;
 
+/// The fixed columns total 722 logical pixels; below this width the table scrolls
+/// sideways so the Name column keeps about 180 pixels.
+pub const MIN_TABLE_WIDTH: f32 = 920.0;
 /// Longest profile name drawn in a cell.
 const NAME_CHARS: usize = 80;
 
@@ -58,26 +61,26 @@ pub fn live_columns() -> Vec<Column<Arc<Report>>> {
         Column::new("Issues", |r: &Arc<Report>| {
             r.issues.len().to_string().into()
         })
-        .width(fixed(80.))
+        .width(fixed(64.))
         .sortable_externally(),
         Column::new("Last Success", |r: &Arc<Report>| last_success(r))
-            .width(fixed(130.))
+            .width(fixed(110.))
             .sortable_externally(),
         Column::new("Method", |r: &Arc<Report>| {
             sanitize(&r.launch_method, 40, "").into()
         })
-        .width(fixed(140.))
+        .width(fixed(110.))
         .sortable_externally(),
         Column::new("Failures", |r: &Arc<Report>| match &r.metadata {
             Some(m) => m.failure_count_30d.to_string().into(),
             None => "N/A".into(),
         })
-        .width(fixed(90.))
+        .width(fixed(72.))
         .sortable_externally(),
         Column::new("★", |r: &Arc<Report>| {
             if r.is_favorite() { "★" } else { "" }.into()
         })
-        .width(fixed(50.))
+        .width(fixed(40.))
         .sortable_externally(),
         Column::new("Version", |r: &Arc<Report>| {
             version_label(
@@ -87,7 +90,7 @@ pub fn live_columns() -> Vec<Column<Arc<Report>>> {
             )
             .into()
         })
-        .width(fixed(140.))
+        .width(fixed(120.))
         .sortable_externally(),
         Column::new("Source", |r: &Arc<Report>| {
             if r.metadata.as_ref().is_some_and(|m| m.is_community_import) {
@@ -97,7 +100,7 @@ pub fn live_columns() -> Vec<Column<Arc<Report>>> {
             }
             .into()
         })
-        .width(fixed(110.)),
+        .width(fixed(96.)),
     ]
 }
 
@@ -110,7 +113,7 @@ pub fn cached_columns() -> Vec<Column<CachedSnapshot>> {
         Column::new("Issues", |r: &CachedSnapshot| {
             r.issue_count.to_string().into()
         })
-        .width(fixed(80.)),
+        .width(fixed(64.)),
     ]
 }
 
