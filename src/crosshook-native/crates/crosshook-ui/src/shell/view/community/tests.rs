@@ -4,7 +4,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crosshook_view_model::file_dialog::TypedPath;
-use crosshook_widgets::focus::FocusId;
+use crosshook_widgets::focus::{FocusId, Zone};
+use crosshook_widgets::overlay::DismissOverlayBack;
 use gpui::{App, AppContext as _, Entity, TestAppContext};
 
 use super::Shell;
@@ -107,7 +108,7 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     let app = testing::fixture_app().unwrap();
     let manifest = app.community_manifest().unwrap();
     let (sim, shell) = open(cx, &app);
-    activate(&shell, cx, manifest);
+    activate(&shell, cx, manifest.clone());
     await_element(&sim, cx, "profile-editor.profile");
     assert!(sim.drawn(cx, "community.import.reset-settings").is_some());
     assert!(sim
@@ -118,6 +119,17 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
         .is_none());
     let modal = wizard_modal(&shell, cx);
     let next = format!("overlay.{modal}.next");
+    let focused = shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.focus.zones().zone(), Zone::Overlay);
+        assert!(!shell.focus.zones().modal_cycles_sections());
+        shell.focus.zones().focused().cloned()
+    });
+    sim.tap_key(cx, "f6");
+    sim.tap_key(cx, "shift-f6");
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.focus.zones().focused(), focused.as_ref());
+    });
+    assert!(sim.try_find(cx, "profile-editor.profile").is_some());
     sim.click(cx, next.clone());
     sim.click(cx, next.clone());
     assert!(sim
@@ -134,8 +146,17 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     );
     sim.tap_key(cx, "escape");
     assert!(sim.try_find(cx, "profile-editor.profile").is_none());
-    shell.update(cx, |shell, _| {
+
+    activate(&shell, cx, manifest);
+    await_element(&sim, cx, "profile-editor.profile");
+    cx.update_window(sim.window(), |_, window, cx| {
+        window.dispatch_action(Box::new(DismissOverlayBack), cx);
+    })
+    .unwrap();
+    sim.render(cx);
+    shell.read_with(cx, |shell, _| {
         assert!(shell.community_import.wizard.is_none());
+        assert_eq!(shell.route(), Route::Community);
     });
 }
 
