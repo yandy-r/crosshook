@@ -6,9 +6,13 @@ use std::sync::Arc;
 
 use crosshook_view_model::profile::editor::ArtKind;
 use gpui::RenderImage;
+use image::Frame;
 
 use super::colour::Rgb;
 use super::decode::DecodeError;
+
+/// Bytes of the stub a released cover keeps (one BGRA pixel).
+const STUB_BYTES: usize = 4;
 
 /// Largest texture side the cache creates, in device pixels. A card is far
 /// smaller; this only stops a bogus layout size from allocating a huge
@@ -136,6 +140,37 @@ pub struct Cover {
     pub hash: ContentHash,
     /// Decoded bytes the texture holds (its LRU weight).
     pub bytes: usize,
+}
+
+impl Cover {
+    /// Whether the texture still holds its CPU-side pixels (see
+    /// [`Self::release_pixels`]).
+    pub fn holds_pixels(&self) -> bool {
+        self.bytes > STUB_BYTES && self.image.as_bytes(0).map_or(0, <[u8]>::len) == self.bytes
+    }
+
+    /// Replaces the CPU-side pixels with a 1x1 stub that keeps the image id
+    /// (YAN-2795). Call it only once the texture was painted: gpui's atlas
+    /// keys its tile by that id and keeps its own copy of the pixels, so the
+    /// cover still draws from the atlas while the decoded buffer is freed.
+    /// The stub holds the dominant colour. When gpui empties its atlas (a
+    /// lost GPU device, repeated frame errors), [`super::CoverArt`] drops and
+    /// reloads its covers.
+    /// Callers must paint released covers with explicit bounds
+    /// ([`super::paint_cover`]), since the stub no longer reports the
+    /// texture's size. Returns whether pixels were released.
+    pub fn release_pixels(&mut self) -> bool {
+        if !self.holds_pixels() {
+            return false;
+        }
+        let Rgb { r, g, b } = self.colour.unwrap_or(Rgb { r: 0, g: 0, b: 0 });
+        // gpui textures are BGRA.
+        let pixel = image::Rgba([b, g, r, 255]);
+        let mut stub = RenderImage::new([Frame::new(image::RgbaImage::from_pixel(1, 1, pixel))]);
+        stub.id = self.image.id;
+        self.image = Arc::new(stub);
+        true
+    }
 }
 
 impl fmt::Debug for Cover {

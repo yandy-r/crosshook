@@ -9,11 +9,21 @@
 
 use std::rc::Rc;
 
-use gpui::{Context, Task};
+use gpui::{Context, ImageId, Task};
 
 use super::cover::{Cover, CoverFailure, CoverKey};
 use super::image_cache::{CoverState, CoverStore, DEFAULT_TEXTURE_BUDGET};
 use crate::bridge::LocalFuture;
+#[cfg(not(test))]
+use crate::platform::logging::atlas_resets;
+
+/// Unit tests read a fixed count: the process-wide one is bumped by the log
+/// bridge's tests, which run in parallel. [`CoverArt::simulate_atlas_reset`]
+/// drives this path instead.
+#[cfg(test)]
+fn atlas_resets() -> u64 {
+    0
+}
 
 /// Loads one cover. Dropping the returned future cancels the load: work not
 /// started yet is skipped.
@@ -25,6 +35,8 @@ pub trait CoverSource: 'static {
 pub struct CoverArt {
     store: CoverStore<Task<()>>,
     source: Rc<dyn CoverSource>,
+    /// [`atlas_resets`] when the cache was last known to match gpui's atlas.
+    atlas_epoch: u64,
 }
 
 impl CoverArt {
@@ -45,12 +57,14 @@ impl CoverArt {
         Self {
             store: CoverStore::new(budget),
             source,
+            atlas_epoch: atlas_resets(),
         }
     }
 
     /// Makes `keys` the covers being loaded: starts the missing ones once and
     /// cancels loads for keys no longer listed (tiles scrolled away).
     pub fn want(&mut self, keys: impl IntoIterator<Item = CoverKey>, cx: &mut Context<Self>) {
+        self.forget_lost_atlas(cx);
         let source = self.source.clone();
         self.store.want(keys, |key| {
             let load = source.load(key.clone());
@@ -69,6 +83,27 @@ impl CoverArt {
         self.store.state(key)
     }
 
+    /// Frees the CPU-side pixels of `key`'s cover after `image` (its texture)
+    /// was painted; the atlas keeps drawing it. Does not notify: nothing on
+    /// screen changes.
+    pub fn release_pixels(&mut self, key: &CoverKey, image: ImageId) -> bool {
+        self.store.release_pixels(key, image)
+    }
+
+    /// After gpui emptied its atlas (GPU device recovery, repeated frame
+    /// errors), released covers have no pixels left to upload again: drop
+    /// every cover so this `want` reloads them.
+    fn forget_lost_atlas(&mut self, cx: &mut Context<Self>) {
+        let epoch = atlas_resets();
+        if epoch == self.atlas_epoch {
+            return;
+        }
+        self.atlas_epoch = epoch;
+        for cover in self.store.clear() {
+            cx.drop_image(cover.image, None);
+        }
+    }
+
     /// Asks again for covers that had no art, at the next [`Self::want`]
     /// (after a resync, or when the network is back).
     pub fn retry_missing(&mut self) {
@@ -83,6 +118,12 @@ impl CoverArt {
             cx.drop_image(cover.image, None);
         }
         cx.notify();
+    }
+
+    /// Makes the next [`Self::want`] behave as after an atlas reset.
+    #[cfg(test)]
+    pub(crate) fn simulate_atlas_reset(&mut self) {
+        self.atlas_epoch = self.atlas_epoch.wrapping_add(1);
     }
 
     /// Decoded bytes cached.

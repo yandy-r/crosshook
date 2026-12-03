@@ -1,5 +1,6 @@
-//! Forwards gpui's `log` records into CrossHook's `tracing` subscriber and
-//! remembers the GPU adapter gpui selected.
+//! Forwards gpui's `log` records into CrossHook's `tracing` subscriber,
+//! remembers the GPU adapter gpui selected and counts the times gpui emptied
+//! its sprite atlas (a GPU device recovery, or repeated frame errors).
 //!
 //! `crosshook-app` installs a `tracing` subscriber during `App::bootstrap`;
 //! gpui, wgpu and GPUI Kit log through the `log` facade, which nothing else
@@ -13,6 +14,7 @@
 //! CrossHook-owned text. The filter sits in [`LogBridge::enabled`], so a gilrs
 //! record is dropped before its arguments are ever formatted.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use crosshook_widgets::text::one_line;
@@ -20,10 +22,20 @@ use crosshook_widgets::text::one_line;
 /// gpui's adapter-selection line, e.g. `Selected GPU adapter: "…" (Vulkan)`.
 const ADAPTER_PREFIX: &str = "Selected GPU adapter:";
 
+/// gpui's line after it rebuilt a lost GPU device and emptied its atlas
+/// (`gpui_wgpu::wgpu_renderer`, gpui-pre 0.3.14).
+const GPU_RECOVERED: &str = "GPU recovery complete";
+
+/// gpui's frame-error line, `GPU error during frame (failure N of 10): …`.
+/// At the sixth consecutive failure it empties the atlas (same module).
+const FRAME_ERROR_PREFIX: &str = "GPU error during frame (failure ";
+const ATLAS_CLEARING_FAILURE: u32 = 6;
+
 /// Longest forwarded message; third-party text is flattened to one line.
 const MESSAGE_MAX: usize = 1000;
 
 static SELECTED_ADAPTER: Mutex<Option<String>> = Mutex::new(None);
+static ATLAS_RESETS: AtomicU64 = AtomicU64::new(0);
 
 struct LogBridge;
 
@@ -45,6 +57,8 @@ impl log::Log for LogBridge {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
                 Some(adapter.trim().to_owned());
+        } else if empties_atlas(&message) {
+            ATLAS_RESETS.fetch_add(1, Ordering::Relaxed);
         }
         let target = record.target();
         match record.level() {
@@ -55,6 +69,16 @@ impl log::Log for LogBridge {
     }
 
     fn flush(&self) {}
+}
+
+/// Whether gpui logged that it emptied its sprite atlas.
+fn empties_atlas(message: &str) -> bool {
+    message == GPU_RECOVERED
+        || message
+            .strip_prefix(FRAME_ERROR_PREFIX)
+            .and_then(|rest| rest.split_once(' '))
+            .and_then(|(failure, _)| failure.parse::<u32>().ok())
+            == Some(ATLAS_CLEARING_FAILURE)
 }
 
 fn is_renderer_target(target: &str) -> bool {
@@ -87,6 +111,13 @@ pub fn selected_adapter() -> Option<String> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
+}
+
+/// How many times gpui has emptied its sprite atlas in this process (a GPU
+/// device recovery, or six consecutive frame errors). Textures that keep no
+/// CPU-side pixels (released covers) must then be reloaded.
+pub fn atlas_resets() -> u64 {
+    ATLAS_RESETS.load(Ordering::Relaxed)
 }
 
 /// `adapter="…" backend=… software=… driver="…"` for the window's GPU.
@@ -171,6 +202,21 @@ mod tests {
             format_args!("Selected GPU adapter: \"Test GPU\" (Vulkan)"),
         ));
         assert_eq!(selected_adapter().as_deref(), Some("\"Test GPU\" (Vulkan)"));
+    }
+
+    #[test]
+    fn recognises_gpuis_atlas_resets() {
+        assert!(empties_atlas("GPU recovery complete"));
+        assert!(empties_atlas(
+            "GPU error during frame (failure 6 of 10): Validation Error"
+        ));
+        assert!(!empties_atlas(
+            "GPU error during frame (failure 5 of 10): Validation Error"
+        ));
+        assert!(!empties_atlas("GPU error during frame (failure x of 10)"));
+        assert!(!empties_atlas(
+            "Selected GPU adapter: \"Test GPU\" (Vulkan)"
+        ));
     }
 
     #[test]

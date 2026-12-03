@@ -9,13 +9,16 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use gpui::ImageId;
+
 use super::cover::{Cover, CoverFailure, CoverKey, FailureLogKey};
 use super::lru::WeightedLru;
 
 /// Default texture budget: decoded bytes, not entries (96 MB, about 180
-/// covers at 300x450 device pixels). It counts the CPU-side pixels each
-/// cover keeps; gpui uploads a copy into its atlas (GPU memory, or system
-/// memory on a CPU renderer), which eviction releases too.
+/// covers at 300x450 device pixels). It bounds the copies gpui keeps in its
+/// atlas (GPU memory, or system memory on a CPU renderer), which eviction
+/// releases. Views that paint with [`super::paint_cover`] free the CPU-side
+/// pixels after the first paint; until then a cover holds both.
 pub const DEFAULT_TEXTURE_BUDGET: usize = 96 * 1024 * 1024;
 
 /// What a tile shows for its key.
@@ -137,6 +140,18 @@ impl<T> CoverStore<T> {
                 }
             }
         }
+    }
+
+    /// Frees the CPU-side pixels of `key`'s cached cover once it has been
+    /// painted (see [`Cover::release_pixels`]). Its weight is unchanged: the
+    /// budget then bounds the atlas copy. Returns whether pixels were freed.
+    /// Only the cover whose texture is `image` is released: a cover cached
+    /// under `key` since that paint keeps its pixels until it is painted.
+    pub fn release_pixels(&mut self, key: &CoverKey, image: ImageId) -> bool {
+        self.textures
+            .peek_mut(key)
+            .filter(|cover| cover.image.id == image)
+            .is_some_and(Cover::release_pixels)
     }
 
     /// Forgets which keys had no art, so the next [`Self::want`] asks again

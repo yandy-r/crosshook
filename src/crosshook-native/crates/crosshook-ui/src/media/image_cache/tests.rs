@@ -248,3 +248,51 @@ fn prefetch_adds_one_row_each_side() {
         "a stale range past the end is empty"
     );
 }
+
+/// A cover that really holds `width` x `height` BGRA pixels.
+fn resident_cover(width: u32, height: u32) -> Cover {
+    let image = RenderImage::new([Frame::new(RgbaImage::new(width, height))]);
+    Cover {
+        image: Arc::new(image),
+        colour: Some(crate::media::Rgb {
+            r: 10,
+            g: 20,
+            b: 30,
+        }),
+        hash: ContentHash::of(b"resident"),
+        bytes: (width * height * 4) as usize,
+    }
+}
+
+#[test]
+fn releasing_pixels_keeps_the_image_id_and_the_budget_weight() {
+    let mut harness = Harness::new(10_000);
+    harness.want(&["10"]);
+    let cover = resident_cover(20, 30);
+    let id = cover.image.id;
+    harness.store.finish(key("10"), Ok(cover));
+    let other = RenderImage::new([Frame::new(RgbaImage::new(1, 1))]).id;
+    assert!(
+        !harness.store.release_pixels(&key("10"), other),
+        "only the painted texture is released"
+    );
+    assert!(harness.store.release_pixels(&key("10"), id));
+
+    let CoverState::Ready(released) = harness.store.state(&key("10")) else {
+        panic!("the cover stays cached");
+    };
+    assert!(!released.holds_pixels());
+    assert_eq!(released.image.id, id, "the atlas tile stays addressable");
+    assert_eq!(released.image.as_bytes(0), Some(&[30, 20, 10, 255][..]));
+    assert_eq!(released.bytes, 20 * 30 * 4);
+    assert_eq!(
+        harness.store.texture_bytes(),
+        20 * 30 * 4,
+        "the budget now bounds the atlas copy"
+    );
+    assert!(
+        !harness.store.release_pixels(&key("10"), id),
+        "a second release is a no-op"
+    );
+    assert!(!harness.store.release_pixels(&key("20"), id), "unknown key");
+}

@@ -167,3 +167,25 @@ fn missing_art_is_retried_only_on_request(cx: &mut TestAppContext) {
     want(&art, &["1"], cx);
     assert_eq!(source.requested(), ["1"]);
 }
+
+#[gpui::test]
+fn an_atlas_reset_drops_the_cache_and_the_next_want_reloads(cx: &mut TestAppContext) {
+    let (art, source) = setup(cx, 1000);
+    want(&art, &["1"], cx);
+    source.answer("1", Ok(cover(100)));
+    cx.run_until_parked();
+    want(&art, &["1"], cx);
+    assert!(source.requested().is_empty(), "cached: nothing to load");
+
+    art.update(cx, |art, _| art.simulate_atlas_reset());
+    want(&art, &["1"], cx);
+    assert_eq!(
+        source.requested(),
+        ["1"],
+        "released covers cannot re-upload"
+    );
+    assert_eq!(art.read_with(cx, |art, _| art.texture_bytes()), 0);
+    source.answer("1", Ok(cover(100)));
+    cx.run_until_parked();
+    assert!(matches!(state(&art, "1", cx), CoverState::Ready(_)));
+}

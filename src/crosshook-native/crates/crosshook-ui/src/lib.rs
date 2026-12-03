@@ -35,6 +35,9 @@ const EXIT_FATAL: u8 = 1;
 
 /// The `crosshook-ui` entry point: Phase A → Phase B → gpui event loop.
 pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
+    // Before any thread or large allocation exists (YAN-2795); logged once
+    // tracing is up.
+    let malloc_tuned = platform::allocator::tune();
     let cli = match CliArgs::parse(args) {
         Ok(cli) => cli,
         Err(error) => {
@@ -48,6 +51,7 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     }
     match bridge::start(&cli, bridge::StartOptions::production(), app::platform) {
         Ok((started, platform)) => {
+            tracing::debug!(malloc_tuned, "glibc mmap threshold fixed for the native UI");
             let notice = bridge::install_crash_reporting(started.session());
             if cli.crash_test {
                 crash::trigger_test_panic();
