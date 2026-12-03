@@ -359,7 +359,7 @@ impl LibraryScreen {
 
 /// Opens Hero Detail for `name`, or says it is not ported yet. Runs the host callback outside
 /// any lease on the screen, so the callback may read or update it.
-pub(super) fn open_detail(
+pub(crate) fn open_detail(
     screen: &Entity<LibraryScreen>,
     name: &str,
     tab: DetailTab,

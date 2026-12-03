@@ -294,6 +294,7 @@ impl Shell {
                     shell.library_collections_seen = revision;
                     shell.reload_collections(cx);
                 }
+                shell.rejoin_collection_members(cx);
                 cx.notify();
             })
             .detach();

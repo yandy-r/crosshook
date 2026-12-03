@@ -1,0 +1,196 @@
+//! The fake collections port the collection tests drive: an in-memory store
+//! with knobs to hold or fail calls.
+
+use std::cell::RefCell;
+use std::future::ready;
+use std::rc::Rc;
+
+use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
+use crosshook_view_model::ServiceError;
+
+use crate::bridge::{CollectionsPort, LocalFuture};
+
+/// What the fake collections store holds and saw.
+#[derive(Default)]
+pub(super) struct Store {
+    pub(super) all: Vec<CollectionSummary>,
+    /// `(collection id, profile)` memberships.
+    pub(super) members: Vec<(String, String)>,
+    pub(super) reads: usize,
+    pub(super) writes: Vec<(String, String, bool)>,
+    pub(super) created: Vec<String>,
+    /// While true, `create` waits for `create_release`.
+    pub(super) hold_create: bool,
+    pub(super) create_release: Option<tokio::sync::oneshot::Sender<String>>,
+    /// How many `set_description` calls fail before one succeeds.
+    pub(super) fail_descriptions: usize,
+    /// Every `set_description` call, in order.
+    pub(super) descriptions: Vec<(String, Option<String>)>,
+    /// While true, `list` answers only when its sender in `held_lists` fires.
+    pub(super) hold_lists: bool,
+    pub(super) held_lists: Vec<tokio::sync::oneshot::Sender<()>>,
+    /// While true, `members` answers only when its sender in `held_members` fires.
+    pub(super) hold_members: bool,
+    pub(super) held_members: Vec<tokio::sync::oneshot::Sender<()>>,
+    /// How many `members` reads fail before one succeeds.
+    pub(super) fail_members: usize,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct FakeCollections(pub(super) Rc<RefCell<Store>>);
+
+impl FakeCollections {
+    pub(super) fn release_create(&self, id: String) {
+        if let Some(sender) = self.0.borrow_mut().create_release.take() {
+            let _ = sender.send(id);
+        }
+    }
+}
+
+impl CollectionsPort for FakeCollections {
+    fn available(&self) -> bool {
+        true
+    }
+
+    fn assignment(
+        &self,
+        profile: String,
+    ) -> LocalFuture<Result<(Vec<CollectionSummary>, Vec<String>), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.reads += 1;
+        let member_of = store
+            .members
+            .iter()
+            .filter(|(_, name)| *name == profile)
+            .map(|(id, _)| id.clone())
+            .collect();
+        Box::pin(ready(Ok((store.all.clone(), member_of))))
+    }
+
+    fn set_member(
+        &self,
+        collection_id: String,
+        profile: String,
+        member: bool,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store
+            .writes
+            .push((collection_id.clone(), profile.clone(), member));
+        let entry = (collection_id, profile);
+        store.members.retain(|existing| *existing != entry);
+        if member {
+            store.members.push(entry);
+        }
+        Box::pin(ready(Ok(())))
+    }
+
+    fn create(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        if store.hold_create {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.create_release = Some(sender);
+            let held = self.0.clone();
+            return Box::pin(async move {
+                let id = receiver.await.unwrap_or_else(|_| "held".to_owned());
+                let mut store = held.borrow_mut();
+                store.created.push(name.clone());
+                store.all.push(CollectionSummary {
+                    id: id.clone(),
+                    name,
+                });
+                Ok(id)
+            });
+        }
+        let id = format!("new-{}", store.created.len());
+        store.created.push(name.clone());
+        store.all.push(CollectionSummary {
+            id: id.clone(),
+            name,
+        });
+        Box::pin(ready(Ok(id)))
+    }
+
+    fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        // Snapshot now, so a held read answers with what the store held when it began.
+        let rows: Vec<CollectionRow> = store
+            .all
+            .iter()
+            .map(|row| CollectionRow {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                description: None,
+                profile_count: store.members.iter().filter(|(id, _)| id == &row.id).count(),
+            })
+            .collect();
+        if store.hold_lists {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_lists.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(rows)
+            });
+        }
+        Box::pin(ready(Ok(rows)))
+    }
+
+    fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        if let Some(row) = store.all.iter_mut().find(|row| row.id == collection_id) {
+            row.name = name;
+        }
+        Box::pin(ready(Ok(())))
+    }
+
+    fn delete(&self, collection_id: String) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.all.retain(|row| row.id != collection_id);
+        store.members.retain(|(id, _)| id != &collection_id);
+        Box::pin(ready(Ok(())))
+    }
+
+    fn set_description(
+        &self,
+        collection_id: String,
+        description: Option<String>,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.descriptions.push((collection_id, description));
+        if store.fail_descriptions > 0 {
+            store.fail_descriptions -= 1;
+            return Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Unavailable,
+                "description write failed",
+            ))));
+        }
+        Box::pin(ready(Ok(())))
+    }
+
+    fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        if store.fail_members > 0 {
+            store.fail_members -= 1;
+            return Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Unavailable,
+                "members read failed",
+            ))));
+        }
+        // Snapshot now, so a held read answers with what the store held when it began.
+        let names: Vec<String> = store
+            .members
+            .iter()
+            .filter(|(id, _)| id == &collection_id)
+            .map(|(_, name)| name.clone())
+            .collect();
+        if store.hold_members {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_members.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(names)
+            });
+        }
+        Box::pin(ready(Ok(names)))
+    }
+}

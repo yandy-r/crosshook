@@ -1,177 +1,29 @@
 //! The card menu's Add to collection (YAN-2722), driven through the real shell with a fake
 //! collections port: membership toggles, New collection…, focus return, grid and list.
 
-use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
+use crosshook_view_model::library::collections::CollectionSummary;
 
 use super::*;
-use crate::bridge::CollectionsPort;
+mod fake;
 
-/// What the fake collections store holds and saw.
-#[derive(Default)]
-struct Store {
-    all: Vec<CollectionSummary>,
-    /// `(collection id, profile)` memberships.
-    members: Vec<(String, String)>,
-    reads: usize,
-    writes: Vec<(String, String, bool)>,
-    created: Vec<String>,
-    /// While true, `create` waits for `create_release`.
-    hold_create: bool,
-    create_release: Option<tokio::sync::oneshot::Sender<String>>,
-    /// How many `set_description` calls fail before one succeeds.
-    fail_descriptions: usize,
-    /// Every `set_description` call, in order.
-    descriptions: Vec<(String, Option<String>)>,
-    /// While true, `list` answers only when its sender in `held_lists` fires.
-    hold_lists: bool,
-    held_lists: Vec<tokio::sync::oneshot::Sender<()>>,
-}
-
-#[derive(Clone, Default)]
-struct FakeCollections(Rc<RefCell<Store>>);
-
-impl FakeCollections {
-    fn release_create(&self, id: String) {
-        if let Some(sender) = self.0.borrow_mut().create_release.take() {
-            let _ = sender.send(id);
-        }
-    }
-}
-
-impl CollectionsPort for FakeCollections {
-    fn available(&self) -> bool {
-        true
-    }
-
-    fn assignment(
-        &self,
-        profile: String,
-    ) -> LocalFuture<Result<(Vec<CollectionSummary>, Vec<String>), ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        store.reads += 1;
-        let member_of = store
-            .members
-            .iter()
-            .filter(|(_, name)| *name == profile)
-            .map(|(id, _)| id.clone())
-            .collect();
-        Box::pin(ready(Ok((store.all.clone(), member_of))))
-    }
-
-    fn set_member(
-        &self,
-        collection_id: String,
-        profile: String,
-        member: bool,
-    ) -> LocalFuture<Result<(), ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        store
-            .writes
-            .push((collection_id.clone(), profile.clone(), member));
-        let entry = (collection_id, profile);
-        store.members.retain(|existing| *existing != entry);
-        if member {
-            store.members.push(entry);
-        }
-        Box::pin(ready(Ok(())))
-    }
-
-    fn create(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        if store.hold_create {
-            let (sender, receiver) = tokio::sync::oneshot::channel();
-            store.create_release = Some(sender);
-            let held = self.0.clone();
-            return Box::pin(async move {
-                let id = receiver.await.unwrap_or_else(|_| "held".to_owned());
-                let mut store = held.borrow_mut();
-                store.created.push(name.clone());
-                store.all.push(CollectionSummary {
-                    id: id.clone(),
-                    name,
-                });
-                Ok(id)
-            });
-        }
-        let id = format!("new-{}", store.created.len());
-        store.created.push(name.clone());
-        store.all.push(CollectionSummary {
-            id: id.clone(),
-            name,
-        });
-        Box::pin(ready(Ok(id)))
-    }
-
-    fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        // Snapshot now, so a held read answers with what the store held when it began.
-        let rows: Vec<CollectionRow> = store
-            .all
-            .iter()
-            .map(|row| CollectionRow {
-                id: row.id.clone(),
-                name: row.name.clone(),
-                description: None,
-                profile_count: store.members.iter().filter(|(id, _)| id == &row.id).count(),
-            })
-            .collect();
-        if store.hold_lists {
-            let (sender, receiver) = tokio::sync::oneshot::channel();
-            store.held_lists.push(sender);
-            return Box::pin(async move {
-                let _ = receiver.await;
-                Ok(rows)
-            });
-        }
-        Box::pin(ready(Ok(rows)))
-    }
-
-    fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        if let Some(row) = store.all.iter_mut().find(|row| row.id == collection_id) {
-            row.name = name;
-        }
-        Box::pin(ready(Ok(())))
-    }
-
-    fn delete(&self, collection_id: String) -> LocalFuture<Result<(), ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        store.all.retain(|row| row.id != collection_id);
-        store.members.retain(|(id, _)| id != &collection_id);
-        Box::pin(ready(Ok(())))
-    }
-
-    fn set_description(
-        &self,
-        collection_id: String,
-        description: Option<String>,
-    ) -> LocalFuture<Result<(), ServiceError>> {
-        let mut store = self.0.borrow_mut();
-        store.descriptions.push((collection_id, description));
-        if store.fail_descriptions > 0 {
-            store.fail_descriptions -= 1;
-            return Box::pin(ready(Err(ServiceError::new(
-                crosshook_view_model::ServiceErrorKind::Unavailable,
-                "description write failed",
-            ))));
-        }
-        Box::pin(ready(Ok(())))
-    }
-
-    fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {
-        let store = self.0.borrow();
-        Box::pin(ready(Ok(store
-            .members
-            .iter()
-            .filter(|(id, _)| id == &collection_id)
-            .map(|(_, name)| name.clone())
-            .collect())))
-    }
-}
+use fake::FakeCollections;
 
 fn open_with_collections(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, FakeCollections) {
+    let (view, cx, store, _harness) = open_with_collections_and_harness(cx);
+    (view, cx, store)
+}
+
+/// Like [`open_with_collections`], also returning the harness that records detail opens.
+fn open_with_collections_and_harness(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    &mut VisualTestContext,
+    FakeCollections,
+    Harness,
+) {
     let store = FakeCollections::default();
     store.0.borrow_mut().all = vec![
         CollectionSummary {
@@ -183,14 +35,14 @@ fn open_with_collections(
             name: "Co-op".into(),
         },
     ];
-    let (mut host, _harness) = shell_host(library_backend(), true);
+    let (mut host, harness) = shell_host(library_backend(), true);
     host.library.as_mut().expect("library").collections = Some(Rc::new(store.clone()));
     host.collections = Some(Rc::new(store.clone()));
     let (view, cx) = open_host(cx, host);
     cx.simulate_resize(size(px(1920.), px(1080.)));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    (view, cx, store)
+    (view, cx, store, harness)
 }
 
 /// Card menu → Add to collection… → New collection… (the last row). The collection rows open
@@ -306,28 +158,39 @@ fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
     assert_eq!(store.0.borrow().created, ["Racing"]);
     assert_eq!(depth(&view, cx), 0);
 
-    // The new row opens the edit dialog: rename RPGs, then delete it.
+    // A row opens the view modal; its Edit (focused first) stacks the edit dialog.
     focus(&view, cx, "nav.collection.rpg");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 1, "the edit dialog is open");
+    assert_eq!(depth(&view, cx), 1, "the view modal is open");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        depth(&view, cx),
+        2,
+        "the edit dialog is stacked on the view"
+    );
     cx.simulate_keystrokes("backspace backspace backspace backspace");
     cx.simulate_input("RPG 2");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(depth(&view, cx), 1, "saving returns to the view modal");
     assert_eq!(store.0.borrow().all[0].name, "RPG 2");
 
-    focus(&view, cx, "nav.collection.rpg");
+    // The edit dialog's own Delete: Name → description → Delete (arms), Delete again.
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    // Name → description → Delete (arms), Delete again (confirms).
+    assert_eq!(depth(&view, cx), 2);
     cx.simulate_keystrokes("tab tab enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 1, "first Delete press only arms");
+    assert_eq!(depth(&view, cx), 2, "first Delete press only arms");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(
+        depth(&view, cx),
+        0,
+        "the view closes with its deleted collection"
+    );
     assert!(store.0.borrow().all.iter().all(|row| row.id != "rpg"));
 }
 
@@ -469,3 +332,6 @@ fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAp
         "sidebar rows: {names:?}"
     );
 }
+
+mod assign_input;
+mod view;
