@@ -111,8 +111,8 @@ type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// picks, and Escape, Tab or a click on the trigger closes without a change. Typing letters on a
 /// closed select picks the option whose label starts with them at once (like a native select).
 ///
-/// The overlay list closes when the select is disabled or its options change while it is open.
-/// A pick reports through the latest frame's `on_change`, compared with the latest selection. A
+/// The overlay list closes when the select is disabled or its options or value change while it
+/// is open. A pick reports through the latest frame's `on_change`. A
 /// screen that stops drawing the select while its list is open must close the list
 /// ([`Overlays::dismiss_top`]); otherwise it stays open until dismissed.
 ///
@@ -198,7 +198,15 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
         let handle = layer.handle(&self.id, cx);
         let state = self.state.clone();
         let overlays = Overlays::for_window(window, cx);
-        overlay::sync(&state, overlays.as_ref(), &self.options, self.disabled, cx);
+        overlay::sync(
+            &state,
+            overlays.as_ref(),
+            &self.options,
+            self.selected,
+            self.disabled,
+            window,
+            cx,
+        );
         // Tab, a click elsewhere or disabling the select closes the inline list.
         if state.read(cx).popup.is_open() && (self.disabled || !handle.contains_focused(window, cx))
         {

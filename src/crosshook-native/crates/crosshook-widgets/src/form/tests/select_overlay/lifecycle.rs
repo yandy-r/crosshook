@@ -6,21 +6,23 @@ use super::{changes, depth, focused_option, is_open, keys, open_view, protons, r
 use crate::form::SelectOption;
 
 #[gpui::test]
-fn a_pick_compares_with_the_selection_of_the_latest_frame(cx: &mut TestAppContext) {
+fn a_value_changed_elsewhere_closes_the_open_list(cx: &mut TestAppContext) {
     let (view, cx) = open_view(cx, Some("p9"));
     keys(cx, "tab enter");
     assert_eq!(focused_option(&view, cx), 0);
-    // The value changes elsewhere while the list is open.
     view.update(cx, |v, _| *v.value.borrow_mut() = Some("ge"));
     redraw_view(&view, cx);
-    assert_eq!(depth(&view, cx), 1, "the list stays open");
+    assert_eq!(depth(&view, cx), 0, "the list would show the old selection");
+    assert!(!is_open(&view, cx));
+    assert!(changes(&view, cx).is_empty());
+    assert_eq!(
+        super::focused(&view, cx, super::layer).as_deref(),
+        Some("runner"),
+        "focus returns to the trigger"
+    );
 
     keys(cx, "enter");
-    assert_eq!(
-        changes(&view, cx),
-        ["p9"],
-        "picking the old value is a change from the new one"
-    );
+    assert_eq!(focused_option(&view, cx), 2, "reopens on the new value");
 }
 
 #[gpui::test]
@@ -36,6 +38,10 @@ fn changed_options_close_the_open_list(cx: &mut TestAppContext) {
     redraw_view(&view, cx);
     assert_eq!(depth(&view, cx), 0, "a pick would name the wrong option");
     assert!(!is_open(&view, cx));
+    assert_eq!(
+        super::focused(&view, cx, super::layer).as_deref(),
+        Some("runner")
+    );
     assert!(changes(&view, cx).is_empty());
 }
 

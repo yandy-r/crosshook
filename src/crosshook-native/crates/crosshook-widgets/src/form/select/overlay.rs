@@ -9,10 +9,11 @@ use super::{Control, SelectOption, SelectState};
 use crate::focus::Rect;
 use crate::overlay::{AnchorTarget, ListboxOption, ListboxSpec, OverlayId, Overlays};
 
-/// The overlay list a select has open, and the rows it was opened with.
+/// The overlay list a select has open, and the rows and selection it was opened with.
 pub(super) struct Open {
     id: OverlayId,
     rows: Vec<(SharedString, bool)>,
+    selected: Option<usize>,
 }
 
 fn rows<V>(options: &[SelectOption<V>]) -> Vec<(SharedString, bool)> {
@@ -68,30 +69,37 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
     Some(Open {
         id,
         rows: rows(&ctl.options),
+        selected: ctl.selected,
     })
 }
 
 /// Forgets an overlay list that closed (a pick, Escape, B, Tab, a press outside, a replacing
-/// menu), and closes an open one when the select is disabled or its options changed (a pick
-/// would then name the wrong option).
+/// menu), and closes an open one when the select is disabled, its options changed (a pick would
+/// then name the wrong option) or its selection changed (the list would show and announce the
+/// old one).
 pub(super) fn sync<V>(
     state: &Entity<SelectState>,
     overlays: Option<&Overlays>,
     options: &[SelectOption<V>],
+    selected: Option<usize>,
     disabled: bool,
+    window: &mut Window,
     cx: &mut App,
 ) {
     let Some(open) = &state.read(cx).overlay else {
         return;
     };
     let id = open.id;
-    let stale = disabled || open.rows != rows(options);
+    let stale = disabled || open.selected != selected || open.rows != rows(options);
     match overlays {
         Some(overlays) if overlays.is_open(id, cx) => {
             if !stale {
                 return;
             }
-            overlays.close(id, cx);
+            // After this frame: the focus layer restores focus against the frame's controls,
+            // which are not all registered while the select is still being built.
+            let overlays = overlays.clone();
+            window.defer(cx, move |_, cx| overlays.close(id, cx));
         }
         _ => {}
     }
