@@ -1,11 +1,15 @@
-//! The wizard's link to the shell's nag board (YAN-2814): the Review stage's umu and Steam Deck
-//! guidance hide when the board has them dismissed (this session, or persisted in settings or
-//! SQLite), and their "Dismiss reminder" buttons go through the board, so the wizard and the
-//! Library share one optimistic dismissal and one set of error toasts ("Tip not dismissed").
+//! The wizard's link to the shell's nag board (YAN-2814, YAN-2863): the Review stage's umu and
+//! Steam Deck guidance hide when the board has them dismissed (this session, or persisted in
+//! settings or SQLite), a dismissed host tool keeps its row but drops its install help (Classic
+//! strips the guidance), and every "Dismiss reminder" button goes through the board, so the
+//! wizard and the Library share one optimistic dismissal and one set of error toasts ("Tip not
+//! dismissed").
 //!
 //! The wizard keeps drawing the guidance from its own probe (with Copy command, Open docs and
 //! the capped caveat list); the board only decides whether it is dismissed. Without a board
 //! (tests of the wizard alone) the guidance shows with no Dismiss button, as before.
+
+use std::collections::BTreeSet;
 
 use crosshook_view_model::nags::NagId;
 use gpui::{App, Context, Entity};
@@ -13,13 +17,22 @@ use gpui::{App, Context, Entity};
 use super::OnboardingWizardView;
 use crate::screens::nag_board::NagBoard;
 
-/// The two reminders the Review stage draws, and whether each is dismissed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The reminders the Review stage draws, and whether each is dismissed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Dismissals {
-    /// The board exists, so the guidance offers Dismiss reminder.
+    /// The board exists, so the reminders offer Dismiss reminder.
     pub dismissible: bool,
     pub umu: bool,
     pub deck: bool,
+    /// The host tools the board has dismissed, by tool id.
+    pub tools: BTreeSet<String>,
+}
+
+impl Dismissals {
+    /// Whether the host tool `id` is dismissed.
+    pub(super) fn tool(&self, id: &str) -> bool {
+        self.tools.contains(id)
+    }
 }
 
 impl OnboardingWizardView {
@@ -42,6 +55,14 @@ impl OnboardingWizardView {
             dismissible: true,
             umu: registry.is_dismissed(&NagId::UmuInstall),
             deck: registry.is_dismissed(&NagId::SteamDeckCaveats),
+            tools: self
+                .display
+                .groups
+                .iter()
+                .flat_map(|group| &group.tools)
+                .map(|tool| tool.id.clone())
+                .filter(|id| registry.is_dismissed(&NagId::Tool(id.clone())))
+                .collect(),
         }
     }
 
