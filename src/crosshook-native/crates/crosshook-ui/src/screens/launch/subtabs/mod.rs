@@ -2,10 +2,10 @@
 //! `LaunchSubTabs.tsx` and the Offline ([`OfflineTab`]), Environment
 //! ([`EnvironmentTab`], with the ProtonDB guidance card [`ProtonDbCard`]),
 //! Command Arguments ([`CommandArgsTab`]), Steam Options
-//! ([`SteamOptionsTab`]) and Optimizations ([`OptimizationsTab`], on the
-//! shared [`record_tab::RecordTab`]) bodies. The Gamescope and MangoHud
-//! bodies show a placeholder naming the issue that ports them
-//! ([`body_owner`]).
+//! ([`SteamOptionsTab`]), Optimizations ([`OptimizationsTab`]) and MangoHud
+//! ([`MangoHudTab`]) bodies, the last two on the shared
+//! [`record_tab::RecordTab`]. The Gamescope body shows a placeholder naming
+//! the issue that ports it ([`body_owner`]).
 //!
 //! Parity oracles: React `LaunchSubTabs.tsx` with `useTabVisibility.ts` and
 //! `useAutoSaveChip.ts` (the strip and the chip), `OfflineTabContent.tsx`
@@ -63,6 +63,8 @@ mod chip;
 mod command_args_tab;
 mod environment_tab;
 mod events;
+mod host;
+mod mangohud_tab;
 mod offline_tab;
 mod optimizations_tab;
 mod placeholder;
@@ -79,25 +81,24 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::options::{LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};
 use crosshook_view_model::launch::warnings::LaunchWarning;
-use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Tab, TabStrip};
-use crosshook_widgets::overlay::{Announcer, Overlays, Politeness};
+use crosshook_widgets::overlay::Politeness;
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Styled as _, Subscription, Window,
 };
 
-use crate::bridge::{LaunchOptionsPort, ProtonDbPort, SteamPreviewRequest, UiEvent};
-use crate::platform::clipboard::Clipboard;
-use crate::platform::links::ExternalLinks;
+use crate::bridge::{SteamPreviewRequest, UiEvent};
 use crate::screens::autosave_chip::AutosaveChip;
 
 pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
+pub use host::{LaunchOptionsHost, LaunchProfile};
+pub use mangohud_tab::{MangoHudSpec, MangoHudTab};
 pub use offline_tab::OfflineTab;
 pub use optimizations_tab::{OptimizationsSpec, OptimizationsTab};
 pub use placeholder::body_owner;
@@ -108,6 +109,7 @@ pub use steam_options_tab::SteamOptionsTab;
 use chip::ChipOwner;
 use command_args_tab::build as build_command_args;
 use environment_tab::build as build_environment;
+use mangohud_tab::build as build_mangohud;
 use offline_tab::build as build_offline;
 use optimizations_tab::build as build_optimizations;
 use section::hidden_heading;
@@ -122,40 +124,6 @@ pub const TABS_LABEL: &str = "Launch configuration sections";
 /// The visually hidden heading above the strip.
 pub const HEADING: &str = "Launch configuration";
 
-/// What the launch options sub-tabs need from the host.
-#[derive(Clone)]
-pub struct LaunchOptionsHost {
-    /// The service calls of the ported tabs.
-    pub port: Rc<dyn LaunchOptionsPort>,
-    /// Where Steam Options' Copy writes (the shell's `SystemClipboard`).
-    pub clipboard: Rc<dyn Clipboard>,
-    /// Speaks the chip's status (the window's `a11y::Announcer`); `None` is silent.
-    pub announcer: Option<Rc<dyn Announcer>>,
-    /// The window's overlays: the Environment tab's conflict prompt, the
-    /// argument tooltips and the Copy toast.
-    pub overlays: Option<Overlays>,
-    /// The ProtonDB calls of the Environment tab's guidance card; `None`
-    /// hides the card.
-    pub protondb: Option<Rc<dyn ProtonDbPort>>,
-    /// Opens "Open in ProtonDB" (the shell's portal links).
-    pub links: Option<Rc<dyn ExternalLinks>>,
-}
-
-/// The shown profile as the host knows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LaunchProfile {
-    /// Saved profile name.
-    pub name: String,
-    /// Its launch method, which decides the visible tabs.
-    pub method: LaunchMethod,
-    /// The trainer host path of its launch request; blank without a trainer.
-    pub trainer_host_path: String,
-    /// Its Steam App ID; blank without one (no ProtonDB guidance).
-    pub steam_app_id: String,
-    /// The trainer version the health metadata records, if any.
-    pub trainer_version: Option<String>,
-}
-
 /// The launch options sub-tabs of Hero Detail's Launch options tab.
 pub struct LaunchSubTabs {
     host: LaunchOptionsHost,
@@ -166,6 +134,7 @@ pub struct LaunchSubTabs {
     environment: Entity<EnvironmentTab>,
     command_args: Entity<CommandArgsTab>,
     optimizations: Entity<OptimizationsTab>,
+    mangohud: Entity<MangoHudTab>,
     steam_options: Entity<SteamOptionsTab>,
     /// The Environment tab's ProtonDB card, when the host has the port.
     protondb: Option<Entity<ProtonDbCard>>,
@@ -185,6 +154,15 @@ impl LaunchSubTabs {
         let command_args = cx.new(|cx| CommandArgsTab::new(host.port.clone(), cx));
         let optimizations =
             cx.new(|cx| OptimizationsTab::new(host.port.clone(), host.overlays.clone(), cx));
+        let mangohud = cx.new(|cx| {
+            MangoHudTab::new(
+                host.port.clone(),
+                host.clipboard.clone(),
+                host.links.clone(),
+                host.overlays.clone(),
+                cx,
+            )
+        });
         let steam_options = cx.new(|_| {
             SteamOptionsTab::new(
                 host.port.clone(),
@@ -206,6 +184,7 @@ impl LaunchSubTabs {
             cx.observe(&environment, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&command_args, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&optimizations, |this, _, cx| this.sections_changed(cx)),
+            cx.observe(&mangohud, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&offline, |this, _, cx| this.sync_offline_concern(cx)),
         ];
         Self {
@@ -216,6 +195,7 @@ impl LaunchSubTabs {
             environment,
             command_args,
             optimizations,
+            mangohud,
             steam_options,
             protondb,
             offline_concern: false,
@@ -242,6 +222,11 @@ impl LaunchSubTabs {
     /// The Optimizations tab's state.
     pub fn optimizations(&self) -> &Entity<OptimizationsTab> {
         &self.optimizations
+    }
+
+    /// The MangoHud tab's state.
+    pub fn mangohud(&self) -> &Entity<MangoHudTab> {
+        &self.mangohud
     }
 
     /// The ProtonDB card's state, when the host has the port.
@@ -322,6 +307,10 @@ impl LaunchSubTabs {
         self.optimizations.update(cx, |tab, cx| {
             tab.sync(Some((name.clone(), method)), cx);
         });
+        self.mangohud.update(cx, |tab, cx| {
+            tab.sync(Some((name.clone(), method)), cx);
+        });
+        self.sync_mangohud_overlay(cx);
         self.sync_steam_options(cx);
         self.sync_protondb(cx);
         self.offline
@@ -343,6 +332,7 @@ impl LaunchSubTabs {
         self.command_args
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
         self.optimizations.update(cx, |tab, cx| tab.sync(None, cx));
+        self.mangohud.update(cx, |tab, cx| tab.sync(None, cx));
         self.steam_options.update(cx, |tab, cx| tab.sync(None, cx));
         self.sync_protondb(cx);
         self.offline.update(cx, offline_tab::OfflineTab::unload);
@@ -387,6 +377,7 @@ impl LaunchSubTabs {
             environment,
             command_args,
             optimizations,
+            mangohud,
             steam_options,
             merged,
             overlays,
@@ -401,6 +392,7 @@ impl LaunchSubTabs {
                 this.environment.clone(),
                 this.command_args.clone(),
                 this.optimizations.clone(),
+                this.mangohud.clone(),
                 this.steam_options.clone(),
                 chip::read(this, cx),
                 this.host.overlays.clone(),
@@ -455,6 +447,7 @@ impl LaunchSubTabs {
                 window,
                 cx,
             ),
+            LaunchSubTab::MangoHud => build_mangohud(&mangohud, chip, &theme, focus, window, cx),
             LaunchSubTab::SteamOptions => {
                 build_steam_options(&steam_options, chip, &theme, focus, window, cx)
             }

@@ -61,7 +61,10 @@ fn drawn_tabs(sim: &Simulator, cx: &mut TestAppContext) -> usize {
 }
 
 /// `(role, name)` of every node in the last frame's accessibility tree.
-fn nodes(sim: &Simulator, cx: &mut TestAppContext) -> Vec<(gpui::accesskit::Role, String)> {
+pub(super) fn nodes(
+    sim: &Simulator,
+    cx: &mut TestAppContext,
+) -> Vec<(gpui::accesskit::Role, String)> {
     let (update, _) = cx
         .update_window(sim.window(), |_, _, cx| snapshot::tree(cx))
         .expect("window");
@@ -77,7 +80,11 @@ fn nodes(sim: &Simulator, cx: &mut TestAppContext) -> Vec<(gpui::accesskit::Role
     out
 }
 
-fn has(nodes: &[(gpui::accesskit::Role, String)], role: gpui::accesskit::Role, name: &str) -> bool {
+pub(super) fn has(
+    nodes: &[(gpui::accesskit::Role, String)],
+    role: gpui::accesskit::Role,
+    name: &str,
+) -> bool {
     nodes.iter().any(|(r, n)| *r == role && n == name)
 }
 

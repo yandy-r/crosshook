@@ -15,8 +15,9 @@ use super::section::{text_line, Section};
 /// The issue that ports `tab`'s body; `None` once the body is ported.
 pub fn body_owner(tab: LaunchSubTab) -> Option<&'static str> {
     match tab {
-        LaunchSubTab::Gamescope | LaunchSubTab::MangoHud => Some("M3-02 (YAN-891)"),
-        LaunchSubTab::Optimizations
+        LaunchSubTab::Gamescope => Some("M3-02 (YAN-891)"),
+        LaunchSubTab::MangoHud
+        | LaunchSubTab::Optimizations
         | LaunchSubTab::Environment
         | LaunchSubTab::Offline
         | LaunchSubTab::SteamOptions
@@ -28,9 +29,9 @@ pub fn body_owner(tab: LaunchSubTab) -> Option<&'static str> {
 fn section_title(tab: LaunchSubTab) -> (&'static str, &'static str) {
     match tab {
         LaunchSubTab::Gamescope => ("Gamescope", "Gamescope Configuration"),
-        LaunchSubTab::MangoHud => ("MangoHud", "MangoHud Configuration"),
-        LaunchSubTab::Optimizations => ("Optimizations", "Launch Optimizations"),
-        LaunchSubTab::SteamOptions
+        LaunchSubTab::MangoHud
+        | LaunchSubTab::Optimizations
+        | LaunchSubTab::SteamOptions
         | LaunchSubTab::CommandArguments
         | LaunchSubTab::Environment
         | LaunchSubTab::Offline => ("", ""),
@@ -43,13 +44,9 @@ fn summary(tab: LaunchSubTab) -> &'static str {
         LaunchSubTab::Gamescope => {
             "The gamescope session settings: resolution, frame rate, display and window options."
         }
-        LaunchSubTab::MangoHud => {
-            "The MangoHud overlay configuration and whether the overlay is shown."
-        }
-        LaunchSubTab::Optimizations => {
-            "The launch optimization toggles, presets and the optimization catalog."
-        }
-        LaunchSubTab::SteamOptions
+        LaunchSubTab::MangoHud
+        | LaunchSubTab::Optimizations
+        | LaunchSubTab::SteamOptions
         | LaunchSubTab::CommandArguments
         | LaunchSubTab::Environment
         | LaunchSubTab::Offline => "",

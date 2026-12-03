@@ -39,6 +39,8 @@ impl LaunchSubTabs {
             .update(cx, command_args_tab::CommandArgsTab::refresh_if_clean);
         self.optimizations
             .update(cx, optimizations_tab::OptimizationsTab::refresh_if_clean);
+        self.mangohud
+            .update(cx, mangohud_tab::MangoHudTab::refresh_if_clean);
         self.steam_options
             .update(cx, steam_options_tab::SteamOptionsTab::refresh);
     }
@@ -51,6 +53,8 @@ impl LaunchSubTabs {
         self.command_args
             .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
         self.optimizations
+            .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
+        self.mangohud
             .update(cx, |tab, cx| tab.on_external_change(change, cx));
     }
 
@@ -70,6 +74,7 @@ impl LaunchSubTabs {
         self.environment.read(cx).has_unsaved()
             || self.command_args.read(cx).has_unsaved()
             || self.optimizations.read(cx).has_unsaved()
+            || self.mangohud.read(cx).has_unsaved()
     }
 
     /// Writes pending edits now (a profile switch, the Classic handoff).
@@ -80,12 +85,13 @@ impl LaunchSubTabs {
             .update(cx, command_args_tab::CommandArgsTab::flush);
         self.optimizations
             .update(cx, optimizations_tab::OptimizationsTab::flush);
+        self.mangohud.update(cx, mangohud_tab::MangoHudTab::flush);
     }
 
     /// Flushes, then runs `then` once every autosaved tab settles (committed
     /// or definitively failed); `then` gets `true` when every edit is on disk.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut App)>, cx: &mut Context<Self>) {
-        let state = Rc::new(std::cell::Cell::new((3_u8, true)));
+        let state = Rc::new(std::cell::Cell::new((4_u8, true)));
         let each = {
             let then = then.clone();
             Rc::new(move |ok: bool, cx: &mut App| {
@@ -98,12 +104,15 @@ impl LaunchSubTabs {
         };
         let second = each.clone();
         let third = each.clone();
+        let fourth = each.clone();
         self.environment
             .update(cx, |tab, cx| tab.settle_then(each, cx));
         self.command_args
             .update(cx, |tab, cx| tab.settle_then(second, cx));
         self.optimizations
             .update(cx, |tab, cx| tab.settle_then(third, cx));
+        self.mangohud
+            .update(cx, |tab, cx| tab.settle_then(fourth, cx));
     }
 
     /// The chip's Retry, for the section that owns the chip.
@@ -118,12 +127,14 @@ impl LaunchSubTabs {
             Some(ChipOwner::Optimizations) => self
                 .optimizations
                 .update(cx, optimizations_tab::OptimizationsTab::retry),
+            Some(ChipOwner::MangoHud) => self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry),
             None => {}
         }
     }
 
     /// The chip's Resolve: the Environment tab's conflict prompt, or the
-    /// Command Arguments or Optimizations tab, whose body offers the choice.
+    /// Command Arguments, Optimizations or MangoHud tab, whose body offers
+    /// the choice.
     pub(super) fn show_conflict(&mut self, cx: &mut Context<Self>) {
         match chip::read(self, cx).owner {
             Some(ChipOwner::Environment) => self
@@ -135,6 +146,7 @@ impl LaunchSubTabs {
             Some(ChipOwner::Optimizations) => {
                 self.select(LaunchSubTab::Optimizations, cx);
             }
+            Some(ChipOwner::MangoHud) => self.select(LaunchSubTab::MangoHud, cx),
             None => {}
         }
     }
@@ -154,8 +166,23 @@ impl LaunchSubTabs {
                 self.announced = Some(message);
             }
         }
+        self.sync_mangohud_overlay(cx);
         self.sync_steam_options(cx);
         cx.notify();
+    }
+
+    /// Tells the MangoHud tab whether the Optimizations draft (unsaved toggles
+    /// included) enables the overlay; unknown while that tab holds another
+    /// profile or has not loaded.
+    pub(super) fn sync_mangohud_overlay(&mut self, cx: &mut Context<Self>) {
+        let name = self.profile.as_ref().map(|profile| profile.name.as_str());
+        let optimizations = self.optimizations.read(cx);
+        let overlay = (name.is_some() && optimizations.profile() == name)
+            .then(|| optimizations.current_ids())
+            .flatten()
+            .map(|ids| crosshook_view_model::launch::options::mangohud::overlay_enabled(&ids));
+        self.mangohud
+            .update(cx, |tab, cx| tab.set_overlay_enabled(overlay, cx));
     }
 
     /// Hands the Steam Options tab the profile with the other tabs' current records.

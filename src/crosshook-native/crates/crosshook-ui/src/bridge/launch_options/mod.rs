@@ -23,12 +23,16 @@
 //!   (`save_launch_optimizations_with_origin`, no health invalidation) behind
 //!   the same revision check ([`record`]), and the preset actions are the
 //!   preset services, each followed by a re-read.
+//! - **MangoHud.** The record is `launch.mangohud` without its unknown keys;
+//!   edits are a section save (`save_mangohud_config_with_origin`) behind the
+//!   same revision check, and the presets are the built-in catalog's.
 //! - **Revisions** are hashed as [`super::profile_autosave`] hashes them, so
 //!   the autosave machine recognises its own `profiles-changed` echo.
 
 mod app;
 mod command_args;
 mod environment;
+mod mangohud;
 mod optimizations;
 mod protondb;
 mod record;
@@ -36,8 +40,8 @@ mod restore;
 mod steam;
 
 use crosshook_view_model::launch::options::{
-    BundledPreset, CapabilityStatus, CommandArgEntry, OfflineReport, OptimizationEntry,
-    SteamPreview, VerifiedTrainerHash,
+    BundledPreset, CapabilityStatus, CommandArgEntry, MangoHudPreset, OfflineReport,
+    OptimizationEntry, SteamPreview, VerifiedTrainerHash,
 };
 use crosshook_view_model::ServiceError;
 
@@ -56,6 +60,9 @@ pub use environment::{
     apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
     EnvironmentSaveOutcome,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use mangohud::mangohud_test_load;
+pub use mangohud::{mangohud_revision, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome};
 #[cfg(any(test, feature = "test-support"))]
 pub use optimizations::optimizations_test_load;
 pub use optimizations::{
@@ -117,6 +124,12 @@ pub trait LaunchOptionsPort: 'static {
         &self,
         action: OptimizationPresetAction,
     ) -> LocalFuture<Result<OptimizationsLoad, ServiceError>>;
+    /// The built-in MangoHud display presets, in catalog order.
+    fn mangohud_presets(&self) -> LocalFuture<Result<Vec<MangoHudPreset>, ServiceError>>;
+    /// The MangoHud section of profile `name`, as the tab loads it.
+    fn load_mangohud(&self, name: String) -> LocalFuture<Result<MangoHudLoad, ServiceError>>;
+    /// Writes `job` through `ProfileWriter::save_mangohud_config_with_origin`.
+    fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome>;
     /// The Steam launch options line and its advisories for `request`.
     fn steam_preview(
         &self,
