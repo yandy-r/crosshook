@@ -12,6 +12,7 @@ Each ported screen has a filled-in copy of the checklist, in this folder:
 - [Discover](discover.md): trainer catalog search, facets, external sources and the TrainerDiscovery modal (Discover page + Hero Trainer tab entry points).
 - [Community Browse](community.md), including taps, indexed results, the import wizard and export.
 - [Host Tools](host-tools.md): metrics hero, capability tiles, tool inventory with filters, per-tool guidance and details, readiness nags and platform strip.
+- [Health](health.md): the profile health dashboard (cards, issue table with sort, filter and search, panels, version scan), offline readiness and the offline trainer dialog.
 - Cross-cutting maps and checks: [dialogs](dialog-map.md), [icons](icon-map.md), the [Orca checklist](a11y-orca.md) and the [alpha 2 screen-reader checkpoint](a11y-checkpoint-alpha2.md).
 
 ## Behavior tests
