@@ -293,6 +293,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
             links: Some(bridge::external_links(session)),
         }),
         library: Some(bridge::library_host(session)),
+        collections: Some(Rc::new(bridge::AppCollections::new(session))),
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),
         settings: Some(bridge::settings_host(session)),

@@ -122,6 +122,9 @@ pub struct LibraryScreen {
     crud: Option<CrudFactory>,
     workspace: Option<Entity<ProfileWorkspaceView>>,
     collections: Option<Rc<dyn CollectionsPort>>,
+    /// Bumped after a collection mutation this screen made; the shell
+    /// watches it to refresh the sidebar (YAN-800).
+    collections_revision: u64,
     new_collection: new_collection::DialogSlot,
     rails: rails::Rails,
     tiles: tiles::Tiles,
@@ -165,6 +168,7 @@ impl LibraryScreen {
             crud: host.crud,
             workspace: None,
             collections: host.collections,
+            collections_revision: 0,
             new_collection: new_collection::DialogSlot::new(window, cx),
             rails: rails::Rails::new(host.selection),
             tiles: tiles::Tiles::default(),
@@ -255,6 +259,16 @@ impl LibraryScreen {
     }
 
     /// The view-model, for tests and later panes (inspector, Hero Detail).
+    /// Collection mutations this screen has completed (shell sidebar sync).
+    pub fn collections_revision(&self) -> u64 {
+        self.collections_revision
+    }
+
+    /// Records a completed collection mutation for the shell to observe.
+    pub(crate) fn note_collection_mutation(&mut self) {
+        self.collections_revision += 1;
+    }
+
     pub fn view_model(&self) -> &LibraryViewModel {
         &self.vm
     }

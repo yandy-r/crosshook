@@ -68,6 +68,7 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
             report("The Classic UI cannot be opened from a test".to_owned(), cx);
         }),
         detail: "Fixture renderer".into(),
+        collections: Some(Rc::new(crate::bridge::AppCollections::new(session))),
         library: Some(crate::bridge::library_host(session)),
         hero: Some(crate::bridge::hero_host(session)),
         launch,

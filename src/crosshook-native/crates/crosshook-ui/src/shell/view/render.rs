@@ -273,6 +273,8 @@ impl Render for Shell {
                         layout.sidebar,
                         sidebar,
                         &self.sidebar_scroll,
+                        self.collections_count(),
+                        self.collections_empty_text(),
                     )),
             )
             .child(

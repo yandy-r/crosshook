@@ -138,6 +138,8 @@ pub(super) fn set_member(
             write,
             move |view: &mut LibraryScreen, result, cx| match result {
                 Ok(()) => {
+                    view.note_collection_mutation();
+                    cx.notify();
                     let title = if member {
                         format!("Added ‘{game}’ to ‘{collection}’")
                     } else {

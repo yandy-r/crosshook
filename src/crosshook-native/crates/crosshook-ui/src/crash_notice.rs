@@ -170,6 +170,7 @@ mod tests {
             instance_unguarded: false,
             nags: None,
             controller_mode: false,
+            collections: None,
             pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
         }
     }

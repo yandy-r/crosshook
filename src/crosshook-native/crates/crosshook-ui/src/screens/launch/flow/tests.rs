@@ -277,6 +277,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         instance_unguarded: false,
         nags: None,
         controller_mode: false,
+        collections: None,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));

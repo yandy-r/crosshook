@@ -300,6 +300,7 @@ fn open_with(
         nags: None,
         instance_unguarded: false,
         controller_mode: false,
+        collections: None,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     };
     cx.update(|cx| {
