@@ -113,6 +113,8 @@ pub(super) enum OverlaysHost {
     Standalone,
     /// The editor gets the root view's handle (the embedded route).
     Embedded,
+    /// The host embeds a group of section bodies, like Community adjustment.
+    SectionGroup,
 }
 
 /// What one test scripts: the loaded context and profile, the cached
@@ -702,12 +704,31 @@ struct EmbeddedRoot {
     focus: FocusLayer,
     overlays: Overlays,
     editor: Entity<ProfileEditorView>,
+    section_group: bool,
 }
 
 impl Render for EmbeddedRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
-        let mut root = div().size_full().child(self.editor.clone());
+        let mut root = div().size_full();
+        if self.section_group {
+            let body = self.editor.update(cx, |editor, cx| {
+                editor.build_sections(
+                    &[
+                        EditorSection::Identity,
+                        EditorSection::Runtime,
+                        EditorSection::Trainer,
+                    ],
+                    &[],
+                    &mut self.focus,
+                    window,
+                    cx,
+                )
+            });
+            root = root.child(body);
+        } else {
+            root = root.child(self.editor.clone());
+        }
         if let Some(layer) = self.overlays.render(&mut self.focus, window, cx) {
             root = root.child(layer);
         }
@@ -733,7 +754,9 @@ fn mount(
             match host {
                 OverlaysHost::None => {}
                 OverlaysHost::Standalone => view.host_overlays(Overlays::new(cx), window, cx),
-                OverlaysHost::Embedded => view.set_overlays(Overlays::new(cx)),
+                OverlaysHost::Embedded | OverlaysHost::SectionGroup => {
+                    view.set_overlays(Overlays::new(cx));
+                }
             }
             view
         })
@@ -742,7 +765,7 @@ fn mount(
         OverlaysHost::None | OverlaysHost::Standalone => {
             open_root(cx, editor).expect("test window")
         }
-        OverlaysHost::Embedded => {
+        OverlaysHost::Embedded | OverlaysHost::SectionGroup => {
             let slot = RefCell::new(None);
             let (window, _) = open_root(cx, |window, cx| {
                 let editor = editor(window, cx);
@@ -754,6 +777,7 @@ fn mount(
                         focus: FocusLayer::new("root", cx),
                         overlays,
                         editor,
+                        section_group: matches!(host, OverlaysHost::SectionGroup),
                     }
                 })
             })

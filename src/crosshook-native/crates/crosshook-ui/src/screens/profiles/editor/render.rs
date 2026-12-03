@@ -1,6 +1,6 @@
 //! The shared form and its standalone scroll and overlay host.
 
-use crosshook_view_model::profile::editor::{EditorSection, LoadState};
+use crosshook_view_model::profile::editor::{EditorSection, LoadState, ProfileField};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Tab, TabStrip};
 use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
@@ -14,6 +14,16 @@ use super::{backdrop, in_body, ProfileEditorView, ID_PREFIX};
 use crate::bridge::ProfileEditorIntent;
 
 impl ProfileEditorView {
+    /// The editor's name field for a host with a separate details step.
+    pub(crate) fn build_name_field(
+        &mut self,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.text_field(ProfileField::ProfileName, focus, window, cx)
+    }
+
     /// Draws the form in the parent page's focus and scroll scope.
     pub(crate) fn build_embedded(
         &mut self,
@@ -44,7 +54,7 @@ impl ProfileEditorView {
             self.editor.is_open() && (standalone || self.editor.load_state() == &LoadState::Ready);
         let body = show_form.then(|| {
             let tabs = self.tabs(focus, window, cx);
-            let section = self.section(self.editor.section(), &theme, focus, window, cx);
+            let section = self.section(self.editor.section(), &theme, &[], focus, window, cx);
             let footer = self.footer(&theme, focus, window, cx);
             (tabs, section, footer)
         });
@@ -88,12 +98,48 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.build_sections(std::slice::from_ref(&section), &[], focus, window, cx)
+    }
+
+    /// Draws section bodies together with a single copy of the editor's notices
+    /// and announcer. Hosts supply their own chrome and focus scope.
+    pub(crate) fn build_sections(
+        &mut self,
+        sections: &[EditorSection],
+        excluded_fields: &[ProfileField],
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.apply_signals(window, cx);
         self.sync_art(window, cx);
         let theme = Theme::global(cx).clone();
         let notices = self.notices(&theme, focus, window, cx);
-        let body = (self.editor.is_open() && self.editor.load_state() == &LoadState::Ready)
-            .then(|| self.section(section, &theme, focus, window, cx));
+        let ready = self.editor.is_open() && self.editor.load_state() == &LoadState::Ready;
+        let bodies = sections
+            .iter()
+            .copied()
+            .filter(|_| ready)
+            .map(|section| {
+                let body = self.section(section, &theme, excluded_fields, focus, window, cx);
+                if sections.len() == 1 {
+                    body
+                } else {
+                    div()
+                        .id(section.label())
+                        .flex()
+                        .flex_col()
+                        .gap(theme.spacing(8.0))
+                        .child(
+                            styles::text(&theme, TextRole::Heading)
+                                .apply(div())
+                                .child(section.label()),
+                        )
+                        .child(body)
+                        .into_any_element()
+                }
+            })
+            .collect::<Vec<_>>();
         div()
             .debug_selector(|| format!("{ID_PREFIX}.stage"))
             .w_full()
@@ -101,7 +147,7 @@ impl ProfileEditorView {
             .flex_col()
             .gap(theme.spacing(16.0))
             .children(notices)
-            .children(body)
+            .children(bodies)
             .child(self.announcer.view())
             .into_any_element()
     }

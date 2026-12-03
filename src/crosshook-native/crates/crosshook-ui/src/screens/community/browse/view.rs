@@ -281,7 +281,9 @@ fn row(profile: &Row, ctx: ItemContext, total: usize, theme: &Theme) -> AnyEleme
         .map(|name| sanitize(name, 100, "Trainer"));
     let (rating, tone) = compatibility(profile.compatibility.as_deref());
     let mode = loading_mode(profile.loading_mode.as_deref());
-    let accessible = format!("{title}, {rating}, {mode}");
+    let importable = profile.manifest.is_some();
+    let action = if importable { ", Import profile" } else { "" };
+    let accessible = format!("{title}, {rating}, {mode}{action}");
     div()
         .id(gpui::ElementId::NamedInteger(
             "community.row".into(),
@@ -335,7 +337,14 @@ fn row(profile: &Row, ctx: ItemContext, total: usize, theme: &Theme) -> AnyEleme
                     div()
                         .text_color(theme.color(ColorToken::TextMuted))
                         .child(mode),
-                ),
+                )
+                .when(importable, |row| {
+                    row.child(
+                        styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
+                            .apply(div())
+                            .child("Import"),
+                    )
+                }),
         )
         .into_any_element()
 }

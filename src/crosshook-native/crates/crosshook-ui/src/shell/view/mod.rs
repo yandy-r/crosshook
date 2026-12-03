@@ -182,6 +182,7 @@ pub struct Shell {
     proton_manager: Option<Entity<ProtonManagerScreen>>,
     /// Built lazily when the Community route is first shown.
     community: Option<Entity<crate::screens::community::BrowseScreen>>,
+    community_import: community::ImportFlow,
     /// Built on the first visit to Discover (its mount reads settings).
     discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
@@ -362,6 +363,7 @@ impl Shell {
             library,
             proton_manager: None,
             community: None,
+            community_import: community::ImportFlow::default(),
             discover: None,
             install: None,
             hero,

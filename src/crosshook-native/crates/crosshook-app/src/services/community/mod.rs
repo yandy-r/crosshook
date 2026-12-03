@@ -12,15 +12,19 @@ use crate::jobs::{JobRegistry, TakeOnceResults};
 use crate::services::ProfileWriter;
 
 pub use catalog::CommunityCatalog;
+pub use review_policy::reviewed_import_draft;
 pub use taps::CommunityTapSettings;
+pub use wizard::CommunityImportReview;
 
 mod catalog;
 mod containment;
 mod import;
 mod persist;
+mod review_policy;
 mod runner;
 mod sync;
 mod taps;
+mod wizard;
 
 /// Registry kind for non-exclusive, serialized community synchronization jobs.
 pub const COMMUNITY_SYNC_JOB_KIND: &str = "community-sync";

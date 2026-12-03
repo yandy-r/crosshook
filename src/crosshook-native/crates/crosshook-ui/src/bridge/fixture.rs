@@ -48,6 +48,49 @@ impl FixtureApp {
     pub fn root(&self) -> &Path {
         self.root.path()
     }
+
+    /// Adds a local indexed-profile manifest for tests of the Community wizard.
+    #[cfg(test)]
+    pub(crate) fn community_manifest(&self) -> Result<std::path::PathBuf> {
+        use crosshook_core::community::{
+            CommunityProfileManifest, CommunityProfileMetadata, CommunityTapSubscription,
+        };
+        use crosshook_core::profile::GameProfile;
+
+        let tap = CommunityTapSubscription {
+            url: "https://example.invalid/fixture-community.git".to_owned(),
+            ..CommunityTapSubscription::default()
+        };
+        let stores = self.app.stores();
+        let workspace = stores.community_taps.resolve_workspace(&tap)?;
+        stores.settings.update(|settings| {
+            settings.community_taps = vec![tap];
+            Ok::<_, anyhow::Error>(())
+        })??;
+        let mut profile = GameProfile::default();
+        profile.launch.method = "native".to_owned();
+        profile
+            .launch
+            .custom_env_vars
+            .insert("COMMUNITY_FIXTURE".into(), "source".into());
+        profile
+            .trainer
+            .required_protontricks
+            .push("vcrun2019".to_owned());
+        let manifest = CommunityProfileManifest::new(
+            CommunityProfileMetadata {
+                game_name: "Fixture Community Game".to_owned(),
+                ..CommunityProfileMetadata::default()
+            },
+            profile,
+        );
+        fs::create_dir_all(&workspace.local_path)?;
+        let path = workspace.local_path.join("community-profile.json");
+        let mut document = serde_json::to_value(&manifest)?;
+        document["schema_version"] = manifest.schema_version.into();
+        fs::write(&path, serde_json::to_vec(&document)?)?;
+        Ok(path)
+    }
 }
 
 impl Drop for FixtureApp {

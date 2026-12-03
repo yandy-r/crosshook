@@ -4,7 +4,7 @@ use crosshook_core::discovery::{catalog::CATALOG_MAX_LIMIT, CatalogQuery, FacetV
 use crosshook_view_model::community::browse::{Facet, Facets, Page, Request, Row};
 use crosshook_view_model::ServiceError;
 
-use super::{run_on, AppCommunity, LocalFuture};
+use super::{AppCommunity, LocalFuture};
 
 /// Catalog access used by Community Browse.
 pub trait CatalogPort: 'static {
@@ -23,8 +23,8 @@ impl CatalogPort for AppCommunity {
             limit: Some(CATALOG_MAX_LIMIT),
             offset: Some(request.offset),
         };
-        let app = self.0.clone();
-        let work = run_on(&self.0, async move {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
             let catalog = app.services().community.browse_catalog(query).await?;
             let page = catalog.page;
             Ok::<_, ServiceError>(Page {

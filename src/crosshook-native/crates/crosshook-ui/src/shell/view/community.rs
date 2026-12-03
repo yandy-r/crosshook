@@ -1,12 +1,26 @@
-use crosshook_widgets::theme::Theme;
+use crosshook_view_model::ServiceError;
+use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
+use crosshook_widgets::form::{Field, FieldStatus};
+use crosshook_widgets::theme::{styles, Theme};
 use gpui::{
-    div, AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    div, AnyElement, AnyWindowHandle, AppContext as _, Context, Entity, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::Shell;
-use crate::screens::community::{build_community, BrowseScreen};
+use crate::bridge::community::PreparedImport;
+use crate::bridge::{self, LocalFuture};
+use crate::screens::community::{
+    build_community, BrowseScreen, ImportWizard, ImportWizardClosed, ProfileChosen,
+};
 use crate::shell::Route;
+
+#[derive(Default)]
+pub(super) struct ImportFlow {
+    wizard: Option<Entity<ImportWizard>>,
+    pending: bool,
+    error: Option<ServiceError>,
+}
 
 impl Shell {
     pub(super) fn community_page(&self) -> Option<&Entity<BrowseScreen>> {
@@ -21,6 +35,21 @@ impl Shell {
         }
         if let Some(port) = self.host.community.clone() {
             let screen = cx.new(|cx| BrowseScreen::new(port, window, cx));
+            let handle = window.window_handle();
+            cx.subscribe(&screen, move |shell, _, chosen: &ProfileChosen, cx| {
+                let Some(port) = &shell.host.community else {
+                    return;
+                };
+                if !shell.community_import.pending && shell.community_import.wizard.is_none() {
+                    let prepare = port.prepare_catalog(chosen.0.clone());
+                    shell.prepare_community_import(
+                        Box::pin(async move { prepare.await.map(Some) }),
+                        handle,
+                        cx,
+                    );
+                }
+            })
+            .detach();
             cx.observe(&screen, |shell, _, cx| {
                 if shell.route() == Route::Community {
                     cx.notify();
@@ -43,6 +72,7 @@ impl Shell {
             id.as_str().starts_with("community.")
         });
         let browse = build_community(&screen, &mut self.focus, window, cx);
+        let import = self.community_import_control(theme, window, cx);
         Some(
             div()
                 .id("community.page")
@@ -54,7 +84,7 @@ impl Shell {
                 .flex_col()
                 .gap(theme.spacing(12.0))
                 .child(browse)
-                .child("Import shared profiles in Classic.")
+                .child(import)
                 .children(std::mem::take(classic))
                 .children(
                     self.handoff_error
@@ -63,6 +93,102 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn community_import_control(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Field {
+        let label = "Import from JSON";
+        let id = "community.import.file";
+        let me = self.me.clone();
+        let face = styles::button(
+            theme,
+            styles::ButtonVariant::Secondary,
+            styles::ButtonSize::Compact,
+        )
+        .apply(div().flex().items_center())
+        .child(label);
+        let control = Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
+            .disabled(self.community_import.pending || self.community_import.wizard.is_some())
+            .on_activate(move |window, cx| {
+                _ = me.update(cx, |shell, cx| {
+                    if let Some(port) = &shell.host.community {
+                        let pick = port.pick_import(cx);
+                        shell.prepare_community_import(pick, window.window_handle(), cx);
+                    }
+                });
+            })
+            .build(&mut self.focus, window, cx);
+        Field::new(id, "Profile source")
+            .status(FieldStatus {
+                error: self
+                    .community_import
+                    .error
+                    .as_ref()
+                    .map(|error| error.message.clone().into()),
+                dirty: false,
+            })
+            .child(control)
+    }
+
+    fn prepare_community_import(
+        &mut self,
+        work: LocalFuture<Result<Option<PreparedImport>, ServiceError>>,
+        window: AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        self.community_import.pending = true;
+        self.community_import.error = None;
+        bridge::call(cx, work, move |shell, result, cx| {
+            shell.community_import.pending = false;
+            if shell.route() == Route::Community {
+                match result {
+                    Ok(Some(review)) => {
+                        // Opening the editor needs the current Window. Defer so the
+                        // effect's Shell update finishes before opening it.
+                        let me = cx.weak_entity();
+                        cx.defer(move |cx| {
+                            _ = window.update(cx, |_, window, cx| {
+                                _ = me.update(cx, |shell, cx| {
+                                    shell.open_community_import(review, window, cx);
+                                });
+                            });
+                        });
+                    }
+                    Ok(None) => {}
+                    Err(error) => shell.community_import.error = Some(error),
+                }
+            }
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_community_import(
+        &mut self,
+        review: PreparedImport,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.route() != Route::Community || self.community_import.wizard.is_some() {
+            return;
+        }
+        if let Some(port) = self.host.community.clone() {
+            let wizard =
+                cx.new(|cx| ImportWizard::new(port, review, self.overlays.clone(), window, cx));
+            cx.observe(&wizard, |_, _, cx| cx.notify()).detach();
+            cx.subscribe(&wizard, |shell, _, _: &ImportWizardClosed, cx| {
+                shell.community_import.wizard = None;
+                cx.notify();
+            })
+            .detach();
+            self.community_import.wizard = Some(wizard.clone());
+            wizard.update(cx, ImportWizard::show);
+        }
     }
 }
 
