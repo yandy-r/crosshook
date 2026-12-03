@@ -4,7 +4,9 @@
 //! A typed field shows its text, and the field error when the text did not
 //! parse, for as long as the draft is still what it was right after the
 //! typing. Any other change to the draft (a preset, another field, a load, a
-//! rollback) drops back to the record's own text. Runtime-only.
+//! rollback) drops back to the record's own text, and an edit forgets the
+//! typed text of every other draft ([`TypedTexts::retain_current`]), so it
+//! never comes back when the draft returns to an earlier value. Runtime-only.
 
 /// One field's typed text and the draft right after it was typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +34,7 @@ impl<K: Copy + PartialEq, R: Clone + PartialEq> TypedTexts<K, R> {
     /// The user typed `text` into `field`; `error` when it did not parse, and
     /// `draft` as it is after the edit (unchanged when nothing was saved).
     pub fn typed(&mut self, field: K, text: String, error: Option<&'static str>, draft: Option<R>) {
+        self.retain_current(draft.as_ref());
         let typed = Typed { text, error, draft };
         match self.entries.iter_mut().find(|(key, _)| *key == field) {
             Some((_, slot)) => *slot = typed,
@@ -62,6 +65,13 @@ impl<K: Copy + PartialEq, R: Clone + PartialEq> TypedTexts<K, R> {
         self.get(field, draft).unwrap_or_else(|| (own(), None))
     }
 
+    /// Forgets the typed text of every draft but `draft` (the owner edited
+    /// the draft into it).
+    pub fn retain_current(&mut self, draft: Option<&R>) {
+        self.entries
+            .retain(|(_, typed)| typed.draft.as_ref() == draft);
+    }
+
     /// Forgets every typed text (another profile is shown).
     pub fn clear(&mut self) {
         self.entries.clear();
@@ -88,5 +98,19 @@ mod tests {
         assert_eq!(typed.get(0, Some(&2)), Some(("2".into(), None)));
         typed.clear();
         assert_eq!(typed.get(0, Some(&2)), None);
+    }
+
+    #[test]
+    fn an_edit_forgets_typed_text_so_a_returning_draft_shows_its_own() {
+        let mut typed: TypedTexts<u8, u32> = TypedTexts::default();
+        typed.typed(0, "abc".into(), Some("bad"), Some(1));
+        // Another field's edit moves the draft to 2, then back to 1.
+        typed.retain_current(Some(&2));
+        assert_eq!(typed.get(0, Some(&1)), None);
+        // Typing into another field forgets the entries of other drafts too.
+        typed.typed(0, "abc".into(), Some("bad"), Some(1));
+        typed.typed(1, "7".into(), None, Some(3));
+        assert_eq!(typed.get(0, Some(&1)), None);
+        assert_eq!(typed.get(1, Some(&3)), Some(("7".into(), None)));
     }
 }

@@ -70,6 +70,7 @@ fn board_reporting(
                 NagBoardHost {
                     port: port.clone(),
                     events: None,
+                    links: None,
                 },
                 overlays,
                 cx,

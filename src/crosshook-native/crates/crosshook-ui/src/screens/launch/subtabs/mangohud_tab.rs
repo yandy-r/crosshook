@@ -186,6 +186,7 @@ impl MangoHudTab {
         }
         if let Some(next) = self.draft().map(change) {
             self.edit(next, cx);
+            self.forget_other_typing();
         }
     }
 
@@ -193,7 +194,14 @@ impl MangoHudTab {
     pub fn set_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if let Some(record) = self.draft().cloned() {
             self.edit(MangoHudRecord { enabled, ..record }, cx);
+            self.forget_other_typing();
         }
+    }
+
+    /// An edit forgets the FPS text typed into another draft.
+    fn forget_other_typing(&mut self) {
+        let draft = self.draft().cloned();
+        self.extra.typed_fps.retain_current(draft.as_ref());
     }
 
     /// A displayed-stat checkbox.

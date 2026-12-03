@@ -233,11 +233,17 @@ impl LaunchSubTabs {
             let option_ids = (optimizations.profile() == Some(name))
                 .then(|| optimizations.current_ids())
                 .flatten();
+            let gamescope_tab = self.gamescope.read(cx);
+            let gamescope = (gamescope_tab.profile() == Some(name)
+                && gamescope_tab.switching().is_none())
+            .then(|| gamescope_tab.draft().cloned())
+            .flatten();
             SteamPreviewRequest {
                 name: profile.name.clone(),
                 env_vars,
                 args,
                 option_ids,
+                gamescope,
             }
         });
         self.steam_options

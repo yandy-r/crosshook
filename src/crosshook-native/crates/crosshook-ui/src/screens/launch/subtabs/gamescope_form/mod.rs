@@ -146,6 +146,8 @@ impl GamescopeFormState {
         };
         if let GamescopeEdit::Text(field, text) = edit {
             self.typed.typed(field, text, result.err(), after);
+        } else {
+            self.typed.retain_current(after.as_ref());
         }
         true
     }

@@ -414,3 +414,17 @@ fn a_failed_capability_load_is_asked_again_for_the_next_profile(cx: &mut TestApp
     tab.update(cx, |tab, cx| tab.set_enabled(true, cx));
     assert!(tab.read_with(cx, |tab, _| tab.body_editable()));
 }
+
+#[gpui::test]
+fn invalid_fps_text_does_not_come_back_when_the_draft_returns(cx: &mut TestAppContext) {
+    let fake = fake_with_mangohud();
+    let (_tabs, tab) = open(&fake, cx);
+    let own = tab.read_with(cx, |tab, _| tab.fps_field());
+    tab.update(cx, |tab, cx| {
+        tab.set_fps_text("abc".into(), cx);
+        let on = !tab.draft().expect("loaded").stats.ram;
+        tab.set_stat(MangoHudStat::Ram, on, cx);
+        tab.set_stat(MangoHudStat::Ram, !on, cx);
+    });
+    assert_eq!(tab.read_with(cx, |tab, _| tab.fps_field()), own);
+}
