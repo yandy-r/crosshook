@@ -15,6 +15,9 @@ use crate::form::{Form, FormError, FormModel, SubmitState};
 /// Notice shown while the trainer gamescope config is generated from the
 /// game's.
 pub const TRAINER_GAMESCOPE_DERIVED: &str = "Trainer gamescope is auto-generated from the game config. Edit any value here and save the profile to create a trainer-specific override.";
+/// The trainer gamescope panel's hint under its enable checkbox (Classic
+/// `enableHint`).
+pub const TRAINER_GAMESCOPE_ENABLE_HINT: &str = "Required when the game also launches under gamescope. The trainer runs in its own compositor window so it can display alongside the game.";
 /// Network isolation tooltip when the trainer allows it.
 pub const NETWORK_ISOLATION_HELP: &str = "Isolates the trainer in a network namespace via unshare --net, blocking outbound connections like telemetry and update checks. This function may not work on all platforms.";
 
@@ -181,11 +184,13 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         }
     }
 
-    /// The derived-config notice while trainer gamescope follows the game.
+    /// The derived-config notice while the shown trainer gamescope config
+    /// is generated from the game's (Classic shows it exactly then; an edit
+    /// that leaves the trainer's own config on hides it).
     pub fn trainer_gamescope_notice(&self) -> Option<&'static str> {
-        let trainer = &self.draft().trainer;
-        let untouched = !self.form.is_dirty(ProfileField::TrainerGamescope);
-        (trainer.gamescope_from_game && trainer.gamescope_enabled && untouched)
+        self.draft()
+            .trainer
+            .gamescope_from_game()
             .then_some(TRAINER_GAMESCOPE_DERIVED)
     }
 

@@ -85,7 +85,6 @@ impl ProfileDraft {
     /// The editor values of `profile` saved as `name` (`""` for a new one).
     pub fn from_profile(profile: &GameProfile, name: &str) -> Self {
         let launch = &profile.launch;
-        let shown_gamescope = launch.resolved_trainer_gamescope();
         Self {
             identity: IdentityDraft {
                 name: name.to_owned(),
@@ -116,8 +115,8 @@ impl ProfileDraft {
                 loading_mode: loading_mode(profile.trainer.loading_mode),
                 required_protontricks: profile.trainer.required_protontricks.clone(),
                 network_isolation: launch.network_isolation,
-                gamescope_enabled: shown_gamescope.enabled,
-                gamescope_from_game: !launch.trainer_gamescope.enabled && launch.gamescope.enabled,
+                gamescope: (&launch.trainer_gamescope).into(),
+                game_gamescope: (&launch.gamescope).into(),
             },
             media: MediaDraft {
                 cover_art_path: profile.game.custom_cover_art_path.clone(),
@@ -206,14 +205,9 @@ fn write_field(profile: &mut GameProfile, draft: &ProfileDraft, field: ProfileFi
             .required_protontricks
             .clone_from(&t.required_protontricks),
         F::NetworkIsolation => profile.launch.network_isolation = t.network_isolation,
-        F::TrainerGamescope => {
-            // The panel edits the config it shows (Classic
-            // `resolveTrainerGamescopeForDisplay`), so the whole shown
-            // config becomes the trainer's own.
-            let mut config = profile.launch.resolved_trainer_gamescope();
-            config.enabled = t.gamescope_enabled;
-            profile.launch.trainer_gamescope = config;
-        }
+        // The panel already wrote the shown config plus the edit (Classic's
+        // `onChange`); its unknown keys stay.
+        F::TrainerGamescope => t.gamescope.apply_to(&mut profile.launch.trainer_gamescope),
         F::CoverArtPath => profile
             .game
             .custom_cover_art_path
@@ -358,6 +352,10 @@ impl From<CoreSuggestion> for ProtonSuggestion {
         }
     }
 }
+
+mod trainer_gamescope;
+
+pub use trainer_gamescope::trainer_gamescope_display;
 
 #[cfg(test)]
 mod tests;

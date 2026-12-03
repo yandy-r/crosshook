@@ -3,6 +3,7 @@ use crosshook_core::umu_database::CsvCoverage as CoreCsvCoverage;
 use proptest::prelude::*;
 
 use super::*;
+use crate::launch::options::{GamescopeEdit, GamescopeFlag};
 use crate::profile::editor::normalize_app_id;
 use crate::profile::editor::validation::is_valid_steam_app_id;
 
@@ -78,7 +79,8 @@ fn draft_reads_every_editor_value() {
     assert_eq!(draft.trainer.loading_mode, TrainerLoadingMode::CopyToPrefix);
     assert_eq!(draft.trainer.required_protontricks, ["dxvk"]);
     assert!(draft.trainer.network_isolation);
-    assert!(draft.trainer.gamescope_enabled && draft.trainer.gamescope_from_game);
+    let shown = trainer_gamescope_display(&draft.trainer);
+    assert!(shown.config.enabled && shown.from_game);
     assert_eq!(draft.media.launcher_icon_path, "/i.png");
 }
 
@@ -110,32 +112,43 @@ fn runner_method_also_sets_steam_enabled() {
 }
 
 #[test]
-fn trainer_gamescope_switch_writes_the_shown_config() {
+fn a_trainer_gamescope_edit_writes_the_shown_config_with_the_edit() {
+    // Classic's `onChange` replaces `launch.trainer_gamescope` with the
+    // config it shows plus the edit, materializing a derived config.
     let base = alpha();
     let mut draft = ProfileDraft::from_profile(&base, "Alpha");
-    draft.trainer.gamescope_enabled = false;
+    let shown = trainer_gamescope_display(&draft.trainer).config;
+    draft.trainer.gamescope = shown
+        .apply(&GamescopeEdit::Flag(GamescopeFlag::Hdr, true))
+        .expect("a flag edit applies");
     let saved = apply_draft(&base, &draft);
     let expected = GamescopeConfig {
-        enabled: false,
+        enabled: true,
         fullscreen: false,
         borderless: false,
+        hdr_enabled: true,
         ..base.launch.gamescope.clone()
     };
     assert_eq!(saved.launch.trainer_gamescope, expected);
+    let reloaded = ProfileDraft::from_profile(&saved, "Alpha");
+    assert!(!trainer_gamescope_display(&reloaded.trainer).from_game);
 
     let mut plain = GameProfile::default();
     plain.launch.method = "proton_run".to_owned();
     let mut draft = ProfileDraft::from_profile(&plain, "P");
-    assert!(!draft.trainer.gamescope_enabled && !draft.trainer.gamescope_from_game);
-    draft.trainer.gamescope_enabled = true;
+    let shown = trainer_gamescope_display(&draft.trainer);
+    assert!(!shown.config.enabled && !shown.from_game);
+    draft.trainer.gamescope = shown
+        .config
+        .apply(&GamescopeEdit::Enabled(true))
+        .expect("enable applies");
     let saved = apply_draft(&plain, &draft);
-    assert!(saved.launch.trainer_gamescope.enabled);
     assert_eq!(
+        saved.launch.trainer_gamescope,
         GamescopeConfig {
-            enabled: false,
-            ..saved.launch.trainer_gamescope
-        },
-        GamescopeConfig::default()
+            enabled: true,
+            ..GamescopeConfig::default()
+        }
     );
 }
 
@@ -209,10 +222,24 @@ fn unchecking_a_game_derived_trainer_gamescope_shows_it_derived_again() {
     // trainer config from an enabled game config, and so does core.
     let base = alpha();
     let mut draft = ProfileDraft::from_profile(&base, "Alpha");
-    draft.trainer.gamescope_enabled = false;
+    let shown = trainer_gamescope_display(&draft.trainer).config;
+    draft.trainer.gamescope = shown
+        .apply(&GamescopeEdit::Enabled(false))
+        .expect("disable applies");
     let saved = apply_draft(&base, &draft);
-    let reloaded = ProfileDraft::from_profile(&saved, "Alpha");
-    assert!(reloaded.trainer.gamescope_enabled && reloaded.trainer.gamescope_from_game);
+    assert_eq!(
+        saved.launch.trainer_gamescope,
+        GamescopeConfig {
+            enabled: false,
+            fullscreen: false,
+            borderless: false,
+            ..base.launch.gamescope.clone()
+        },
+        "the derived values are written, switched off"
+    );
+    let reloaded = trainer_gamescope_display(&ProfileDraft::from_profile(&saved, "Alpha").trainer);
+    assert!(reloaded.config.enabled && reloaded.from_game);
+    assert_eq!(reloaded.config, shown);
 }
 
 #[test]

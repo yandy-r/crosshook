@@ -70,10 +70,7 @@ impl ProfileDraft {
                 .required_protontricks
                 .clone_from(&t.required_protontricks),
             ProfileField::NetworkIsolation => self.trainer.network_isolation = t.network_isolation,
-            ProfileField::TrainerGamescope => {
-                self.trainer.gamescope_enabled = t.gamescope_enabled;
-                self.trainer.gamescope_from_game = t.gamescope_from_game;
-            }
+            ProfileField::TrainerGamescope => self.trainer.gamescope.clone_from(&t.gamescope),
             _ => unreachable!("text fields are copied above"),
         }
     }
@@ -101,7 +98,7 @@ impl FormModel for ProfileDraft {
             ProfileField::TrainerLoadingMode => t.loading_mode != u.loading_mode,
             ProfileField::PrefixDependencies => t.required_protontricks != u.required_protontricks,
             ProfileField::NetworkIsolation => t.network_isolation != u.network_isolation,
-            ProfileField::TrainerGamescope => t.gamescope_enabled != u.gamescope_enabled,
+            ProfileField::TrainerGamescope => t.gamescope != u.gamescope,
             _ => unreachable!("text fields are compared above"),
         }
     }
