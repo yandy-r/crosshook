@@ -1,5 +1,6 @@
 //! Native Community calls backed by the shared app services.
 
+mod catalog;
 mod sync;
 
 use crosshook_app::bootstrap::BootstrappedApp;
@@ -10,6 +11,7 @@ use crosshook_view_model::ServiceError;
 use super::session::run_on;
 use super::{LocalFuture, Session};
 
+pub use catalog::CatalogPort;
 pub use sync::StartedSync;
 
 /// Calls used by the tap panel. App work runs on the session's Tokio runtime.

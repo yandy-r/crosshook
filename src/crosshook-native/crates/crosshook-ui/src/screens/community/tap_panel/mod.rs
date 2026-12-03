@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crosshook_view_model::community::taps::{Effect, Intent, Tap, TapModel};
+use crosshook_view_model::community::taps::{Effect, Intent, SyncResult, Tap, TapModel};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::form::TextInputState;
 use gpui::{AppContext as _, Context, Entity, EventEmitter, Task, Window};
@@ -49,6 +49,13 @@ impl TapPanel {
     /// Re-read subscriptions and Offline Mode when Browse is entered.
     pub fn load(&mut self, cx: &mut Context<Self>) {
         self.send(Intent::Load, cx);
+    }
+
+    pub(super) fn cached_sync(&self) -> Option<bool> {
+        match &self.model.last_sync {
+            Some(SyncResult::Complete(cached)) => Some(!cached.is_empty()),
+            Some(SyncResult::Cancelled) | None => None,
+        }
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {

@@ -2,11 +2,13 @@
 //! from the filesystem tap index for the degraded path. Both feed the same
 //! pure [`build_catalog_page`] pass.
 
+use std::collections::HashMap;
+
 use super::helpers::{check_a6_bounds, compatibility_rating_str, nullable_text};
 use super::trainer_sources::{trainer_manifest_rejected, trainer_source_rejection};
 use super::MetadataStoreError;
 use crate::community::index::CommunityProfileIndex;
-use crate::community::{CommunityTapStore, CommunityTapSubscription};
+use crate::community::{CommunityTapStore, CommunityTapSubscription, CommunityTapWorkspace};
 use crate::discovery::catalog::{
     build_catalog_page, CatalogEntry, CatalogPage, CatalogQuery, CatalogRowInput, CatalogSource,
     CatalogSourceInput,
@@ -19,18 +21,79 @@ pub fn query_community_catalog(
     conn: &Connection,
     query: &CatalogQuery,
 ) -> Result<CatalogPage, MetadataStoreError> {
-    let rows = fetch_catalog_rows(conn)?;
-    let sources = fetch_source_groups(conn)?;
+    query_catalog(conn, query, None)
+}
+
+pub(crate) fn query_subscribed_catalog(
+    conn: &Connection,
+    query: &CatalogQuery,
+    workspaces: &[CommunityTapWorkspace],
+) -> Result<CatalogPage, MetadataStoreError> {
+    let mut subscriptions = HashMap::new();
+    for workspace in workspaces {
+        let tap = &workspace.subscription;
+        subscriptions
+            .entry((
+                tap.url.as_str(),
+                tap.branch.as_deref().unwrap_or_default(),
+                workspace.local_path.to_string_lossy(),
+            ))
+            .or_insert_with(Vec::new)
+            .push(tap.pinned_commit.as_deref());
+    }
+    query_catalog(conn, query, Some(&subscriptions))
+}
+
+type Subscriptions<'a> =
+    HashMap<(&'a str, &'a str, std::borrow::Cow<'a, str>), Vec<Option<&'a str>>>;
+
+fn query_catalog(
+    conn: &Connection,
+    query: &CatalogQuery,
+    subscriptions: Option<&Subscriptions<'_>>,
+) -> Result<CatalogPage, MetadataStoreError> {
+    let rows = fetch_catalog_rows(conn, subscriptions)?;
+    let sources = fetch_source_groups(conn, subscriptions)?;
     Ok(build_catalog_page(rows, sources, query, false))
 }
 
-fn fetch_catalog_rows(conn: &Connection) -> Result<Vec<CatalogRowInput>, MetadataStoreError> {
+fn in_scope(
+    subscriptions: Option<&Subscriptions<'_>>,
+    row: &rusqlite::Row<'_>,
+    url: &str,
+    path: &str,
+    branch_column: usize,
+) -> rusqlite::Result<bool> {
+    let Some(subscriptions) = subscriptions else {
+        return Ok(true);
+    };
+    let branch: String = row.get(branch_column)?;
+    let head: Option<String> = row.get(branch_column + 1)?;
+    Ok(subscriptions
+        .get(&(url, &branch, std::borrow::Cow::Borrowed(path)))
+        .is_some_and(|pins| {
+            pins.iter().any(|pin| {
+                pin.is_none_or(|pin| {
+                    head.as_deref().is_some_and(|head| {
+                        head.get(..pin.len())
+                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(pin))
+                    })
+                })
+            })
+        }))
+}
+
+fn fetch_catalog_rows(
+    conn: &Connection,
+    subscriptions: Option<&Subscriptions<'_>>,
+) -> Result<Vec<CatalogRowInput>, MetadataStoreError> {
     let mut stmt = conn
         .prepare(
             "SELECT cp.id, cp.tap_id, ct.tap_url, ct.local_path, cp.relative_path, cp.manifest_path,
                     cp.game_name, cp.game_version, cp.trainer_name, cp.trainer_version,
                     cp.proton_version, cp.compatibility_rating, cp.author, cp.description,
-                    cp.platform_tags, cp.trainer_loading_mode, cp.schema_version
+                    cp.platform_tags, cp.trainer_loading_mode, cp.schema_version,
+                    ct.tap_branch, ct.last_head_commit
              FROM community_profiles cp
              JOIN community_taps ct ON cp.tap_id = ct.tap_id
              ORDER BY cp.game_name COLLATE NOCASE, cp.manifest_path",
@@ -42,12 +105,17 @@ fn fetch_catalog_rows(conn: &Connection) -> Result<Vec<CatalogRowInput>, Metadat
 
     let rows = stmt
         .query_map([], |row| {
-            Ok(CatalogRowInput {
+            let tap_url: String = row.get(2)?;
+            let tap_local_path: String = row.get(3)?;
+            if !in_scope(subscriptions, row, &tap_url, &tap_local_path, 17)? {
+                return Ok(None);
+            }
+            Ok(Some(CatalogRowInput {
                 tap_id: row.get(1)?,
                 entry: CatalogEntry {
                     id: Some(row.get(0)?),
-                    tap_url: row.get(2)?,
-                    tap_local_path: row.get(3)?,
+                    tap_url,
+                    tap_local_path,
                     relative_path: row.get(4)?,
                     manifest_path: row.get(5)?,
                     game_name: row.get(6)?,
@@ -63,12 +131,13 @@ fn fetch_catalog_rows(conn: &Connection) -> Result<Vec<CatalogRowInput>, Metadat
                     schema_version: row.get(16)?,
                     sources: Vec::new(),
                 },
-            })
+            }))
         })
         .map_err(|source| MetadataStoreError::Database {
             action: "execute fetch community catalog rows query",
             source,
         })?
+        .filter_map(Result::transpose)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|source| MetadataStoreError::Database {
             action: "read community catalog rows",
@@ -78,11 +147,15 @@ fn fetch_catalog_rows(conn: &Connection) -> Result<Vec<CatalogRowInput>, Metadat
     Ok(rows)
 }
 
-fn fetch_source_groups(conn: &Connection) -> Result<Vec<CatalogSourceInput>, MetadataStoreError> {
+fn fetch_source_groups(
+    conn: &Connection,
+    subscriptions: Option<&Subscriptions<'_>>,
+) -> Result<Vec<CatalogSourceInput>, MetadataStoreError> {
     let mut stmt = conn
         .prepare(
             "SELECT ts.tap_id, ts.game_name, ts.source_name, ts.source_url, ts.sha256,
-                    ts.trainer_version, ts.game_version, ts.notes, ct.tap_url, ct.local_path
+                    ts.trainer_version, ts.game_version, ts.notes, ct.tap_url, ct.local_path,
+                    ct.tap_branch, ct.last_head_commit
              FROM trainer_sources ts
              JOIN community_taps ct ON ts.tap_id = ct.tap_id
              ORDER BY ts.tap_id, ts.game_name COLLATE NOCASE, ts.source_name COLLATE NOCASE",
@@ -94,10 +167,15 @@ fn fetch_source_groups(conn: &Connection) -> Result<Vec<CatalogSourceInput>, Met
 
     let sources = stmt
         .query_map([], |row| {
-            Ok(CatalogSourceInput {
+            let tap_url: String = row.get(8)?;
+            let tap_local_path: String = row.get(9)?;
+            if !in_scope(subscriptions, row, &tap_url, &tap_local_path, 10)? {
+                return Ok(None);
+            }
+            Ok(Some(CatalogSourceInput {
                 tap_id: row.get(0)?,
-                tap_url: row.get(8)?,
-                tap_local_path: row.get(9)?,
+                tap_url,
+                tap_local_path,
                 game_name: row.get(1)?,
                 source: CatalogSource {
                     source_name: row.get(2)?,
@@ -107,12 +185,13 @@ fn fetch_source_groups(conn: &Connection) -> Result<Vec<CatalogSourceInput>, Met
                     game_version: row.get(6)?,
                     notes: row.get(7)?,
                 },
-            })
+            }))
         })
         .map_err(|source| MetadataStoreError::Database {
             action: "execute fetch trainer source groups query",
             source,
         })?
+        .filter_map(Result::transpose)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|source| MetadataStoreError::Database {
             action: "read trainer source group rows",
@@ -398,7 +477,7 @@ mod tests {
                     None,
                 );
 
-                let rows = fetch_catalog_rows(conn)?;
+                let rows = fetch_catalog_rows(conn, None)?;
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0].tap_id, "tap-001");
                 assert_eq!(rows[0].entry.tap_url, TAP_URL);
@@ -436,7 +515,7 @@ mod tests {
                     None,
                 );
 
-                let rows = fetch_catalog_rows(conn)?;
+                let rows = fetch_catalog_rows(conn, None)?;
                 assert_eq!(rows.len(), 2);
                 let alpha = rows
                     .iter()
@@ -484,7 +563,7 @@ mod tests {
                     "https://example.com/a1.exe",
                 );
 
-                let sources = fetch_source_groups(conn)?;
+                let sources = fetch_source_groups(conn, None)?;
                 let names: Vec<&str> = sources
                     .iter()
                     .map(|input| input.source.source_name.as_str())

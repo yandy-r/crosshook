@@ -5,11 +5,11 @@ use gpui::{
 };
 
 use super::Shell;
-use crate::screens::community::{build_taps, TapPanel};
+use crate::screens::community::{build_community, BrowseScreen};
 use crate::shell::Route;
 
 impl Shell {
-    pub(super) fn community_page(&self) -> Option<&Entity<TapPanel>> {
+    pub(super) fn community_page(&self) -> Option<&Entity<BrowseScreen>> {
         (self.route() == Route::Community)
             .then_some(self.community.as_ref())
             .flatten()
@@ -20,7 +20,7 @@ impl Shell {
             return;
         }
         if let Some(port) = self.host.community.clone() {
-            let screen = cx.new(|cx| TapPanel::new(port, window, cx));
+            let screen = cx.new(|cx| BrowseScreen::new(port, window, cx));
             cx.observe(&screen, |shell, _, cx| {
                 if shell.route() == Route::Community {
                     cx.notify();
@@ -40,9 +40,9 @@ impl Shell {
     ) -> Option<AnyElement> {
         let screen = self.community_page()?.clone();
         self.focus.track_scroll(&self.page_scroll, |id| {
-            id.as_str().starts_with("community.tap.")
+            id.as_str().starts_with("community.")
         });
-        let taps = build_taps(&screen, &mut self.focus, window, cx);
+        let browse = build_community(&screen, &mut self.focus, window, cx);
         Some(
             div()
                 .id("community.page")
@@ -53,8 +53,8 @@ impl Shell {
                 .flex()
                 .flex_col()
                 .gap(theme.spacing(12.0))
-                .child(taps)
-                .child("Browse and import shared profiles in Classic.")
+                .child(browse)
+                .child("Import shared profiles in Classic.")
                 .children(std::mem::take(classic))
                 .children(
                     self.handoff_error

@@ -3,6 +3,7 @@ use rusqlite::{params, OptionalExtension};
 
 use super::{community_index, MetadataStore, MetadataStoreError};
 use crate::community::taps::CommunityTapSyncResult;
+use crate::community::CommunityTapWorkspace;
 use crate::discovery::{CatalogPage, CatalogQuery};
 use crate::metadata::models::CommunityProfileRow;
 
@@ -80,6 +81,17 @@ impl MetadataStore {
     ) -> Result<CatalogPage, MetadataStoreError> {
         self.with_sqlite_conn("query the community catalog", |conn| {
             community_index::query_community_catalog(conn, query)
+        })
+    }
+
+    /// Query only currently subscribed workspaces, before counting facets and paging.
+    pub fn query_subscribed_community_catalog(
+        &self,
+        query: &CatalogQuery,
+        workspaces: &[CommunityTapWorkspace],
+    ) -> Result<CatalogPage, MetadataStoreError> {
+        self.with_sqlite_conn("query the subscribed community catalog", |conn| {
+            community_index::query_subscribed_catalog(conn, query, workspaces)
         })
     }
 }

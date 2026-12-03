@@ -1,4 +1,5 @@
 mod cancellation;
+mod catalog;
 mod helpers;
 mod imports;
 mod runner;

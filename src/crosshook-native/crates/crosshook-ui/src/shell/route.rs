@@ -337,12 +337,12 @@ const COMMUNITY: RouteInfo = RouteInfo {
     nav_icon: Icon::Globe,
     eyebrow: "Community",
     banner_title: "Browse",
-    summary: "Manage and synchronize your community profile sources.",
+    summary: "Browse shared profiles and manage their sources.",
     art: Icon::ArtCommunity,
     zones: NO_INSPECTOR,
     ported: true,
     gamepad: GamepadRouteContract {
-        default_focus: "community.tap.url",
+        default_focus: "community.search",
         ..UNPORTED
     },
 };
