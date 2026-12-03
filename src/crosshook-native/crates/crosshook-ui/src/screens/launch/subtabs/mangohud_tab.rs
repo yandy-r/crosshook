@@ -74,11 +74,12 @@ impl RecordSpec for MangoHudSpec {
 /// The MangoHud sub-tab of one profile.
 pub type MangoHudTab = RecordTab<MangoHudSpec>;
 
-/// The FPS limit as last typed, and the limit the draft held right after.
+/// The FPS limit as last typed, and the draft right after: any other change
+/// to the draft (a preset, a stat, a load, a rollback) drops the typed text.
 struct TypedFps {
     text: String,
     error: Option<&'static str>,
-    limit: Option<u32>,
+    draft: Option<MangoHudRecord>,
 }
 
 /// What only the MangoHud tab keeps.
@@ -152,7 +153,12 @@ impl MangoHudTab {
             cx,
             self.port.capabilities(),
             |tab: &mut Self, result, cx| {
-                tab.extra.capabilities = Rc::from(result.unwrap_or_default());
+                match result {
+                    Ok(capabilities) => tab.extra.capabilities = Rc::from(capabilities),
+                    // An unlisted capability locks the body: ask again for the
+                    // next profile shown instead of keeping it locked.
+                    Err(_) => tab.extra.lists_requested = false,
+                }
                 cx.notify();
             },
         )
@@ -255,17 +261,18 @@ impl MangoHudTab {
         self.extra.typed_fps = Some(TypedFps {
             text,
             error: parsed.err(),
-            limit: self.draft().and_then(|record| record.fps_limit),
+            draft: self.draft().cloned(),
         });
         cx.notify();
     }
 
     /// The FPS limit field's text and error: the typed text while the draft
-    /// still holds what it held after the typing, else the draft's limit.
+    /// is still what it was after the typing, else the draft's limit.
     pub fn fps_field(&self) -> (String, Option<&'static str>) {
-        let limit = self.draft().and_then(|record| record.fps_limit);
+        let draft = self.draft().cloned();
+        let limit = draft.as_ref().and_then(|record| record.fps_limit);
         match &self.extra.typed_fps {
-            Some(typed) if typed.limit == limit => (typed.text.clone(), typed.error),
+            Some(typed) if typed.draft == draft => (typed.text.clone(), typed.error),
             _ => (
                 crosshook_view_model::launch::options::mangohud::fps_text(limit),
                 None,

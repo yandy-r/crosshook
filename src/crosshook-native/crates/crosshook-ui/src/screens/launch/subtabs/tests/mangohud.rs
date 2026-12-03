@@ -230,6 +230,16 @@ fn fps_text_saves_whole_numbers_and_invalid_text_saves_nothing(cx: &mut TestAppC
         tab.read_with(cx, |tab, _| tab.fps_field()),
         ("0".to_owned(), None)
     );
+    // So does one with the same (no) limit as before the typing.
+    tab.update(cx, |tab, cx| {
+        tab.set_fps_text(String::new(), cx);
+        tab.set_fps_text("12x".into(), cx);
+        tab.choose_preset("deck", cx);
+    });
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.fps_field()),
+        (String::new(), None)
+    );
 }
 
 #[gpui::test]
@@ -388,4 +398,19 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     assert!(sim
         .drawn(cx, "field-error:launch.options.mangohud.fps")
         .is_some());
+}
+
+#[gpui::test]
+fn a_failed_capability_load_is_asked_again_for_the_next_profile(cx: &mut TestAppContext) {
+    let fake = fake_with_mangohud();
+    fake.0.borrow_mut().capabilities_fail = true;
+    let (tabs, tab) = open(&fake, cx);
+    assert!(!tab.read_with(cx, |tab, _| tab.body_editable()));
+    fake.0.borrow_mut().capabilities_fail = false;
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("beta", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    tab.update(cx, |tab, cx| tab.set_enabled(true, cx));
+    assert!(tab.read_with(cx, |tab, _| tab.body_editable()));
 }

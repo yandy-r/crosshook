@@ -73,6 +73,8 @@ pub(in super::super) struct Backend {
     pub bundled: Vec<BundledPreset>,
     /// The host capabilities.
     pub capabilities: Vec<CapabilityStatus>,
+    /// Capabilities calls fail while set.
+    pub capabilities_fail: bool,
     /// The optimizations each profile loads.
     pub optimizations: BTreeMap<String, OptimizationsRecord>,
     /// Every committed optimizations write.
@@ -270,7 +272,14 @@ impl LaunchOptionsPort for Fake {
     }
 
     fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
-        Box::pin(ready(Ok(self.0.borrow().capabilities.clone())))
+        let backend = self.0.borrow();
+        if backend.capabilities_fail {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Internal,
+                "readiness unavailable",
+            ))));
+        }
+        Box::pin(ready(Ok(backend.capabilities.clone())))
     }
 
     fn load_optimizations(
