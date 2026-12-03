@@ -1,0 +1,14 @@
+{
+  "routes": [
+    ["install", [100, 220]],
+    ["health", [82, 303]],
+    ["host-tools", [96, 354]],
+    ["proton-manager", [115, 406]],
+    ["browse", [86, 489]],
+    ["discover", [90, 540]],
+    ["compatibility", [105, 592]],
+    ["settings", [87, 1522]]
+  ],
+  "library": [80, 137],
+  "grid": [1313, 938]
+}

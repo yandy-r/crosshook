@@ -1,0 +1,26 @@
+| run         | phase   | PSS MB | USS MB | private anon MB |
+| ----------- | ------- | ------ | ------ | --------------- |
+| tun-base    | start   | 181.0  | 164.1  | 91.5            |
+| tun-base    | routes  | 182.9  | 165.9  | 91.5            |
+| tun-base    | scroll  | 329.7  | 312.8  | 238.4           |
+| tun-base    | trimmed | 259.2  | 242.2  | 167.7           |
+| tun-arena2  | start   | 161.0  | 144.1  | 71.3            |
+| tun-arena2  | routes  | 162.8  | 145.8  | 71.3            |
+| tun-arena2  | scroll  | 250.8  | 233.8  | 159.3           |
+| tun-arena2  | trimmed | 227.8  | 210.8  | 136.2           |
+| tun-mmap128 | start   | 146.5  | 129.7  | 57.2            |
+| tun-mmap128 | routes  | 148.9  | 131.9  | 57.8            |
+| tun-mmap128 | scroll  | 225.5  | 208.5  | 134.4           |
+| tun-mmap128 | trimmed | 223.1  | 206.1  | 131.9           |
+| tun-both    | start   | 143.9  | 127.1  | 53.7            |
+| tun-both    | routes  | 146.0  | 129.1  | 54.1            |
+| tun-both    | scroll  | 221.0  | 204.1  | 129.2           |
+| tun-both    | trimmed | 220.0  | 203.0  | 127.9           |
+| v1-auto     | start   | 128.6  | 111.7  | 39.0            |
+| v1-auto     | routes  | 130.9  | 113.9  | 39.5            |
+| v1-auto     | scroll  | 127.7  | 110.8  | 36.3            |
+| v1-auto     | trimmed | 127.3  | 110.3  | 35.7            |
+| v1-nvidia   | start   | 246.3  | 229.9  | 63.6            |
+| v1-nvidia   | routes  | 243.4  | 226.9  | 59.1            |
+| v1-nvidia   | scroll  | 244.4  | 227.8  | 58.6            |
+| v1-nvidia   | trimmed | 241.8  | 225.3  | 55.9            |
