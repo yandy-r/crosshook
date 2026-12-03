@@ -141,6 +141,7 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
 
 #[gpui::test]
 fn community_wizard_saves_a_validated_draft_from_the_summary(cx: &mut TestAppContext) {
+    const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     let app = testing::fixture_app().unwrap();
     let manifest = app.community_manifest().unwrap();
     let (sim, shell) = open(cx, &app);
@@ -150,6 +151,8 @@ fn community_wizard_saves_a_validated_draft_from_the_summary(cx: &mut TestAppCon
     sim.click(cx, "profile-editor.profile");
     sim.tap_key(cx, "ctrl-a");
     sim.type_text(cx, "ui-community-fixture");
+    sim.click(cx, "community.import.trainer-digest");
+    sim.type_text(cx, DIGEST);
     let modal = wizard_modal(&shell, cx);
     let next = format!("overlay.{modal}.next");
     sim.click(cx, next.clone());
@@ -180,8 +183,8 @@ fn community_wizard_saves_a_validated_draft_from_the_summary(cx: &mut TestAppCon
         shell.read_with(cx, |shell, _| shell.community_import.wizard.is_none())
     });
     assert_eq!(
-        app.saved_executable("ui-community-fixture").unwrap(),
-        "/bin/true"
+        app.saved_import_values("ui-community-fixture").unwrap(),
+        ("/bin/true".to_owned(), DIGEST.to_owned())
     );
 }
 

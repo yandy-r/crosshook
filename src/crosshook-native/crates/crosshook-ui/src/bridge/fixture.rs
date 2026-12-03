@@ -108,8 +108,12 @@ impl FixtureApp {
 
     /// Loads the executable field of a saved fixture profile.
     #[cfg(test)]
-    pub(crate) fn saved_executable(&self, name: &str) -> Result<String> {
-        Ok(self.app.stores().profiles.load(name)?.game.executable_path)
+    pub(crate) fn saved_import_values(&self, name: &str) -> Result<(String, String)> {
+        let profile = self.app.stores().profiles.load(name)?;
+        Ok((
+            profile.game.executable_path,
+            profile.trainer.community_trainer_sha256,
+        ))
     }
 }
 
