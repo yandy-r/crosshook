@@ -6,25 +6,32 @@
 //! view-model applies; the issue table is a [`VirtualTable`] over the view-model's
 //! sorted, filtered rows.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crosshook_view_model::health::offline::OfflineReport;
 use crosshook_view_model::health::{
     CachedSnapshot, HealthDashboard, HealthIntent, SortDirection as VmDirection, SortField,
 };
 use crosshook_widgets::form::TextInputState;
+use crosshook_widgets::overlay::{ModalId, Overlays};
 use crosshook_widgets::r#virtual::{SortDirection, SortState, VirtualTableState};
 use crosshook_widgets::theme::Theme;
 use gpui::{App, AppContext as _, Context, Entity, Task, Window};
 
 use crate::bridge::{self, EffectRunner};
+use crate::platform::clipboard::Clipboard;
+use crate::platform::links::ExternalLinks;
 use crate::shell::Route;
 
 mod details;
+mod offline;
 mod overview;
 mod panels;
 mod table;
+mod trainer_info;
 mod view;
 
 pub use view::build;
@@ -52,6 +59,10 @@ pub struct HealthHost {
     pub runner: Rc<dyn EffectRunner<HealthDashboard>>,
     /// Starts the page's one app-event subscription.
     pub events: EventsFn,
+    /// The clipboard adapter (the offline trainer dialog's Copy details).
+    pub clipboard: Rc<dyn Clipboard>,
+    /// The allow-listed link opener (the offline trainer dialog's guide link).
+    pub links: Rc<dyn ExternalLinks>,
 }
 
 /// Opens Hero Detail's Profiles tab for a profile; `false` when the Library cannot show it.
@@ -73,10 +84,13 @@ pub struct HealthScreen {
     vm: HealthDashboard,
     runner: Rc<dyn EffectRunner<HealthDashboard>>,
     live: VirtualTableState<table::HealthRow>,
-    cached: VirtualTableState<CachedSnapshot>,
+    cached: VirtualTableState<table::CachedRow>,
     /// The visible rows last handed to the table.
     shown: Option<Arc<Vec<usize>>>,
-    shown_cached: Option<Arc<Vec<CachedSnapshot>>>,
+    shown_cached: Option<(
+        Arc<Vec<CachedSnapshot>>,
+        Arc<HashMap<String, OfflineReport>>,
+    )>,
     search: Entity<TextInputState>,
     /// The search box text (the view-model gets it after [`SEARCH_DEBOUNCE`]).
     search_text: String,
@@ -91,12 +105,22 @@ pub struct HealthScreen {
     rolled: Option<Arc<Vec<Arc<crosshook_view_model::health::Report>>>>,
     /// "Could not open …" after a Fix the Library could not show.
     fix_failed: Option<String>,
+    clipboard: Rc<dyn Clipboard>,
+    links_out: Rc<dyn ExternalLinks>,
+    overlays: Overlays,
+    /// The offline trainer dialog last opened.
+    trainer_info: Option<ModalId>,
     _events: Task<()>,
 }
 
 impl HealthScreen {
     /// Builds the page, subscribes to app events and loads the first paint.
-    pub fn new(host: HealthHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        host: HealthHost,
+        overlays: Overlays,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let theme = Theme::global(cx).clone();
         let row = theme.scaled(ROW_HEIGHT);
         let events = (host.events)(cx);
@@ -114,6 +138,10 @@ impl HealthScreen {
             panels_open: panels::OPEN_BY_DEFAULT,
             links: None,
             fix_failed: None,
+            clipboard: host.clipboard,
+            links_out: host.links,
+            overlays,
+            trainer_info: None,
             rollups: Rc::default(),
             rolled: None,
             _events: events,
@@ -154,10 +182,10 @@ impl HealthScreen {
     fn sync_tables(&mut self, _: &mut Context<Self>) {
         let visible = self.vm.visible().clone();
         let cached = self.vm.cached().clone();
-        let cached_changed = self
-            .shown_cached
-            .as_ref()
-            .is_none_or(|shown| !Arc::ptr_eq(shown, &cached));
+        let offline = self.vm.offline().clone();
+        let cached_changed = self.shown_cached.as_ref().is_none_or(|(rows, readiness)| {
+            !Arc::ptr_eq(rows, &cached) || !Arc::ptr_eq(readiness, &offline)
+        });
         if cached_changed
             || self
                 .shown
@@ -180,8 +208,8 @@ impl HealthScreen {
             self.rolled = Some(rows);
         }
         if cached_changed {
-            self.cached.set_rows(self.vm.cached_rows());
-            self.shown_cached = Some(cached);
+            self.cached.set_rows(table::cached_rows(&self.vm));
+            self.shown_cached = Some((cached, offline));
         }
         // The details follow their row: gone or filtered out, they close.
         if let Some(name) = &self.selected {
@@ -195,6 +223,28 @@ impl HealthScreen {
                 self.selected = None;
             }
         }
+    }
+
+    /// The offline trainer dialog last opened (tests).
+    pub fn trainer_info_modal(&self) -> Option<ModalId> {
+        self.trainer_info
+    }
+
+    /// Opens the offline trainer dialog for profile `name` (its offline badge).
+    pub fn open_trainer_info(&mut self, name: String, cx: &mut Context<Self>) {
+        self.send(HealthIntent::TrainerInfoOpened, cx);
+        let screen = cx.entity().downgrade();
+        let (clipboard, links, overlays) = (
+            self.clipboard.clone(),
+            self.links_out.clone(),
+            self.overlays.clone(),
+        );
+        self.trainer_info = trainer_info::open(screen, name, clipboard, links, &overlays, cx);
+    }
+
+    /// Verifies the trainer file hash of profile `name`.
+    fn verify_hash(&mut self, name: String, cx: &mut Context<Self>) {
+        self.send(HealthIntent::VerifyHash(name), cx);
     }
 
     /// The shell's navigation for Fix, Go to Library and Fix Proton Paths.

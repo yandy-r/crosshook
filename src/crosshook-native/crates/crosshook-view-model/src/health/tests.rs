@@ -1,9 +1,18 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::table::{compare, locale_cmp, version_label, version_rank, visible};
 use super::*;
 use crate::testing::Script;
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
+
+/// The first mount's reads.
+const MOUNT: [HealthEffect; 4] = [
+    HealthEffect::LoadCached,
+    HealthEffect::LoadStartup,
+    HealthEffect::LoadOfflineCached,
+    HealthEffect::LoadStartupOffline,
+];
 
 fn report(name: &str, status: Status, issues: usize) -> Report {
     Report {
@@ -59,7 +68,13 @@ fn names<R: std::borrow::Borrow<Report>>(reports: &[R], order: &[usize]) -> Vec<
 
 fn sorted(field: SortField, direction: SortDirection) -> Vec<String> {
     let rows = fixture();
-    let order = visible(&rows, StatusFilter::All, "", Sort { field, direction });
+    let order = visible(
+        &rows,
+        StatusFilter::All,
+        "",
+        Sort { field, direction },
+        &HashMap::new(),
+    );
     names(&rows, &order)
 }
 
@@ -124,13 +139,25 @@ fn every_column_sorts_like_classic() {
 fn filter_and_search_match_classic() {
     let rows = fixture();
     let sort = Sort::default();
-    let broken = visible(&rows, StatusFilter::Only(Status::Broken), "", sort);
+    let broken = visible(
+        &rows,
+        StatusFilter::Only(Status::Broken),
+        "",
+        sort,
+        &HashMap::new(),
+    );
     assert_eq!(names(&rows, &broken), ["delta", "Alpha"]);
-    let search = visible(&rows, StatusFilter::All, "  ALP ", sort);
+    let search = visible(&rows, StatusFilter::All, "  ALP ", sort, &HashMap::new());
     assert_eq!(names(&rows, &search), ["Alpha", "alpha"]);
-    let both = visible(&rows, StatusFilter::Only(Status::Healthy), "alp", sort);
+    let both = visible(
+        &rows,
+        StatusFilter::Only(Status::Healthy),
+        "alp",
+        sort,
+        &HashMap::new(),
+    );
     assert_eq!(names(&rows, &both), ["alpha"]);
-    assert!(visible(&rows, StatusFilter::All, "zzz", sort).is_empty());
+    assert!(visible(&rows, StatusFilter::All, "zzz", sort, &HashMap::new()).is_empty());
 }
 
 #[test]
@@ -140,7 +167,13 @@ fn search_folds_names_like_the_query() {
         name: "ΟΣ".into(),
         ..Report::default()
     }];
-    let found = visible(&rows, StatusFilter::All, "ΟΣ", Sort::default());
+    let found = visible(
+        &rows,
+        StatusFilter::All,
+        "ΟΣ",
+        Sort::default(),
+        &HashMap::new(),
+    );
     assert_eq!(found, [0]);
     assert!(super::table::matches(&rows[0], StatusFilter::All, "ΟΣ"));
 }
@@ -203,10 +236,7 @@ fn first_paint_uses_the_startup_batch_and_hides_the_sentinel() {
         report(UNKNOWN_PROFILE, Status::Broken, 1),
     ]);
     let vm = Script::new(HealthDashboard::default())
-        .step(
-            HealthIntent::Mount,
-            [HealthEffect::LoadCached, HealthEffect::LoadStartup],
-        )
+        .step(HealthIntent::Mount, MOUNT)
         .step(HealthIntent::StartupLoaded(Ok(StartupHealth::Pending)), [])
         .step(HealthIntent::StartupFinished, [HealthEffect::LoadStartup])
         // The startup batch paints, then a quiet refresh runs (the page may mount
@@ -226,10 +256,7 @@ fn first_paint_uses_the_startup_batch_and_hides_the_sentinel() {
 #[test]
 fn a_failed_or_skipped_startup_batch_falls_back_to_a_live_scan() {
     let _ = Script::new(HealthDashboard::default())
-        .step(
-            HealthIntent::Mount,
-            [HealthEffect::LoadCached, HealthEffect::LoadStartup],
-        )
+        .step(HealthIntent::Mount, MOUNT)
         .step(
             HealthIntent::StartupLoaded(Ok(StartupHealth::Unavailable)),
             [HealthEffect::Batch { seq: 1 }],
@@ -460,7 +487,12 @@ fn a_refetch_after_mount_keeps_the_page_and_refreshes_quietly() {
         summary(fixture()),
     ))));
     // The quiet refresh is running: a refetch waits for it, then re-runs once.
-    assert_eq!(vm.reduce(HealthIntent::Mount), [HealthEffect::LoadCached]);
+    const REFETCH: [HealthEffect; 3] = [
+        HealthEffect::LoadCached,
+        HealthEffect::LoadOfflineCached,
+        HealthEffect::LoadStartupOffline,
+    ];
+    assert_eq!(vm.reduce(HealthIntent::Mount), REFETCH);
     assert!(!vm.loading());
     assert_eq!(vm.rows().len(), 5);
     assert_eq!(
@@ -476,7 +508,12 @@ fn a_refetch_after_mount_keeps_the_page_and_refreshes_quietly() {
     });
     assert_eq!(
         vm.reduce(HealthIntent::Mount),
-        [HealthEffect::LoadCached, HealthEffect::Batch { seq: 3 }]
+        [
+            HealthEffect::LoadCached,
+            HealthEffect::LoadOfflineCached,
+            HealthEffect::LoadStartupOffline,
+            HealthEffect::Batch { seq: 3 }
+        ]
     );
 }
 

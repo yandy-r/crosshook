@@ -4,18 +4,24 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crosshook_view_model::health::offline::{HashCheck, OfflineReport, TrainerCatalog};
 use crosshook_view_model::health::{
     CachedSnapshot, HealthDashboard, Issue, Metadata, Report, SortDirection as VmDirection,
     SortField, StartupHealth, Status, StatusFilter, Summary,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::overlay::Overlays;
 use gpui::{div, IntoElement as _, ParentElement as _, Render, TestAppContext};
 use tokio::sync::oneshot;
 
 use super::*;
 use crate::bridge::{HealthEffects, HealthPort, LocalFuture};
+use crate::platform::clipboard::MemoryClipboard;
+use crate::platform::links::LinkOpenError;
 use crate::testing;
+
+mod offline;
 
 /// A batch the test answers by hand, so it can observe the page while one runs.
 type Pending<T> = oneshot::Sender<Result<T, ServiceError>>;
@@ -27,6 +33,10 @@ struct Backend {
     batches: VecDeque<Pending<Summary>>,
     singles: Vec<(String, Pending<Report>)>,
     versions: Vec<String>,
+    offline_cached: Vec<OfflineReport>,
+    catalog: TrainerCatalog,
+    hashes: Vec<String>,
+    hash: Option<Result<HashCheck, ServiceError>>,
 }
 
 #[derive(Clone, Default)]
@@ -57,6 +67,34 @@ impl HealthPort for Fake {
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
         Box::pin(std::future::ready(Ok(Vec::new())))
+    }
+
+    fn offline_cached(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>> {
+        Box::pin(std::future::ready(Ok(self
+            .0
+            .borrow()
+            .offline_cached
+            .clone())))
+    }
+
+    fn startup_offline(&self) -> LocalFuture<Result<bool, ServiceError>> {
+        // The startup readiness job is still running: no live scan starts.
+        Box::pin(std::future::ready(Ok(false)))
+    }
+
+    fn offline_scan(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>> {
+        Box::pin(std::future::ready(Ok(Vec::new())))
+    }
+
+    fn trainer_types(&self) -> LocalFuture<Result<TrainerCatalog, ServiceError>> {
+        Box::pin(std::future::ready(Ok(self.0.borrow().catalog.clone())))
+    }
+
+    fn verify_hash(&self, name: String) -> LocalFuture<Result<HashCheck, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.hashes.push(name);
+        let answer = backend.hash.clone().unwrap_or_else(|| Err(cancelled()));
+        Box::pin(std::future::ready(answer))
     }
 
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>> {
@@ -122,6 +160,7 @@ fn fixture(count: usize) -> Summary {
 struct Harness {
     screen: Entity<HealthScreen>,
     focus: FocusLayer,
+    overlays: Overlays,
     renders: Rc<RefCell<usize>>,
 }
 
@@ -130,9 +169,23 @@ impl Render for Harness {
         *self.renders.borrow_mut() += 1;
         self.focus.begin_frame(window, cx);
         let body = build(&self.screen, &mut self.focus, window, cx);
-        self.focus
-            .install(div().child(body), |this| &mut this.focus, cx)
-            .into_any_element()
+        let mut root = div().child(body);
+        if let Some(layers) = self.overlays.render(&mut self.focus, window, cx) {
+            root = root.child(layers);
+        }
+        let root = self.focus.install(root, |this| &mut this.focus, cx);
+        self.overlays.install(root, cx).into_any_element()
+    }
+}
+
+/// Links the page opened.
+#[derive(Default)]
+struct UrlLinks(RefCell<Vec<String>>);
+
+impl ExternalLinks for UrlLinks {
+    fn open(&self, url: String, _: &mut App) -> LocalFuture<Result<(), LinkOpenError>> {
+        self.0.borrow_mut().push(url);
+        Box::pin(std::future::ready(Ok(())))
     }
 }
 
@@ -141,6 +194,8 @@ struct Opened {
     harness: Entity<Harness>,
     backend: Rc<RefCell<Backend>>,
     renders: Rc<RefCell<usize>>,
+    clipboard: Rc<MemoryClipboard>,
+    links: Rc<UrlLinks>,
 }
 
 fn open(cx: &mut TestAppContext, backend: Backend) -> Opened {
@@ -148,17 +203,26 @@ fn open(cx: &mut TestAppContext, backend: Backend) -> Opened {
     let renders = Rc::new(RefCell::new(0));
     let port = Fake(backend.clone());
     let counter = renders.clone();
+    let clipboard = Rc::new(MemoryClipboard::default());
+    let links = Rc::new(UrlLinks::default());
+    let (host_clipboard, host_links) = (clipboard.clone(), links.clone());
     let (sim, harness) = testing::open_at(cx, (1400., 1600.), move |window, cx| {
         let host = HealthHost {
             runner: Rc::new(HealthEffects::new(Rc::new(port))),
             events: Rc::new(|_| Task::ready(())),
+            clipboard: host_clipboard,
+            links: host_links,
         };
-        let screen = cx.new(|cx| HealthScreen::new(host, window, cx));
+        let overlays = Overlays::new(cx);
+        let page_overlays = overlays.clone();
+        let screen = cx.new(|cx| HealthScreen::new(host, page_overlays, window, cx));
         cx.new(|cx| {
+            overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
             cx.observe(&screen, |_, _, cx| cx.notify()).detach();
             Harness {
                 screen,
                 focus: FocusLayer::new("health", cx),
+                overlays,
                 renders: counter,
             }
         })
@@ -170,6 +234,8 @@ fn open(cx: &mut TestAppContext, backend: Backend) -> Opened {
         harness,
         backend,
         renders,
+        clipboard,
+        links,
     }
 }
 
@@ -649,6 +715,7 @@ fn the_status_cell_reads_its_trend_and_cache_age() {
         report: Arc::new(report("x", Status::Broken, 1)),
         trend,
         cached_days,
+        offline: None,
     };
     use crosshook_view_model::health::signals::Trend;
     assert_eq!(table::status_cell(&row(None, None)).as_ref(), "✕ Broken");

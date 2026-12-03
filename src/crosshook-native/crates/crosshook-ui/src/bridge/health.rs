@@ -11,6 +11,9 @@ use std::rc::Rc;
 
 use crosshook_app::bootstrap::{BootstrappedApp, JobState};
 use crosshook_app::AppError;
+use crosshook_view_model::health::offline::{
+    HashCheck, OfflineReport, TrainerCatalog, TrainerType,
+};
 use crosshook_view_model::health::{
     CachedSnapshot, HealthDashboard, HealthEffect, HealthIntent, Report, StartupHealth, Summary,
 };
@@ -38,6 +41,17 @@ pub trait HealthPort: 'static {
     /// Checks one profile's version status (Classic `check_version_status`) and returns
     /// it (`game_updated`, …). The service does not store it.
     fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>>;
+    /// The cached offline readiness snapshots (Classic
+    /// `get_cached_offline_readiness_snapshots`).
+    fn offline_cached(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>>;
+    /// Whether the startup offline-readiness job has ended (any outcome).
+    fn startup_offline(&self) -> LocalFuture<Result<bool, ServiceError>>;
+    /// Scores every profile's offline readiness (Classic `batch_offline_readiness`).
+    fn offline_scan(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>>;
+    /// The trainer type catalog.
+    fn trainer_types(&self) -> LocalFuture<Result<TrainerCatalog, ServiceError>>;
+    /// Verifies a profile's trainer file hash (Classic `verify_trainer_hash`).
+    fn verify_hash(&self, name: String) -> LocalFuture<Result<HashCheck, ServiceError>>;
 }
 
 /// The production port over the bootstrapped app.
@@ -64,6 +78,52 @@ impl AppHealth {
 }
 
 impl HealthPort for AppHealth {
+    fn offline_cached(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>> {
+        let health = self.app.services().health.clone();
+        self.run(async move {
+            let rows = health.cached_offline_readiness_snapshots().await?;
+            Ok(rows.iter().map(OfflineReport::from).collect())
+        })
+    }
+
+    fn startup_offline(&self) -> LocalFuture<Result<bool, ServiceError>> {
+        let app = self.app.clone();
+        self.run(async move {
+            Ok(!matches!(
+                app.startup_report().jobs.offline_readiness,
+                JobState::Pending | JobState::Running
+            ))
+        })
+    }
+
+    fn offline_scan(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>> {
+        let offline = self.app.services().offline.clone();
+        self.run(async move {
+            let reports = offline.batch_readiness().await?;
+            Ok(reports.iter().map(OfflineReport::from).collect())
+        })
+    }
+
+    fn trainer_types(&self) -> LocalFuture<Result<TrainerCatalog, ServiceError>> {
+        let offline = self.app.services().offline.clone();
+        self.run(async move {
+            Ok(TrainerCatalog {
+                types: offline
+                    .trainer_type_catalog()
+                    .iter()
+                    .map(TrainerType::from)
+                    .collect(),
+                // Reads the OS release file: off the UI thread with the catalog.
+                steam_deck: crosshook_core::platform::is_steam_deck(),
+            })
+        })
+    }
+
+    fn verify_hash(&self, name: String) -> LocalFuture<Result<HashCheck, ServiceError>> {
+        let offline = self.app.services().offline.clone();
+        self.run(async move { Ok(HashCheck::from(&offline.verify_trainer_hash(name).await?)) })
+    }
+
     fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
         let version = self.app.services().version.clone();
         self.run(async move {
@@ -156,6 +216,28 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
                 };
                 Some(HealthIntent::VersionChecked { name, status })
             }),
+            HealthEffect::LoadOfflineCached => Box::pin(async move {
+                Some(HealthIntent::OfflineCachedLoaded(
+                    port.offline_cached().await,
+                ))
+            }),
+            HealthEffect::LoadStartupOffline => Box::pin(async move {
+                Some(HealthIntent::StartupOfflineLoaded(
+                    port.startup_offline().await,
+                ))
+            }),
+            HealthEffect::ScanOffline => {
+                Box::pin(
+                    async move { Some(HealthIntent::OfflineScanned(port.offline_scan().await)) },
+                )
+            }
+            HealthEffect::LoadTrainerTypes => Box::pin(async move {
+                Some(HealthIntent::TrainerTypesLoaded(port.trainer_types().await))
+            }),
+            HealthEffect::VerifyHash { name } => Box::pin(async move {
+                let result = port.verify_hash(name.clone()).await;
+                Some(HealthIntent::HashVerified { name, result })
+            }),
             HealthEffect::LoadFavorites => {
                 Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })
             }
@@ -183,6 +265,9 @@ pub fn health_intent(event: &UiEvent) -> Option<HealthIntent> {
             ..
         } => Some(HealthIntent::FavoritesChanged),
         UiEvent::StartupJobFinished(StartupJob::Health) => Some(HealthIntent::StartupFinished),
+        UiEvent::StartupJobFinished(StartupJob::OfflineReadiness) => {
+            Some(HealthIntent::StartupOfflineFinished)
+        }
         UiEvent::ProfilesChanged {
             favorite_only: false,
             ..
@@ -207,6 +292,8 @@ pub fn health_host(session: &Session) -> crate::screens::health::HealthHost {
                 }
             })
         }),
+        clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),
+        links: super::external_links(session),
     }
 }
 

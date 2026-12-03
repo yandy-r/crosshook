@@ -3,8 +3,10 @@
 
 use std::borrow::Borrow;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use super::model::{Report, Status};
+use super::offline::{self, OfflineReport};
 
 /// A sortable column of the health table.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -26,11 +28,13 @@ pub enum SortField {
     Favorite,
     /// Version correlation rank.
     VersionStatus,
+    /// Offline readiness score (-1 without one), ties by name.
+    OfflineScore,
 }
 
 impl SortField {
     /// Every sortable column, in table order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Status,
         Self::Name,
         Self::Issues,
@@ -39,6 +43,7 @@ impl SortField {
         Self::Failures,
         Self::Favorite,
         Self::VersionStatus,
+        Self::OfflineScore,
     ];
 }
 
@@ -160,13 +165,15 @@ fn folded_cmp(folded_a: &str, a: &str, folded_b: &str, b: &str) -> Ordering {
 struct Keys {
     name: String,
     method: String,
+    offline: i16,
 }
 
 impl Keys {
-    fn of(report: &Report) -> Self {
+    fn of(report: &Report, offline: &HashMap<String, OfflineReport>) -> Self {
         Self {
             name: fold(&report.name),
             method: fold(&report.launch_method),
+            offline: offline::sort_score(report, offline),
         }
     }
 }
@@ -185,9 +192,11 @@ fn metadata_cmp<T: Ord>(a: &Report, b: &Report, key: impl Fn(&Report) -> T) -> O
 }
 
 /// Classic's comparator: favorites first whatever the direction, then the column
-/// (with its tie-breaks), flipped for descending.
+/// (with its tie-breaks), flipped for descending. It sees no offline readiness, so
+/// [`SortField::OfflineScore`] orders by name here; [`visible`] sorts with it.
 pub fn compare(a: &Report, b: &Report, sort: Sort) -> Ordering {
-    compare_keyed((a, &Keys::of(a)), (b, &Keys::of(b)), sort)
+    let none = HashMap::new();
+    compare_keyed((a, &Keys::of(a, &none)), (b, &Keys::of(b, &none)), sort)
 }
 
 fn compare_keyed((a, ka): (&Report, &Keys), (b, kb): (&Report, &Keys), sort: Sort) -> Ordering {
@@ -208,6 +217,7 @@ fn compare_keyed((a, ka): (&Report, &Keys), (b, kb): (&Report, &Keys), sort: Sor
             r.metadata.as_ref().map_or(0, |m| m.failure_count_30d)
         }),
         SortField::Favorite => Ordering::Equal,
+        SortField::OfflineScore => ka.offline.cmp(&kb.offline).then_with(by_name),
         SortField::VersionStatus => metadata_cmp(a, b, |r| {
             version_rank(
                 r.metadata
@@ -239,6 +249,7 @@ pub fn visible<R: Borrow<Report>>(
     filter: StatusFilter,
     query: &str,
     sort: Sort,
+    offline: &HashMap<String, OfflineReport>,
 ) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     let mut shown: Vec<(usize, Keys)> = reports
@@ -248,7 +259,7 @@ pub fn visible<R: Borrow<Report>>(
             let report = (*report).borrow();
             filter.matches(report) && (query.is_empty() || fold(&report.name).contains(&query))
         })
-        .map(|(index, report)| (index, Keys::of(report.borrow())))
+        .map(|(index, report)| (index, Keys::of(report.borrow(), offline)))
         .collect();
     shown.sort_by(|(a, ka), (b, kb)| {
         compare_keyed((reports[*a].borrow(), ka), (reports[*b].borrow(), kb), sort)

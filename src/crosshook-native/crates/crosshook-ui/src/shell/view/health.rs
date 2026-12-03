@@ -50,7 +50,8 @@ impl Shell {
             return;
         }
         if let Some(host) = self.host.health.clone() {
-            let screen = cx.new(|cx| HealthScreen::new(host, window, cx));
+            let overlays = self.overlays.clone();
+            let screen = cx.new(|cx| HealthScreen::new(host, overlays, window, cx));
             let links = health_links(cx.entity().downgrade());
             screen.update(cx, |screen, _| screen.set_links(links));
             cx.observe(&screen, |shell, _, cx| {
