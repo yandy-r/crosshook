@@ -121,6 +121,7 @@ pub(super) fn review(
     let tools = checklist::tools_section(
         display,
         data.expanded.as_ref(),
+        &data.dismissals,
         env,
         &theme,
         mcx,
@@ -128,7 +129,7 @@ pub(super) fn review(
         window,
         cx,
     );
-    let dismissals = data.dismissals;
+    let dismissals = &data.dismissals;
     let umu = display.umu.as_ref().filter(|_| !dismissals.umu).map(|umu| {
         guidance::umu(
             umu,
