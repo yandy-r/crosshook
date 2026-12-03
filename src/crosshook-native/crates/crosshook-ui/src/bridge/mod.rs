@@ -27,6 +27,7 @@ mod controller_session;
 mod cover_art;
 mod crash;
 mod dialogs;
+mod discovery;
 mod effects;
 mod events;
 mod file_chooser;
@@ -80,6 +81,9 @@ pub use controller_session::ControllerSession;
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting, ExportedBundle};
 pub use dialogs::{external_links, file_dialogs};
+pub use discovery::{
+    discovery_host, AppDiscovery, DiscoveryEffects, DiscoveryPort, DiscoverySettings,
+};
 pub use effects::{dispatch, dispatch_observed, EffectRunner};
 pub use events::{app_events, ui_event, AppEvents, UiEvent};
 #[cfg(feature = "test-support")]

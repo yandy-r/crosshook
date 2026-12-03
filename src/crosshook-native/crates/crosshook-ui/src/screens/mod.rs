@@ -6,6 +6,7 @@
 pub mod autosave_chip;
 pub(crate) mod background_protection;
 pub mod console;
+pub mod discover;
 pub mod hero;
 pub mod install;
 pub mod launch;

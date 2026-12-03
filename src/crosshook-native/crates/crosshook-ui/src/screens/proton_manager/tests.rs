@@ -208,6 +208,7 @@ fn open_with(
         hero: None,
         launch: None,
         proton_manager: Some(manager),
+        discover: None,
         settings: None,
         install: None,
         onboarding: None,

@@ -45,6 +45,7 @@ use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
 use crate::bridge::ClassicTarget;
 use crate::screens::console::Console;
+use crate::screens::discover::{DiscoverHost, DiscoverScreen};
 use crate::screens::hero::{HeroHost, HeroScreen};
 use crate::screens::install::{InstallHost, InstallScreen};
 use crate::screens::launch::flow::LaunchFlow;
@@ -87,6 +88,9 @@ pub struct ShellHost {
     /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
     /// unported placeholder on its route. The page is built on its first visit.
     pub proton_manager: Option<ProtonManagerHost>,
+    /// The Discover page's link to the app. `None` keeps the unported
+    /// placeholder on its route. The page is built on its first visit.
+    pub discover: Option<DiscoverHost>,
     /// The Install & Run page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub install: Option<InstallHost>,
@@ -172,6 +176,8 @@ pub struct Shell {
     library: Option<Entity<LibraryScreen>>,
     /// Built on the first visit to its route (its mount reads the catalog).
     proton_manager: Option<Entity<ProtonManagerScreen>>,
+    /// Built on the first visit to Discover (its mount reads settings).
+    discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
     install: Option<Entity<InstallScreen>>,
     /// Hero Detail, created with the Library when its host is given.
@@ -342,6 +348,7 @@ impl Shell {
             probe: None,
             library,
             proton_manager: None,
+            discover: None,
             install: None,
             hero,
             pending_focus: None,
@@ -395,6 +402,37 @@ impl Shell {
             .flatten()
     }
 
+    /// The Discover page, when it is the current route and its host was given.
+    pub(crate) fn discover_page(&self) -> Option<&Entity<DiscoverScreen>> {
+        (self.route() == Route::Discover && self.route().info().ported)
+            .then_some(self.discover.as_ref())
+            .flatten()
+    }
+
+    /// The Discover page, once built (tests).
+    #[cfg(test)]
+    pub(crate) fn discover(&self) -> Option<&Entity<DiscoverScreen>> {
+        self.discover.as_ref()
+    }
+
+    /// Builds the Discover page the first time its route is shown.
+    fn ensure_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.route() != Route::Discover || self.discover.is_some() {
+            return;
+        }
+        if let Some(host) = self.host.discover.clone() {
+            let overlays = self.overlays.clone();
+            let screen = cx.new(|cx| DiscoverScreen::new(host, overlays, window, cx));
+            cx.observe(&screen, |shell, _, cx| {
+                if shell.route() == Route::Discover {
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.discover = Some(screen);
+        }
+    }
+
     /// Builds the Proton Manager page the first time its route is shown.
     fn ensure_proton_manager(&mut self, cx: &mut Context<Self>) {
         if self.route() != Route::ProtonManager || self.proton_manager.is_some() {
@@ -432,6 +470,7 @@ impl Shell {
         match self.route() {
             Route::Library => self.library_page().is_some(),
             Route::ProtonManager => self.host.proton_manager.is_some(),
+            Route::Discover => self.host.discover.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
             _ => false,
