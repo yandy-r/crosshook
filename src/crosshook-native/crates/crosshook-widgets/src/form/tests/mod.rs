@@ -16,6 +16,7 @@ mod form_flow;
 mod gallery;
 mod key_value;
 mod number;
+mod option_group;
 mod secret_input;
 mod select;
 mod suggestions;
