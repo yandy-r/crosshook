@@ -33,8 +33,10 @@ def parse(argv):
 
 class SelectionTests(unittest.TestCase):
     def test_the_supplementals_are_declared_per_metric(self):
-        self.assertEqual(bench_cli.SUPPLEMENTAL_SCENARIOS, {"G4": ("health", "library_grid", "library_list"),
-                                                            "G5": ("health_table", "library_search")})
+        self.assertEqual(bench_cli.SUPPLEMENTAL_SCENARIOS,
+                         {"G4": ("health", "library_grid", "library_list", "console_fast"),
+                          "G5": ("health_table", "library_search", "library_gamepad"),
+                          "G6": ("library_list", "library_gamepad", "console_fast")})
 
     def test_the_default_lists_do_not_change_and_exclude_the_supplementals(self):
         self.assertEqual(bench_cli.SCENARIOS["G4"], tuple(G4_DEFAULT))

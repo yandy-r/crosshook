@@ -1,0 +1,143 @@
+"""The checkpoint's input-driven native collectors: G4 scroll with frame pacing, G6 stalls and
+gamepad-to-focus latency, captured through run.sh on the host compositor (KWin or Hyprland).
+
+Live mode runs three presentation captures of the native UI (`run_input`) and copies their results
+into ``<raw>/native-input/``; `input_rows` turns that directory into checkpoint rows. A capture that
+fails leaves ``<metric>.error`` with its error code (never its text, which can name local paths),
+and the rows say so instead of carrying a value.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from checkpoint_metrics import metric, not_measured
+
+HERE = Path(__file__).resolve().parent
+DIR = "native-input"
+G4_SCENARIOS = ("library_grid", "console_fast")
+G4_ITERATIONS = 3
+G6_ITERATIONS = 2
+GAMEPAD_ITERATIONS = 2
+GAMEPAD_TRIALS = 20
+CAPTURE_TIMEOUT_S = 1800
+_CODE = re.compile(r"^([A-Z][A-Z0-9_]{2,40})(?::|$)", re.MULTILINE)
+# name: (metric, extra run.sh arguments, files to keep as {kept name: name in the output or raw dir})
+CAPTURES = {
+    "G4": ("G4", ["--scenario", ",".join(G4_SCENARIOS), "--iterations", str(G4_ITERATIONS), "--frame-pacing"],
+           {"G4.csv": "G4.csv", "G4-pacing.csv": "observations/G4-pacing.csv"}),
+    "G6": ("G6", ["--iterations", str(G6_ITERATIONS)], {"G6.csv": "G6.csv"}),
+    "gamepad": ("G5", ["--scenario", "library_gamepad", "--iterations", str(GAMEPAD_ITERATIONS),
+                       "--trials", str(GAMEPAD_TRIALS)], {"G5-gamepad.csv": "G5.csv"}),
+}
+
+
+def error_code(stderr: str) -> str:
+    """The last error code a failed run.sh printed (`DISCARD_RATE`, `MISSING_TOOL`, ...)."""
+    codes = _CODE.findall(stderr)
+    return codes[-1] if codes else "UNKNOWN_FAILURE"
+
+
+def run_input(raw: Path, binary: Path, fixtures: Path, env: str, refresh_hz: float) -> None:
+    """Run every capture into ``raw/native-input``; a failed one records its error code and the next runs."""
+    out = raw / DIR
+    out.mkdir()
+    for name, (metric_id, extra, keep) in CAPTURES.items():
+        run_out = raw / f"{name}-run"
+        command = [str(HERE / "run.sh"), "--variant", "C-gpui", "--env", env, "--metric", metric_id,
+                   "--collect", "presentation", "--binary", str(binary), "--fixtures", str(fixtures),
+                   "--refresh-hz", f"{refresh_hz:g}", "--output", str(run_out), *extra]
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=CAPTURE_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            (out / f"{name}.error").write_text("CAPTURE_TIMEOUT\n")
+            continue
+        (raw / f"{name}-run.log").write_text(done.stdout + done.stderr)
+        if done.returncode != 0:
+            (out / f"{name}.error").write_text(error_code(done.stderr) + "\n")
+            continue
+        try:
+            meta = json.loads((run_out / "C-gpui" / env / "meta.json").read_text())
+            for kept, source in keep.items():
+                base = Path(meta["raw_dir"]) if source.startswith("observations/") else run_out / "C-gpui" / env
+                shutil.copy(base / source, out / kept)
+        except (OSError, ValueError, KeyError, TypeError):
+            (out / f"{name}.error").write_text("RESULT_MISSING\n")
+
+
+def _rows(path: Path) -> list[dict]:
+    with path.open(newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _failure(directory: Path, name: str, what: str) -> str:
+    error = directory / f"{name}.error"
+    if error.is_file():
+        return f"the {what} capture failed ({error.read_text().strip()[:40]})"
+    return f"the {what} capture was not run"
+
+
+def input_rows(results: Path, ctx: dict, compositor: str) -> list[dict]:
+    """G4, G6, frame pacing, duplicate frames and gamepad-to-focus from ``results/native-input``."""
+    directory = results / DIR
+    if not directory.is_dir():
+        return []
+    src = f"run.sh --collect presentation on {compositor}"
+    rows = []
+    g4 = directory / "G4.csv"
+    scenarios = [row for row in _rows(g4) if row.get("p95_ms")] if g4.is_file() else []
+    if scenarios:
+        worst = max(scenarios, key=lambda row: float(row["p95_ms"]))
+        rows.append(metric("G4", "native", float(worst["p95_ms"]), source=(
+            f"{src}: worst scroll p95 of {','.join(row['scenario'] for row in scenarios)} "
+            f"({worst['scenario']}), {G4_ITERATIONS} iterations, wheel every 4 ms"), **ctx))
+    else:
+        rows.append(not_measured("G4", "native", _failure(directory, "G4", "G4 scroll"), **ctx))
+    rows += pacing_rows(directory, ctx, src)
+    g6 = directory / "G6.csv"
+    if g6.is_file():
+        (row,) = _rows(g6)
+        rows.append(metric("G6", "native", float(row["stalls_over_16ms"]), source=(
+            f"{src}: UI-thread updates over 16 ms ({row['stalls_over_50ms']} over 50 ms) in "
+            f"{float(row['duration_s']):.0f} s of library_grid and library_search, bench stall log"), **ctx))
+    else:
+        rows.append(not_measured("G6", "native", _failure(directory, "G6", "G6 stall"), **ctx))
+    pad = directory / "G5-gamepad.csv"
+    if pad.is_file():
+        (row,) = _rows(pad)
+        rows.append(metric("gamepad-to-focus", "native", float(row["p95_ms"]), source=(
+            f"{src}: uinput D-pad press to the presented focus change p95, {row['measured']} trials, "
+            "production Library cards"), **ctx))
+    else:
+        rows.append(not_measured("gamepad-to-focus", "native", _failure(directory, "gamepad", "gamepad"), **ctx))
+    return rows
+
+
+def pacing_rows(directory: Path, ctx: dict, src: str) -> list[dict]:
+    """MangoHud frame pacing and recorded duplicates, pooled over the G4 scenarios and iterations."""
+    path = directory / "G4-pacing.csv"
+    rows = _rows(path) if path.is_file() else []
+    frames = sum(int(row["mangohud_frames"]) for row in rows)
+    refreshes = sum(int(row["refreshes"]) for row in rows)
+    if not rows or not frames or not refreshes:
+        reason = (_failure(directory, "G4", "G4 scroll") if not (directory / "G4.csv").is_file()
+                  else "the G4 capture wrote no frame-pacing rows")
+        return [not_measured(key, "native", reason, **ctx)
+                for key in ("frame-pacing-mangohud", "frame-pacing-duplicates")]
+    over = sum(float(row["over_interval_percent"]) * int(row["mangohud_frames"]) for row in rows) / frames
+    repeated = sum(int(row["repeated_refreshes"]) for row in rows)
+    video = sum(int(row["video_frames"]) for row in rows)
+    duplicates = sum(int(row["video_duplicates"]) for row in rows)
+    return [
+        metric("frame-pacing-mangohud", "native", round(over, 3), source=(
+            f"{src}: MangoHud present intervals over 1.5 refresh periods during the scroll, {frames} frames, "
+            f"{sum(int(row['mangohud_duplicates']) for row in rows)} refreshes repeated"), **ctx),
+        metric("frame-pacing-duplicates", "native", round(100 * repeated / refreshes, 3), source=(
+            f"{src}: refreshes during the scroll that repeated the previous frame, {repeated} of {refreshes} "
+            f"by the compositor's refresh counter; gpu-screen-recorder counted {duplicates} of {video} "
+            "(that count also holds the recorder's own capture misses)"), **ctx),
+    ]

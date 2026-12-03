@@ -292,6 +292,11 @@ class KWinScripts:
             if not quiet:
                 raise
 
+    @staticmethod
+    def wheel_sign() -> int:
+        """The detent that scrolls content up; KWin delivers the device's wheel unchanged."""
+        return 1
+
     def place(self, win: WindowInfo, width: int, height: int, cursor_dx: int, cursor_dy: int) -> WindowInfo:
         """Un-maximize, size the window and put the cursor at (cursor_dx, cursor_dy) inside it."""
         _ints(width=width, height=height, cursor_dx=cursor_dx, cursor_dy=cursor_dy)

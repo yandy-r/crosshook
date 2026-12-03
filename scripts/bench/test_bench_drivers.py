@@ -139,6 +139,10 @@ class FakeKwin:
         self.arm_error: CaptureError | None = None
 
     step_cost_s = 0.0
+    sign = 1  # wheel_sign(): -1 models a compositor with natural scrolling
+
+    def wheel_sign(self):
+        return self.sign
 
     def place(self, win, width, height, dx, dy):
         self.placed.append((width, height, dx, dy))
@@ -176,7 +180,7 @@ class DriverTestCase(unittest.TestCase):
             ("process_tree", lambda pid: {pid, pid + 1}),
             ("session_locked", self.session_locked),
             ("parse_log", lambda path: self.world.log()),
-            ("input_device_sysnames", lambda: "(<['event3', 'event9']>,)"),
+            ("input_device_listed", lambda dev: True),
             ("_last_frame_ns", lambda log_dir: self.last_frame()),
         ):
             patcher = patch.object(bd, target, value)
@@ -215,6 +219,14 @@ class G4ScrollTests(DriverTestCase):
         self.assertEqual(result.end_ns, stamps[-1] + bd.TAIL_NS)
         self.assertEqual(result.injected, 2 * bd.SCROLL_NOTCHES)
         self.assertGreaterEqual(self.world.now, result.end_ns)
+
+    def test_natural_scrolling_inverts_every_notch(self):
+        self.kwin.sign = -1  # Hyprland with input:natural_scroll
+        self.g4()
+        priming, *timed = self.wheels()
+        self.assertEqual(priming[1], -1)
+        leg = [1] * bd.SCROLL_LEG + [-1] * bd.SCROLL_LEG
+        self.assertEqual([event[1] for event in timed], leg * (bd.SCROLL_NOTCHES // bd.SCROLL_LEG))
 
     def test_window_is_placed_per_scenario(self):
         self.g4("library")
@@ -292,7 +304,7 @@ class G4ScrollTests(DriverTestCase):
         self.assertEqual(self.world.events, [])
 
     def test_g4_never_settles_the_device_itself(self):
-        with patch.object(bd, "input_device_sysnames", side_effect=AssertionError("settled in drive_g4")):
+        with patch.object(bd, "input_device_listed", side_effect=AssertionError("settled in drive_g4")):
             self.g4()
         self.assertEqual(self.world.sleeps.count(bd.DEVICE_POLL_S), 0)
 
@@ -301,27 +313,21 @@ class SettleDeviceTests(DriverTestCase):
     def settle(self):
         bd.settle_device(self.dev, self.world.clock, self.world.sleep)
 
-    def test_returns_as_soon_as_kwin_lists_the_node(self):
+    def test_returns_as_soon_as_the_compositor_lists_the_device(self):
         self.settle()
         self.assertEqual(self.world.sleeps, [])
 
     def test_polls_until_the_node_appears(self):
-        replies = ["(<['event3']>,)"] * 3 + ["(<['event3', 'event9']>,)"]
-        with patch.object(bd, "input_device_sysnames", side_effect=replies):
+        with patch.object(bd, "input_device_listed", side_effect=[False] * 3 + [True]):
             self.settle()
         self.assertEqual(self.world.sleeps, [bd.DEVICE_POLL_S] * 3)
 
     def test_unlisted_device_fails_after_the_settle_timeout(self):
-        with patch.object(bd, "input_device_sysnames", lambda: "(<['event3']>,)"):
+        with patch.object(bd, "input_device_listed", lambda dev: False):
             with self.assertRaisesRegex(
-                    CaptureError, "^INPUT_NOT_DELIVERED: KWin did not register the bench input device$"):
+                    CaptureError, "^INPUT_NOT_DELIVERED: the compositor did not register the bench input device$"):
                 self.settle()
         self.assertEqual(self.world.sleeps.count(bd.DEVICE_POLL_S), round(bd.DEVICE_SETTLE_S / bd.DEVICE_POLL_S))
-
-    def test_a_node_name_that_is_only_a_prefix_does_not_match(self):
-        with patch.object(bd, "input_device_sysnames", lambda: "(<['event90']>,)"):
-            with self.assertRaisesRegex(CaptureError, "^INPUT_NOT_DELIVERED"):
-                self.settle()
 
 
 class G4ConsoleIdleTests(DriverTestCase):
@@ -477,7 +483,7 @@ class G9Tests(DriverTestCase):
         self.assertEqual(self.kwin.resizes, [])
 
     def test_g9_never_touches_the_device(self):
-        with patch.object(bd, "input_device_sysnames", side_effect=AssertionError("settled in drive_g9")):
+        with patch.object(bd, "input_device_listed", side_effect=AssertionError("settled in drive_g9")):
             self.g9()
         self.assertEqual(self.world.events, [])
 

@@ -1,4 +1,4 @@
-"""G4 (scroll) and G9 (resize) input drivers: uinput wheel/keys and KWin window control.
+"""G4 (scroll) and G9 (resize) input drivers: uinput wheel/keys and compositor window control.
 
 Input is only sent while the wlpresent shim proves the app window holds the matching focus:
 keys need the keyboard `K` enter on the toplevel, wheel notches need the pointer `M` enter.
@@ -8,7 +8,9 @@ CLOCK_MONOTONIC ns, the same clock as the shim and `InputDevice.wheel`.
 Witnesses run before every input event: the app exit check, and keyboard or pointer focus read
 from the shim log by `FocusTail`, which parses only what the shim appended since the last read.
 The pointer witness is only trusted while the log keeps growing (LOG_STALL_S), and the priming
-notch is sent only after KWin confirms the window is active under the cursor (`arm_under_cursor`).
+notch is sent only after the compositor confirms the window is active under the cursor
+(`arm_under_cursor`). The compositor is KWin or Hyprland (bench_compositor); the `kwin` parameters
+take either backend's window control.
 `session_locked()` spawns processes, so it runs at most every LOCK_CHECK_S of wall time.
 """
 from __future__ import annotations
@@ -25,17 +27,21 @@ from pathlib import Path
 import bench_guard
 from bench_capture import CaptureError, process_tree
 from bench_input import KEY_ENTER, KEY_K, KEY_LEFTCTRL, InputDevice
-from bench_kwin import KWinScripts, find_window, input_device_sysnames
+import bench_compositor
+from bench_kwin import KWinScripts
 from bench_present import LOG_GLOB, FocusTail, PresentLog, distinct_sizes, parse_log, toplevel_frames
 from bench_provenance import write_private
 from bench_lockgate import BackgroundLockGate
 from bench_session import locked_error, session_locked
 
 NOTICE = "BENCH_NOTICE: injecting input into the bench window; do not touch the keyboard or mouse"
-SCENARIOS = ("library", "console", "settings", "health", "library_grid", "library_list")
+SCENARIOS = ("library", "console", "settings", "health", "library_grid", "library_list", "console_fast")
 # Native only: the production Library (bench_cli.NATIVE_SCENARIOS); the app reports readiness with
 # BENCH_BEGIN, see bench_drivers_library.
 LIBRARY_SCENARIOS = ("library_grid", "library_list")
+# The console scenario at the native Library's wheel cadence (FAST_PLAN), native only: the gpui console
+# also moves by a whole notch per event, so only a faster-than-refresh cadence times its renderer.
+CONSOLE_SCENARIOS = ("console", "console_fast")
 WINDOW_W, WINDOW_H = 1280, 900
 # The console log renders only in the wide layout (>= 1440 px wide); at 1280 px the shell shows a
 # status bar instead, so console scenarios (G4 console, G8) use a wider window.
@@ -43,9 +49,11 @@ CONSOLE_WINDOW_W, CONSOLE_WINDOW_H = 1600, 1000
 CONSOLE_CURSOR = (800, 860)       # over Classic's console drawer of the wide layout; see aim_console
 CONSOLE_BOUNDS_TIMEOUT_S = 5.0    # an app that reports its console re-reports it after the resize
 CURSOR_OFFSET = {"library": (640, 450), "settings": (640, 450), "health": (640, 450),
-                 "console": CONSOLE_CURSOR, "library_grid": (640, 450), "library_list": (640, 450)}
+                 "console": CONSOLE_CURSOR, "console_fast": CONSOLE_CURSOR, "library_grid": (640, 450),
+                 "library_list": (640, 450)}
 WINDOW_SIZE = {"library": (WINDOW_W, WINDOW_H), "settings": (WINDOW_W, WINDOW_H),
                "health": (WINDOW_W, WINDOW_H), "console": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
+               "console_fast": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
                "library_grid": (WINDOW_W, WINDOW_H), "library_list": (WINDOW_W, WINDOW_H)}
 SCROLL_NOTCHES = 90          # per direction; 90 notches at 33 ms is about 3 s
 IDLE_S = 1.0                 # console: no presented frame for this long means the replay is done
@@ -174,7 +182,7 @@ def prepare_scenario(scenario: str, env: dict[str, str], flatpak: bool) -> dict[
     if scenario in LIBRARY_SCENARIOS:
         updated[bench_guard.ENV_SCENARIO] = scenario  # the native app's own scenario token
         return updated
-    if scenario != "console":
+    if scenario not in CONSOLE_SCENARIOS:
         return updated
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private(path, CONSOLE_SETTINGS)
@@ -183,14 +191,22 @@ def prepare_scenario(scenario: str, env: dict[str, str], flatpak: bool) -> dict[
     return updated
 
 
+def find_window(pids: set[int]):
+    """The one window of `pids`, from the selected compositor."""
+    return bench_compositor.active().find_window(pids)
+
+
+def input_device_listed(dev: InputDevice) -> bool:
+    return bench_compositor.active().device_listed(dev)
+
+
 def settle_device(dev: InputDevice, clock: Callable[[], int] = time.monotonic_ns,
                   sleep: Callable[[float], None] = time.sleep) -> None:
-    """Wait until KWin lists the new device; KWin drops events sent before it has opened it."""
-    node = f"'{dev.event_node()}'"
+    """Wait until the compositor lists the new device; it drops events sent before it has opened it."""
     deadline = clock() + int(DEVICE_SETTLE_S * 1e9)
-    while node not in input_device_sysnames():
+    while not input_device_listed(dev):
         if clock() >= deadline:
-            raise CaptureError("INPUT_NOT_DELIVERED: KWin did not register the bench input device")
+            raise CaptureError("INPUT_NOT_DELIVERED: the compositor did not register the bench input device")
         sleep(DEVICE_POLL_S)
 
 
@@ -387,8 +403,9 @@ FAST_PLAN = ScrollPlan(FAST_NOTCH_S, FAST_SCROLL_LEG, FAST_SCROLL_NOTCHES)
 
 
 def scroll_plan(scenario: str) -> ScrollPlan:
-    """The wheel cadence of a G4 scenario: the faster-than-refresh one for the native Library."""
-    return FAST_PLAN if scenario in LIBRARY_SCENARIOS else DEFAULT_PLAN
+    """The wheel cadence of a G4 scenario: the faster-than-refresh one for the native Library and
+    `console_fast`."""
+    return FAST_PLAN if scenario in (*LIBRARY_SCENARIOS, "console_fast") else DEFAULT_PLAN
 
 
 def _scroll_pattern(plan: ScrollPlan = DEFAULT_PLAN) -> list[int]:
@@ -414,7 +431,7 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
     if scenario == "settings":
         _wait_focus(tail, "keyboard", clock, sleep, lambda: _lost("keyboard", "after placing it"))
         _open_settings(proc, tail, gate, dev, sleep)
-    if scenario == "console":
+    if scenario in CONSOLE_SCENARIOS:
         win = aim_console(proc, kwin, win, events, gate)
         _wait_idle(proc, log_dir, clock, sleep)
     if before_prime is not None:
@@ -426,7 +443,8 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
     _require_running(proc, "before the priming notch")
     _require_unlocked("before the priming notch")
     kwin.arm_under_cursor(win)
-    dev.wheel(1)
+    sign = kwin.wheel_sign()  # -1 when the compositor inverts the wheel (natural scrolling)
+    dev.wheel(sign)
     _wait_focus(tail, "pointer", clock, sleep, lambda: CaptureError(
         "POINTER_NOT_OVER_WINDOW: no pointer enter on the app window after placing it"))
     plan = scroll_plan(scenario)
@@ -443,7 +461,7 @@ def drive_g4(proc, scenario: str, log_dir: Path, kwin: KWinScripts, dev: InputDe
             if not tail.focused("pointer"):
                 raise _lost("pointer", "during the scroll")
             growth.check()
-            last_ns = dev.wheel(direction)
+            last_ns = dev.wheel(direction * sign)
             start_ns = start_ns or last_ns
     finally:
         if scroll_gate is not gate:

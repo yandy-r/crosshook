@@ -13,9 +13,11 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import bench_compositor
 import bench_guard
+import bench_hyprland
 from bench_capture import CaptureError, capture
-from bench_cli import NATIVE_SCENARIOS, SCHEMAS, arguments
+from bench_cli import NATIVE_ONLY_SCENARIOS, SCHEMAS, arguments
 from bench_flatpak import FlatpakSandboxScope
 from bench_guard import (
     ENV_SCENARIO,
@@ -41,8 +43,8 @@ from bench_provenance import (
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = ("hyperfine", "ydotool", "gpu-screen-recorder", "perf", "pidstat", "upower", "flatpak", "ffmpeg", "cc",
-         "gdbus")
-INPUT_DRIVEN = ("G4", "G5", "G8", "G9")  # presentation runs of these launch the app and inject input
+         "gdbus", "hyprctl", "mangohud")
+INPUT_DRIVEN = ("G4", "G5", "G6", "G8", "G9")  # presentation runs of these launch the app and inject input
 EXIT_PRESENTATION = ("NO_PRESENTATION_GLOBAL", "PRESENTATION_CLOCK", "REFRESH_MISMATCH",
                      "UNSUPPORTED_COMPOSITOR", "INPUT_DEVICE_DENIED")
 
@@ -119,7 +121,8 @@ def _require_gates(args, driven: list[str]) -> None:
     """Refuse a real run whose tools, session or inputs are missing, before anything is written."""
     required = {"G7": ("perf", "upower"),
                 "G10": ("strip", "flatpak")}
-    if driven:
+    if driven and not bench_hyprland.available():
+        # KWin is driven over D-Bus; a Hyprland session uses hyprctl (bench_compositor).
         required.update({metric: ("gdbus",) for metric in driven})
     missing = {tool for metric in args.selected for tool in required.get(metric, ())
                if shutil.which(tool) is None}
@@ -136,14 +139,24 @@ def _require_gates(args, driven: list[str]) -> None:
             raise CaptureError(f"CAPTURE_REQUIRED: --capture-csv for {metric}")
     if "G8" in args.selected and not args.fixtures:
         raise CaptureError("FIXTURES_REQUIRED: G8 needs the 50k-line replay fixture")
-    if "G4" in driven and "console" in args.scenarios["G4"] and not args.fixtures:
+    if "G4" in driven and {"console", "console_fast"} & set(args.scenarios["G4"]) and not args.fixtures:
         raise CaptureError("FIXTURES_REQUIRED: the G4 console scenario needs the 50k-line replay fixture")
     if not args.fixtures and (("G4" in driven and "health" in args.scenarios["G4"])
                               or ("G5" in driven and "health_table" in args.scenarios["G5"])):
         raise CaptureError("FIXTURES_REQUIRED: the health scenarios need the 500-profile fixtures "
                            "(≥ 300 health rows)")
-    library = [name for metric in ("G4", "G5") if metric in driven
-               for name in args.scenarios[metric] if name in NATIVE_SCENARIOS]
+    if getattr(args, "frame_pacing", False):
+        if args.variant != "C-gpui" or args.flatpak:
+            raise CaptureError("NATIVE_ONLY: --frame-pacing loads MangoHud into the native UI; use --variant "
+                               "C-gpui with a crosshook-ui --binary (not --flatpak)")
+        absent = [tool for tool in ("mangohud", "gpu-screen-recorder", "ffmpeg") if shutil.which(tool) is None]
+        if absent:
+            raise CaptureError("MISSING_TOOL: " + ", ".join(absent))
+    if "G6" in driven and (args.variant != "C-gpui" or args.flatpak):
+        raise CaptureError("NATIVE_ONLY: G6 reads the native UI's stall log; use --variant C-gpui with a "
+                           "crosshook-ui --binary (not --flatpak)")
+    library = [name for metric in ("G4", "G5", "G6") if metric in driven
+               for name in args.scenarios[metric] if name in NATIVE_ONLY_SCENARIOS]
     if library and args.variant != "C-gpui":
         raise CaptureError(f"NATIVE_ONLY: {','.join(library)} run the native UI's production shell; "
                            f"use --variant C-gpui with a crosshook-ui --binary, not --variant {args.variant}")
@@ -214,7 +227,7 @@ def _run(args, outcome: dict[str, bool]) -> int:
                           "variant": args.variant, "environment": args.env, "boot_id": boot_id(),
                           "flatpak": args.flatpak, "fixtures_seed": meta["seed"], "shim": None}
             if driven:
-                provenance["drivers"] = "uinput+kwin/1"
+                provenance["drivers"] = f"uinput+{bench_compositor.planned_name()}/1"
                 provenance["drive_stats"] = {}  # filled by the collector: injected events and driven span
                 provenance["scenarios"] = {metric: args.scenarios[metric] for metric in driven}
                 if "G5" in driven:
@@ -222,7 +235,7 @@ def _run(args, outcome: dict[str, bool]) -> int:
             if binary_sha256 is not None:
                 provenance["binary_sha256"] = binary_sha256
         # CSV-mode G8 is the one INPUT_DRIVEN metric that still launches the app (replay and memory sample).
-        external_only = all(m in ("G6", "G10") or (m in INPUT_DRIVEN and m != "G8" and m not in driven)
+        external_only = all(m == "G10" or (m in INPUT_DRIVEN and m != "G8" and m not in driven)
                             for m in args.selected)
         command: list[str] = []
         env: dict[str, str] = {}

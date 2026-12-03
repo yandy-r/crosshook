@@ -61,6 +61,12 @@ impl Shell {
         });
     }
 
+    /// Whether a controller source is attached (the reader started in controller mode, or a
+    /// test's synthetic source). The `library_gamepad` bench probe requires it.
+    pub(crate) fn gamepad_attached(&self) -> bool {
+        self.gamepad.is_some()
+    }
+
     /// The shell's side of a controller intent: B and the triggers move focus without a
     /// keystroke, so the landing is marked as navigation input (the ring shows as after a key).
     fn on_gamepad_intent(

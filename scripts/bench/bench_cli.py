@@ -24,18 +24,25 @@ SCHEMAS = {
     "G10": "binary_mb,bundle_mb,installed_mb,runtime_delta_mb,status",
 }
 # Metrics a presentation run can produce, and the input-driven scenarios each one owns (default order).
-PRESENTATION_METRICS = ("G1", "G2", "G4", "G5", "G8", "G9")
+PRESENTATION_METRICS = ("G1", "G2", "G4", "G5", "G6", "G8", "G9")
 SCENARIOS = {"G4": ("library", "console", "settings"),
              "G5": ("search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch"),
+             # G6 (native only) is the stall count of a scripted session: the production Library
+             # scrolled (the G4 driver) and searched (the G5 driver), with the stall log armed.
+             "G6": ("library_grid", "library_search"),
              "G8": ("replay_scroll",),
              "G9": ("resize",)}
 # Opt-in scenarios: selectable with --scenario, never part of a metric's default list, so the
 # canonical baselines keep their scenario sets.
-SUPPLEMENTAL_SCENARIOS = {"G4": ("health", "library_grid", "library_list"),
-                          "G5": ("health_table", "library_search")}
+SUPPLEMENTAL_SCENARIOS = {"G4": ("health", "library_grid", "library_list", "console_fast"),
+                          "G5": ("health_table", "library_search", "library_gamepad"),
+                          "G6": ("library_list", "library_gamepad", "console_fast")}
 # Opt-in scenarios that only the native UI (crosshook-ui) answers: they run against its production
 # shell instead of its stand-in bench view, so a Classic build never sends their markers.
-NATIVE_SCENARIOS = frozenset({"library_grid", "library_list", "library_search"})
+NATIVE_SCENARIOS = frozenset({"library_grid", "library_list", "library_search", "library_gamepad"})
+# Every scenario only the native UI can run: the production-shell ones above, plus `console_fast`, the
+# stand-in view's console at the native Library's wheel cadence (the app sees a plain `console` run).
+NATIVE_ONLY_SCENARIOS = NATIVE_SCENARIOS | {"console_fast"}
 DEFAULT_TRIALS, MIN_TRIALS, MAX_TRIALS = 20, 2, 200
 
 
@@ -57,7 +64,7 @@ def _scenarios(parser: argparse.ArgumentParser, args) -> dict[str, list[str]]:
     if args.scenario is None:
         return {m: list(names) for m, names in owners.items()}
     if args.collect != "presentation" or not owners:
-        parser.error("--scenario requires --collect presentation with G4, G5, G8 or G9")
+        parser.error("--scenario requires --collect presentation with G4, G5, G6, G8 or G9")
     requested = [item.strip() for item in args.scenario.split(",")]
     accepted = {metric: names + SUPPLEMENTAL_SCENARIOS.get(metric, ()) for metric, names in owners.items()}
     for item in requested:
@@ -98,17 +105,25 @@ def arguments(argv: list[str] | None = None):
                         "plus the opt-in health_table (route switch to the 300-row health table) and the "
                         "native-only library_search (typing into the production Library's search); "
                         "the health and library scenarios need --fixtures and are never run by default; "
+                        "G6 (native only, the stall count of the session) library_grid,library_search (default) "
+                        "plus the opt-in library_list, library_gamepad and console_fast; "
                         "G8 replay_scroll (default); G9 resize (default)")
     parser.add_argument("--trials", type=int, default=DEFAULT_TRIALS,
                         help=f"G5 trials per scenario and iteration (even, {MIN_TRIALS}..{MAX_TRIALS}, "
                         f"default {DEFAULT_TRIALS})")
+    parser.add_argument("--frame-pacing", action="store_true",
+                        help="G4 presentation, native only: also log MangoHud frame times and record the window "
+                        "with gpu-screen-recorder to count duplicate frames (observations/G4-pacing.csv)")
+    parser.add_argument("--inject-stall-ms", type=int, default=None,
+                        help="G6 presentation positive control: the native app sleeps this long (1..1000 ms) in "
+                        "its first update after READY, once per launch, so a launch that updates after READY counts one stall")
     parser.add_argument("--cold-cache-ack", action="store_true")
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args(argv)
     args.selected = args.metric or (list(SCHEMAS) if args.metrics == "all" else args.metrics.split(","))
     if args.duration is None:
         args.duration = 600
-        if not args.dry_run and "G6" in args.selected and len(args.selected) > 1:
+        if not args.dry_run and "G6" in args.selected and len(args.selected) > 1 and args.collect != "presentation":
             parser.error("G6 uses a 300 s session; run it separately or pass --duration")
         if args.selected == ["G6"]:
             args.duration = 300
@@ -121,9 +136,14 @@ def arguments(argv: list[str] | None = None):
                      "so toggles return to their start state")
     if args.collect == "presentation":
         if any(m not in PRESENTATION_METRICS for m in args.selected):
-            parser.error("--collect presentation supports G1/G2/G4/G5/G8/G9 only")
+            parser.error("--collect presentation supports G1/G2/G4/G5/G6/G8/G9 only")
         if args.capture_csv:
             parser.error("--collect presentation cannot be combined with --capture-csv")
+    if args.inject_stall_ms is not None and (args.collect != "presentation" or args.selected != ["G6"]
+                                             or not 1 <= args.inject_stall_ms <= 1000):
+        parser.error("--inject-stall-ms requires --collect presentation with G6 alone and 1..1000")
+    if args.frame_pacing and (args.collect != "presentation" or "G4" not in args.selected):
+        parser.error("--frame-pacing requires --collect presentation with G4")
     if not args.branch or args.branch.startswith("-"):
         parser.error("invalid Flatpak branch")
     args.scenarios = _scenarios(parser, args)

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
 import bench_cli
 import bench_guard
+import bench_hyprland
 import bench_session
 import bench_shim
 from bench_capture import CaptureError
@@ -46,7 +47,7 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(bench.arguments([*BASE, "--metric", "G2"]).collect, "csv")
 
     def test_presentation_gate_matrix(self):
-        allowed = {"G1", "G2", "G4", "G5", "G8", "G9"}
+        allowed = {"G1", "G2", "G4", "G5", "G6", "G8", "G9"}
         for metric in bench.SCHEMAS:
             with self.subTest(metric=metric):
                 args, error = parse([*PRESENT, "--metric", metric])
@@ -54,10 +55,10 @@ class ArgumentTests(unittest.TestCase):
                     self.assertEqual(args.collect, "presentation")
                     continue
                 self.assertIsNone(args)
-                self.assertIn("supports G1/G2/G4/G5/G8/G9 only", error)
+                self.assertIn("supports G1/G2/G4/G5/G6/G8/G9 only", error)
 
     def test_presentation_rejects_a_mixed_selection_with_a_refused_metric(self):
-        for refused in ("G6", "G3"):
+        for refused in ("G7", "G3"):
             with self.subTest(refused=refused):
                 self.assertIsNone(parse([*PRESENT, "--metrics", f"G4,{refused}"])[0])
 
@@ -104,7 +105,7 @@ class ArgumentTests(unittest.TestCase):
                  (["--metric", "G4", "--scenario", "library,"], "''"),
                  (["--metric", "G4", "--scenario", ""], "''"),
                  (["--metric", "G4", "--scenario", "LIBRARY"], "LIBRARY"),
-                 (["--metric", "G2", "--scenario", "library"], "requires --collect presentation with G4, G5, G8 or G9")]
+                 (["--metric", "G2", "--scenario", "library"], "requires --collect presentation with G4, G5, G6, G8 or G9")]
         for extra, text in cases:
             with self.subTest(extra=extra):
                 args, error = parse([*PRESENT, *extra])
@@ -162,7 +163,8 @@ class PresentationRunTests(unittest.TestCase):
         self.fixtures.mkdir()
         (self.fixtures / "manifest.json").write_text('{"seed": 42}')
 
-    def run_bench(self, metric, *, capture, owner="(false,)", has_gdbus=True, extra=(), fixtures=True):
+    def run_bench(self, metric, *, capture, owner="(false,)", has_gdbus=True, extra=(), fixtures=True,
+                  hyprland=False):
         def probe(command, *_a, **_k):
             self.probes.append(command)
             return owner
@@ -178,6 +180,7 @@ class PresentationRunTests(unittest.TestCase):
                 patch.object(bench_session, "_session_bus_available", return_value=True), \
                 patch.object(bench_session, "_probe", side_effect=probe), \
                 patch.object(bench.shutil, "which", side_effect=which), \
+                patch.object(bench_hyprland, "available", return_value=hyprland), \
                 contextlib.redirect_stderr(err):
             code = bench.main([*PRESENT, "--metric", metric, "--binary", sys.executable,
                                "--output", str(self.output), "--tmp-root", str(self.root / "runs"),
@@ -322,6 +325,12 @@ class PresentationRunTests(unittest.TestCase):
         for message, expected in (("NEEDS_COLD_CACHE_PREP: x", 20), ("MISSING_TOOL: ydotool", 30), ("NO_READY: x", 1)):
             with self.subTest(message=message):
                 self.assertEqual(self.run_bench("G4", capture=CaptureError(message))[0], expected)
+
+    def test_a_hyprland_session_needs_no_gdbus_and_records_its_driver(self):
+        code, _ = self.run_bench("G4", capture=self.ok_rows, has_gdbus=False, hyprland=True)
+        self.assertEqual(code, 0)
+        (raw,) = (self.output / "raw").iterdir()
+        self.assertEqual(json.loads((raw / "provenance.json").read_text())["drivers"], "uinput+hyprland/1")
 
     def test_missing_gdbus_is_refused_before_any_write(self):
         code, err = self.run_bench("G4", capture=AssertionError("launched"), has_gdbus=False)

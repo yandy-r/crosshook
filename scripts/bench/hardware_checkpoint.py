@@ -22,15 +22,15 @@ from pathlib import Path
 
 from checkpoint_metrics import (ENVIRONMENTS, SCHEMA, V061_INSTALLED_MB, metric, missing_required,
                                 not_applicable, not_measured, overall, policy)
+from checkpoint_collectors import input_rows, run_input
 from checkpoint_samplers import host_inventory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 KEYSTROKE = ("search_ms", "toggle_favorite_ms", "toggle_optimization_ms")
-DEFAULT_REASONS = {
-    "G4": "no wheel-scroll driver for the native UI on this compositor (the KWin driver covers Classic only)",
-    "G6": "no UI-thread stall producer exists yet",
-}
+INPUT_KEYS = ("frame-pacing-mangohud", "frame-pacing-duplicates", "gamepad-to-focus")
+NO_INPUT = "the native input collectors did not run (live mode on a KWin or Hyprland session; see the runbook)"
+DEFAULT_REASONS = {"G4": NO_INPUT, "G6": NO_INPUT}
 
 
 def p95(values: list[float]) -> float | None:
@@ -167,13 +167,9 @@ def extra_rows(path: Path, ctx: dict) -> list[dict]:
             for item in json.loads(path.read_text())["metrics"]]
 
 
-def environment_rows(env: str, host: dict, ctx: dict) -> list[dict]:
-    """Collectors the plan names that this script cannot run, recorded as such."""
-    rows = [
-        not_applicable("frame-pacing-mangohud", "MangoHud CSV frame pacing is not automated by this script yet"),
-        not_applicable("frame-pacing-duplicates", "gpu-screen-recorder duplicate-frame counting is not automated yet"),
-        not_applicable("gamepad-to-focus", "no uinput gamepad injection driver exists yet"),
-    ]
+def environment_rows(env: str, host: dict, ctx: dict, measured: set[str]) -> list[dict]:
+    """The input collectors that did not run, and the Deck-only idle power row."""
+    rows = [not_measured(key, "native", NO_INPUT, **ctx) for key in INPUT_KEYS if key not in measured]
     power = host.get("power") or {}
     if env in ("E2-D", "E2-G"):
         if power.get("status") == "measured":
@@ -196,6 +192,7 @@ def assemble(results: Path, args, host: dict) -> dict:
     ctx = {"env": args.env, "refresh_hz": refresh, "stage": stage}
     native, idle_host = native_rows(results / "native/results.json", ctx)
     metrics = native + classic_rows(results / "classic", ctx) + size_rows(results / "size/G10.csv", ctx)
+    metrics += input_rows(results, ctx, host.get("compositor") or "unknown")
     metrics += extra_rows(results / "extra.json", ctx)
     measured = {row["key"] for row in metrics if row["subject"] in ("native", "bundle")}
     for key in ("G1", "G2", "G3", "G4", "G5-keystroke", "G5-dpad", "G5-route", "G6", "G7-cpu",
@@ -205,7 +202,7 @@ def assemble(results: Path, args, host: dict) -> dict:
             subject = "bundle" if key in ("G10-bundle", "G10-installed", "G10-delta") else "native"
             reason = DEFAULT_REASONS.get(key.split("-")[0], f"{key} was not captured in this run")
             metrics.append(not_measured(key, subject, reason, **ctx))
-    metrics += environment_rows(args.env, idle_host, ctx)
+    metrics += environment_rows(args.env, idle_host, ctx, measured)
     gaps = missing_required(metrics, stage)
     if gaps:
         raise ValueError(f"required gates without a row: {gaps}")
@@ -262,6 +259,8 @@ def run_live(args, raw: Path) -> None:
     if args.perf_sudo:
         native.append("--perf-sudo")
     subprocess.run(native, check=False)
+    if not args.skip_input:
+        run_input(raw, args.native_binary, fixtures, args.env, args.refresh_hz or host_inventory()["refresh_hz"])
     bench = [str(HERE / "run.sh"), "--env", args.env]
     if not args.skip_classic:
         target = ["--flatpak", "--branch", "master"] if args.classic_flatpak else ["--binary", str(args.classic_binary)]
@@ -295,6 +294,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--generator", type=Path)
     p.add_argument("--refresh-hz", type=float, help="override the detected refresh rate")
     p.add_argument("--skip-classic", action="store_true")
+    p.add_argument("--skip-input", action="store_true", help="skip the input-driven native collectors "
+                   "(G4 scroll and frame pacing, G6 stalls, gamepad-to-focus)")
     p.add_argument("--perf-sudo", action="store_true")
     return p
 

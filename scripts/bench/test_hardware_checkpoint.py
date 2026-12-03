@@ -120,7 +120,9 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(rows["G4"]["status"], "not_measured")
         self.assertIsNone(rows["G4"]["value"])
         self.assertEqual(rows["G10-delta"]["status"], "not_measured")
-        self.assertEqual(rows["gamepad-to-focus"]["status"], "not_applicable")
+        for key in ("gamepad-to-focus", "frame-pacing-mangohud", "frame-pacing-duplicates"):
+            self.assertEqual((rows[key]["status"], rows[key]["required"]), ("not_measured", False))
+        self.assertIn("native input collectors did not run", rows["G4"]["reason"])
         self.assertEqual(report["status"], "incomplete")
         self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
         self.assertTrue(validate(report, "v0.7.0-alpha.2"))

@@ -152,8 +152,11 @@ def _stop_sampler(sampler: _Sampler) -> list[MemoryRow]:
 
 
 def _scroll_replay(proc, events, tail: FocusTail, dev: InputDevice, gate: _LockGate, since_ns: int,
-                   start_lines: int, clock, sleep) -> tuple[int, int, int, int]:
-    """Scroll until `BENCH_REPLAY done`; return (done_ns, notches, first notch ns, last notch ns)."""
+                   start_lines: int, clock, sleep, sign: int = 1) -> tuple[int, int, int, int]:
+    """Scroll until `BENCH_REPLAY done`; return (done_ns, notches, first notch ns, last notch ns).
+
+    `sign` is -1 when the compositor inverts the wheel (natural scrolling).
+    """
     period_ns = int(NOTCH_S * 1e9)
     growth = _GrowthWatch(tail, clock, REPLAY_STALL_S)
     started = due_ns = clock()
@@ -180,7 +183,7 @@ def _scroll_replay(proc, events, tail: FocusTail, dev: InputDevice, gate: _LockG
         if not tail.focused("pointer"):
             raise _lost("pointer", "during the replay")
         growth.check()
-        last_ns = dev.wheel(_NOTCHES[notches % len(_NOTCHES)])
+        last_ns = dev.wheel(_NOTCHES[notches % len(_NOTCHES)] * sign)
         first_ns = first_ns or last_ns
         notches += 1
     if not notches:
@@ -210,7 +213,7 @@ def _drive(proc, log_dir: Path, kwin: KWinScripts, dev: InputDevice, events, sam
         _require_running(proc, "before the priming notch")
         _require_unlocked("before the priming notch")
         kwin.arm_under_cursor(win)
-        dev.wheel(1)
+        dev.wheel(kwin.wheel_sign())
         _wait_focus(tail, "pointer", clock, sleep, lambda: CaptureError(
             "POINTER_NOT_OVER_WINDOW: no pointer enter on the app window after placing it"))
         _require_running(proc, "before the GO signal")
@@ -219,7 +222,7 @@ def _drive(proc, log_dir: Path, kwin: KWinScripts, dev: InputDevice, events, sam
                              "REPLAY_NOT_STARTED", mark_timeout, "after the GO signal")
         sampler.set_phase("replay")
         done_ns, notches, first_ns, last_ns = _scroll_replay(
-            proc, events, tail, dev, gate, since_ns, start.lines, clock, sleep)
+            proc, events, tail, dev, gate, since_ns, start.lines, clock, sleep, kwin.wheel_sign())
         sampler.set_phase("settle")
         last_frame = _wait_idle(proc, log_dir, clock, sleep, idle_timeout_s, idle_s=SETTLE_IDLE_S)
         sampler.set_phase("tail")

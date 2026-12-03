@@ -99,7 +99,9 @@ class RunnerAllowlistTests(unittest.TestCase):
     def test_the_native_scenarios_are_opt_in_supplementals(self):
         supplementals = {name for names in bench_cli.SUPPLEMENTAL_SCENARIOS.values() for name in names}
         self.assertLessEqual(bench_cli.NATIVE_SCENARIOS, supplementals)
-        self.assertEqual(set(bench_drivers.LIBRARY_SCENARIOS), bench_cli.NATIVE_SCENARIOS - {"library_search"})
+        self.assertLessEqual(bench_cli.NATIVE_ONLY_SCENARIOS, supplementals)
+        self.assertEqual(set(bench_drivers.LIBRARY_SCENARIOS),
+                         bench_cli.NATIVE_SCENARIOS - {"library_search", "library_gamepad"})
 
 
 if __name__ == "__main__":
