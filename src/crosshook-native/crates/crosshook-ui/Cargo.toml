@@ -80,6 +80,10 @@ gpui = { workspace = true, features = ["test-support"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 sha2 = "0.10"
+# Holds the one workspace-wide `blocking` pool (gpui, smol, async-fs, oo7, zbus) below 1.7:
+# 1.7.0 keeps idle pool threads alive, each waking every 500 ms (YAN-2836, GitHub #961,
+# smol-rs/blocking#83). Lift the cap only to a release that passes `tests/idle_blocking_pool.rs`.
+blocking = ">=1.6.2, <1.7"
 
 [[test]]
 # Re-executes itself so Phase A runs single-threaded (no libtest harness).
