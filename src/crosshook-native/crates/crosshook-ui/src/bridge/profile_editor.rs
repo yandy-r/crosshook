@@ -170,6 +170,7 @@ pub struct ProfileEditorEffects<P> {
     art: Option<ProfileEditorArtHost>,
     /// A new profile's save goes through [`ProfileEditorPort::create`].
     refuse_overwrite: bool,
+    reviewed_seed: Option<Box<LoadedProfile<ProfileBase>>>,
 }
 
 impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
@@ -187,6 +188,21 @@ impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
         Self::build(port, chooser, true)
     }
 
+    pub(super) fn reviewing_runner(
+        port: P,
+        chooser: Rc<dyn FileChooser>,
+        seed: LoadedProfile<ProfileBase>,
+    ) -> Rc<dyn ProfileEditorRuntime> {
+        let art = port.art_host();
+        Rc::new(Self {
+            port: Rc::new(port),
+            chooser,
+            art,
+            refuse_overwrite: true,
+            reviewed_seed: Some(Box::new(seed)),
+        })
+    }
+
     fn build(
         port: P,
         chooser: Rc<dyn FileChooser>,
@@ -199,6 +215,7 @@ impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
             chooser,
             art,
             refuse_overwrite,
+            reviewed_seed: None,
         })
     }
 }
@@ -233,7 +250,10 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             }
             E::CreateProfile { request } => Box::pin(std::future::ready(Some(I::Loaded {
                 request,
-                result: Ok(loaded(None, empty_profile())),
+                result: Ok(self
+                    .reviewed_seed
+                    .clone()
+                    .unwrap_or_else(|| loaded(None, empty_profile()))),
             }))),
             E::ListProtonInstalls {
                 request,

@@ -2,8 +2,8 @@
 
 mod catalog;
 mod sync;
+mod wizard;
 
-use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::community::CommunityTapSubscription;
 use crosshook_view_model::community::taps::{Snapshot, Tap};
 use crosshook_view_model::ServiceError;
@@ -13,6 +13,7 @@ use super::{LocalFuture, Session};
 
 pub use catalog::CatalogPort;
 pub use sync::StartedSync;
+pub use wizard::PreparedImport;
 
 /// Calls used by the tap panel. App work runs on the session's Tokio runtime.
 pub trait TapPort: 'static {
@@ -27,19 +28,19 @@ pub trait TapPort: 'static {
 }
 
 /// The production tap port.
-pub struct AppCommunity(BootstrappedApp);
+pub struct AppCommunity(Session);
 
 impl AppCommunity {
     /// Connect to the session's shared Community service.
     pub fn new(session: &Session) -> Self {
-        Self(session.app().clone())
+        Self(session.clone())
     }
 }
 
 impl TapPort for AppCommunity {
     fn load(&self) -> LocalFuture<Result<Snapshot, ServiceError>> {
-        let app = self.0.clone();
-        let work = run_on(&self.0, async move {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
             let settings = app.services().community.tap_settings().await?;
             Ok::<_, ServiceError>(Snapshot {
                 taps: settings.subscriptions.into_iter().map(view_tap).collect(),
@@ -51,8 +52,8 @@ impl TapPort for AppCommunity {
     }
 
     fn add(&self, tap: Tap) -> LocalFuture<Result<Vec<Tap>, ServiceError>> {
-        let app = self.0.clone();
-        let work = run_on(&self.0, async move {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
             app.services()
                 .community
                 .add_tap(core_tap(tap))
@@ -63,8 +64,8 @@ impl TapPort for AppCommunity {
     }
 
     fn remove(&self, tap: Tap) -> LocalFuture<Result<Vec<Tap>, ServiceError>> {
-        let app = self.0.clone();
-        let work = run_on(&self.0, async move {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
             app.services()
                 .community
                 .remove_tap(core_tap(tap))
@@ -75,10 +76,10 @@ impl TapPort for AppCommunity {
     }
 
     fn sync(&self) -> LocalFuture<Result<StartedSync, ServiceError>> {
-        let app = self.0.clone();
+        let app = self.0.app().clone();
         let worker = app.clone();
         let work = run_on(
-            &self.0,
+            &app,
             async move { worker.services().community.start_sync() },
         );
         Box::pin(async move { Ok(StartedSync::new(app, work.await??)) })

@@ -1,6 +1,6 @@
 //! The shared form and its standalone scroll and overlay host.
 
-use crosshook_view_model::profile::editor::{EditorSection, LoadState};
+use crosshook_view_model::profile::editor::{EditorSection, LoadState, ProfileField};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Tab, TabStrip};
 use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
@@ -14,6 +14,16 @@ use super::{backdrop, in_body, ProfileEditorView, ID_PREFIX};
 use crate::bridge::ProfileEditorIntent;
 
 impl ProfileEditorView {
+    /// The editor's name field for a host with a separate details step.
+    pub(crate) fn build_name_field(
+        &mut self,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.text_field(ProfileField::ProfileName, focus, window, cx)
+    }
+
     /// Draws the form in the parent page's focus and scroll scope.
     pub(crate) fn build_embedded(
         &mut self,
