@@ -353,6 +353,16 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     let tab = tabs.read_with(cx, |t, _| t.mangohud().clone());
     tab.update(cx, |tab, cx| tab.choose_preset("deck", cx));
     sim.render(cx);
+    // "Displayed Stats" read its default (no stat shown) when the profile
+    // was first drawn, so it stays collapsed until the user opens it.
+    assert!(sim
+        .drawn(cx, "collapsible:launch.options.mangohud.stats")
+        .is_some());
+    assert!(sim
+        .drawn(cx, "checkbox:launch.options.mangohud.stat.gpu_stats")
+        .is_none());
+    tab.update(cx, |tab, cx| tab.set_stats_open(true, cx));
+    sim.render(cx);
     assert!(sim.drawn(cx, "section:MangoHud Configuration").is_some());
     assert!(sim.drawn(cx, "banner:MangoHud is ready.").is_some());
     assert!(sim
@@ -370,10 +380,14 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     assert!(sim
         .drawn(cx, "field-help:launch.options.mangohud.preset")
         .is_some());
-    for text in ["Preset", "Display", "Displayed Stats"] {
+    for text in ["Preset", "Display"] {
         assert!(sim.drawn(cx, text).is_some(), "{text}");
     }
     let nodes = drawn::nodes(&sim, cx);
+    assert!(
+        drawn::has(&nodes, Role::Button, "Displayed Stats"),
+        "{nodes:?}"
+    );
     for name in [
         "Enable per-profile MangoHud config",
         "GPU stats",

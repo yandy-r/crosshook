@@ -2,9 +2,8 @@
 //! capability banner with its actions, the activation hint and method note,
 //! then the preset select, the display fields and the displayed stats.
 //!
-//! Parity oracle: React `MangoHudConfigPanel.tsx`. Classic folds the stats
-//! into a `CollapsibleSection`; the native body draws them expanded (no
-//! collapsible primitive yet; recorded in the parity checklist).
+//! Parity oracle: React `MangoHudConfigPanel.tsx`. The stats sit in a
+//! collapsible section, as in Classic ([`MangoHudTab::stats_open`]).
 
 use std::rc::Rc;
 
@@ -12,6 +11,7 @@ use crosshook_view_model::launch::options::mangohud::{self as mh, method_note};
 use crosshook_view_model::launch::options::{
     CapabilityGate, MangoHudPosition, MangoHudPreset, MangoHudRecord, MangoHudStat,
 };
+use crosshook_widgets::collapsible::CollapsibleSection;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Checkbox, Field, FieldStatus, Select, SelectOption, TextInput};
 use crosshook_widgets::theme::styles::{TextRole, Tone};
@@ -315,7 +315,30 @@ fn display(
         .into_any_element()
 }
 
+/// Classic's "Displayed Stats" collapsible.
 fn stats(
+    tab: &Entity<MangoHudTab>,
+    record: &MangoHudRecord,
+    frame: &Frame,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let open = tab.update(cx, |tab, _| tab.stats_open(record));
+    let toggle = tab.downgrade();
+    CollapsibleSection::new(format!("{PREFIX}.stats"), mh::STATS_SECTION)
+        .expanded(open)
+        .on_toggle(move |next, _, cx| {
+            toggle
+                .update(cx, |tab, cx| tab.set_stats_open(next, cx))
+                .ok();
+        })
+        .body(|focus, window, cx| stat_boxes(tab, record, frame, theme, focus, window, cx))
+        .build(focus, window, cx)
+}
+
+fn stat_boxes(
     tab: &Entity<MangoHudTab>,
     record: &MangoHudRecord,
     frame: &Frame,
@@ -341,15 +364,8 @@ fn stats(
     }
     div()
         .flex()
-        .flex_col()
-        .gap(theme.spacing(10.0))
-        .child(text_line(theme, TextRole::Eyebrow, mh::STATS_SECTION))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(theme.spacing(16.0))
-                .children(boxes),
-        )
+        .flex_wrap()
+        .gap(theme.spacing(16.0))
+        .children(boxes)
         .into_any_element()
 }
