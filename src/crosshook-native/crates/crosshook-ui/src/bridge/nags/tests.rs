@@ -21,8 +21,8 @@ use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::{
-    background_protection, https_url, nag_intent, plain_command, platform_facts, readiness,
-    NagsEffects, NagsPort,
+    background_protection, nag_intent, plain_command, platform_facts, readiness, NagsEffects,
+    NagsPort,
 };
 use crate::bridge::events::UiEvent;
 use crate::bridge::startup_report::StartupJob;
@@ -317,30 +317,25 @@ fn untrusted_catalog_text_is_sanitized() {
 }
 
 #[test]
-fn only_well_formed_https_links_are_kept() {
-    for kept in [
-        "https://github.com/a/b",
-        " https://example.test ",
-        "HTTPS://EXAMPLE.TEST/x",
-        "https://example.test:8443/x",
-    ] {
-        assert_eq!(https_url(kept).as_deref(), Some(kept.trim()), "{kept:?}");
-    }
-    for dropped in [
-        "http://example.test",
-        "https://",
-        "https:///path",
-        // Userinfo: would really open evil.example.
-        "https://github.com@evil.example/",
-        "https://exa mple.test",
-        "https://example.test\\x",
-        "https://example.test/\u{00AD}",
-        "file:///etc/passwd",
-        "",
-        "   ",
-    ] {
-        assert_eq!(https_url(dropped), None, "{dropped:?}");
-    }
+fn links_go_through_the_wizards_shared_check() {
+    // The link check lives in `onboarding::app` (its table is in
+    // `onboarding/app_tests.rs`); the nag bridge maps through it (YAN-2814),
+    // so a link the wizard drops is never offered on a banner either.
+    let mut result = hostile_result();
+    result.tool_checks[2].docs_url = "https://example.test:70000/docs".to_owned();
+    result
+        .steam_deck_caveats
+        .as_mut()
+        .expect("caveats")
+        .docs_url = "https://[evil.example]/docs".to_owned();
+    let readiness = readiness(&result, "now".to_owned());
+    let mangohud = readiness.tools[1].guidance.as_ref().expect("guidance");
+    assert_eq!(mangohud.docs_url, None, "out-of-range port");
+    assert_eq!(
+        readiness.deck_caveats.expect("caveats").docs_url,
+        None,
+        "a bracketed name is not an IPv6 literal"
+    );
 }
 
 #[test]

@@ -348,8 +348,11 @@ and `GamescopeConfigPanel.tsx`.
   after a reset (`NagRegistry::needs_retry`). A dismissal asked for during a
   reset is written after the reset answers (YAN-2827).
 - **Untrusted text.** Catalog text (display names, commands, links) is
-  untrusted: the bridge keeps only `https://` links and single-line commands,
-  and the banners bound every line (`crosshook_widgets::text`).
+  untrusted: a probe maps through the wizard's shared conversion
+  (`ReadinessSnapshot::from`: `https://` links only, no command with an unsafe
+  character), then `Readiness::from_snapshot` with the bridge's `BannerText`,
+  which offers a command only when the banner shows it verbatim on one line;
+  the banners bound every line (`crosshook_widgets::text`).
 - **Widgets** (`widgets/nags/{umu_install,steam_deck_caveats,readiness}.rs`,
   `widgets/platform_banner.rs`): `nag.<key>` status regions (`Role::Status`)
   with Copy install command (the clipboard seam, then an info toast) and an

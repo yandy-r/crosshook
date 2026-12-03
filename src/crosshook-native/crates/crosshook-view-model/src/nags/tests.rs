@@ -1,5 +1,6 @@
 use super::*;
 use crate::launch::LaunchMethod;
+use crate::settings::runtime_services::BackgroundProtection;
 use crate::testing::Script;
 
 use super::tests_support::{everything, ids, inputs, load, tool};

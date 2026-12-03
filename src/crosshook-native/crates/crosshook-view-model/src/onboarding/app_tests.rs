@@ -245,6 +245,11 @@ fn only_an_https_docs_url_is_kept() {
         ("https://[]/docs", false),
         ("https://[::1/docs", false),
         ("https://[evil.example]/docs", false),
+        // Moved from the nag bridge with its link check (YAN-2814).
+        ("https://github.com/a/b", true),
+        ("https://example.test\\x", false),
+        ("https://example.test/\u{00AD}", false),
+        ("   ", false),
     ] {
         let row = HostToolRow::from(&tool(None, url));
         assert_eq!(row.docs_url.is_some(), kept, "{url:?}");

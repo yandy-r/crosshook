@@ -573,7 +573,10 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
 `useLaunchPrefixDependencyGate.ts` (the gamescope session check).
 
 - **Inputs** (`NagInputs`): the readiness probe (`Readiness`: umu guidance,
-  Deck caveats, the missing tools, Steam client and umu-run presence), the
+  Deck caveats, the missing tools, Steam client and umu-run presence; built by
+  `Readiness::from_snapshot` from the wizard's `onboarding::ReadinessSnapshot`,
+  so one set of plain types and one conversion from core serve both surfaces,
+  with a `GuidanceText` that fits commands and prose to the banner; YAN-2814), the
   platform facts (`PlatformFacts`: Flatpak, Steam Deck, gamescope session,
   `unshare --net`, background protection) and the persisted dismissal keys.
   The service has already removed guidance dismissed in settings or SQLite,
