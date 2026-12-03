@@ -1,15 +1,25 @@
+use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Entity, TestAppContext};
+use crosshook_view_model::file_dialog::TypedPath;
+use crosshook_widgets::focus::FocusId;
+use gpui::{App, AppContext as _, Entity, TestAppContext};
 
 use super::Shell;
 use crate::bridge::community::AppCommunity;
+use crate::bridge::LocalFuture;
+use crate::platform::dialogs::{
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
+};
 use crate::screens::community::ProfileChosen;
 use crate::shell::Route;
 use crate::testing::{self, Simulator};
 
 fn open(cx: &mut TestAppContext, app: &testing::FixtureApp) -> (Simulator, Entity<Shell>) {
+    // The production bridge completes on the fixture's Tokio worker.
+    cx.executor().allow_parking();
     let session = testing::fixture_session(app);
     let mut host = testing::fixture_shell_host(&session, None);
     host.community = Some(Rc::new(AppCommunity::new(&session)));
@@ -22,16 +32,17 @@ fn open(cx: &mut TestAppContext, app: &testing::FixtureApp) -> (Simulator, Entit
 }
 
 #[gpui::test]
-fn community_route_mounts_native_taps_with_the_classic_handoff(cx: &mut TestAppContext) {
+fn community_route_mounts_native_taps_browse_and_exchange(cx: &mut TestAppContext) {
     let app = testing::fixture_app().unwrap();
     let (sim, shell) = open(cx, &app);
     shell.update(cx, |shell, _| assert_eq!(shell.route(), Route::Community));
     assert!(sim.try_find(cx, "community.search").is_some());
     assert_eq!(sim.find(cx, "community.tap.add").label(), Some("Add tap"));
     assert_eq!(
-        sim.find(cx, super::super::OPEN_CLASSIC_ID).label(),
-        Some("Open in Classic UI")
+        sim.find(cx, "community.export").label(),
+        Some("Export profile…")
     );
+    assert!(sim.try_find(cx, super::super::OPEN_CLASSIC_ID).is_none());
 }
 
 fn activate(shell: &Entity<Shell>, cx: &mut TestAppContext, path: std::path::PathBuf) {
@@ -112,4 +123,77 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     shell.update(cx, |shell, _| {
         assert!(shell.community_import.wizard.is_none());
     });
+}
+
+struct SaveDialog {
+    path: PathBuf,
+    request: RefCell<Option<FileDialogRequest>>,
+}
+
+impl FileDialogs for SaveDialog {
+    fn pick(&self, request: FileDialogRequest, _: &mut App) -> LocalFuture<PickOutcome> {
+        self.request.replace(Some(request));
+        Box::pin(std::future::ready(PickOutcome::Picked(vec![self
+            .path
+            .clone()])))
+    }
+
+    fn resolve_typed(
+        &self,
+        _: FileDialogRequest,
+        _: String,
+    ) -> LocalFuture<Result<TypedPath, TypedPathError>> {
+        unreachable!("the scripted portal returns a resolved path")
+    }
+
+    fn remember(&self, _: RecentList, _: Vec<PathBuf>) {}
+}
+
+#[gpui::test]
+#[allow(clippy::disallowed_methods)] // The test driver waits for the separate Tokio runtime.
+fn export_chooses_a_profile_then_saves_its_community_json(cx: &mut TestAppContext) {
+    let app = testing::fixture_app().unwrap();
+    let (sim, shell) = open(cx, &app);
+    let dialog = Rc::new(SaveDialog {
+        path: app.root().join("fixture-community-export.json"),
+        request: RefCell::new(None),
+    });
+    shell.update(cx, |shell, cx| {
+        shell.open_community_export(dialog.clone(), cx);
+    });
+    await_element(&sim, cx, "community.export.profiles");
+    cx.update_window(sim.window(), |_, window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell
+                .focus
+                .focus(&FocusId::from("community.export.profiles"), window, cx));
+        });
+    })
+    .unwrap();
+    sim.tap_key(cx, "home");
+    sim.tap_key(cx, "enter");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let manifest = loop {
+        sim.render(cx);
+        if shell.read_with(cx, |shell, _| shell.community_export.is_none()) {
+            break app
+                .exported_manifest(&dialog.path)
+                .unwrap()
+                .expect("save wrote the manifest");
+        }
+        assert!(Instant::now() < deadline, "the export never completed");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let request = dialog.request.borrow();
+    let request = request.as_ref().unwrap();
+    assert_eq!(
+        request.kind,
+        DialogKind::SaveFile {
+            suggested_name: Some("bench-game-0000.json".to_owned())
+        }
+    );
+    assert_eq!(request.filters.len(), 1);
+    assert_eq!(request.filters[0].label, "JSON");
+    assert!(manifest["metadata"]["game_name"].is_string());
 }

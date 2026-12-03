@@ -10,8 +10,10 @@ use gpui::{
 use super::Shell;
 use crate::bridge::community::PreparedImport;
 use crate::bridge::{self, LocalFuture};
+use crate::platform::dialogs::FileDialogs;
 use crate::screens::community::{
-    build_community, BrowseScreen, ImportWizard, ImportWizardClosed, ProfileChosen,
+    build_community, BrowseScreen, ExportClosed, ExportPicker, ImportWizard, ImportWizardClosed,
+    ProfileChosen,
 };
 use crate::shell::Route;
 
@@ -63,7 +65,6 @@ impl Shell {
     pub(super) fn build_community(
         &mut self,
         theme: &Theme,
-        classic: &mut Vec<AnyElement>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -73,6 +74,7 @@ impl Shell {
         });
         let browse = build_community(&screen, &mut self.focus, window, cx);
         let import = self.community_import_control(theme, window, cx);
+        let export = self.community_export_control(theme, window, cx);
         Some(
             div()
                 .id("community.page")
@@ -84,15 +86,71 @@ impl Shell {
                 .flex_col()
                 .gap(theme.spacing(12.0))
                 .child(browse)
-                .child(import)
-                .children(std::mem::take(classic))
-                .children(
-                    self.handoff_error
-                        .clone()
-                        .map(|error| super::panels::handoff_error(theme, error)),
+                .child(
+                    div()
+                        .flex()
+                        .items_end()
+                        .gap(theme.spacing(12.0))
+                        .child(import)
+                        .child(export),
                 )
                 .into_any_element(),
         )
+    }
+
+    fn community_export_control(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = "Export profile…";
+        let face = styles::button(
+            theme,
+            styles::ButtonVariant::Secondary,
+            styles::ButtonSize::Compact,
+        )
+        .apply(div().flex().items_center())
+        .child(label);
+        let me = self.me.clone();
+        Focusable::new(
+            "community.export",
+            Zone::Content,
+            A11y::new(Role::Button, label),
+            face,
+        )
+        .disabled(self.community_export.is_some())
+        .on_activate(move |_, cx| {
+            _ = me.update(cx, |shell, cx| {
+                if let Some(port) = &shell.host.community {
+                    let dialogs = port.export_dialogs();
+                    shell.open_community_export(dialogs, cx);
+                }
+            });
+        })
+        .build(&mut self.focus, window, cx)
+    }
+
+    fn open_community_export(
+        &mut self,
+        dialogs: std::rc::Rc<dyn FileDialogs>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.community_export.is_some() {
+            return;
+        }
+        if let Some(port) = self.host.community.clone() {
+            let picker = cx.new(|cx| ExportPicker::new(port, dialogs, self.overlays.clone(), cx));
+            cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+            cx.subscribe(&picker, |shell, _, _: &ExportClosed, cx| {
+                shell.community_export = None;
+                cx.notify();
+            })
+            .detach();
+            self.community_export = Some(picker.clone());
+            picker.update(cx, ExportPicker::show);
+        }
+        cx.notify();
     }
 
     fn community_import_control(

@@ -91,6 +91,20 @@ impl FixtureApp {
         fs::write(&path, serde_json::to_vec(&document)?)?;
         Ok(path)
     }
+
+    /// Reads an export through the test fixture's temporary folder.
+    #[cfg(test)]
+    pub(crate) fn exported_manifest(&self, path: &Path) -> Result<Option<serde_json::Value>> {
+        anyhow::ensure!(
+            path.starts_with(self.root()),
+            "export test must stay in the fixture"
+        );
+        match fs::read(path) {
+            Ok(contents) => Ok(Some(serde_json::from_slice(&contents)?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
 impl Drop for FixtureApp {
