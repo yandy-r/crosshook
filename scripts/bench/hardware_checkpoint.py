@@ -259,7 +259,7 @@ def run_live(args, raw: Path) -> None:
         native.append("--perf-sudo")
     subprocess.run(native, check=False)
     if not args.skip_input:
-        run_input(raw, args.native_binary, fixtures, args.env, args.refresh_hz or host_inventory()["refresh_hz"])
+        run_input(raw, args.native_binary, fixtures, args.env, args.refresh_hz or host_inventory().get("refresh_hz"))
     bench = [str(HERE / "run.sh"), "--env", args.env]
     if not args.skip_classic:
         target = ["--flatpak", "--branch", "master"] if args.classic_flatpak else ["--binary", str(args.classic_binary)]

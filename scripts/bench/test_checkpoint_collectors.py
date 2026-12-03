@@ -66,12 +66,50 @@ class RowTests(unittest.TestCase):
         self.assertEqual(rows["G4"]["status"], "not_measured")
         self.assertEqual(rows["frame-pacing-mangohud"]["reason"], "the G4 capture wrote no frame-pacing rows")
 
+    def test_a_capped_stall_log_is_not_a_measured_count(self):
+        _report, rows = self.report({"G6.csv": G6.replace("captured", "partial")})
+        self.assertEqual(rows["G6"]["status"], "not_measured")
+        self.assertIn("10,000-line cap", rows["G6"]["reason"])
+
+    def test_pacing_skipped_off_hyprland_says_why(self):
+        _report, rows = self.report({"G4.csv": G4, "G4-pacing.skipped": cc.PACING_KWIN + "\n"})
+        self.assertEqual(rows["G4"]["status"], "pass")
+        self.assertEqual(rows["frame-pacing-duplicates"]["reason"], cc.PACING_KWIN)
+
     def test_no_input_directory_keeps_the_rows_not_measured(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(cc.input_rows(Path(tmp), {}, "x"), [])
 
 
 class RunTests(unittest.TestCase):
+    def setUp(self):
+        self.compositor = "hyprland"
+        patcher = patch.object(cc.bench_compositor, "planned_name", lambda: self.compositor)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_unknown_refresh_rate_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run") as run:
+            raw = Path(tmp)
+            cc.run_input(raw, Path("/b"), Path("/f"), "E1", None)
+            kept = {p.name: p.read_text() for p in (raw / cc.DIR).iterdir()}
+        run.assert_not_called()
+        self.assertEqual(kept, {f"{name}.error": "REFRESH_UNKNOWN\n" for name in cc.CAPTURES})
+
+    def test_on_kwin_the_scroll_runs_without_frame_pacing(self):
+        self.compositor = "kwin"
+        calls = []
+
+        def run(command, **_kwargs):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 1, "", "X_FAILED: no\n")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run", run):
+            raw = Path(tmp)
+            cc.run_input(raw, Path("/b"), Path("/f"), "E1", 60.0)
+            skipped = (raw / cc.DIR / "G4-pacing.skipped").read_text()
+        self.assertNotIn("--frame-pacing", calls[0])
+        self.assertEqual(skipped, cc.PACING_KWIN + "\n")
+
     def test_a_timeout_or_a_missing_result_is_recorded_and_the_next_capture_runs(self):
         def run(command, **kwargs):
             self.assertEqual(kwargs["timeout"], cc.CAPTURE_TIMEOUT_S)

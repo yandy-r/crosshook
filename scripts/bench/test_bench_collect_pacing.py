@@ -110,6 +110,19 @@ class PacingCaptureTests(unittest.TestCase):
         self.assertEqual(pokes, [])
         self.assertIsNotNone(self.capture.log_seen_ns)
 
+    def test_a_log_that_ended_before_the_scroll_is_refused(self):
+        self.capture.log_seen_ns = 100
+        frames = [SimpleNamespace(presented_ns=50, msc=1)]
+        with patch.object(bench_pacing, "decode_grey", lambda path: []), \
+                self.assertRaisesRegex(CaptureError, "^MANGOHUD_LOG_SHORT"):
+            self.capture.summary("console_fast", 1, frames, 10, 80)
+
+    def test_the_duration_is_per_capture(self):
+        (self.present / "console").mkdir()
+        capture = bcp.PacingCapture(self.present / "console", 180.0, self.find, lambda x, y: 1, self.clock,
+                                    self.clock.sleep, duration_s=bcp.MANGOHUD_CONSOLE_DURATION_S)
+        self.assertIn(f"log_duration={bcp.MANGOHUD_CONSOLE_DURATION_S},", capture.env["MANGOHUD_CONFIG"])
+
     def test_summary_needs_a_seen_log(self):
         with self.assertRaisesRegex(CaptureError, "^MANGOHUD_LOG_MISSING"):
             self.capture.summary("library_grid", 1, [], 0, 1)
@@ -142,6 +155,21 @@ class GateTests(unittest.TestCase):
                 args, error = parse([*PRESENT, *extra])
                 self.assertIsNone(args)
                 self.assertIn("--inject-stall-ms requires", error)
+
+    def test_frame_pacing_is_refused_off_hyprland_before_launch(self):
+        import bench
+        args = bench.arguments(["--variant", "C-gpui", "--env", "E1", "--collect", "presentation",
+                                "--binary", "/b/crosshook-ui", "--metric", "G4", "--frame-pacing",
+                                "--scenario", "library_grid", "--fixtures", "/fixtures"])
+        with patch.object(bench.shutil, "which", return_value="/usr/bin/tool"), \
+                patch.object(bench, "require_no_instance"), \
+                patch.object(bench.bench_compositor, "planned_name", lambda: "kwin"), \
+                self.assertRaisesRegex(CaptureError, "^FRAME_PACING_SETUP"):
+            bench._require_gates(args, ["G4"])
+        with patch.object(bench.shutil, "which", return_value="/usr/bin/tool"), \
+                patch.object(bench, "require_no_instance"), \
+                patch.object(bench.bench_compositor, "planned_name", lambda: "hyprland"):
+            bench._require_gates(args, ["G4"])
 
     def test_frame_pacing_needs_a_g4_presentation_run(self):
         self.assertTrue(parse([*PRESENT, "--metric", "G4", "--frame-pacing"])[0].frame_pacing)

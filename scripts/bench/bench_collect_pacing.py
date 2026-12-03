@@ -19,7 +19,10 @@ from bench_input import InputDevice
 from bench_present import FocusTail
 
 MANGOHUD_AUTOSTART_S = 1
-MANGOHUD_DURATION_S = 40     # covers launch, the page wait and the scroll of every G4 scenario
+# MangoHud's log runs this long from the app's start and must outlast the scroll: launch, the
+# page wait (a console's replay can idle-wait up to 25 s), placement, the recorder's start and the scroll.
+MANGOHUD_DURATION_S = 40
+MANGOHUD_CONSOLE_DURATION_S = 75
 LOG_SETTLE_S = 1.0           # the log is complete once it has not grown for this long
 LOG_POLL_S = 0.05            # short, so few frames can follow the log's last one before it is seen
 LOG_WAIT_S = 20.0            # after the duration, for MangoHud to write the file
@@ -28,7 +31,8 @@ POKE_EVERY_S = 2.0
 
 class PacingCapture:
     def __init__(self, present_dir: Path, refresh_hz: float, find_window, scale_at,
-                 clock=time.monotonic, sleep=time.sleep, clock_ns=time.monotonic_ns):
+                 clock=time.monotonic, sleep=time.sleep, clock_ns=time.monotonic_ns,
+                 duration_s: int = MANGOHUD_DURATION_S):
         self.dir = present_dir / "pacing"
         self.dir.mkdir(mode=0o700)
         (self.dir / "mangohud").mkdir(mode=0o700)
@@ -36,7 +40,8 @@ class PacingCapture:
         self._find_window, self._scale_at, self._clock, self._sleep = find_window, scale_at, clock, sleep
         self._clock_ns = clock_ns
         self._recorder: bench_pacing.Recorder | None = None
-        self.env = bench_pacing.mangohud_env(self.dir / "mangohud", MANGOHUD_AUTOSTART_S, MANGOHUD_DURATION_S)
+        self.duration_s = duration_s
+        self.env = bench_pacing.mangohud_env(self.dir / "mangohud", MANGOHUD_AUTOSTART_S, duration_s)
         self._started = clock()
         self.log_seen_ns: int | None = None
 
@@ -66,7 +71,7 @@ class PacingCapture:
         """
         if self._recorder is not None:
             self._recorder.stop()
-        expires = self._started + MANGOHUD_AUTOSTART_S + MANGOHUD_DURATION_S + 1
+        expires = self._started + MANGOHUD_AUTOSTART_S + self.duration_s + 1
         if self._clock() < expires:
             self._sleep(expires - self._clock())
         deadline = self._clock() + LOG_WAIT_S
@@ -101,6 +106,8 @@ class PacingCapture:
             raise CaptureError("MANGOHUD_LOG_MISSING: the frame log was never seen")
         video = bench_pacing.decode_grey(self.dir / "screen.mkv")
         anchor_ns = bench_pacing.log_anchor_ns(presented, self.log_seen_ns)
+        if anchor_ns < end_ns:
+            raise CaptureError(f"MANGOHUD_LOG_SHORT: MangoHud's {self.duration_s} s log ended before the scroll did")
         mango = bench_pacing.scroll_frames(bench_pacing.read_mangohud(self.dir / "mangohud"), anchor_ns,
                                            start_ns, end_ns)
         bench_pacing.require_aligned(len(mango), presented, start_ns, end_ns)

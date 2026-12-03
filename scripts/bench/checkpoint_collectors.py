@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import bench_compositor
 from checkpoint_metrics import metric, not_measured
 
 HERE = Path(__file__).resolve().parent
@@ -25,10 +26,11 @@ G6_ITERATIONS = 2
 GAMEPAD_ITERATIONS = 2
 GAMEPAD_TRIALS = 20
 CAPTURE_TIMEOUT_S = 1800
+PACING_KWIN = "frame pacing needs a Hyprland session (the recording region's monitor scale is read through hyprctl)"
 _CODE = re.compile(r"^([A-Z][A-Z0-9_]{2,40})(?::|$)", re.MULTILINE)
 # name: (metric, extra run.sh arguments, files to keep as {kept name: name in the output or raw dir})
 CAPTURES = {
-    "G4": ("G4", ["--scenario", ",".join(G4_SCENARIOS), "--iterations", str(G4_ITERATIONS), "--frame-pacing"],
+    "G4": ("G4", ["--scenario", ",".join(G4_SCENARIOS), "--iterations", str(G4_ITERATIONS)],
            {"G4.csv": "G4.csv", "G4-pacing.csv": "observations/G4-pacing.csv"}),
     "G6": ("G6", ["--iterations", str(G6_ITERATIONS)], {"G6.csv": "G6.csv"}),
     "gamepad": ("G5", ["--scenario", "library_gamepad", "--iterations", str(GAMEPAD_ITERATIONS),
@@ -45,11 +47,26 @@ def error_code(stderr: str) -> str:
     return codes[-1] if codes else "UNKNOWN_FAILURE"
 
 
-def run_input(raw: Path, binary: Path, fixtures: Path, env: str, refresh_hz: float) -> None:
-    """Run every capture into ``raw/native-input``; a failed one records its error code and the next runs."""
+def run_input(raw: Path, binary: Path, fixtures: Path, env: str, refresh_hz: float | None) -> None:
+    """Run every capture into ``raw/native-input``; a failed one records its error code and the next runs.
+
+    The G4 scroll adds `--frame-pacing` on Hyprland only (the only backend that reports the monitor
+    scale the recording needs); elsewhere it runs without, and ``G4-pacing.skipped`` says why.
+    Without a refresh rate nothing runs: every capture records `REFRESH_UNKNOWN`.
+    """
     out = raw / DIR
     out.mkdir()
+    if refresh_hz is None:
+        for name in CAPTURES:
+            (out / f"{name}.error").write_text("REFRESH_UNKNOWN\n")
+        return
+    pacing = bench_compositor.planned_name() == "hyprland"
+    if not pacing:
+        (out / "G4-pacing.skipped").write_text(PACING_KWIN + "\n")
     for name, (metric_id, extra, keep) in CAPTURES.items():
+        if name == "G4":
+            extra = [*extra, "--frame-pacing"] if pacing else extra
+            keep = keep if pacing else {"G4.csv": keep["G4.csv"]}
         run_out = raw / f"{name}-run"
         command = [str(HERE / "run.sh"), "--variant", "C-gpui", "--env", env, "--metric", metric_id,
                    "--collect", "presentation", "--binary", str(binary), "--fixtures", str(fixtures),
@@ -102,8 +119,12 @@ def input_rows(results: Path, ctx: dict, compositor: str) -> list[dict]:
         rows.append(not_measured("G4", "native", _failure(directory, "G4", "G4 scroll"), **ctx))
     rows += pacing_rows(directory, ctx, src)
     g6 = directory / "G6.csv"
-    if g6.is_file():
-        (row,) = _rows(g6)
+    g6_row = _rows(g6)[0] if g6.is_file() else None
+    if g6_row is not None and g6_row.get("status") != "captured":
+        rows.append(not_measured("G6", "native", "a stall log hit its 10,000-line cap, so the count is a "
+                                 "lower bound (see the raw capture)", **ctx))
+    elif g6_row is not None:
+        row = g6_row
         rows.append(metric("G6", "native", float(row["stalls_over_16ms"]), source=(
             f"{src}: UI-thread updates over 16 ms ({row['stalls_over_50ms']} over 50 ms) in "
             f"{float(row['duration_s']):.0f} s of library_grid and library_search, bench stall log"), **ctx))
@@ -127,8 +148,13 @@ def pacing_rows(directory: Path, ctx: dict, src: str) -> list[dict]:
     frames = sum(int(row["mangohud_frames"]) for row in rows)
     refreshes = sum(int(row["refreshes"]) for row in rows)
     if not rows or not frames or not refreshes:
-        reason = (_failure(directory, "G4", "G4 scroll") if not (directory / "G4.csv").is_file()
-                  else "the G4 capture wrote no frame-pacing rows")
+        skipped = directory / "G4-pacing.skipped"
+        if not (directory / "G4.csv").is_file():
+            reason = _failure(directory, "G4", "G4 scroll")
+        elif skipped.is_file():
+            reason = skipped.read_text().strip()[:200]
+        else:
+            reason = "the G4 capture wrote no frame-pacing rows"
         return [not_measured(key, "native", reason, **ctx)
                 for key in ("frame-pacing-mangohud", "frame-pacing-duplicates")]
     over = sum(float(row["over_interval_percent"]) * int(row["mangohud_frames"]) for row in rows) / frames

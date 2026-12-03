@@ -152,6 +152,9 @@ def _require_gates(args, driven: list[str]) -> None:
         absent = [tool for tool in ("mangohud", "gpu-screen-recorder", "ffmpeg") if shutil.which(tool) is None]
         if absent:
             raise CaptureError("MISSING_TOOL: " + ", ".join(absent))
+        if bench_compositor.planned_name() != "hyprland":
+            raise CaptureError("FRAME_PACING_SETUP: --frame-pacing needs a Hyprland session (the monitor scale "
+                               "of the recording region is checked through hyprctl)")
     if "G6" in driven and (args.variant != "C-gpui" or args.flatpak):
         raise CaptureError("NATIVE_ONLY: G6 reads the native UI's stall log; use --variant C-gpui with a "
                            "crosshook-ui --binary (not --flatpak)")

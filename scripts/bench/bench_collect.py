@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bench_capture import CaptureError, _signals_deferred, over_interval_percent, ready, stats, stop
-from bench_collect_pacing import PacingCapture, pacing_scale_at, poke
+from bench_collect_pacing import (MANGOHUD_CONSOLE_DURATION_S, MANGOHUD_DURATION_S, PacingCapture,
+                                  pacing_scale_at, poke)
 from bench_pacing import observation_text
 from bench_drivers import (
     CONSOLE_SCENARIOS,
@@ -209,7 +210,10 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
     env_s = prepare_scenario(scenario, env, args.flatpak) if metric == "G4" else env
     command_i, env_i = _launch_spec(command_for, env_s, present_dir, stall_log=session is not None,
                                     inject_stall_ms=getattr(args, "inject_stall_ms", None))
-    pacing = PacingCapture(present_dir, args.refresh_hz, find_window, pacing_scale_at) if pacing_rows is not None else None
+    pacing = None
+    if pacing_rows is not None:
+        duration = MANGOHUD_CONSOLE_DURATION_S if scenario in CONSOLE_SCENARIOS else MANGOHUD_DURATION_S
+        pacing = PacingCapture(present_dir, args.refresh_hz, find_window, pacing_scale_at, duration_s=duration)
     if pacing is not None:
         env_i.update(pacing.env)
     require_no_instance()  # a CrossHook started since the last check would absorb this launch
