@@ -31,6 +31,7 @@ use super::LaunchAction;
 use crate::{ServiceError, ViewModel};
 
 mod repair_proton;
+mod restore_failed;
 mod types;
 
 pub use repair_proton::{RepairProton, RepairProtonSource};
@@ -49,6 +50,9 @@ enum Awaiting {
     Dependencies { after_install: bool },
     /// Repair status after a successful restore (install completion).
     InstallVerify { install_succeeded: bool },
+    /// Repair status after a failed or pending restore (install completion),
+    /// for the backend's `repair_proton`; the completion stays the fallback.
+    InstallRestoreFailed,
     /// The repair call.
     Repair,
     /// Repair status after a repair.
@@ -70,6 +74,9 @@ pub struct DepGate {
     last_op: u64,
     /// Repair requirements seen this session, by prefix path.
     known_repairs: BTreeMap<String, RepairStatus>,
+    /// The repair status a failed or pending install restore reported, shown
+    /// when the backend status read after it fails or finds no row.
+    restore_fallback: Option<RepairStatus>,
 }
 
 impl DepGate {
@@ -90,6 +97,7 @@ impl DepGate {
             mount,
             last_op: 0,
             known_repairs: BTreeMap::new(),
+            restore_fallback: None,
         }
     }
 
@@ -154,6 +162,7 @@ impl DepGate {
         };
         self.op = Some(op);
         self.awaiting = Some(awaiting);
+        self.restore_fallback = None;
         op
     }
 
@@ -161,6 +170,7 @@ impl DepGate {
         self.state = GateState::Idle;
         self.op = None;
         self.awaiting = None;
+        self.restore_fallback = None;
     }
 
     /// Takes the result of `step` for `op` if it is the active one.
@@ -296,6 +306,7 @@ impl DepGate {
                 a,
                 Awaiting::LaunchRepairStatus
                     | Awaiting::InstallVerify { .. }
+                    | Awaiting::InstallRestoreFailed
                     | Awaiting::RepairVerify
             )
         };
@@ -324,8 +335,12 @@ impl DepGate {
                         Vec::new()
                     }
                 }
-                Err(error) => self.block_for_repair(action, verification_failure(&error)),
+                Err(error) => {
+                    let status = self.verification_failure(&error);
+                    self.block_for_repair(action, status)
+                }
             },
+            Awaiting::InstallRestoreFailed => self.on_restore_failed_status(action, result),
             Awaiting::RepairVerify => match result {
                 Ok(status) if status.is_busy() => self.show_busy(action, status),
                 Ok(status) if status.required => self.block_for_repair(action, status),
@@ -333,7 +348,10 @@ impl DepGate {
                     self.known_repairs.remove(&prefix);
                     self.check_packages(action)
                 }
-                Err(error) => self.block_for_repair(action, verification_failure(&error)),
+                Err(error) => {
+                    let status = self.verification_failure(&error);
+                    self.block_for_repair(action, status)
+                }
             },
             Awaiting::Dependencies { .. } | Awaiting::Repair => Vec::new(),
         }
@@ -425,17 +443,9 @@ impl DepGate {
         }
         match done.restore_state {
             // `Pending`: the restore never completed, so the prefix needs a
-            // repair just like a failed one.
-            RestoreState::Failed | RestoreState::Pending => self.block_for_repair(
-                action,
-                RepairStatus {
-                    required: true,
-                    state: Some(done.restore_state),
-                    last_error: done.restore_error,
-                    in_progress: false,
-                    repair_proton: None,
-                },
-            ),
+            // repair just like a failed one. The backend status names the
+            // Proton build the repair would use (`repair_proton`).
+            RestoreState::Failed | RestoreState::Pending => self.read_restore_failed_status(done),
             RestoreState::Succeeded => {
                 let Some(op) = self.op else {
                     return Vec::new();
@@ -512,16 +522,12 @@ impl DepGate {
                 self.awaiting = Some(Awaiting::RepairVerify);
                 vec![self.check_repair(op)]
             }
-            Err(error) => self.block_for_repair(action, RepairStatus::failed(error.message)),
+            Err(error) => {
+                let status = self.synthesized(RepairStatus::failed(error.message));
+                self.block_for_repair(action, status)
+            }
         }
     }
-}
-
-fn verification_failure(error: &ServiceError) -> RepairStatus {
-    RepairStatus::failed(format!(
-        "Unable to verify prefix repair status: {}",
-        error.message
-    ))
 }
 
 impl Default for DepGate {

@@ -7,15 +7,15 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crosshook_core::metadata::{MetadataStore, MetadataStoreError, PrefixVersionRestoreJournalRow};
+use crosshook_core::prefix_deps::runner::{ProtonBuild, ProtonBuildSource};
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
 };
 
 use super::super::seams::{
-    JournalStore, LocatedProton, MetadataJournalStore, PrefixInUse, PrefixVersionRestorer,
-    ProtonLocator, ToolProbe,
+    JournalStore, MetadataJournalStore, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
+    ToolProbe,
 };
-use super::super::RepairProtonSource;
 use crate::services::BoxFuture;
 
 /// Journal store over the real table with fault injection and a call log.
@@ -272,10 +272,11 @@ impl ProtonLocator for FixedProtonLocator {
         _canonical_prefix: &Path,
         _profile_id: Option<&str>,
         _requester: Option<&str>,
-    ) -> Option<LocatedProton> {
-        self.0.clone().map(|path| LocatedProton {
+    ) -> Option<ProtonBuild> {
+        self.0.clone().map(|path| ProtonBuild {
             path,
-            source: RepairProtonSource::InstallProfile,
+            source: ProtonBuildSource::Profile,
+            usable: true,
         })
     }
 }

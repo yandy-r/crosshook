@@ -14,9 +14,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use crosshook_core::metadata::PrefixVersionRestoreJournalRow;
-use crosshook_core::prefix_deps::runner::{
-    normalize_prefix_path, proton_build_name, sanitize_output_for_ui,
-};
+use crosshook_core::prefix_deps::runner::{normalize_prefix_path, sanitize_output_for_ui};
 use crosshook_core::prefix_deps::{
     PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
     PrefixVersionRestoreState,
@@ -29,7 +27,7 @@ use super::messages::{
 use super::seams::{
     JournalStore, NoProtonLocator, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
 };
-use super::types::{PrefixVersionRepairStatus, RepairProton, RepairProtonSource};
+use super::types::{PrefixVersionRepairStatus, RepairProton};
 use super::RecoveryLedger;
 use crate::services::BoxFuture;
 use crate::{AppError, AppErrorKind};
@@ -231,19 +229,11 @@ impl PrefixVersionJournal {
         let (tool, state) =
             validated.map_err(|error| AppError::validation("prefix_path", error))?;
         let repair_proton = (resolve_proton && tool == PrefixDepsTool::Winetricks).then(|| {
-            match self
-                .proton
-                .proton_for(Path::new(canonical), row.profile_id.as_deref(), requester)
-            {
-                Some(located) => RepairProton {
-                    source: located.source,
-                    build_name: proton_build_name(&located.path),
-                },
-                None => RepairProton {
-                    source: RepairProtonSource::Missing,
-                    build_name: None,
-                },
-            }
+            RepairProton::for_build(
+                self.proton
+                    .proton_for(Path::new(canonical), row.profile_id.as_deref(), requester)
+                    .as_ref(),
+            )
         });
         Ok(PrefixVersionRepairStatus {
             required: true,
@@ -435,14 +425,17 @@ impl PrefixVersionJournal {
             return Err(RecoveryResult::SkippedInUse);
         }
         if entry.plan.tool_type == PrefixDepsTool::Winetricks {
-            let located =
+            let build =
                 self.proton
                     .proton_for(Path::new(canonical), profile_id.as_deref(), requester);
             tracing::info!(
-                source = ?located.as_ref().map(|located| located.source),
+                source = ?build.as_ref().map(|build| build.source),
+                usable = build.as_ref().is_some_and(|build| build.usable),
                 "Windows-version restore replay Proton build"
             );
-            entry.plan.proton_path = located.map(|located| located.path);
+            // An unusable last candidate still goes into the plan: the restore
+            // then fails closed with "no wine and wineserver" before spawning.
+            entry.plan.proton_path = build.map(|build| build.path);
         }
         Ok(entry.plan)
     }

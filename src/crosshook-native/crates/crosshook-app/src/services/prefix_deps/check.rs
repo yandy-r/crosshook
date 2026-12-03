@@ -6,7 +6,7 @@ use std::path::Path;
 
 use chrono::Utc;
 use crosshook_core::launch::METHOD_STEAM_APPLAUNCH;
-use crosshook_core::prefix_deps::runner::{normalize_prefix_path, resolve_prefix_proton};
+use crosshook_core::prefix_deps::runner::{normalize_prefix_path, resolve_proton_build};
 use crosshook_core::prefix_deps::{BinaryDetectionResult, DependencyState, PrefixDependencyStatus};
 use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::settings::AppSettingsData;
@@ -130,11 +130,14 @@ impl PrefixDepsService {
         let steam_app_id = effective.as_ref().and_then(profile_steam_app_id);
         let canonical_prefix_path = normalize_prefix_path(prefix_path).ok();
         // The prefix's own build first: the profile's Proton may be a
-        // different build, whose Wine would "update" the prefix.
-        let proton_path = resolve_prefix_proton(
+        // different build, whose Wine would "update" the prefix. An unusable
+        // profile build is kept so the command fails with its specific text.
+        let proton_path = resolve_proton_build(
             Path::new(canonical_prefix_path.as_deref().unwrap_or(prefix_path)),
-            || effective.as_ref().and_then(profile_proton_path),
-        );
+            &|| effective.as_ref().and_then(profile_proton_path),
+            None,
+        )
+        .map(|build| build.path);
         let context = ToolContext {
             steam_app_id: steam_app_id.as_deref(),
             proton_path: proton_path.as_deref(),

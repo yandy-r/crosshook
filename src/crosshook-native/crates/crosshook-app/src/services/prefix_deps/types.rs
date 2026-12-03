@@ -1,6 +1,7 @@
 //! Wire types of the prefix-dependency service (moved from the Tauri command
 //! module; only additive fields).
 
+use crosshook_core::prefix_deps::runner::{proton_build_name, ProtonBuild, ProtonBuildSource};
 use crosshook_core::prefix_deps::{PrefixDependencyInstallOutcome, PrefixVersionRestoreState};
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,24 @@ pub struct RepairProton {
     pub build_name: Option<String>,
 }
 
+impl RepairProton {
+    /// What a repair would run with, from core's pick: a usable build by its
+    /// directory name, else `Missing` (an unusable last candidate cannot run
+    /// either). Blocking (host file test under Flatpak).
+    pub(crate) fn for_build(build: Option<&ProtonBuild>) -> Self {
+        match build.filter(|build| build.usable) {
+            Some(build) => Self {
+                source: build.source.into(),
+                build_name: proton_build_name(&build.path),
+            },
+            None => Self {
+                source: RepairProtonSource::Missing,
+                build_name: None,
+            },
+        }
+    }
+}
+
 /// Where a winetricks restore replay finds its Proton build, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,6 +84,16 @@ pub enum RepairProtonSource {
     /// No usable build: the repair fails until a profile that uses this
     /// prefix has a Proton build set.
     Missing,
+}
+
+impl From<ProtonBuildSource> for RepairProtonSource {
+    fn from(source: ProtonBuildSource) -> Self {
+        match source {
+            ProtonBuildSource::PrefixBuild => Self::PrefixBuild,
+            ProtonBuildSource::Profile => Self::InstallProfile,
+            ProtonBuildSource::RequestingProfile => Self::RequestingProfile,
+        }
+    }
 }
 
 /// Last automatic recovery of a prefix.

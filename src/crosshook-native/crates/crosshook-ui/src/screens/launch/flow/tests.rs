@@ -52,6 +52,8 @@ struct Backend {
     /// Hold the next repair-status reply until the test sends it.
     hold_repair: bool,
     held_repair: Option<tokio::sync::oneshot::Sender<()>>,
+    /// The repair-status reply; `None` reports a clean prefix.
+    repair_reply: Option<RepairStatus>,
     /// The dry-run result; `None` fails it.
     preview: Option<crate::bridge::DryRun>,
 }
@@ -162,7 +164,7 @@ impl DepGatePort for Fake {
                 Ok(RepairStatus::default())
             });
         }
-        Box::pin(ready(Ok(RepairStatus::default())))
+        Box::pin(ready(Ok(backend.repair_reply.clone().unwrap_or_default())))
     }
     fn dependency_status(
         &self,
@@ -681,4 +683,5 @@ fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContex
     );
 }
 
+mod gate_restore;
 mod reports;

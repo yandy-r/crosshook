@@ -837,15 +837,23 @@ requires Windows version repair before installing dependencies.` while one
   never opens the mono/gecko install prompts. Without a usable Proton build
   the check, install or restore fails with a `proton_path` validation error
   (fixed, path-free text) and winetricks never runs, so the host's system Wine
-  never touches a Proton prefix. Journal rows store no Proton path: a
-  replayed winetricks restore picks the first usable build of the prefix's
-  own, then the row's profile's, then (explicit repair only, YAN-2843) the
-  Proton of the profile asking for the repair when the prefix it launches in
+  never touches a Proton prefix. One ordered resolver, core
+  `resolve_proton_build` (YAN-2857), picks the build for the check, the
+  install, the replayed restore and an explicit repair, and returns it with
+  its source: the first usable build of the prefix's own, then the profile's
+  (the checking or installing profile, or the journal row's profile on a
+  replay), then (explicit repair only, YAN-2843) the Proton of the profile
+  asking for the repair when the prefix it launches in
   (`steam.compatdata_path` for a Steam launch, `runtime.prefix_path` for a
   Proton run) resolves to the same `pfx` (`repair_for`/`repair_status_for`; the Tauri
-  commands pass their `profile_name`). Startup and pre-install recovery never
-  use a requesting profile. It fails closed (row `failed`) when none is
-  available. The repair status's additive `repair_proton` (`source`:
+  commands pass their `profile_name`; a requester on another prefix is no
+  candidate). Journal rows store no Proton path. Startup and pre-install
+  recovery never use a requesting profile. When no build is usable, the last
+  candidate is still used if it names a build, so the command fails with "no
+  wine and wineserver binaries" (`ProtonWineNotFound`); with no build at all
+  it fails with "set the profile's Proton path" (`ProtonRequired`). The
+  prefix's own build is never that fallback. Either way winetricks never
+  runs and a replayed row ends `failed`. The repair status's additive `repair_proton` (`source`:
   `prefix_build`, `install_profile`, `requesting_profile` or `missing`, plus
   the build's directory name, never a path, without control or bidi
   characters and at most 64 characters; not resolved while a job holds the

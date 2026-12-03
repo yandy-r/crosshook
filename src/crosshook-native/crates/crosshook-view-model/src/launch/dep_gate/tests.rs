@@ -217,6 +217,16 @@ fn vitest_keeps_launch_blocked_and_preserves_the_pending_action_when_restoration
     auto_installing(LaunchAction::Trainer)
         .step(
             completed(true, RestoreState::Failed, Some("restore timed out")),
+            [check_repair(1)],
+        )
+        .step(
+            status_loaded(
+                1,
+                Ok(needs_repair(
+                    RestoreState::Failed,
+                    Some("restore timed out"),
+                )),
+            ),
             [],
         )
         .assert_state(|vm| {
@@ -514,7 +524,14 @@ fn vitest_blocks_for_repair_when_the_restore_outcome_is_pending_even_if_the_stat
 ) {
     let pending = needs_repair(RestoreState::Pending, None);
     auto_installing(LaunchAction::Game)
-        .step(completed(false, RestoreState::Pending, None), [])
+        .step(
+            completed(false, RestoreState::Pending, None),
+            [check_repair(1)],
+        )
+        .step(
+            status_loaded(1, Err(error("repair journal unavailable"))),
+            [],
+        )
         .assert_state(|vm| {
             assert_eq!(vm.repair_status(), Some(&pending));
             assert_eq!(vm.pending_action(), Some(LaunchAction::Game));
@@ -584,3 +601,5 @@ fn vitest_launches_normally_while_a_job_holds_the_prefix_without_a_repair_row() 
 }
 
 mod edge;
+
+mod restore_failed;
