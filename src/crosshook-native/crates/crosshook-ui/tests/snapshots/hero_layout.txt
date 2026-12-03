@@ -2,7 +2,7 @@
 hero.header 1154x244+91+87
 hero.portrait 120x180+91+151
 hero.tabs 1154x42+91+347
-hero.panel 1154x604+91+405
+hero.panel 1154x636+91+405
 tab:hero.tab.0 94x38+93+349
 tab:hero.tab.1 94x38+195+349
 tab:hero.tab.2 146x38+297+349
@@ -11,15 +11,15 @@ tab:hero.tab.4 85x38+544+349
 tab:hero.tab.5 138x38+637+349
 hero.section:Runtime 377x237+91+469
 hero.section:Active profile 377x237+480+469
-hero.section:Launch command 377x257+869+469
-hero.section:Trainer hook 377x237+91+738
-hero.section:Store metadata 377x161+480+738
-hero.section:Health and offline readiness 377x271+869+738
+hero.section:Launch command 377x289+869+469
+hero.section:Trainer hook 377x237+91+769
+hero.section:Store metadata 377x161+480+769
+hero.section:Health and offline readiness 377x271+869+769
 ## overview @ 1920x1080
 hero.header 1534x244+325+113
 hero.portrait 120x180+325+177
 hero.tabs 1534x42+325+373
-hero.panel 1534x603+325+431
+hero.panel 1534x634+325+431
 tab:hero.tab.0 94x38+327+375
 tab:hero.tab.1 94x38+429+375
 tab:hero.tab.2 146x38+531+375
@@ -28,10 +28,10 @@ tab:hero.tab.4 85x38+778+375
 tab:hero.tab.5 138x38+871+375
 hero.section:Runtime 297x237+325+495
 hero.section:Active profile 298x237+634+495
-hero.section:Launch command 297x279+944+495
+hero.section:Launch command 297x311+944+495
 hero.section:Trainer hook 298x237+1253+495
 hero.section:Store metadata 297x161+1562+495
-hero.section:Health and offline readiness 1534x248+325+786
+hero.section:Health and offline readiness 1534x248+325+817
 ## history @ 1280x800
 hero.header 1154x244+91+87
 hero.portrait 120x180+91+151

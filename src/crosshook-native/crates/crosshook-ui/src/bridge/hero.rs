@@ -172,6 +172,17 @@ pub fn hero_host(session: &Session) -> HeroHost {
         trainer: Some(Rc::new(super::AppTrainer::new(session))),
         trainer_clipboard: Some(Rc::new(crate::platform::clipboard::SystemClipboard)),
         discover: Some(super::discovery_host(session)),
+        // The shell adds its overlays, announcer, nag board and history router.
+        launch_options: Some(crate::screens::launch::subtabs::LaunchOptionsHost {
+            port: Rc::new(super::AppLaunchOptions::new(session)),
+            clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),
+            announcer: None,
+            overlays: None,
+            protondb: Some(Rc::new(super::AppProtonDb::new(session))),
+            links: Some(super::external_links(session)),
+            nags: None,
+            on_select: None,
+        }),
     }
 }
 

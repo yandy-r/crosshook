@@ -10,7 +10,6 @@ use crosshook_widgets::focus::RouteKey;
 use gpui::{point, px, App, Context, Window};
 
 use super::{Route, Shell};
-use crate::screens::hero::selected_tab_focus_id;
 use crate::shell::history::{Navigation, NavigationEffect, RouteState, Viewport};
 
 impl Shell {
@@ -147,7 +146,7 @@ impl Shell {
         workspace.update(cx, |workspace, cx| workspace.defer_departure(cx, resume))
     }
 
-    fn apply_navigation(
+    pub(super) fn apply_navigation(
         &mut self,
         intent: Navigation<Route>,
         window: &mut Window,
@@ -186,12 +185,13 @@ impl Shell {
     }
 
     fn capture_route(&mut self, cx: &App) {
-        let viewport = if let Some(hero) = self.hero_page(cx) {
+        let viewport = if let Some(hero) = self.hero_page(cx).cloned() {
             let screen = hero.read(cx);
             let offset = screen.scroll_handle().offset().y;
             if let Some(tab) = screen.view_model().tab() {
                 self.history.reduce(Navigation::RememberHeroTab(tab));
             }
+            self.capture_launch_sub_tab(&hero, cx);
             Viewport {
                 scroll_y: f32::from(offset),
                 selection: None,
@@ -233,6 +233,7 @@ impl Shell {
     }
 
     fn restore_route(&mut self, from_hero: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let from_strip = self.focus_on_hero_strip();
         let mut destination = self.route_state().clone();
         let card = destination
             .hero
@@ -264,7 +265,7 @@ impl Shell {
         let filter = destination.library_filter;
         let mut key = destination.route.key();
         if let (Some(hero), Some(location), Some(card)) =
-            (self.hero.clone(), destination.hero, card)
+            (self.hero.clone(), destination.hero.clone(), card)
         {
             // Hero covers the list, but the list behind it keeps the
             // filter this location was opened with.
@@ -289,7 +290,7 @@ impl Shell {
                     .set_offset(point(px(0.0), px(viewport.scroll_y)));
             });
             key = RouteKey::new("library.hero");
-            self.request_focus(selected_tab_focus_id(hero.read(cx)));
+            self.restore_hero_tab_and_focus(&hero, &location, from_strip, cx);
         } else if destination.route == Route::Settings {
             if let Some(section) = destination.settings_section {
                 if let Some(settings) = self.settings.clone() {

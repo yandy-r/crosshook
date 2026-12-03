@@ -31,6 +31,8 @@ fn a_steam_profile_shows_its_compatdata_and_proton_paths() {
     profile.game.custom_portrait_art_path = " /media/portrait.webp ".into();
     profile.launch.network_isolation = true;
     profile.pre_launch_hooks = vec![LaunchHook::default()];
+    profile.launch.optimizations.enabled_option_ids =
+        vec!["disable_steam_input".into(), "show_mangohud_overlay".into()];
 
     let hero = HeroProfile::from_profile(&profile);
     assert_eq!(hero.game_name, "Elden Ring");
@@ -41,6 +43,10 @@ fn a_steam_profile_shows_its_compatdata_and_proton_paths() {
     assert_eq!(hero.proton_path, "/steam/proton");
     assert_eq!(hero.pre_launch_hooks, 1);
     assert_eq!(hero.post_exit_hooks, 0);
+    assert_eq!(
+        hero.launch_optimizations,
+        ["disable_steam_input", "show_mangohud_overlay"]
+    );
     assert!(hero.network_isolation);
     assert!(!hero.has_trainer());
 }

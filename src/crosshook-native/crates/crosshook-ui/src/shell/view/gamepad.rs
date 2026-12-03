@@ -131,11 +131,18 @@ impl Shell {
         if !self.history_input_allowed(window, cx) {
             return;
         }
+        // Inside Hero's Launch options tab, B first returns to the Hero tab strip (M3-08).
+        if self.launch_options_up(window, cx) {
+            return;
+        }
         match self.route().info().gamepad.back {
             GamepadBackBehavior::ContentThenHistory => {
                 let in_content = self.focus.zones().focused().is_none()
                     || self.focus.zones().zone() == Zone::Content;
-                if in_content {
+                if in_content && self.hero_page(cx).is_some() {
+                    // Hero's tab entries are one level: B leaves the page past them.
+                    self.leave_hero(window, cx);
+                } else if in_content {
                     self.go_back(window, cx);
                 } else {
                     self.skip_to_content(window, cx);

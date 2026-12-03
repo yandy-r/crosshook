@@ -3,15 +3,19 @@
 
 use std::rc::Rc;
 
+use crosshook_view_model::launch::options::LaunchSubTab;
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_widgets::overlay::{Announcer, Overlays};
 
-use gpui::Entity;
+use gpui::{App, Entity, Window};
 
 use crate::bridge::{LaunchOptionsPort, ProtonDbPort};
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
 use crate::screens::nag_board::NagBoard;
+
+/// Routes a sub-tab the user picked through the shell's navigation history.
+pub type SelectSubTabFn = Rc<dyn Fn(LaunchSubTab, &mut Window, &mut App)>;
 
 /// What the launch options sub-tabs need from the host.
 #[derive(Clone)]
@@ -36,6 +40,10 @@ pub struct LaunchOptionsHost {
     /// facts say whether the session runs inside gamescope, for the
     /// Gamescope tab's warning. Read only; `None` never warns.
     pub nags: Option<Entity<NagBoard>>,
+    /// Takes a sub-tab the user picks (M3-08): the shell pushes it as a
+    /// history location and shows it with
+    /// [`super::LaunchSubTabs::restore_tab`]. `None` selects in place.
+    pub on_select: Option<SelectSubTabFn>,
 }
 
 /// The shown profile as the host knows it.

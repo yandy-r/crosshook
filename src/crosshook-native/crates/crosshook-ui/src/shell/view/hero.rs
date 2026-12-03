@@ -20,10 +20,20 @@ use crosshook_view_model::ViewModel as _;
 /// Frames a pending focus request waits for its control to be drawn before it is dropped.
 const FOCUS_ATTEMPTS: u8 = 3;
 
+/// What a pending focus request lands on.
+#[derive(Debug, Clone)]
+enum FocusTarget {
+    /// A known control.
+    Id(FocusId),
+    /// The selected tab of the launch options sub-tab strip, resolved when
+    /// drawn (a restored sub-tab is applied once its profile syncs).
+    LaunchOptions,
+}
+
 /// A focus request applied once its control has been drawn.
 #[derive(Debug, Clone)]
 pub(super) struct PendingFocus {
-    id: FocusId,
+    target: FocusTarget,
     attempts: u8,
 }
 
@@ -74,7 +84,7 @@ impl Shell {
             hero.update(cx, HeroScreen::sync_editor);
         } else if let Some(factory) = factory {
             let workspace = factory(self.overlays.clone(), window, cx);
-            workspace.update(cx, |view, cx| view.guard_window_close(window, cx));
+            // The shell's close guard (`install_close_guard`) covers this editor.
             cx.observe(&workspace, |shell, _, cx| {
                 shell.sync_hero_favorite(cx);
                 cx.notify();
@@ -195,10 +205,7 @@ impl Shell {
             });
         }
         let mut destination = RouteState::page(Route::Library);
-        destination.hero = Some(HeroLocation {
-            profile: card.name,
-            tab,
-        });
+        destination.hero = Some(HeroLocation::new(card.name, tab));
         // Hero keeps the filter of the list it was opened from, so Back
         // from Hero restores that filter (YAN-2790).
         if let Some(library) = &self.library {
@@ -255,16 +262,14 @@ impl Shell {
         });
     }
 
-    /// The Hero Back button and Escape can still close the page if its Library entry has aged out.
+    /// The Hero Back button and Escape leave the page in one step, past its tab entries (and
+    /// still close it when its Library entry has aged out). Escape inside the Launch options
+    /// tab first returns to the tab strip.
     pub(super) fn exit_hero(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.hero_page(cx).is_none() {
             return false;
         }
-        if self.history.can_go_back() {
-            self.go_back(window, cx);
-        } else {
-            self.redirect_to(self.library_destination(cx), window, cx);
-        }
+        self.leave_hero(window, cx);
         true
     }
 
@@ -345,14 +350,12 @@ impl Shell {
                     self.open_classic(Some(target), cx);
                 }
             }
+            HeroEvent::EnterLaunchOptions => {
+                self.request_launch_options_focus();
+                cx.notify();
+            }
             HeroEvent::TabCycled => {
-                let on_strip = self
-                    .focus
-                    .zones()
-                    .focused()
-                    .and_then(|id| id.as_str().strip_prefix(hero::TABS_PREFIX))
-                    .is_some_and(|rest| rest.starts_with('.'));
-                if on_strip {
+                if self.focus_on_hero_strip() {
                     let id = self
                         .hero
                         .as_ref()
@@ -384,7 +387,15 @@ impl Shell {
     /// Focuses `id` once it is drawn (within [`FOCUS_ATTEMPTS`] frames).
     pub(super) fn request_focus(&mut self, id: Option<FocusId>) {
         self.pending_focus = id.map(|id| PendingFocus {
-            id,
+            target: FocusTarget::Id(id),
+            attempts: FOCUS_ATTEMPTS,
+        });
+    }
+
+    /// Focuses the launch options sub-tab strip's selected tab once it is drawn.
+    pub(super) fn request_launch_options_focus(&mut self) {
+        self.pending_focus = Some(PendingFocus {
+            target: FocusTarget::LaunchOptions,
             attempts: FOCUS_ATTEMPTS,
         });
     }
@@ -395,8 +406,14 @@ impl Shell {
         let Some(mut pending) = self.pending_focus.take() else {
             return;
         };
+        let id = match &pending.target {
+            FocusTarget::Id(id) => Some(id.clone()),
+            FocusTarget::LaunchOptions => self
+                .hero_page(cx)
+                .and_then(|hero| hero.read(cx).launch_options_focus_id(cx)),
+        };
         // Reveals too: a reopened hero keeps its scroll offset, which may hide the tab strip.
-        if self.focus.focus_and_reveal(&pending.id, window, cx) {
+        if id.is_some_and(|id| self.focus.focus_and_reveal(&id, window, cx)) {
             return;
         }
         pending.attempts = pending.attempts.saturating_sub(1);

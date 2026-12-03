@@ -423,6 +423,9 @@ impl Shell {
             }))
             // Escape reaches the shell only with no overlay open (the overlay host propagates).
             .on_action(cx.listener(|shell, _: &DismissOverlay, window, cx| {
+                if shell.launch_options_up(window, cx) {
+                    return;
+                }
                 if !shell.exit_hero(window, cx) {
                     cx.propagate();
                 }

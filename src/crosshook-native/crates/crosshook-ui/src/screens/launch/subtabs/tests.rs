@@ -12,7 +12,7 @@ use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 
 mod command_args;
 pub(super) mod drawn;
-mod fake;
+pub(crate) mod fake;
 mod fake_gamescope;
 mod fake_mangohud;
 mod fake_optimizations;
@@ -25,9 +25,9 @@ mod protondb_switch;
 mod steam;
 mod switching;
 
-use fake::Fake;
+pub(crate) use fake::Fake;
 
-pub(super) fn record(pairs: &[(&str, &str)]) -> EnvVarRecord {
+pub(crate) fn record(pairs: &[(&str, &str)]) -> EnvVarRecord {
     pairs
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -62,7 +62,7 @@ pub(super) fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSu
 }
 
 /// The host over `fake`, without a nag board.
-pub(super) fn host(fake: &Fake) -> LaunchOptionsHost {
+pub(crate) fn host(fake: &Fake) -> LaunchOptionsHost {
     LaunchOptionsHost {
         port: Rc::new(fake.clone()),
         clipboard: fake.0.borrow().clipboard.clone(),
@@ -71,11 +71,12 @@ pub(super) fn host(fake: &Fake) -> LaunchOptionsHost {
         protondb: Some(Rc::new(fake.clone())),
         links: None,
         nags: None,
+        on_select: None,
     }
 }
 
 /// Edits the Environment draft as the table would report it and blurs row `index`.
-pub(super) fn edit_rows(
+pub(crate) fn edit_rows(
     tabs: &Entity<LaunchSubTabs>,
     rows: Vec<KeyValueRow>,
     blur: Option<usize>,

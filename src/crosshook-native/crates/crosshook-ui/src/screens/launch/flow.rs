@@ -48,6 +48,9 @@ use crate::screens::prefix_deps::PrefixDepsPanel;
 mod gate;
 mod reports;
 mod sessions;
+mod settle;
+
+pub use settle::BeforeLaunch;
 
 pub use gate::install_error_text;
 pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
@@ -119,6 +122,9 @@ pub struct LaunchFlow {
     nags: Option<Entity<NagBoard>>,
     /// Hero Detail's shown tab as last reported by the shell's hero observer.
     last_tab: Option<HeroTab>,
+    /// Settles the launch options' pending writes before a launch reads the
+    /// profile (set by the shell; `None` launches at once).
+    before_launch: Option<BeforeLaunch>,
     _events: Task<()>,
 }
 
@@ -176,6 +182,7 @@ impl LaunchFlow {
             target: None,
             target_generation: 0,
             pending_launch: None,
+            before_launch: None,
             gate: DepGate::default(),
             prefix_deps,
             gate_modal: None,
@@ -420,6 +427,14 @@ impl LaunchFlow {
     /// The platform facts are re-read first (Classic's `check_gamescope_session`), so the
     /// gamescope notice and the status strip show the session as it is now.
     pub fn request_launch(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
+        if self.settle_before_launch(action, cx) {
+            return;
+        }
+        self.launch_now(action, cx);
+    }
+
+    /// [`Self::request_launch`] once pending option writes are on disk.
+    fn launch_now(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
         self.refresh_platform(cx);
         if self.target.is_none() && self.profile.is_some() {
             // The target is still loading (a profile switch): launch once it arrives.

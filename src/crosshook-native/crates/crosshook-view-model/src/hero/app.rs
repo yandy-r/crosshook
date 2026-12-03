@@ -52,6 +52,7 @@ impl HeroProfile {
             proton_path: non_blank(&profile.runtime.proton_path, &profile.steam.proton_path),
             pre_launch_hooks: profile.pre_launch_hooks.len(),
             post_exit_hooks: profile.post_exit_hooks.len(),
+            launch_optimizations: profile.launch.optimizations.enabled_option_ids.clone(),
             network_isolation: profile.launch.network_isolation,
             trainer_type: match profile.trainer.trainer_type.trim() {
                 "" => "unknown".to_owned(),

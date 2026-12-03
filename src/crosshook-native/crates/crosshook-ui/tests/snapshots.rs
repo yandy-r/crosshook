@@ -10,6 +10,8 @@
 #[allow(dead_code)]
 #[path = "support/fake_launch.rs"]
 mod fake_launch;
+#[path = "support/fixed_launch_options.rs"]
+mod fixed_launch_options;
 #[path = "support/hero_shell.rs"]
 mod hero_shell;
 #[path = "support/library_rails.rs"]
@@ -185,9 +187,19 @@ fn compare_cases() -> Result<()> {
             (1280, 800),
         ),
         (
+            "hero-launch-options-1440x900",
+            Scenario::HeroLaunchOptions,
+            (1440, 900),
+        ),
+        (
             "hero-launch-options-1920x1080",
             Scenario::HeroLaunchOptions,
             (1920, 1080),
+        ),
+        (
+            "hero-launch-options-2560x1440",
+            Scenario::HeroLaunchOptions,
+            (2560, 1440),
         ),
         ("profile-editor-1280x800", Scenario::Editor, (1280, 800)),
         ("profile-editor-1920x1080", Scenario::Editor, (1920, 1080)),

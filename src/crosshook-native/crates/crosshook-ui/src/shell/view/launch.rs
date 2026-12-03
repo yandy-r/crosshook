@@ -16,8 +16,10 @@ use crate::platform::clipboard::{Clipboard, MemoryClipboard};
 use crate::screens::console::{Console, ConsoleFrame, PersistCollapsed};
 use crate::screens::hero::HeroScreen;
 use crate::screens::launch::flow::{LaunchFlow, LaunchHost};
+use crate::screens::launch::subtabs::LaunchSubTabs;
 use crate::screens::nag_board::NagBoard;
 use crate::shell::layout::{ConsoleMode, ShellLayout};
+use crosshook_view_model::launch::warnings::LaunchWarning;
 
 /// What the launch flows and the console need from outside.
 #[derive(Clone)]
@@ -94,6 +96,18 @@ pub(super) fn create(
                 }));
             });
         }
+        if let Some(options) = hero
+            .as_ref()
+            .and_then(|hero| hero.read(cx).launch_options().cloned())
+        {
+            let settle = options.clone();
+            flow.update(cx, |flow, _| {
+                flow.set_before_launch(Rc::new(move |then, cx| {
+                    settle.update(cx, |options, cx| options.settle_then(then, cx));
+                }));
+            });
+            forward_warnings(flow, options, cx);
+        }
         if let Some(hero) = hero {
             let flow = flow.clone();
             cx.observe(hero, move |_, hero, cx| {
@@ -116,6 +130,32 @@ pub(super) fn create(
         }
     }
     (console, flow)
+}
+
+/// Forwards a started launch's advisories to the launch options' Offline
+/// sub-tab, and their clearing (a sessions reset) as a reset, whenever they
+/// change.
+fn forward_warnings(
+    flow: &Entity<LaunchFlow>,
+    options: Entity<LaunchSubTabs>,
+    cx: &mut Context<Shell>,
+) {
+    let mut last: Vec<LaunchWarning> = Vec::new();
+    cx.observe(flow, move |_, flow, cx| {
+        let shown = flow.read(cx).warnings().shown().to_vec();
+        if shown == last {
+            return;
+        }
+        options.update(cx, |options, cx| {
+            if shown.is_empty() {
+                options.on_sessions_reset(cx);
+            } else {
+                options.on_launch_warnings(&shown, cx);
+            }
+        });
+        last = shown;
+    })
+    .detach();
 }
 
 impl Shell {

@@ -26,7 +26,7 @@ use crate::bridge::{
 };
 
 #[derive(Default)]
-pub(in super::super) struct Backend {
+pub(crate) struct Backend {
     /// The record each profile loads.
     pub records: BTreeMap<String, EnvVarRecord>,
     /// Every committed write: profile and record.
@@ -159,7 +159,7 @@ impl ProtonDbPort for Fake {
 }
 
 #[derive(Clone, Default)]
-pub(in super::super) struct Fake(pub Rc<RefCell<Backend>>);
+pub(crate) struct Fake(pub Rc<RefCell<Backend>>);
 
 impl LaunchOptionsPort for Fake {
     fn offline_readiness(&self, name: String) -> LocalFuture<Result<OfflineReport, ServiceError>> {

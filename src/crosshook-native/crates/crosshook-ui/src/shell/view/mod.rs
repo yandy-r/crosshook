@@ -14,6 +14,7 @@ mod gamepad;
 #[cfg(test)]
 mod gamepad_tests;
 mod hero;
+mod hero_launch;
 mod launch;
 mod nags;
 #[cfg(all(test, feature = "test-support"))]
@@ -234,12 +235,18 @@ impl Shell {
         if let (Some(library), Some(open)) = (library_host.as_mut(), open_wizard.clone()) {
             library.add_game = Some(open);
         }
+        // Before Hero (its launch options read the gamescope session flag) and the
+        // Settings page (it resets the dismissed tips through the board).
+        let nags = nags::create(&host, &overlays, cx);
         let hero = match (library_host.as_mut(), host.hero.clone()) {
             (Some(library), Some(hero_host)) => {
+                let hero_host =
+                    hero_launch::wire_host(hero_host, &overlays, &announcer, nags.as_ref(), cx);
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
                 screen.update(cx, |hero, cx| {
                     hero.set_trainer_overlays(overlays.clone(), cx);
                 });
+                hero_launch::route_tabs(&screen, cx);
                 let factory = library.crud.clone();
                 cx.observe_in(&screen, window, move |shell, screen, window, cx| {
                     shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
@@ -266,8 +273,6 @@ impl Shell {
             .detach();
             screen
         });
-        // Before the Settings page: it resets the dismissed tips through the board.
-        let nags = nags::create(&host, &overlays, cx);
         let settings = host.settings.clone().map(|mut settings_host| {
             if open_wizard.is_some() {
                 settings_host.setup_wizard = open_wizard;
@@ -375,6 +380,9 @@ impl Shell {
             shell.start_gamepad(window, cx);
         }
         shell.start_first_run(window, cx);
+        if shell.hero.is_some() {
+            shell.install_close_guard(window, cx);
+        }
         shell
     }
 

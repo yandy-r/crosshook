@@ -1,5 +1,6 @@
 use super::*;
 use crate::install::InstallTab;
+use crate::launch::options::LaunchSubTab;
 use crate::library::LibraryFilter;
 use crate::settings::SettingsSection;
 use crate::testing::Script;
@@ -19,10 +20,7 @@ const TRANSITION: [NavigationEffect; 2] = [
 fn navigation_restores_library_viewport_and_hero_tab() {
     let library = RouteState::page("library");
     let mut hero = library.clone();
-    hero.hero = Some(HeroLocation {
-        profile: "game".into(),
-        tab: HeroTab::Trainer,
-    });
+    hero.hero = Some(HeroLocation::new("game", HeroTab::Trainer));
 
     let viewport = Viewport {
         scroll_y: -540.0,
@@ -173,10 +171,7 @@ fn a_profile_rename_rewrites_old_entries_without_a_navigation_step() {
     let mut library = RouteState::page("library");
     library.viewport.selection = Some("old".into());
     let mut hero = RouteState::page("library");
-    hero.hero = Some(HeroLocation {
-        profile: "old".into(),
-        tab: HeroTab::Profiles,
-    });
+    hero.hero = Some(HeroLocation::new("old", HeroTab::Profiles));
     let _ = Script::new(NavHistory::new(library))
         .step(Navigation::Push(hero), TRANSITION)
         .step(Navigation::Back, TRANSITION)
@@ -248,4 +243,120 @@ fn other_routes_keep_the_default_install_tab_and_back_restores_the_tab() {
     let _ = history.reduce(Navigation::Back);
     assert_eq!(history.current().route, "install");
     assert_eq!(history.current().install_tab, InstallTab::Update);
+}
+
+fn hero_at(tab: HeroTab, sub_tab: Option<LaunchSubTab>) -> RouteState<&'static str> {
+    let mut route = RouteState::page("library");
+    let location = HeroLocation::new("game", tab);
+    route.hero = Some(match sub_tab {
+        Some(sub_tab) => location.with_launch_tab(sub_tab),
+        None => location,
+    });
+    route
+}
+
+#[test]
+fn hero_tabs_and_launch_sub_tabs_are_locations_so_back_and_forward_walk_them() {
+    let overview = hero_at(HeroTab::Overview, None);
+    let launch = hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Offline));
+    let mangohud = hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::MangoHud));
+    let _ = Script::new(NavHistory::new(overview.clone()))
+        .step(Navigation::Push(launch.clone()), TRANSITION)
+        .step(Navigation::Push(mangohud.clone()), TRANSITION)
+        // Re-selecting the shown sub-tab is the same location.
+        .step(Navigation::Push(mangohud.clone()), [])
+        .assert_state(|history| assert_eq!(history.back_len(), 2))
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &launch))
+        .step(Navigation::Back, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &overview))
+        .step(Navigation::Forward, TRANSITION)
+        .step(Navigation::Forward, TRANSITION)
+        .assert_state(|history| assert_eq!(history.current(), &mangohud));
+}
+
+#[test]
+fn a_sub_tab_is_remembered_only_on_the_launch_options_tab() {
+    let _ = Script::new(NavHistory::new(hero_at(HeroTab::LaunchOptions, None)))
+        .step(
+            Navigation::RememberLaunchSubTab(LaunchSubTab::Gamescope),
+            [],
+        )
+        .assert_state(|history| {
+            assert_eq!(
+                history.current(),
+                &hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Gamescope))
+            );
+        })
+        // Leaving the tab drops its sub-tab; other tabs never take one.
+        .step(Navigation::RememberHeroTab(HeroTab::Overview), [])
+        .step(Navigation::RememberLaunchSubTab(LaunchSubTab::MangoHud), [])
+        .assert_state(|history| {
+            assert_eq!(history.current(), &hero_at(HeroTab::Overview, None));
+        })
+        // Re-remembering the same tab keeps the captured sub-tab.
+        .step(Navigation::RememberHeroTab(HeroTab::LaunchOptions), [])
+        .step(Navigation::RememberLaunchSubTab(LaunchSubTab::Offline), [])
+        .step(Navigation::RememberHeroTab(HeroTab::LaunchOptions), [])
+        .assert_state(|history| {
+            assert_eq!(
+                history.current(),
+                &hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Offline))
+            );
+        });
+    assert_eq!(
+        HeroLocation::new("game", HeroTab::Trainer).with_launch_tab(LaunchSubTab::Offline),
+        HeroLocation::new("game", HeroTab::Trainer)
+    );
+}
+
+#[test]
+fn back_by_leaves_every_tab_entry_of_a_hero_page_in_one_transition() {
+    let library = RouteState::page("library");
+    let overview = hero_at(HeroTab::Overview, None);
+    let launch = hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Offline));
+    let mut history = Script::new(NavHistory::new(library.clone()))
+        .step(Navigation::Push(overview.clone()), TRANSITION)
+        .step(Navigation::Push(launch.clone()), TRANSITION)
+        .step(Navigation::BackBy(3), [])
+        .step(Navigation::BackBy(0), [])
+        .into_inner();
+    let steps = history.back_steps_to(|entry| entry.hero.is_none());
+    assert_eq!(steps, Some(2));
+    assert_eq!(
+        history.back_steps_to(|entry| entry.route == "settings"),
+        None
+    );
+    let _ = Script::new(std::mem::replace(
+        &mut history,
+        NavHistory::new(RouteState::page("x")),
+    ))
+    .step(Navigation::BackBy(2), TRANSITION)
+    .assert_state(|history| {
+        assert_eq!(history.current(), &library);
+        assert_eq!(history.forward_len(), 2);
+    })
+    // Forward walks the skipped tabs back in order.
+    .step(Navigation::Forward, TRANSITION)
+    .assert_state(|history| assert_eq!(history.current(), &overview))
+    .step(Navigation::Forward, TRANSITION)
+    .assert_state(|history| assert_eq!(history.current(), &launch));
+}
+
+#[test]
+fn a_push_after_back_by_clears_the_skipped_entries() {
+    let library = RouteState::page("library");
+    let launch = hero_at(HeroTab::LaunchOptions, Some(LaunchSubTab::Offline));
+    let _ = Script::new(NavHistory::new(library))
+        .step(
+            Navigation::Push(hero_at(HeroTab::Overview, None)),
+            TRANSITION,
+        )
+        .step(Navigation::Push(launch), TRANSITION)
+        .step(Navigation::BackBy(2), TRANSITION)
+        .step(Navigation::Push(RouteState::page("settings")), TRANSITION)
+        .assert_state(|history| {
+            assert_eq!(history.forward_len(), 0);
+            assert_eq!(history.back_len(), 1);
+        });
 }

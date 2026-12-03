@@ -687,3 +687,4 @@ fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContex
 
 mod gate_restore;
 mod reports;
+mod settle;

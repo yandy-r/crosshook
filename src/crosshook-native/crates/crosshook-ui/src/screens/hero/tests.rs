@@ -36,6 +36,8 @@ use crate::shell::{Shell, ShellHost};
 
 mod a11y;
 #[cfg(feature = "test-support")]
+mod launch_options;
+#[cfg(feature = "test-support")]
 mod profile_actions;
 #[cfg(feature = "test-support")]
 mod profile_navigation;
@@ -204,6 +206,7 @@ fn shell_host() -> (ShellHost, Harness) {
         trainer: None,
         trainer_clipboard: None,
         discover: None,
+        launch_options: None,
     };
     let handoffs = backend.clone();
     let host = ShellHost {
@@ -405,12 +408,16 @@ fn ctrl_page_keys_cycle_tabs_and_the_tab_survives_route_switches(cx: &mut TestAp
     settle(cx);
     assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
 
-    // Escape steps back to the Library. Forward reopens the saved game and tab.
+    // Escape leaves the page past its tab entries, back to the Library.
+    // Forward reopens the game, and walks its tab entries in order (M3-08).
     cx.simulate_keystrokes("escape");
     settle(cx);
     assert_eq!(tab(&view, cx), None);
     assert_eq!(focused(&view, cx).as_deref(), Some("library.grid"));
     cx.simulate_keystrokes("alt-right");
+    settle(cx);
+    assert_eq!(tab(&view, cx), Some(HeroTab::Overview));
+    cx.simulate_keystrokes("alt-right alt-right alt-right");
     settle(cx);
     assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
     assert_eq!(
@@ -456,18 +463,16 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
     focus(&view, cx, tab_focus_id(0));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
-    // Trainer is ported (M2-10); the remaining placeholders hand off.
-    for t in [
-        HeroTab::LaunchOptions,
-        HeroTab::History,
-        HeroTab::Compatibility,
-    ] {
-        // Skip the ported Trainer tab in the strip walk.
-        if t == HeroTab::History {
-            cx.simulate_keystrokes("right");
-            cx.run_until_parked();
-            assert_eq!(tab(&view, cx), Some(HeroTab::Trainer));
-        }
+    // Launch options (M3-08) and Trainer (M2-10) are ported; the remaining
+    // placeholders hand off.
+    for ported in [HeroTab::LaunchOptions, HeroTab::Trainer] {
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        assert_eq!(tab(&view, cx), Some(ported));
+        assert!(owning_issue(ported).is_none(), "{ported:?} is ported");
+        assert!(cx.debug_bounds("hero.placeholder").is_none());
+    }
+    for t in [HeroTab::History, HeroTab::Compatibility] {
         assert!(owning_issue(t).is_some(), "{t:?} names its issue");
         cx.simulate_keystrokes("right");
         cx.run_until_parked();
@@ -485,7 +490,7 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
         let strip = HeroTab::ALL.iter().position(|x| *x == t).expect("listed");
         focus(&view, cx, tab_focus_id(strip));
     }
-    assert_eq!(harness.backend.borrow().handoffs.len(), 3);
+    assert_eq!(harness.backend.borrow().handoffs.len(), 2);
     // The failed handoff is reported on the card; the native UI keeps running.
     let error = view.read_with(cx, shell_handoff_error);
     assert!(error.is_some_and(|e| e.contains("Classic UI is not installed")));
