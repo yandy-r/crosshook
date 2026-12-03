@@ -417,6 +417,14 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   on every ending (game gone, appear timeout, reset), right after it
   deregisters (so a trainer started then finds no game to link to); a
   refused handoff cascades in the finalizer.
+- **Steam trainers.** A `steam_applaunch` trainer runs through core's direct
+  Proton trainer builder (`build_steam_trainer_command`, `proton_run`
+  semantics on the Steam prefix) on native and Flatpak builds, so the
+  session's child is the trainer's own Proton (or gamescope) process: the
+  session lasts as long as the trainer, the gamescope watchdog follows the
+  same predicate as a `proton_run` trainer, and the game's
+  `cancel_linked_children` cascade reaches it (YAN-2842). The trainer never
+  goes through `steam-launch-trainer.sh`, which detached its runner.
 - **Post-exit pipe drain.** A piped (Proton) session ends when its own child exits,
   not when the last holder of its output pipes does: a Proton game's
   `wineserver` inherits the game's stdout and stderr and stays up while a

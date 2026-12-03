@@ -53,38 +53,17 @@ pub(super) enum Metadata {
     Disabled,
 }
 
-/// How a scripted child is wired.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ScriptMode {
-    /// Piped stdout and stderr, as the Proton builders configure them.
-    Piped,
-    /// Output appended to the path after `--log-file` in the captured args,
-    /// as the real Steam helper does.
-    LogFile,
-}
-
-/// One scripted child: a `sh -c` body plus its stdio wiring.
+/// One scripted child: a `sh -c` body with piped stdout and stderr, as the
+/// Proton builders configure them.
 #[derive(Debug, Clone)]
 pub(super) struct Script {
     pub(super) body: String,
-    pub(super) mode: ScriptMode,
 }
 
 impl Script {
     /// A child with piped stdout and stderr.
     pub(super) fn piped(body: impl Into<String>) -> Self {
-        Self {
-            body: body.into(),
-            mode: ScriptMode::Piped,
-        }
-    }
-
-    /// A child whose output goes to the `--log-file` path.
-    pub(super) fn log_file(body: impl Into<String>) -> Self {
-        Self {
-            body: body.into(),
-            mode: ScriptMode::LogFile,
-        }
+        Self { body: body.into() }
     }
 }
 
@@ -109,14 +88,6 @@ impl CapturedCommand {
                 .collect(),
             current_dir: std.get_current_dir().map(ToOwned::to_owned),
         }
-    }
-
-    /// The path following `--log-file`, if present.
-    pub(super) fn log_file_arg(&self) -> Option<PathBuf> {
-        self.args
-            .windows(2)
-            .find(|pair| pair[0] == "--log-file")
-            .map(|pair| PathBuf::from(&pair[1]))
     }
 }
 
@@ -166,7 +137,7 @@ impl ProcessSpawner for FakeSpawner {
         let captured = CapturedCommand::capture(command);
         let (script, failure) = {
             let mut state = self.lock();
-            state.captured.push(captured.clone());
+            state.captured.push(captured);
             (
                 state
                     .queue
@@ -186,22 +157,7 @@ impl ProcessSpawner for FakeSpawner {
             .arg(&script.body)
             .stdin(Stdio::null())
             .kill_on_drop(true);
-        match script.mode {
-            ScriptMode::Piped => {
-                child.stdout(Stdio::piped()).stderr(Stdio::piped());
-            }
-            ScriptMode::LogFile => {
-                let path = captured.log_file_arg().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "no --log-file argument")
-                })?;
-                let file = fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)?;
-                let stderr = file.try_clone()?;
-                child.stdout(Stdio::from(file)).stderr(Stdio::from(stderr));
-            }
-        }
+        child.stdout(Stdio::piped()).stderr(Stdio::piped());
         child.spawn()
     }
 }

@@ -27,8 +27,7 @@
     },
     "steam_client_path": "/home/user/.steam/root",
     "profile_name": "sparse-game",
-    "umu_default": "auto",
-    "is_flatpak": false
+    "umu_default": "auto"
   },
   "expected": {
     "method": "proton_run",

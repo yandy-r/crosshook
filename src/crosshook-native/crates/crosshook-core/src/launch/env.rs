@@ -1,7 +1,8 @@
 /// Variables cleared before launching a trainer via Proton to prevent host-session bleed.
 ///
+/// The direct Proton trainer builder removes every one it does not set itself.
 /// The runtime helper shell scripts maintain a parallel unset list for the
-/// `steam_applaunch` path. Those scripts also unset `WINEPREFIX` (which the
+/// Steam helper's trainer leg. Those scripts also unset `WINEPREFIX` (which the
 /// Rust path sets rather than clearing). Keep both lists in sync — see the
 /// "Keep in sync" comments in the shell scripts.
 pub const WINE_ENV_VARS_TO_CLEAR: &[&str] = &[

@@ -407,7 +407,7 @@ fn explicit_gameid_override_beats_a_custom_steam_app_id() {
 }
 
 #[test]
-fn flatpak_steam_trainer_request_carries_the_steam_app_id() {
+fn steam_trainer_request_carries_the_steam_app_id() {
     let mut fixture = steam_game_fixture(UmuPreference::Auto);
     fixture.request.method = crate::launch::METHOD_STEAM_APPLAUNCH.to_string();
     fixture.request.runtime.steam_app_id.clear();
@@ -417,7 +417,7 @@ fn flatpak_steam_trainer_request_carries_the_steam_app_id() {
     fixture.request.launch_trainer_only = true;
     let _path = umu_on_path();
 
-    let command = crate::launch::script_runner::build_flatpak_steam_trainer_command(
+    let command = crate::launch::script_runner::build_steam_trainer_command(
         &fixture.request,
         test_trainer_log_path(),
     )

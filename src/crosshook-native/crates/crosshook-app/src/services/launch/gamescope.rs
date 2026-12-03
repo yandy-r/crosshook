@@ -32,9 +32,9 @@ const GRANT_WAIT: Duration = Duration::from_millis(500);
 /// The method the session's process actually executes with.
 ///
 /// A game runs with its resolved method. A trainer runs with
-/// `resolve_trainer_launch_method`: a Steam trainer under Flatpak runs through
-/// the direct Proton builder.
-pub fn execution_method(req: &LaunchRequest, kind: SessionKind, env: LaunchEnv) -> &'static str {
+/// `resolve_trainer_launch_method`: a Steam trainer runs through the direct
+/// Proton builder, natively and under Flatpak.
+pub fn execution_method(req: &LaunchRequest, kind: SessionKind) -> &'static str {
     let resolved = match req.resolved_method() {
         METHOD_STEAM_APPLAUNCH => METHOD_STEAM_APPLAUNCH,
         METHOD_PROTON_RUN => METHOD_PROTON_RUN,
@@ -42,7 +42,7 @@ pub fn execution_method(req: &LaunchRequest, kind: SessionKind, env: LaunchEnv) 
     };
     match kind {
         SessionKind::Game => resolved,
-        SessionKind::Trainer => resolve_trainer_launch_method(resolved, env.is_flatpak),
+        SessionKind::Trainer => resolve_trainer_launch_method(resolved),
     }
 }
 
@@ -53,7 +53,7 @@ pub fn execution_method(req: &LaunchRequest, kind: SessionKind, env: LaunchEnv) 
 /// session surrounds the process. The config is the game's for a game session
 /// and the resolved trainer config for a trainer session.
 pub fn gamescope_required(req: &LaunchRequest, kind: SessionKind, env: LaunchEnv) -> bool {
-    if execution_method(req, kind, env) != METHOD_PROTON_RUN {
+    if execution_method(req, kind) != METHOD_PROTON_RUN {
         return false;
     }
     let config = session_gamescope(req, kind);

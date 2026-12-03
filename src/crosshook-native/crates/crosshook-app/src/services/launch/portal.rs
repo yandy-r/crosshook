@@ -8,9 +8,8 @@ use crosshook_core::platform::portals::gamemode::{self as gamemode_portal, GameM
 ///
 /// `effective_method` is the method under which the child process will
 /// actually run. For direct Proton game launches this equals
-/// `request.resolved_method()`; for Flatpak Steam trainer launches it is
-/// rewritten to `METHOD_PROTON_RUN` because the helper spawns the trainer
-/// through Proton directly.
+/// `request.resolved_method()`; for Steam trainer launches it is
+/// `METHOD_PROTON_RUN` because the trainer runs through Proton directly.
 pub(super) async fn try_register_gamemode_portal_for_launch(
     request: &LaunchRequest,
     effective_method: &str,

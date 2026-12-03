@@ -26,14 +26,12 @@ pub fn resolve_launch_method(profile: &GameProfile) -> &str {
 
 /// Returns the method a trainer subprocess actually executes with.
 ///
-/// Flatpak Steam profiles launch their trainer through the direct Proton
-/// builder, so the trainer run is `proton_run`; elsewhere the profile's method
-/// passes through. Unknown methods fold to `native`.
-pub fn resolve_trainer_launch_method(profile_method: &str, is_flatpak: bool) -> &'static str {
+/// Steam profiles launch their trainer through the direct Proton builder on
+/// the Steam prefix, natively and under Flatpak, so the trainer run is
+/// `proton_run`; `proton_run` passes through. Unknown methods fold to `native`.
+pub fn resolve_trainer_launch_method(profile_method: &str) -> &'static str {
     match profile_method.trim() {
-        METHOD_STEAM_APPLAUNCH if is_flatpak => METHOD_PROTON_RUN,
-        METHOD_STEAM_APPLAUNCH => METHOD_STEAM_APPLAUNCH,
-        METHOD_PROTON_RUN => METHOD_PROTON_RUN,
+        METHOD_STEAM_APPLAUNCH | METHOD_PROTON_RUN => METHOD_PROTON_RUN,
         _ => METHOD_NATIVE,
     }
 }

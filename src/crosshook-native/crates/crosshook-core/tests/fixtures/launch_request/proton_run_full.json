@@ -48,19 +48,11 @@
       "launch": {
         "method": "proton_run",
         "optimizations": {
-          "enabled_option_ids": [
-            "disable_steam_input",
-            "use_gamemode"
-          ]
+          "enabled_option_ids": ["disable_steam_input", "use_gamemode"]
         },
         "command_arguments": {
-          "enabled_argument_ids": [
-            "skip_launcher"
-          ],
-          "custom_args": [
-            "-dx11",
-            "--windowed"
-          ]
+          "enabled_argument_ids": ["skip_launcher"],
+          "custom_args": ["-dx11", "--windowed"]
         },
         "presets": {},
         "active_preset": "",
@@ -77,9 +69,7 @@
           "force_grab_cursor": false,
           "hdr_enabled": false,
           "allow_nested": false,
-          "extra_args": [
-            "--force-windows-fullscreen"
-          ],
+          "extra_args": ["--force-windows-fullscreen"],
           "internal_width": 1920,
           "internal_height": 1080,
           "output_width": 2560,
@@ -151,8 +141,7 @@
     },
     "steam_client_path": "/home/user/.steam/root",
     "profile_name": "test-game",
-    "umu_default": "auto",
-    "is_flatpak": true
+    "umu_default": "auto"
   },
   "expected": {
     "method": "proton_run",
@@ -179,19 +168,11 @@
         "umu_codename": "testgame"
       },
       "optimizations": {
-        "enabled_option_ids": [
-          "disable_steam_input",
-          "use_gamemode"
-        ]
+        "enabled_option_ids": ["disable_steam_input", "use_gamemode"]
       },
       "command_arguments": {
-        "enabled_argument_ids": [
-          "skip_launcher"
-        ],
-        "custom_args": [
-          "-dx11",
-          "--windowed"
-        ]
+        "enabled_argument_ids": ["skip_launcher"],
+        "custom_args": ["-dx11", "--windowed"]
       },
       "launch_trainer_only": false,
       "launch_game_only": false,
@@ -210,9 +191,7 @@
         "force_grab_cursor": false,
         "hdr_enabled": false,
         "allow_nested": false,
-        "extra_args": [
-          "--force-windows-fullscreen"
-        ],
+        "extra_args": ["--force-windows-fullscreen"],
         "internal_width": 1920,
         "internal_height": 1080,
         "output_width": 2560,

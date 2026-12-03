@@ -16,16 +16,17 @@ use crate::launch::runtime_helpers::{
     merge_runtime_proton_into_map, merge_steam_app_id_into_map,
     resolve_effective_working_directory,
 };
-use crate::launch::{LaunchRequest, METHOD_PROTON_RUN};
+use crate::launch::{LaunchRequest, METHOD_PROTON_RUN, WINE_ENV_VARS_TO_CLEAR};
 use crate::platform::{self, normalize_flatpak_host_path};
 use crate::profile::TrainerLoadingMode;
 
-/// The `proton_run` request a Steam trainer runs as inside Flatpak: the Steam
-/// compatdata becomes the prefix and the Steam Proton the runtime Proton.
+/// The `proton_run` request a Steam trainer runs as, natively and inside
+/// Flatpak: the Steam compatdata becomes the prefix and the Steam Proton the
+/// runtime Proton.
 ///
 /// The launch service builds the trainer's hook environment from the same
 /// request, so hooks see what the trainer process sees.
-pub fn flatpak_steam_trainer_request(request: &LaunchRequest) -> LaunchRequest {
+pub fn steam_trainer_request(request: &LaunchRequest) -> LaunchRequest {
     let mut direct_request = request.clone();
     direct_request.method = METHOD_PROTON_RUN.to_string();
     direct_request.runtime.prefix_path =
@@ -35,16 +36,16 @@ pub fn flatpak_steam_trainer_request(request: &LaunchRequest) -> LaunchRequest {
 }
 
 /// Builds a Steam trainer launch through the direct Proton builder, as
-/// [`flatpak_steam_trainer_request`]. UMU is always off for this path.
+/// [`steam_trainer_request`]. UMU is always off for this path.
 ///
 /// Inside Flatpak, a gamescope-wrapped trainer writes its host gamescope PID
 /// to `<log_path>.gamescope.pid`, the file the session watchdog waits for.
-pub fn build_flatpak_steam_trainer_command(
+pub fn build_steam_trainer_command(
     request: &LaunchRequest,
     log_path: &Path,
 ) -> std::io::Result<Command> {
     build_proton_trainer_command_inner(
-        &flatpak_steam_trainer_request(request),
+        &steam_trainer_request(request),
         log_path,
         /*force_no_umu=*/ true,
         platform::is_flatpak(),
@@ -192,5 +193,30 @@ pub(super) fn build_proton_trainer_command_inner(
         )
     };
     command.arg(trainer_launch_path);
+    if !flatpak {
+        clear_inherited_wine_env(&mut command);
+    }
     Ok(command)
+}
+
+/// Removes every [`WINE_ENV_VARS_TO_CLEAR`] variable the command does not set
+/// itself, so a native trainer (Steam or `proton_run`) never inherits
+/// CrossHook's own Wine/Proton session (`WINESERVER`, `LD_PRELOAD`, …), as
+/// the old Steam host runner's `unset` list guaranteed.
+///
+/// Values the builder or the profile's custom map set are kept. Only called
+/// outside Flatpak: there the host process already starts from
+/// `flatpak-spawn --clear-env`, and the env travels as `--env=` arguments.
+fn clear_inherited_wine_env(command: &mut Command) {
+    let set: Vec<String> = command
+        .as_std()
+        .get_envs()
+        .filter(|(_, value)| value.is_some())
+        .map(|(key, _)| key.to_string_lossy().into_owned())
+        .collect();
+    for key in WINE_ENV_VARS_TO_CLEAR {
+        if !set.iter().any(|set_key| set_key == key) {
+            command.env_remove(key);
+        }
+    }
 }

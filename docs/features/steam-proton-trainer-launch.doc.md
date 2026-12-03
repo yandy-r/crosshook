@@ -144,7 +144,7 @@ Custom env vars still win. On the umu path umu-run overwrites `SteamAppId`/`Stea
 
 Per-profile custom env vars are edited in the Profile panel alongside launch settings. They apply after **Launch Optimizations** on the same key, so user-defined values override optimization-derived ones. For **`steam_applaunch`**, they appear in the generated Steam Launch Options string (not applied automatically to `steam -applaunch` — you must paste/update the line in Steam). **`proton_run`** applies them directly to CrossHook-built `proton run` commands.
 
-Trainer-only Proton commands also receive the profile custom map. This includes direct Proton, UMU, Steam trainer-helper, and Flatpak Steam trainer paths. Curated game optimization wrappers and game command arguments remain excluded from trainer-only commands.
+Trainer-only Proton commands also receive the profile custom map. This includes direct Proton (Steam trainers included, on native and Flatpak builds) and UMU paths. Curated game optimization wrappers and game command arguments remain excluded from trainer-only commands.
 
 On multi-GPU systems, numeric `DRI_PRIME` indices are enumeration-dependent. Verify the selected adapter with `DRI_PRIME=<selector> glxinfo -B` and prefer Mesa's stable PCI form, such as `DRI_PRIME=pci-0000_0a_00_0`. Add `!` when Vulkan should expose only that selected device.
 
@@ -226,14 +226,14 @@ Custom Proton versions are searched in:
 2. Verify that the Steam fields are populated (App ID, compatdata path, Proton path). Use auto-populate if they are not.
 3. Click the launch button. CrossHook starts the game through Steam.
 4. Wait until the game reaches the in-game menu. CrossHook moves to the "Launch Trainer" step as soon as the game launch starts; it does not poll from the UI. The backend tracks the game session and sends `launch-session-changed` events when it starts and ends. For Steam launches, a backend Steam game watch follows the game process by executable name after the Steam helper exits, so the session normally stays running until the game itself exits. The session also ends, without a game exit, in two cases: the game does not appear within 10 minutes after the Steam helper exits, or you reset the launch after the Steam helper exits. If the Steam helper is stopped by a signal, CrossHook cannot tell whether Steam was already told to start the game, so it waits only 60 seconds for the game to appear. A helper that exits with an error ends the session at once. When the game session ends and a trainer CrossHook started for it runs in its own gamescope window (trainer gamescope enabled), CrossHook closes that window and the trainer with it, for Steam and Proton launches alike. Without trainer gamescope, CrossHook does not close the trainer; close it yourself. A Proton game's session also ends when the game exits, even while the trainer keeps the prefix's `wineserver` running.
-5. Click the launch button again. CrossHook:
+5. Click the launch button again. CrossHook runs the trainer the same way as a `proton_run` trainer, on the game's Steam prefix and Steam Proton, on native and Flatpak builds alike. It:
    - Uses the profile's trainer loading mode.
    - Runs the trainer directly from its source directory by default.
    - Optionally stages the trainer bundle into the compatdata prefix when `Copy into prefix` is selected.
-   - Strips all WINE/Proton environment variables (~30 variables) to prevent conflicts.
-   - Sets `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, and `WINEPREFIX`, then restores the profile's custom environment variables.
-   - Runs `proton run <trainer>` in a clean session via `setsid`.
-6. The trainer starts inside the game's WINE prefix and can modify the running game.
+   - Does not pass on CrossHook's own WINE/Proton environment variables (~35 variables) to prevent conflicts.
+   - Sets `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, and `WINEPREFIX`, then applies the profile's custom environment variables.
+   - Runs `proton run <trainer>` (inside its own gamescope window when trainer gamescope is enabled), with umu off. If gamescope cannot start, the trainer launch fails, as for a `proton_run` trainer; it is not retried without gamescope.
+6. The trainer starts inside the game's WINE prefix and can modify the running game. CrossHook shows the trainer as running until the trainer itself exits, and ends it with the game as described in step 4.
 
 ### Trainer-only launch
 

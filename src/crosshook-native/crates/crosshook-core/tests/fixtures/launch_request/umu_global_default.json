@@ -113,8 +113,7 @@
     },
     "steam_client_path": "/home/user/.steam/root",
     "profile_name": "test-game",
-    "umu_default": "proton",
-    "is_flatpak": false
+    "umu_default": "proton"
   },
   "expected": {
     "method": "proton_run",

@@ -1,9 +1,7 @@
 use super::support::{
     command_env_value, test_trainer_log_path, write_executable_file_with_contents,
 };
-use crate::launch::script_runner::{
-    build_flatpak_steam_trainer_command, build_proton_trainer_command,
-};
+use crate::launch::script_runner::{build_proton_trainer_command, build_steam_trainer_command};
 use crate::launch::LaunchRequest;
 
 #[test]
@@ -155,7 +153,7 @@ fn auto_preference_trainer_falls_back_to_proton_when_missing() {
 }
 
 #[test]
-fn flatpak_steam_trainer_command_never_uses_umu_even_when_preferred() {
+fn steam_trainer_command_never_uses_umu_even_when_preferred() {
     let dir = tempfile::tempdir().unwrap();
     write_executable_file_with_contents(
         dir.path().join("umu-run").as_path(),
@@ -175,7 +173,7 @@ fn flatpak_steam_trainer_command_never_uses_umu_even_when_preferred() {
     request.steam.compatdata_path = "/tmp/compat".to_string();
     request.steam.proton_path = "/opt/steam/proton/proton".to_string();
 
-    let command = build_flatpak_steam_trainer_command(&request, test_trainer_log_path()).unwrap();
+    let command = build_steam_trainer_command(&request, test_trainer_log_path()).unwrap();
 
     let program = command
         .as_std()
