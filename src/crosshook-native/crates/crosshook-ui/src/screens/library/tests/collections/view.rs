@@ -15,6 +15,20 @@ fn members(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Vec<Strin
     view.read_with(cx, |shell, _| shell.collection_view_members())
 }
 
+/// Tabs through the open modal until a control whose id ends in `.{suffix}` has focus.
+pub(super) fn tab_to(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) {
+    let wanted = format!(".{suffix}");
+    for _ in 0..64 {
+        let on = focused(view, cx).is_some_and(|id| id.as_str().ends_with(&wanted));
+        if on {
+            return;
+        }
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+    }
+    panic!("no control ending in {wanted}");
+}
+
 fn seed(store: &FakeCollections) {
     let mut store = store.0.borrow_mut();
     store.members = vec![
@@ -49,8 +63,7 @@ fn the_search_filters_members_by_profile_or_game(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);
     seed(&store);
     open_view(&view, cx, "nav.collection.rpg");
-    // Edit → Close → the search field.
-    cx.simulate_keystrokes("tab tab");
+    tab_to(&view, cx, "search");
     cx.simulate_input("racer");
     cx.run_until_parked();
     assert_eq!(members(&view, cx), Some(vec!["beta".to_owned()]));
@@ -71,28 +84,14 @@ fn a_members_edit_goes_where_the_cards_edit_goes(cx: &mut TestAppContext) {
     let (view, cx, store, harness) = open_with_collections_and_harness(cx);
     seed(&store);
     open_view(&view, cx, "nav.collection.rpg");
-    // Edit → Close → search → alpha's Open → Launch → Edit.
-    cx.simulate_keystrokes("tab tab tab tab tab enter");
+    tab_to(&view, cx, "member.0.edit");
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(depth(&view, cx), 0, "the view closed");
     assert_eq!(
         *harness.details.borrow(),
         [("alpha".to_owned(), DetailTab::Profiles)]
     );
-}
-
-/// Tabs through the open modal until a control whose id ends in `.{suffix}` has focus.
-fn tab_to(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) {
-    let wanted = format!(".{suffix}");
-    for _ in 0..16 {
-        let on = focused(view, cx).is_some_and(|id| id.as_str().ends_with(&wanted));
-        if on {
-            return;
-        }
-        cx.simulate_keystrokes("tab");
-        cx.run_until_parked();
-    }
-    panic!("no control ending in {wanted}");
 }
 
 #[gpui::test]

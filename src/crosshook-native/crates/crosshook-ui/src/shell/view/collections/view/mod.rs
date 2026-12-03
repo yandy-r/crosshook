@@ -21,6 +21,8 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _,
 };
 
+mod defaults;
+mod defaults_render;
 mod members;
 
 use super::super::super::Shell;
@@ -43,6 +45,7 @@ pub(super) struct ViewModal {
     members_error: Option<String>,
     query: String,
     confirm_delete: bool,
+    defaults: defaults::DefaultsEditor,
     busy: bool,
     error: Option<String>,
 }
@@ -96,6 +99,7 @@ impl Shell {
             members_error: None,
             query: String::new(),
             confirm_delete: false,
+            defaults: defaults::DefaultsEditor::default(),
             busy: false,
             error: None,
         });
@@ -103,6 +107,8 @@ impl Shell {
         let request_state = state.clone();
         let dismiss_state = state.clone();
         let search_input = self.collections.search_input.clone();
+        let env_inputs = self.collections.env_inputs.clone();
+        env_inputs.borrow_mut().clear();
         let weak = cx.weak_entity();
         let request_weak = weak.clone();
         let spec = ModalSpec::new(title)
@@ -111,21 +117,23 @@ impl Shell {
             .width(VIEW_WIDTH)
             .initial_focus("edit")
             .on_dismiss_request(move |_, _, cx| {
-                // A delete is in flight: keep the modal until it settles.
+                // A delete or defaults save is in flight: keep the modal until it settles.
                 if request_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| view.busy)
+                    .is_some_and(|view| view.busy || view.defaults.saving)
                 {
                     return;
                 }
-                request_weak.update(cx, Shell::close_collection_view).ok();
+                request_weak
+                    .update(cx, Shell::request_close_collection_view)
+                    .ok();
             })
             .on_dismiss(move |_, _, _, _| {
                 let idle = dismiss_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| !view.busy);
+                    .is_some_and(|view| !view.busy && !view.defaults.saving);
                 if idle {
                     *dismiss_state.borrow_mut() = None;
                 }
@@ -145,7 +153,7 @@ impl Shell {
                         shown,
                         view.query.clone(),
                         view.confirm_delete,
-                        view.busy,
+                        view.busy || view.defaults.saving,
                         view.error.clone(),
                         view.members_error.clone(),
                     )
@@ -214,13 +222,26 @@ impl Shell {
                             "Close".to_owned(),
                             ButtonVariant::Secondary,
                             !busy,
-                            Box::new(|shell, _, cx| shell.close_collection_view(cx)),
+                            Box::new(|shell, _, cx| shell.request_close_collection_view(cx)),
                             focus,
                             window,
                             cx,
                         ))
                         .into_any_element(),
                 );
+                let editor = state.borrow().as_ref().map(|view| view.defaults.clone());
+                if let Some(editor) = editor {
+                    let dcx = defaults_render::DefaultsCx {
+                        mcx,
+                        theme: &theme,
+                        shell: weak.clone(),
+                        env_inputs: &env_inputs,
+                        busy,
+                    };
+                    body.extend(defaults_render::defaults_section(
+                        &dcx, &editor, focus, window, cx,
+                    ));
+                }
                 let search_state = state.clone();
                 let search_weak = weak.clone();
                 let search_id = mcx.focus_id("search").as_str().to_owned();
@@ -322,7 +343,7 @@ impl Shell {
                     "Done".to_owned(),
                     ButtonVariant::Primary,
                     !busy,
-                    Box::new(|shell, _, cx| shell.close_collection_view(cx)),
+                    Box::new(|shell, _, cx| shell.request_close_collection_view(cx)),
                     focus,
                     window,
                     cx,
@@ -337,10 +358,35 @@ impl Shell {
                     view.modal = Some(id);
                 }
                 self.reload_collection_members(cx);
+                self.reload_collection_defaults(cx);
             }
             None => *self.collections.view.borrow_mut() = None,
         }
         cx.notify();
+    }
+
+    /// The user's Close / Done / Escape: refused while a delete or a defaults save (and its
+    /// re-read) is in flight, so its result still has a modal to land in.
+    pub(super) fn request_close_collection_view(&mut self, cx: &mut Context<Self>) {
+        if self.collection_view_busy() {
+            return;
+        }
+        self.close_collection_view(cx);
+    }
+
+    /// [`Self::collection_view_busy`] for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collection_view_busy_for_test(&self) -> bool {
+        self.collection_view_busy()
+    }
+
+    /// Whether the open view has a delete or a defaults save in flight.
+    pub(super) fn collection_view_busy(&self) -> bool {
+        self.collections
+            .view
+            .borrow()
+            .as_ref()
+            .is_some_and(|view| view.busy || view.defaults.saving)
     }
 
     /// Closes the view modal (and anything stacked on it).

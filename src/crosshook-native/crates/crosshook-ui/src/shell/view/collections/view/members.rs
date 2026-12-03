@@ -73,11 +73,13 @@ impl Shell {
         };
         let members = self.collection_members(names, cx);
         if let Some(view) = self.collections.view.borrow_mut().as_mut() {
-            if view.members.as_ref() != Some(&members) {
-                view.members = Some(members);
-                cx.notify();
+            if view.members.as_ref() == Some(&members) {
+                return;
             }
+            view.members = Some(members);
         }
+        self.refresh_collection_effective(cx);
+        cx.notify();
     }
 
     fn collection_members(&self, names: Vec<String>, cx: &gpui::App) -> Vec<CollectionMember> {
@@ -108,6 +110,9 @@ impl Shell {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
+        if self.collection_view_busy() {
+            return;
+        }
         self.close_collection_view(cx);
         let Some(library) = self.library.clone() else {
             return;

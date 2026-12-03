@@ -98,6 +98,21 @@ impl MetadataStore {
         })
     }
 
+    /// Reads a collection's defaults, passes them to `edit` and stores what it returns
+    /// (`None` clears), all under one connection lock so no other write lands in between.
+    /// A corrupt stored row fails before `edit` runs.
+    pub fn update_collection_defaults(
+        &self,
+        collection_id: &str,
+        edit: impl FnOnce(Option<CollectionDefaultsSection>) -> Option<CollectionDefaultsSection>,
+    ) -> Result<(), MetadataStoreError> {
+        self.with_conn("update collection defaults", |conn| {
+            let current = collections::get_collection_defaults(conn, collection_id)?;
+            let next = edit(current);
+            collections::set_collection_defaults(conn, collection_id, next.as_ref())
+        })
+    }
+
     pub fn set_profile_favorite(
         &self,
         profile_name: &str,

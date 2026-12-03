@@ -22,6 +22,7 @@ mod activation;
 mod appearance;
 pub(crate) mod bench;
 mod call;
+mod collection_defaults;
 mod collections;
 pub mod community;
 mod controller_session;

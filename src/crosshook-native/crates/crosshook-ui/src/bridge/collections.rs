@@ -7,6 +7,9 @@
 //! The menu reads the collections and memberships each time it opens, so it
 //! keeps no copy that could go stale and needs no change event.
 
+use crosshook_view_model::library::collection_defaults::{
+    DefaultsEdit, EffectiveLaunch, LaunchDefaults,
+};
 use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 use crosshook_view_model::ServiceError;
 
@@ -51,6 +54,21 @@ pub trait CollectionsPort: 'static {
     ) -> LocalFuture<Result<(), ServiceError>>;
     /// The member profile names of a collection, in the store's order.
     fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>>;
+    /// A collection's stored launch defaults.
+    fn defaults(&self, collection_id: String) -> LocalFuture<Result<LaunchDefaults, ServiceError>>;
+    /// Saves the defaults editor's fields; the collection's other overrides stay.
+    fn save_defaults(
+        &self,
+        collection_id: String,
+        edit: DefaultsEdit,
+    ) -> LocalFuture<Result<(), ServiceError>>;
+    /// `profile`'s launch settings with the collection's saved defaults merged in, as a
+    /// launch from that collection gets them.
+    fn effective(
+        &self,
+        collection_id: String,
+        profile: String,
+    ) -> LocalFuture<Result<EffectiveLaunch, ServiceError>>;
 }
 
 /// The production port over `crosshook-app`.
@@ -170,6 +188,37 @@ impl CollectionsPort for AppCollections {
         let service = self.app.services().collections.clone();
         self.run(async move { service.list_profiles(collection_id).await })
     }
+
+    fn defaults(&self, collection_id: String) -> LocalFuture<Result<LaunchDefaults, ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move {
+            let section = service.get_defaults(collection_id).await?;
+            Ok(super::collection_defaults::launch_defaults(section))
+        })
+    }
+
+    fn save_defaults(
+        &self,
+        collection_id: String,
+        edit: DefaultsEdit,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let service = self.app.services().collections.clone();
+        let edit = super::collection_defaults::service_edit(edit);
+        self.run(async move { service.update_launch_defaults(collection_id, edit).await })
+    }
+
+    fn effective(
+        &self,
+        collection_id: String,
+        profile: String,
+    ) -> LocalFuture<Result<EffectiveLaunch, ServiceError>> {
+        let app = self.app.clone();
+        self.run(async move {
+            let merged =
+                super::collection_defaults::effective_profile(app, collection_id, profile).await?;
+            Ok(super::collection_defaults::effective_launch(&merged))
+        })
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -220,5 +269,62 @@ mod tests {
         wait(port.set_member(id, profile.clone(), false)).expect("remove");
         let (_, member_of) = wait(port.assignment(profile)).expect("read");
         assert!(member_of.is_empty());
+    }
+
+    /// The defaults editor round-trips through the store, and a member's effective launch
+    /// settings are exactly `apply_collection_defaults` of its profile (YAN-800 acceptance).
+    #[test]
+    fn defaults_round_trip_and_effective_values_equal_the_merge() {
+        use crosshook_app::services::collections::CollectionsService;
+        use crosshook_core::profile::{CollectionDefaultsSection, GamescopeConfig};
+
+        let fixture = super::super::fixture::fixture_app().expect("fixture app");
+        let port = AppCollections::for_fixture(&fixture);
+        let profile = "bench-game-0000".to_owned();
+        let id = wait(port.create("Tuned".to_owned())).expect("create");
+        let metadata = fixture.app().stores().metadata.clone();
+        // A field the editor does not show must survive its save.
+        let seeded = CollectionDefaultsSection {
+            gamescope: Some(GamescopeConfig::default()),
+            ..CollectionDefaultsSection::default()
+        };
+        metadata
+            .set_collection_defaults(&id, Some(&seeded))
+            .expect("seed");
+
+        let edit = DefaultsEdit {
+            method: Some("proton_run".to_owned()),
+            network_isolation: Some(true),
+            env: vec![("CROSSHOOK_TEST".to_owned(), "1".to_owned())],
+        };
+        wait(port.save_defaults(id.clone(), edit.clone())).expect("save");
+        let read = wait(port.defaults(id.clone())).expect("read");
+        assert_eq!(read.method, edit.method);
+        assert_eq!(read.network_isolation, edit.network_isolation);
+        assert_eq!(read.env, edit.env);
+        assert_eq!(read.other_overrides, ["gamescope"]);
+
+        let effective = wait(port.effective(id.clone(), profile.clone())).expect("effective");
+        let stored = metadata.get_collection_defaults(&id).expect("stored");
+        assert!(
+            stored.as_ref().is_some_and(|d| d.gamescope.is_some()),
+            "gamescope kept"
+        );
+        let raw = fixture
+            .app()
+            .stores()
+            .profiles
+            .load(&profile)
+            .expect("profile");
+        let merged = CollectionsService::resolve(raw, stored.as_ref());
+        assert_eq!(
+            effective,
+            super::super::collection_defaults::effective_launch(&merged)
+        );
+        assert_eq!(effective.method, "proton_run");
+        assert!(effective.network_isolation);
+        assert!(effective
+            .env
+            .contains(&("CROSSHOOK_TEST".to_owned(), "1".to_owned())));
     }
 }

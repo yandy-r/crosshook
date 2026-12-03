@@ -5,6 +5,9 @@ use std::cell::RefCell;
 use std::future::ready;
 use std::rc::Rc;
 
+use crosshook_view_model::library::collection_defaults::{
+    DefaultsEdit, EffectiveLaunch, LaunchDefaults,
+};
 use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 use crosshook_view_model::ServiceError;
 
@@ -34,6 +37,20 @@ pub(super) struct Store {
     pub(super) held_members: Vec<tokio::sync::oneshot::Sender<()>>,
     /// How many `members` reads fail before one succeeds.
     pub(super) fail_members: usize,
+    /// Stored launch defaults by collection id.
+    pub(super) defaults: Vec<(String, LaunchDefaults)>,
+    /// Every `save_defaults` call, in order.
+    pub(super) saved_defaults: Vec<(String, DefaultsEdit)>,
+    /// What `effective` answers, and every `(collection, profile)` it was asked for.
+    pub(super) effective: EffectiveLaunch,
+    pub(super) effective_reads: Vec<(String, String)>,
+    /// While true, `defaults` / `save_defaults` answer only when their senders fire.
+    pub(super) hold_defaults: bool,
+    pub(super) held_defaults: Vec<tokio::sync::oneshot::Sender<()>>,
+    pub(super) hold_saves: bool,
+    pub(super) held_saves: Vec<tokio::sync::oneshot::Sender<()>>,
+    pub(super) hold_effective: bool,
+    pub(super) held_effective: Vec<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, Default)]
@@ -192,5 +209,81 @@ impl CollectionsPort for FakeCollections {
             });
         }
         Box::pin(ready(Ok(names)))
+    }
+
+    fn defaults(&self, collection_id: String) -> LocalFuture<Result<LaunchDefaults, ServiceError>> {
+        let store = self.0.borrow();
+        // Snapshot now, so a held read answers with what the store held when it began.
+        let found = store
+            .defaults
+            .iter()
+            .find(|(id, _)| *id == collection_id)
+            .map(|(_, defaults)| defaults.clone())
+            .unwrap_or_default();
+        if store.hold_defaults {
+            drop(store);
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            self.0.borrow_mut().held_defaults.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(found)
+            });
+        }
+        Box::pin(ready(Ok(found)))
+    }
+
+    fn save_defaults(
+        &self,
+        collection_id: String,
+        edit: DefaultsEdit,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store
+            .saved_defaults
+            .push((collection_id.clone(), edit.clone()));
+        let other = store
+            .defaults
+            .iter()
+            .find(|(id, _)| *id == collection_id)
+            .map(|(_, defaults)| defaults.other_overrides.clone())
+            .unwrap_or_default();
+        store.defaults.retain(|(id, _)| *id != collection_id);
+        store.defaults.push((
+            collection_id,
+            LaunchDefaults {
+                method: edit.method,
+                network_isolation: edit.network_isolation,
+                env: edit.env,
+                other_overrides: other,
+            },
+        ));
+        if store.hold_saves {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_saves.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(())
+            });
+        }
+        Box::pin(ready(Ok(())))
+    }
+
+    fn effective(
+        &self,
+        collection_id: String,
+        profile: String,
+    ) -> LocalFuture<Result<EffectiveLaunch, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.effective_reads.push((collection_id, profile));
+        let answer = store.effective.clone();
+        if store.hold_effective {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_effective.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(answer)
+            });
+        }
+        Box::pin(ready(Ok(answer)))
     }
 }

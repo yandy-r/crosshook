@@ -1,5 +1,7 @@
 //! Collection launch defaults and the profile defaults merge.
 
+use std::collections::BTreeMap;
+
 use crosshook_core::metadata::{MetadataStore, MetadataStoreError};
 use crosshook_core::profile::{CollectionDefaultsSection, GameProfile};
 
@@ -64,7 +66,48 @@ fn resolve_error(collection_id: Option<&str>, error: MetadataStoreError) -> AppE
     }
 }
 
+/// The launch defaults a collection's inline editor sets (Classic
+/// `CollectionLaunchDefaultsEditor`): method, network isolation and the
+/// additive environment variables. Every other stored field is kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaunchDefaultsEdit {
+    /// Launch method override; `None` (or blank) inherits the profile's.
+    pub method: Option<String>,
+    /// Network isolation override; `None` inherits the profile's.
+    pub network_isolation: Option<bool>,
+    /// Additive environment variables; collection keys win on collision.
+    pub custom_env_vars: BTreeMap<String, String>,
+}
+
 impl CollectionsService {
+    /// Applies the inline editor's fields to a collection's stored defaults in
+    /// one read-modify-write under the store's connection lock: the optimizations, gamescope, trainer gamescope
+    /// and MangoHud overrides and unknown keys stay as stored. Defaults left
+    /// with nothing set are cleared. A corrupt stored row fails the call.
+    pub async fn update_launch_defaults(
+        &self,
+        collection_id: String,
+        edit: LaunchDefaultsEdit,
+    ) -> Result<(), AppError> {
+        require_available(&self.metadata, "writing collection defaults")?;
+        let metadata = self.metadata.clone();
+        run_blocking(move || {
+            metadata
+                .update_collection_defaults(&collection_id, |stored| {
+                    let mut defaults = stored.unwrap_or_default();
+                    defaults.method = edit
+                        .method
+                        .map(|method| method.trim().to_owned())
+                        .filter(|method| !method.is_empty());
+                    defaults.network_isolation = edit.network_isolation;
+                    defaults.custom_env_vars = edit.custom_env_vars;
+                    (!defaults.is_empty()).then_some(defaults)
+                })
+                .map_err(store_error)
+        })
+        .await
+    }
+
     /// Returns the launch defaults of a collection with unknown keys cleared.
     pub async fn get_defaults(
         &self,

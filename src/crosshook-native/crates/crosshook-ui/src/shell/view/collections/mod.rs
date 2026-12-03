@@ -40,6 +40,12 @@ pub struct State {
     view: Rc<RefCell<Option<ViewModal>>>,
     /// Bumped by each member read; only the newest read's answer is applied.
     members_generation: u64,
+    /// Bumped by each defaults read, across view opens; only the newest is applied.
+    defaults_generation: u64,
+    /// Bumped by each effective-values read, across view opens; only the newest is applied.
+    effective_generation: u64,
+    /// Text input states of the view modal's env var rows, one pair per row.
+    env_inputs: Rc<RefCell<Vec<(Entity<TextInputState>, Entity<TextInputState>)>>>,
 }
 
 impl State {
@@ -55,6 +61,9 @@ impl State {
             search_input: cx.new(|cx| TextInputState::new(window, cx)),
             view: Rc::default(),
             members_generation: 0,
+            defaults_generation: 0,
+            effective_generation: 0,
+            env_inputs: Rc::default(),
         }
     }
 }

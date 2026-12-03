@@ -334,4 +334,5 @@ fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAp
 }
 
 mod assign_input;
+mod defaults;
 mod view;
