@@ -4,6 +4,7 @@
 use crosshook_view_model::library::collections::CollectionSummary;
 
 use super::*;
+mod chooser;
 mod fake;
 
 use fake::FakeCollections;
@@ -335,4 +336,5 @@ fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAp
 
 mod assign_input;
 mod defaults;
+mod export;
 mod view;

@@ -4,5 +4,6 @@ mod crud;
 mod defaults_edit;
 mod defaults_merge;
 mod defaults_resolve;
+mod export_file;
 mod helpers;
 mod transfer;

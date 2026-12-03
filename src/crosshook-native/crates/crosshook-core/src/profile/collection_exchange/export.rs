@@ -19,6 +19,37 @@ pub fn export_collection_preset_to_toml(
     collection_id: &str,
     output_path: &Path,
 ) -> Result<CollectionExportResult, CollectionExchangeError> {
+    let manifest = build_collection_preset_manifest(metadata_store, profile_store, collection_id)?;
+
+    write_preset_toml(output_path, &manifest)?;
+
+    Ok(CollectionExportResult {
+        collection_id: collection_id.to_string(),
+        output_path: output_path.to_path_buf(),
+        manifest,
+    })
+}
+
+/// The collection preset of `collection_id` and its TOML text, exactly as
+/// [`export_collection_preset_to_toml`] writes it, without touching the disk;
+/// for callers that publish the file through their own checked writer.
+/// `label_path` only names the file in error messages.
+pub fn render_collection_preset_toml(
+    metadata_store: &MetadataStore,
+    profile_store: &ProfileStore,
+    collection_id: &str,
+    label_path: &Path,
+) -> Result<(CollectionPresetManifest, String), CollectionExchangeError> {
+    let manifest = build_collection_preset_manifest(metadata_store, profile_store, collection_id)?;
+    let text = preset_toml_text(label_path, &manifest)?;
+    Ok((manifest, text))
+}
+
+fn build_collection_preset_manifest(
+    metadata_store: &MetadataStore,
+    profile_store: &ProfileStore,
+    collection_id: &str,
+) -> Result<CollectionPresetManifest, CollectionExchangeError> {
     let rows = metadata_store.list_collections()?;
     let row = rows
         .into_iter()
@@ -61,20 +92,12 @@ pub fn export_collection_preset_to_toml(
         descriptors.push(descriptor_from_profile(&profile));
     }
 
-    let manifest = CollectionPresetManifest {
+    Ok(CollectionPresetManifest {
         schema_version: COLLECTION_PRESET_SCHEMA_VERSION.to_string(),
         name: row.name,
         description,
         defaults,
         profiles: descriptors,
-    };
-
-    write_preset_toml(output_path, &manifest)?;
-
-    Ok(CollectionExportResult {
-        collection_id: collection_id.to_string(),
-        output_path: output_path.to_path_buf(),
-        manifest,
     })
 }
 
@@ -98,22 +121,29 @@ pub(super) fn write_preset_toml(
         })?;
     }
 
-    let body = toml::to_string_pretty(manifest).map_err(|e| CollectionExchangeError::Toml {
-        path: output_path.to_path_buf(),
-        message: e.to_string(),
-    })?;
-
-    let out = format!(
-        "# CrossHook collection preset\n\
-         # https://github.com/yandy-r/crosshook\n\
-         #\n\
-         \n\
-         {body}"
-    );
+    let out = preset_toml_text(output_path, manifest)?;
 
     fs::write(output_path, out).map_err(|error| CollectionExchangeError::Io {
         action: "write the collection preset file".to_string(),
         path: output_path.to_path_buf(),
         message: error.to_string(),
     })
+}
+
+/// The preset file's text: a comment header, then the manifest as pretty TOML.
+fn preset_toml_text(
+    path: &Path,
+    manifest: &CollectionPresetManifest,
+) -> Result<String, CollectionExchangeError> {
+    let body = toml::to_string_pretty(manifest).map_err(|e| CollectionExchangeError::Toml {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    Ok(format!(
+        "# CrossHook collection preset\n\
+         # https://github.com/yandy-r/crosshook\n\
+         #\n\
+         \n\
+         {body}"
+    ))
 }

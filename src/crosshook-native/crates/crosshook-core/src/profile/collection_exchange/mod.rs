@@ -7,7 +7,7 @@ mod matching;
 mod types;
 
 pub use error::CollectionExchangeError;
-pub use export::export_collection_preset_to_toml;
+pub use export::{export_collection_preset_to_toml, render_collection_preset_toml};
 pub use import::preview_collection_preset_import;
 pub use types::{
     CollectionExportResult, CollectionImportPreview, CollectionPresetAmbiguousEntry,
@@ -115,6 +115,12 @@ profiles = []
 
         let out = dir.path().join("out.crosshook-collection.toml");
         export_collection_preset_to_toml(&metadata, &store, &cid, &out).unwrap();
+
+        // The checked-writer path renders the very bytes the file holds.
+        let (manifest, text) =
+            render_collection_preset_toml(&metadata, &store, &cid, &out).unwrap();
+        assert_eq!(text, std::fs::read_to_string(&out).unwrap());
+        assert_eq!(manifest.name, "Action");
 
         let preview = preview_collection_preset_import(&store, &out).unwrap();
         assert_eq!(preview.manifest.name, "Action");
