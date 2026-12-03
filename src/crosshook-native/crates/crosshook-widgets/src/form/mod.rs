@@ -56,7 +56,7 @@ mod tabs;
 mod text_input;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use autosave::{AutosaveChip, AutosaveStatus};
 pub use checkbox::Checkbox;
