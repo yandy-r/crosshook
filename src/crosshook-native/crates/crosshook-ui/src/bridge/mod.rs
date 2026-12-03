@@ -176,3 +176,5 @@ pub fn mark_event_loop_begin() {
 mod stream_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod toml_parity;

@@ -551,4 +551,7 @@ pub(super) struct QueuedSave {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // drives the async services from a plain test thread
+mod roundtrip_tests;
+#[cfg(test)]
 mod tests;
