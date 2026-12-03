@@ -1,8 +1,7 @@
-//! Sidebar Collections (YAN-800 PR1): the list, New Collection, and the
-//! create/edit dialog (rename, description, delete) over the bridge's
-//! [`CollectionsPort`]. Clicking a row opens its edit dialog; the full view
-//! modal arrives in PR2. Data loads once at startup and after each mutation
-//! the shell itself makes — no polling.
+//! Sidebar Collections (YAN-800): the list, New Collection, the create/edit
+//! dialog (`dialog`) and the view modal a row opens (`view`), over the bridge's
+//! [`CollectionsPort`]. Data loads at startup, after each mutation the shell
+//! makes and after each Library collections change — no polling.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,10 +14,12 @@ use crosshook_widgets::theme::Theme;
 use gpui::{App, AppContext as _, Context, Entity, Window};
 
 mod dialog;
+mod view;
 
 use super::Shell;
 use crate::bridge::call;
 use dialog::Dialog;
+use view::ViewModal;
 
 /// Focus id of the New Collection sidebar button.
 pub const NEW_ID: &str = "nav.collections.new";
@@ -35,6 +36,8 @@ pub struct State {
     name_input: Entity<TextInputState>,
     desc_input: Entity<TextInputState>,
     dialog: Rc<RefCell<Option<Dialog>>>,
+    search_input: Entity<TextInputState>,
+    view: Rc<RefCell<Option<ViewModal>>>,
 }
 
 impl State {
@@ -47,6 +50,8 @@ impl State {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
             desc_input: cx.new(|cx| TextInputState::new(window, cx)),
             dialog: Rc::default(),
+            search_input: cx.new(|cx| TextInputState::new(window, cx)),
+            view: Rc::default(),
         }
     }
 }
@@ -111,6 +116,7 @@ impl Shell {
                 Ok(rows) => {
                     shell.collections.rows = rows;
                     shell.collections.error = None;
+                    shell.sync_collection_view(cx);
                 }
                 Err(error) => {
                     shell.collections.error = Some(one_line(&error.message, 200));
@@ -126,15 +132,9 @@ impl Shell {
         self.open_collection_dialog(None, cx);
     }
 
-    /// Opens the edit dialog for `id` (rename, description, delete).
+    /// Opens the view modal for `id`; its Edit opens the edit dialog.
     pub fn open_collection(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(row) = self.collections.rows.iter().find(|row| row.id == id) else {
-            return;
-        };
-        let editing = row.id.clone();
-        let name = row.name.clone();
-        let description = row.description.clone().unwrap_or_default();
-        self.open_collection_dialog_with(Some(editing), name, description, cx);
+        self.open_collection_view(id, cx);
     }
 }
 

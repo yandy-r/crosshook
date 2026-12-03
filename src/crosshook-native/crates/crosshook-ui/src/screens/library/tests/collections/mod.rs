@@ -172,6 +172,19 @@ impl CollectionsPort for FakeCollections {
 fn open_with_collections(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, FakeCollections) {
+    let (view, cx, store, _harness) = open_with_collections_and_harness(cx);
+    (view, cx, store)
+}
+
+/// Like [`open_with_collections`], also returning the harness that records detail opens.
+fn open_with_collections_and_harness(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    &mut VisualTestContext,
+    FakeCollections,
+    Harness,
+) {
     let store = FakeCollections::default();
     store.0.borrow_mut().all = vec![
         CollectionSummary {
@@ -183,14 +196,14 @@ fn open_with_collections(
             name: "Co-op".into(),
         },
     ];
-    let (mut host, _harness) = shell_host(library_backend(), true);
+    let (mut host, harness) = shell_host(library_backend(), true);
     host.library.as_mut().expect("library").collections = Some(Rc::new(store.clone()));
     host.collections = Some(Rc::new(store.clone()));
     let (view, cx) = open_host(cx, host);
     cx.simulate_resize(size(px(1920.), px(1080.)));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    (view, cx, store)
+    (view, cx, store, harness)
 }
 
 /// Card menu → Add to collection… → New collection… (the last row). The collection rows open
@@ -306,28 +319,39 @@ fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
     assert_eq!(store.0.borrow().created, ["Racing"]);
     assert_eq!(depth(&view, cx), 0);
 
-    // The new row opens the edit dialog: rename RPGs, then delete it.
+    // A row opens the view modal; its Edit (focused first) stacks the edit dialog.
     focus(&view, cx, "nav.collection.rpg");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 1, "the edit dialog is open");
+    assert_eq!(depth(&view, cx), 1, "the view modal is open");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        depth(&view, cx),
+        2,
+        "the edit dialog is stacked on the view"
+    );
     cx.simulate_keystrokes("backspace backspace backspace backspace");
     cx.simulate_input("RPG 2");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(depth(&view, cx), 1, "saving returns to the view modal");
     assert_eq!(store.0.borrow().all[0].name, "RPG 2");
 
-    focus(&view, cx, "nav.collection.rpg");
+    // The edit dialog's own Delete: Name → description → Delete (arms), Delete again.
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    // Name → description → Delete (arms), Delete again (confirms).
+    assert_eq!(depth(&view, cx), 2);
     cx.simulate_keystrokes("tab tab enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 1, "first Delete press only arms");
+    assert_eq!(depth(&view, cx), 2, "first Delete press only arms");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(
+        depth(&view, cx),
+        0,
+        "the view closes with its deleted collection"
+    );
     assert!(store.0.borrow().all.iter().all(|row| row.id != "rpg"));
 }
 
@@ -469,3 +493,6 @@ fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAp
         "sidebar rows: {names:?}"
     );
 }
+
+mod assign_input;
+mod view;
