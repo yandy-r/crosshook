@@ -8,7 +8,6 @@
 
 CROSSHOOK_RUNTIME_HELPERS=(
   steam-launch-helper.sh
-  steam-launch-trainer.sh
   steam-host-trainer-runner.sh
 )
 

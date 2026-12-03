@@ -1,6 +1,5 @@
 //! Filesystem resolution of the bundled runtime helper shell scripts
-//! (`steam-launch-helper.sh`, `steam-launch-trainer.sh`,
-//! `steam-host-trainer-runner.sh`).
+//! (`steam-launch-helper.sh`, `steam-host-trainer-runner.sh`).
 //!
 //! This module only answers "where is the helper script on disk?". It is
 //! distinct from [`crate::launch::runtime_helpers`], which builds the
@@ -26,21 +25,18 @@ const FLATPAK_RESOURCES_DIR: &str = "/app/resources";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuntimeHelper {
     SteamLaunchHelper,
-    SteamLaunchTrainer,
     SteamHostTrainerRunner,
 }
 
 impl RuntimeHelper {
-    pub const ALL: [RuntimeHelper; 3] = [
+    pub const ALL: [RuntimeHelper; 2] = [
         RuntimeHelper::SteamLaunchHelper,
-        RuntimeHelper::SteamLaunchTrainer,
         RuntimeHelper::SteamHostTrainerRunner,
     ];
 
     pub fn file_name(&self) -> &'static str {
         match self {
             RuntimeHelper::SteamLaunchHelper => "steam-launch-helper.sh",
-            RuntimeHelper::SteamLaunchTrainer => "steam-launch-trainer.sh",
             RuntimeHelper::SteamHostTrainerRunner => "steam-host-trainer-runner.sh",
         }
     }
@@ -563,7 +559,7 @@ mod tests {
         assert_eq!(mode & 0o111, 0o111);
         assert!(!tmp
             .path()
-            .join(RuntimeHelper::SteamLaunchTrainer.file_name())
+            .join(RuntimeHelper::SteamHostTrainerRunner.file_name())
             .exists());
     }
 }

@@ -100,11 +100,7 @@ fn helper_command_includes_trainer_gamescope_when_configured() {
 #[test]
 fn helper_script_log_guards_refuse_missing_symlinked_and_non_regular_files() {
     let helpers = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime-helpers");
-    for script in [
-        "steam-launch-helper.sh",
-        "steam-launch-trainer.sh",
-        "steam-host-trainer-runner.sh",
-    ] {
+    for script in ["steam-launch-helper.sh", "steam-host-trainer-runner.sh"] {
         let text = std::fs::read_to_string(helpers.join(script)).expect("read helper script");
         let guard = text
             .lines()
