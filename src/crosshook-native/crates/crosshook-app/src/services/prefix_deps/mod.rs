@@ -1,8 +1,10 @@
 //! Prefix dependency (winetricks/protontricks) checks and installs, run as
-//! supervised jobs keyed on the canonical prefix, with the restart-safe
+//! supervised jobs (installs keyed on the canonical prefix; the read-only
+//! check unkeyed), with the restart-safe
 //! Windows-version restore journal and its startup recovery.
 
 mod check;
+mod check_job;
 mod install;
 mod journal;
 mod messages;
@@ -15,8 +17,10 @@ mod types;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use crosshook_core::metadata::MetadataStore;
+use crosshook_core::prefix_deps::runner::CHECK_TIMEOUT;
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::settings::SettingsStore;
 
@@ -37,6 +41,7 @@ pub use types::{
     RecoveryOutcome,
 };
 
+use check_job::{default_scope_sweep, ScopeSweep};
 use journal::{PrefixVersionJournal, RecoveryResult};
 use seams::{
     CoreRestorer, CoreToolProbe, MetadataJournalStore, ProcPrefixInUse, ProtonBuildLocator,
@@ -45,6 +50,8 @@ use seams::{
 #[cfg(test)]
 use seams::{JournalStore, PrefixInUse, PrefixVersionRestorer, ProtonLocator};
 
+/// Registry kind of a `list-installed` check job (unkeyed).
+pub const PREFIX_DEPS_CHECK_JOB_KIND: &str = "prefix-deps-check";
 /// Registry kind of a dependency install job.
 pub const PREFIX_DEPS_INSTALL_JOB_KIND: &str = "prefix-deps-install";
 /// Registry kind of an explicit Windows-version repair job.
@@ -115,6 +122,10 @@ pub struct PrefixDepsService {
     tools: Arc<dyn ToolProbe>,
     recoveries: RecoveryLedger,
     log_dir: LogDir,
+    /// How long a `list-installed` check may run.
+    check_timeout: Duration,
+    /// Ends a timed-out or cancelled check's processes.
+    scope_sweep: ScopeSweep,
 }
 
 impl PrefixDepsService {
@@ -147,6 +158,8 @@ impl PrefixDepsService {
             tools: Arc::new(CoreToolProbe),
             recoveries: RecoveryLedger::default(),
             log_dir,
+            check_timeout: CHECK_TIMEOUT,
+            scope_sweep: default_scope_sweep(),
         }
     }
 
@@ -173,7 +186,23 @@ impl PrefixDepsService {
             tools,
             recoveries: RecoveryLedger::default(),
             log_dir,
+            check_timeout: CHECK_TIMEOUT,
+            scope_sweep: default_scope_sweep(),
         }
+    }
+
+    /// The service with a `list-installed` timeout of `timeout`.
+    #[cfg(test)]
+    pub(crate) fn with_check_timeout(mut self, timeout: Duration) -> Self {
+        self.check_timeout = timeout;
+        self
+    }
+
+    /// The service with the check sweep `sweep`.
+    #[cfg(test)]
+    pub(crate) fn with_scope_sweep(mut self, sweep: ScopeSweep) -> Self {
+        self.scope_sweep = sweep;
+        self
     }
 
     /// The job registry the service's jobs run on.

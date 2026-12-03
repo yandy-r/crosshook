@@ -8,7 +8,7 @@ use std::path::Path;
 use tempfile::tempdir;
 use tokio::process::Command;
 
-use super::{fake_proton, make_fake_binary};
+use super::{fake_proton, make_fake_binary, winetricks_check};
 use crate::prefix_deps::runner::check::build_check_command_with;
 use crate::prefix_deps::runner::command::{
     build_prefix_dep_command_with, CommandPurpose, ToolCommand,
@@ -107,6 +107,7 @@ fn check_command_disables_the_mono_and_gecko_prompts() {
         PrefixDepsTool::Winetricks,
         None,
         Some(&proton),
+        None,
         false,
     )
     .unwrap();
@@ -130,6 +131,7 @@ fn flatpak_check_passes_the_proton_wine_to_the_host() {
         PrefixDepsTool::Winetricks,
         None,
         Some(&proton),
+        None,
         true,
     )
     .unwrap();
@@ -153,7 +155,10 @@ fn winetricks_without_a_proton_build_is_refused() {
     let tmp = tempdir().unwrap();
     let prefix = prefix(tmp.path());
 
-    for purpose in [CommandPurpose::Check, CommandPurpose::Mutation] {
+    for purpose in [
+        CommandPurpose::Check { scope: None },
+        CommandPurpose::Mutation,
+    ] {
         let result = build_prefix_dep_command_with(
             spec(&prefix, PrefixDepsTool::Winetricks, None),
             purpose,
@@ -189,7 +194,7 @@ fn protontricks_check_gets_no_winetricks_dll_overrides() {
 
     let (command, _) = build_prefix_dep_command_with(
         spec(&prefix, PrefixDepsTool::Protontricks, None),
-        CommandPurpose::Check,
+        CommandPurpose::Check { scope: None },
         false,
     )
     .unwrap();
@@ -268,15 +273,9 @@ async fn check_child_runs_with_the_proton_wine_environment() {
         ),
     );
 
-    let packages = check_installed(
-        &binary,
-        &prefix,
-        PrefixDepsTool::Winetricks,
-        None,
-        Some(&proton),
-    )
-    .await
-    .unwrap();
+    let packages = check_installed(winetricks_check(&binary, &prefix, Some(&proton)))
+        .await
+        .unwrap();
 
     assert_eq!(packages, ["vcrun2019"]);
     let bin = tmp.path().join("Proton - Fake/files/bin");
@@ -300,7 +299,7 @@ async fn check_install_and_restore_never_spawn_winetricks_without_proton() {
     let prefix = prefix(tmp.path());
     let (binary, marker) = recording_tool(tmp.path());
 
-    let check = check_installed(&binary, &prefix, PrefixDepsTool::Winetricks, None, None).await;
+    let check = check_installed(winetricks_check(&binary, &prefix, None)).await;
     assert!(matches!(check, Err(PrefixDepsError::ProtonRequired)));
 
     let install = prepare_install_packages(

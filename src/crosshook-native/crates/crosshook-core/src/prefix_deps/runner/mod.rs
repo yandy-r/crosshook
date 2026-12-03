@@ -1,6 +1,8 @@
 //! Host-tool runner for prefix dependency checks, installs and Windows-version
 //! restoration. Every host command is lifecycle-bound (`--watch-bus` inside
-//! Flatpak) so cancellation and timeouts also stop the host process.
+//! Flatpak). Killing the proxy only makes the session helper `SIGINT` the host
+//! process group, so a check also carries a scope marker
+//! ([`CHECK_SCOPE_ENV`]) its caller sweeps by after a timeout or cancel.
 
 mod bounded;
 mod check;
@@ -14,8 +16,8 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
-pub use check::check_installed;
-pub use command::normalize_prefix_path;
+pub use check::{check_installed, CheckRequest, CHECK_TIMEOUT};
+pub use command::{normalize_prefix_path, CHECK_SCOPE_ENV};
 pub use install::prepare_install_packages;
 #[cfg(test)]
 pub(crate) use install::PreparedPrefixDependencyInstall;

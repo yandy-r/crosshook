@@ -1,6 +1,6 @@
 #!/bin/sh
 # Host-side Wine prefix sweep, run by CrossHook under Flatpak through
-# `flatpak-spawn --host --watch-bus sh -c "<this script>" crosshook-prefix-sweep PREFIX PASSES`.
+# `flatpak-spawn --host --watch-bus sh -c "<this script>" crosshook-prefix-sweep PREFIX PASSES [SCOPE]`.
 # Outside Flatpak the same script runs locally (tests).
 #
 # SIGKILLs every host process whose WINEPREFIX or STEAM_COMPAT_DATA_PATH
@@ -8,6 +8,13 @@
 # a compat-data root whose `pfx` is PREFIX, match; sibling paths, relative
 # values and other variables do not), then rescans every 50 ms, up to PASSES
 # kill passes and at most PASSES/20 + 1 seconds. PASSES=0 only reports.
+#
+# SCOPE, when given, is one environ entry
+# `CROSSHOOK_PREFIX_CHECK_SCOPE=<marker>` (marker: ASCII letters, digits and
+# `-`): only processes that also carry exactly that entry are matched, so a
+# prefix-deps check ends its own processes and nothing else on the prefix;
+# while a process outside the scope uses the prefix, the scope's shared Wine
+# processes (wineserver and the Wine services, see SHARED_WINE) are spared.
 #
 # Never signalled: this shell and its ancestors, and any process that carries
 # FLATPAK_ID (a Flatpak sandbox: CrossHook itself, or another app).
@@ -19,6 +26,7 @@ set -u
 
 prefix=${1-}
 passes=${2-0}
+scope=${3-}
 
 # Children of this shell must not carry a prefix variable themselves.
 unset WINEPREFIX STEAM_COMPAT_DATA_PATH
@@ -31,6 +39,12 @@ fail() {
 case $passes in
   '' | *[!0-9]*) fail bad-passes ;;
 esac
+if [ -n "$scope" ]; then
+  marker=${scope#CROSSHOOK_PREFIX_CHECK_SCOPE=}
+  case $marker in
+    "$scope" | '' | *[!A-Za-z0-9-]*) fail bad-scope ;;
+  esac
+fi
 if [ -z "$prefix" ]; then
   echo clear
   exit 0
@@ -88,12 +102,19 @@ names_target() {
 NL='
 '
 
+# Wine processes a whole prefix shares (their `comm`): a scoped sweep spares
+# the scope's own ones while a process outside the scope uses the prefix.
+# Keep in step with SHARED_WINE_PROCESSES in sweep.rs.
+SHARED_WINE='wineserver services.exe winedevice.exe plugplay.exe explorer.exe svchost.exe rpcss.exe'
+
 # Sets `found` to the pids (space-separated) of unprotected, unsandboxed
-# processes using the prefix. Runs in this shell, not in a `$(...)` subshell:
-# a forked subshell still shows this shell's original environ and could match
-# itself.
+# processes using the prefix (and carrying SCOPE, when given). Runs in this
+# shell, not in a `$(...)` subshell: a forked subshell still shows this
+# shell's original environ and could match itself.
 scan() {
   found=
+  shared=
+  scoped_shared=
   # One grep over all of /proc narrows the candidates to processes carrying
   # either variable at all; each is then parsed exactly. Its status is not
   # used: other users' environ files are unreadable, which always makes it 2.
@@ -112,15 +133,37 @@ scan() {
     entries=$(tr '\n\000' '\001\n' <"$environ" 2>/dev/null) || continue
     case "$NL$entries" in *"${NL}FLATPAK_ID="*) continue ;; esac
     values=$(printf '%s\n' "$entries" | sed -n 's/^WINEPREFIX=//p; s/^STEAM_COMPAT_DATA_PATH=//p')
+    matched=
     for value in $values; do
       if names_target "$value"; then
-        found="$found $candidate"
+        matched=1
         break
       fi
     done
+    [ -n "$matched" ] || continue
+    if [ -z "$scope" ]; then
+      found="$found $candidate"
+      continue
+    fi
+    case "$NL$entries$NL" in
+      *"$NL$scope$NL"*) ;;
+      *)
+        shared=1
+        continue
+        ;;
+    esac
+    comm=
+    read -r comm <"/proc/$candidate/comm" 2>/dev/null || comm=
+    case " $SHARED_WINE " in
+      *" $comm "*) scoped_shared="$scoped_shared $candidate" ;;
+      *) found="$found $candidate" ;;
+    esac
   done
   set +f
   IFS=$old_ifs
+  # Spare the scope's shared Wine processes while anything outside the scope
+  # uses the prefix: it may have attached to them.
+  [ -n "$shared" ] || found="$found$scoped_shared"
 }
 
 killed=' '

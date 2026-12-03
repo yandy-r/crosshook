@@ -12,6 +12,11 @@
 //! that started it) is not protected by pid: it is spared only because it
 //! does not carry the job's prefix in `WINEPREFIX`/`STEAM_COMPAT_DATA_PATH`.
 //!
+//! A check's sweep passes a third argument, the scope entry
+//! (`CROSSHOOK_PREFIX_CHECK_SCOPE=<scope>`): the script then signals only
+//! processes that also carry exactly that environ entry, a strict subset of
+//! the prefix sweep.
+//!
 //! The prefix is passed in host form (see [`normalize_flatpak_host_path`]),
 //! the form the job's Wine processes got. Anything short of a successful
 //! exit with the script's final verdict (the host command could not start,
@@ -26,6 +31,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crosshook_core::platform::{host_std_command_lifecycle, normalize_flatpak_host_path};
+use crosshook_core::prefix_deps::runner::CHECK_SCOPE_ENV;
 
 use super::sweep::{PrefixSweep, SWEEP_POLL_INTERVAL};
 
@@ -49,6 +55,19 @@ const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(10);
 pub(super) fn sweep_on_host(prefix_path: &Path, grace: Duration) -> PrefixSweep {
     sweep_on_host_with(
         &host_form(prefix_path),
+        None,
+        grace,
+        host_std_command_lifecycle("sh"),
+        grace + HOST_SWEEP_OVERHEAD,
+    )
+}
+
+/// [`sweep_on_host`] narrowed to the processes that carry the check scope
+/// marker `scope` (see [`super::sweep::sweep_scope_until_clear`]).
+pub(super) fn sweep_scope_on_host(prefix_path: &Path, scope: &str, grace: Duration) -> PrefixSweep {
+    sweep_on_host_with(
+        &host_form(prefix_path),
+        Some(scope),
         grace,
         host_std_command_lifecycle("sh"),
         grace + HOST_SWEEP_OVERHEAD,
@@ -64,10 +83,12 @@ fn host_form(prefix_path: &Path) -> PathBuf {
     )
 }
 
-/// [`sweep_on_host`] through `launcher` (a command that runs `sh` with the
-/// arguments appended), killed after `timeout`.
+/// [`sweep_on_host`] (narrowed to `scope` when set) through `launcher` (a
+/// command that runs `sh` with the arguments appended), killed after
+/// `timeout`.
 pub(super) fn sweep_on_host_with(
     prefix_path: &Path,
+    scope: Option<&str>,
     grace: Duration,
     mut launcher: Command,
     timeout: Duration,
@@ -78,7 +99,11 @@ pub(super) fn sweep_on_host_with(
         .arg(HOST_SWEEP_SCRIPT)
         .arg(HOST_SWEEP_NAME)
         .arg(prefix_path)
-        .arg(passes_for(grace).to_string())
+        .arg(passes_for(grace).to_string());
+    if let Some(scope) = scope {
+        launcher.arg(format!("{CHECK_SCOPE_ENV}={scope}"));
+    }
+    launcher
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -172,5 +197,7 @@ pub(super) fn passes_for(grace: Duration) -> u32 {
     u32::try_from(grace.as_millis().div_ceil(interval)).unwrap_or(u32::MAX)
 }
 
+#[cfg(test)]
+mod scope_tests;
 #[cfg(test)]
 mod tests;

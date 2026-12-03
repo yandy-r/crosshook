@@ -17,7 +17,9 @@ use nix::errno::Errno;
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 
-use super::host_sweep::sweep_on_host;
+use crosshook_core::prefix_deps::runner::CHECK_SCOPE_ENV;
+
+use super::host_sweep::{sweep_on_host, sweep_scope_on_host};
 
 /// Environment variables whose value names a process's Wine prefix (or its
 /// Proton compat-data root, whose `pfx` child is the prefix).
@@ -96,6 +98,65 @@ pub fn processes_using_prefix(prefix_path: &Path) -> Vec<u32> {
 /// [`processes_using_prefix`], but `None` when `/proc` itself could not be
 /// read, so a caller deciding whether the prefix is unused can fail closed.
 pub(super) fn scan_prefix(prefix_path: &Path) -> Option<Vec<u32>> {
+    scan_prefix_scoped(prefix_path, None)
+}
+
+/// Whether a `NUL`-separated environ block holds exactly the entry `entry`
+/// (`KEY=VALUE`).
+pub(super) fn environ_has_entry(environ: &[u8], entry: &[u8]) -> bool {
+    environ
+        .split(|b| *b == b'\0')
+        .any(|candidate| candidate == entry)
+}
+
+/// The environ entry that marks a scoped check's processes.
+fn scope_entry(scope: &str) -> Vec<u8> {
+    format!("{CHECK_SCOPE_ENV}={scope}").into_bytes()
+}
+
+/// Wine processes a whole prefix shares (`/proc/<pid>/comm`, which the
+/// kernel truncates to 15 bytes). A scoped sweep spares the check's own ones
+/// while anything outside the scope uses the prefix: a game or install that
+/// started meanwhile attached to them. `sweep.sh` keeps the same list.
+pub(super) const SHARED_WINE_PROCESSES: [&str; 7] = [
+    "wineserver",
+    "services.exe",
+    "winedevice.exe",
+    "plugplay.exe",
+    "explorer.exe",
+    "svchost.exe",
+    "rpcss.exe",
+];
+
+/// One process that uses the scanned prefix.
+struct PrefixUser {
+    pid: u32,
+    /// Whether it carries the scope entry (always, for an unscoped scan).
+    in_scope: bool,
+}
+
+/// [`scan_prefix`] narrowed, when `scope` is set, to processes that also
+/// carry [`CHECK_SCOPE_ENV`] with that value: a strict subset of the prefix's
+/// users, so a scoped sweep never reaches what a prefix sweep would not.
+/// While any user is outside the scope, the scope's
+/// [`SHARED_WINE_PROCESSES`] are left out too.
+pub(super) fn scan_prefix_scoped(prefix_path: &Path, scope: Option<&str>) -> Option<Vec<u32>> {
+    let scope = scope.map(scope_entry);
+    let users = scan_prefix_users(prefix_path, scope.as_deref())?;
+    let shared = users.iter().any(|user| !user.in_scope);
+    Some(
+        users
+            .into_iter()
+            .filter(|user| user.in_scope && !(shared && is_shared_wine_process(user.pid)))
+            .map(|user| user.pid)
+            .collect(),
+    )
+}
+
+/// Every visible process using the prefix, marked by whether it carries
+/// `scope` (an exact environ entry; `None` puts every user in scope). `None`
+/// when `/proc` is unreadable.
+fn scan_prefix_users(prefix_path: &Path, scope: Option<&[u8]>) -> Option<Vec<PrefixUser>> {
     let Some(target) = PrefixTarget::new(prefix_path) else {
         return Some(Vec::new());
     };
@@ -107,7 +168,7 @@ pub(super) fn scan_prefix(prefix_path: &Path) -> Option<Vec<u32>> {
         }
     };
     let mut cache = HashMap::new();
-    proc_dir
+    let users = proc_dir
         .flatten()
         .filter_map(|entry| {
             let pid = entry
@@ -117,10 +178,20 @@ pub(super) fn scan_prefix(prefix_path: &Path) -> Option<Vec<u32>> {
                 .parse::<u32>()
                 .ok()?;
             let environ = std::fs::read(entry.path().join("environ")).ok()?;
-            environ_references_prefix(&environ, &target, &mut cache).then_some(pid)
+            environ_references_prefix(&environ, &target, &mut cache).then(|| PrefixUser {
+                pid,
+                in_scope: scope.is_none_or(|scope| environ_has_entry(&environ, scope)),
+            })
         })
-        .collect::<Vec<_>>()
-        .into()
+        .collect();
+    Some(users)
+}
+
+/// Whether `pid`'s `comm` names one of [`SHARED_WINE_PROCESSES`]. An
+/// unreadable `comm` (the process exited) is not shared.
+fn is_shared_wine_process(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .is_ok_and(|comm| SHARED_WINE_PROCESSES.contains(&comm.trim_end_matches('\n')))
 }
 
 /// CrossHook's own pid and every ancestor up to init: never signalled.
@@ -225,6 +296,35 @@ pub(super) fn sweep_with_scan(
             SWEEP_POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())),
         );
     }
+}
+
+/// `SIGKILL`s the processes of one scoped check (those using the prefix that
+/// carry [`CHECK_SCOPE_ENV`]` = scope`) and rescans until none is left or
+/// `grace` elapsed. Unlike [`sweep_prefix_until_clear`] it never signals
+/// another process on the prefix (a running game, an install), and while one
+/// exists it also spares the check's [`SHARED_WINE_PROCESSES`] (that process
+/// may have attached to the wineserver the check started), so it is safe for
+/// the read-only check, which holds no prefix key. Under Flatpak it runs
+/// on the host. Blocking; call it on the blocking pool.
+pub fn sweep_scope_until_clear(prefix_path: &Path, scope: &str, grace: Duration) -> PrefixSweep {
+    sweep_scope_until_clear_with(prefix_path, scope, is_flatpak(), &protected_pids(), grace)
+}
+
+/// [`sweep_scope_until_clear`] with an explicit Flatpak decision and set of
+/// pids that are never signalled locally.
+pub(super) fn sweep_scope_until_clear_with(
+    prefix_path: &Path,
+    scope: &str,
+    flatpak: bool,
+    protected: &HashSet<u32>,
+    grace: Duration,
+) -> PrefixSweep {
+    if flatpak {
+        return sweep_scope_on_host(prefix_path, scope, grace);
+    }
+    sweep_with_scan(prefix_path, protected, grace, |prefix| {
+        scan_prefix_scoped(prefix, Some(scope))
+    })
 }
 
 /// `pids` minus `protected`.

@@ -707,7 +707,25 @@ stays a bare string, `RunCommandError` keeps its tagged shape, and the
   same prefix (symlink aliases included) gets `Conflict` (`another operation
 is already running for this prefix`, or `installation already in progress
 for prefix: …` for prefix deps); different prefixes run in parallel.
-  `check` takes no key.
+  `check` takes no key: it runs as an unkeyed `prefix-deps-check` job, so
+  app shutdown cancels and waits for it like the others.
+- **Check cleanup (YAN-2832).** A `list-installed` check exports a fresh
+  random marker, `CROSSHOOK_PREFIX_CHECK_SCOPE=<hex>`, to every process it
+  starts (`flatpak-spawn --env` carries it to the host). Its timeout or cancel
+  `SIGKILL`s its process group, but that misses Wine processes that
+  `setsid()` out and, under Flatpak, the host process itself (killing the
+  `flatpak-spawn` proxy only makes the session helper `SIGINT` the host
+  group, which a hung winetricks can outlive). So after a timeout, a cancel
+  or a tool killed by a signal the job runs `sweep_scope_until_clear` (the
+  prefix sweep narrowed to processes that also carry exactly that environ
+  entry; on the host under Flatpak) for up to `SWEEP_GRACE`. It never
+  signals another process on the prefix, such as a running game or an
+  install, and while one uses the prefix it also spares the check's own
+  wineserver and Wine services (`SHARED_WINE_PROCESSES`, by `comm`): a game
+  that started meanwhile may have attached to them. A signal death is no exit
+  code natively and `128 + signal` through `flatpak-spawn`. A check whose
+  tool exited by itself is not swept, so a lingering wineserver can still
+  save the registry.
 - **Cancel ownership.** `cancel_update`, `cancel_run_executable` and
   `stop_run_executable` keep their no-argument IPC. A runtime-only owner slot
   (`JobOwner` from the injected webview label) is claimed at the start of

@@ -12,6 +12,23 @@ mod restore;
 mod sanitize;
 mod snapshot;
 
+/// An unscoped winetricks check request with the default timeout.
+fn winetricks_check(
+    binary: &str,
+    prefix: &str,
+    proton: Option<&str>,
+) -> crate::prefix_deps::runner::CheckRequest {
+    crate::prefix_deps::runner::CheckRequest {
+        binary_path: binary.to_string(),
+        prefix_path: prefix.to_string(),
+        tool: crate::prefix_deps::PrefixDepsTool::Winetricks,
+        steam_app_id: None,
+        proton_path: proton.map(str::to_string),
+        scope: None,
+        timeout: crate::prefix_deps::runner::CHECK_TIMEOUT,
+    }
+}
+
 /// Create a fake shell script that acts as winetricks/protontricks.
 fn make_fake_binary(dir: &std::path::Path, name: &str, script: &str) -> String {
     let path = dir.join(name);
