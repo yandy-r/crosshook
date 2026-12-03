@@ -83,7 +83,8 @@ pub(crate) fn build(
         return section.build(theme);
     };
     let controls = tab.update(cx, |tab, cx| tab.controls(window, cx));
-    let (edit, copy, open) = (weak.clone(), weak.clone(), weak);
+    let sections = tab.update(cx, |tab, _| tab.sections(&record));
+    let (edit, toggle, copy, open) = (weak.clone(), weak.clone(), weak.clone(), weak);
     let form = {
         let tab = tab.read(cx);
         GamescopeForm {
@@ -96,8 +97,14 @@ pub(crate) fn build(
             enable_hint: None,
             derived_notice: None,
             controls,
+            sections,
             on_edit: Rc::new(move |change: GamescopeEdit, cx: &mut App| {
                 edit.update(cx, |tab, cx| tab.apply(change, cx)).ok();
+            }),
+            on_section: Rc::new(move |section, open, cx: &mut App| {
+                toggle
+                    .update(cx, |tab, cx| tab.set_section(section, open, cx))
+                    .ok();
             }),
             on_copy_install: Rc::new(move |cx: &mut App| {
                 copy.update(cx, GamescopeTab::copy_install_command).ok();

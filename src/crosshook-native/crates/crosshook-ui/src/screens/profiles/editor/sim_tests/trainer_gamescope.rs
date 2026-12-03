@@ -1,6 +1,7 @@
 //! The Trainer gamescope panel on the real editor: the derived config with
 //! Classic's notice and hint, an edit that materializes the trainer's own
-//! config and saves through the draft, keyboard reach over every control,
+//! config and saves through the draft, keyboard reach over every control
+//! ("Advanced" collapsed until Enter opens it),
 //! and no panel for native launches.
 
 use crosshook_view_model::launch::options::gamescope::GamescopeNumber;
@@ -164,12 +165,21 @@ fn keyboard_navigation_reaches_every_control(cx: &mut TestAppContext) {
             reached.push(focused);
         }
     }
-    let mut expected: Vec<String> = ["internal.preset", "output.preset", "upscale_filter"]
-        .into_iter()
-        .map(id)
-        .collect();
-    expected.extend(GamescopeNumber::ALL.map(|n| id(GamescopeText::Number(n).id())));
-    expected.push(id(GamescopeText::ExtraArgs.id()));
+    let mut expected: Vec<String> = [
+        "settings",
+        "internal.preset",
+        "output.preset",
+        "upscale_filter",
+        "advanced",
+    ]
+    .into_iter()
+    .map(id)
+    .collect();
+    expected.extend(
+        GamescopeNumber::ALL
+            .into_iter()
+            .map(|n| id(GamescopeText::Number(n).id())),
+    );
     expected.extend(
         [
             GamescopeFlag::Fullscreen,
@@ -177,7 +187,6 @@ fn keyboard_navigation_reaches_every_control(cx: &mut TestAppContext) {
             GamescopeFlag::GrabCursor,
             GamescopeFlag::ForceGrabCursor,
             GamescopeFlag::Hdr,
-            GamescopeFlag::AllowNested,
         ]
         .map(|flag| id(flag.id())),
     );
@@ -185,6 +194,43 @@ fn keyboard_navigation_reaches_every_control(cx: &mut TestAppContext) {
         assert!(
             reached.contains(control),
             "{control} not reached: {reached:?}"
+        );
+    }
+    // "Advanced" starts collapsed (nothing in it is set): its controls are no Tab stops.
+    let advanced = [
+        id(GamescopeFlag::AllowNested.id()),
+        id(GamescopeText::ExtraArgs.id()),
+    ];
+    for control in &advanced {
+        assert!(
+            !reached.contains(control),
+            "{control} reached while collapsed"
+        );
+    }
+
+    // Enter (the controller's A) on its header opens it and keeps focus there.
+    let header = id("advanced");
+    h.view.update(cx, |view, cx| {
+        view.focus_when_ready(FocusId::from(header.clone()), cx);
+    });
+    h.sim.render(cx);
+    h.sim.render(cx);
+    h.sim.tap_key(cx, "enter");
+    h.sim.render(cx);
+    let focused = |h: &Harness, cx: &mut TestAppContext| {
+        h.read(cx, |view| view.focused().map(|id| id.as_str().to_owned()))
+    };
+    assert_eq!(focused(&h, cx), Some(header));
+    let mut opened = Vec::new();
+    for _ in 0..3 {
+        h.sim.tap_key(cx, "tab");
+        h.sim.render(cx);
+        opened.extend(focused(&h, cx));
+    }
+    for control in &advanced {
+        assert!(
+            opened.contains(control),
+            "{control} not reached: {opened:?}"
         );
     }
 }

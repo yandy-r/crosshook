@@ -14,6 +14,7 @@ use crosshook_widgets::overlay::Overlays;
 use gpui::accesskit::Role;
 use gpui::{AppContext as _, Entity, TestAppContext};
 
+use super::super::gamescope_form::GamescopeSection;
 use super::super::gamescope_tab::GamescopeTab;
 use super::super::LaunchSubTabs;
 use super::drawn;
@@ -177,6 +178,24 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
         tab.choose_resolution(ResolutionTarget::Internal, "1280x720", cx);
     });
     sim.render(cx);
+    // The settings follow "enabled" (on); "Advanced" starts collapsed, since
+    // neither allow nested nor extra arguments is set.
+    assert!(sim
+        .drawn(cx, "collapsible-open:launch.options.gamescope.settings")
+        .is_some());
+    assert!(sim
+        .drawn(cx, "collapsible:launch.options.gamescope.advanced")
+        .is_some());
+    assert!(sim
+        .drawn(cx, "collapsible-open:launch.options.gamescope.advanced")
+        .is_none());
+    assert!(sim
+        .drawn(cx, "field-help:launch.options.gamescope.extra_args")
+        .is_none());
+    tab.update(cx, |tab, cx| {
+        tab.set_section(GamescopeSection::Advanced, true, cx);
+    });
+    sim.render(cx);
     assert!(sim.drawn(cx, "section:Gamescope Configuration").is_some());
     assert!(sim.drawn(cx, "banner:Gamescope is ready.").is_some());
     assert!(sim
@@ -195,18 +214,20 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     assert!(sim
         .drawn(cx, "checkbox-checked:launch.options.gamescope.borderless")
         .is_none());
+    // The collapsible titles are their headers' names (asserted below).
     for text in [
-        "Gamescope Settings",
         "Resolution",
         "Performance",
         "Display Flags",
         "HDR",
-        "Advanced",
         "Launch gamescope even when already inside a gamescope session (e.g. Steam Deck Game Mode).",
     ] {
         assert!(sim.drawn(cx, text).is_some(), "{text}");
     }
     let nodes = drawn::nodes(&sim, cx);
+    for name in ["Gamescope Settings", "Advanced"] {
+        assert!(drawn::has(&nodes, Role::Button, name), "{name}: {nodes:?}");
+    }
     for name in [
         "Enable gamescope compositor wrapper",
         "Fullscreen",
@@ -243,5 +264,38 @@ fn the_body_draws_its_controls_with_classic_copy(cx: &mut TestAppContext) {
     sim.render(cx);
     assert!(sim
         .drawn(cx, "field-error:launch.options.gamescope.internal")
+        .is_some());
+}
+
+#[gpui::test]
+fn the_settings_fold_away_while_gamescope_is_off(cx: &mut TestAppContext) {
+    let fake = fake_with_gamescope();
+    fake.0.borrow_mut().capabilities = vec![available(None)];
+    let tabs = tabs_with(&fake, cx);
+    let (sim, tab) = drawn_tab(&tabs, cx);
+    tab.update(cx, |tab, cx| tab.set_enabled(false, cx));
+    sim.render(cx);
+    assert!(sim
+        .drawn(cx, "collapsible:launch.options.gamescope.settings")
+        .is_some());
+    assert!(sim
+        .drawn(cx, "collapsible-open:launch.options.gamescope.settings")
+        .is_none());
+    assert!(sim
+        .drawn(cx, "launch.options.gamescope.body.disabled")
+        .is_none());
+
+    // Opening it by hand shows the inert body; turning gamescope on follows "enabled" again.
+    tab.update(cx, |tab, cx| {
+        tab.set_section(GamescopeSection::Settings, true, cx);
+    });
+    sim.render(cx);
+    assert!(sim
+        .drawn(cx, "launch.options.gamescope.body.disabled")
+        .is_some());
+    tab.update(cx, |tab, cx| tab.set_enabled(true, cx));
+    sim.render(cx);
+    assert!(sim
+        .drawn(cx, "launch.options.gamescope.body.enabled")
         .is_some());
 }

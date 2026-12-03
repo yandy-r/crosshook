@@ -3,10 +3,9 @@
 //! then the settings: Resolution, Performance, Display Flags, HDR and
 //! Advanced. The body is dimmed and inert unless `body_editable`.
 //!
-//! Parity oracle: React `GamescopeConfigPanel.tsx`. Classic folds the
-//! settings and Advanced into `CollapsibleSection`s; the native form draws
-//! them expanded (no collapsible primitive yet; recorded in the parity
-//! checklist).
+//! Parity oracle: React `GamescopeConfigPanel.tsx`. The settings and
+//! Advanced are collapsible sections, as in Classic; the owner keeps whether
+//! they are open ([`super::GamescopeFormState::sections`]).
 
 use std::rc::Rc;
 
@@ -14,6 +13,7 @@ use crosshook_view_model::launch::options::gamescope::{self as gs, GamescopeNumb
 use crosshook_view_model::launch::options::{
     GamescopeEdit, GamescopeFilter, GamescopeFlag, GamescopeText, ResolutionTarget,
 };
+use crosshook_widgets::collapsible::CollapsibleSection;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Checkbox, Field, FieldStatus, Select, SelectOption, TextInput};
 use crosshook_widgets::theme::styles::{TextRole, Tone};
@@ -23,7 +23,7 @@ use gpui::{
     IntoElement, ParentElement as _, SharedString, Styled as _, Window,
 };
 
-use super::GamescopeForm;
+use super::{GamescopeForm, GamescopeSection};
 use crate::screens::launch::subtabs::capability;
 use crate::screens::launch::subtabs::section::{alert_banner, banner, text_line};
 
@@ -71,6 +71,28 @@ impl Ctx<'_> {
 
     fn note(&self, id: String, text: &str, tone: Tone) -> AnyElement {
         banner(self.theme, ElementId::Name(id.into()), text, tone)
+    }
+
+    /// A collapsible `section` titled `title`, open per the owner; the
+    /// caller adds its body.
+    fn collapsible<'a>(
+        &self,
+        section: GamescopeSection,
+        title: &'static str,
+        open: bool,
+    ) -> CollapsibleSection<'a> {
+        let on_section = self.form.on_section.clone();
+        CollapsibleSection::new(self.id(section_id(section)), title)
+            .expanded(open)
+            .on_toggle(move |next, _, cx| on_section(section, next, cx))
+    }
+}
+
+/// The header's focus id suffix for `section`.
+fn section_id(section: GamescopeSection) -> &'static str {
+    match section {
+        GamescopeSection::Settings => "settings",
+        GamescopeSection::Advanced => "advanced",
     }
 }
 
@@ -140,8 +162,24 @@ fn enable(ctx: &Ctx<'_>, focus: &mut FocusLayer, window: &mut Window, cx: &mut A
     }
 }
 
-/// The settings body (Classic's "Gamescope Settings" collapsible, expanded).
+/// Classic's "Gamescope Settings" collapsible.
 fn settings(
+    ctx: &Ctx<'_>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    ctx.collapsible(
+        GamescopeSection::Settings,
+        gs::SETTINGS_SECTION,
+        ctx.form.sections.settings,
+    )
+    .body(|focus, window, cx| settings_body(ctx, focus, window, cx))
+    .build(focus, window, cx)
+}
+
+/// The settings: dimmed and inert unless the body takes edits.
+fn settings_body(
     ctx: &Ctx<'_>,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -180,11 +218,6 @@ fn settings(
         .gap(ctx.theme.spacing(20.0))
         .debug_selector(move || selector.clone())
         .when(disabled, |body| body.opacity(0.4))
-        .child(text_line(
-            ctx.theme,
-            TextRole::Heading,
-            gs::SETTINGS_SECTION,
-        ))
         .child(ctx.section(gs::RESOLUTION_SECTION, resolution))
         .child(ctx.section(gs::PERFORMANCE_SECTION, performance))
         .child(ctx.section(gs::DISPLAY_FLAGS_SECTION, display))
@@ -393,8 +426,23 @@ fn flag_box(
     checkbox.build(focus, window, cx)
 }
 
-/// Classic's "Advanced" collapsible, expanded: allow nested and extra arguments.
+/// Classic's "Advanced" collapsible: allow nested and extra arguments.
 fn advanced(
+    ctx: &Ctx<'_>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    ctx.collapsible(
+        GamescopeSection::Advanced,
+        gs::ADVANCED_SECTION,
+        ctx.form.sections.advanced,
+    )
+    .body(|focus, window, cx| advanced_body(ctx, focus, window, cx))
+    .build(focus, window, cx)
+}
+
+fn advanced_body(
     ctx: &Ctx<'_>,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -423,11 +471,6 @@ fn advanced(
         .flex()
         .flex_col()
         .gap(ctx.theme.spacing(14.0))
-        .child(text_line(
-            ctx.theme,
-            TextRole::Heading,
-            gs::ADVANCED_SECTION,
-        ))
         .child(nested)
         .child(args)
         .into_any_element()

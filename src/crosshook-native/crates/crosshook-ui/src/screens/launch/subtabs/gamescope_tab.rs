@@ -32,7 +32,9 @@ use crosshook_widgets::overlay::Overlays;
 use gpui::{Context, Window};
 
 use super::capability::{CapabilityActions, HostCapabilities};
-use super::gamescope_form::{GamescopeControls, GamescopeFormState, GamescopeTexts};
+use super::gamescope_form::{
+    GamescopeControls, GamescopeFormState, GamescopeSection, GamescopeSections, GamescopeTexts,
+};
 use super::record_tab::{RecordSpec, RecordTab};
 use crate::bridge::{
     gamescope_revision, GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome, LaunchOptionsPort,
@@ -107,7 +109,7 @@ impl GamescopeTab {
             HostCapabilities::ensure(self, |tab| &mut tab.extra.capabilities, port.as_ref(), cx);
         }
         if profile.as_ref().map(|(name, _)| name.trim()) != self.profile() {
-            self.extra.form.clear_typed();
+            self.extra.form.forget_profile();
         }
         self.sync_profile(profile, cx);
     }
@@ -219,6 +221,17 @@ impl GamescopeTab {
     /// "Open docs": the allow-listed link through the portal.
     pub fn open_docs(&mut self, cx: &mut Context<Self>) {
         self.extra.actions.open_docs(&self.gate(), cx);
+    }
+
+    /// Which collapsible sections are open for `record`.
+    pub(super) fn sections(&mut self, record: &GamescopeRecord) -> GamescopeSections {
+        self.extra.form.sections(record)
+    }
+
+    /// The user toggled a collapsible section.
+    pub fn set_section(&mut self, section: GamescopeSection, open: bool, cx: &mut Context<Self>) {
+        self.extra.form.set_section(section, open);
+        cx.notify();
     }
 
     /// The form's control states, created on first draw.

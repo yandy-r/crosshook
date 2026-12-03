@@ -26,6 +26,7 @@ use std::rc::Rc;
 use crosshook_view_model::proton_manager::{
     ProtonManagerIntent, ProtonManagerViewModel, UninstallStage,
 };
+use crosshook_widgets::collapsible::Disclosure;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::{ModalId, Overlays};
 use crosshook_widgets::r#virtual::{Layout, VirtualListState};
@@ -72,6 +73,9 @@ pub struct ProtonManagerScreen {
     migration_modal: Option<ModalId>,
     /// The review's row scroller, for focus reveal.
     migration_scroll: ScrollHandle,
+    /// Whether the review's "Needs Manual Review" group is open; collapsed each time the
+    /// modal opens, as Classic mounts it (runtime-only).
+    manual_review: Disclosure,
 }
 
 impl ProtonManagerScreen {
@@ -95,6 +99,7 @@ impl ProtonManagerScreen {
             confirm_opened: 0,
             migration_modal: None,
             migration_scroll: ScrollHandle::new(),
+            manual_review: Disclosure::new(),
         };
         screen.send(ProtonManagerIntent::Mount, cx);
         screen

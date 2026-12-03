@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crosshook_view_model::proton_manager::migration::{MigrationIntent, ReviewPhase};
 use crosshook_view_model::proton_manager::ProtonManagerIntent;
+use crosshook_widgets::collapsible::CollapsibleSection;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::overlay::{DismissPolicy, ModalCx, ModalSpec};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
@@ -29,6 +30,7 @@ pub const SELECT_ALL: &str = "select-all";
 pub const APPLY_SELECTED: &str = "apply-selected";
 pub const RESCAN: &str = "rescan";
 pub const CLOSE: &str = "close";
+pub const MANUAL_REVIEW: &str = "manual-review";
 
 /// Focus suffix of a row's checkbox or Apply button.
 pub fn row_suffix(index: usize, control: &str) -> String {
@@ -41,6 +43,7 @@ impl ProtonManagerScreen {
         let open = self.vm.migration().is_open();
         match (open, self.migration_modal) {
             (true, None) => {
+                self.manual_review.reset();
                 let me = cx.entity().downgrade();
                 let scroll = self.migration_scroll.clone();
                 let on_close = me.clone();
@@ -102,6 +105,19 @@ fn content(
         return div().into_any_element();
     };
     let review = screen.read(cx).vm.migration().clone();
+    let manual_review = {
+        let me = me.clone();
+        ManualReview {
+            open: screen.update(cx, |s, _| s.manual_review.latched(false)),
+            on_toggle: Rc::new(move |open, cx| {
+                me.update(cx, |s, cx| {
+                    s.manual_review.set(open);
+                    cx.notify();
+                })
+                .ok();
+            }),
+        }
+    };
     let theme = Theme::global(cx).clone();
     let send: SendFn = {
         let me = me.clone();
@@ -128,7 +144,9 @@ fn content(
             migration_rows::muted(&theme, "Scanning profiles…")
         }
         ReviewPhase::Failed(text) => banner(&theme, Tone::Danger, text.clone(), Vec::new()),
-        ReviewPhase::Review(scan) => migration_rows::rows(&mut ui, &review, scan, cx),
+        ReviewPhase::Review(scan) => {
+            migration_rows::rows(&mut ui, &review, scan, &manual_review, cx)
+        }
     };
     let busy = review.batch_running();
     let count = review.selected_count();
@@ -200,6 +218,12 @@ fn content(
         .into_any_element()
 }
 
+/// Whether the "Needs Manual Review" group is open, and the screen's toggle.
+pub(super) struct ManualReview {
+    pub(super) open: bool,
+    pub(super) on_toggle: Rc<dyn Fn(bool, &mut App)>,
+}
+
 /// What every control in the modal needs.
 pub(super) struct Ui<'a> {
     pub(super) theme: &'a Theme,
@@ -212,6 +236,36 @@ pub(super) struct Ui<'a> {
 impl Ui<'_> {
     fn focusable(&self, suffix: &str, a11y: A11y, face: gpui::Div) -> Focusable {
         Focusable::new(self.mcx.focus_id(suffix), Zone::Overlay, a11y, face).layer(self.mcx.layer)
+    }
+
+    /// A collapsible group in the modal's focus scope, whose body `body` draws with its own
+    /// [`Ui`] while open.
+    pub(super) fn collapsible(
+        &mut self,
+        suffix: &str,
+        title: String,
+        open: bool,
+        on_toggle: Rc<dyn Fn(bool, &mut App)>,
+        body: impl FnOnce(&mut Ui<'_>, &mut App) -> AnyElement,
+        cx: &mut App,
+    ) -> AnyElement {
+        let (theme, mcx, send) = (self.theme, self.mcx, self.send);
+        CollapsibleSection::new(mcx.focus_id(suffix).as_str().to_owned(), title)
+            .zone(Zone::Overlay)
+            .layer(mcx.layer)
+            .expanded(open)
+            .on_toggle(move |next, _, cx| on_toggle(next, cx))
+            .body(move |focus, window, cx| {
+                let mut ui = Ui {
+                    theme,
+                    mcx,
+                    focus,
+                    window,
+                    send,
+                };
+                body(&mut ui, cx)
+            })
+            .build(self.focus, self.window, cx)
     }
 
     pub(super) fn button(

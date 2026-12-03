@@ -116,7 +116,7 @@ impl ProfileEditorView {
     fn sync_trainer_gamescope(&mut self, cx: &mut Context<Self>) {
         let profile = self.editor.saved_name().map(str::to_owned);
         if self.trainer_gamescope.profile != profile {
-            self.trainer_gamescope.form.clear_typed();
+            self.trainer_gamescope.form.forget_profile();
             self.trainer_gamescope.capabilities.retry_failed();
             self.trainer_gamescope.profile = profile;
         }
@@ -150,7 +150,9 @@ impl ProfileEditorView {
         let display = self.trainer_gamescope_display();
         let gate = self.trainer_gamescope_gate();
         let controls = self.trainer_gamescope.form.controls(window, cx);
-        let (edit, copy, open) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let sections = self.trainer_gamescope.form.sections(&display.config);
+        let (edit, toggle) = (cx.weak_entity(), cx.weak_entity());
+        let (copy, open) = (cx.weak_entity(), cx.weak_entity());
         let form = GamescopeForm {
             prefix: prefix().into(),
             texts: self.trainer_gamescope.form.texts(Some(&display.config)),
@@ -161,8 +163,17 @@ impl ProfileEditorView {
             enable_hint: Some(TRAINER_GAMESCOPE_ENABLE_HINT.into()),
             derived_notice: self.editor.trainer_gamescope_notice().map(Into::into),
             controls,
+            sections,
             on_edit: Rc::new(move |change: GamescopeEdit, cx: &mut App| {
                 edit.update(cx, |view, cx| view.apply_trainer_gamescope(change, cx))
+                    .ok();
+            }),
+            on_section: Rc::new(move |section, open, cx: &mut App| {
+                toggle
+                    .update(cx, |view, cx| {
+                        view.trainer_gamescope.form.set_section(section, open);
+                        cx.notify();
+                    })
                     .ok();
             }),
             on_copy_install: Rc::new(move |cx: &mut App| {

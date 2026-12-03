@@ -10,12 +10,13 @@ use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{div, AnyElement, App, IntoElement as _, ParentElement as _, Styled as _};
 
 use super::controls::{banner, pill};
-use super::migration_review::{plural, row_suffix, Ui, SELECT_ALL};
+use super::migration_review::{plural, row_suffix, ManualReview, Ui, MANUAL_REVIEW, SELECT_ALL};
 
 pub(super) fn rows(
     ui: &mut Ui<'_>,
     review: &MigrationReview,
     scan: &MigrationScan,
+    manual_review: &ManualReview,
     cx: &mut App,
 ) -> AnyElement {
     let theme = ui.theme.clone();
@@ -57,20 +58,26 @@ pub(super) fn rows(
         }
     }
     if !review_rows.is_empty() {
-        out = out
-            .child(
-                styles::text(&theme, TextRole::Heading)
-                    .apply(div())
-                    .child(format!("Needs Manual Review ({})", review_rows.len())),
-            )
-            .child(muted(
-                &theme,
-                "These suggestions involve cross-major or cross-family Proton changes. Review \
-                 carefully: your WINE prefix may need recreation.",
-            ));
-        for (index, row) in review_rows {
-            out = out.child(row_view(ui, review, index, row, true, cx));
-        }
+        // Classic's collapsed-by-default `CollapsibleSection`.
+        let group = ui.collapsible(
+            MANUAL_REVIEW,
+            format!("Needs Manual Review ({})", review_rows.len()),
+            manual_review.open,
+            manual_review.on_toggle.clone(),
+            |ui, cx| {
+                let mut body = div().flex().flex_col().gap(theme.spacing(8.0)).child(muted(
+                    &theme,
+                    "These suggestions involve cross-major or cross-family Proton changes. \
+                     Review carefully: your WINE prefix may need recreation.",
+                ));
+                for (index, row) in review_rows {
+                    body = body.child(row_view(ui, review, index, row, true, cx));
+                }
+                body.into_any_element()
+            },
+            cx,
+        );
+        out = out.child(group);
     }
     if !scan.unmatched.is_empty() {
         out = out.child(muted(

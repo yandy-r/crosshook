@@ -30,6 +30,7 @@ use crosshook_view_model::launch::options::{
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveSection, RevisionHash};
 use crosshook_view_model::ServiceError;
+use crosshook_widgets::collapsible::Disclosure;
 use crosshook_widgets::form::{SelectState, TextInputState};
 use crosshook_widgets::overlay::Overlays;
 use gpui::{AppContext as _, Context, Entity, Window};
@@ -89,6 +90,8 @@ pub struct MangoHudExtra {
     /// The FPS limit as last typed: any other change to the draft (a preset,
     /// a stat, a load, a rollback) drops it.
     typed_fps: TypedTexts<(), MangoHudRecord>,
+    /// Whether "Displayed Stats" is open (runtime-only, as in Classic).
+    stats_section: Disclosure,
 }
 
 impl MangoHudTab {
@@ -110,6 +113,7 @@ impl MangoHudTab {
             position_select: None,
             fps_input: None,
             typed_fps: TypedTexts::default(),
+            stats_section: Disclosure::new(),
         };
         Self::with_extra(port, extra, cx)
     }
@@ -122,6 +126,7 @@ impl MangoHudTab {
         }
         if profile.as_ref().map(|(name, _)| name.trim()) != self.profile() {
             self.extra.typed_fps.clear();
+            self.extra.stats_section.reset();
         }
         self.sync_profile(profile, cx);
     }
@@ -207,6 +212,22 @@ impl MangoHudTab {
     /// A displayed-stat checkbox.
     pub fn set_stat(&mut self, stat: MangoHudStat, on: bool, cx: &mut Context<Self>) {
         self.edit_body(|record| record.with_stat(stat, on), cx);
+    }
+
+    /// Whether "Displayed Stats" is open for `record`: Classic's
+    /// `defaultOpen` (any stat shown), read once per profile, then the
+    /// user's toggles.
+    pub(crate) fn stats_open(&mut self, record: &MangoHudRecord) -> bool {
+        let any = MangoHudStat::ALL
+            .into_iter()
+            .any(|stat| record.stats.get(stat));
+        self.extra.stats_section.latched(any)
+    }
+
+    /// The user toggled "Displayed Stats".
+    pub fn set_stats_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.extra.stats_section.set(open);
+        cx.notify();
     }
 
     /// The preset select: "Custom" (`""`) changes nothing, a preset applies.

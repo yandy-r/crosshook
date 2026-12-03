@@ -6,7 +6,11 @@
 //!   and text input states, and what the user last typed into each text
 //!   field ([`TypedTexts`]). [`GamescopeFormState::edit`] turns a control's
 //!   [`GamescopeEdit`] into the owner's next record with Classic's rules and
-//!   the typed-text bookkeeping.
+//!   the typed-text bookkeeping. It also keeps whether the two collapsible
+//!   sections are open ([`GamescopeFormState::sections`]), with Classic's
+//!   rules: "Gamescope Settings" follows "enabled" until the user toggles it,
+//!   and "Advanced" opens by default when allow nested or extra arguments
+//!   are set.
 //! - [`GamescopeForm`] is one frame's plain data and callbacks; its `build`
 //!   draws the form ([`view`]). It never calls the app: the owner saves.
 //!
@@ -21,6 +25,7 @@ use crosshook_view_model::launch::options::gamescope::GamescopeNumber;
 use crosshook_view_model::launch::options::{
     CapabilityGate, GamescopeEdit, GamescopeRecord, GamescopeText, ResolutionTarget, TypedTexts,
 };
+use crosshook_widgets::collapsible::Disclosure;
 use crosshook_widgets::form::{SelectState, TextInputState};
 use gpui::{App, AppContext as _, Entity, SharedString, Window};
 
@@ -40,6 +45,26 @@ const TEXT_FIELDS: [GamescopeText; 7] = [
 pub struct GamescopeFormState {
     controls: Option<GamescopeControls>,
     typed: TypedTexts<GamescopeText, GamescopeRecord>,
+    settings: Disclosure,
+    advanced: Disclosure,
+}
+
+/// The form's collapsible sections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GamescopeSection {
+    /// "Gamescope Settings", the whole settings body.
+    Settings,
+    /// "Advanced", inside the settings.
+    Advanced,
+}
+
+/// Whether each collapsible section is open this frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GamescopeSections {
+    /// "Gamescope Settings" is open.
+    pub settings: bool,
+    /// "Advanced" is open (drawn only while the settings are).
+    pub advanced: bool,
 }
 
 /// The form's control states, created on the first draw.
@@ -152,9 +177,33 @@ impl GamescopeFormState {
         true
     }
 
-    /// Forgets every typed text (another profile is shown).
-    pub fn clear_typed(&mut self) {
+    /// Whether the sections are open for `record`: the settings follow
+    /// "enabled" until the user toggles them; "Advanced" reads its default
+    /// (allow nested or extra arguments set) once per profile, as Classic's
+    /// `defaultOpen` does at mount.
+    pub fn sections(&mut self, record: &GamescopeRecord) -> GamescopeSections {
+        GamescopeSections {
+            settings: self.settings.following(record.enabled),
+            advanced: self
+                .advanced
+                .latched(record.allow_nested || !record.extra_args.is_empty()),
+        }
+    }
+
+    /// The user toggled `section` to `open`.
+    pub fn set_section(&mut self, section: GamescopeSection, open: bool) {
+        match section {
+            GamescopeSection::Settings => self.settings.set(open),
+            GamescopeSection::Advanced => self.advanced.set(open),
+        }
+    }
+
+    /// Forgets what belonged to the profile shown before: every typed text
+    /// and the sections' open state (runtime-only, as in Classic).
+    pub fn forget_profile(&mut self) {
         self.typed.clear();
+        self.settings.reset();
+        self.advanced.reset();
     }
 }
 
@@ -179,10 +228,87 @@ pub struct GamescopeForm {
     pub derived_notice: Option<SharedString>,
     /// The control states ([`GamescopeFormState::controls`]).
     pub controls: GamescopeControls,
+    /// Which sections are open ([`GamescopeFormState::sections`]).
+    pub sections: GamescopeSections,
     /// A control asked for `edit`.
     pub on_edit: Rc<dyn Fn(GamescopeEdit, &mut App)>,
+    /// The user toggled a section ([`GamescopeFormState::set_section`]).
+    pub on_section: Rc<dyn Fn(GamescopeSection, bool, &mut App)>,
     /// "Copy install command".
     pub on_copy_install: Rc<dyn Fn(&mut App)>,
     /// "Open docs"; `None` hides the action.
     pub on_open_docs: Option<Rc<dyn Fn(&mut App)>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crosshook_view_model::launch::options::GamescopeRecord;
+
+    use super::{GamescopeFormState, GamescopeSection, GamescopeSections};
+
+    fn record(enabled: bool, allow_nested: bool, extra_args: &[&str]) -> GamescopeRecord {
+        GamescopeRecord {
+            enabled,
+            allow_nested,
+            extra_args: extra_args.iter().map(|a| (*a).to_owned()).collect(),
+            ..GamescopeRecord::default()
+        }
+    }
+
+    fn open(settings: bool, advanced: bool) -> GamescopeSections {
+        GamescopeSections { settings, advanced }
+    }
+
+    #[test]
+    fn the_settings_follow_enabled_until_the_user_toggles_them() {
+        let mut state = GamescopeFormState::default();
+        assert_eq!(
+            state.sections(&record(false, false, &[])),
+            open(false, false)
+        );
+        assert_eq!(state.sections(&record(true, false, &[])), open(true, false));
+        state.set_section(GamescopeSection::Settings, false);
+        assert_eq!(
+            state.sections(&record(true, false, &[])),
+            open(false, false),
+            "the user's collapse survives other edits"
+        );
+        assert_eq!(
+            state.sections(&record(false, false, &[])),
+            open(false, false),
+            "turning gamescope off follows it again"
+        );
+        assert_eq!(state.sections(&record(true, false, &[])), open(true, false));
+    }
+
+    #[test]
+    fn advanced_opens_by_default_when_nested_or_extra_arguments_are_set() {
+        for (nested, args) in [(true, &[][..]), (false, &["--hdr"][..])] {
+            let mut state = GamescopeFormState::default();
+            assert!(state.sections(&record(true, nested, args)).advanced);
+        }
+        let mut state = GamescopeFormState::default();
+        assert!(!state.sections(&record(true, false, &[])).advanced);
+        assert!(
+            !state.sections(&record(true, true, &[])).advanced,
+            "the default is read once, as at mount"
+        );
+        state.set_section(GamescopeSection::Advanced, true);
+        assert!(state.sections(&record(true, false, &[])).advanced);
+    }
+
+    #[test]
+    fn another_profile_reads_the_defaults_again() {
+        let mut state = GamescopeFormState::default();
+        state.sections(&record(true, false, &[]));
+        state.set_section(GamescopeSection::Settings, false);
+        state.set_section(GamescopeSection::Advanced, true);
+        state.forget_profile();
+        assert_eq!(state.sections(&record(true, true, &[])), open(true, true));
+        state.forget_profile();
+        assert_eq!(
+            state.sections(&record(false, false, &[])),
+            open(false, false)
+        );
+    }
 }
