@@ -355,8 +355,12 @@ and `GamescopeConfigPanel.tsx`.
   the banners bound every line (`crosshook_widgets::text`).
 - **Widgets** (`widgets/nags/{umu_install,steam_deck_caveats,readiness}.rs`,
   `widgets/platform_banner.rs`): `nag.<key>` status regions (`Role::Status`)
-  with Copy install command (the clipboard seam, then an info toast) and an
-  always-labelled Dismiss; `platform.status` (`Role::Status`) lists Flatpak or
+  with Copy install command (the clipboard seam, then an info toast), Open
+  documentation (`nag.<key>.docs`, YAN-2813: the kept link through
+  `platform::links::open_link`, so the `crosshook-app` allow-list and then the
+  OpenURI portal; a fixed, link-free error toast when it is refused or fails;
+  drawn only when the board's `NagBoardHost::links` is set) and an
+  always-labelled Dismiss, in that Tab order; `platform.status` (`Role::Status`) lists Flatpak or
   native install, Steam client, umu-run, `unshare --net`, Steam Deck and
   gamescope when true, the M3-10 background-protection indicator
   (`screens::background_protection::indicator`, reused) and the probe time;

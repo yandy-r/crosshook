@@ -118,6 +118,30 @@ fn a_tool_hint_without_text_still_gives_guidance_with_the_fixed_sentence() {
 }
 
 #[test]
+fn a_tool_without_an_install_hint_keeps_its_docs_link() {
+    // YAN-2813: no command for the host's distro, but the catalog links its
+    // docs, so the banner can still offer Open documentation.
+    let mut snapshot = snapshot();
+    snapshot.tools[3].docs_url = Some("https://example.test/gamemode".to_owned());
+    let readiness = Readiness::from(&snapshot);
+    let gamemode = &readiness.tools[2];
+    assert_eq!(gamemode.guidance, None, "no install hint");
+    assert_eq!(
+        gamemode.docs_url.as_deref(),
+        Some("https://example.test/gamemode")
+    );
+    // With a hint, the nag and its guidance carry the same link.
+    let winetricks = &readiness.tools[0];
+    assert_eq!(
+        winetricks.docs_url,
+        winetricks
+            .guidance
+            .as_ref()
+            .and_then(|g| g.docs_url.clone())
+    );
+}
+
+#[test]
 fn absent_probe_rows_mean_not_found() {
     let readiness = Readiness::from(&ReadinessSnapshot::default());
     assert_eq!(readiness, Readiness::default());

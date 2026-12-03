@@ -91,6 +91,7 @@ pub fn fixture_nag_board_host(session: &Session) -> NagBoardHost {
     NagBoardHost {
         port: Rc::new(crate::bridge::AppNags::new(session)),
         events: Some(session.clone()),
+        links: None,
     }
 }
 

@@ -277,6 +277,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         nags: Some(NagBoardHost {
             port: Rc::new(bridge::AppNags::new(session)),
             events: Some(session.clone()),
+            links: Some(bridge::external_links(session)),
         }),
         library: Some(bridge::library_host(session)),
         hero: Some(bridge::hero_host(session)),

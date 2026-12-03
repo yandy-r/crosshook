@@ -180,6 +180,7 @@ fn open(
     host.nags = Some(NagBoardHost {
         port: Rc::new(FakePort(script)),
         events: None,
+        links: None,
     });
     let (sim, view) = crate::testing::open_at(cx, VIEWPORT, |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))

@@ -69,6 +69,7 @@ fn scripted(script: Rc<RefCell<Script>>) -> NagBoardHost {
     NagBoardHost {
         port: Rc::new(FakePort(script)),
         events: None,
+        links: None,
     }
 }
 
@@ -295,6 +296,7 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
             inner: FakePort(script),
         }),
         events: None,
+        links: None,
     };
     let desk = (1440.0, 1000.0);
 
@@ -382,6 +384,7 @@ fn settings_general_offers_check_again_when_the_probe_after_a_reset_fails(cx: &m
                 inner: FakePort(script.clone()),
             }),
             events: None,
+            links: None,
         });
     });
     let sim = fixture.sim;

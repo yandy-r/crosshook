@@ -54,8 +54,17 @@ fn open(
     let (sim, view) = testing::open(cx, |window, cx| {
         let announced = Recording::default();
         let overlays = Overlays::new(cx).with_announcer(announced.clone(), cx);
-        let board =
-            cx.new(|cx| NagBoard::new(NagBoardHost { port, events: None }, overlays.clone(), cx));
+        let board = cx.new(|cx| {
+            NagBoard::new(
+                NagBoardHost {
+                    port,
+                    events: None,
+                    links: None,
+                },
+                overlays.clone(),
+                cx,
+            )
+        });
         cx.new(|cx| {
             overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
             cx.observe(&board, |_, _, cx| cx.notify()).detach();
