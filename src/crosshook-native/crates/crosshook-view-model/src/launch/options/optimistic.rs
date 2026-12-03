@@ -117,6 +117,12 @@ impl<R: Clone + PartialEq> Optimistic<R> {
         Some(rolled_back.record)
     }
 
+    /// Drops a rolled-back write without retrying it (another write replaces
+    /// the section). Returns `true` when there was one.
+    pub fn dismiss_failure(&mut self) -> bool {
+        self.rolled_back.take().is_some()
+    }
+
     /// Forgets everything (no profile shown, or another one).
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -210,5 +216,17 @@ mod tests {
         assert_eq!(state.draft(), Some(&6));
         state.clear();
         assert_eq!(state.saved(), None);
+    }
+
+    #[test]
+    fn a_dismissed_failure_is_not_retried() {
+        let mut state = loaded(1);
+        assert!(state.edit(2));
+        assert!(state.fail(2, "boom".to_owned()));
+        assert!(state.dismiss_failure());
+        assert!(!state.dismiss_failure());
+        assert_eq!(state.status(), None);
+        assert_eq!(state.retry(), None);
+        assert_eq!(state.draft(), Some(&1));
     }
 }

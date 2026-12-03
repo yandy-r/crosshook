@@ -168,6 +168,92 @@ fn a_failed_write_rolls_back_and_retry_writes_it_again(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_switch_waiting_on_a_write_that_fails_goes_ahead_after_the_rollback(cx: &mut TestAppContext) {
+    let fake = fake_with_catalog();
+    fake.0.borrow_mut().optimizations.insert(
+        "beta".into(),
+        OptimizationsRecord {
+            enabled_option_ids: ids(&["hdr"]),
+            ..OptimizationsRecord::default()
+        },
+    );
+    let (tabs, tab) = open(&fake, cx);
+    {
+        let mut backend = fake.0.borrow_mut();
+        backend.hold = true;
+        backend.fail = true;
+    }
+    tab.update(cx, |tab, cx| tab.toggle("cursor", true, cx));
+    flush(&tabs, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("beta", LaunchMethod::ProtonRun, ""), cx);
+    });
+    cx.run_until_parked();
+    assert!(tab.read_with(cx, |tab, _| tab.switching().is_some()));
+    fake.0.borrow_mut().hold = false;
+    super::release(&fake, cx);
+    // Nothing is left to write after the rollback: the switch is not stuck.
+    assert!(tab.read_with(cx, |tab, _| tab.switching().is_none()));
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.profile().map(str::to_owned)),
+        Some("beta".to_owned())
+    );
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.enabled().to_vec()),
+        ids(&["hdr"])
+    );
+    assert!(saved(&fake).is_empty());
+}
+
+#[gpui::test]
+fn a_preset_dismisses_a_rolled_back_write(cx: &mut TestAppContext) {
+    let fake = fake_with_catalog();
+    let (tabs, tab) = open(&fake, cx);
+    fake.0.borrow_mut().fail = true;
+    tab.update(cx, |tab, cx| tab.toggle("cursor", true, cx));
+    flush(&tabs, cx);
+    assert!(tab.read_with(cx, |tab, _| tab.autosave_status().tone) == AutosaveTone::Error);
+    tab.update(cx, |tab, cx| tab.choose_preset("bundled/nvidia_perf", cx));
+    cx.run_until_parked();
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.enabled().to_vec()),
+        ids(&["hdr"])
+    );
+    // Retry has nothing left to write over the preset.
+    tabs.update(cx, LaunchSubTabs::retry);
+    cx.run_until_parked();
+    assert!(saved(&fake).is_empty());
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.enabled().to_vec()),
+        ids(&["hdr"])
+    );
+}
+
+#[gpui::test]
+fn a_failed_write_replaces_a_refused_toggle_warning(cx: &mut TestAppContext) {
+    let fake = fake_with_catalog();
+    let (tabs, tab) = open(&fake, cx);
+    {
+        let mut backend = fake.0.borrow_mut();
+        backend.hold = true;
+        backend.fail = true;
+    }
+    tab.update(cx, |tab, cx| tab.toggle("hud", true, cx));
+    flush(&tabs, cx);
+    // Refused while the write runs: the warning shows first.
+    tab.update(cx, |tab, cx| tab.toggle("nohud", true, cx));
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.autosave_status().tone),
+        AutosaveTone::Warning
+    );
+    fake.0.borrow_mut().hold = false;
+    super::release(&fake, cx);
+    let status = tab.read_with(cx, |tab, _| tab.autosave_status());
+    assert_eq!(status.tone, AutosaveTone::Error);
+    assert_eq!(status.label, "Failed to save");
+}
+
+#[gpui::test]
 fn a_changed_file_offers_keep_or_reload(cx: &mut TestAppContext) {
     let fake = fake_with_catalog();
     let (tabs, tab) = open(&fake, cx);

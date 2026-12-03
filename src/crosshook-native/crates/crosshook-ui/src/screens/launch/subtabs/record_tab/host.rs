@@ -17,6 +17,9 @@ impl<S: RecordSpec> SectionAutosaveHost for RecordTab<S> {
     }
 
     fn set_section_conflict(&mut self, conflict: bool, cx: &mut Context<Self>) {
+        if conflict {
+            self.notice = None;
+        }
         self.conflict = conflict;
         cx.notify();
     }

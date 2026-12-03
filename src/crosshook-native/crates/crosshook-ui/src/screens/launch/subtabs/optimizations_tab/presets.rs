@@ -170,6 +170,7 @@ impl OptimizationsTab {
             return;
         };
         self.extra.busy = true;
+        self.dismiss_failure(cx);
         cx.notify();
         let weak = cx.weak_entity();
         let outcome = Rc::new(std::cell::RefCell::new(Some((action, outcome, clear))));

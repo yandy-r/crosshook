@@ -352,6 +352,12 @@ impl<S: RecordSpec> RecordTab<S> {
         force: bool,
         cx: &mut Context<Self>,
     ) {
+        if force {
+            // The section was rewritten after any load still running began:
+            // that load must not land over this one.
+            self.load_generation += 1;
+            self.loading = false;
+        }
         let answers_machine = std::mem::take(&mut self.reload_answers_machine);
         let chosen_discard = std::mem::take(&mut self.reload_discards) && answers_machine;
         let unchanged = self.autosave.base_revision() == Some(&load.revision);
@@ -397,6 +403,14 @@ impl<S: RecordSpec> RecordTab<S> {
         self.section_retry(cx);
     }
 
+    /// Drops a rolled-back write: another write (a preset) replaces the
+    /// section, so its Retry must not run alongside.
+    pub(super) fn dismiss_failure(&mut self, cx: &mut Context<Self>) {
+        if self.state.dismiss_failure() {
+            cx.notify();
+        }
+    }
+
     /// Resolves the open conflict.
     pub fn resolve_conflict(&mut self, keep_mine: bool, cx: &mut Context<Self>) {
         self.reload_discards = !keep_mine;
@@ -425,16 +439,22 @@ impl<S: RecordSpec> RecordTab<S> {
                 );
             }
             RecordSaveOutcome::ChangedOnDisk { revision } => {
+                // The conflict owns the chip, not an older notice.
+                self.notice = None;
                 self.section_changed_on_disk(id, revision, cx);
             }
             RecordSaveOutcome::Failed(error) => {
                 let message = error.message.clone();
+                self.notice = None;
                 self.section_failed(id, error, cx);
                 if self.state.fail(written, message) {
                     // The draft shows the saved record again: report it, so
                     // the machine holds nothing to write and the tab's
-                    // rolled-back status is what the chip shows.
+                    // rolled-back status is what the chip shows. The settle
+                    // above saw the failed write; nothing is left to write
+                    // now, so a waiting switch or clear goes ahead.
                     self.report(cx);
+                    self.section_settle(cx);
                 }
             }
         }
