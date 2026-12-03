@@ -39,14 +39,14 @@ impl ScriptedProbe {
     }
 
     /// `None` answers are probes that could not tell.
-    fn with_unknowns(answers: &[Option<bool>]) -> Self {
+    pub(super) fn with_unknowns(answers: &[Option<bool>]) -> Self {
         Self {
             answers: Arc::new(Mutex::new(answers.iter().copied().collect())),
             calls: Arc::new(AtomicUsize::new(0)),
         }
     }
 
-    fn calls(&self) -> usize {
+    pub(super) fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
     }
 
@@ -133,7 +133,7 @@ async fn deregisters_only_after_the_game_appeared_and_then_disappeared() {
     let probe = ScriptedProbe::new(&[false, false, true, true, false]);
     let mut running = start_watch(&probe);
     settle().await;
-    assert_eq!(probe.calls(), 0, "no probing while the helper still runs");
+    assert_eq!(probe.calls(), 0, "no probe before the first poll interval");
 
     running.hand_off();
     settle().await;
@@ -467,7 +467,7 @@ async fn a_refused_handoff_deregisters_with_the_real_status() {
 }
 
 /// End to end: a Steam helper that exits 1 ends the session right after
-/// `Exited` with its code, and the watch never probes.
+/// `Exited` with its code, and the watch never probes after it.
 #[tokio::test]
 async fn a_failed_steam_helper_ends_the_session_at_once_without_probing() {
     let mut harness = Harness::new(Metadata::Enabled);
@@ -496,7 +496,19 @@ async fn a_failed_steam_helper_ends_the_session_at_once_without_probing() {
         .running_sessions_snapshot()
         .sessions
         .is_empty());
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "the watch never probed");
+    // The watch may probe while the helper runs (a loaded machine can take
+    // over one poll interval); after the failure it must never probe again.
+    let probed_while_helper_ran = calls.load(Ordering::SeqCst);
+    tokio::time::pause();
+    for _ in 0..3 {
+        tokio::time::advance(POLL_INTERVAL).await;
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        probed_while_helper_ran,
+        "the watch stood down without probing after the failed helper"
+    );
 }
 
 #[test]

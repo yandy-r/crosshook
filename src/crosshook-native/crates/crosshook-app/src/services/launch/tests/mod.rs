@@ -17,5 +17,6 @@ mod start;
 mod steam_cascade;
 mod steam_trainer;
 mod steam_watch;
+mod steam_watch_early_exit;
 mod streaming;
 mod warnings;

@@ -9,6 +9,13 @@
 //!   A reset during the helper's startup only records the reason: the
 //!   session ends when the helper exits (at the handoff, or through the
 //!   finalizer when the helper failed).
+//! - While the helper runs (and nothing was cancelled) it also probes every
+//!   [`POLL_INTERVAL`] until the game is first seen, then stops. A game seen
+//!   before the handoff skips the appear window: the watch goes straight to
+//!   the miss count, so a game that was closed or crashed while the helper
+//!   still ran ends about `EXIT_MISS_THRESHOLD * POLL_INTERVAL` after the
+//!   handoff instead of lingering for the whole appear window. A game not
+//!   seen yet (slow start, unknown probes) keeps the full window.
 //! - When the helper exits successfully (code 0, no signal), the finalizer
 //!   hands its deregister step off (a oneshot carrying the appear window)
 //!   instead of deregistering. The watcher waits up to that window
@@ -138,46 +145,36 @@ pub(super) struct SteamWatch {
     pub probe: ProcessProbe,
 }
 
+/// What the helper phase ended with: the handed-off appear window, whether a
+/// reset arrived while the helper ran, and whether the game was seen.
+struct Handoff {
+    appear_timeout: Duration,
+    cancelled: bool,
+    seen: bool,
+}
+
 /// Runs the watch to completion. Spawned as the session's cancel consumer;
 /// `handoff` resolves with the appear window when the finalizer passes its
 /// deregister step over.
 pub(super) async fn watch_steam_game(
     watch: SteamWatch,
     mut cancel_rx: broadcast::Receiver<TeardownReason>,
-    mut handoff: oneshot::Receiver<Duration>,
+    handoff: oneshot::Receiver<Duration>,
 ) {
-    let mut cancelled = false;
-    // Phase 1: the helper is still running.
-    let appear_timeout = loop {
-        tokio::select! {
-            handed = &mut handoff => match handed {
-                Ok(appear_timeout) => break appear_timeout,
-                // The finalizer deregistered itself (drop path).
-                Err(_) => return,
-            },
-            received = cancel_rx.recv(), if !cancelled => match received {
-                Ok(reason) => {
-                    watch.outcome.record_reason(reason);
-                    cancelled = true;
-                }
-                Err(broadcast::error::RecvError::Lagged(_)) => {
-                    if let Some(reason) = latest_reason(&mut cancel_rx) {
-                        watch.outcome.record_reason(reason);
-                    }
-                    cancelled = true;
-                }
-                // The entry is gone already; the finalizer's handoff will
-                // fail and it deregisters (a no-op) itself.
-                Err(broadcast::error::RecvError::Closed) => return,
-            },
-        }
+    let Some(Handoff {
+        appear_timeout,
+        cancelled,
+        seen,
+    }) = wait_for_handoff(&watch, &mut cancel_rx, handoff).await
+    else {
+        return;
     };
 
     // Phase 2: the helper exited and the watcher owns the cascade and
     // deregistration.
     if !cancelled {
         tokio::select! {
-            () = wait_for_game_exit(&watch, appear_timeout) => {}
+            () = wait_for_game_exit(&watch, appear_timeout, seen) => {}
             received = cancel_rx.recv() => {
                 if let Ok(reason) = received {
                     watch.outcome.record_reason(reason);
@@ -199,12 +196,64 @@ pub(super) async fn watch_steam_game(
     );
 }
 
+/// Phase 1: the helper is still running. Records any cancel reason and,
+/// until the game is first seen or a reset arrives, probes every
+/// [`POLL_INTERVAL`]. `None` when the finalizer deregistered itself (dropped
+/// handoff sender) or the session entry is already gone (closed channel).
+async fn wait_for_handoff(
+    watch: &SteamWatch,
+    cancel_rx: &mut broadcast::Receiver<TeardownReason>,
+    mut handoff: oneshot::Receiver<Duration>,
+) -> Option<Handoff> {
+    let mut cancelled = false;
+    // Whether a known-positive probe saw the game before the handoff.
+    let mut seen = false;
+    loop {
+        tokio::select! {
+            visible = probe_after(watch, POLL_INTERVAL), if !seen && !cancelled => {
+                if visible == Some(true) {
+                    tracing::debug!(
+                        session_id = %watch.session_id,
+                        "steam game visible before the helper handed off"
+                    );
+                    seen = true;
+                }
+            }
+            handed = &mut handoff => {
+                // `Err`: the finalizer deregistered itself (drop path).
+                let appear_timeout = handed.ok()?;
+                return Some(Handoff { appear_timeout, cancelled, seen });
+            }
+            received = cancel_rx.recv(), if !cancelled => match received {
+                Ok(reason) => {
+                    watch.outcome.record_reason(reason);
+                    cancelled = true;
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    if let Some(reason) = latest_reason(cancel_rx) {
+                        watch.outcome.record_reason(reason);
+                    }
+                    cancelled = true;
+                }
+                // The entry is gone already; the finalizer's handoff will
+                // fail and it deregisters (a no-op) itself.
+                Err(broadcast::error::RecvError::Closed) => return None,
+            },
+        }
+    }
+}
+
 /// Waits up to `appear_timeout` for the game to appear, then for it to stay
 /// gone for [`EXIT_MISS_THRESHOLD`] consecutive known misses. Unknown probes
-/// before the game appeared only let the appear window run on.
-async fn wait_for_game_exit(watch: &SteamWatch, appear_timeout: Duration) {
+/// before the game appeared only let the appear window run on. A game
+/// `seen_before_handoff` already appeared, so the miss count starts at once.
+async fn wait_for_game_exit(
+    watch: &SteamWatch,
+    appear_timeout: Duration,
+    seen_before_handoff: bool,
+) {
     let deadline = Instant::now() + appear_timeout;
-    while probe(watch).await != Some(true) {
+    while !seen_before_handoff && probe(watch).await != Some(true) {
         if Instant::now() >= deadline {
             tracing::info!(
                 session_id = %watch.session_id,
@@ -236,6 +285,13 @@ async fn wait_for_game_exit(watch: &SteamWatch, appear_timeout: Duration) {
 
 async fn probe(watch: &SteamWatch) -> Option<bool> {
     (watch.probe)(watch.exe_name.clone()).await
+}
+
+/// One probe after `delay`. Dropped unfinished when another branch of the
+/// helper-phase `select!` wins; the next loop iteration re-arms it.
+async fn probe_after(watch: &SteamWatch, delay: Duration) -> Option<bool> {
+    tokio::time::sleep(delay).await;
+    probe(watch).await
 }
 
 /// The most recent reason still buffered after a lag.
