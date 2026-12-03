@@ -116,6 +116,7 @@ fn host() -> ShellHost {
         )),
         settings: None,
         proton_manager: None,
+        discover: None,
         install: None,
         onboarding: None,
         instance_unguarded: false,
