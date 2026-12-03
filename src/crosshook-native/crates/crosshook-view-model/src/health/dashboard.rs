@@ -290,14 +290,18 @@ impl HealthDashboard {
         }
         self.background = false;
         self.loading = false;
+        let mut effects = Vec::new();
         match result {
             Ok(summary) => {
                 self.batch_applied = true;
                 self.startup_handled = true;
                 self.error = None;
-                // The batch read the favorite flags from metadata just now: the overlay of
-                // earlier toggles (keyed by name, so stale after a rename) is dropped.
-                self.favorites = None;
+                // Like Classic, the live favorites stay overlaid: the batch read its flags
+                // before it scanned, so a toggle during the scan is newer. They are re-read
+                // now, so a rename the batch picked up keeps its star.
+                if self.favorites.is_some() {
+                    effects.push(HealthEffect::LoadFavorites);
+                }
                 self.apply_summary(summary);
                 self.finish_announcement();
             }
@@ -317,9 +321,9 @@ impl HealthDashboard {
             }
         }
         if std::mem::take(&mut self.trailing) {
-            return vec![self.start_batch(false)];
+            effects.push(self.start_batch(false));
         }
-        Vec::new()
+        effects
     }
 
     fn single_loaded(

@@ -134,6 +134,18 @@ fn filter_and_search_match_classic() {
 }
 
 #[test]
+fn search_folds_names_like_the_query() {
+    // A final sigma lowercases to ς in a whole string but σ on its own.
+    let rows = [Report {
+        name: "ΟΣ".into(),
+        ..Report::default()
+    }];
+    let found = visible(&rows, StatusFilter::All, "ΟΣ", Sort::default());
+    assert_eq!(found, [0]);
+    assert!(super::table::matches(&rows[0], StatusFilter::All, "ΟΣ"));
+}
+
+#[test]
 fn sort_toggles_like_classic_handle_sort() {
     let sort = Sort::default().toggled(SortField::Status);
     assert_eq!(sort.direction, SortDirection::Ascending);

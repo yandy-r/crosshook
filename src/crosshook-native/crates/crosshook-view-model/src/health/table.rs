@@ -139,7 +139,8 @@ pub fn locale_cmp(a: &str, b: &str) -> Ordering {
 
 /// `value` lowercased, the primary key of [`locale_cmp`].
 fn fold(value: &str) -> String {
-    value.chars().flat_map(char::to_lowercase).collect()
+    // The whole-string conversion, like the query's (a final sigma folds to ς).
+    value.to_lowercase()
 }
 
 /// [`locale_cmp`] over already folded keys (sorting folds each name once, not per

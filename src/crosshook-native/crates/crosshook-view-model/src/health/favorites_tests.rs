@@ -54,13 +54,18 @@ fn live_favorites_override_the_batch_flags_and_pin_first() {
             [],
         )
         .assert_state(|vm| assert!(vm.report("b").is_some_and(Report::is_favorite)))
-        // A later batch carries fresh flags (a renamed favorite keeps its star), so the
-        // overlay of earlier toggles is dropped.
+        // A later batch keeps the live overlay (a toggle during its scan is newer than
+        // its flags) and re-reads it, so a renamed favorite keeps its star.
         .step(
             HealthIntent::BatchLoaded {
                 seq: 1,
                 result: Ok(renamed),
             },
+            [HealthEffect::LoadFavorites],
+        )
+        .assert_state(|vm| assert!(vm.report("b").is_some_and(Report::is_favorite)))
+        .step(
+            HealthIntent::FavoritesLoaded(Ok(vec!["renamed".into()])),
             [],
         )
         .assert_state(|vm| {
