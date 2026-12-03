@@ -195,8 +195,7 @@ def assemble(results: Path, args, host: dict) -> dict:
     metrics += input_rows(results, ctx, host.get("compositor") or "unknown")
     metrics += extra_rows(results / "extra.json", ctx)
     measured = {row["key"] for row in metrics if row["subject"] in ("native", "bundle")}
-    for key in ("G1", "G2", "G3", "G4", "G5-keystroke", "G5-dpad", "G5-route", "G6", "G7-cpu",
-                "G7-wakeups", "G8-frame", "G8-growth", "G10-binary", "G10-bundle", "G10-installed",
+    for key in (*NATIVE_KEYS, "G7-gpu-busy", "G4", "G6", "G10-binary", "G10-bundle", "G10-installed",
                 "G10-delta"):
         if key not in measured:
             subject = "bundle" if key in ("G10-bundle", "G10-installed", "G10-delta") else "native"

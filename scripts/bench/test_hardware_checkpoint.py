@@ -127,6 +127,16 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
         self.assertTrue(validate(report, "v0.7.0-alpha.2"))
 
+    def test_results_without_a_native_run_still_carry_every_gated_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "native-input").mkdir()  # only the input collectors ran
+            report = build("v0.7.0-alpha.1", root)
+        rows = {row["key"]: row for row in report["metrics"]}
+        for key in ("G1", "G7-cpu", "G7-idle-activity", "G7-gpu-busy"):
+            self.assertEqual(rows[key]["status"], "not_measured", key)
+        self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
+
     def test_validator_blocks_an_rc_without_a_pass_and_catches_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = results_dir(Path(tmp), scale=1.1)

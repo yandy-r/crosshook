@@ -88,7 +88,9 @@ class RunTests(unittest.TestCase):
     def test_error_code_is_the_last_code_without_the_text(self):
         self.assertEqual(cc.error_code("x\n/home/u/a: no\nDISCARD_RATE: library_grid: more than 5%\n"), "DISCARD_RATE")
         self.assertEqual(cc.error_code("MISSING_TOOL: gpu-screen-recorder\n"), "MISSING_TOOL")
-        self.assertEqual(cc.error_code("Traceback ...\n"), "UNKNOWN_FAILURE")
+        self.assertEqual(cc.error_code("BENCH_NOTICE: injecting input\n"), "UNKNOWN_FAILURE")
+        self.assertEqual(cc.error_code("BENCH_NOTICE: x\nTraceback (most recent call last):\nTypeError: y\n"),
+                         "RUNNER_CRASHED")
 
     def test_run_input_keeps_results_and_records_failures(self):
         calls = []

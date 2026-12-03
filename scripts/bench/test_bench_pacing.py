@@ -54,14 +54,17 @@ class MangoHudTests(unittest.TestCase):
             self.assertEqual(bp.read_mangohud(out), [bp.MangoFrame(5.5, 0)])
 
     def test_the_scroll_is_the_frames_inside_the_window_on_the_runner_clock(self):
-        log_frames = [bp.MangoFrame(9.0, ns) for ns in range(0, 1000, 10)]  # a replay before the scroll
-        log_frames += [bp.MangoFrame(5.5, 5000 + ns) for ns in range(0, 300, 6)]  # the scroll
-        log_frames += [bp.MangoFrame(400.0, 5300)]  # a hitch inside the scroll still counts
-        log_frames += [bp.MangoFrame(30000.0, 90000)]  # the closing poke, stamped 1_090_000 by the runner
-        selected = bp.scroll_frames(log_frames, poke_ns=1_090_000, start_ns=1_005_000, end_ns=1_005_300)
-        self.assertEqual(len(selected), 51)
+        ms = 1_000_000
+        log_frames = [bp.MangoFrame(9.0, t * ms) for t in range(9, 1000, 9)]  # a replay before the scroll
+        log_frames += [bp.MangoFrame(2000.0, 3000 * ms)]  # the first scroll frame ends the idle gap
+        log_frames += [bp.MangoFrame(5.0, (3000 + t) * ms) for t in range(5, 505, 5)]  # the scroll
+        log_frames += [bp.MangoFrame(400.0, 3900 * ms)]  # a hitch inside the scroll still counts
+        log_frames += [bp.MangoFrame(30000.0, 40000 * ms)]  # the closing poke, presented at 50 s
+        selected = bp.scroll_frames(log_frames, anchor_ns=50_000 * ms, start_ns=12_999 * ms, end_ns=13_900 * ms)
+        self.assertEqual(len(selected), 101)
         self.assertIn(400.0, selected)
         self.assertNotIn(9.0, selected)
+        self.assertNotIn(2000.0, selected)
         with self.assertRaisesRegex(CaptureError, "^MANGOHUD_LOG_MALFORMED"):
             bp.scroll_frames([], 0, 0, 1)
 
@@ -74,6 +77,24 @@ class MangoHudTests(unittest.TestCase):
         self.assertAlmostEqual(row["p50_ms"], PERIOD, places=3)
         with self.assertRaisesRegex(CaptureError, "^FRAME_PACING_TOO_SHORT"):
             bp.pacing_summary([PERIOD] * 10, 180)
+
+
+class AlignmentTests(unittest.TestCase):
+    def test_the_anchor_is_the_last_frame_presented_before_the_log_was_seen(self):
+        from types import SimpleNamespace as F
+        frames = [F(presented_ns=t) for t in (10, 20, 30, 99)]
+        self.assertEqual(bp.log_anchor_ns(frames, 50), 30)
+        with self.assertRaisesRegex(CaptureError, "^MANGOHUD_ALIGNMENT"):
+            bp.log_anchor_ns(frames, 5)
+
+    def test_the_window_must_hold_about_the_shim_frame_count(self):
+        from types import SimpleNamespace as F
+        frames = [F(presented_ns=t) for t in range(100)]
+        bp.require_aligned(98, frames, 0, 99)  # 100 presented, a few frames off at the edges
+        bp.require_aligned(103, frames, 0, 99)
+        for wrong in (90, 110):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(CaptureError, "^MANGOHUD_ALIGNMENT"):
+                bp.require_aligned(wrong, frames, 0, 99)
 
 
 class RefreshCounterTests(unittest.TestCase):

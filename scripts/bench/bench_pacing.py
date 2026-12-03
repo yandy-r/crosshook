@@ -95,18 +95,41 @@ def read_mangohud(out_dir: Path) -> list[MangoFrame]:
     return parse_mangohud(logs[0].read_text(errors="replace"))
 
 
-def scroll_frames(frames: list[MangoFrame], poke_ns: int, start_ns: int, end_ns: int) -> list[float]:
+def log_anchor_ns(presented, seen_ns: int) -> int:
+    """CLOCK_MONOTONIC time of the frame MangoHud logged last: the shim's last toplevel frame
+    presented before the log was seen (MangoHud writes the log on the present that ends it)."""
+    before = [frame.presented_ns for frame in presented if frame.presented_ns <= seen_ns]
+    if not before:
+        raise CaptureError("MANGOHUD_ALIGNMENT: no presented frame before the MangoHud log appeared")
+    return max(before)
+
+
+def scroll_frames(frames: list[MangoFrame], anchor_ns: int, start_ns: int, end_ns: int) -> list[float]:
     """Frame times of the frames presented inside the scroll window (CLOCK_MONOTONIC `start_ns`..`end_ns`).
 
-    MangoHud's `elapsed` has its own origin. Its last frame is the one the runner's closing poke
-    (wheel notches stamped `poke_ns`) made the app present, so `poke_ns - last.elapsed` maps elapsed
-    onto CLOCK_MONOTONIC, early by the poke's input-to-present latency (a few ms against a 3 s
-    window). Every frame inside the window counts, a long hitch included.
+    MangoHud's `elapsed` has its own origin. Its last frame was presented at `anchor_ns`
+    (`log_anchor_ns`), so `anchor_ns - last.elapsed` maps elapsed onto CLOCK_MONOTONIC, late by
+    the present-to-presentation latency (a frame or two against a 3 s window). A frame counts when
+    its whole interval lies inside the window, so a hitch inside the scroll counts and the idle gap
+    before the first notch (the first frame's interval) does not.
     """
     if not frames:
         raise CaptureError("MANGOHUD_LOG_MALFORMED: the log has no frames")
-    offset = poke_ns - frames[-1].elapsed_ns
-    return [frame.frame_ms for frame in frames if start_ns <= frame.elapsed_ns + offset <= end_ns]
+    offset = anchor_ns - frames[-1].elapsed_ns
+    return [frame.frame_ms for frame in frames
+            if start_ns <= frame.elapsed_ns + offset - frame.frame_ms * 1e6 and frame.elapsed_ns + offset <= end_ns]
+
+
+ALIGN_TOLERANCE = 0.05  # MangoHud and the shim may differ by a few frames at the window's edges
+
+
+def require_aligned(mango_frames: int, presented, start_ns: int, end_ns: int) -> None:
+    """The mapped MangoHud window must hold about as many frames as the shim presented in it;
+    otherwise the anchor was wrong and the frame times belong to another stretch of the run."""
+    shim = sum(1 for frame in presented if start_ns <= frame.presented_ns <= end_ns)
+    if abs(mango_frames - shim) > max(3, ALIGN_TOLERANCE * shim):
+        raise CaptureError(f"MANGOHUD_ALIGNMENT: {mango_frames} MangoHud frames in the scroll against "
+                           f"{shim} presented frames")
 
 
 def duplicates_in(frame_times: list[float], refresh_hz: float) -> int:

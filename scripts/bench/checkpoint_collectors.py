@@ -37,8 +37,11 @@ CAPTURES = {
 
 
 def error_code(stderr: str) -> str:
-    """The last error code a failed run.sh printed (`DISCARD_RATE`, `MISSING_TOOL`, ...)."""
-    codes = _CODE.findall(stderr)
+    """The last error code a failed run.sh printed (`DISCARD_RATE`, `MISSING_TOOL`, ...); a Python
+    traceback is `RUNNER_CRASHED`, and notices are not errors."""
+    if "Traceback (most recent call last)" in stderr:
+        return "RUNNER_CRASHED"
+    codes = [code for code in _CODE.findall(stderr) if code != "BENCH_NOTICE"]
     return codes[-1] if codes else "UNKNOWN_FAILURE"
 
 

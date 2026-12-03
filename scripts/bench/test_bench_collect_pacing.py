@@ -57,7 +57,7 @@ class PacingCaptureTests(unittest.TestCase):
         self.windows = []
         self.scale = 1.0
         self.capture = bcp.PacingCapture(self.present, 180.0, self.find, lambda x, y: self.scale, self.clock,
-                                         self.clock.sleep)
+                                         self.clock.sleep, lambda: round(self.clock.now * 1e9))
 
     def find(self, pids):
         self.windows.append(pids)
@@ -93,15 +93,26 @@ class PacingCaptureTests(unittest.TestCase):
             pokes.append(self.clock.now)
             if len(pokes) == 2:  # the first poke came before MangoHud's duration ended
                 log.write_text("x")
-            return 1234 + len(pokes)
 
         self.capture.finish(poke)
         self.assertEqual(FakeRecorder.instances[0].stopped, 1)
         self.assertEqual(len(pokes), 2)
         self.assertAlmostEqual(pokes[1] - pokes[0], bcp.POKE_EVERY_S, delta=bcp.LOG_POLL_S)
-        self.assertEqual(self.capture.poke_ns, 1236)
+        self.assertAlmostEqual(self.capture.log_seen_ns / 1e9, pokes[1], delta=2 * bcp.LOG_POLL_S)
         self.assertGreaterEqual(pokes[0], bcp.MANGOHUD_AUTOSTART_S + bcp.MANGOHUD_DURATION_S)
         self.assertGreaterEqual(self.clock.now - pokes[0], bcp.LOG_SETTLE_S)
+
+    def test_a_log_the_app_wrote_itself_needs_no_poke(self):
+        self.capture.start(SimpleNamespace(pid=os_pid()))
+        (self.present / "pacing/mangohud/app_1.csv").write_text("x")
+        pokes = []
+        self.capture.finish(lambda: pokes.append(1))
+        self.assertEqual(pokes, [])
+        self.assertIsNotNone(self.capture.log_seen_ns)
+
+    def test_summary_needs_a_seen_log(self):
+        with self.assertRaisesRegex(CaptureError, "^MANGOHUD_LOG_MISSING"):
+            self.capture.summary("library_grid", 1, [], 0, 1)
 
     def test_finish_without_a_log_times_out(self):
         (self.present / "pacing/mangohud/app_1_summary.csv").write_text("x")  # a summary is not the log
@@ -158,9 +169,9 @@ class PokeTests(unittest.TestCase):
         (self.dir / "wlpresent-1.log").write_text("".join(f"{r}\n" for r in ("H\tclock_id=1", "S\t1\t7\ttoplevel",
                                                                               *records)))
 
-    def test_a_poke_needs_the_pointer_on_the_window_and_returns_the_last_stamp(self):
+    def test_a_poke_needs_the_pointer_on_the_window(self):
         self.log("M\t5\tenter\t7")
-        self.assertEqual(bcp.poke(self.proc, self.dir, self.dev), 1002)
+        bcp.poke(self.proc, self.dir, self.dev)
         self.assertEqual(self.wheels, [-1, 1])
         self.log("M\t5\tenter\t7", "M\t9\tleave\t7")
         with self.assertRaisesRegex(CaptureError, "^FOCUS_LOST"):
