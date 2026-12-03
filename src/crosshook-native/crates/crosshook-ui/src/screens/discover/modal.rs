@@ -136,6 +136,32 @@ pub fn open_trainer_discovery(
                         .build(focus, window, cx),
                 );
             }
+            if content_modal.read(cx).vm.can_show_more() {
+                let more_modal = content_modal.clone();
+                let more = styles::button(
+                    &theme,
+                    ButtonVariant::Secondary,
+                    ButtonSize::Compact,
+                )
+                .apply(div())
+                .flex()
+                .items_center()
+                .child("Show more");
+                body = body.child(
+                    modal_cx
+                        .focusable(
+                            "show-more",
+                            A11y::new(Role::Button, "Show more"),
+                            more,
+                        )
+                        .on_activate(move |_, cx| {
+                            more_modal.update(cx, |modal, cx| {
+                                modal.send(DiscoveryIntent::ShowMore, cx);
+                            });
+                        })
+                        .build(focus, window, cx),
+                );
+            }
             let close_overlays = weak_overlays.clone();
             let modal_id = modal_cx.id;
             let close = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Compact)

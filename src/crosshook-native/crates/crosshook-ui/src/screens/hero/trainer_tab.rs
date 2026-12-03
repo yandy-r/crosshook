@@ -176,7 +176,16 @@ impl TrainerTab {
                 })
                 .ok();
             });
-        crate::screens::discover::modal::open_trainer_discovery(&overlays, host, on_selected, cx);
+        if let Some((_, entity)) = crate::screens::discover::modal::open_trainer_discovery(
+            &overlays,
+            host,
+            on_selected,
+            cx,
+        ) {
+            // Forward the modal's async-load notifications to the tab (and
+            // through it to the hero screen and shell) so results redraw.
+            cx.observe(&entity, |_, _, cx| cx.notify()).detach();
+        }
     }
 
     /// The profile the tab edits, if any.

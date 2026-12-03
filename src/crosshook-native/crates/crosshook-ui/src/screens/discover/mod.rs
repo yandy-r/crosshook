@@ -192,6 +192,9 @@ impl DiscoverScreen {
         });
         match modal::open_trainer_discovery(&self.overlays.clone(), host, on_selected, cx) {
             Some((id, entity)) => {
+                // The modal's async loads notify only its own entity; forward
+                // those notifications so the shell redraws the overlay.
+                cx.observe(&entity, |_, _, cx| cx.notify()).detach();
                 self.trainer_modal = Some(id);
                 self.trainer_modal_entity = Some(entity);
             }
