@@ -299,8 +299,14 @@ impl Shell {
         let Some((id, name)) = target else {
             return;
         };
+        self.collections.effective_generation += 1;
+        let generation = self.collections.effective_generation;
         let read = port.effective(id.clone(), name.clone());
         call(cx, read, move |shell: &mut Shell, result, cx| {
+            // A newer read (after a save, a member change or a reopen) wins.
+            if generation != shell.collections.effective_generation {
+                return;
+            }
             if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
                 let current = view.row.id == id
                     && view.defaults.effective_for.as_deref() == Some(name.as_str());

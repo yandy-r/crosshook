@@ -49,6 +49,8 @@ pub(super) struct Store {
     pub(super) held_defaults: Vec<tokio::sync::oneshot::Sender<()>>,
     pub(super) hold_saves: bool,
     pub(super) held_saves: Vec<tokio::sync::oneshot::Sender<()>>,
+    pub(super) hold_effective: bool,
+    pub(super) held_effective: Vec<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, Default)]
@@ -273,6 +275,15 @@ impl CollectionsPort for FakeCollections {
     ) -> LocalFuture<Result<EffectiveLaunch, ServiceError>> {
         let mut store = self.0.borrow_mut();
         store.effective_reads.push((collection_id, profile));
-        Box::pin(ready(Ok(store.effective.clone())))
+        let answer = store.effective.clone();
+        if store.hold_effective {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_effective.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(answer)
+            });
+        }
+        Box::pin(ready(Ok(answer)))
     }
 }

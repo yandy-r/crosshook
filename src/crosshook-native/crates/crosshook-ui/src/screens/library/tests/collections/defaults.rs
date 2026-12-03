@@ -253,3 +253,32 @@ fn effective_values_skip_members_the_library_does_not_list(cx: &mut TestAppConte
     );
     assert_eq!(reads.last().map(|(_, name)| name.as_str()), Some("alpha"));
 }
+
+#[gpui::test]
+fn an_effective_read_from_before_a_save_is_dropped(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    store.0.borrow_mut().hold_effective = true;
+    open_editor(&view, cx);
+    // The save re-reads the defaults, which asks for the effective values again.
+    store.0.borrow_mut().effective.method = "proton_run".into();
+    press(&view, cx, "defaults.method.proton_run");
+    press(&view, cx, "defaults.save");
+    // Answer the newest pending read first, then the older ones, until none is left.
+    let mut answered = 0;
+    loop {
+        let mut held = std::mem::take(&mut store.0.borrow_mut().held_effective);
+        if held.is_empty() {
+            break;
+        }
+        while let Some(newest) = held.pop() {
+            let _ = newest.send(());
+            answered += 1;
+            cx.run_until_parked();
+        }
+    }
+    assert!(answered >= 2, "{answered} effective reads");
+    let (_, lines) = state(&view, cx);
+    let lines = lines.expect("effective lines").expect("no error");
+    assert_eq!(lines[0], "Method: proton_run (collection)");
+}
