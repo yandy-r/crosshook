@@ -84,7 +84,7 @@ impl Shell {
             hero.update(cx, HeroScreen::sync_editor);
         } else if let Some(factory) = factory {
             let workspace = factory(self.overlays.clone(), window, cx);
-            workspace.update(cx, |view, cx| view.guard_window_close(window, cx));
+            // The shell's close guard (`install_close_guard`) covers this editor.
             cx.observe(&workspace, |shell, _, cx| {
                 shell.sync_hero_favorite(cx);
                 cx.notify();

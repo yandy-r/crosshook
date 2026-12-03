@@ -100,6 +100,12 @@ pub(super) fn create(
             .as_ref()
             .and_then(|hero| hero.read(cx).launch_options().cloned())
         {
+            let settle = options.clone();
+            flow.update(cx, |flow, _| {
+                flow.set_before_launch(Rc::new(move |then, cx| {
+                    settle.update(cx, |options, cx| options.settle_then(then, cx));
+                }));
+            });
             forward_warnings(flow, options, cx);
         }
         if let Some(hero) = hero {

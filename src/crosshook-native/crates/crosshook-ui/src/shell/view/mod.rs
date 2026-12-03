@@ -380,6 +380,9 @@ impl Shell {
             shell.start_gamepad(window, cx);
         }
         shell.start_first_run(window, cx);
+        if shell.hero.is_some() {
+            shell.install_close_guard(window, cx);
+        }
         shell
     }
 

@@ -322,3 +322,21 @@ fn a_rename_in_the_profiles_editor_moves_the_sub_tabs_to_the_new_name(cx: &mut T
         "nothing is written under the old name: {saves:?}"
     );
 }
+
+#[gpui::test]
+fn closing_the_window_writes_pending_launch_option_edits_first(cx: &mut TestAppContext) {
+    let (view, cx, fake) = open_with_options(cx);
+    enter_alpha(&view, cx);
+    walk_to_launch_options(&view, cx);
+    let options = options(&view, cx);
+    // Typed but not blurred: only a flush writes it.
+    edit_rows(&options, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&options, vec![KeyValueRow::new("A", "1")], None, cx);
+    assert!(!cx.simulate_close(), "the close waits for the write");
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves.last().cloned(),
+        Some(("alpha".to_owned(), subtab_tests::record(&[("A", "1")]))),
+        "the edit was written before the window closed"
+    );
+}
