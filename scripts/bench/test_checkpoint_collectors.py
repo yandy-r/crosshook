@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -71,6 +72,11 @@ class RowTests(unittest.TestCase):
         self.assertEqual(rows["G6"]["status"], "not_measured")
         self.assertIn("10,000-line cap", rows["G6"]["reason"])
 
+    def test_a_partial_gamepad_capture_is_not_a_measured_percentile(self):
+        _report, rows = self.report({"G5-gamepad.csv": PAD.replace("40,0,0,0,captured", "20,0,20,0,partial")})
+        self.assertEqual(rows["gamepad-to-focus"]["status"], "not_measured")
+        self.assertIn("20 timed out against 20 measured", rows["gamepad-to-focus"]["reason"])
+
     def test_pacing_skipped_off_hyprland_says_why(self):
         _report, rows = self.report({"G4.csv": G4, "G4-pacing.skipped": cc.PACING_KWIN + "\n"})
         self.assertEqual(rows["G4"]["status"], "pass")
@@ -89,7 +95,7 @@ class RunTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_an_unknown_refresh_rate_runs_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run") as run:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc, "_capture") as run:
             raw = Path(tmp)
             cc.run_input(raw, Path("/b"), Path("/f"), "E1", None)
             kept = {p.name: p.read_text() for p in (raw / cc.DIR).iterdir()}
@@ -100,10 +106,10 @@ class RunTests(unittest.TestCase):
         self.compositor = "kwin"
         calls = []
 
-        def run(command, **_kwargs):
+        def run(command):
             calls.append(command)
             return subprocess.CompletedProcess(command, 1, "", "X_FAILED: no\n")
-        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run", run):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc, "_capture", run):
             raw = Path(tmp)
             cc.run_input(raw, Path("/b"), Path("/f"), "E1", 60.0)
             skipped = (raw / cc.DIR / "G4-pacing.skipped").read_text()
@@ -111,17 +117,33 @@ class RunTests(unittest.TestCase):
         self.assertEqual(skipped, cc.PACING_KWIN + "\n")
 
     def test_a_timeout_or_a_missing_result_is_recorded_and_the_next_capture_runs(self):
-        def run(command, **kwargs):
-            self.assertEqual(kwargs["timeout"], cc.CAPTURE_TIMEOUT_S)
+        def run(command):
             if "G4" in command:
-                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+                return None  # timed out
             return subprocess.CompletedProcess(command, 0, "", "")  # exit 0 but no meta.json
-        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run", run):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc, "_capture", run):
             raw = Path(tmp)
             cc.run_input(raw, Path("/b"), Path("/f"), "E1", 60.0)
             kept = {p.name: p.read_text() for p in (raw / cc.DIR).iterdir()}
         self.assertEqual(kept, {"G4.error": "CAPTURE_TIMEOUT\n", "G6.error": "RESULT_MISSING\n",
                                 "gamepad.error": "RESULT_MISSING\n"})
+
+    def test_a_late_runner_is_terminated_and_may_clean_up_before_it_is_killed(self):
+        script = ("import signal, sys, time\n"
+                  "def stop(*_):\n"
+                  "    open(sys.argv[1], 'w').write('cleaned')\n"
+                  "    sys.exit(1)\n"
+                  "signal.signal(signal.SIGTERM, stop)\n"
+                  "time.sleep(30)\n")
+        stubborn = "import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(30)\n"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc, "CAPTURE_TIMEOUT_S", 0.5), \
+                patch.object(cc, "TERM_GRACE_S", 0.5):
+            marker = Path(tmp) / "marker"
+            self.assertIsNone(cc._capture([sys.executable, "-c", script, str(marker)]))
+            self.assertEqual(marker.read_text(), "cleaned")
+            self.assertIsNone(cc._capture([sys.executable, "-c", stubborn]))  # killed after the grace
+        done = cc._capture([sys.executable, "-c", "print('ok')"])
+        self.assertEqual((done.returncode, done.stdout), (0, "ok\n"))
 
     def test_error_code_is_the_last_code_without_the_text(self):
         self.assertEqual(cc.error_code("x\n/home/u/a: no\nDISCARD_RATE: library_grid: more than 5%\n"), "DISCARD_RATE")
@@ -133,7 +155,7 @@ class RunTests(unittest.TestCase):
     def test_run_input_keeps_results_and_records_failures(self):
         calls = []
 
-        def run(command, **_kwargs):
+        def run(command):
             calls.append(command)
             metric = command[command.index("--metric") + 1]
             out = Path(command[command.index("--output") + 1])
@@ -146,7 +168,7 @@ class RunTests(unittest.TestCase):
             (out / f"C-gpui/E1/{metric}.csv").write_text(f"{metric}\n")
             (raw / "observations/G4-pacing.csv").write_text("pacing\n")
             return subprocess.CompletedProcess(command, 0, "ok\n", "")
-        with tempfile.TemporaryDirectory() as tmp, patch.object(cc.subprocess, "run", run):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cc, "_capture", run):
             raw = Path(tmp)
             cc.run_input(raw, Path("/b/crosshook-ui"), Path("/f"), "E1", 180.06)
             kept = {p.name: p.read_text() for p in (raw / cc.DIR).iterdir()}

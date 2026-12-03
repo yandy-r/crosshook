@@ -26,6 +26,7 @@ G6_ITERATIONS = 2
 GAMEPAD_ITERATIONS = 2
 GAMEPAD_TRIALS = 20
 CAPTURE_TIMEOUT_S = 1800
+TERM_GRACE_S = 60  # after a timeout, for bench.py's SIGTERM handler to stop the app and remove its root
 PACING_KWIN = "frame pacing needs a Hyprland session (the recording region's monitor scale is read through hyprctl)"
 _CODE = re.compile(r"^([A-Z][A-Z0-9_]{2,40})(?::|$)", re.MULTILINE)
 # name: (metric, extra run.sh arguments, files to keep as {kept name: name in the output or raw dir})
@@ -71,9 +72,8 @@ def run_input(raw: Path, binary: Path, fixtures: Path, env: str, refresh_hz: flo
         command = [str(HERE / "run.sh"), "--variant", "C-gpui", "--env", env, "--metric", metric_id,
                    "--collect", "presentation", "--binary", str(binary), "--fixtures", str(fixtures),
                    "--refresh-hz", f"{refresh_hz:g}", "--output", str(run_out), *extra]
-        try:
-            done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=CAPTURE_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
+        done = _capture(command)
+        if done is None:
             (out / f"{name}.error").write_text("CAPTURE_TIMEOUT\n")
             continue
         (raw / f"{name}-run.log").write_text(done.stdout + done.stderr)
@@ -87,6 +87,27 @@ def run_input(raw: Path, binary: Path, fixtures: Path, env: str, refresh_hz: flo
                 shutil.copy(base / source, out / kept)
         except (OSError, ValueError, KeyError, TypeError):
             (out / f"{name}.error").write_text("RESULT_MISSING\n")
+
+
+def _capture(command: list[str]) -> subprocess.CompletedProcess | None:
+    """Run one capture; None when it outlived CAPTURE_TIMEOUT_S.
+
+    A late runner gets SIGTERM first, which bench.py handles like an abort (it stops the app, which
+    runs in its own session, and the recorder, and removes its isolated root), so the next capture
+    does not meet a surviving instance. Only a runner still alive TERM_GRACE_S later is killed.
+    """
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=CAPTURE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+        try:
+            proc.communicate(timeout=TERM_GRACE_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+        return None
+    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
 
 def _rows(path: Path) -> list[dict]:
@@ -131,8 +152,14 @@ def input_rows(results: Path, ctx: dict, compositor: str) -> list[dict]:
     else:
         rows.append(not_measured("G6", "native", _failure(directory, "G6", "G6 stall"), **ctx))
     pad = directory / "G5-gamepad.csv"
-    if pad.is_file():
-        (row,) = _rows(pad)
+    pad_row = _rows(pad)[0] if pad.is_file() else None
+    if pad_row is not None and pad_row.get("status") != "captured":
+        rows.append(not_measured("gamepad-to-focus", "native", (
+            f"over 10 % of the presses were not measured ({pad_row['ambiguous']} ambiguous, "
+            f"{pad_row['early']} early, {pad_row['timeout']} timed out against {pad_row['measured']} "
+            "measured), so the percentile would hide them"), **ctx))
+    elif pad_row is not None:
+        row = pad_row
         rows.append(metric("gamepad-to-focus", "native", float(row["p95_ms"]), source=(
             f"{src}: uinput D-pad press to the presented focus change p95, {row['measured']} trials, "
             "production Library cards"), **ctx))
