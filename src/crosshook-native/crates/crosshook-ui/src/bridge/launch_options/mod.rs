@@ -70,6 +70,7 @@ pub use gamescope::{gamescope_revision, GamescopeLoad, GamescopeSaveJob, Gamesco
 #[cfg(any(test, feature = "test-support"))]
 pub use mangohud::mangohud_test_load;
 pub use mangohud::{mangohud_revision, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome};
+pub(in crate::bridge) use optimizations::capabilities as host_capabilities;
 #[cfg(any(test, feature = "test-support"))]
 pub use optimizations::optimizations_test_load;
 pub use optimizations::{

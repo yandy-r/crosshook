@@ -1,4 +1,4 @@
-//! The gamescope form, shared by the launch Gamescope sub-tab and (next) the
+//! The gamescope form, shared by the launch Gamescope sub-tab and the
 //! profile editor's Trainer gamescope panel (Classic reuses
 //! `GamescopeConfigPanel` for both).
 //!

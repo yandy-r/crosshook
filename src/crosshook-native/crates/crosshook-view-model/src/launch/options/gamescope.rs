@@ -1,5 +1,5 @@
 //! The gamescope panel's pure rules (M3-02): the record it edits
-//! (`launch.gamescope`, and later `launch.trainer_gamescope`, without their
+//! (`launch.gamescope` and `launch.trainer_gamescope`, without their
 //! unknown TOML keys), the edits its controls make with Classic's coupling
 //! (the resolution presets, fullscreen and borderless excluding each other,
 //! a non-FSR filter clearing the sharpness) and the session warning and

@@ -1,6 +1,7 @@
 //! Validation rules, field metadata and pure helpers.
 
 use super::*;
+use crate::form::FormModel as _;
 use crate::profile::editor::sections::identity::{derived_working_directory, parent_directory};
 use crate::profile::editor::sections::runtime::steam_client_install_path;
 use crate::profile::editor::state::{proton_install_labels, sort_proton_installs};
@@ -108,6 +109,70 @@ fn network_isolation_is_forced_off_for_network_trainers() {
         editor.draft().trainer.network_isolation,
         "stored value untouched"
     );
+}
+
+#[test]
+fn trainer_gamescope_edits_replace_the_trainer_config_and_drive_the_notice() {
+    let mut editor = Editor::default();
+    editor.reduce(Intent::Mount);
+    editor.reduce(Intent::ContextLoaded(Ok(context())));
+    editor.reduce(Intent::Open(OpenTarget::Existing("Alpha".to_owned())));
+    let mut draft = saved_draft();
+    draft.trainer.game_gamescope = GamescopeRecord {
+        enabled: true,
+        frame_rate_limit: Some(60),
+        ..GamescopeRecord::default()
+    };
+    editor.reduce(Intent::Loaded {
+        request: rid(1),
+        result: loaded(Some("Alpha"), draft),
+    });
+    assert_eq!(
+        editor.trainer_gamescope_notice(),
+        Some(TRAINER_GAMESCOPE_DERIVED)
+    );
+
+    // An edit on the derived config writes it as the trainer's own.
+    let materialized = GamescopeRecord {
+        enabled: true,
+        frame_rate_limit: Some(30),
+        ..GamescopeRecord::default()
+    };
+    editor.reduce(Intent::SetTrainerGamescope(materialized.clone()));
+    assert_eq!(editor.draft().trainer.gamescope, materialized);
+    assert!(editor.form().is_dirty(ProfileField::TrainerGamescope));
+    assert_eq!(editor.trainer_gamescope_notice(), None);
+    assert_eq!(
+        editor.draft().trainer.game_gamescope.frame_rate_limit,
+        Some(60),
+        "the game config is never edited here"
+    );
+
+    // Switched off, it is generated from the game again (Classic re-derives).
+    editor.reduce(Intent::SetTrainerGamescope(GamescopeRecord {
+        enabled: false,
+        ..materialized
+    }));
+    assert_eq!(
+        editor.trainer_gamescope_notice(),
+        Some(TRAINER_GAMESCOPE_DERIVED)
+    );
+    assert!(editor.form().is_dirty(ProfileField::TrainerGamescope));
+}
+
+#[test]
+fn a_trainer_gamescope_merge_copies_only_the_trainer_config() {
+    let mut mine = ProfileDraft::default();
+    mine.trainer.gamescope.enabled = true;
+    mine.trainer.game_gamescope.enabled = true;
+    let mut disk = ProfileDraft::default();
+    disk.trainer.game_gamescope.frame_rate_limit = Some(90);
+    assert!(disk.field_changed(&mine, ProfileField::TrainerGamescope));
+    disk.copy_field(&mine, ProfileField::TrainerGamescope);
+    assert!(disk.trainer.gamescope.enabled);
+    assert_eq!(disk.trainer.game_gamescope.frame_rate_limit, Some(90));
+    assert!(!disk.trainer.game_gamescope.enabled);
+    assert!(!disk.field_changed(&mine, ProfileField::TrainerGamescope));
 }
 
 #[test]

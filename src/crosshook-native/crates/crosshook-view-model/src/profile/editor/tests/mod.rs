@@ -10,6 +10,7 @@ mod save;
 
 use super::*;
 use crate::error::{ServiceError, ServiceErrorKind};
+use crate::launch::options::GamescopeRecord;
 use crate::launch::LaunchMethod;
 use crate::testing::Script;
 use crate::ViewModel;
@@ -162,7 +163,8 @@ fn empty_draft_matches_classic_create_empty_profile() {
         TrainerLoadingMode::SourceDirectory
     );
     assert!(draft.trainer.network_isolation);
-    assert!(!draft.trainer.gamescope_enabled);
+    assert_eq!(draft.trainer.gamescope, GamescopeRecord::default());
+    assert!(!draft.trainer.gamescope_from_game());
     assert_eq!(draft.runtime.umu_preference, None);
     for &field in ALL_FIELDS.iter().filter(|f| f.is_text()) {
         assert_eq!(draft.text(field), Some(""), "{field:?}");

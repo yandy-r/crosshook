@@ -134,8 +134,9 @@ pub use profile_autosave::{
 #[cfg(feature = "test-support")]
 pub use profile_editor::ProfileEditorTestProfile;
 pub use profile_editor::{
-    AppProfileEditor, ProfileBase, ProfileEditorArtHost, ProfileEditorEffects, ProfileEditorIntent,
-    ProfileEditorModel, ProfileEditorPort, ProfileEditorRuntime,
+    trainer_gamescope_display, AppProfileEditor, ProfileBase, ProfileEditorArtHost,
+    ProfileEditorEffects, ProfileEditorIntent, ProfileEditorModel, ProfileEditorPort,
+    ProfileEditorRuntime,
 };
 pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
 pub use proton_manager::{

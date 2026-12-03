@@ -7,6 +7,7 @@ use std::future::ready;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crosshook_view_model::launch::options::CapabilityStatus;
 use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::profile::editor::{
     ArtKind, AutoPopulateResult, EditorContext, EditorSection, LoadState, LoadedProfile,
@@ -59,6 +60,12 @@ pub(super) struct Log {
     pub(super) imports: Vec<(String, ArtKind)>,
     pub(super) fetches: Vec<(String, ArtKind)>,
     pub(super) saves: usize,
+    /// The last profile a save wrote.
+    pub(super) saved: Option<ProfileEditorTestProfile>,
+    /// Capability snapshot reads (the Trainer gamescope gate).
+    pub(super) capability_reads: usize,
+    /// Capability snapshot reads fail while set.
+    pub(super) capabilities_fail: bool,
     /// umu coverage checks: the app ids asked.
     pub(super) coverage: Vec<String>,
     /// metadata lookups: the app ids asked.
@@ -305,9 +312,11 @@ impl ProfileEditorPort for FakePort {
     fn save(
         &self,
         _: String,
-        _: ProfileEditorTestProfile,
+        profile: ProfileEditorTestProfile,
     ) -> LocalFuture<Result<(), ServiceError>> {
-        self.log.borrow_mut().saves += 1;
+        let mut log = self.log.borrow_mut();
+        log.saves += 1;
+        log.saved = Some(profile);
         Box::pin(ready(Ok(())))
     }
 
@@ -356,6 +365,22 @@ impl ProfileEditorPort for FakePort {
 
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
         Some(self.art.clone())
+    }
+
+    /// Gamescope is available (no banner).
+    fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
+        let mut log = self.log.borrow_mut();
+        log.capability_reads += 1;
+        if log.capabilities_fail {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Internal,
+                "readiness unavailable",
+            ))));
+        }
+        Box::pin(ready(Ok(vec![CapabilityStatus {
+            id: "gamescope".to_owned(),
+            ..CapabilityStatus::default()
+        }])))
     }
 }
 

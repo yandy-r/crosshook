@@ -431,9 +431,7 @@ impl ProfileField {
             Self::PrefixDependencies => {
                 "Declare Winetricks or Protontricks verbs required by this trainer. CrossHook checks and installs them into the selected profile prefix before launch."
             }
-            Self::TrainerGamescope => {
-                "Required when the game also launches under gamescope. The trainer runs in its own compositor window so it can display alongside the game."
-            }
+            Self::TrainerGamescope => super::select::TRAINER_GAMESCOPE_ENABLE_HINT,
             Self::CoverArtPath => "Full-width backdrop behind profile tabs (460×215 / ~2.14:1).",
             Self::PortraitArtPath => "Library grid card (600×900 / 2:3).",
             Self::BackgroundArtPath => "Wide hero banner (3840×1240 / ~3:1).",

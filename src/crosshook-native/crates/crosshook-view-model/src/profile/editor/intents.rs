@@ -22,6 +22,7 @@ use super::sections::{TrainerLoadingMode, UmuPreference};
 use super::state::{EditorContext, ProfileDraft, ProtonInstallOption};
 use crate::error::ServiceError;
 use crate::form::SubmitId;
+use crate::launch::options::GamescopeRecord;
 use crate::launch::preview::CsvCoverage;
 use crate::launch::LaunchMethod;
 
@@ -97,8 +98,10 @@ pub enum EditorIntent<B> {
     SetLoadingMode(TrainerLoadingMode),
     /// Network isolation checkbox changed.
     SetNetworkIsolation(bool),
-    /// Trainer gamescope switch changed.
-    SetTrainerGamescope(bool),
+    /// The trainer gamescope panel wrote `launch.trainer_gamescope`: the
+    /// shown config with one edit applied (Classic's `onChange`), which
+    /// replaces the trainer's own config.
+    SetTrainerGamescope(GamescopeRecord),
     /// A detected Proton install was chosen for the active method's Proton
     /// path (blank paths are ignored, like Classic).
     ChooseProtonInstall(String),

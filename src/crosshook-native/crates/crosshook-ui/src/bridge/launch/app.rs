@@ -48,6 +48,23 @@ impl AppLaunch {
     pub(crate) fn from_app(app: BootstrappedApp) -> Self {
         Self { app }
     }
+
+    /// The dry-run of profile `name` through `LaunchService::preview` (what
+    /// Classic's `preview_launch` runs): the full request for `None` (the
+    /// panel's Dry-run), else the game-only or trainer-only one.
+    pub(crate) fn dry_run(
+        &self,
+        name: String,
+        action: Option<LaunchAction>,
+    ) -> LocalFuture<Result<DryRun, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            let request = build_request(&app, name, action).await?;
+            let preview = app.services().launch.preview(request).await?;
+            Ok::<_, AppError>(dry_run(&preview))
+        });
+        Box::pin(async move { Ok(work.await??) })
+    }
 }
 
 /// The launch request of profile `name`: game-only or trainer-only for `Some(action)`, the full
@@ -234,13 +251,7 @@ impl LaunchPort for AppLaunch {
     }
 
     fn preview(&self, name: String) -> LocalFuture<Result<DryRun, ServiceError>> {
-        let app = self.app.clone();
-        let work = run_on(&self.app, async move {
-            let request = build_request(&app, name, None).await?;
-            let preview = app.services().launch.preview(request).await?;
-            Ok::<_, AppError>(dry_run(&preview))
-        });
-        Box::pin(async move { Ok(work.await??) })
+        self.dry_run(name, None)
     }
 
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>> {

@@ -172,8 +172,8 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
                 })
             }
             I::SetNetworkIsolation(_) => Vec::new(),
-            I::SetTrainerGamescope(on) => self.edit(ProfileField::TrainerGamescope, |d| {
-                d.trainer.gamescope_enabled = on;
+            I::SetTrainerGamescope(config) => self.edit(ProfileField::TrainerGamescope, |d| {
+                d.trainer.gamescope = config;
             }),
             I::ChooseProtonInstall(path) => {
                 if let Some(field) = self.draft().runtime.proton_field() {

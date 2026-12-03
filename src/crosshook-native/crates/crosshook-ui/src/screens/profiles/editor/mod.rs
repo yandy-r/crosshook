@@ -12,6 +12,9 @@
 //! form-error banner, the umu coverage note sits by the Runner select, and
 //! the Profile Name and prefix dependency inputs offer text suggestions
 //! created once and synced from the view-model (never a service call).
+//! The Trainer section draws the full Trainer gamescope panel
+//! (`trainer_gamescope`), the shared gamescope form over core's resolved
+//! trainer config, saved through the draft.
 
 mod art;
 mod autosave_view;
@@ -24,6 +27,7 @@ mod media;
 mod render;
 mod runtime;
 mod sections;
+mod trainer_gamescope;
 
 #[cfg(all(test, feature = "test-support"))]
 mod sim_tests;
@@ -112,6 +116,8 @@ pub struct ProfileEditorView {
     /// A host action (rename, duplicate, delete) is running: edits are
     /// refused.
     locked: bool,
+    /// The Trainer gamescope panel's form, capabilities and clipboard.
+    trainer_gamescope: trainer_gamescope::TrainerGamescopePanel,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -230,6 +236,7 @@ impl ProfileEditorView {
             overlays: None,
             focus_when_ready: None,
             locked: false,
+            trainer_gamescope: trainer_gamescope::TrainerGamescopePanel::default(),
             _subscriptions: subscriptions,
         };
         cx.on_release(ProfileEditorView::release_art).detach();

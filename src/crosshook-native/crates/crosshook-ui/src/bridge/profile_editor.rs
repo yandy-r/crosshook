@@ -41,19 +41,21 @@ use std::rc::Rc;
 
 use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
+use crosshook_view_model::launch::options::CapabilityStatus;
 use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::onboarding::duplicate_name_message;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect,
     EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption,
-    ProtonSuggestion, SteamMetadataLookupResult, TrainerTypeOption,
+    ProtonSuggestion, SteamMetadataLookupResult, TrainerGamescopeDisplay, TrainerTypeOption,
 };
 use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::session::run_on;
-use super::{FileChooser, Session};
+use super::{external_links, FileChooser, Session};
+use crate::platform::links::ExternalLinks;
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::{AppErrorKind, AppEvent};
 
@@ -74,6 +76,15 @@ impl ProfileBase {
 /// alias exists only with test-support and exposes no app/core operation.
 #[cfg(feature = "test-support")]
 pub type ProfileEditorTestProfile = GameProfile;
+
+/// The trainer gamescope config the editor's panel shows and whether it is
+/// generated from the game config: core's
+/// `LaunchSection::resolved_trainer_gamescope` over the draft's trainer and
+/// game configs (Classic `resolveTrainerGamescopeForDisplay`). Pure; runs on
+/// the UI thread.
+pub fn trainer_gamescope_display(draft: &ProfileDraft) -> TrainerGamescopeDisplay {
+    crosshook_view_model::profile::editor::trainer_gamescope_display(&draft.trainer)
+}
 
 /// The editor view-model as views hold it.
 pub type ProfileEditorModel = ProfileEditor<ProfileBase>;
@@ -139,6 +150,15 @@ pub trait ProfileEditorPort: 'static {
     fn install_proton_version(&self, version: String) -> LocalFuture<Result<(), ServiceError>>;
     /// Production art adapters; path-only test ports may use the default.
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
+        None
+    }
+    /// The host capabilities from the cached readiness snapshot; a port
+    /// without a backend has none.
+    fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
+        art::no_capabilities()
+    }
+    /// The portal links "Open docs" goes through; `None` hides the action.
+    fn external_links(&self) -> Option<Rc<dyn ExternalLinks>> {
         None
     }
 }
@@ -373,6 +393,14 @@ impl<P: ProfileEditorPort> ProfileEditorRuntime for ProfileEditorEffects<P> {
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
         self.art.clone()
     }
+
+    fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
+        self.port.capabilities()
+    }
+
+    fn external_links(&self) -> Option<Rc<dyn ExternalLinks>> {
+        self.port.external_links()
+    }
 }
 
 /// The production editor port over `crosshook-app`.
@@ -380,6 +408,7 @@ impl<P: ProfileEditorPort> ProfileEditorRuntime for ProfileEditorEffects<P> {
 pub struct AppProfileEditor {
     app: BootstrappedApp,
     art: Option<ProfileEditorArtHost>,
+    links: Option<Rc<dyn ExternalLinks>>,
 }
 
 impl AppProfileEditor {
@@ -388,6 +417,7 @@ impl AppProfileEditor {
         Self {
             app: session.app().clone(),
             art: Some(ProfileEditorArtHost::production(session)),
+            links: Some(external_links(session)),
         }
     }
 
@@ -397,6 +427,7 @@ impl AppProfileEditor {
         Self {
             app: fixture.app().clone(),
             art: None,
+            links: None,
         }
     }
 
@@ -411,6 +442,16 @@ impl AppProfileEditor {
 impl ProfileEditorPort for AppProfileEditor {
     fn art_host(&self) -> Option<ProfileEditorArtHost> {
         self.art.clone()
+    }
+
+    fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
+        let app = self.app.clone();
+        let work = self.run(async move { super::launch_options::host_capabilities(&app).await });
+        Box::pin(async move { work.await? })
+    }
+
+    fn external_links(&self) -> Option<Rc<dyn ExternalLinks>> {
+        self.links.clone()
     }
 
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {

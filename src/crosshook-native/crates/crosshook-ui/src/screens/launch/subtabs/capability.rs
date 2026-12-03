@@ -1,4 +1,5 @@
-//! What the MangoHud and gamescope panels share about a host capability
+//! What the MangoHud and gamescope panels (the launch sub-tabs and the
+//! profile editor's Trainer gamescope) share about a host capability
 //! (Classic `useCapabilityGate`): the cached readiness snapshot loaded once
 //! ([`HostCapabilities`], never a probe on render), the banner's actions
 //! ([`CapabilityActions`]: "Copy install command" and "Open docs") and the
@@ -18,41 +19,68 @@ use gpui::{
 };
 
 use super::section::{self, button};
-use crate::bridge::{call, LaunchOptionsPort};
+use crosshook_view_model::ServiceError;
+
+use crate::bridge::{call, LaunchOptionsPort, LocalFuture};
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::{open_link, ExternalLinks};
 
 /// The host capabilities of the cached readiness snapshot, asked for once.
 #[derive(Default)]
-pub(super) struct HostCapabilities {
+pub(crate) struct HostCapabilities {
     list: Rc<[CapabilityStatus]>,
     requested: bool,
+    /// The last request failed: asked again only by [`Self::retry_failed`],
+    /// never by a render.
+    failed: bool,
 }
 
 impl HostCapabilities {
     /// The gate of capability `id`; unavailable until the snapshot answered.
-    pub(super) fn gate(&self, id: &str) -> CapabilityGate {
+    pub(crate) fn gate(&self, id: &str) -> CapabilityGate {
         CapabilityGate::of(id, &self.list)
     }
 
-    /// Asks `port` for the snapshot unless it was asked for already; `slot`
-    /// finds this list on the view. A failure leaves the list empty (every
-    /// capability then reads unavailable) and is asked again on the next
-    /// call, so the panel does not stay locked.
+    /// Asks `port` for the snapshot for a newly shown profile: unless it was
+    /// asked for already, or again when the last request failed (so the
+    /// panel does not stay locked). `slot` finds this list on the view.
     pub(super) fn ensure<V: 'static>(
         view: &mut V,
         slot: fn(&mut V) -> &mut Self,
         port: &dyn LaunchOptionsPort,
         cx: &mut Context<V>,
     ) {
+        slot(view).retry_failed();
+        Self::ensure_with(view, slot, || port.capabilities(), cx);
+    }
+
+    /// Lets the next [`Self::ensure_with`] ask again after a failed request.
+    /// Call it on an event (another profile shown), never per frame: the
+    /// snapshot read can fall back to a host probe.
+    pub(crate) fn retry_failed(&mut self) {
+        if std::mem::take(&mut self.failed) {
+            self.requested = false;
+        }
+    }
+
+    /// Asks for the snapshot once over any source: `load` is called only when
+    /// the list is asked for. A failure leaves the list empty (every
+    /// capability then reads unavailable) until [`Self::retry_failed`], so
+    /// calling this every frame never repeats a failing request.
+    pub(crate) fn ensure_with<V: 'static>(
+        view: &mut V,
+        slot: fn(&mut V) -> &mut Self,
+        load: impl FnOnce() -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>>,
+        cx: &mut Context<V>,
+    ) {
         if std::mem::replace(&mut slot(view).requested, true) {
             return;
         }
-        call(cx, port.capabilities(), move |view: &mut V, result, cx| {
+        call(cx, load(), move |view: &mut V, result, cx| {
             let this = slot(view);
             match result {
                 Ok(list) => this.list = Rc::from(list),
-                Err(_) => this.requested = false,
+                Err(_) => this.failed = true,
             }
             cx.notify();
         })
@@ -62,7 +90,7 @@ impl HostCapabilities {
 
 /// Where the banner's actions go: the clipboard, and the portal links with
 /// the overlays their failure toast opens in.
-pub(super) struct CapabilityActions {
+pub(crate) struct CapabilityActions {
     clipboard: Rc<dyn Clipboard>,
     links: Option<Rc<dyn ExternalLinks>>,
     overlays: Option<Overlays>,
@@ -70,7 +98,7 @@ pub(super) struct CapabilityActions {
 
 impl CapabilityActions {
     /// The actions over the host's seams.
-    pub(super) fn new(
+    pub(crate) fn new(
         clipboard: Rc<dyn Clipboard>,
         links: Option<Rc<dyn ExternalLinks>>,
         overlays: Option<Overlays>,
@@ -83,19 +111,19 @@ impl CapabilityActions {
     }
 
     /// "Copy install command": `gate`'s command onto the clipboard.
-    pub(super) fn copy_install_command(&self, gate: &CapabilityGate, cx: &mut App) {
+    pub(crate) fn copy_install_command(&self, gate: &CapabilityGate, cx: &mut App) {
         if let Some(command) = &gate.install_command {
             self.clipboard.write_text(command, cx);
         }
     }
 
     /// Whether "Open docs" can open anything.
-    pub(super) fn can_open_docs(&self) -> bool {
+    pub(crate) fn can_open_docs(&self) -> bool {
         self.links.is_some() && self.overlays.is_some()
     }
 
     /// "Open docs": `gate`'s allow-listed link through the portal.
-    pub(super) fn open_docs(&self, gate: &CapabilityGate, cx: &mut App) {
+    pub(crate) fn open_docs(&self, gate: &CapabilityGate, cx: &mut App) {
         if let (Some(url), Some(links), Some(overlays)) = (
             gate.docs_url.clone(),
             self.links.clone(),

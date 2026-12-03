@@ -49,6 +49,14 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             // writes every field that differs from what is on disk.
             Ok(profile) if after_save && (self.form.is_form_dirty() || self.is_saving()) => {
                 let profile = *profile;
+                // The game's gamescope is read-only here (the trainer's
+                // derived config is built from it): follow the file.
+                let game = profile.draft.trainer.game_gamescope.clone();
+                let mut baseline = self.form.baseline().clone();
+                let mut value = self.form.value().clone();
+                baseline.trainer.game_gamescope = game.clone();
+                value.trainer.game_gamescope = game;
+                self.form.rebase_with(baseline, value);
                 self.opened = Some(Opened {
                     name: profile.name,
                     base: profile.base,

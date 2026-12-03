@@ -1,9 +1,10 @@
 //! Trainer section: path, offline-scoring type, loading mode, prefix
-//! dependencies, network isolation and the trainer gamescope switch
+//! dependencies, network isolation and the trainer gamescope config
 //! (`TrainerSection.tsx`, `PrefixDependencyEditor.tsx`, the Hero editor's
 //! trainer gamescope panel). Hidden for native launches.
 
 use super::super::fields::ProfileField;
+use crate::launch::options::GamescopeRecord;
 
 /// How the trainer is loaded (`trainer.loading_mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -49,12 +50,25 @@ pub struct TrainerDraft {
     pub required_protontricks: Vec<String>,
     /// `launch.network_isolation` (defaults to `true`).
     pub network_isolation: bool,
-    /// Whether trainer gamescope is on, as Classic shows it: the trainer's
-    /// own config, or one generated from an enabled game config.
-    pub gamescope_enabled: bool,
-    /// Whether the shown trainer gamescope config is generated from the game
-    /// config (not a field; drives the derived-config notice).
-    pub gamescope_from_game: bool,
+    /// `launch.trainer_gamescope` as stored, or as the panel last wrote it
+    /// (Classic's `onChange` replaces it with the shown config plus the
+    /// edit). It only counts while enabled.
+    pub gamescope: GamescopeRecord,
+    /// `launch.gamescope` as loaded (not a field, never written here): what
+    /// a disabled trainer config is generated from.
+    pub game_gamescope: GamescopeRecord,
+}
+
+/// The trainer gamescope config the panel shows (Classic
+/// `resolveTrainerGamescopeForDisplay`). Built by
+/// `trainer_gamescope_display` (`app` feature) from core's
+/// `LaunchSection::resolved_trainer_gamescope`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TrainerGamescopeDisplay {
+    /// The effective config.
+    pub config: GamescopeRecord,
+    /// Generated from the game config (`isGeneratedFromGame`).
+    pub from_game: bool,
 }
 
 impl Default for TrainerDraft {
@@ -65,8 +79,8 @@ impl Default for TrainerDraft {
             loading_mode: TrainerLoadingMode::default(),
             required_protontricks: Vec::new(),
             network_isolation: true,
-            gamescope_enabled: false,
-            gamescope_from_game: false,
+            gamescope: GamescopeRecord::default(),
+            game_gamescope: GamescopeRecord::default(),
         }
     }
 }
@@ -75,6 +89,13 @@ impl Default for TrainerDraft {
 pub const UNKNOWN_TRAINER_TYPE: &str = "unknown";
 
 impl TrainerDraft {
+    /// Whether the shown trainer gamescope config is generated from the game
+    /// config: the trainer's own is off and the game's is on, the one case
+    /// core's resolver derives a windowed copy of the game config.
+    pub fn gamescope_from_game(&self) -> bool {
+        !self.gamescope.enabled && self.game_gamescope.enabled
+    }
+
     /// Text of `field`, or `None` when it is not a trainer text field.
     pub fn text(&self, field: ProfileField) -> Option<&str> {
         match field {

@@ -62,7 +62,7 @@ pub mod validation;
 mod tests;
 
 #[cfg(feature = "app")]
-pub use app::{apply_draft, apply_draft_onto, empty_profile};
+pub use app::{apply_draft, apply_draft_onto, empty_profile, trainer_gamescope_display};
 pub use autopopulate::{
     AutoPopulateCard, AutoPopulateResult, AutoPopulateState, AutoPopulateTarget, CardState,
     Discovery, DiscoveryState,
@@ -84,8 +84,13 @@ pub use intents::{
 };
 pub use media::{ArtAction, ArtNotice, ART_API_KEY_HINT, ART_NEEDS_APP_ID};
 pub use reduce::{LoadState, ProfileEditor, ProtonInstalls, PICKER_FALLBACK, SAVED_MESSAGE};
-pub use sections::{ArtKind, ArtSource, TrainerLoadingMode, UmuPreference};
-pub use select::{NetworkIsolationView, NETWORK_ISOLATION_HELP, TRAINER_GAMESCOPE_DERIVED};
+pub use sections::{
+    ArtKind, ArtSource, TrainerGamescopeDisplay, TrainerLoadingMode, UmuPreference,
+};
+pub use select::{
+    NetworkIsolationView, NETWORK_ISOLATION_HELP, TRAINER_GAMESCOPE_DERIVED,
+    TRAINER_GAMESCOPE_ENABLE_HINT,
+};
 pub use state::{
     proton_install_labels, sort_proton_installs, EditorContext, ProfileDraft, ProtonInstallOption,
     TrainerTypeOption,
