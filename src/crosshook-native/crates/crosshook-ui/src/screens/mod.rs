@@ -3,6 +3,8 @@
 //! bridge's UI-owned API.
 
 /// The autosave status chip the autosaved surfaces share.
+#[cfg(test)]
+pub(crate) mod a11y_names;
 pub mod autosave_chip;
 pub(crate) mod background_protection;
 pub mod community;

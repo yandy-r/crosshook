@@ -5,53 +5,15 @@ use crosshook_view_model::install::{
     InstallField, InstallTab, RunField, UpdateField, UpdateIntent,
 };
 use crosshook_widgets::a11y::snapshot;
-use gpui::{accesskit::Role, TestAppContext, VisualTestContext};
+use gpui::{accesskit::Role, TestAppContext};
+
+use crate::screens::a11y_names::{assert_all_named, named, recorded as names, Recorded};
 
 use super::tests_support::*;
 use super::{FOCUS_PREFIX, INSTALL_PREFIX, UPDATE_PREFIX};
 
-/// Each recorded control's key (its focus id), role and name, from a fresh frame.
-pub(super) fn names(cx: &mut VisualTestContext) -> Vec<(String, Role, String)> {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    keys.into_iter()
-        .filter_map(|(key, id)| {
-            let (_, node) = update.nodes.iter().find(|(node_id, _)| *node_id == id)?;
-            Some((
-                key,
-                node.role(),
-                node.label().unwrap_or_default().to_owned(),
-            ))
-        })
-        .collect()
-}
-
-fn named(nodes: &[(String, Role, String)], key: &str) -> (Role, String) {
-    nodes
-        .iter()
-        .find(|(k, _, _)| k == key)
-        .map(|(_, role, name)| (*role, name.clone()))
-        .unwrap_or_else(|| panic!("{key} is not drawn: {nodes:?}"))
-}
-
-/// Every recorded control under `prefix` has a non-blank name; returns how many there are.
-fn assert_all_named(nodes: &[(String, Role, String)], prefix: &str) -> usize {
-    let scoped: Vec<_> = nodes
-        .iter()
-        .filter(|(k, _, _)| k.starts_with(prefix))
-        .collect();
-    for (key, role, name) in &scoped {
-        assert!(!name.trim().is_empty(), "{key} ({role:?}) has no name");
-    }
-    scoped.len()
-}
-
 /// A text or path field: the input is named by its label, its Browse button by the field.
-fn assert_text_field(nodes: &[(String, Role, String)], id: &str, label: &str, browse: bool) {
+fn assert_text_field(nodes: &[Recorded], id: &str, label: &str, browse: bool) {
     assert_eq!(
         named(nodes, &format!("{id}.kit")),
         (Role::TextInput, label.to_owned()),
