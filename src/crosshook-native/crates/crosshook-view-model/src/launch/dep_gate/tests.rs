@@ -78,6 +78,7 @@ fn needs_repair(state: RestoreState, last_error: Option<&str>) -> RepairStatus {
         state: Some(state),
         last_error: last_error.map(str::to_owned),
         in_progress: false,
+        repair_proton: None,
     }
 }
 

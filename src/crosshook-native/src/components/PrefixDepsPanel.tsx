@@ -7,6 +7,7 @@ import {
   type PrefixDepCompletePayload,
   type PrefixDependencyStatus,
   type PrefixVersionRepairStatus,
+  repairProtonNotice,
 } from '../types/prefix-deps';
 
 interface PrefixDepsPanelProps {
@@ -223,6 +224,9 @@ export function PrefixDepsPanel({ profileName, prefixPath, requiredPackages }: P
             launch.
           </p>
           {repairStatus.last_error ? <p>Last repair attempt: {repairStatus.last_error}</p> : null}
+          {repairProtonNotice(repairStatus) ? (
+            <p data-testid="prefix-deps-repair-proton">{repairProtonNotice(repairStatus)}</p>
+          ) : null}
           <button
             type="button"
             className="crosshook-button crosshook-button--danger"

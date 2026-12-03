@@ -53,27 +53,35 @@ pub async fn install_prefix_dependency(
 }
 
 /// Return whether a prefix has an interrupted or failed Windows-version restore.
-/// `profile_name` is part of the frozen IPC arguments; the status is per prefix.
+/// The status is per prefix; `profile_name` only decides which Proton build
+/// `repair_proton` names for a repair from that profile.
 #[tauri::command]
 pub async fn get_prefix_version_repair_status(
     profile_name: String,
     prefix_path: String,
     app: AppState<'_>,
 ) -> IpcResult<PrefixVersionRepairStatus> {
-    drop(profile_name);
-    ipc(app.services().prefix_deps.repair_status(prefix_path).await)
+    ipc(app
+        .services()
+        .prefix_deps
+        .repair_status_for(prefix_path, Some(profile_name))
+        .await)
 }
 
-/// Retry and verify a persisted Windows-version restore plan.
-/// `profile_name` is part of the frozen IPC arguments; the repair is per prefix.
+/// Retry and verify a persisted Windows-version restore plan. The repair is
+/// per prefix; a winetricks row whose own Proton builds are gone runs with the
+/// Proton of `profile_name` when that profile uses the prefix.
 #[tauri::command]
 pub async fn repair_prefix_windows_version(
     profile_name: String,
     prefix_path: String,
     app: AppState<'_>,
 ) -> IpcResult<PrefixVersionRepairStatus> {
-    drop(profile_name);
-    ipc(app.services().prefix_deps.repair(prefix_path).await)
+    ipc(app
+        .services()
+        .prefix_deps
+        .repair_for(prefix_path, Some(profile_name))
+        .await)
 }
 
 #[tauri::command]

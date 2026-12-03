@@ -5,7 +5,7 @@ mod repair;
 
 use std::rc::Rc;
 
-use crosshook_view_model::launch::GateScope;
+use crosshook_view_model::launch::{GateScope, RepairStatus};
 use crosshook_view_model::prefix_deps::{Action, ActionOutcome, Effect, Intent, PrefixDeps};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::overlay::{ConfirmSpec, Overlays};
@@ -106,7 +106,7 @@ impl PrefixDepsPanel {
                 return;
             }
             Action::Install(packages) => install_confirm(packages, "Install"),
-            Action::Repair => repair_confirm("Restore"),
+            Action::Repair => repair_confirm("Restore", self.model.snapshot().repair.as_ref()),
         };
         let answer = self.overlays.confirm(confirmation, cx);
         call(cx, answer, move |panel, accepted, cx| {
@@ -200,7 +200,7 @@ impl PrefixDepsPanel {
                     .detach();
                 }
                 Action::Repair => {
-                    call(cx, self.port.repair(scope.prefix_path), move |panel, result, cx| {
+                    call(cx, self.port.repair(scope.profile_name, scope.prefix_path), move |panel, result, cx| {
                         let outcome = result.map(|status| ActionOutcome::RepairFinished { cleared: !status.required }).map_err(|error| {
                             if error.kind == crosshook_view_model::ServiceErrorKind::Conflict {
                                 "Another job is using this prefix. Try again when it finishes."
@@ -252,12 +252,18 @@ pub(crate) fn install_confirm(packages: &[String], label: &str) -> ConfirmSpec {
     .confirm_label(label)
 }
 
-pub(crate) fn repair_confirm(label: &str) -> ConfirmSpec {
-    ConfirmSpec::destructive(
+/// Confirmation of a Windows-version repair; `status` adds the text naming
+/// the Proton build the repair runs with (YAN-2843).
+pub(crate) fn repair_confirm(label: &str, status: Option<&RepairStatus>) -> ConfirmSpec {
+    let spec = ConfirmSpec::destructive(
         "Restore the prefix’s Windows version?",
         "CrossHook will restore and verify the Windows compatibility version stored for this prefix. Close any game or trainer using the prefix first.",
         label,
-    )
+    );
+    match status.and_then(|status| status.repair_proton.as_ref()) {
+        Some(proton) => spec.details(&proton.notice()),
+        None => spec,
+    }
 }
 
 #[cfg(test)]

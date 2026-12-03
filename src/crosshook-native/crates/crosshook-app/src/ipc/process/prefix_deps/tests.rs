@@ -1,5 +1,7 @@
 use super::*;
-use crate::services::prefix_deps::{LastRecovery, PrefixVersionRepairStatus, RecoveryOutcome};
+use crate::services::prefix_deps::{
+    LastRecovery, PrefixVersionRepairStatus, RecoveryOutcome, RepairProton, RepairProtonSource,
+};
 use serde::Serialize;
 
 fn assert_matches_fixture<T: Serialize>(value: &T, fixture: &str) {
@@ -47,7 +49,7 @@ fn fixture_prefix_dep_complete_pending_wire_shape() {
     );
 }
 
-/// The P0 fixture plus only the two additive runtime fields.
+/// The P0 fixture plus only the additive fields.
 #[test]
 fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
     let status = PrefixVersionRepairStatus {
@@ -56,6 +58,10 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
         last_error: None,
         in_progress: false,
         last_recovery: None,
+        repair_proton: Some(RepairProton {
+            source: RepairProtonSource::RequestingProfile,
+            build_name: Some("GE-Proton11-16".to_string()),
+        }),
     };
     let mut expected: serde_json::Value = serde_json::from_str(include_str!(
         "../../fixtures/process/prefix_version_repair_status.json"
@@ -68,7 +74,23 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
     assert!(fields
         .insert("last_recovery".to_string(), serde_json::Value::Null)
         .is_none());
+    assert!(fields
+        .insert(
+            "repair_proton".to_string(),
+            serde_json::json!({ "source": "requesting_profile", "build_name": "GE-Proton11-16" }),
+        )
+        .is_none());
     assert_eq!(serde_json::to_value(&status).unwrap(), expected);
+}
+
+/// A status from before `repair_proton` still deserializes.
+#[test]
+fn repair_status_without_repair_proton_deserializes() {
+    let status: PrefixVersionRepairStatus = serde_json::from_str(
+        r#"{"required":false,"state":null,"last_error":null,"in_progress":false,"last_recovery":null}"#,
+    )
+    .unwrap();
+    assert_eq!(status.repair_proton, None);
 }
 
 #[test]

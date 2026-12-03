@@ -1,6 +1,7 @@
 //! Data types of the dependency gate: scope, statuses, state, intents and
 //! effects.
 
+use super::repair_proton::RepairProton;
 use super::LaunchAction;
 use crate::ServiceError;
 
@@ -71,6 +72,8 @@ pub struct RepairStatus {
     pub last_error: Option<String>,
     /// A job holds the prefix.
     pub in_progress: bool,
+    /// The Proton build a repair of a winetricks row would use.
+    pub repair_proton: Option<RepairProton>,
 }
 
 impl RepairStatus {
@@ -100,6 +103,7 @@ impl RepairStatus {
             state: Some(RestoreState::Failed),
             last_error: Some(message),
             in_progress: false,
+            repair_proton: None,
         }
     }
 }

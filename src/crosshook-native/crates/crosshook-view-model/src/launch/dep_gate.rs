@@ -30,8 +30,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::LaunchAction;
 use crate::{ServiceError, ViewModel};
 
+mod repair_proton;
 mod types;
 
+pub use repair_proton::{RepairProton, RepairProtonSource};
 pub use types::{
     DependencyState, DependencyStatus, GateEffect, GateIntent, GateScope, GateState,
     InstallCompletion, OpId, RepairPrompt, RepairStatus, RestoreState,
@@ -431,6 +433,7 @@ impl DepGate {
                     state: Some(done.restore_state),
                     last_error: done.restore_error,
                     in_progress: false,
+                    repair_proton: None,
                 },
             ),
             RestoreState::Succeeded => {

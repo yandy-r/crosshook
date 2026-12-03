@@ -19,6 +19,11 @@ pub struct PrefixVersionRepairStatus {
     /// Result of the last automatic (startup or pre-install) recovery of this
     /// prefix in this session.
     pub last_recovery: Option<LastRecovery>,
+    /// The Proton build an explicit repair of a winetricks row would run
+    /// with (`None` without a row or for a protontricks row, which needs no
+    /// build). Additive.
+    #[serde(default)]
+    pub repair_proton: Option<RepairProton>,
 }
 
 impl PrefixVersionRepairStatus {
@@ -30,8 +35,36 @@ impl PrefixVersionRepairStatus {
             last_error: None,
             in_progress: false,
             last_recovery: None,
+            repair_proton: None,
         }
     }
+}
+
+/// The Proton build a winetricks restore replay would run with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepairProton {
+    /// Where the build came from.
+    pub source: RepairProtonSource,
+    /// Name of the build's directory (never a path); `None` when `Missing`.
+    pub build_name: Option<String>,
+}
+
+/// Where a winetricks restore replay finds its Proton build, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairProtonSource {
+    /// The build that set up the prefix (its `config_info`): it never
+    /// "updates" the prefix.
+    PrefixBuild,
+    /// The Proton of the profile that installed the dependency.
+    InstallProfile,
+    /// The Proton of the profile that asks for an explicit repair and uses
+    /// this prefix (only when the two above are gone). Its Wine may update
+    /// the prefix to that build.
+    RequestingProfile,
+    /// No usable build: the repair fails until a profile that uses this
+    /// prefix has a Proton build set.
+    Missing,
 }
 
 /// Last automatic recovery of a prefix.

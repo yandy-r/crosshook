@@ -66,8 +66,34 @@ pub fn resolve_prefix_proton(
     fallback: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
     proton_path_from_compat_data(prefix_path)
-        .filter(|build| ProtonWine::resolve(build).is_ok())
+        .filter(|build| proton_build_is_usable(build))
         .or_else(fallback)
+}
+
+/// Whether the Proton build at `proton_path` (its `proton` launcher or its
+/// directory) has the `wine` and `wineserver` winetricks runs. Blocking (host
+/// file tests under Flatpak).
+pub fn proton_build_is_usable(proton_path: &str) -> bool {
+    ProtonWine::resolve(proton_path).is_ok()
+}
+
+/// The display name of the Proton build at `proton_path`: the name of the
+/// build's directory (`GE-Proton11-16`), never a path. `None` for an empty or
+/// relative path. Blocking (host file test under Flatpak).
+pub fn proton_build_name(proton_path: &str) -> Option<String> {
+    let normalized = normalize_flatpak_host_path(proton_path.trim());
+    let path = Path::new(&normalized);
+    if !path.is_absolute() {
+        return None;
+    }
+    let root = if normalized_path_is_dir_on_host(&normalized) {
+        path
+    } else {
+        path.parent()?
+    };
+    root.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
 }
 
 /// Host paths of a Proton build's `wine`, `wineserver` and their `bin` dir.

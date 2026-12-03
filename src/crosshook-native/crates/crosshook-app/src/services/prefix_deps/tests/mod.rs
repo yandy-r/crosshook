@@ -10,4 +10,5 @@ mod journal_rekey;
 mod journal_resolve;
 mod proton;
 mod recovery;
+mod repair_proton;
 mod tools;

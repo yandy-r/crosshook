@@ -51,7 +51,10 @@ impl PrefixDepsPort for AppLaunch {
             let services = app.services();
             let deps = &services.prefix_deps;
             let (repair, packages, tool, settings) = futures_util::join!(
-                deps.repair_status(scope.prefix_path.clone()),
+                deps.repair_status_for(
+                    scope.prefix_path.clone(),
+                    Some(scope.profile_name.clone()),
+                ),
                 deps.dependency_status(scope.profile_name, scope.prefix_path),
                 deps.detect_binary(),
                 services.settings.load(),

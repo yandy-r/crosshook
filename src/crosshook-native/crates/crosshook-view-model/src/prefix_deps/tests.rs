@@ -18,6 +18,7 @@ fn snapshot(state: Option<RestoreState>, busy: bool) -> Snapshot {
             state,
             last_error: (state == Some(RestoreState::Failed)).then(|| "Restore failed".into()),
             in_progress: busy,
+            repair_proton: None,
         }),
         tool: Some("Winetricks".into()),
         packages: vec![package(DependencyState::Missing, 1)],

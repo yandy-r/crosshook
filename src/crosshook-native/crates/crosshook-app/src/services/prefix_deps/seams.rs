@@ -8,13 +8,17 @@ use crosshook_core::platform::is_flatpak;
 use crosshook_core::prefix_deps::detection::{
     detect_binary, resolve_protontricks_path, resolve_winetricks_path,
 };
-use crosshook_core::prefix_deps::runner::{resolve_prefix_proton, restore_prefix_windows_version};
+use crosshook_core::prefix_deps::runner::{
+    normalize_prefix_path, proton_build_is_usable, proton_path_from_compat_data,
+    restore_prefix_windows_version,
+};
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
 };
 use crosshook_core::profile::ProfileStore;
 
 use super::tools::profile_proton_path;
+use super::types::RepairProtonSource;
 use crate::jobs::processes_using_prefix;
 use crate::services::BoxFuture;
 
@@ -59,12 +63,27 @@ pub(crate) trait PrefixInUse: Send + Sync + 'static {
     fn in_use(&self, canonical_prefix: &Path) -> bool;
 }
 
+/// A Proton build a replayed winetricks restore runs with, and where it
+/// came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LocatedProton {
+    /// The build's `proton` launcher or directory.
+    pub(crate) path: String,
+    pub(crate) source: RepairProtonSource,
+}
+
 /// The Proton build a replayed winetricks restore runs with (the journal
 /// keeps no Proton path).
 pub(crate) trait ProtonLocator: Send + Sync + 'static {
-    /// The build for the row's canonical `pfx` and profile; `None` when
-    /// neither names one.
-    fn proton_for(&self, canonical_prefix: &Path, profile_id: Option<&str>) -> Option<String>;
+    /// The build for the row's canonical `pfx` and profile, else (explicit
+    /// repair only) the build of `requester`, the profile asking for the
+    /// repair; `None` when none of them names a usable build.
+    fn proton_for(
+        &self,
+        canonical_prefix: &Path,
+        profile_id: Option<&str>,
+        requester: Option<&str>,
+    ) -> Option<LocatedProton>;
 }
 
 /// Locator that knows no build (the journal default: such a restore fails
@@ -72,16 +91,27 @@ pub(crate) trait ProtonLocator: Send + Sync + 'static {
 pub(crate) struct NoProtonLocator;
 
 impl ProtonLocator for NoProtonLocator {
-    fn proton_for(&self, _canonical_prefix: &Path, _profile_id: Option<&str>) -> Option<String> {
+    fn proton_for(
+        &self,
+        _canonical_prefix: &Path,
+        _profile_id: Option<&str>,
+        _requester: Option<&str>,
+    ) -> Option<LocatedProton> {
         None
     }
 }
 
-/// The prefix's own Proton build first (Proton's `config_info` next to
-/// `pfx`: its Wine matches the prefix, so the restore never "updates" it, and
-/// it survives a deleted profile or a row from before Proton paths were
-/// used), then the profile's, found by metadata id (or, for an unindexed
-/// profile, by name, the id the check falls back to). Blocking.
+/// The first usable build of, in order:
+/// 1. the prefix's own (Proton's `config_info` next to `pfx`: its Wine
+///    matches the prefix, so the restore never "updates" it, and it survives
+///    a deleted profile or a row from before Proton paths were used);
+/// 2. the row's profile, found by metadata id (or, for an unindexed profile,
+///    by name, the id the check falls back to);
+/// 3. the requesting profile of an explicit repair, only when one of its
+///    prefix fields resolves to this `pfx` (never an unrelated profile's).
+///
+/// "Usable" means both `wine` and `wineserver` exist, so an uninstalled
+/// build falls through to the next. Never the host's system Wine. Blocking.
 pub(crate) struct ProtonBuildLocator {
     pub(crate) profiles: ProfileStore,
     pub(crate) metadata: MetadataStore,
@@ -101,12 +131,49 @@ impl ProtonBuildLocator {
         let profile = self.profiles.load(&name).ok()?;
         profile_proton_path(&profile.effective_profile())
     }
+
+    /// The Proton of profile `name` when it uses `canonical_prefix`
+    /// (`runtime.prefix_path` or `steam.compatdata_path`).
+    fn requester_proton(&self, name: &str, canonical_prefix: &Path) -> Option<String> {
+        let profile = self.profiles.load(name).ok()?.effective_profile();
+        let uses_prefix = [&profile.runtime.prefix_path, &profile.steam.compatdata_path]
+            .into_iter()
+            .map(|path| path.trim())
+            .filter(|path| !path.is_empty())
+            .any(|path| {
+                normalize_prefix_path(path)
+                    .is_ok_and(|resolved| Path::new(&resolved) == canonical_prefix)
+            });
+        uses_prefix.then(|| profile_proton_path(&profile)).flatten()
+    }
 }
 
 impl ProtonLocator for ProtonBuildLocator {
-    fn proton_for(&self, canonical_prefix: &Path, profile_id: Option<&str>) -> Option<String> {
-        resolve_prefix_proton(canonical_prefix, || {
-            profile_id.and_then(|id| self.profile_proton(id))
+    fn proton_for(
+        &self,
+        canonical_prefix: &Path,
+        profile_id: Option<&str>,
+        requester: Option<&str>,
+    ) -> Option<LocatedProton> {
+        let located = |path: Option<String>, source| {
+            path.filter(|path| proton_build_is_usable(path))
+                .map(|path| LocatedProton { path, source })
+        };
+        located(
+            proton_path_from_compat_data(canonical_prefix),
+            RepairProtonSource::PrefixBuild,
+        )
+        .or_else(|| {
+            located(
+                profile_id.and_then(|id| self.profile_proton(id)),
+                RepairProtonSource::InstallProfile,
+            )
+        })
+        .or_else(|| {
+            located(
+                requester.and_then(|name| self.requester_proton(name, canonical_prefix)),
+                RepairProtonSource::RequestingProfile,
+            )
         })
     }
 }

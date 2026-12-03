@@ -38,7 +38,7 @@ pub use tools::{
 pub(crate) use types::{completion_payload, DepLogPayload};
 pub use types::{
     DepCompletePayload, DepInstallCompletion, LastRecovery, PrefixVersionRepairStatus,
-    RecoveryOutcome,
+    RecoveryOutcome, RepairProton, RepairProtonSource,
 };
 
 use check_job::{default_scope_sweep, ScopeSweep};

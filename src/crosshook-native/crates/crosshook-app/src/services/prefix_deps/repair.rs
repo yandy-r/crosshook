@@ -25,16 +25,34 @@ impl PrefixDepsService {
     /// row, `Conflict` while another job holds the prefix, and the store's
     /// errors.
     pub async fn repair(&self, prefix_path: String) -> Result<PrefixVersionRepairStatus, AppError> {
+        self.repair_for(prefix_path, None).await
+    }
+
+    /// [`Self::repair`] asked for by profile `requesting_profile` (an
+    /// explicit user action): a winetricks row whose prefix build and
+    /// installing profile's build are both gone runs with that profile's
+    /// Proton, when the profile uses this prefix. The status this returns
+    /// (and [`Self::repair_status_for`]) names the build beforehand.
+    ///
+    /// # Errors
+    /// See [`Self::repair`].
+    pub async fn repair_for(
+        &self,
+        prefix_path: String,
+        requesting_profile: Option<String>,
+    ) -> Result<PrefixVersionRepairStatus, AppError> {
+        let requester = requesting_profile.filter(|name| !name.trim().is_empty());
         let (canonical, _) = run_blocking(move || prefix_job_key(&prefix_path)).await?;
         let journal = self.journal.clone();
         let prefix = canonical.clone();
         let recoveries = self.recoveries.clone();
+        let status_requester = requester.clone();
         let result = self
             .run_keyed(
                 PREFIX_REPAIR_JOB_KIND,
                 &canonical,
                 move |cancel| async move {
-                    let result = journal.recover(&prefix, true, false, &cancel).await;
+                    let result = journal.repair(&prefix, requester.as_deref(), &cancel).await;
                     recoveries.clear(&prefix);
                     result
                 },
@@ -42,7 +60,7 @@ impl PrefixDepsService {
             .await
             .map_err(|error| conflict_as(error, &msg_already_installing(&canonical)))?;
         tracing::info!(?result, "prefix Windows-version repair finished");
-        self.repair_status(canonical).await
+        self.repair_status_for(canonical, status_requester).await
     }
 
     /// Runs `work` as a `kind` job holding the key of the canonical prefix

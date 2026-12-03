@@ -3,7 +3,10 @@
 //! Every enum `match` is exhaustive on purpose: a new core variant must fail
 //! to compile here instead of silently mapping to something else.
 
-use crosshook_app::services::prefix_deps::{DepCompletePayload, PrefixVersionRepairStatus};
+use crosshook_app::services::prefix_deps::{
+    DepCompletePayload, PrefixVersionRepairStatus, RepairProton as CoreRepairProton,
+    RepairProtonSource as CoreRepairProtonSource,
+};
 use crosshook_core::launch::preview as core_preview;
 use crosshook_core::launch::request::{
     LaunchValidationIssue, UmuGameIdResolution, UmuGameIdResolutionSource, ValidationSeverity,
@@ -15,7 +18,8 @@ use crosshook_core::profile::GameProfile;
 use crosshook_core::umu_database::CsvCoverage as CoreCsvCoverage;
 
 use super::dep_gate::{
-    DependencyState, DependencyStatus, GateScope, InstallCompletion, RepairStatus, RestoreState,
+    DependencyState, DependencyStatus, GateScope, InstallCompletion, RepairProton,
+    RepairProtonSource, RepairStatus, RestoreState,
 };
 use super::preview::{
     CsvCoverage, EnvVar, EnvVarSource, GameIdResolution, GameIdSource, LaunchPreview,
@@ -229,6 +233,21 @@ impl From<&PrefixVersionRepairStatus> for RepairStatus {
             state: status.state.map(Into::into),
             last_error: status.last_error.clone(),
             in_progress: status.in_progress,
+            repair_proton: status.repair_proton.as_ref().map(Into::into),
+        }
+    }
+}
+
+impl From<&CoreRepairProton> for RepairProton {
+    fn from(proton: &CoreRepairProton) -> Self {
+        Self {
+            source: match proton.source {
+                CoreRepairProtonSource::PrefixBuild => RepairProtonSource::PrefixBuild,
+                CoreRepairProtonSource::InstallProfile => RepairProtonSource::InstallProfile,
+                CoreRepairProtonSource::RequestingProfile => RepairProtonSource::RequestingProfile,
+                CoreRepairProtonSource::Missing => RepairProtonSource::Missing,
+            },
+            build_name: proton.build_name.clone(),
         }
     }
 }

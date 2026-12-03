@@ -71,6 +71,30 @@ describe('LaunchDepGateModal', () => {
     expect(repairPrefixVersion).toHaveBeenCalledTimes(1);
   });
 
+  // YAN-2843: the repair modal names the Proton build the repair will use.
+  it('names the Proton build the repair will use', () => {
+    const depGate = makeDepGate({
+      depGateRepair: {
+        ...CLEAN_REPAIR_STATUS,
+        required: true,
+        state: 'failed',
+        last_error: null,
+        repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16' },
+      },
+      depGatePendingAction: 'game',
+    });
+
+    render(
+      <LaunchDepGateModal
+        depGate={depGate}
+        profile={makeProfileDraft({ runtime: { prefix_path: '/mock/pfx' } })}
+        selectedName="Synthetic Quest"
+      />
+    );
+
+    expect(screen.getByText(/“GE-Proton11-16”. Wine may update the prefix to this build./)).toBeInTheDocument();
+  });
+
   it('announces post-install repair verification as a busy state', () => {
     const depGate = makeDepGate({
       depGatePackages: ['dotnet48'],

@@ -176,6 +176,9 @@ fn content(
                         .into_any_element(),
                 );
             }
+            if let Some(proton) = status.repair_proton.as_ref() {
+                body.push(dialogs::paragraph(&theme, proton.notice()));
+            }
             if repairing {
                 body.push(dialogs::paragraph(&theme, "Repairing prefix..."));
             }

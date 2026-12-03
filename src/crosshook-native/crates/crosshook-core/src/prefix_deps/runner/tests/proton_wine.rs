@@ -15,8 +15,8 @@ use crate::prefix_deps::runner::command::{
 };
 use crate::prefix_deps::runner::proton_wine::ProtonWine;
 use crate::prefix_deps::runner::{
-    check_installed, prepare_install_packages, proton_path_from_compat_data, resolve_prefix_proton,
-    restore_prefix_windows_version,
+    check_installed, prepare_install_packages, proton_build_is_usable, proton_build_name,
+    proton_path_from_compat_data, resolve_prefix_proton, restore_prefix_windows_version,
 };
 use crate::prefix_deps::{
     PrefixDepsError, PrefixDepsTool, PrefixVersionRestorePlan, PrefixVersionRestoreState,
@@ -455,4 +455,38 @@ fn prefix_proton_falls_back_to_the_profile_when_the_owner_build_has_no_wine() {
         Some("/profile/Proton/proton".to_string())
     );
     assert_eq!(resolve_prefix_proton(&compat, || None), None);
+}
+
+// YAN-2843: an explicit repair names the build it runs with, and only a
+// build with both Wine binaries counts as usable.
+#[test]
+fn proton_build_name_is_the_build_directory_never_a_path() {
+    let tmp = tempdir().unwrap();
+    let launcher = fake_proton(tmp.path());
+    let root = Path::new(&launcher).parent().unwrap();
+
+    assert_eq!(
+        proton_build_name(&launcher).as_deref(),
+        Some("Proton - Fake")
+    );
+    assert_eq!(
+        proton_build_name(root.to_str().unwrap()).as_deref(),
+        Some("Proton - Fake")
+    );
+    assert_eq!(proton_build_name("relative/proton"), None);
+    assert_eq!(proton_build_name("  "), None);
+}
+
+#[test]
+fn proton_build_is_usable_only_with_both_wine_binaries() {
+    let tmp = tempdir().unwrap();
+    let launcher = fake_proton(tmp.path());
+    let incomplete = tmp.path().join("Incomplete");
+    fs::create_dir_all(incomplete.join("files/bin")).unwrap();
+    make_fake_binary(&incomplete.join("files/bin"), "wine", "#!/bin/sh\n");
+
+    assert!(proton_build_is_usable(&launcher));
+    assert!(!proton_build_is_usable(incomplete.to_str().unwrap()));
+    assert!(!proton_build_is_usable("/nonexistent/Proton/proton"));
+    assert!(!proton_build_is_usable(""));
 }

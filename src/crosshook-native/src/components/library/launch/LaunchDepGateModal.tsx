@@ -1,4 +1,5 @@
 import { useLaunchStateContext } from '@/context/LaunchStateContext';
+import { repairProtonNotice } from '@/types/prefix-deps';
 import type { GameProfile } from '@/types/profile';
 import { resolveEffectivePrefixPath } from '@/utils/prefixPath';
 import type { DepGateState } from './useLaunchDepGate';
@@ -65,6 +66,7 @@ export function LaunchDepGateModal({ depGate, profile, selectedName }: LaunchDep
             launch.
           </p>
           {repair.last_error ? <p className="crosshook-danger">Last repair attempt: {repair.last_error}</p> : null}
+          {repairProtonNotice(repair) ? <p>{repairProtonNotice(repair)}</p> : null}
           {depGate.depGateRepairing ? (
             <p className="crosshook-muted" role="status" aria-live="polite">
               Repairing prefix...
