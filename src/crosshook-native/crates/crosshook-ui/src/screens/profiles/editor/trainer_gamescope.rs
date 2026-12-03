@@ -111,9 +111,15 @@ impl ProfileEditorView {
         }
     }
 
-    /// Asks for the capabilities once and forgets typed texts of another
-    /// profile.
+    /// Asks for the capabilities once (again for another profile after a
+    /// failure) and forgets typed texts of another profile.
     fn sync_trainer_gamescope(&mut self, cx: &mut Context<Self>) {
+        let profile = self.editor.saved_name().map(str::to_owned);
+        if self.trainer_gamescope.profile != profile {
+            self.trainer_gamescope.form.clear_typed();
+            self.trainer_gamescope.capabilities.retry_failed();
+            self.trainer_gamescope.profile = profile;
+        }
         let runner = self.runner.clone();
         HostCapabilities::ensure_with(
             self,
@@ -121,11 +127,6 @@ impl ProfileEditorView {
             || runner.capabilities(),
             cx,
         );
-        let profile = self.editor.saved_name().map(str::to_owned);
-        if self.trainer_gamescope.profile != profile {
-            self.trainer_gamescope.form.clear_typed();
-            self.trainer_gamescope.profile = profile;
-        }
     }
 
     fn capability_actions(&self) -> CapabilityActions {

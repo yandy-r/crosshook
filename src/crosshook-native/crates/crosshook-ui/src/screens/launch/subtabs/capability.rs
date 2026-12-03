@@ -30,6 +30,9 @@ use crate::platform::links::{open_link, ExternalLinks};
 pub(crate) struct HostCapabilities {
     list: Rc<[CapabilityStatus]>,
     requested: bool,
+    /// The last request failed: asked again only by [`Self::retry_failed`],
+    /// never by a render.
+    failed: bool,
 }
 
 impl HostCapabilities {
@@ -38,21 +41,32 @@ impl HostCapabilities {
         CapabilityGate::of(id, &self.list)
     }
 
-    /// Asks `port` for the snapshot unless it was asked for already; `slot`
-    /// finds this list on the view. A failure leaves the list empty (every
-    /// capability then reads unavailable) and is asked again on the next
-    /// call, so the panel does not stay locked.
+    /// Asks `port` for the snapshot for a newly shown profile: unless it was
+    /// asked for already, or again when the last request failed (so the
+    /// panel does not stay locked). `slot` finds this list on the view.
     pub(super) fn ensure<V: 'static>(
         view: &mut V,
         slot: fn(&mut V) -> &mut Self,
         port: &dyn LaunchOptionsPort,
         cx: &mut Context<V>,
     ) {
+        slot(view).retry_failed();
         Self::ensure_with(view, slot, || port.capabilities(), cx);
     }
 
-    /// [`Self::ensure`] over any source of the snapshot: `load` is called
-    /// only when the list is asked for.
+    /// Lets the next [`Self::ensure_with`] ask again after a failed request.
+    /// Call it on an event (another profile shown), never per frame: the
+    /// snapshot read can fall back to a host probe.
+    pub(crate) fn retry_failed(&mut self) {
+        if std::mem::take(&mut self.failed) {
+            self.requested = false;
+        }
+    }
+
+    /// Asks for the snapshot once over any source: `load` is called only when
+    /// the list is asked for. A failure leaves the list empty (every
+    /// capability then reads unavailable) until [`Self::retry_failed`], so
+    /// calling this every frame never repeats a failing request.
     pub(crate) fn ensure_with<V: 'static>(
         view: &mut V,
         slot: fn(&mut V) -> &mut Self,
@@ -66,7 +80,7 @@ impl HostCapabilities {
             let this = slot(view);
             match result {
                 Ok(list) => this.list = Rc::from(list),
-                Err(_) => this.requested = false,
+                Err(_) => this.failed = true,
             }
             cx.notify();
         })

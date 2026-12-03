@@ -212,3 +212,18 @@ fn native_launches_have_no_trainer_gamescope_panel(cx: &mut TestAppContext) {
     assert!(h.drawn(cx, TRAINER_GAMESCOPE_ENABLE_HINT).is_none());
     assert_eq!(h.log.borrow().capability_reads, 0, "nothing asked");
 }
+
+#[gpui::test]
+fn a_failing_capability_read_is_not_repeated_per_frame(cx: &mut TestAppContext) {
+    let h = harness(cx, Script::new(derived_profile()));
+    h.log.borrow_mut().capabilities_fail = true;
+    cx.simulate_window_resize(h.window, size(px(960.0), px(3200.0)));
+    h.open(cx);
+    h.select(cx, EditorSection::Trainer);
+    for _ in 0..3 {
+        cx.run_until_parked();
+        h.sim.render(cx);
+    }
+    assert_eq!(h.log.borrow().capability_reads, 1, "never per frame");
+    assert!(h.read(cx, |view| view.trainer_gamescope_gate().unavailable));
+}

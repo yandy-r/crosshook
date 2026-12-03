@@ -64,6 +64,8 @@ pub(super) struct Log {
     pub(super) saved: Option<ProfileEditorTestProfile>,
     /// Capability snapshot reads (the Trainer gamescope gate).
     pub(super) capability_reads: usize,
+    /// Capability snapshot reads fail while set.
+    pub(super) capabilities_fail: bool,
     /// umu coverage checks: the app ids asked.
     pub(super) coverage: Vec<String>,
     /// metadata lookups: the app ids asked.
@@ -367,7 +369,14 @@ impl ProfileEditorPort for FakePort {
 
     /// Gamescope is available (no banner).
     fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
-        self.log.borrow_mut().capability_reads += 1;
+        let mut log = self.log.borrow_mut();
+        log.capability_reads += 1;
+        if log.capabilities_fail {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Internal,
+                "readiness unavailable",
+            ))));
+        }
         Box::pin(ready(Ok(vec![CapabilityStatus {
             id: "gamescope".to_owned(),
             ..CapabilityStatus::default()

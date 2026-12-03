@@ -168,6 +168,41 @@ fn reload_after_save_keeps_edits_made_meanwhile() {
 }
 
 #[test]
+fn reload_after_save_follows_the_game_gamescope_on_disk() {
+    let mut draft = saved_draft();
+    draft.identity.game_name = "Edited".to_owned();
+    let mut reloaded = saved_draft();
+    reloaded.trainer.game_gamescope.enabled = true;
+    reloaded.trainer.game_gamescope.frame_rate_limit = Some(90);
+    let _ = Script::new(opened())
+        .step(text(ProfileField::GameName, "Edited"), [])
+        .step(Intent::Save, [save_effect(1, "Alpha", draft, false)])
+        .step(text(ProfileField::GameName, "Edited again"), [])
+        .step(
+            Intent::SaveFinished {
+                id: submit_id(1),
+                result: Ok(()),
+            },
+            [Effect::LoadProfile {
+                request: rid(4),
+                name: "Alpha".to_owned(),
+            }],
+        )
+        .step(
+            Intent::Loaded {
+                request: rid(4),
+                result: loaded(Some("Alpha"), reloaded),
+            },
+            [suggestion_effect(5, "Edited again", Some("/steam"))],
+        )
+        .assert_state(|e| {
+            assert_eq!(e.draft().identity.game_name, "Edited again");
+            assert_eq!(e.draft().trainer.game_gamescope.frame_rate_limit, Some(90));
+            assert!(!e.form().is_dirty(ProfileField::TrainerGamescope));
+        });
+}
+
+#[test]
 fn backend_validation_error_lands_on_its_field_and_takes_focus() {
     let mut draft = saved_draft();
     draft.runtime.runtime_steam_app_id = "12a".to_owned();
