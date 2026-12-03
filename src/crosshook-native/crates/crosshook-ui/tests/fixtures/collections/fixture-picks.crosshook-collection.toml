@@ -1,0 +1,24 @@
+# CrossHook collection preset
+# https://github.com/yandy-r/crosshook
+#
+
+schema_version = "1"
+name = "Fixture Picks"
+description = "Two bench games"
+
+[defaults]
+method = "proton_run"
+network_isolation = false
+
+[defaults.custom_env_vars]
+DXVK_HUD = "fps"
+
+[[profiles]]
+steam_app_id = "9900000"
+game_name = "Bench Game 0000"
+trainer_community_trainer_sha256 = ""
+
+[[profiles]]
+steam_app_id = "9900001"
+game_name = "Bench Game 0001"
+trainer_community_trainer_sha256 = ""

@@ -1,6 +1,8 @@
 //! The view modal's members: read and joined with the Library, each one's
 //! row, and where its Open / Launch / Edit go.
 
+#[cfg(any(test, feature = "test-support"))]
+use crosshook_view_model::library::collection_view::filter_members;
 use crosshook_view_model::library::collection_view::CollectionMember;
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, TextRole};
@@ -12,6 +14,31 @@ use crate::bridge::call;
 use crate::screens::library::DetailTab;
 
 impl Shell {
+    /// The open view modal's shown member names, after the search (tests);
+    /// `None` when no view is open or its members are still loading.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collection_view_members(&self) -> Option<Vec<String>> {
+        let view = self.collections.view.borrow();
+        let view = view.as_ref()?;
+        let members = view.members.as_ref()?;
+        Some(
+            filter_members(members, &view.query)
+                .into_iter()
+                .map(|member| member.name)
+                .collect(),
+        )
+    }
+
+    /// The open view modal's member-read error (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collection_view_members_error(&self) -> Option<String> {
+        self.collections
+            .view
+            .borrow()
+            .as_ref()
+            .and_then(|view| view.members_error.clone())
+    }
+
     /// Reads the open collection's members, joined with the Library's game names. Like Classic,
     /// a member the Library does not list is not shown once the Library has its profiles.
     pub(super) fn reload_collection_members(&mut self, cx: &mut Context<Self>) {

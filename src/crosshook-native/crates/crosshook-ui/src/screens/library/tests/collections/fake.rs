@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::future::ready;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use crosshook_view_model::library::collection_defaults::{
@@ -11,7 +12,10 @@ use crosshook_view_model::library::collection_defaults::{
 use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 use crosshook_view_model::ServiceError;
 
+use crosshook_view_model::file_dialog::SaveMode;
+
 use crate::bridge::{CollectionsPort, LocalFuture};
+use crate::platform::dialogs::FileDialogs;
 
 /// What the fake collections store holds and saw.
 #[derive(Default)]
@@ -51,6 +55,11 @@ pub(super) struct Store {
     pub(super) held_saves: Vec<tokio::sync::oneshot::Sender<()>>,
     pub(super) hold_effective: bool,
     pub(super) held_effective: Vec<tokio::sync::oneshot::Sender<()>>,
+    /// The chooser export and import open; `None` hides them.
+    pub(super) dialogs: Option<Rc<dyn FileDialogs>>,
+    /// Every `export` call, and whether exports fail.
+    pub(super) exports: Vec<(String, PathBuf, SaveMode)>,
+    pub(super) fail_export: bool,
 }
 
 #[derive(Clone, Default)]
@@ -285,5 +294,26 @@ impl CollectionsPort for FakeCollections {
             });
         }
         Box::pin(ready(Ok(answer)))
+    }
+
+    fn dialogs(&self) -> Option<Rc<dyn FileDialogs>> {
+        self.0.borrow().dialogs.clone()
+    }
+
+    fn export(
+        &self,
+        collection_id: String,
+        path: PathBuf,
+        mode: SaveMode,
+    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.exports.push((collection_id, path.clone(), mode));
+        if store.fail_export {
+            return Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Conflict,
+                "a file already exists there",
+            ))));
+        }
+        Box::pin(ready(Ok(path)))
     }
 }

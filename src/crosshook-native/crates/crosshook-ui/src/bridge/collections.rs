@@ -11,6 +11,10 @@ use crosshook_view_model::library::collection_defaults::{
     DefaultsEdit, EffectiveLaunch, LaunchDefaults,
 };
 use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use crosshook_view_model::file_dialog::SaveMode;
 use crosshook_view_model::ServiceError;
 
 use crosshook_app::bootstrap::BootstrappedApp;
@@ -18,6 +22,7 @@ use crosshook_app::bootstrap::BootstrappedApp;
 use super::call::LocalFuture;
 use super::session::run_on;
 use super::Session;
+use crate::platform::dialogs::FileDialogs;
 
 /// The collection calls the Library makes. Every future resolves off the
 /// foreground thread's critical path.
@@ -69,12 +74,24 @@ pub trait CollectionsPort: 'static {
         collection_id: String,
         profile: String,
     ) -> LocalFuture<Result<EffectiveLaunch, ServiceError>>;
+    /// The file dialogs export and import open (the portal in the app); `None` hides
+    /// them.
+    fn dialogs(&self) -> Option<Rc<dyn FileDialogs>>;
+    /// Writes the collection's preset TOML to the chosen host `path`; `mode` says whether
+    /// the chooser authorized replacing an existing file. Returns the path written.
+    fn export(
+        &self,
+        collection_id: String,
+        path: PathBuf,
+        mode: SaveMode,
+    ) -> LocalFuture<Result<PathBuf, ServiceError>>;
 }
 
 /// The production port over `crosshook-app`.
 #[derive(Clone)]
 pub struct AppCollections {
     app: BootstrappedApp,
+    dialogs: Option<Rc<dyn FileDialogs>>,
 }
 
 impl AppCollections {
@@ -82,6 +99,7 @@ impl AppCollections {
     pub fn new(session: &Session) -> Self {
         Self {
             app: session.app().clone(),
+            dialogs: Some(super::file_dialogs(session)),
         }
     }
 
@@ -90,6 +108,7 @@ impl AppCollections {
     pub fn for_fixture(fixture: &super::fixture::FixtureApp) -> Self {
         Self {
             app: fixture.app().clone(),
+            dialogs: None,
         }
     }
 
@@ -219,6 +238,24 @@ impl CollectionsPort for AppCollections {
             Ok(super::collection_defaults::effective_launch(&merged))
         })
     }
+
+    fn dialogs(&self) -> Option<Rc<dyn FileDialogs>> {
+        self.dialogs.clone()
+    }
+
+    fn export(
+        &self,
+        collection_id: String,
+        path: PathBuf,
+        mode: SaveMode,
+    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move {
+            service
+                .export_to_file(collection_id, path, mode == SaveMode::Replace)
+                .await
+        })
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -326,5 +363,65 @@ mod tests {
         assert!(effective
             .env
             .contains(&("CROSSHOOK_TEST".to_owned(), "1".to_owned())));
+    }
+
+    /// The native export of a fixture collection is byte-for-byte the checked-in golden file,
+    /// which the Classic `collection_export_to_toml` path also writes (same core renderer;
+    /// `crosshook-app`'s `export_file` tests compare the two paths directly).
+    /// `CROSSHOOK_BLESS=1` rewrites the golden file.
+    #[test]
+    #[allow(clippy::disallowed_methods)] // a test thread reads the exported files, never a UI thread
+    fn the_native_export_matches_the_classic_golden_file() {
+        use crosshook_core::profile::CollectionDefaultsSection;
+
+        const GOLDEN: &str = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/collections/fixture-picks.crosshook-collection.toml"
+        );
+        let fixture = super::super::fixture::fixture_app().expect("fixture app");
+        let port = AppCollections::for_fixture(&fixture);
+        let id = wait(port.create("Fixture Picks".to_owned())).expect("create");
+        wait(port.set_description(id.clone(), Some("Two bench games".to_owned())))
+            .expect("description");
+        for profile in ["bench-game-0000", "bench-game-0001"] {
+            wait(port.set_member(id.clone(), profile.to_owned(), true)).expect("add");
+        }
+        let mut defaults = CollectionDefaultsSection {
+            method: Some("proton_run".to_owned()),
+            network_isolation: Some(false),
+            ..CollectionDefaultsSection::default()
+        };
+        defaults
+            .custom_env_vars
+            .insert("DXVK_HUD".to_owned(), "fps".to_owned());
+        fixture
+            .app()
+            .stores()
+            .metadata
+            .set_collection_defaults(&id, Some(&defaults))
+            .expect("defaults");
+
+        // The Classic command path (`collection_export_to_toml`) writes the same golden bytes.
+        let classic = fixture.root().join("classic.crosshook-collection.toml");
+        let service = fixture.app().services().collections.clone();
+        let classic_path = classic.to_string_lossy().into_owned();
+        let classic_id = id.clone();
+        wait(port.run(async move { service.export_to_toml(classic_id, classic_path).await }))
+            .expect("classic export");
+
+        let out = fixture.root().join("export.crosshook-collection.toml");
+        let written = wait(port.export(id, out.clone(), SaveMode::CreateNew)).expect("export");
+        assert_eq!(written, out);
+        let bytes = std::fs::read_to_string(&out).expect("exported file");
+        if std::env::var_os("CROSSHOOK_BLESS").is_some() {
+            std::fs::write(GOLDEN, &bytes).expect("bless the golden file");
+        }
+        let golden = std::fs::read_to_string(GOLDEN).expect("golden file");
+        assert_eq!(bytes, golden, "native export");
+        assert_eq!(
+            std::fs::read_to_string(&classic).expect("classic file"),
+            golden,
+            "Classic export"
+        );
     }
 }

@@ -23,6 +23,7 @@ use gpui::{
 
 mod defaults;
 mod defaults_render;
+mod export;
 mod members;
 
 use super::super::super::Shell;
@@ -45,37 +46,14 @@ pub(super) struct ViewModal {
     members_error: Option<String>,
     query: String,
     confirm_delete: bool,
+    /// An export is between its chooser and its write.
+    exporting: bool,
     defaults: defaults::DefaultsEditor,
     busy: bool,
     error: Option<String>,
 }
 
 impl Shell {
-    /// The open view modal's shown member names, after the search (tests);
-    /// `None` when no view is open or its members are still loading.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn collection_view_members(&self) -> Option<Vec<String>> {
-        let view = self.collections.view.borrow();
-        let view = view.as_ref()?;
-        let members = view.members.as_ref()?;
-        Some(
-            filter_members(members, &view.query)
-                .into_iter()
-                .map(|member| member.name)
-                .collect(),
-        )
-    }
-
-    /// The open view modal's member-read error (tests).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn collection_view_members_error(&self) -> Option<String> {
-        self.collections
-            .view
-            .borrow()
-            .as_ref()
-            .and_then(|view| view.members_error.clone())
-    }
-
     /// Opens the view modal for collection `id`.
     pub(super) fn open_collection_view(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.collections.view.borrow().is_some() {
@@ -99,6 +77,7 @@ impl Shell {
             members_error: None,
             query: String::new(),
             confirm_delete: false,
+            exporting: false,
             defaults: defaults::DefaultsEditor::default(),
             busy: false,
             error: None,
@@ -108,6 +87,11 @@ impl Shell {
         let dismiss_state = state.clone();
         let search_input = self.collections.search_input.clone();
         let env_inputs = self.collections.env_inputs.clone();
+        let can_export = self
+            .host
+            .collections
+            .as_ref()
+            .is_some_and(|port| port.dialogs().is_some());
         env_inputs.borrow_mut().clear();
         let weak = cx.weak_entity();
         let request_weak = weak.clone();
@@ -121,7 +105,7 @@ impl Shell {
                 if request_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| view.busy || view.defaults.saving)
+                    .is_some_and(|view| view.busy || view.exporting || view.defaults.saving)
                 {
                     return;
                 }
@@ -133,7 +117,7 @@ impl Shell {
                 let idle = dismiss_state
                     .borrow()
                     .as_ref()
-                    .is_some_and(|view| !view.busy && !view.defaults.saving);
+                    .is_some_and(|view| !view.busy && !view.exporting && !view.defaults.saving);
                 if idle {
                     *dismiss_state.borrow_mut() = None;
                 }
@@ -153,7 +137,7 @@ impl Shell {
                         shown,
                         view.query.clone(),
                         view.confirm_delete,
-                        view.busy || view.defaults.saving,
+                        view.busy || view.exporting || view.defaults.saving,
                         view.error.clone(),
                         view.members_error.clone(),
                     )
@@ -305,6 +289,19 @@ impl Shell {
                 }
 
                 let mut buttons = Vec::new();
+                if can_export {
+                    buttons.push(action(
+                        "export",
+                        "Export Preset",
+                        "Export collection preset".to_owned(),
+                        ButtonVariant::Ghost,
+                        !busy,
+                        Box::new(|shell, _, cx| shell.export_collection_view(cx)),
+                        focus,
+                        window,
+                        cx,
+                    ));
+                }
                 if confirm_delete {
                     buttons.push(action(
                         "cancel-delete",
@@ -386,7 +383,7 @@ impl Shell {
             .view
             .borrow()
             .as_ref()
-            .is_some_and(|view| view.busy || view.defaults.saving)
+            .is_some_and(|view| view.busy || view.exporting || view.defaults.saving)
     }
 
     /// Closes the view modal (and anything stacked on it).
