@@ -402,4 +402,6 @@ mod app_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+mod parity_tests;
+#[cfg(test)]
 mod tests;

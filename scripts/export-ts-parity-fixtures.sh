@@ -10,9 +10,11 @@
 #      crates/crosshook-view-model/tests/fixtures/ts_parity/autosave.json
 #   3. src/utils/__tests__/exportLaunchSubTabsParityFixtures.test.ts in write mode →
 #      crates/crosshook-view-model/tests/fixtures/ts_parity/launch_subtabs.json
-#   4. src/utils/__tests__/exportProfileNormalizeFixtures.test.ts in write mode →
+#   4. src/utils/__tests__/exportInstallWizardParityFixtures.test.ts in write mode →
+#      crates/crosshook-view-model/tests/fixtures/ts_parity/{install_validation,onboarding_wizard}.json
+#   5. src/utils/__tests__/exportProfileNormalizeFixtures.test.ts in write mode →
 #      crates/crosshook-core/tests/fixtures/profile_normalize/*.classic.normalized.json
-#   5. cargo test -p crosshook-core --test profile_normalize_golden in write mode →
+#   6. cargo test -p crosshook-core --test profile_normalize_golden in write mode →
 #      crates/crosshook-core/tests/fixtures/profile_normalize/*.classic.toml
 #
 # Without write mode (plain `npm test` and `cargo test`) the same tests fail
@@ -28,7 +30,7 @@ set -euo pipefail
 case "${1:-}" in
   "") ;;
   --help | -h)
-    sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *)
@@ -43,6 +45,7 @@ CROSSHOOK_WRITE_PARITY_FIXTURES=1 npx --no-install vitest run \
   src/utils/__tests__/exportParityFixtures.test.ts \
   src/utils/__tests__/exportAutosaveParityFixtures.test.ts \
   src/utils/__tests__/exportLaunchSubTabsParityFixtures.test.ts \
+  src/utils/__tests__/exportInstallWizardParityFixtures.test.ts \
   src/utils/__tests__/exportProfileNormalizeFixtures.test.ts
 CROSSHOOK_WRITE_CLASSIC_TOML_FIXTURES=1 cargo test \
   --manifest-path "$REPO_ROOT/src/crosshook-native/Cargo.toml" \
