@@ -1,6 +1,6 @@
 //! Form primitives: [`Select`], [`Combobox`], [`NumberInput`], [`TabStrip`], [`KeyValueTable`],
-//! [`SecretInput`], [`TextInput`] (with [`Suggestions`]), the [`Field`] wrapper and the
-//! [`AutosaveChip`].
+//! [`SecretInput`], [`TextInput`] (with [`Suggestions`]), [`Checkbox`], the catalog
+//! [`OptionGroup`], the [`Field`] wrapper and the [`AutosaveChip`].
 //!
 //! # Data flow
 //!
@@ -40,12 +40,14 @@
 //! and nothing in this module logs.
 
 mod autosave;
+mod checkbox;
 mod combobox;
 mod field;
 #[cfg(any(test, feature = "gallery"))]
 pub mod gallery;
 mod key_value;
 mod number;
+mod option_group;
 mod secret_input;
 mod select;
 mod status;
@@ -57,6 +59,7 @@ mod text_input;
 mod tests;
 
 pub use autosave::{AutosaveChip, AutosaveStatus};
+pub use checkbox::Checkbox;
 pub use combobox::{Combobox, ComboboxState};
 pub use field::Field;
 pub use key_value::{
@@ -64,6 +67,7 @@ pub use key_value::{
     KeyValueTableState, RowError,
 };
 pub use number::{NumberInput, NumberInputState, NumberSpec};
+pub use option_group::{OptionGroup, OptionPill, OptionRow};
 pub use secret_input::{SecretInput, SecretInputState};
 pub use select::{filter_options, type_ahead_match, Select, SelectOption, SelectState};
 pub use status::FieldStatus;

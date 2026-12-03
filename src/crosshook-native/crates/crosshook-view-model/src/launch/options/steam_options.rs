@@ -25,16 +25,7 @@ pub const FAILED_PREVIEW: &str = "—";
 /// How long a Copy result label stays before it reads "Copy" again.
 pub const COPY_LABEL_HOLD_MS: u64 = 2_000;
 
-/// A host capability as the readiness snapshot reports it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CapabilityStatus {
-    /// Capability id (`gamescope`, `mangohud`, `gamemode`, …).
-    pub id: String,
-    /// Whether it is unavailable on this host.
-    pub unavailable: bool,
-    /// Why, when the backend says.
-    pub rationale: Option<String>,
-}
+use super::capability::CapabilityStatus;
 
 /// What the line is built from, besides the profile's records.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

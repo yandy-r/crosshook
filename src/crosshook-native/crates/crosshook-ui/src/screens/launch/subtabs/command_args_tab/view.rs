@@ -13,15 +13,13 @@ use crosshook_view_model::launch::options::command_args::{
     self as args, count_label, custom, format_conflict_labels, is_method_supported, tooltip_text,
 };
 use crosshook_view_model::launch::options::{ArgCategory, ArgSection, CommandArgCatalog};
-use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crosshook_widgets::form::{Tab, TabStrip, TextInput};
-use crosshook_widgets::icons::Icon;
-use crosshook_widgets::overlay::{Overlays, Tooltip};
-use crosshook_widgets::theme::styles::{self, ButtonVariant, IconSize, TextRole, Tone};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_widgets::focus::{FocusLayer, Zone};
+use crosshook_widgets::form::{OptionGroup, OptionPill, OptionRow, Tab, TabStrip};
+use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::theme::styles::{TextRole, Tone};
+use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, Entity, IntoElement, ParentElement as _,
-    Styled as _, WeakEntity, Window,
+    div, AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, WeakEntity, Window,
 };
 
 use super::CommandArgsTab;
@@ -242,7 +240,7 @@ fn sections(
     for (category, entries) in catalog.groups(frame.section) {
         let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
         body = body.child(group(
-            catalog, category, &ids, frame, weak, overlays, theme, focus, window, cx,
+            catalog, category, &ids, frame, weak, overlays, focus, window, cx,
         ));
     }
     body.into_any_element()
@@ -256,184 +254,63 @@ fn group(
     frame: &Frame,
     weak: &WeakEntity<CommandArgsTab>,
     overlays: Option<&Overlays>,
-    theme: &Theme,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let mut group = styles::surface(theme, styles::SurfaceKind::Panel)
-        .apply(div())
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(8.0))
-        .p(theme.spacing(12.0))
-        .child(text_line(theme, TextRole::Eyebrow, category.label()));
-    if let Some(warning) = catalog.group_warning(frame.section, category, &frame.enabled) {
-        let id: &'static str = match category {
-            ArgCategory::Graphics => "launch.options.args.graphics.warning",
-            ArgCategory::Compatibility => "launch.options.args.compatibility.warning",
-        };
-        group = group.child(banner(theme, id, &warning, Tone::Warning));
-    }
-    for id in ids {
-        if let Some(row) = row(catalog, id, frame, weak, overlays, theme, focus, window, cx) {
-            group = group.child(row);
-        }
-    }
-    group.into_any_element()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn row(
-    catalog: &CommandArgCatalog,
-    id: &str,
-    frame: &Frame,
-    weak: &WeakEntity<CommandArgsTab>,
-    overlays: Option<&Overlays>,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let entry = catalog.entry(id)?;
-    let state = catalog.row(id, &frame.enabled, frame.method)?;
-    let toggle = {
-        let weak = weak.clone();
-        let id = id.to_owned();
-        let next = !state.enabled;
-        let mark = div()
-            .size(theme.scaled(18.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.scaled(4.0))
-            .border(theme.scaled(1.0))
-            .border_color(theme.color(ColorToken::Accent))
-            .when(state.enabled, |mark| {
-                mark.child(styles::icon(
-                    theme,
-                    Icon::Check,
-                    IconSize::Sm,
-                    ColorToken::Accent,
-                ))
-            });
-        let face = div()
-            .flex()
-            .items_center()
-            .gap(theme.spacing(8.0))
-            .when(state.disabled, |face| face.opacity(0.5))
-            .child(mark)
-            .child(text_line(theme, TextRole::Body, &entry.label));
-        Focusable::new(
-            FocusId::new(format!("{PREFIX}.arg.{id}")),
-            Zone::Content,
-            A11y::new(Role::Checkbox, entry.label.clone()).checked(state.enabled),
-            face,
+    let toggle = weak.clone();
+    OptionGroup::new(format!("{PREFIX}.arg"), category.label())
+        .key(format!("{PREFIX}.group.{}", category.id()))
+        .warning(catalog.group_warning(frame.section, category, &frame.enabled))
+        .rows(
+            ids.iter()
+                .filter_map(|id| row(catalog, id, frame))
+                .collect(),
         )
-        .disabled(state.disabled)
-        .on_activate(move |_, cx| {
-            let id = id.clone();
-            weak.update(cx, |tab, cx| tab.toggle(&id, next, cx)).ok();
+        .overlays(overlays.cloned())
+        .on_toggle(move |id, next, _, cx| {
+            toggle.update(cx, |tab, cx| tab.toggle(id, next, cx)).ok();
         })
         .build(focus, window, cx)
-    };
-    let mut pills = vec![pill(
-        theme,
-        format!("{PREFIX}.arg.{id}.level"),
-        if entry.advanced {
-            "Advanced"
-        } else {
-            "Recommended"
-        },
-        if entry.advanced {
-            Tone::Warning
-        } else {
-            Tone::Success
-        },
-    )];
+}
+
+/// How argument `id` is drawn: Classic's pills and tooltip.
+fn row(catalog: &CommandArgCatalog, id: &str, frame: &Frame) -> Option<OptionRow> {
+    let entry = catalog.entry(id)?;
+    let state = catalog.row(id, &frame.enabled, frame.method)?;
+    let mut pills = vec![if entry.advanced {
+        OptionPill::new("Advanced", Tone::Warning)
+    } else {
+        OptionPill::new("Recommended", Tone::Success)
+    }];
     if entry.community {
-        pills.push(pill(
-            theme,
-            format!("{PREFIX}.arg.{id}.community"),
-            "Community",
-            Tone::Info,
-        ));
+        pills.push(OptionPill::new("Community", Tone::Info));
     }
     if !entry.tokens.is_empty() {
-        pills.push(pill(
-            theme,
-            format!("{PREFIX}.arg.{id}.tokens"),
-            &entry.tokens.join(" "),
-            Tone::Neutral,
-        ));
+        pills.push(OptionPill::new(entry.tokens.join(" "), Tone::Neutral));
     }
     if !state.conflict_labels.is_empty() {
-        pills.push(pill(
-            theme,
-            format!("{PREFIX}.arg.{id}.conflicts"),
-            &format!("Conflicts with {}", state.conflict_labels.join(", ")),
+        pills.push(OptionPill::new(
+            format!("Conflicts with {}", state.conflict_labels.join(", ")),
             Tone::Warning,
         ));
     }
     if !state.blocked_by.is_empty() {
-        pills.push(pill(
-            theme,
-            format!("{PREFIX}.arg.{id}.blocked"),
-            &format!("Blocked by {}", format_conflict_labels(&state.blocked_by)),
+        pills.push(OptionPill::new(
+            format!("Blocked by {}", format_conflict_labels(&state.blocked_by)),
             Tone::Warning,
         ));
     }
     if let Some(reason) = state.disabled_reason {
-        pills.push(pill(
-            theme,
-            format!("{PREFIX}.arg.{id}.disabled"),
-            reason,
-            Tone::Neutral,
-        ));
+        pills.push(OptionPill::new(reason, Tone::Neutral));
     }
-    let info = Focusable::new(
-        FocusId::new(format!("{PREFIX}.arg.{id}.info")),
-        Zone::Content,
-        A11y::new(
-            Role::Button,
-            format!("More information about {}", entry.label),
-        ),
-        div().child(styles::icon(
-            theme,
-            Icon::Info,
-            IconSize::Sm,
-            ColorToken::Info,
-        )),
-    );
-    let tip = tooltip_text(entry, &state);
-    let info = match overlays {
-        Some(overlays) => Tooltip::new(format!("{PREFIX}.arg.{id}.tooltip"), tip)
-            .wrap_focusable(overlays, info, focus, window, cx),
-        None => info.description(tip.into()).build(focus, window, cx),
-    };
-    Some(
-        div()
-            .flex()
-            .items_start()
-            .justify_between()
-            .gap(theme.spacing(12.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .gap(theme.spacing(4.0))
-                    .child(toggle)
-                    .child(text_line(theme, TextRole::Muted, &entry.description))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(theme.spacing(6.0))
-                            .children(pills),
-                    ),
-            )
-            .child(info)
-            .into_any_element(),
-    )
+    Some(OptionRow {
+        id: entry.id.clone().into(),
+        label: entry.label.clone().into(),
+        description: entry.description.clone().into(),
+        checked: state.enabled,
+        disabled: state.disabled,
+        info: Some(tooltip_text(entry, &state).into()),
+        pills,
+    })
 }
