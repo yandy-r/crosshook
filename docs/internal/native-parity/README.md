@@ -8,6 +8,7 @@ Each ported screen has a filled-in copy of the checklist, in this folder:
 
 - [Library](library.md), [Hero Detail](hero-detail.md), [Launch](launch.md) and the [profile editor](profile-editor.md): the core loop.
 - [Proton Manager](proton-manager.md), [Advanced Settings](settings-advanced.md) and the [onboarding wizard](onboarding.md) (a modal with three entry points: first run, Library Add game, Settings > General).
+- [Install, Update and Run executable](install.md) (with the Lutris import), [prefix dependencies](prefix-deps.md) (with Windows-version repair) and [Settings](settings.md) (the general sections, prefix storage health and diagnostic export; the Advanced section stays in [Advanced Settings](settings-advanced.md)).
 - [Discover](discover.md): trainer catalog search, facets, external sources and the TrainerDiscovery modal (Discover page + Hero Trainer tab entry points).
 - [Community Browse](community.md), including taps, indexed results, the import wizard and export.
 - [Host Tools](host-tools.md): metrics hero, capability tiles, tool inventory with filters, per-tool guidance and details, readiness nags and platform strip.
@@ -40,6 +41,15 @@ env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features
 The same target also holds `onboarding/`, the onboarding entry points: the production shell over a fixture app (first run on a store with no profiles, Add game and Settings through a real `ProfileWriter` save). The fixture's services run on their own runtime thread, so these tests wait with a bounded loop (`settle`) instead of one `run_until_parked`.
 
 The create, edit and autosave flows of the profile workspace, and export, import and known-good, run on the same fixture stores in the `profile_editor`, `profile_workspace`, `profile_exchange` and `hero_trainer` targets. CI runs the five fixture-store targets together in `.github/workflows/native-ui-snapshots.yml` under a 3-minute budget.
+
+## Screen tests
+
+The M3 screens keep their tests next to the screen, as lib tests behind `test-support` (`src/screens/<screen>/tests*.rs`): traversal, dismissal, error-path and accessible-name tests, and the 16 ms frame-budget gates (`tests_frame_budget.rs`). The workspace test job does not enable `test-support`, so CI's `Headless UI run 1` job in `.github/workflows/native-ui-snapshots.yml` runs them without a display server under a 5-minute budget:
+
+```sh
+cd src/crosshook-native
+env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --lib
+```
 
 ## Pixel snapshots
 
