@@ -38,3 +38,25 @@ fn a_launch_starts_only_after_pending_option_writes_settle(cx: &mut gpui::TestAp
     o.cx.run_until_parked();
     assert!(o.fake.calls().contains(&format!("start {PROFILE} Game")));
 }
+
+#[gpui::test]
+fn a_profile_switch_while_writes_settle_drops_the_launch(cx: &mut gpui::TestAppContext) {
+    let mut o = open(cx);
+    let waiting: Rc<RefCell<Vec<Continuation>>> = Rc::default();
+    let sink = waiting.clone();
+    o.flow.update(o.cx, |flow, _| {
+        flow.set_before_launch(Rc::new(move |then, _| sink.borrow_mut().push(then)));
+    });
+    o.launch(LaunchAction::Game);
+    o.flow
+        .update(o.cx, |flow, cx| flow.set_profile(Some("other"), cx));
+    o.cx.run_until_parked();
+    let settled = waiting.borrow_mut().pop().expect("the launch waits");
+    o.cx.update(|_, cx| settled(true, cx));
+    o.cx.run_until_parked();
+    assert!(
+        !o.fake.calls().iter().any(|call| call.starts_with("start ")),
+        "nothing launches for the other profile: {:?}",
+        o.fake.calls()
+    );
+}

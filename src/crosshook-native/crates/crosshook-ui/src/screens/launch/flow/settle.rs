@@ -31,16 +31,24 @@ impl LaunchFlow {
         let Some(before) = self.before_launch.clone() else {
             return false;
         };
+        // The launch belongs to the profile shown now; a switch while the
+        // writes settle drops it.
+        let profile = self.profile.clone();
         let weak = cx.weak_entity();
         before(
             Rc::new(move |settled, cx| {
                 if !settled {
                     return;
                 }
-                let weak = weak.clone();
+                let (weak, profile) = (weak.clone(), profile.clone());
                 // Deferred: the settle can answer at once, inside this update.
                 cx.defer(move |cx| {
-                    weak.update(cx, |flow, cx| flow.launch_now(action, cx)).ok();
+                    weak.update(cx, |flow, cx| {
+                        if flow.profile == profile {
+                            flow.launch_now(action, cx);
+                        }
+                    })
+                    .ok();
                 });
             }),
             cx,
