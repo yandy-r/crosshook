@@ -66,9 +66,9 @@ pub struct SelectState {
     popup: Popup,
     /// The list open in the window's overlays.
     overlay: Option<overlay::Open>,
-    /// Reports a pick in the open overlay list against the select's props of the latest frame
-    /// (the selected option and `on_change` can change while the list is open).
-    pick: Option<PickFn>,
+    /// The open overlay list's pick reporter, refreshed every frame with the select's props (its
+    /// `on_change` can change while the list is open). The overlay host owns it.
+    pick: std::rc::Weak<std::cell::RefCell<PickFn>>,
     /// Set by a press that starts while the overlay list is open, so the click it ends in (on the
     /// trigger) does not reopen the list the press closed.
     swallow_click: bool,
@@ -94,7 +94,7 @@ impl SelectState {
 pub(super) type ChangeFn<V> = Rc<dyn Fn(&V, &mut Window, &mut App)>;
 
 /// Reports the pick of an option index.
-type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub(super) type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A select: a focusable trigger showing the selected option's label that opens a list of
 /// options.
@@ -227,8 +227,9 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
             selected: self.selected,
             on_change: self.on_change,
         });
-        let pick = state.read(cx).overlay.is_some().then(|| ctl.reporter());
-        state.update(cx, |s, _| s.pick = pick);
+        if let Some(slot) = state.read(cx).pick.upgrade() {
+            *slot.borrow_mut() = ctl.reporter();
+        }
 
         let text = match &value {
             Some(label) => div().child(label.clone()),
@@ -385,11 +386,12 @@ impl<V: Clone + PartialEq + 'static> Control<V> {
             .selected
             .filter(|&i| !disabled[i])
             .or_else(|| moved(&disabled, None, Move::First));
-        if let Some(open) = overlays.and_then(|overlays| overlay::open(overlays, self, start, cx)) {
-            let pick = self.reporter();
+        if let Some((open, pick)) =
+            overlays.and_then(|overlays| overlay::open(overlays, self, start, cx))
+        {
             self.state.update(cx, |s, cx| {
                 s.overlay = Some(open);
-                s.pick = Some(pick);
+                s.pick = pick;
                 cx.notify();
             });
             return;
