@@ -1,5 +1,6 @@
 #![cfg(test)]
-//! The launch preview must show what the builders run (YAN-2859, YAN-2860).
+//! The launch preview must show what the builders run (YAN-2859, YAN-2860,
+//! YAN-2864).
 //!
 //! For a matrix of profiles (native, `proton_run` on direct Proton and on
 //! umu-run, `steam_applaunch`; game, trainer-only and game + trainer;
@@ -9,18 +10,31 @@
 //! compared with the command the real builder returns, so the two cannot drift.
 //!
 //! Compared: the command, the environment (host session values by key only,
-//! see [`HOST_PASSTHROUGH_KEYS`]), the wrappers and the working directory.
+//! see [`HOST_PASSTHROUGH_KEYS`]), the wrappers, the working directory, and
+//! the diagnostic sections: `cleared_variables` (the variables the builder
+//! removes from the command), `proton_setup` (the prefix, compat-data and
+//! Steam client the builder sets, and the Proton or umu-run it runs),
+//! `gamescope_active`/`gamescope_decision` (whether gamescope wraps the
+//! command) and `umu_decision` (whether umu-run runs it).
 //!
 //! Not compared here: a `steam_applaunch` game, which Steam starts from the
 //! launch-options string (the preview shows that string; the helper script
-//! only calls `steam -applaunch`); `MANGOHUD_CONFIGFILE` for a Proton game,
+//! only calls `steam -applaunch`), except its environment and
+//! `proton_setup`, which `diagnostics::steam_game_preview_matches_the_steam_helper`
+//! compares with the helper's; `MANGOHUD_CONFIGFILE` for a Proton game,
 //! which the preview shows even before the profile's config file exists;
 //! the Flatpak custom-env file (the native cases cover the custom map); and
-//! the diagnostic sections (`cleared_variables`, `proton_setup`,
-//! `gamescope_decision`, `umu_decision`).
+//! `cleared_variables` in the Flatpak cases: the `flatpak` seam does not
+//! reach the preview, which reads the real sandbox, so those cases only check
+//! that the builder removes nothing (the sections unit tests cover the
+//! preview's Flatpak branch).
 
 use std::collections::BTreeMap;
 use std::path::Path;
+
+mod diagnostics;
+
+use diagnostics::assert_diagnostic_sections;
 
 use super::super::*;
 use crate::launch::script_runner::{
@@ -309,6 +323,7 @@ fn assert_case_with(case: Case, adjust: impl FnOnce(&mut LaunchRequest)) {
             "working directory: {case:?}"
         );
     }
+    assert_diagnostic_sections(case, &preview, &command, &built);
 }
 
 fn cases() -> Vec<Case> {

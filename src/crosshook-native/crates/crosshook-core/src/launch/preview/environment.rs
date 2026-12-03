@@ -1,18 +1,15 @@
-use std::path::Path;
-
+use super::proton_paths::ResolvedProtonPaths;
 use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
     collect_pressure_vessel_paths, env_value, launch_steam_app_id,
-    resolve_host_dbus_session_bus_address, resolve_host_x11_display, resolve_proton_paths,
-    resolve_steam_client_install_path, DEFAULT_HOST_PATH, STEAM_APP_ID_ENV_KEYS,
+    resolve_host_dbus_session_bus_address, resolve_host_x11_display, DEFAULT_HOST_PATH,
+    STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::{
-    proton_path_dirname, resolve_launch_proton_path, resolved_umu_game_id_for_env,
-    resolved_umu_store_for_env, should_use_umu,
+    proton_path_dirname, resolved_umu_game_id_for_env, resolved_umu_store_for_env,
 };
-use crate::platform::normalize_flatpak_host_path;
 
 /// Collects host environment variables that will be passed through to the launch command.
 ///
@@ -56,42 +53,24 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
 
 /// Collects Proton runtime environment variables for `proton_run` launches.
 ///
-/// Uses `resolve_wine_prefix_path()` heuristic for WINEPREFIX resolution,
-/// which differs from `steam_applaunch` (hardcoded `{compatdata}/pfx`). On the
-/// umu-run path WINEPREFIX is the compat-data directory, as the builders pass it.
-/// `force_no_umu` mirrors the builders' umu opt-out for this request.
+/// The prefix, compat-data, Steam client and Proton values are the builders'
+/// ([`ResolvedProtonPaths::for_proton_run`]): on the umu-run path WINEPREFIX
+/// is the compat-data directory, as the builders pass it.
 pub(super) fn collect_runtime_proton_environment(
     request: &LaunchRequest,
-    force_no_umu: bool,
+    paths: &ResolvedProtonPaths,
     env: &mut Vec<PreviewEnvVar>,
 ) {
-    // The builders resolve the prefix from its host path (Flatpak
-    // `/run/host/…` mounts mapped back).
-    let prefix_path = normalize_flatpak_host_path(&request.runtime.prefix_path);
-    let resolved_paths = resolve_proton_paths(Path::new(prefix_path.trim()));
-    let (use_umu, _umu_run_path) = should_use_umu(request, force_no_umu);
-    let compat_data_path = resolved_paths
-        .compat_data_path
-        .to_string_lossy()
-        .into_owned();
-    let wine_prefix = if use_umu && !compat_data_path.trim().is_empty() {
-        compat_data_path.clone()
-    } else {
-        resolved_paths
-            .wine_prefix_path
-            .to_string_lossy()
-            .into_owned()
-    };
-
+    let use_umu = paths.umu_run_path.is_some();
     env.push(PreviewEnvVar {
         key: "WINEPREFIX".to_string(),
-        value: wine_prefix,
+        value: paths.wine_prefix.clone(),
         source: EnvVarSource::ProtonRuntime,
     });
 
     env.push(PreviewEnvVar {
         key: "STEAM_COMPAT_DATA_PATH".to_string(),
-        value: compat_data_path,
+        value: paths.compat_data.clone(),
         source: EnvVarSource::ProtonRuntime,
     });
 
@@ -105,12 +84,10 @@ pub(super) fn collect_runtime_proton_environment(
         }
     }
 
-    if let Some(steam_client_path) =
-        resolve_steam_client_install_path(request.steam.steam_client_install_path.trim())
-    {
+    if let Some(steam_client_path) = &paths.steam_client_install_path {
         env.push(PreviewEnvVar {
             key: "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
-            value: steam_client_path,
+            value: steam_client_path.clone(),
             source: EnvVarSource::ProtonRuntime,
         });
     }
@@ -159,11 +136,7 @@ pub(super) fn collect_runtime_proton_environment(
     });
 
     if use_umu {
-        let resolved = resolve_launch_proton_path(
-            request.runtime.proton_path.trim(),
-            request.steam.steam_client_install_path.trim(),
-        );
-        let dirname = proton_path_dirname(resolved.trim());
+        let dirname = proton_path_dirname(paths.proton_executable.trim());
         env.push(PreviewEnvVar {
             key: "PROTONPATH".to_string(),
             value: dirname,
@@ -172,33 +145,29 @@ pub(super) fn collect_runtime_proton_environment(
     }
 }
 
-/// Collects Steam-specific Proton environment variables for `steam_applaunch` launches.
-///
-/// Uses hardcoded `{compatdata}/pfx` for WINEPREFIX, NOT `resolve_wine_prefix_path()`.
+/// Collects Steam-specific Proton environment variables for `steam_applaunch`
+/// launches, as the Steam helper sets them
+/// ([`ResolvedProtonPaths::for_steam_applaunch`]: `{compatdata}/pfx` as
+/// WINEPREFIX, NOT `resolve_wine_prefix_path()`).
 pub(super) fn collect_steam_proton_environment(
-    request: &LaunchRequest,
+    paths: &ResolvedProtonPaths,
     env: &mut Vec<PreviewEnvVar>,
 ) {
-    let compatdata = request.steam.compatdata_path.trim();
-
     env.push(PreviewEnvVar {
         key: "STEAM_COMPAT_DATA_PATH".to_string(),
-        value: compatdata.to_string(),
+        value: paths.compat_data.clone(),
         source: EnvVarSource::SteamProton,
     });
 
     env.push(PreviewEnvVar {
         key: "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
-        value: request.steam.steam_client_install_path.trim().to_string(),
+        value: paths.steam_client_install_path.clone().unwrap_or_default(),
         source: EnvVarSource::SteamProton,
     });
 
     env.push(PreviewEnvVar {
         key: "WINEPREFIX".to_string(),
-        value: Path::new(compatdata)
-            .join("pfx")
-            .to_string_lossy()
-            .into_owned(),
+        value: paths.wine_prefix.clone(),
         source: EnvVarSource::SteamProton,
     });
 }

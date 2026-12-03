@@ -3,14 +3,19 @@ use crate::launch::optimizations::WrapperOrigin;
 use crate::launch::runtime_helpers::build_gamescope_args;
 use crate::profile::GamescopeConfig;
 
+/// `supported` is false for a launch whose builder never wraps the game in
+/// gamescope (native).
 pub(super) fn build_gamescope_decision(
     config: &GamescopeConfig,
+    supported: bool,
     gamescope_active: bool,
     inside_gamescope_session: bool,
     mangohud_folded_into_gamescope: bool,
 ) -> GamescopeDecisionPreview {
     let reason = if !config.enabled {
         "disabled in profile".to_string()
+    } else if !supported {
+        "not applied: native launches run the game directly, without gamescope".to_string()
     } else if gamescope_active {
         "active".to_string()
     } else {

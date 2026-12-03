@@ -1,71 +1,42 @@
 use std::path::Path;
 
-use super::types::{PreviewTrainerInfo, ProtonSetup};
+use super::types::PreviewTrainerInfo;
+use crate::launch::env::WINE_ENV_VARS_TO_CLEAR;
 use crate::launch::request::{
     LaunchRequest, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
-use crate::launch::runtime_helpers::{
-    resolve_effective_working_directory, resolve_proton_paths, resolve_steam_client_install_path,
-};
-use crate::launch::script_runner::should_use_umu;
+use crate::launch::runtime_helpers::resolve_effective_working_directory;
 use crate::launch::trainer_paths::build_staged_trainer_path;
 use crate::platform::normalize_flatpak_host_path;
 use crate::profile::TrainerLoadingMode;
 
-/// Builds Proton setup details. Returns `None` for native method.
-/// `force_no_umu` mirrors the builders' umu opt-out for this request.
-pub(super) fn build_proton_setup(
-    request: &LaunchRequest,
+/// The inherited variables the launch builder removes from the launched
+/// process, in [`WINE_ENV_VARS_TO_CLEAR`] order.
+///
+/// Only the trainer builder (a `proton_run` trainer, and a Steam trainer
+/// through its `proton_run` twin) removes any: every listed variable the
+/// command does not set itself (`set_keys`: the builder's environment and the
+/// profile's custom variables). It does so only outside Flatpak; inside, the
+/// host process starts from `flatpak-spawn --clear-env`, so nothing is
+/// inherited and nothing is removed. Game and native builders remove nothing.
+pub(super) fn build_cleared_variables<'a>(
+    request: &'a LaunchRequest,
     method: &str,
-    force_no_umu: bool,
-) -> Option<ProtonSetup> {
-    match method {
-        METHOD_PROTON_RUN => {
-            let resolved_paths =
-                resolve_proton_paths(Path::new(request.runtime.prefix_path.trim()));
-
-            let steam_client =
-                resolve_steam_client_install_path(request.steam.steam_client_install_path.trim())
-                    .unwrap_or_default();
-
-            let (use_umu, umu_run_path) = should_use_umu(request, force_no_umu);
-            let umu_run_path_field = if use_umu { umu_run_path } else { None };
-
-            Some(ProtonSetup {
-                wine_prefix_path: resolved_paths
-                    .wine_prefix_path
-                    .to_string_lossy()
-                    .into_owned(),
-                compat_data_path: resolved_paths
-                    .compat_data_path
-                    .to_string_lossy()
-                    .into_owned(),
-                steam_client_install_path: steam_client,
-                proton_executable: request.runtime.proton_path.trim().to_string(),
-                umu_run_path: umu_run_path_field,
-            })
-        }
-        METHOD_STEAM_APPLAUNCH => {
-            // Steam opt-out: never reflect umu in the preview setup.
-            let compatdata = request.steam.compatdata_path.trim();
-
-            Some(ProtonSetup {
-                wine_prefix_path: Path::new(compatdata)
-                    .join("pfx")
-                    .to_string_lossy()
-                    .into_owned(),
-                compat_data_path: compatdata.to_string(),
-                steam_client_install_path: request
-                    .steam
-                    .steam_client_install_path
-                    .trim()
-                    .to_string(),
-                proton_executable: request.steam.proton_path.trim().to_string(),
-                umu_run_path: None,
-            })
-        }
-        _ => None,
+    set_keys: impl IntoIterator<Item = &'a str>,
+    flatpak: bool,
+) -> Vec<String> {
+    if flatpak || !request.launch_trainer_only || method != METHOD_PROTON_RUN {
+        return Vec::new();
     }
+    let set_keys: Vec<&str> = set_keys
+        .into_iter()
+        .chain(request.custom_env_vars.keys().map(String::as_str))
+        .collect();
+    WINE_ENV_VARS_TO_CLEAR
+        .iter()
+        .filter(|key| !set_keys.contains(key))
+        .map(|key| (*key).to_string())
+        .collect()
 }
 
 /// Builds trainer info. Returns `None` if trainer path is empty or native method.

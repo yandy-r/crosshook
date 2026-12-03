@@ -47,7 +47,7 @@ fn gamescope_decision_reports_nested_session_skip() {
         ..GamescopeConfig::default()
     };
 
-    let skipped = build_gamescope_decision(&enabled, false, true, false);
+    let skipped = build_gamescope_decision(&enabled, true, false, true, false);
     assert!(skipped.enabled);
     assert!(!skipped.allow_nested);
     assert!(skipped.inside_gamescope_session);
@@ -57,11 +57,11 @@ fn gamescope_decision_reports_nested_session_skip() {
         "skipped: already inside a gamescope session and nested gamescope is not allowed"
     );
 
-    let disabled = build_gamescope_decision(&GamescopeConfig::default(), false, false, false);
+    let disabled = build_gamescope_decision(&GamescopeConfig::default(), true, false, false, false);
     assert!(!disabled.enabled);
     assert_eq!(disabled.reason, "disabled in profile");
 
-    let active = build_gamescope_decision(&enabled, true, false, false);
+    let active = build_gamescope_decision(&enabled, true, true, false, false);
     assert!(active.active);
     assert_eq!(active.reason, "active");
 }
@@ -69,7 +69,7 @@ fn gamescope_decision_reports_nested_session_skip() {
 #[test]
 fn unshare_detail_inactive_when_unavailable_and_active_when_available() {
     let gamescope_config = GamescopeConfig::default();
-    let decision = build_gamescope_decision(&gamescope_config, false, false, false);
+    let decision = build_gamescope_decision(&gamescope_config, true, false, false, false);
 
     let unavailable = build_wrapper_details(&WrapperDetailInputs {
         launch_trainer_only: true,
@@ -129,7 +129,7 @@ fn mangohud_fold_sets_folded_into_and_keeps_base_reason() {
     };
     let origins = vec![mangohud_origin()];
 
-    let folded_decision = build_gamescope_decision(&gamescope_config, true, false, true);
+    let folded_decision = build_gamescope_decision(&gamescope_config, true, true, false, true);
     let folded = build_wrapper_details(&WrapperDetailInputs {
         launch_trainer_only: false,
         network_isolation: false,
@@ -150,7 +150,7 @@ fn mangohud_fold_sets_folded_into_and_keeps_base_reason() {
         Some("gamescope --mangoapp")
     );
 
-    let plain_decision = build_gamescope_decision(&gamescope_config, true, false, false);
+    let plain_decision = build_gamescope_decision(&gamescope_config, true, true, false, false);
     let plain = build_wrapper_details(&WrapperDetailInputs {
         launch_trainer_only: false,
         network_isolation: false,
@@ -175,7 +175,7 @@ fn active_gamescope_leads_chain_and_inactive_gamescope_trails() {
     };
     let origins = vec![mangohud_origin()];
 
-    let active_decision = build_gamescope_decision(&gamescope_config, true, false, false);
+    let active_decision = build_gamescope_decision(&gamescope_config, true, true, false, false);
     let active = build_wrapper_details(&WrapperDetailInputs {
         launch_trainer_only: true,
         network_isolation: true,
@@ -196,7 +196,7 @@ fn active_gamescope_leads_chain_and_inactive_gamescope_trails() {
         ]
     );
 
-    let skipped_decision = build_gamescope_decision(&gamescope_config, false, true, false);
+    let skipped_decision = build_gamescope_decision(&gamescope_config, true, false, true, false);
     let skipped = build_wrapper_details(&WrapperDetailInputs {
         launch_trainer_only: true,
         network_isolation: true,

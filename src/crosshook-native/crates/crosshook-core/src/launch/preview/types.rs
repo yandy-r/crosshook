@@ -56,7 +56,9 @@ pub struct PreviewEnvVar {
     pub source: EnvVarSource,
 }
 
-/// Proton runtime setup details (non-native methods only).
+/// Proton runtime setup details (non-native methods only), as the launch
+/// builder resolves them: Flatpak-normalized paths, the resolved Proton, and on
+/// umu-run the compat-data directory as the Wine prefix.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProtonSetup {
     pub wine_prefix_path: String,
@@ -100,7 +102,11 @@ pub struct LaunchPreview {
     /// None when environment collection fails (e.g., directive resolution error).
     pub environment: Option<Vec<PreviewEnvVar>>,
 
-    /// WINE/Proton env vars that will be cleared before launch.
+    /// Inherited WINE/Proton env vars the launch builder removes, so the
+    /// launched process does not inherit them. Only a trainer launched outside
+    /// Flatpak has any (never one its command sets); games, native launches
+    /// and Flatpak launches (whose host process starts from an empty
+    /// environment) list none.
     pub cleared_variables: Vec<String>,
 
     /// Wrapper command chain (e.g. ["mangohud", "gamemoderun"]).
@@ -143,7 +149,8 @@ pub struct LaunchPreview {
     /// Pre-rendered display text for clipboard copy.
     pub display_text: String,
 
-    /// Whether gamescope will be active for this launch.
+    /// Whether gamescope will be active for this launch. Always false for a
+    /// native launch, which runs the game directly.
     pub gamescope_active: bool,
 
     /// Structured gamescope decision (why gamescope will or will not run).

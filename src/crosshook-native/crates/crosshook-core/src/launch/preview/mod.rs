@@ -3,6 +3,7 @@ mod command;
 mod details;
 mod display;
 mod environment;
+mod proton_paths;
 mod sections;
 mod types;
 
