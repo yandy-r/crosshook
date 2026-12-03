@@ -397,13 +397,17 @@ fn recheck_one_replaces_its_row_and_recounts() {
     ))));
     assert_eq!(
         vm.reduce(HealthIntent::Recheck("a".into())),
-        [HealthEffect::Single { name: "a".into() }]
+        [HealthEffect::Single {
+            name: "a".into(),
+            epoch: 1
+        }]
     );
     assert!(vm.is_rechecking("a"));
     // A second press while it runs does nothing.
     assert!(vm.reduce(HealthIntent::Recheck("a".into())).is_empty());
     vm.reduce(HealthIntent::SingleLoaded {
         name: "a".into(),
+        epoch: 1,
         result: Ok(Box::new(report("a", Status::Healthy, 0))),
     });
     assert!(!vm.is_rechecking("a"));
@@ -413,6 +417,7 @@ fn recheck_one_replaces_its_row_and_recounts() {
     vm.reduce(HealthIntent::Recheck("c".into()));
     vm.reduce(HealthIntent::SingleLoaded {
         name: "c".into(),
+        epoch: 1,
         result: Err(failed()),
     });
     assert!(vm.error().is_some());
@@ -489,7 +494,10 @@ fn a_later_success_clears_the_scan_error() {
         .assert_state(|vm| assert!(vm.error().is_none()))
         .step(
             HealthIntent::Recheck("a".into()),
-            [HealthEffect::Single { name: "a".into() }],
+            [HealthEffect::Single {
+                name: "a".into(),
+                epoch: 3,
+            }],
         );
 }
 
@@ -550,8 +558,38 @@ fn a_single_result_without_a_summary_changes_nothing() {
     vm.reduce(HealthIntent::Recheck("a".into()));
     vm.reduce(HealthIntent::SingleLoaded {
         name: "a".into(),
+        epoch: 0,
         result: Ok(Box::new(report("a", Status::Healthy, 0))),
     });
     assert!(vm.summary().is_none());
     assert!(vm.rows().is_empty());
+}
+
+#[test]
+fn a_single_result_superseded_by_a_profile_change_or_batch_is_dropped() {
+    let mut vm = HealthDashboard::default();
+    vm.reduce(HealthIntent::StartupLoaded(Ok(StartupHealth::Complete(
+        summary(vec![report("gone", Status::Broken, 1)]),
+    ))));
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 1,
+        result: Ok(summary(vec![report("gone", Status::Broken, 1)])),
+    });
+    vm.reduce(HealthIntent::Recheck("gone".into()));
+    // The profile is deleted while its re-check runs; the newer batch drops it.
+    assert_eq!(
+        vm.reduce(HealthIntent::ProfilesChanged),
+        [HealthEffect::Batch { seq: 2 }]
+    );
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 2,
+        result: Ok(summary(vec![])),
+    });
+    vm.reduce(HealthIntent::SingleLoaded {
+        name: "gone".into(),
+        epoch: 1,
+        result: Ok(Box::new(report("gone", Status::Healthy, 0))),
+    });
+    assert!(vm.report("gone").is_none(), "a deleted profile stays gone");
+    assert!(!vm.is_rechecking("gone"));
 }

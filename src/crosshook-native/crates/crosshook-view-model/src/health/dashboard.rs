@@ -50,6 +50,8 @@ pub enum HealthIntent {
     SingleLoaded {
         /// Profile name.
         name: String,
+        /// The profile generation the re-check started in.
+        epoch: u64,
         /// Its fresh report (boxed: reports are large).
         result: Result<Box<Report>, ServiceError>,
     },
@@ -81,6 +83,8 @@ pub enum HealthEffect {
     Single {
         /// Profile name.
         name: String,
+        /// Echoed by [`HealthIntent::SingleLoaded`].
+        epoch: u64,
     },
     /// Read the favorite profile names.
     LoadFavorites,
@@ -98,6 +102,9 @@ pub struct HealthDashboard {
     error: Option<ServiceError>,
     /// Newest batch started; only its result applies.
     latest_seq: u64,
+    /// Bumped by every batch start and profile change: a single re-check started in an
+    /// older generation may describe a profile since edited, renamed or deleted.
+    epoch: u64,
     /// Some batch result (not the startup one) has applied.
     batch_applied: bool,
     /// The startup batch was applied or replaced by a fallback scan.
@@ -210,6 +217,7 @@ impl HealthDashboard {
 
     fn start_batch(&mut self, foreground: bool) -> HealthEffect {
         self.latest_seq += 1;
+        self.epoch += 1;
         // A newer batch supersedes any running one: only its result applies.
         self.loading = foreground;
         self.background = !foreground;
@@ -311,8 +319,17 @@ impl HealthDashboard {
         Vec::new()
     }
 
-    fn single_loaded(&mut self, name: String, result: Result<Box<Report>, ServiceError>) {
+    fn single_loaded(
+        &mut self,
+        name: String,
+        epoch: u64,
+        result: Result<Box<Report>, ServiceError>,
+    ) {
         self.rechecking.remove(&name);
+        if epoch != self.epoch {
+            // Superseded by a profile change or a newer batch, which shows fresher data.
+            return;
+        }
         let report = match result {
             Ok(report) => *report,
             Err(error) => {
@@ -398,12 +415,22 @@ impl ViewModel for HealthDashboard {
                     return Vec::new();
                 }
                 self.error = None;
-                vec![HealthEffect::Single { name }]
+                vec![HealthEffect::Single {
+                    name,
+                    epoch: self.epoch,
+                }]
             }
-            HealthIntent::ProfilesChanged => self.background_batch().into_iter().collect(),
+            HealthIntent::ProfilesChanged => {
+                self.epoch += 1;
+                self.background_batch().into_iter().collect()
+            }
             HealthIntent::BatchLoaded { seq, result } => self.batch_loaded(seq, result),
-            HealthIntent::SingleLoaded { name, result } => {
-                self.single_loaded(name, result);
+            HealthIntent::SingleLoaded {
+                name,
+                epoch,
+                result,
+            } => {
+                self.single_loaded(name, epoch, result);
                 Vec::new()
             }
             HealthIntent::SortBy(field) => {

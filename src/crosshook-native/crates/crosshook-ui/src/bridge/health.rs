@@ -136,9 +136,13 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
             HealthEffect::LoadFavorites => {
                 Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })
             }
-            HealthEffect::Single { name } => Box::pin(async move {
+            HealthEffect::Single { name, epoch } => Box::pin(async move {
                 let result = port.single(name.clone()).await.map(Box::new);
-                Some(HealthIntent::SingleLoaded { name, result })
+                Some(HealthIntent::SingleLoaded {
+                    name,
+                    epoch,
+                    result,
+                })
             }),
         }
     }
