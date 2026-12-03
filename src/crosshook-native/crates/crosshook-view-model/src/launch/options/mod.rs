@@ -19,6 +19,7 @@ pub mod command_args;
 pub mod conflicts;
 pub mod environment;
 pub mod offline;
+pub mod optimistic;
 pub mod optimizations;
 pub mod protondb;
 pub mod steam_options;
@@ -43,10 +44,11 @@ pub use offline::{
     HASH_UPDATE_FAILED_HELP, MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_COMMUNITY_MISMATCH,
     TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
 };
+pub use optimistic::{Optimistic, RolledBack};
 pub use optimizations::presets::{BundledPreset, PresetChoice, PresetMenu};
 pub use optimizations::{
     OptimizationCatalog, OptimizationCategory, OptimizationCounts, OptimizationEntry,
-    OptimizationRow, OptimizationSection,
+    OptimizationRow, OptimizationSection, OptimizationsRecord,
 };
 pub use steam_options::{
     CopyLabel, SteamAdvisoryInputs, SteamOptionsEffect, SteamOptionsIntent, SteamOptionsState,

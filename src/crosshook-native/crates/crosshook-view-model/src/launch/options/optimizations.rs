@@ -15,6 +15,9 @@
 //! active preset's table).
 
 pub mod presets;
+mod record;
+
+pub use record::OptimizationsRecord;
 
 use crate::launch::LaunchMethod;
 
