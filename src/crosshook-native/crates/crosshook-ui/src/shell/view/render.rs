@@ -31,6 +31,7 @@ impl Render for Shell {
         self.ensure_proton_manager(cx);
         self.ensure_community(window, cx);
         self.ensure_discover(window, cx);
+        self.ensure_host_tools(window, cx);
         self.ensure_install(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
@@ -140,6 +141,7 @@ impl Render for Shell {
                 ))
             }
             None if self.route() == Route::Community => self.build_community(&theme, window, cx),
+            None if self.host_tools_page().is_some() => self.build_host_tools(window, cx),
             None => match (
                 self.library_page().cloned(),
                 self.proton_manager_page().cloned(),

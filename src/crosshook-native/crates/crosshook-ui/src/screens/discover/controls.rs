@@ -10,7 +10,7 @@ use gpui::{
 };
 
 /// A text button.
-pub(super) fn button(
+pub(crate) fn button(
     theme: &Theme,
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
@@ -37,7 +37,7 @@ pub(super) fn button(
 }
 
 /// A pressable chip (`aria-pressed`), accent-tinted while pressed.
-pub(super) fn chip(
+pub(crate) fn chip(
     theme: &Theme,
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
@@ -83,7 +83,7 @@ pub(super) fn chip(
 }
 
 /// A small status pill.
-pub(super) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) -> Div {
+pub(crate) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) -> Div {
     styles::tone(theme, tone)
         .apply(div())
         .flex_none()
@@ -95,7 +95,7 @@ pub(super) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) ->
 }
 
 /// A banner strip: tone-tinted text with optional trailing controls.
-pub(super) fn banner(
+pub(crate) fn banner(
     theme: &Theme,
     tone: Tone,
     text: impl Into<SharedString>,
@@ -117,7 +117,7 @@ pub(super) fn banner(
 }
 
 /// A section: a heading row (title, count, trailing controls) above `body`.
-pub(super) fn section(
+pub(crate) fn section(
     theme: &Theme,
     title: &str,
     count: Option<usize>,
@@ -152,7 +152,7 @@ pub(super) fn section(
 }
 
 /// A muted line, for empty and loading states.
-pub(super) fn muted(theme: &Theme, text: impl Into<SharedString>) -> AnyElement {
+pub(crate) fn muted(theme: &Theme, text: impl Into<SharedString>) -> AnyElement {
     styles::text(theme, TextRole::Muted)
         .apply(div())
         .py(theme.spacing(8.0))

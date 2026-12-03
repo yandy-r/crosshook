@@ -311,8 +311,11 @@ const HOST_TOOLS: RouteInfo = RouteInfo {
               everything CrossHook delegates to your host.",
     art: Icon::ArtHostTools,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: GamepadRouteContract {
+        default_focus: "host-tools.refresh",
+        ..UNPORTED
+    },
 };
 
 const PROTON_MANAGER: RouteInfo = RouteInfo {

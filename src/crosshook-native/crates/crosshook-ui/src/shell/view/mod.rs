@@ -15,6 +15,7 @@ mod gamepad;
 mod gamepad_tests;
 mod hero;
 mod hero_launch;
+mod host_tools;
 mod launch;
 mod nags;
 #[cfg(all(test, feature = "test-support"))]
@@ -95,6 +96,9 @@ pub struct ShellHost {
     /// The Discover page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub discover: Option<DiscoverHost>,
+    /// The Host Tools page's link to the app. `None` keeps the unported
+    /// placeholder on its route. The page is built on its first visit.
+    pub host_tools: Option<crate::screens::host_tools::HostToolsHost>,
     /// The Install & Run page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub install: Option<InstallHost>,
@@ -186,6 +190,8 @@ pub struct Shell {
     community_export: Option<Entity<crate::screens::community::ExportPicker>>,
     /// Built on the first visit to Discover (its mount reads settings).
     discover: Option<Entity<DiscoverScreen>>,
+    /// Built on the first visit to Host Tools (its mount reads the snapshot).
+    host_tools: Option<Entity<crate::screens::host_tools::HostToolsScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
     install: Option<Entity<InstallScreen>>,
     /// Hero Detail, created with the Library when its host is given.
@@ -367,6 +373,7 @@ impl Shell {
             community_import: community::ImportFlow::default(),
             community_export: None,
             discover: None,
+            host_tools: None,
             install: None,
             hero,
             pending_focus: None,
@@ -493,6 +500,7 @@ impl Shell {
             Route::ProtonManager => self.host.proton_manager.is_some(),
             Route::Community => self.host.community.is_some(),
             Route::Discover => self.host.discover.is_some(),
+            Route::HostTools => self.host.host_tools.is_some() && self.nags.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
             _ => false,

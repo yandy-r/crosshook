@@ -102,6 +102,9 @@ pub struct NagRegistry {
     reload_needed: bool,
     /// A probe was requested and its answer has not arrived.
     probing: bool,
+    /// How many probes answered (success or failure), so a page that shares
+    /// this probe can tell a new answer from one it already saw.
+    answered: u64,
 }
 
 impl NagRegistry {
@@ -260,6 +263,20 @@ impl NagRegistry {
         self.resetting
     }
 
+    /// Whether a readiness probe is running.
+    #[must_use]
+    pub fn is_probing(&self) -> bool {
+        self.probing
+    }
+
+    /// How many readiness probes answered so far (success or failure). The
+    /// Host Tools page re-reads the persisted snapshot after each new one,
+    /// and shows [`Self::load_error`] when it failed.
+    #[must_use]
+    pub fn probe_answers(&self) -> u64 {
+        self.answered
+    }
+
     fn reload(&mut self) -> Vec<Effect> {
         self.request += 1;
         self.probing = true;
@@ -294,6 +311,7 @@ impl ViewModel for NagRegistry {
             }
             Intent::Loaded(id, result) if id == self.request => match result {
                 Ok(mut inputs) => {
+                    self.answered += 1;
                     self.probing = false;
                     self.reload_needed = false;
                     // Ordered by request: a refresh requested after this probe
@@ -308,6 +326,7 @@ impl ViewModel for NagRegistry {
                     self.load_error = None;
                 }
                 Err(error) => {
+                    self.answered += 1;
                     self.probing = false;
                     self.load_error = Some(error);
                 }
@@ -387,6 +406,8 @@ impl ViewModel for NagRegistry {
     }
 }
 
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod reset_tests;
 #[cfg(test)]

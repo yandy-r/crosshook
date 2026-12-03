@@ -41,6 +41,7 @@ mod gpui_tokio;
 pub mod handoff;
 mod hero;
 mod hero_trainer;
+pub mod host_tools;
 mod install;
 mod keyed;
 mod launch;

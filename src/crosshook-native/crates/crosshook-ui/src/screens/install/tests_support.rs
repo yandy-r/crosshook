@@ -471,6 +471,7 @@ pub(super) fn open(
         proton_manager: None,
         community: None,
         discover: None,
+        host_tools: None,
         settings: None,
         nags: None,
         install: Some(InstallHost {
