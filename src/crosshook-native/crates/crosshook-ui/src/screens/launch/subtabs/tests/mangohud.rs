@@ -316,7 +316,7 @@ fn an_unavailable_capability_warns_and_disables_the_body(cx: &mut TestAppContext
     cx.run_until_parked();
     sim.render(cx);
     let banner = sim.find(cx, "launch.options.mangohud.capability");
-    assert_eq!(banner.role(), Some(gpui::Role::Note));
+    assert_eq!(banner.role(), Some(gpui::Role::Alert));
     assert!(sim.drawn(cx, "banner:MangoHud is not installed.").is_some());
     assert!(sim
         .drawn(cx, "launch.options.mangohud.body.disabled")

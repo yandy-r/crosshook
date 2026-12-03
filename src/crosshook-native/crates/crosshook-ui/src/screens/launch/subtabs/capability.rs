@@ -162,12 +162,12 @@ pub(super) fn banner(
             .flex_col()
             .gap(theme.spacing(8.0))
             .debug_selector(move || selector.clone())
-            .child(section::banner(
-                theme,
-                ElementId::Name(id.into()),
-                rationale,
-                tone,
-            ))
+            .child(if gate.unavailable {
+                // Classic's `role="alert"` while unavailable, else `"note"`.
+                section::alert_banner(theme, ElementId::Name(id.into()), rationale, tone)
+            } else {
+                section::banner(theme, ElementId::Name(id.into()), rationale, tone)
+            })
             .when(!actions.is_empty(), |block| {
                 block.child(
                     div()

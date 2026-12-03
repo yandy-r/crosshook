@@ -25,7 +25,7 @@ use gpui::{
 
 use super::GamescopeForm;
 use crate::screens::launch::subtabs::capability;
-use crate::screens::launch::subtabs::section::{banner, text_line};
+use crate::screens::launch::subtabs::section::{alert_banner, banner, text_line};
 
 type OnEdit = Rc<dyn Fn(GamescopeEdit, &mut App)>;
 
@@ -103,7 +103,13 @@ impl GamescopeForm {
             form = form.child(gate);
         }
         if let Some(warning) = self.record.session_warning(self.inside_session) {
-            form = form.child(ctx.note(ctx.id("session"), warning, Tone::Warning));
+            // Classic's `role="alert"`.
+            form = form.child(alert_banner(
+                theme,
+                ElementId::Name(ctx.id("session").into()),
+                warning,
+                Tone::Warning,
+            ));
         }
         if let Some(notice) = &self.derived_notice {
             form = form.child(ctx.note(ctx.id("derived"), notice, Tone::Info));

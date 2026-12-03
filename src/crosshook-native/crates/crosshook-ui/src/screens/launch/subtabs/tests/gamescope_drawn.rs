@@ -97,6 +97,8 @@ fn the_session_warning_follows_the_platform_facts(cx: &mut TestAppContext) {
         Some(SESSION_WARNING)
     );
     assert!(sim.drawn(cx, warning).is_some());
+    let banner = sim.find(cx, "launch.options.gamescope.session");
+    assert_eq!(banner.role(), Some(gpui::Role::Alert));
     // Only the probe the board made on mount: the panel never probes.
     assert_eq!(script.borrow().calls, ["load"]);
 
@@ -137,7 +139,7 @@ fn an_unavailable_capability_warns_and_disables_the_body(cx: &mut TestAppContext
     let tabs = tabs_with(&fake, cx);
     let (sim, tab) = drawn_tab(&tabs, cx);
     let banner = sim.find(cx, "launch.options.gamescope.capability");
-    assert_eq!(banner.role(), Some(gpui::Role::Note));
+    assert_eq!(banner.role(), Some(gpui::Role::Alert));
     assert!(sim
         .drawn(cx, "banner:Gamescope is not installed.")
         .is_some());
