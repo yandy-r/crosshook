@@ -61,6 +61,11 @@ impl PreparedImport {
     pub fn prefix_dependencies(&self) -> &[String] {
         &self.0.preview().required_prefix_deps
     }
+
+    /// Whether the draft had custom launch environment entries removed.
+    pub fn removed_launch_environment(&self) -> bool {
+        self.0.removed_launch_environment()
+    }
 }
 
 impl AppCommunity {

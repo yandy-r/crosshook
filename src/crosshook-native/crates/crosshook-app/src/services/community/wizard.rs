@@ -18,12 +18,30 @@ use crate::{AppError, AppErrorKind};
 pub struct CommunityImportReview {
     preview: CommunityImportPreview,
     catalog_path: Option<PathBuf>,
+    removed_launch_environment: bool,
 }
 
 impl CommunityImportReview {
+    fn new(mut preview: CommunityImportPreview, catalog_path: Option<PathBuf>) -> Self {
+        let removed_launch_environment = !preview.profile.launch.custom_env_vars.is_empty();
+        // Review and validation use the sanitized draft. Keep the original
+        // manifest intact for the catalog authorization check at save time.
+        preview.profile.launch.custom_env_vars.clear();
+        Self {
+            preview,
+            catalog_path,
+            removed_launch_environment,
+        }
+    }
+
     /// Metadata and initial draft shown during review.
     pub fn preview(&self) -> &CommunityImportPreview {
         &self.preview
+    }
+
+    /// Whether the source supplied a custom launch environment.
+    pub fn removed_launch_environment(&self) -> bool {
+        self.removed_launch_environment
     }
 }
 
@@ -36,10 +54,7 @@ impl CommunityService {
         let service = self.clone();
         run_blocking(move || {
             let preview = service.read_catalog_review(&path)?;
-            Ok(CommunityImportReview {
-                preview,
-                catalog_path: Some(path),
-            })
+            Ok(CommunityImportReview::new(preview, Some(path)))
         })
         .await
     }
@@ -49,10 +64,10 @@ impl CommunityService {
         &self,
         path: PathBuf,
     ) -> Result<CommunityImportReview, AppError> {
-        Ok(CommunityImportReview {
-            preview: self.prepare_import(path).await?,
-            catalog_path: None,
-        })
+        Ok(CommunityImportReview::new(
+            self.prepare_import(path).await?,
+            None,
+        ))
     }
 
     /// Saves the edited draft under a new profile name. A catalog import
@@ -81,6 +96,9 @@ impl CommunityService {
             })
             .await?;
         }
+        // The editor has no environment review in this flow. Enforce the
+        // import policy at the write boundary even for a modified draft.
+        profile.launch.custom_env_vars.clear();
         self.writer.create(name, profile).await?;
         Ok(())
     }

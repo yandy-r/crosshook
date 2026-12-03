@@ -67,6 +67,21 @@ pub(super) fn build(
                         .map(|(label, value)| fact(label, &value)),
                 )
                 .child(name)
+                .when(review.removed_launch_environment(), |view| {
+                    view.child(
+                        styles::tone(&theme, Tone::Warning)
+                            .apply(
+                                div()
+                                    .id("community.import.environment-removed")
+                                    .role(gpui::Role::Status),
+                            )
+                            .debug_selector(|| "community.import.environment-removed".to_owned())
+                            .p(theme.spacing(10.0))
+                            .child(
+                                "Custom launch environment entries from this source were removed.",
+                            ),
+                    )
+                })
                 .when(!review.prefix_dependencies().is_empty(), |view| {
                     view.child(prefix_warning(review.prefix_dependencies(), &theme))
                 })

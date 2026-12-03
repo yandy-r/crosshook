@@ -76,6 +76,9 @@ fn community_import_opens_the_editor_in_a_dismissible_modal(cx: &mut TestAppCont
     activate(&shell, cx, manifest);
     await_element(&sim, cx, "profile-editor.profile");
     assert!(sim
+        .drawn(cx, "community.import.environment-removed")
+        .is_some());
+    assert!(sim
         .drawn(cx, "community.import.prefix-dependencies")
         .is_some());
     let modal = shell.update(cx, |shell, cx| {

@@ -70,6 +70,10 @@ impl FixtureApp {
         let mut profile = GameProfile::default();
         profile.launch.method = "native".to_owned();
         profile
+            .launch
+            .custom_env_vars
+            .insert("COMMUNITY_FIXTURE".into(), "source".into());
+        profile
             .trainer
             .required_protontricks
             .push("vcrun2019".to_owned());
