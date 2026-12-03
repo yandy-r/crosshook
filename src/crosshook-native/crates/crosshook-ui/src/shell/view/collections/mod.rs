@@ -30,6 +30,8 @@ pub struct State {
     pub rows: Vec<CollectionRow>,
     pub loaded: bool,
     pub error: Option<String>,
+    /// Bumped by each reload; only the newest reload's answer is applied.
+    reload_generation: u64,
     name_input: Entity<TextInputState>,
     desc_input: Entity<TextInputState>,
     dialog: Rc<RefCell<Option<Dialog>>>,
@@ -41,6 +43,7 @@ impl State {
             rows: Vec::new(),
             loaded: false,
             error: None,
+            reload_generation: 0,
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
             desc_input: cx.new(|cx| TextInputState::new(window, cx)),
             dialog: Rc::default(),
@@ -94,8 +97,15 @@ impl Shell {
             self.collections.loaded = true;
             return;
         }
+        self.collections.reload_generation += 1;
+        let generation = self.collections.reload_generation;
         let read = port.list();
-        call(cx, read, |shell: &mut Shell, result, cx| {
+        call(cx, read, move |shell: &mut Shell, result, cx| {
+            // A newer reload started after this one: its answer wins, even if
+            // this older read finishes later.
+            if generation != shell.collections.reload_generation {
+                return;
+            }
             shell.collections.loaded = true;
             match result {
                 Ok(rows) => {

@@ -22,6 +22,9 @@ struct Store {
     fail_descriptions: usize,
     /// Every `set_description` call, in order.
     descriptions: Vec<(String, Option<String>)>,
+    /// While true, `list` answers only when its sender in `held_lists` fires.
+    hold_lists: bool,
+    held_lists: Vec<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, Default)]
@@ -100,8 +103,9 @@ impl CollectionsPort for FakeCollections {
     }
 
     fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>> {
-        let store = self.0.borrow();
-        Box::pin(ready(Ok(store
+        let mut store = self.0.borrow_mut();
+        // Snapshot now, so a held read answers with what the store held when it began.
+        let rows: Vec<CollectionRow> = store
             .all
             .iter()
             .map(|row| CollectionRow {
@@ -110,7 +114,16 @@ impl CollectionsPort for FakeCollections {
                 description: None,
                 profile_count: store.members.iter().filter(|(id, _)| id == &row.id).count(),
             })
-            .collect())))
+            .collect();
+        if store.hold_lists {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_lists.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                Ok(rows)
+            });
+        }
+        Box::pin(ready(Ok(rows)))
     }
 
     fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>> {
@@ -423,5 +436,36 @@ fn a_failed_description_retry_keeps_the_retry_toast(cx: &mut TestAppContext) {
     assert_eq!(
         store.0.borrow().descriptions,
         [wanted.clone(), wanted.clone(), wanted]
+    );
+}
+
+#[gpui::test]
+fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    store.0.borrow_mut().hold_lists = true;
+    // The older read sees the store before the new collection exists.
+    view.update(cx, Shell::reload_collections);
+    store.0.borrow_mut().all.push(CollectionSummary {
+        id: "late".into(),
+        name: "Late".into(),
+    });
+    view.update(cx, Shell::reload_collections);
+    let mut held = std::mem::take(&mut store.0.borrow_mut().held_lists);
+    assert_eq!(held.len(), 2);
+    // The newer read answers first, then the older one.
+    let _ = held.remove(1).send(());
+    cx.run_until_parked();
+    let _ = held.remove(0).send(());
+    cx.run_until_parked();
+    let names: Vec<String> = view.read_with(cx, |shell, _| {
+        shell
+            .collection_rows()
+            .iter()
+            .map(|row| row.name.clone())
+            .collect()
+    });
+    assert!(
+        names.contains(&"Late".to_owned()),
+        "sidebar rows: {names:?}"
     );
 }
