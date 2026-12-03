@@ -1,5 +1,7 @@
 //! The Windows-version repair confirmation: Escape and the controller's B
 //! close it without starting the repair, and focus returns to its button.
+//! Escape on the install confirmation starts nothing either (B is covered by
+//! `install_confirmation_can_be_cancelled_and_completion_refreshes`).
 
 use crosshook_view_model::launch::RepairPrompt;
 use crosshook_widgets::overlay::DismissOverlayBack;
@@ -50,4 +52,26 @@ fn gamepad_b_closes_the_repair_confirm_without_repairing(cx: &mut TestAppContext
     dismissing_does_not_repair(&host, &fake, cx, |cx| {
         cx.update(|window, cx| window.dispatch_action(Box::new(DismissOverlayBack), cx));
     });
+}
+
+#[gpui::test]
+fn escape_closes_the_install_confirm_without_installing(cx: &mut TestAppContext) {
+    let (host, fake, cx) = open(cx);
+    activate(&host, cx, "prefix-deps.install-all");
+    assert_eq!(depth(&host, cx), 1, "the install asks first");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&host, cx), 0);
+    assert!(fake.install.borrow().is_none(), "dismissing never installs");
+    assert_eq!(
+        focused(&host, cx).as_deref(),
+        Some("prefix-deps.install-all")
+    );
+
+    activate(&host, cx, "prefix-deps.install-all");
+    accept(cx);
+    assert!(
+        fake.install.borrow().is_some(),
+        "the same confirm still installs"
+    );
 }

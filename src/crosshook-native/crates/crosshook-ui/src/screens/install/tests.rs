@@ -592,3 +592,5 @@ fn navigating_away_and_back_preserves_the_running_job(cx: &mut TestAppContext) {
     o.cx.run_until_parked();
     assert_eq!(o.stage(), RunStage::Succeeded);
 }
+
+mod run_keys;

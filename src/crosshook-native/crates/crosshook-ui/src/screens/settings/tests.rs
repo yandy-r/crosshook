@@ -376,6 +376,13 @@ fn scan_select_confirm_cleans_up_and_the_history_row_appears(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(depth(&view, cx), 0);
     assert!(cleanups(&log).is_empty());
+    // Escape closes it the same way.
+    press(&view, cx, REMOVE_ID);
+    assert_eq!(depth(&view, cx), 1);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+    assert!(cleanups(&log).is_empty(), "Escape deletes nothing");
 
     press(&view, cx, REMOVE_ID);
     assert_eq!(depth(&view, cx), 1);
