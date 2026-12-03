@@ -134,11 +134,18 @@ pub fn version_label(status: Option<&str>) -> &'static str {
 /// the names CrossHook stores: case-insensitive first, lowercase before uppercase on
 /// a tie.
 pub fn locale_cmp(a: &str, b: &str) -> Ordering {
-    let folded = a
-        .chars()
-        .flat_map(char::to_lowercase)
-        .cmp(b.chars().flat_map(char::to_lowercase));
-    folded.then_with(|| {
+    folded_cmp(&fold(a), a, &fold(b), b)
+}
+
+/// `value` lowercased, the primary key of [`locale_cmp`].
+fn fold(value: &str) -> String {
+    value.chars().flat_map(char::to_lowercase).collect()
+}
+
+/// [`locale_cmp`] over already folded keys (sorting folds each name once, not per
+/// comparison): folded order, then lowercase before uppercase at the first difference.
+fn folded_cmp(folded_a: &str, a: &str, folded_b: &str, b: &str) -> Ordering {
+    folded_a.cmp(folded_b).then_with(|| {
         a.chars()
             .zip(b.chars())
             .find(|(x, y)| x != y)
@@ -146,6 +153,21 @@ pub fn locale_cmp(a: &str, b: &str) -> Ordering {
                 y.is_lowercase().cmp(&x.is_lowercase())
             })
     })
+}
+
+/// The folded text keys of one report.
+struct Keys {
+    name: String,
+    method: String,
+}
+
+impl Keys {
+    fn of(report: &Report) -> Self {
+        Self {
+            name: fold(&report.name),
+            method: fold(&report.launch_method),
+        }
+    }
 }
 
 /// The last-success timestamp, `""` when unknown (Classic's `?? ''`).
@@ -164,17 +186,23 @@ fn metadata_cmp<T: Ord>(a: &Report, b: &Report, key: impl Fn(&Report) -> T) -> O
 /// Classic's comparator: favorites first whatever the direction, then the column
 /// (with its tie-breaks), flipped for descending.
 pub fn compare(a: &Report, b: &Report, sort: Sort) -> Ordering {
+    compare_keyed((a, &Keys::of(a)), (b, &Keys::of(b)), sort)
+}
+
+fn compare_keyed((a, ka): (&Report, &Keys), (b, kb): (&Report, &Keys), sort: Sort) -> Ordering {
     let favorite = b.is_favorite().cmp(&a.is_favorite());
     if favorite != Ordering::Equal {
         return favorite;
     }
-    let by_name = || locale_cmp(&a.name, &b.name);
+    let by_name = || folded_cmp(&ka.name, &a.name, &kb.name, &b.name);
     let order = match sort.field {
         SortField::Name => by_name(),
         SortField::Status => a.status.rank().cmp(&b.status.rank()).then_with(by_name),
         SortField::Issues => a.issues.len().cmp(&b.issues.len()),
         SortField::LastSuccess => last_success(a).cmp(last_success(b)),
-        SortField::LaunchMethod => locale_cmp(&a.launch_method, &b.launch_method),
+        SortField::LaunchMethod => {
+            folded_cmp(&ka.method, &a.launch_method, &kb.method, &b.launch_method)
+        }
         SortField::Failures => metadata_cmp(a, b, |r| {
             r.metadata.as_ref().map_or(0, |m| m.failure_count_30d)
         }),
@@ -211,9 +239,18 @@ pub fn visible<R: Borrow<Report>>(
     query: &str,
     sort: Sort,
 ) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..reports.len())
-        .filter(|&index| matches(reports[index].borrow(), filter, query))
+    let query = query.trim().to_lowercase();
+    let mut shown: Vec<(usize, Keys)> = reports
+        .iter()
+        .enumerate()
+        .filter(|(_, report)| {
+            let report = (*report).borrow();
+            filter.matches(report) && (query.is_empty() || fold(&report.name).contains(&query))
+        })
+        .map(|(index, report)| (index, Keys::of(report.borrow())))
         .collect();
-    order.sort_by(|&a, &b| compare(reports[a].borrow(), reports[b].borrow(), sort));
-    order
+    shown.sort_by(|(a, ka), (b, kb)| {
+        compare_keyed((reports[*a].borrow(), ka), (reports[*b].borrow(), kb), sort)
+    });
+    shown.into_iter().map(|(index, _)| index).collect()
 }
