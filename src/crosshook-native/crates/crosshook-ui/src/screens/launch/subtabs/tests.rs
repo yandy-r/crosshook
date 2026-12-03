@@ -20,11 +20,13 @@ mod gamescope;
 mod gamescope_drawn;
 mod mangohud;
 mod optimizations;
+mod optimizations_keys;
 mod protondb;
 mod protondb_modal;
 mod protondb_switch;
 mod steam;
 mod switching;
+mod traversal;
 
 pub(crate) use fake::Fake;
 

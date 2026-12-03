@@ -7,6 +7,7 @@ use std::future::ready;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crosshook_view_model::error::ServiceError;
 use crosshook_view_model::file_dialog::TypedPath;
 use crosshook_view_model::settings::diagnostics::{
     DiagnosticsEffect, DiagnosticsIntent, DiagnosticsModel, ExportDone, ExportPhase,
@@ -45,10 +46,12 @@ pub(super) struct Log {
     /// reports after the two fixed ones.
     pub(super) extra_prefixes: usize,
     cleaned: bool,
-    exports: Vec<DiagnosticsEffect>,
+    pub(super) exports: Vec<DiagnosticsEffect>,
     copied: Vec<String>,
     opened: Vec<PathBuf>,
-    pick: Option<PathBuf>,
+    pub(super) pick: Option<PathBuf>,
+    /// When set, the export runner answers with this error instead of a bundle.
+    pub(super) export_error: Option<ServiceError>,
 }
 
 pub(super) type Shared = Rc<RefCell<Log>>;
@@ -157,7 +160,11 @@ struct FakeExport(Shared);
 impl EffectRunner<DiagnosticsModel> for FakeExport {
     fn run(&self, effect: DiagnosticsEffect) -> LocalFuture<Option<DiagnosticsIntent>> {
         self.0.borrow_mut().exports.push(effect.clone());
+        let failure = self.0.borrow().export_error.clone();
         let answer = match effect {
+            DiagnosticsEffect::Export { .. } if failure.is_some() => {
+                failure.map(|error| DiagnosticsIntent::Exported(Err(error)))
+            }
             DiagnosticsEffect::Export { path, .. } => {
                 Some(DiagnosticsIntent::Exported(Ok(ExportDone {
                     display: path.display().to_string().replace("/home/u", "~"),
@@ -226,18 +233,28 @@ pub(super) fn open(
     cx: &mut TestAppContext,
     section: SettingsSection,
 ) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
-    open_with(cx, section, None)
+    open_with(cx, section, None, Rc::new(Defaults))
+}
+
+/// [`open`] with `runner` answering the page's effects (load, saves).
+pub(super) fn open_with_runner(
+    cx: &mut TestAppContext,
+    section: SettingsSection,
+    runner: Rc<dyn EffectRunner<SettingsPageModel>>,
+) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
+    open_with(cx, section, None, runner)
 }
 
 fn open_with(
     cx: &mut TestAppContext,
     section: SettingsSection,
     setup_wizard: Option<super::SetupWizardFn>,
+    runner: Rc<dyn EffectRunner<SettingsPageModel>>,
 ) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
     let log: Shared = Rc::default();
     let opened = log.clone();
     let settings = SettingsHost {
-        runner: Rc::new(Defaults),
+        runner,
         dialogs: Rc::new(FakeDialogs(log.clone())),
         links: Rc::new(NoLinks),
         on_section: None,
@@ -320,7 +337,7 @@ pub(super) fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl I
     cx.run_until_parked();
 }
 
-fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
     view.read_with(cx, |shell, cx| shell.overlays().depth(cx))
 }
 
@@ -464,6 +481,7 @@ fn the_setup_wizard_button_calls_the_shell_callback(cx: &mut TestAppContext) {
         cx,
         SettingsSection::General,
         Some(Rc::new(move |_, _| counted.set(counted.get() + 1))),
+        Rc::new(Defaults),
     );
     press(&view, cx, SETUP_WIZARD_ID);
     assert_eq!(runs.get(), 1, "Enter on the button opens the wizard once");

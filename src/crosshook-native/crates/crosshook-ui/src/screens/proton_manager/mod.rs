@@ -20,7 +20,11 @@ mod status;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_a11y;
+#[cfg(test)]
 mod tests_frame_budget;
+#[cfg(test)]
+mod tests_interaction;
 pub mod uninstall_confirm;
 
 use std::rc::Rc;

@@ -2,177 +2,26 @@
 //! bridge's effect runner, driven by keys, focus and scripted progress.
 
 use std::cell::RefCell;
-use std::future::ready;
 use std::rc::Rc;
 
-use crosshook_view_model::proton_manager::migration::{
-    BatchSummary, MigrationRequest, MigrationScan, ProtonField, ReviewNotice, RowOutcome,
-    Suggestion,
-};
-use crosshook_view_model::proton_manager::{
-    Banner, CatalogPage, CatalogVersion, ChecksumKind, InstallPhase, InstallProgress, InstallRoot,
-    InstalledTool, ProviderInfo, RootKind, UninstallPlan, VersionKey,
-};
+use crosshook_view_model::proton_manager::migration::{ProtonField, ReviewNotice, Suggestion};
+use crosshook_view_model::proton_manager::{Banner, InstallPhase, InstallProgress, InstalledTool};
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusId;
 use crosshook_widgets::theme::Theme;
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
-use tokio::sync::mpsc::UnboundedSender;
 
 use super::{
     available, header, installed, migration_review, status, ProtonManagerHost, ProtonManagerScreen,
 };
-use crate::bridge::{
-    LocalFuture, ProgressFeed, ProgressFeeds, ProtonDefaults, ProtonManagerEffects,
-    ProtonManagerPort,
-};
+use crate::bridge::{ProgressFeeds, ProtonManagerEffects};
 use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Route, Shell, ShellHost};
 
-#[derive(Default)]
-pub(super) struct Backend {
-    catalog_loads: Vec<(String, bool)>,
-    installs: Vec<(VersionKey, String)>,
-    cancels: Vec<String>,
-    cancel_answer: Option<ServiceError>,
-    refuse_install: Option<ServiceError>,
-    /// The test's end of each started install's feed.
-    pub(super) feeds: Vec<UnboundedSender<InstallProgress>>,
-    installed: Vec<InstalledTool>,
-    plans: Vec<String>,
-    removals: Vec<String>,
-    scans: usize,
-    stale: Vec<Suggestion>,
-    migrated: Vec<Vec<MigrationRequest>>,
-}
+mod fake;
 
-#[derive(Clone, Default)]
-struct Fake(Rc<RefCell<Backend>>);
-
-impl ProtonManagerPort for Fake {
-    fn defaults(&self) -> LocalFuture<Result<ProtonDefaults, ServiceError>> {
-        Box::pin(ready(Ok(ProtonDefaults::default())))
-    }
-    fn providers(&self) -> LocalFuture<Vec<ProviderInfo>> {
-        Box::pin(ready(vec![
-            ProviderInfo {
-                id: "ge-proton".into(),
-                display_name: "GE-Proton".into(),
-                supports_install: true,
-                checksum: ChecksumKind::Sha512Sidecar,
-            },
-            ProviderInfo {
-                id: "proton-cachyos".into(),
-                display_name: "Proton-CachyOS".into(),
-                supports_install: true,
-                checksum: ChecksumKind::Sha256Manifest,
-            },
-        ]))
-    }
-    fn roots(&self) -> LocalFuture<Result<Vec<InstallRoot>, ServiceError>> {
-        Box::pin(ready(Ok(vec![InstallRoot {
-            kind: RootKind::NativeSteam,
-            path: "/home/u/.steam/root/compatibilitytools.d".into(),
-            display: "~/.steam/root/compatibilitytools.d".into(),
-            writable: true,
-        }])))
-    }
-    fn installs(&self) -> LocalFuture<Result<Vec<InstalledTool>, ServiceError>> {
-        Box::pin(ready(Ok(self.0.borrow().installed.clone())))
-    }
-    fn catalog(
-        &self,
-        provider: String,
-        force: bool,
-    ) -> LocalFuture<Result<CatalogPage, ServiceError>> {
-        self.0
-            .borrow_mut()
-            .catalog_loads
-            .push((provider.clone(), force));
-        // Built when the future is polled, like the production port's off-thread work, so it is
-        // not charged to the UI update that dispatched the effect.
-        Box::pin(async move {
-            let versions = (0..300)
-                .map(|n| CatalogVersion {
-                    key: VersionKey::new(provider.clone(), format!("{provider}-{n:03}")),
-                    published_at: Some(format!("2025-01-01T00:{:02}:{:02}Z", n / 60, n % 60)),
-                    asset_size: Some(500 << 20),
-                })
-                .collect();
-            Ok(CatalogPage {
-                versions,
-                stale: false,
-                offline: false,
-            })
-        })
-    }
-    fn start_install(
-        &self,
-        key: VersionKey,
-        root: String,
-    ) -> LocalFuture<Result<(String, ProgressFeed), ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        if let Some(error) = backend.refuse_install.clone() {
-            return Box::pin(ready(Err(error)));
-        }
-        backend.installs.push((key.clone(), root));
-        let (tx, feed) = ProgressFeed::scripted();
-        backend.feeds.push(tx);
-        Box::pin(ready(Ok((format!("op-{}", backend.feeds.len()), feed))))
-    }
-    fn cancel(&self, op_id: String) -> LocalFuture<Result<(), ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        backend.cancels.push(op_id);
-        let answer = backend.cancel_answer.clone().map_or(Ok(()), Err);
-        Box::pin(ready(answer))
-    }
-    fn plan_uninstall(&self, path: String) -> LocalFuture<Result<UninstallPlan, ServiceError>> {
-        self.0.borrow_mut().plans.push(path);
-        Box::pin(ready(Ok(UninstallPlan {
-            conflicting_app_ids: vec!["620".into()],
-        })))
-    }
-    fn migration_scan(&self) -> LocalFuture<Result<MigrationScan, ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        backend.scans += 1;
-        Box::pin(ready(Ok(MigrationScan {
-            suggestions: backend.stale.clone(),
-            unmatched: Vec::new(),
-        })))
-    }
-    fn migration_apply(
-        &self,
-        request: MigrationRequest,
-    ) -> LocalFuture<Result<RowOutcome, ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        backend
-            .stale
-            .retain(|s| s.profile_name != request.profile_name);
-        backend.migrated.push(vec![request]);
-        Box::pin(ready(Ok(RowOutcome::Applied)))
-    }
-    fn migration_apply_batch(
-        &self,
-        requests: Vec<MigrationRequest>,
-    ) -> LocalFuture<Result<BatchSummary, ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        backend
-            .stale
-            .retain(|s| !requests.iter().any(|r| r.profile_name == s.profile_name));
-        let applied = requests.len();
-        backend.migrated.push(requests);
-        Box::pin(ready(Ok(BatchSummary {
-            applied,
-            ..BatchSummary::default()
-        })))
-    }
-    fn uninstall(&self, path: String) -> LocalFuture<Result<(), ServiceError>> {
-        let mut backend = self.0.borrow_mut();
-        backend.installed.retain(|tool| tool.path != path);
-        backend.removals.push(path);
-        Box::pin(ready(Ok(())))
-    }
-}
+pub(super) use fake::Backend;
+use fake::Fake;
 
 pub(super) fn open(
     cx: &mut TestAppContext,
@@ -180,7 +29,7 @@ pub(super) fn open(
     open_with(cx, Backend::default())
 }
 
-fn open_with(
+pub(super) fn open_with(
     cx: &mut TestAppContext,
     backend: Backend,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
@@ -409,9 +258,9 @@ fn an_offline_refusal_is_shown_and_nothing_runs(cx: &mut TestAppContext) {
     assert_eq!(cards, 0);
 }
 
-const TOOL: &str = "/home/u/.steam/root/compatibilitytools.d/GE-Proton9-1";
+pub(super) const TOOL: &str = "/home/u/.steam/root/compatibilitytools.d/GE-Proton9-1";
 
-fn with_tool() -> Backend {
+pub(super) fn with_tool() -> Backend {
     Backend {
         installed: vec![InstalledTool {
             name: "GE-Proton9-1".into(),
@@ -423,7 +272,7 @@ fn with_tool() -> Backend {
     }
 }
 
-fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
     view.read_with(cx, |shell, cx| shell.overlays().depth(cx))
 }
 
@@ -472,7 +321,7 @@ fn an_armed_confirm_uninstalls_and_the_list_refreshes(cx: &mut TestAppContext) {
     );
 }
 
-fn stale(name: &str, confidence: f64) -> Suggestion {
+pub(super) fn stale(name: &str, confidence: f64) -> Suggestion {
     Suggestion {
         profile_name: name.into(),
         field: ProtonField::SteamProton,
@@ -485,7 +334,7 @@ fn stale(name: &str, confidence: f64) -> Suggestion {
     }
 }
 
-fn open_review(
+pub(super) fn open_review(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
     let backend = Backend {
@@ -503,7 +352,7 @@ fn open_review(
     (view, cx, backend)
 }
 
-fn modal_id(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) -> String {
+pub(super) fn modal_id(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) -> String {
     let page = screen(view, cx);
     let id = page.read_with(cx, |s, _| s.migration_modal.expect("modal open"));
     format!("overlay.{}.{suffix}", id.get())

@@ -455,6 +455,12 @@ pub use general::{RESET_TIPS_ID, RETRY_PROBE_ID};
 mod tests;
 #[cfg(test)]
 mod tests_frame_budget;
+#[cfg(test)]
+mod tests_sections;
+#[cfg(test)]
+mod tests_storage_export;
+#[cfg(test)]
+mod tests_traversal;
 
 /// Builds the page content (nav + section pane) and registers its
 /// controls with `focus`, in Tab order. The shell places it under the
