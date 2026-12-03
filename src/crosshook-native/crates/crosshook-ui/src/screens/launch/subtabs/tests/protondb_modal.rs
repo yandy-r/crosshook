@@ -118,6 +118,25 @@ fn page(fake: &Fake, with_overlays: bool, cx: &mut TestAppContext) -> Page {
     }
 }
 
+/// Flushes every pending write, lets the app settle, and asserts that nothing reached the
+/// profile: no Environment write, no checked accept, no optimization write.
+fn assert_nothing_written(fake: &Fake, page: &Page, cx: &mut TestAppContext) {
+    page.tabs.update(cx, LaunchSubTabs::flush);
+    cx.run_until_parked();
+    let backend = fake.0.borrow();
+    assert!(
+        backend.saves.is_empty(),
+        "environment writes: {:?}",
+        backend.saves
+    );
+    assert!(backend.accepts.is_empty(), "accepts: {:?}", backend.accepts);
+    assert!(
+        backend.optimization_saves.is_empty(),
+        "optimization writes: {:?}",
+        backend.optimization_saves
+    );
+}
+
 const APPLY_GROUP: &str = "launch.options.protondb.group.0.apply";
 
 #[gpui::test]
@@ -139,7 +158,7 @@ fn a_conflict_opens_the_modal_listing_the_keys_and_nothing_is_applied(cx: &mut T
     ] {
         assert!(page.sim.drawn(cx, selector).is_some(), "{selector}");
     }
-    assert!(fake.0.borrow().saves.is_empty(), "nothing is applied yet");
+    assert_nothing_written(&fake, &page, cx);
     let dialog = page.sim.find(cx, "launch.options.protondb.overwrite");
     assert_eq!(dialog.role(), Some(gpui::Role::Group));
 }
@@ -159,7 +178,7 @@ fn cancel_closes_the_modal_and_leaves_the_profile_untouched(cx: &mut TestAppCont
             .is_none(),
         "no confirmation is left drawn inline"
     );
-    assert!(fake.0.borrow().saves.is_empty(), "no write happened");
+    assert_nothing_written(&fake, &page, cx);
     assert_eq!(
         fake.0.borrow().records.get("alpha"),
         Some(&record(&[("A", "old"), ("B", "old")])),
@@ -187,7 +206,7 @@ fn escape_cancels_like_the_button(cx: &mut TestAppContext) {
     page.sim.render(cx);
     assert_eq!(page.depth(cx), 0);
     assert!(!page.pending(cx), "dismissing is cancelling");
-    assert!(fake.0.borrow().saves.is_empty());
+    assert_nothing_written(&fake, &page, cx);
 }
 
 #[gpui::test]
@@ -255,9 +274,7 @@ fn a_profile_switch_closes_the_modal_without_applying(cx: &mut TestAppContext) {
     assert!(!page.pending(cx));
     // A late "Apply selected changes" has nothing to confirm.
     page.tabs.update(cx, LaunchSubTabs::protondb_confirm);
-    page.tabs.update(cx, LaunchSubTabs::flush);
-    cx.run_until_parked();
-    assert!(fake.0.borrow().saves.is_empty());
+    assert_nothing_written(&fake, &page, cx);
 }
 
 #[gpui::test]
@@ -269,11 +286,164 @@ fn without_overlays_a_conflict_is_declined_and_nothing_is_applied(cx: &mut TestA
     page.sim.render(cx);
     assert!(!page.pending(cx), "the unshowable confirmation is dropped");
     assert_eq!(status(&page.card, cx).as_deref(), Some(NOT_CONFIRMED));
-    page.tabs.update(cx, LaunchSubTabs::flush);
-    cx.run_until_parked();
-    assert!(fake.0.borrow().saves.is_empty());
+    assert_nothing_written(&fake, &page, cx);
     assert_eq!(
         env_record(&page.tabs, cx),
         Some(record(&[("A", "old"), ("B", "old")]))
+    );
+}
+
+/// Opens the modal with Apply on the group.
+fn open_modal(page: &Page, cx: &mut TestAppContext) {
+    page.sim.click(cx, APPLY_GROUP);
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert_eq!(page.depth(cx), 1, "the confirmation is open");
+}
+
+#[gpui::test]
+fn hiding_the_card_closes_the_modal_without_applying(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    // The profile stops being a Proton one: the card is hidden.
+    page.tabs.update(cx, |t, cx| {
+        t.sync_profile(with_app("alpha", LaunchMethod::Native, "620"), cx);
+    });
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert_eq!(page.depth(cx), 0);
+    assert!(!page.pending(cx));
+    assert_nothing_written(&fake, &page, cx);
+}
+
+#[gpui::test]
+fn another_app_id_closes_the_modal_without_applying(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    page.tabs.update(cx, |t, cx| {
+        t.sync_profile(with_app("alpha", LaunchMethod::ProtonRun, "730"), cx);
+    });
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert_eq!(page.depth(cx), 0);
+    assert!(!page.pending(cx));
+    assert_nothing_written(&fake, &page, cx);
+}
+
+#[gpui::test]
+fn syncing_again_while_the_modal_is_open_opens_no_second_modal(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    let first = page.card.read_with(cx, |card, _| card.overwrite_modal());
+    page.tabs.update(cx, LaunchSubTabs::sync_protondb_modal);
+    page.card.update(cx, |_, cx| cx.notify());
+    page.tabs.update(cx, LaunchSubTabs::sync_protondb_modal);
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert_eq!(page.depth(cx), 1);
+    assert_eq!(
+        page.card.read_with(cx, |card, _| card.overwrite_modal()),
+        first,
+        "the same modal"
+    );
+}
+
+#[gpui::test]
+fn a_dismissal_that_raced_a_card_change_cancels_instead_of_reopening(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    // The modal goes away under the card (as Escape does) and the card changes before
+    // the modal's own dismiss handler reaches it.
+    let id = page
+        .card
+        .read_with(cx, |card, _| card.overwrite_modal())
+        .expect("open");
+    cx.update(|cx| page.overlays.close(id, cx));
+    page.tabs.update(cx, LaunchSubTabs::sync_protondb_modal);
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert_eq!(page.depth(cx), 0, "no second modal");
+    assert!(
+        !page.pending(cx),
+        "the dismissal cancelled the confirmation"
+    );
+    assert_nothing_written(&fake, &page, cx);
+}
+
+#[gpui::test]
+fn closing_the_modal_leaves_another_overlay_above_it_alone(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    // Another dialog opens on top of the confirmation.
+    let above = cx.update(|cx| {
+        page.overlays.open_modal(
+            crosshook_widgets::overlay::ModalSpec::new("Another dialog"),
+            |_, _, _, _| gpui::div().into_any_element(),
+            cx,
+        )
+    });
+    let above = above.expect("room for a second modal");
+    page.tabs.update(cx, LaunchSubTabs::protondb_cancel);
+    cx.run_until_parked();
+    assert!(!page.pending(cx));
+    assert!(
+        cx.read(|cx| page.overlays.is_open(above, cx)),
+        "the other overlay was not closed with the confirmation"
+    );
+}
+
+#[gpui::test]
+fn releasing_the_sub_tabs_closes_the_modal(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let Page {
+        sim,
+        tabs,
+        card,
+        overlays,
+    } = page(&fake, true, cx);
+    sim.click(cx, APPLY_GROUP);
+    cx.run_until_parked();
+    assert_eq!(cx.read(|cx| overlays.depth(cx)), 1);
+    // The window (and with it the harness that holds the tabs) goes away.
+    cx.update_window(sim.window(), |_, window, _| window.remove_window())
+        .expect("window");
+    drop((card, tabs));
+    // Dropped entities are released when the app next flushes its effects.
+    cx.update(|_| {});
+    cx.run_until_parked();
+    assert_eq!(cx.read(|cx| overlays.depth(cx)), 0);
+    assert!(fake.0.borrow().saves.is_empty());
+}
+
+#[gpui::test]
+fn confirm_is_inert_end_to_end_while_the_profile_cannot_be_edited(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let page = page(&fake, true, cx);
+    open_modal(&page, cx);
+    // The Environment tab moves to another profile while the confirmation is open.
+    let environment = page.tabs.read_with(cx, |t, _| t.environment().clone());
+    environment.update(cx, |env, cx| {
+        env.sync_profile(Some(("beta".to_owned(), LaunchMethod::ProtonRun)), cx);
+    });
+    cx.run_until_parked();
+    page.sim.render(cx);
+    assert!(!page.tabs.read_with(cx, LaunchSubTabs::protondb_editable));
+    assert_eq!(page.depth(cx), 1);
+    page.click_in_modal(CONFIRM, cx);
+    assert_eq!(page.depth(cx), 1, "the disabled button did nothing");
+    assert!(page.pending(cx));
+    assert_nothing_written(&fake, &page, cx);
+    // Even a programmatic confirm applies nothing: the flow checks again.
+    page.tabs.update(cx, LaunchSubTabs::protondb_confirm);
+    cx.run_until_parked();
+    assert_nothing_written(&fake, &page, cx);
+    assert_eq!(
+        status(&page.card, cx).as_deref(),
+        Some(super::super::protondb_flow::NOT_READY)
     );
 }

@@ -1,6 +1,10 @@
 use crosshook_core::metadata::MetadataStore;
-use crosshook_core::protondb::{ProtonDbLookupResult, ProtonDbLookupState, ProtonDbTier};
+use crosshook_core::protondb::{
+    ProtonDbEnvVarSuggestion, ProtonDbLookupResult, ProtonDbLookupState,
+    ProtonDbRecommendationGroup, ProtonDbTier, SuggestionStatus,
+};
 
+use super::super::ProtonDbService;
 use super::helpers::Harness;
 use crate::AppErrorKind;
 
@@ -116,13 +120,36 @@ async fn a_dismissal_survives_closing_and_reopening_the_metadata_store() {
     let db_path = db_dir.path().join("metadata.db");
     let harness = Harness::new(MetadataStore::with_path(&db_path).unwrap());
     harness.profile(true);
+    // Two suggested variables, both cached for app 123.
+    let env = |key: &str| ProtonDbEnvVarSuggestion {
+        key: key.into(),
+        value: "1".into(),
+        source_label: "Reports".into(),
+        supporting_report_count: Some(2),
+    };
+    harness.seed_cache_with_groups(
+        "123",
+        false,
+        vec![ProtonDbRecommendationGroup {
+            group_id: "g".into(),
+            env_vars: vec![env("WINEDEBUG"), env("MY_CUSTOM_VAR")],
+            ..Default::default()
+        }],
+    );
     harness
         .service
         .dismiss_suggestion("Game".into(), "123".into(), "WINEDEBUG".into())
         .await
         .unwrap();
     let id = harness.metadata.lookup_profile_id("Game").unwrap().unwrap();
-    drop(harness);
+    // Close the store (and the service over it) but keep the profile files.
+    let Harness {
+        _root,
+        metadata,
+        profiles,
+        service,
+    } = harness;
+    drop((metadata, service));
 
     // A new process opens the same file: the dismissal is still there, for that
     // profile and app id only.
@@ -137,4 +164,19 @@ async fn a_dismissal_survives_closing_and_reopening_the_metadata_store() {
         .get_dismissed_keys(&reopened_id, "456")
         .unwrap()
         .is_empty());
+
+    // And the service built over the reopened store hides it from the suggestions.
+    let service = ProtonDbService::new(reopened, profiles);
+    let set = service
+        .suggestions("123".into(), "Game".into(), false)
+        .await
+        .unwrap();
+    let status = |key: &str| {
+        set.env_var_suggestions
+            .iter()
+            .find(|item| item.key == key)
+            .map(|item| item.status.clone())
+    };
+    assert_eq!(status("WINEDEBUG"), Some(SuggestionStatus::Dismissed));
+    assert_eq!(status("MY_CUSTOM_VAR"), Some(SuggestionStatus::New));
 }

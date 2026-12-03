@@ -126,7 +126,7 @@ impl ProtonDbCard<'_> {
     }
 
     /// A copyable line: the code text, its note, and Copy (when the card can copy).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
     fn copy_item(
         &self,
         text: &str,

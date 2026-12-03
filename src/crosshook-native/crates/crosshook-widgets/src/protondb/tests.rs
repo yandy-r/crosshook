@@ -117,7 +117,7 @@ pub(super) fn suggestions() -> SuggestionSet {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(super) enum Mode {
     /// Every callback is set.
     Full,
     /// Only refresh, open and copy are set: no apply, accept or dismiss.
@@ -125,12 +125,14 @@ enum Mode {
 }
 
 /// One card, with every callback recording an event.
-struct View {
+pub(super) struct View {
     focus: FocusLayer,
     state: ProtonDbGuidance,
     mode: Mode,
     editable: bool,
     events: Rc<RefCell<Vec<String>>>,
+    /// The trainer version the summary lists.
+    pub(super) trainer: String,
 }
 
 impl Render for View {
@@ -142,7 +144,7 @@ impl Render for View {
         };
         let (refresh, open_it, copy) = (log(&self.events), log(&self.events), log(&self.events));
         let mut card = ProtonDbCard::new(PREFIX, &self.state, now())
-            .trainer_version(Some("1.2"))
+            .trainer_version(Some(&self.trainer))
             .editable(self.editable)
             .can_open(true)
             .on_refresh(move |_, _| refresh("refresh".into()))
@@ -162,7 +164,7 @@ impl Render for View {
     }
 }
 
-fn open_view(
+pub(super) fn open_view(
     state: ProtonDbGuidance,
     mode: Mode,
     editable: bool,
@@ -181,6 +183,7 @@ fn open_view(
         mode,
         editable,
         events: shared,
+        trainer: "1.2".into(),
     });
     (view, cx, events)
 }
@@ -400,17 +403,4 @@ fn an_open_confirmation_and_a_running_accept_lock_the_apply_buttons(cx: &mut Tes
     let (view, cx, events) = open_view(running, Mode::Full, true, cx);
     press(&view, cx, "smart.env.1.accept");
     assert!(events.borrow().is_empty(), "one accept at a time");
-}
-
-#[gpui::test]
-fn untrusted_text_is_flattened_to_one_line(cx: &mut TestAppContext) {
-    let mut hostile = group("g", &[("A", "x\u{202e}y\nz")]);
-    hostile.title = "Fix\u{7}es\r\nhere".into();
-    let state = guidance(
-        lookup(LookupState::Ready, "2026-12-01T11:00:00Z", vec![hostile]),
-        SuggestionSet::default(),
-    );
-    let (_view, cx, _) = open_view(state, Mode::Full, true, cx);
-    assert!(drawn(cx, "Fix es here"), "control characters become spaces");
-    assert!(!drawn(cx, "code:A=x\u{202e}y\nz"));
 }

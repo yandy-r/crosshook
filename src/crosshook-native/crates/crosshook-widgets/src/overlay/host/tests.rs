@@ -409,3 +409,25 @@ fn a_weak_handle_does_not_keep_the_host_alive(cx: &mut TestAppContext) {
         "gone once the last strong handle drops"
     );
 }
+
+#[gpui::test]
+fn only_the_topmost_overlay_is_top(cx: &mut TestAppContext) {
+    let (window, _view) = open(cx);
+    let first = modal(window, cx);
+    let second = modal(window, cx);
+    let tops = window
+        .update(cx, |shell, _, cx| {
+            let top = |id| shell.overlays.is_top(id, cx);
+            [top(first), top(second)]
+        })
+        .unwrap();
+    assert_eq!(tops, [false, true]);
+    window
+        .update(cx, |shell, _, cx| shell.overlays.close(second, cx))
+        .unwrap();
+    cx.run_until_parked();
+    let after = window
+        .update(cx, |shell, _, cx| shell.overlays.is_top(first, cx))
+        .unwrap();
+    assert!(after, "the first modal is top again");
+}

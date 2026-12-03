@@ -8,12 +8,19 @@
 //! - **Owner-synced.** The view-model's `pending_overwrite()` is the one
 //!   source of truth. [`LaunchSubTabs::sync_protondb_modal`] runs whenever the
 //!   card changes: it opens the modal while a confirmation is pending and
-//!   closes it when none is (confirmed, cancelled, or the profile switched).
-//!   The modal's content reads the state every frame, so choices relabel at
-//!   once.
-//! - **Dismissing is cancelling.** Escape, the gamepad's B and a click outside
-//!   run the card's cancel, so nothing is applied and the profile is
-//!   untouched. The modal opens on Cancel, so a stray Enter cannot overwrite.
+//!   closes it when none is (confirmed, cancelled, the profile switched, the
+//!   card hidden, or the sub-tabs released). The modal's content reads the
+//!   state every frame, so choices relabel at once.
+//! - **Dismissing is cancelling.** Escape and the gamepad's B (the dialog
+//!   policy has no outside-click dismissal) run the card's cancel, so nothing
+//!   is applied and the profile is untouched. The modal opens on Cancel, so a
+//!   stray Enter cannot overwrite. A modal found closed while the confirmation
+//!   is still pending (the dismissal raced a card change) counts as dismissed
+//!   too, so a second modal is never opened over a dismissal.
+//! - **Closing is polite.** `Overlays::close` also closes everything above
+//!   the id, so the modal is closed only while it is the top overlay; under
+//!   another overlay it is left to its own dismissal (its content is empty by
+//!   then) rather than taking the other overlay with it.
 //! - **No modal, no overwrite.** Without the host's overlays (or with a full
 //!   overlay stack) the confirmation cannot be shown, so it is declined at
 //!   once: nothing is applied and the card's status line says so. A group
@@ -56,29 +63,62 @@ impl LaunchSubTabs {
                 card.overwrite_modal,
             )
         };
-        let overlays = self.host.overlays.clone();
-        match (pending, overlays) {
-            (true, Some(overlays)) => {
-                if modal.is_some_and(|id| overlays.is_open(id, cx)) {
-                    return;
-                }
-                let opened = self.open_overwrite_modal(&overlays, cx);
-                if opened.is_none() {
-                    self.decline_overwrite(cx);
-                }
-                card.update(cx, |card, _| card.overwrite_modal = opened);
+        let Some(overlays) = self.host.overlays.clone() else {
+            if pending {
+                self.decline_overwrite(cx);
             }
-            (true, None) => self.decline_overwrite(cx),
-            (false, Some(overlays)) => {
-                if let Some(id) = card.update(cx, |card, _| card.overwrite_modal.take()) {
-                    // Deferred: closing runs the modal's dismiss handler.
-                    cx.defer(move |cx| overlays.close(id, cx));
+            return;
+        };
+        if pending {
+            match modal {
+                Some(id) if overlays.is_open(id, cx) => {}
+                Some(_) => {
+                    // Closed under us before its dismiss handler ran: a
+                    // dismissal, which cancels (the handler then finds the
+                    // handle gone and does nothing).
+                    card.update(cx, |card, _| card.overwrite_modal = None);
+                    self.protondb_cancel(cx);
+                }
+                None => {
+                    let opened = self.open_overwrite_modal(&overlays, cx);
+                    if opened.is_none() {
+                        self.decline_overwrite(cx);
+                    }
+                    card.update(cx, |card, _| card.overwrite_modal = opened);
                 }
             }
-            (false, None) => {}
+        } else if modal.is_some() {
+            self.close_overwrite_modal(cx);
+        } else {
+            // Nothing is shown and nothing changed.
+            return;
         }
-        // The host draws the modal and the card from this entity.
+        // The host draws the modal from this entity's state, so it must
+        // redraw while a confirmation is pending (a choice relabels its
+        // buttons) and when the modal went away.
         cx.notify();
+    }
+
+    /// Closes the modal if it is still open, and forgets it. Also runs when
+    /// the sub-tabs are released.
+    pub(in crate::screens::launch::subtabs) fn close_overwrite_modal(&mut self, cx: &mut App) {
+        let (Some(card), Some(overlays)) = (self.protondb.clone(), self.host.overlays.clone())
+        else {
+            return;
+        };
+        let Some(id) = card.update(cx, |card, _| card.overwrite_modal.take()) else {
+            return;
+        };
+        // Closing a modal closes the overlays above it too: only a modal that
+        // is on top can go without taking another overlay with it.
+        if overlays.is_top(id, cx) {
+            // Deferred: closing runs the modal's dismiss handler.
+            cx.defer(move |cx| {
+                if overlays.is_top(id, cx) {
+                    overlays.close(id, cx);
+                }
+            });
+        }
     }
 
     fn open_overwrite_modal(
@@ -86,7 +126,8 @@ impl LaunchSubTabs {
         overlays: &Overlays,
         cx: &mut Context<Self>,
     ) -> Option<OverlayId> {
-        let scroll = self.protondb.as_ref()?.read(cx).overwrite_scroll.clone();
+        // A fresh handle per modal: it opens scrolled to the first conflict.
+        let scroll = ScrollHandle::new();
         let (me, on_close) = (cx.weak_entity(), cx.weak_entity());
         let spec = ModalSpec::new(OVERWRITE_TITLE)
             .dismiss(DismissPolicy::DIALOG)

@@ -85,7 +85,7 @@ pub fn code_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> A
 
 /// A compact button registered with the focus layer in [`Zone::Content`], dimmed and inert while
 /// `enabled` is false; its accessible name is its text.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
 pub fn button(
     theme: &Theme,
     id: FocusId,
@@ -112,7 +112,7 @@ pub fn button(
 }
 
 /// [`button`] whose accessible name differs from its text (Classic's `aria-label`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
 pub fn labelled_button(
     theme: &Theme,
     id: FocusId,
@@ -125,12 +125,7 @@ pub fn labelled_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
-        .flex()
-        .items_center()
-        .when(!enabled, |face| face.opacity(0.5))
-        .child(text.to_owned());
+    let face = button_face(theme, variant, ButtonSize::Compact, enabled, text);
     Focusable::new(
         id,
         Zone::Content,
@@ -140,6 +135,24 @@ pub fn labelled_button(
     .disabled(!enabled)
     .on_activate(on_activate)
     .build(focus, window, cx)
+}
+
+/// The face of a button: the styled, centred `label`, dimmed while not `enabled`. The focus
+/// wrapper around it (a content-zone control here, a modal's control in dialogs) is the caller's.
+pub fn button_face(
+    theme: &Theme,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    enabled: bool,
+    label: &str,
+) -> gpui::Div {
+    styles::button(theme, variant, size)
+        .apply(div())
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(!enabled, |face| face.opacity(0.5))
+        .child(label.to_owned())
 }
 
 /// A pill (Classic's status and option pills): `label` on `tone`, a `Status` node named by its

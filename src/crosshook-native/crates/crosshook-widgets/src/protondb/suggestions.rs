@@ -18,6 +18,20 @@ use crate::text::one_line;
 use crate::theme::styles::{ButtonVariant, TextRole, Tone};
 use crate::theme::Theme;
 
+/// What [`ProtonDbCard::suggestion`] draws for one smart suggestion.
+struct Suggestion<'a> {
+    /// The element and focus id, relative to the card's prefix (`smart.env.0`).
+    id: String,
+    /// The suggestion's text (a plain line or a code line).
+    label: AnyElement,
+    status: SuggestionStatus,
+    note: String,
+    /// The accept button's label and what it accepts; `None` draws no button.
+    accept: Option<(&'static str, Acceptance)>,
+    /// The key `on_dismiss` is called with.
+    dismiss_key: &'a str,
+}
+
 /// "N report(s)".
 fn reports(n: u32) -> String {
     format!("{n} report{}", if n == 1 { "" } else { "s" })
@@ -26,7 +40,6 @@ fn reports(n: u32) -> String {
 impl ProtonDbCard<'_> {
     /// "Smart Suggestions": `None` without a suggestion to show, and in lookup-only use (neither
     /// `on_accept` nor `on_dismiss`), where a suggestion has nothing to act on.
-    #[allow(clippy::too_many_lines)]
     pub(super) fn smart_suggestions(
         &self,
         theme: &Theme,
@@ -60,110 +73,68 @@ impl ProtonDbCard<'_> {
             ));
         }
         for (row, item) in catalog.iter().enumerate() {
-            let id = format!("smart.catalog.{row}");
-            let mut actions: Vec<AnyElement> = Vec::new();
-            if item.status == SuggestionStatus::New {
-                actions.extend(self.accept_button(
+            let label = text_line(theme, TextRole::Body, &one_line(&item.label, LINE_MAX));
+            let enable = (item.status == SuggestionStatus::New).then(|| {
+                (
                     "Enable",
                     Acceptance::Catalog {
                         entry_id: item.entry_id.clone(),
                     },
-                    &id,
-                    theme,
-                    focus,
-                    window,
-                    cx,
-                ));
-            }
-            actions.extend(self.dismiss_button(&item.entry_id, &id, theme, focus, window, cx));
-            let mut label = div()
-                .flex()
-                .items_center()
-                .gap(theme.spacing(8.0))
-                .child(text_line(
-                    theme,
-                    TextRole::Body,
-                    &one_line(&item.label, LINE_MAX),
-                ));
-            if item.status == SuggestionStatus::AlreadyApplied {
-                label = label.child(pill(
-                    theme,
-                    self.id(&format!("{id}.applied")),
-                    "✓ Applied",
-                    Tone::Success,
-                ));
-            }
-            parts.push(suggestion_row(
+                )
+            });
+            parts.push(self.suggestion(
+                Suggestion {
+                    id: format!("smart.catalog.{row}"),
+                    label: label.into_any_element(),
+                    status: item.status,
+                    note: format!(
+                        "{} • {}",
+                        one_line(&item.description, LINE_MAX),
+                        reports(item.supporting_report_count)
+                    ),
+                    accept: enable,
+                    dismiss_key: &item.entry_id,
+                },
                 theme,
-                self.id(&id),
-                label.into_any_element(),
-                &format!(
-                    "{} • {}",
-                    one_line(&item.description, LINE_MAX),
-                    reports(item.supporting_report_count)
-                ),
-                actions,
+                focus,
+                window,
+                cx,
             ));
         }
         for (row, item) in env_vars.iter().enumerate() {
             let id = format!("smart.env.{row}");
-            let mut actions: Vec<AnyElement> = Vec::new();
-            if matches!(
-                item.status,
-                SuggestionStatus::New | SuggestionStatus::Conflict
-            ) {
-                actions.extend(self.accept_button(
-                    if item.status == SuggestionStatus::Conflict {
-                        "Overwrite"
-                    } else {
-                        "Apply"
-                    },
+            let code = code_line(
+                theme,
+                self.id(&format!("{id}.code")),
+                &format!("{}={}", item.key, item.value),
+            );
+            let accept = match item.status {
+                SuggestionStatus::New => Some("Apply"),
+                SuggestionStatus::Conflict => Some("Overwrite"),
+                SuggestionStatus::AlreadyApplied | SuggestionStatus::Dismissed => None,
+            }
+            .map(|label| {
+                (
+                    label,
                     Acceptance::EnvVar {
                         key: item.key.clone(),
                         value: item.value.clone(),
                     },
-                    &id,
-                    theme,
-                    focus,
-                    window,
-                    cx,
-                ));
-            }
-            actions.extend(self.dismiss_button(&item.key, &id, theme, focus, window, cx));
-            let mut label = div()
-                .flex()
-                .items_center()
-                .gap(theme.spacing(8.0))
-                .child(code_line(
-                    theme,
-                    self.id(&format!("{id}.code")),
-                    &format!("{}={}", item.key, item.value),
-                ));
-            match item.status {
-                SuggestionStatus::AlreadyApplied => {
-                    label = label.child(pill(
-                        theme,
-                        self.id(&format!("{id}.applied")),
-                        "✓ Applied",
-                        Tone::Success,
-                    ));
-                }
-                SuggestionStatus::Conflict => {
-                    label = label.child(pill(
-                        theme,
-                        self.id(&format!("{id}.conflict")),
-                        "⚠ Conflict",
-                        Tone::Warning,
-                    ));
-                }
-                SuggestionStatus::New | SuggestionStatus::Dismissed => {}
-            }
-            parts.push(suggestion_row(
+                )
+            });
+            parts.push(self.suggestion(
+                Suggestion {
+                    id,
+                    label: code,
+                    status: item.status,
+                    note: reports(item.supporting_report_count),
+                    accept,
+                    dismiss_key: &item.key,
+                },
                 theme,
-                self.id(&id),
-                label.into_any_element(),
-                &reports(item.supporting_report_count),
-                actions,
+                focus,
+                window,
+                cx,
             ));
         }
         Some(
@@ -174,6 +145,52 @@ impl ProtonDbCard<'_> {
                 .gap(theme.spacing(8.0))
                 .children(parts)
                 .into_any_element(),
+        )
+    }
+
+    /// One suggestion, catalog or variable: its label with a status pill, its note, and its
+    /// Enable / Apply / Overwrite and Dismiss buttons.
+    fn suggestion(
+        &self,
+        suggestion: Suggestion<'_>,
+        theme: &Theme,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let Suggestion {
+            id,
+            label,
+            status,
+            note,
+            accept,
+            dismiss_key,
+        } = suggestion;
+        let mut actions: Vec<AnyElement> = Vec::new();
+        if let Some((text, acceptance)) = accept {
+            actions.extend(self.accept_button(text, acceptance, &id, theme, focus, window, cx));
+        }
+        actions.extend(self.dismiss_button(dismiss_key, &id, theme, focus, window, cx));
+        let mut label_row = div()
+            .flex()
+            .items_center()
+            .gap(theme.spacing(8.0))
+            .child(label);
+        let badge = match status {
+            SuggestionStatus::AlreadyApplied => Some(("applied", "✓ Applied", Tone::Success)),
+            SuggestionStatus::Conflict => Some(("conflict", "⚠ Conflict", Tone::Warning)),
+            SuggestionStatus::New | SuggestionStatus::Dismissed => None,
+        };
+        if let Some((suffix, text, tone)) = badge {
+            label_row =
+                label_row.child(pill(theme, self.id(&format!("{id}.{suffix}")), text, tone));
+        }
+        suggestion_row(
+            theme,
+            self.id(&id),
+            label_row.into_any_element(),
+            &note,
+            actions,
         )
     }
 

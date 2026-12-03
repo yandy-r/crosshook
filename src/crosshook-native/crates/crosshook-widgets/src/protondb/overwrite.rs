@@ -17,7 +17,7 @@
 use std::rc::Rc;
 
 use crosshook_view_model::launch::options::protondb::{
-    OverwriteResolution, PendingOverwrite, OVERWRITE_COPY, OVERWRITE_TITLE,
+    EnvConflict, OverwriteResolution, PendingOverwrite, OVERWRITE_COPY, OVERWRITE_TITLE,
 };
 use gpui::{
     div, AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -27,9 +27,9 @@ use gpui::{
 use super::LINE_MAX;
 use crate::focus::{A11y, FocusLayer, Role};
 use crate::overlay::ModalCx;
-use crate::parts::{code_line, observed, text_line};
+use crate::parts::{button_face, code_line, observed, text_line};
 use crate::text::one_line;
-use crate::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
+use crate::theme::styles::{ButtonSize, ButtonVariant, TextRole};
 use crate::theme::Theme;
 
 /// Focus suffix of "Cancel".
@@ -103,11 +103,90 @@ impl<'a> OverwriteDialog<'a> {
         self
     }
 
-    /// "Cancel". Escape, the gamepad's B and an outside click close the modal through the
-    /// owner's `on_dismiss`, not through this callback.
+    /// "Cancel". Escape and the gamepad's B close the modal through the owner's `on_dismiss`, not
+    /// through this callback.
     pub fn on_cancel(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_cancel = Some(Rc::new(f));
         self
+    }
+
+    /// One conflict: its key, both values and the Keep current / Use suggestion choice.
+    #[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
+    fn conflict_row(
+        &self,
+        row: usize,
+        conflict: &EnvConflict,
+        theme: &Theme,
+        mcx: &ModalCx,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let chosen = self
+            .pending
+            .resolutions
+            .get(&conflict.key)
+            .copied()
+            .unwrap_or_default();
+        let choices = [
+            (
+                OverwriteResolution::KeepCurrent,
+                "Keeping current value",
+                "Keep current",
+                ButtonVariant::Secondary,
+            ),
+            (
+                OverwriteResolution::UseSuggestion,
+                "Using suggestion",
+                "Use suggestion",
+                ButtonVariant::Primary,
+            ),
+        ];
+        let buttons: Vec<AnyElement> = choices
+            .into_iter()
+            .map(|(resolution, on, off, variant)| {
+                let on_resolve = self.on_resolve.clone();
+                let key = conflict.key.clone();
+                dialog_button(
+                    mcx,
+                    focus,
+                    &choice_suffix(row, resolution),
+                    if chosen == resolution { on } else { off },
+                    variant,
+                    ButtonSize::Compact,
+                    on_resolve.is_some(),
+                    move |window, cx| {
+                        if let Some(on_resolve) = &on_resolve {
+                            on_resolve(&key, resolution, window, cx);
+                        }
+                    },
+                    theme,
+                    window,
+                    cx,
+                )
+            })
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(2.0))
+            .child(code_line(
+                theme,
+                format!("{}.row.{row}.key", self.id),
+                &conflict.key,
+            ))
+            .child(text_line(
+                theme,
+                TextRole::Muted,
+                &format!("Current: {}", one_line(&conflict.current, LINE_MAX)),
+            ))
+            .child(text_line(
+                theme,
+                TextRole::Muted,
+                &format!("Suggested: {}", one_line(&conflict.suggested, LINE_MAX)),
+            ))
+            .child(div().flex().gap(theme.spacing(8.0)).children(buttons))
+            .into_any_element()
     }
 
     /// Builds the body and registers its controls with `focus` on the modal's layer.
@@ -119,76 +198,13 @@ impl<'a> OverwriteDialog<'a> {
         cx: &mut App,
     ) -> AnyElement {
         let theme = crate::form::theme(cx);
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for (row, conflict) in self.pending.conflicts.iter().enumerate() {
-            let chosen = self
-                .pending
-                .resolutions
-                .get(&conflict.key)
-                .copied()
-                .unwrap_or_default();
-            let choices = [
-                (
-                    OverwriteResolution::KeepCurrent,
-                    "Keeping current value",
-                    "Keep current",
-                    ButtonVariant::Secondary,
-                ),
-                (
-                    OverwriteResolution::UseSuggestion,
-                    "Using suggestion",
-                    "Use suggestion",
-                    ButtonVariant::Primary,
-                ),
-            ];
-            let buttons: Vec<AnyElement> = choices
-                .into_iter()
-                .map(|(resolution, on, off, variant)| {
-                    let on_resolve = self.on_resolve.clone();
-                    let key = conflict.key.clone();
-                    dialog_button(
-                        mcx,
-                        focus,
-                        &choice_suffix(row, resolution),
-                        if chosen == resolution { on } else { off },
-                        variant,
-                        ButtonSize::Compact,
-                        on_resolve.is_some(),
-                        move |window, cx| {
-                            if let Some(on_resolve) = &on_resolve {
-                                on_resolve(&key, resolution, window, cx);
-                            }
-                        },
-                        &theme,
-                        window,
-                        cx,
-                    )
-                })
-                .collect();
-            rows.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme.spacing(2.0))
-                    .child(code_line(
-                        &theme,
-                        format!("{}.row.{row}.key", self.id),
-                        &conflict.key,
-                    ))
-                    .child(text_line(
-                        &theme,
-                        TextRole::Muted,
-                        &format!("Current: {}", one_line(&conflict.current, LINE_MAX)),
-                    ))
-                    .child(text_line(
-                        &theme,
-                        TextRole::Muted,
-                        &format!("Suggested: {}", one_line(&conflict.suggested, LINE_MAX)),
-                    ))
-                    .child(div().flex().gap(theme.spacing(8.0)).children(buttons))
-                    .into_any_element(),
-            );
-        }
+        let rows: Vec<AnyElement> = self
+            .pending
+            .conflicts
+            .iter()
+            .enumerate()
+            .map(|(row, conflict)| self.conflict_row(row, conflict, &theme, mcx, focus, window, cx))
+            .collect();
         let list = div()
             .id(SharedString::from(format!("{}.rows", self.id)))
             .flex()
@@ -271,7 +287,7 @@ impl<'a> OverwriteDialog<'a> {
 }
 
 /// A button inside the modal: focus id `overlay.<id>.<suffix>`, dimmed and inert while disabled.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
 fn dialog_button(
     mcx: &ModalCx,
     focus: &mut FocusLayer,
@@ -285,12 +301,7 @@ fn dialog_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let mut face = styles::button(theme, variant, size)
-        .apply(div().flex().items_center().justify_center())
-        .child(label.to_owned());
-    if !enabled {
-        face = face.opacity(0.5);
-    }
+    let face = button_face(theme, variant, size, enabled, label);
     mcx.focusable(suffix, A11y::new(Role::Button, label.to_owned()), face)
         .disabled(!enabled)
         .on_activate(on_activate)

@@ -26,6 +26,8 @@ mod groups;
 mod overwrite;
 #[cfg(test)]
 mod overwrite_tests;
+#[cfg(test)]
+mod sanitize_tests;
 mod suggestions;
 #[cfg(test)]
 mod tests;

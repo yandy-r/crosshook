@@ -21,7 +21,7 @@ use crate::form::tests::{drawn, keys, open};
 use crate::overlay::{ModalId, ModalSpec, Overlays};
 
 /// A page with only the overlays, so the modal is the whole UI.
-struct Host {
+pub(super) struct Host {
     focus: FocusLayer,
     overlays: Overlays,
 }
@@ -39,7 +39,7 @@ impl Render for Host {
 }
 
 /// What the open dialog reports and what it may do.
-struct Dialog {
+pub(super) struct Dialog {
     pending: Rc<RefCell<PendingOverwrite>>,
     events: Rc<RefCell<Vec<String>>>,
     confirm_enabled: Rc<Cell<bool>>,
@@ -47,7 +47,7 @@ struct Dialog {
 }
 
 fn pending() -> PendingOverwrite {
-    let conflicts = vec![
+    pending_of(vec![
         EnvConflict {
             key: "A".into(),
             current: "old a".into(),
@@ -58,7 +58,10 @@ fn pending() -> PendingOverwrite {
             current: "old b".into(),
             suggested: "new b".into(),
         },
-    ];
+    ])
+}
+
+fn pending_of(conflicts: Vec<EnvConflict>) -> PendingOverwrite {
     PendingOverwrite {
         group: group("g", &[("A", "new a"), ("B", "new b")]),
         group_key: "g".into(),
@@ -71,6 +74,21 @@ fn pending() -> PendingOverwrite {
 }
 
 fn open_dialog(cx: &mut TestAppContext) -> (Entity<Host>, &mut VisualTestContext, Dialog) {
+    open_dialog_of(pending(), cx)
+}
+
+/// The dialog for exactly `conflicts`, all on Keep current.
+pub(super) fn open_dialog_with(
+    conflicts: Vec<EnvConflict>,
+    cx: &mut TestAppContext,
+) -> (Entity<Host>, &mut VisualTestContext, Dialog) {
+    open_dialog_of(pending_of(conflicts), cx)
+}
+
+fn open_dialog_of(
+    pending: PendingOverwrite,
+    cx: &mut TestAppContext,
+) -> (Entity<Host>, &mut VisualTestContext, Dialog) {
     cx.update(|cx| cx.set_global(Recorder::default()));
     let (view, cx) = open(cx, |window, cx| {
         let overlays = Overlays::new(cx);
@@ -80,7 +98,7 @@ fn open_dialog(cx: &mut TestAppContext) -> (Entity<Host>, &mut VisualTestContext
             overlays,
         }
     });
-    let pending = Rc::new(RefCell::new(pending()));
+    let pending = Rc::new(RefCell::new(pending));
     let events = Rc::new(RefCell::new(Vec::new()));
     let confirm_enabled = Rc::new(Cell::new(true));
     let content = {

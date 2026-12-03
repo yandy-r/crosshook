@@ -23,7 +23,7 @@ use crosshook_view_model::launch::options::protondb::{
 use crosshook_view_model::launch::options::steam_options::COPY_LABEL_HOLD_MS;
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::overlay::{OverlayId, Overlays};
-use gpui::{Context, ScrollHandle, Task};
+use gpui::{Context, Task};
 
 use crate::bridge::{call, ProtonDbPort};
 use crate::platform::clipboard::Clipboard;
@@ -53,8 +53,6 @@ pub struct ProtonDbCard {
     status_clear: Option<Task<()>>,
     /// The open overwrite confirmation modal (see [`overwrite`]).
     overwrite_modal: Option<OverlayId>,
-    /// The confirmation's conflict list scroll position, kept across frames.
-    overwrite_scroll: ScrollHandle,
 }
 
 impl ProtonDbCard {
@@ -77,7 +75,6 @@ impl ProtonDbCard {
             copy_resets: BTreeMap::new(),
             status_clear: None,
             overwrite_modal: None,
-            overwrite_scroll: ScrollHandle::new(),
         }
     }
 

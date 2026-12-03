@@ -209,6 +209,8 @@ impl LaunchSubTabs {
         ];
         if let Some(card) = &protondb {
             subscriptions.push(cx.observe(card, |this, _, cx| this.sync_protondb_modal(cx)));
+            // The confirmation modal never outlives the sub-tabs.
+            subscriptions.push(cx.on_release(LaunchSubTabs::close_overwrite_modal));
         }
         if let Some(board) = &host.nags {
             subscriptions.push(cx.observe(board, |this, _, cx| this.sync_gamescope_session(cx)));
