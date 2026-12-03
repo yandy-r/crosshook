@@ -1,11 +1,12 @@
 //! Opening a [`super::Select`]'s list in the window's overlays, as a list box in the overlay
 //! focus zone, and keeping the select's state in step with it.
 
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 
 use gpui::{App, Entity, MouseButton, MouseDownEvent, SharedString, Window};
 
-use super::{Control, SelectOption, SelectState};
+use super::{Control, PickFn, SelectOption, SelectState};
 use crate::focus::Rect;
 use crate::overlay::{AnchorTarget, ListboxOption, ListboxSpec, OverlayId, Overlays};
 
@@ -26,12 +27,15 @@ fn rows<V>(options: &[SelectOption<V>]) -> Vec<(SharedString, bool)> {
 /// Opens `ctl`'s options in `overlays` below the trigger, focused on option `start`. `None` when
 /// the trigger has not been drawn yet or the overlays refuse the list (a full stack, too many
 /// options, none enabled); the caller then opens it inline.
+///
+/// Returns the open list and a weak handle to its pick reporter, which [`super::Select::build`]
+/// refreshes every frame with that frame's props.
 pub(super) fn open<V: Clone + PartialEq + 'static>(
     overlays: &Overlays,
     ctl: &Rc<Control<V>>,
     start: Option<usize>,
     cx: &mut App,
-) -> Option<Open> {
+) -> Option<(Open, Weak<RefCell<PickFn>>)> {
     let bounds = ctl.state.read(cx).popup.trigger()?;
     let trigger = Rect::new(
         bounds.origin.x.as_f32(),
@@ -48,29 +52,31 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
         .selected(ctl.selected)
         .highlighted(start)
         .min_width(Some(trigger.width));
-    // The host stores this closure: it holds the select's state, never the host. The pick is
-    // reported with the props of the latest frame (`SelectState::pick`).
+    // The host stores this closure and owns the reporter slot, so a pick still reports after
+    // the select has noticed the list closed (the host runs the pick deferred, possibly after a
+    // frame). The slot holds the select's props, never the host or the select's state.
+    let slot = Rc::new(RefCell::new(ctl.reporter()));
+    let weak = Rc::downgrade(&slot);
     let state = ctl.state.clone();
     let id = overlays.open_listbox(
         AnchorTarget::Rect(trigger),
         spec,
         move |index, window, cx| {
-            let pick = state.update(cx, |s, cx| {
+            state.update(cx, |s, cx| {
                 s.overlay = None;
                 cx.notify();
-                s.pick.take()
             });
-            if let Some(pick) = pick {
-                pick(index, window, cx);
-            }
+            let pick = slot.borrow().clone();
+            pick(index, window, cx);
         },
         cx,
     )?;
-    Some(Open {
+    let open = Open {
         id,
         rows: rows(&ctl.options),
         selected: ctl.selected,
-    })
+    };
+    Some((open, weak))
 }
 
 /// Forgets an overlay list that closed (a pick, Escape, B, Tab, a press outside, a replacing
@@ -124,7 +130,7 @@ pub(super) fn forget_closed(
 fn forget(state: &Entity<SelectState>, cx: &mut App) {
     state.update(cx, |s, _| {
         s.overlay = None;
-        s.pick = None;
+        s.pick = Weak::new();
     });
 }
 

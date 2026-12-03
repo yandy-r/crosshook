@@ -62,3 +62,20 @@ fn a_list_the_overlays_refuse_opens_inline(cx: &mut TestAppContext) {
     keys(cx, "escape");
     assert!(!is_open(&view, cx));
 }
+
+/// A pick whose list closes and draws a frame before the overlay host runs the deferred pick
+/// still reports (the crosshook-ui onboarding modal draws in between).
+#[gpui::test]
+fn a_pick_reports_when_a_frame_draws_before_the_deferred_pick(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab enter down");
+    assert_eq!(focused_option(&view, cx), 2);
+    cx.update(|window, cx| {
+        let enter = gpui::Keystroke::parse("enter").expect("a keystroke");
+        window.dispatch_keystroke(enter, cx);
+        window.draw(cx).clear(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(changes(&view, cx), ["ge"]);
+    assert_eq!(depth(&view, cx), 0);
+}
