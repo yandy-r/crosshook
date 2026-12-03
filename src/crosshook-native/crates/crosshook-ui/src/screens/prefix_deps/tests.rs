@@ -21,17 +21,23 @@ use super::*;
 use crate::bridge::{DepGatePort, LocalFuture, PrefixActivityFeed};
 use crate::platform::clipboard::MemoryClipboard;
 
-const PACKAGE: &str = "vcrun2022";
-const PREFIX: &str = "/fixture/pfx";
-const PROFILE: &str = "Fixture";
+mod a11y;
+mod errors;
+mod repair_confirm;
+
+pub(super) const PACKAGE: &str = "vcrun2022";
+pub(super) const PREFIX: &str = "/fixture/pfx";
+pub(super) const PROFILE: &str = "Fixture";
 
 #[derive(Default)]
-struct Fake {
-    snapshot: RefCell<Snapshot>,
-    activity: RefCell<Option<mpsc::UnboundedSender<()>>>,
-    install: RefCell<Option<mpsc::UnboundedSender<InstallUpdate>>>,
-    repairs: Cell<u32>,
-    reads: Cell<u32>,
+pub(super) struct Fake {
+    pub(super) snapshot: RefCell<Snapshot>,
+    pub(super) activity: RefCell<Option<mpsc::UnboundedSender<()>>>,
+    pub(super) install: RefCell<Option<mpsc::UnboundedSender<InstallUpdate>>>,
+    pub(super) repairs: Cell<u32>,
+    pub(super) reads: Cell<u32>,
+    /// The next check's result; a check without one is a test bug.
+    pub(super) check: RefCell<Option<Result<Vec<ObservedDependency>, ServiceError>>>,
 }
 
 impl DepGatePort for Fake {
@@ -106,14 +112,15 @@ impl PrefixDepsPort for Fake {
     }
 
     fn check(&self, _: GateScope) -> LocalFuture<Result<Vec<ObservedDependency>, ServiceError>> {
-        unreachable!("not used by this test")
+        let result = self.check.borrow_mut().take().expect("a scripted check");
+        Box::pin(async move { result })
     }
 }
 
-struct Harness {
-    overlay: Overlays,
-    panel: Entity<PrefixDepsPanel>,
-    focus: FocusLayer,
+pub(super) struct Harness {
+    pub(super) overlay: Overlays,
+    pub(super) panel: Entity<PrefixDepsPanel>,
+    pub(super) focus: FocusLayer,
 }
 
 impl Render for Harness {
@@ -127,7 +134,7 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<Harness>, Rc<Fake>, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Harness>, Rc<Fake>, &mut VisualTestContext) {
     cx.update(|cx| {
         Theme::set_global(
             Theme::new(crosshook_widgets::theme::ThemeOptions {
@@ -185,7 +192,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Harness>, Rc<Fake>, &mut VisualTestC
     (host, fake, cx)
 }
 
-fn activate(host: &Entity<Harness>, cx: &mut VisualTestContext, id: &'static str) {
+pub(super) fn activate(host: &Entity<Harness>, cx: &mut VisualTestContext, id: &'static str) {
     host.update_in(cx, |view, window, cx| {
         assert!(view.focus.focus(&id.into(), window, cx), "focus {id}");
     });
@@ -193,7 +200,7 @@ fn activate(host: &Entity<Harness>, cx: &mut VisualTestContext, id: &'static str
     cx.run_until_parked();
 }
 
-fn accept(cx: &mut VisualTestContext) {
+pub(super) fn accept(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
     cx.simulate_keystrokes("tab enter");

@@ -31,11 +31,11 @@ fn entry(id: &str, category: &str, advanced: bool, conflicts: &[&str]) -> Optimi
     }
 }
 
-fn ids(list: &[&str]) -> Vec<String> {
+pub(super) fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|id| (*id).to_owned()).collect()
 }
 
-fn fake_with_catalog() -> Fake {
+pub(super) fn fake_with_catalog() -> Fake {
     let fake = Fake::default();
     {
         let mut backend = fake.0.borrow_mut();

@@ -22,8 +22,8 @@ use super::{edit_rows, profile, record, report, tabs_with, Fake};
 use crate::testing::Simulator;
 
 /// Draws the sub-tabs as Hero Detail will: inside a focus layer.
-struct Harness {
-    focus: FocusLayer,
+pub(super) struct Harness {
+    pub(super) focus: FocusLayer,
     tabs: Entity<LaunchSubTabs>,
 }
 
@@ -43,16 +43,25 @@ pub(super) fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<L
 
 /// Draws `tabs` (built over any host) in a window.
 pub(super) fn open_tabs(tabs: &Entity<LaunchSubTabs>, cx: &mut TestAppContext) -> Simulator {
+    open_tabs_at(tabs, (960., 600.), cx).0
+}
+
+/// [`open_tabs`] at a `(width, height)` viewport, with the harness whose focus layer a
+/// traversal test reads.
+pub(super) fn open_tabs_at(
+    tabs: &Entity<LaunchSubTabs>,
+    viewport: (f32, f32),
+    cx: &mut TestAppContext,
+) -> (Simulator, Entity<Harness>) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
     let host = tabs.clone();
-    let (sim, _view) = crate::testing::open(cx, move |_, cx| {
+    crate::testing::open_at(cx, viewport, move |_, cx| {
         cx.new(|cx| Harness {
             focus: FocusLayer::new("launch", cx),
             tabs: host,
         })
     })
-    .expect("window");
-    sim
+    .expect("window")
 }
 
 fn drawn_tabs(sim: &Simulator, cx: &mut TestAppContext) -> usize {

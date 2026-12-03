@@ -26,6 +26,8 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_a11y;
+#[cfg(test)]
 mod tests_frame_budget;
 #[cfg(test)]
 mod tests_install;
@@ -35,6 +37,8 @@ mod tests_lutris;
 mod tests_support;
 #[cfg(test)]
 mod tests_tabs;
+#[cfg(test)]
+mod tests_traversal;
 #[cfg(test)]
 mod tests_update;
 mod update_panel;

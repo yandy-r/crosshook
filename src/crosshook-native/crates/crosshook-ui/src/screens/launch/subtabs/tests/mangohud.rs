@@ -45,7 +45,7 @@ fn preset(id: &str, fps_limit: Option<u32>, gpu: bool, position: Option<&str>) -
 }
 
 /// A fake whose host has MangoHud, with two presets and `alpha`'s config on.
-fn fake_with_mangohud() -> Fake {
+pub(super) fn fake_with_mangohud() -> Fake {
     let fake = Fake::default();
     {
         let mut backend = fake.0.borrow_mut();
