@@ -84,12 +84,15 @@ jobs:
       - name: Run the screen tests without a display server (5-minute budget)
         # YAN-905 / YAN-3029: the M3 screen suites, the Classic-twin launch
         # option saves and the 16 ms frame-budget gates are lib tests gated on
-        # `test-support`, which the workspace test job does not enable.
+        # `test-support`, which the workspace test job does not enable. The
+        # stall detector measures wall-clock time, so two test threads leave
+        # the 4-vCPU runner room for gpui's own threads (a 21 ms update under
+        # full load, YAN-3029); the 16 ms budget itself is unchanged.
         if: matrix.run == 1
         working-directory: src/crosshook-native
         run: |
           start=$(date +%s)
-          env -u DISPLAY -u WAYLAND_DISPLAY timeout 300 cargo test --locked -p crosshook-ui --features test-support --lib
+          env -u DISPLAY -u WAYLAND_DISPLAY timeout 300 cargo test --locked -p crosshook-ui --features test-support --lib -- --test-threads=2
           echo "screen tests: $(( $(date +%s) - start )) s"
 
       - name: Run the core-loop suite without a display server (3-minute budget)
