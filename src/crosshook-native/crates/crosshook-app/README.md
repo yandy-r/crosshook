@@ -401,7 +401,12 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   the session), and then deregisters with no exit status. The probe is
   tri-state (`probe_process_running`): a failed host `ps` under Flatpak is
   unknown, which neither counts as a miss nor resets the count. A game that
-  never appears is deregistered at the appear timeout. A helper killed by a
+  never appears is deregistered at the appear timeout. While the helper still
+  runs (and nothing was reset), the watch also probes every 2 s until it
+  first sees the game; a game seen before the handoff skips the appear
+  window, so one that was closed or crashed in its first half-minute ends
+  about 6 s after the handoff, while a game not seen yet keeps the full
+  window. A helper killed by a
   signal also hands off, with a 60 s appear window, because a signal after
   its `steam -applaunch` line leaves the game starting. A reset during the
   helper's startup only records the reason; the session ends when the
