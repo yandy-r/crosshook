@@ -1,0 +1,216 @@
+//! Discover page tests (`#[gpui::test]`): fake port behind the bridge's
+//! effect runner, driven through the real shell.
+
+use std::cell::RefCell;
+use std::future::ready;
+use std::rc::Rc;
+
+use crosshook_view_model::discovery::{
+    CatalogEntry, CatalogFacets, CatalogPage, CatalogQuery, DiscoveryIntent, ExternalResponse,
+    ExternalSource,
+};
+use crosshook_view_model::ServiceError;
+use crosshook_widgets::theme::Theme;
+use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
+
+use super::DiscoverScreen;
+use crate::bridge::{DiscoveryEffects, DiscoveryPort, DiscoverySettings, LocalFuture};
+use crate::platform::links::{ExternalLinks, LinkOpenError};
+use crate::shell::layout::{LayoutLimits, LayoutPrefs};
+use crate::shell::{Route, Shell, ShellHost};
+
+#[derive(Default)]
+struct Backend {
+    catalog_queries: Vec<CatalogQuery>,
+    external: Vec<String>,
+    saved_sources: Vec<Vec<ExternalSource>>,
+    enabled: bool,
+    offline: bool,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Rc<RefCell<Backend>>);
+
+fn entry(game: &str, path: &str) -> CatalogEntry {
+    CatalogEntry {
+        tap_url: "https://example.com/tap.git".to_owned(),
+        relative_path: path.to_owned(),
+        manifest_path: path.to_owned(),
+        game_name: Some(game.to_owned()),
+        game_version: None,
+        trainer_name: Some("Trainer".to_owned()),
+        trainer_version: None,
+        proton_version: None,
+        compatibility_rating: Some("working".to_owned()),
+        author: None,
+        description: None,
+        platform_tags: None,
+        trainer_loading_mode: Some("source_directory".to_owned()),
+        sources: Vec::new(),
+    }
+}
+
+impl DiscoveryPort for Fake {
+    fn load_settings(&self) -> LocalFuture<Result<DiscoverySettings, ServiceError>> {
+        let backend = self.0.borrow();
+        Box::pin(ready(Ok(DiscoverySettings {
+            discovery_enabled: true,
+            offline: backend.offline,
+            sources: vec![ExternalSource {
+                source_id: "fling".to_owned(),
+                display_name: "FLiNG".to_owned(),
+                base_url: "https://flingtrainer.com/".to_owned(),
+                source_type: "wordpress_rss".to_owned(),
+                enabled: true,
+            }],
+        })))
+    }
+
+    fn enable_discovery(&self) -> LocalFuture<Result<(), ServiceError>> {
+        self.0.borrow_mut().enabled = true;
+        Box::pin(ready(Ok(())))
+    }
+
+    fn catalog(&self, query: CatalogQuery) -> LocalFuture<Result<CatalogPage, ServiceError>> {
+        self.0.borrow_mut().catalog_queries.push(query.clone());
+        Box::pin(async move {
+            let offset = query.offset.unwrap_or(0) as usize;
+            let all = [entry("Elden Ring", "er.json"), entry("Baldur", "bg.json")];
+            let entries: Vec<CatalogEntry> = all.iter().skip(offset).take(1).cloned().collect();
+            Ok(CatalogPage {
+                entries,
+                facets: CatalogFacets::default(),
+                total_count: 2,
+                tap_count: 1,
+                degraded: query.query.as_deref() == Some("degraded"),
+            })
+        })
+    }
+
+    fn search_external(
+        &self,
+        game_name: String,
+        _force: bool,
+    ) -> LocalFuture<Result<ExternalResponse, ServiceError>> {
+        self.0.borrow_mut().external.push(game_name);
+        Box::pin(ready(Ok(ExternalResponse {
+            results: Vec::new(),
+            cached: false,
+            cache_age_secs: None,
+            is_stale: false,
+            offline: false,
+        })))
+    }
+
+    fn save_sources(
+        &self,
+        sources: Vec<ExternalSource>,
+    ) -> LocalFuture<Result<Vec<ExternalSource>, ServiceError>> {
+        self.0.borrow_mut().saved_sources.push(sources.clone());
+        Box::pin(ready(Ok(sources)))
+    }
+}
+
+struct NoLinks;
+impl ExternalLinks for NoLinks {
+    fn open(&self, _url: String, _cx: &mut gpui::App) -> LocalFuture<Result<(), LinkOpenError>> {
+        Box::pin(ready(Err(LinkOpenError::NotAllowed)))
+    }
+}
+
+fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
+    let backend = Rc::new(RefCell::new(Backend::default()));
+    let host = ShellHost {
+        prefs: LayoutPrefs {
+            sidebar_collapsed: false,
+            inspector_width: 320,
+            console_drawer_height: 280,
+        },
+        limits: LayoutLimits {
+            inspector_width: (240, 640),
+            console_drawer_height: (120, 800),
+        },
+        persist: Rc::new(|_| {}),
+        open_classic: Rc::new(|_, _, _| panic!("Discover is ported")),
+        detail: "test".into(),
+        library: None,
+        hero: None,
+        launch: None,
+        proton_manager: None,
+        discover: Some(super::DiscoverHost {
+            runner: Rc::new(DiscoveryEffects::new(Fake(backend.clone()))),
+            links: Rc::new(NoLinks),
+        }),
+        settings: None,
+        install: None,
+        onboarding: None,
+        instance_unguarded: false,
+        nags: None,
+        controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+    };
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        Theme::set_global(Theme::default(), cx);
+        crosshook_widgets::focus::bind_keys(cx);
+        crosshook_widgets::overlay::bind_keys(cx);
+        crosshook_widgets::r#virtual::bind_keys(cx);
+        crate::shell::actions::bind_keys(cx);
+    });
+    let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    cx.run_until_parked();
+    view.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Discover, window, cx);
+    });
+    cx.run_until_parked();
+    (view, cx, backend)
+}
+
+fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<DiscoverScreen> {
+    view.read_with(cx, |shell, _| shell.discover().cloned().expect("page"))
+}
+
+#[gpui::test]
+fn facet_toggle_and_show_more_reach_the_port(cx: &mut TestAppContext) {
+    let (view, cx, backend) = open(cx);
+    let page = screen(&view, cx);
+    assert_eq!(page.read_with(cx, |s, _| s.view_model().entries().len()), 1);
+    page.update_in(cx, |s, _, cx| {
+        s.send(
+            DiscoveryIntent::SetFacet(
+                crosshook_view_model::discovery::FacetKey::LoadingMode,
+                Some("copy_to_prefix".to_owned()),
+            ),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        backend
+            .borrow()
+            .catalog_queries
+            .last()
+            .unwrap()
+            .loading_modes,
+        vec!["copy_to_prefix".to_owned()]
+    );
+    page.update_in(cx, |s, _, cx| s.send(DiscoveryIntent::ShowMore, cx));
+    cx.run_until_parked();
+    assert_eq!(page.read_with(cx, |s, _| s.view_model().entries().len()), 2);
+    assert_eq!(
+        backend.borrow().catalog_queries.last().unwrap().offset,
+        Some(1)
+    );
+}
+
+#[gpui::test]
+fn offline_degraded_state_is_visible_in_the_view_model(cx: &mut TestAppContext) {
+    let (view, cx, _backend) = open(cx);
+    let page = screen(&view, cx);
+    page.update_in(cx, |s, _, cx| {
+        s.send(DiscoveryIntent::SearchChanged("degraded".to_owned()), cx);
+    });
+    cx.run_until_parked();
+    assert!(page.read_with(cx, |s, _| s.view_model().degraded()));
+}

@@ -142,6 +142,7 @@ pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost 
         launch: None,
         settings: Some(fake_settings_host()),
         proton_manager: None,
+        discover: None,
         install: None,
         onboarding: None,
         instance_unguarded: false,

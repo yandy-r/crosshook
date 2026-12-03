@@ -29,6 +29,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
         self.ensure_proton_manager(cx);
+        self.ensure_discover(window, cx);
         self.ensure_install(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
@@ -142,14 +143,15 @@ impl Render for Shell {
                 self.proton_manager_page().cloned(),
                 self.settings_page().cloned(),
                 self.install_page().cloned(),
+                self.discover_page().cloned(),
             ) {
-                (Some(screen), _, _, _) => Some(crate::screens::library::build(
+                (Some(screen), _, _, _, _) => Some(crate::screens::library::build(
                     &screen,
                     &mut self.focus,
                     window,
                     cx,
                 )),
-                (None, Some(screen), _, _) => {
+                (None, Some(screen), _, _, _) => {
                     let scroll = screen.read(cx).scroll_handle().clone();
                     self.focus.track_scroll(&scroll, |id| {
                         id.as_str()
@@ -162,13 +164,13 @@ impl Render for Shell {
                         cx,
                     ))
                 }
-                (None, None, Some(screen), _) => Some(crate::screens::settings::build(
+                (None, None, Some(screen), _, _) => Some(crate::screens::settings::build(
                     &screen,
                     &mut self.focus,
                     window,
                     cx,
                 )),
-                (None, None, None, Some(screen)) => {
+                (None, None, None, Some(screen), _) => {
                     let scroll = screen.read(cx).scroll_handle().clone();
                     self.focus.track_scroll(&scroll, |id| {
                         id.as_str()
@@ -181,7 +183,20 @@ impl Render for Shell {
                         cx,
                     ))
                 }
-                (None, None, None, None) => None,
+                (None, None, None, None, Some(screen)) => {
+                    let scroll = screen.read(cx).scroll_handle().clone();
+                    self.focus.track_scroll(&scroll, |id| {
+                        id.as_str()
+                            .starts_with(crate::screens::discover::FOCUS_PREFIX)
+                    });
+                    Some(crate::screens::discover::build(
+                        &screen,
+                        &mut self.focus,
+                        window,
+                        cx,
+                    ))
+                }
+                (None, None, None, None, None) => None,
             },
         };
         if let Some(settings) = self.settings_page().cloned() {

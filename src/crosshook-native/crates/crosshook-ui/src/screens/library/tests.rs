@@ -229,6 +229,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         launch: None,
         settings: None,
         proton_manager: None,
+        discover: None,
         install: None,
         onboarding: None,
         instance_unguarded: false,

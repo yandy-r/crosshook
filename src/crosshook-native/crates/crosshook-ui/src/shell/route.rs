@@ -344,6 +344,12 @@ const COMMUNITY: RouteInfo = RouteInfo {
     gamepad: UNPORTED,
 };
 
+/// Discover's entry point: the catalog search input.
+const DISCOVER_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "discover.search",
+    ..UNPORTED
+};
+
 const DISCOVER: RouteInfo = RouteInfo {
     id: "discover",
     nav_label: "Discover",
@@ -354,8 +360,8 @@ const DISCOVER: RouteInfo = RouteInfo {
     summary: "Search community trainer sources linked from CrossHook (external sites only).",
     art: Icon::ArtDiscover,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: DISCOVER_GAMEPAD,
 };
 
 const COMPATIBILITY: RouteInfo = RouteInfo {
