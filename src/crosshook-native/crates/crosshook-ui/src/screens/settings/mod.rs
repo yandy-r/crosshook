@@ -453,6 +453,8 @@ const SELECT_IDS: &[&str] = &[
 pub use general::{RESET_TIPS_ID, RETRY_PROBE_ID};
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_frame_budget;
 
 /// Builds the page content (nav + section pane) and registers its
 /// controls with `focus`, in Tab order. The shell places it under the

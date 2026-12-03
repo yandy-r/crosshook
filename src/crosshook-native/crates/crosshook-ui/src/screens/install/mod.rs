@@ -26,6 +26,8 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_frame_budget;
+#[cfg(test)]
 mod tests_install;
 #[cfg(test)]
 mod tests_lutris;

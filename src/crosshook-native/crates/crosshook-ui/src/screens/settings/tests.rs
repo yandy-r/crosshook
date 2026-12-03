@@ -39,8 +39,11 @@ const ORPHAN: &str = "/home/u/prefixes/orphan";
 const STALE: &str = "/home/u/prefixes/active/drive_c/CrossHook/StagedTrainers/old";
 
 #[derive(Default)]
-struct Log {
+pub(super) struct Log {
     storage: Vec<StorageEffect>,
+    /// Synthetic prefixes (each with a stale staged trainer) that the scan
+    /// reports after the two fixed ones.
+    pub(super) extra_prefixes: usize,
     cleaned: bool,
     exports: Vec<DiagnosticsEffect>,
     copied: Vec<String>,
@@ -48,7 +51,7 @@ struct Log {
     pick: Option<PathBuf>,
 }
 
-type Shared = Rc<RefCell<Log>>;
+pub(super) type Shared = Rc<RefCell<Log>>;
 
 fn target(kind: CleanupKind, path: &str, bytes: u64) -> CleanupTarget {
     CleanupTarget {
@@ -60,8 +63,8 @@ fn target(kind: CleanupKind, path: &str, bytes: u64) -> CleanupTarget {
     }
 }
 
-fn scan() -> StorageScan {
-    StorageScan {
+fn scan(extra_prefixes: usize) -> StorageScan {
+    let mut scan = StorageScan {
         scanned_at: "2026-12-01T00:00:00Z".into(),
         prefixes: vec![
             PrefixRow {
@@ -88,7 +91,28 @@ fn scan() -> StorageScan {
             target(CleanupKind::StaleStagedTrainer, STALE, 512),
         ],
         inventory_incomplete: false,
+    };
+    for n in 0..extra_prefixes {
+        let path = format!("/home/u/prefixes/game-{n:04}");
+        let stale = format!("{path}/drive_c/CrossHook/StagedTrainers/old");
+        scan.prefixes.push(PrefixRow {
+            display: path.replace("/home/u", "~"),
+            path: path.clone(),
+            total_bytes: 1_000_000 + n as u64,
+            staged_bytes: 256,
+            is_orphan: false,
+            profiles: vec![format!("Game {n}")],
+            stale_count: 1,
+        });
+        scan.targets.push(CleanupTarget {
+            kind: CleanupKind::StaleStagedTrainer,
+            prefix_path: path,
+            display: stale.replace("/home/u", "~"),
+            target_path: stale,
+            bytes: 256,
+        });
     }
+    scan
 }
 
 struct FakeStorage(Shared);
@@ -113,7 +137,7 @@ impl EffectRunner<PrefixStorageModel> for FakeStorage {
                 };
                 Some(StorageIntent::HistoryLoaded(Ok(History::Rows(rows))))
             }
-            StorageEffect::Scan => Some(StorageIntent::Scanned(Ok(scan()))),
+            StorageEffect::Scan => Some(StorageIntent::Scanned(Ok(scan(log.extra_prefixes)))),
             StorageEffect::CancelScan => None,
             StorageEffect::Cleanup(targets) => {
                 log.cleaned = true;
@@ -198,7 +222,7 @@ impl EffectRunner<SettingsPageModel> for Defaults {
     }
 }
 
-fn open(
+pub(super) fn open(
     cx: &mut TestAppContext,
     section: SettingsSection,
 ) -> (Entity<Shell>, &mut VisualTestContext, Shared) {
@@ -282,11 +306,11 @@ fn open_with(
     (view, cx, log)
 }
 
-fn page(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<SettingsScreen> {
+pub(super) fn page(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<SettingsScreen> {
     view.read_with(cx, |shell, _| shell.settings().cloned().expect("settings"))
 }
 
-fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
+pub(super) fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
     let id = id.into();
     let done = view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx));
     assert!(done, "could not focus {id}");
