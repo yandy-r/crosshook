@@ -1,0 +1,3 @@
+scenario,p50_ms,p95_ms,p99_ms,stddev_ms,over_interval_percent,frames,status
+library_grid,5.556,5.558,5.559,0.856485758082171,0.5691519635742743,1757,captured
+console_fast,5.556,5.558,12.222399999998991,1.162187661293574,1.0338885697874785,1741,captured

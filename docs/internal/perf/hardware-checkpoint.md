@@ -41,7 +41,8 @@ Targets are the E1/E3 and Deck columns of §9.2. The installed-size delta is an 
 - `perf` and `sysstat` (`pidstat`). The wakeup counter needs `perf_event_paranoid` ≤ 1 for the session, or `--perf-sudo` with passwordless `sudo -n perf`.
 - `hyperfine`, `strip` and `flatpak`.
 - The [presentation shim prerequisites](../bench/README.md#presentation-collector) (`cc`, `wayland-scanner`, libwayland-client ≥ 1.24).
-- A user ACL on `/dev/uinput` for the KWin-driven Classic metrics. They are not part of the gating set.
+- A user ACL on `/dev/uinput`. The native input collectors (below) inject a wheel, keys and a virtual gamepad through it.
+- For the native input collectors: a KWin or Hyprland session (`hyprctl` for Hyprland), `mangohud`, `gpu-screen-recorder` (its KMS capture helper `gsr-kms-server` needs `cap_sys_admin`, which the Arch package sets) and `ffmpeg`. The virtual gamepad must be readable by the seat user: systemd's `70-uaccess.rules` tags joysticks `uaccess`, so no rule is needed on a normal desktop.
 - No running CrossHook. Do not touch the keyboard or mouse during the run.
 - Release builds of the tagged commit: `./scripts/build-release-binary.sh` (both binaries), `./scripts/build-flatpak.sh --skip-build --strict`, and `cargo build --release -p crosshook-core --example bench_fixtures`.
 
@@ -64,6 +65,7 @@ scripts/bench/hardware-checkpoint.sh --env E1 --tag "$TAG" \
 The bundle must be installed (`flatpak install --user`) for G10's installed size. Use a separate `FLATPAK_USER_DIR` to keep the host installation untouched. The run takes about 25 minutes:
 
 - the native runner: G1 and G2 ×10, a 60 s idle sample, 10 trials per input scenario, the 50k-line replay;
+- the native input collectors: G4 with frame pacing, G6 and gamepad-to-focus (about 8 minutes; see [Native input collectors](#native-input-collectors));
 - Classic G2 ×10 and the 600 s G3;
 - G10.
 
@@ -77,7 +79,8 @@ To assemble a checkpoint from captures already on disk, use `--from-results DIR`
 - `native/results.json`: the `run-headless.sh --display host` output.
 - `classic/G2.csv` and `classic/G3.csv` (optional): `run.sh` CSV-mode outputs.
 - `size/G10.csv` (optional): `run.sh --metric G10`.
-- `extra.json` (optional): `{"metrics": [{"key": "G4", "subject": "native", "value": 7.9, "source": "…"}]}` for values measured by another collector.
+- `native-input/` (optional): the native input collectors' results, `G4.csv`, `G4-pacing.csv`, `G6.csv` and `G5-gamepad.csv`, or `<name>.error` holding the error code of a capture that failed (`G4`, `G6`, `gamepad`).
+- `extra.json` (optional): `{"metrics": [{"key": "G4", "subject": "native", "value": 7.9, "source": "…"}]}` for values measured by another collector. Do not repeat a key that `native-input/` already gives.
 
 ## Results
 
@@ -89,21 +92,28 @@ To assemble a checkpoint from captures already on disk, use `--from-results DIR`
 - the idle samplers: GPU `gpu_busy_percent` and runtime-PM status per card, and battery discharge. `gpu_busy_percent` is whole-device busy (every process and the compositor), not CrossHook's share, and reading it can wake a runtime-suspended device;
 - an overall status: `passed`, `failed` or `incomplete` (a required gate was not measured).
 
+## Native input collectors
+
+Live mode runs three `run.sh --collect presentation --variant C-gpui` captures of the native binary after the headless runner ([`checkpoint_collectors.py`](../../../scripts/bench/checkpoint_collectors.py)). They drive the host compositor: KWin over D-Bus, or Hyprland through `hyprctl` when KWin does not own its bus name ([`bench_compositor.py`](../../../scripts/bench/bench_compositor.py)). `--skip-input` leaves them out; their rows are then `not_measured`. A capture that fails records only its error code (for example `DISCARD_RATE`), which the row's reason repeats; its full log stays in `--raw` as `<name>-run.log`.
+
+| Row                       | Capture                                                                                                                                | Value                                                                                    | Verdict                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `G4`                      | `--metric G4 --scenario library_grid,console_fast --iterations 3 --frame-pacing`: the production Library grid and the console, a wheel notch every 4 ms | The worse scroll p95 of the two scenarios                                                | Gated (G4)                                    |
+| `frame-pacing-mangohud`   | The same launches with MangoHud's Vulkan layer logging every present                                                                   | Share of present intervals over 1.5 refresh periods in the scroll, pooled               | Against 0.5 %, never required                 |
+| `frame-pacing-duplicates` | The same launches: the compositor's refresh counter (MSC) per presented frame; the window region is also recorded by `gpu-screen-recorder`, whose count the source gives | Share of refreshes in the scroll that repeat the previous frame | Against 1 %, never required |
+| `G6`                      | `--metric G6 --iterations 2`: `library_grid` scrolled and `library_search` typed, with the bench stall log armed                       | UI-thread updates over 16 ms (the source also gives those over 50 ms and the wall time) | Gated (G6) from rc                            |
+| `gamepad-to-focus`        | `--metric G5 --scenario library_gamepad --iterations 2 --trials 20`: a uinput gamepad's D-pad moving focus between Library cards       | p95 from the D-pad press to the presented frame that shows the new focus                 | Informational (§9.2 has no real-pad target)   |
+
+The two pacing rows are G4's §9.2 criteria (dropped < 1 %, frames over 1.5 intervals < 0.5 %). They carry a pass or fail against those targets, scaled by the stage ratio, but no stage requires them yet: the G4 gate is the scroll p95. [YAN-2801](https://linear.app/itcn/issue/YAN-2801) tracks the pacing misses on E1.
+
+Each collector is described in [`docs/internal/bench/README.md`](../bench/README.md): [Hyprland window control](../bench/README.md#hyprland-window-control), [G6 stall log](../bench/README.md#g6-stall-log), [Frame pacing](../bench/README.md#frame-pacing) and [Gamepad-to-focus](../bench/README.md#gamepad-to-focus).
+
 ## Limitations
-
-These collectors are not automated yet. Each one appears in every checkpoint as `not_applicable` with its reason, never with an invented value:
-
-- MangoHud CSV frame pacing;
-- `gpu-screen-recorder` duplicate-frame counting;
-- uinput gamepad-to-focus latency.
-
-Two native UI gates have no producer yet. They stay `not_measured` until a collector lands, so alpha.1's G4 keeps the checkpoint `incomplete`:
-
-- G4 scroll, because the KWin wheel driver drives only Classic;
-- G6 stalls.
 
 The native G3 is the start route with the 500-profile fixture, not "after visiting all routes".
 
-The missing collectors are tracked in [YAN-2797](https://linear.app/itcn/issue/YAN-2797), and the Deck runs in [YAN-2493](https://linear.app/itcn/issue/YAN-2493). The first E1 dry run (2026-12-02) is in [`checkpoints/dry-runs/2026-12-02-E1/`](checkpoints/dry-runs/2026-12-02-E1/README.md).
+The Deck runs, including the gamepad collector on a real Deck, are tracked in [YAN-2493](https://linear.app/itcn/issue/YAN-2493). The virtual gamepad proves the input path from evdev to the presented focus change; a physical controller press adds its own USB or Bluetooth latency, which no checkpoint row measures.
+
+The first E1 dry run (2026-12-02), before these collectors, is in [`checkpoints/dry-runs/2026-12-02-E1/`](checkpoints/dry-runs/2026-12-02-E1/README.md). The first E1 run of the native input collectors is in [`checkpoints/dry-runs/2026-12-02-E1-input/`](checkpoints/dry-runs/2026-12-02-E1-input/README.md).
 
 On the host, `sched:sched_wakeup` needs a readable tracefs and `perf_event_paranoid` ≤ -1 for the session. For example, `sudo mount -o remount,mode=755,gid=$(id -g) /sys/kernel/tracing` and `sudo sysctl kernel.perf_event_paranoid=-1`, then restore both (`mode=700,gid=0`, and the previous value) after the run. Without that, the runner fails its idle step.

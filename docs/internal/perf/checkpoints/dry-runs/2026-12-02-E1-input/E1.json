@@ -1,0 +1,343 @@
+{
+  "schema": "crosshook-hardware-checkpoint/1",
+  "tag": "v0.7.0-alpha.1",
+  "stage": "alpha",
+  "ratio_limit": 2.0,
+  "required_gates": [
+    "G1",
+    "G10-delta",
+    "G2",
+    "G3",
+    "G4",
+    "G7"
+  ],
+  "environment": "E1",
+  "commit": "fcaa7f6e29cf076b7b6b01ca7dea4789317da912",
+  "captured_at": "2026-12-03T00:55:20Z",
+  "host": {
+    "kernel": "7.2.15-4-omarchy",
+    "architecture": "x86_64",
+    "compositor": "Hyprland",
+    "session_type": "wayland",
+    "gpus": [
+      {
+        "card": "card0",
+        "vendor": "amd",
+        "driver": "amdgpu",
+        "pci_id": "0x1002:0x7550"
+      },
+      {
+        "card": "card1",
+        "vendor": "nvidia",
+        "driver": "nvidia",
+        "pci_id": "0x10de:0x2d18"
+      }
+    ],
+    "nvidia_driver": "615.78.08",
+    "refresh_hz": 180.06
+  },
+  "builds": {
+    "native": {
+      "file": null,
+      "sha256": null
+    },
+    "classic": {
+      "file": null,
+      "sha256": null
+    },
+    "bundle": {
+      "file": null,
+      "sha256": null
+    }
+  },
+  "samplers": null,
+  "metrics": [
+    {
+      "key": "G4",
+      "gate": "G4",
+      "subject": "native",
+      "unit": "ms",
+      "value": 5.558,
+      "target": 8.3,
+      "ratio": 0.67,
+      "required": true,
+      "source": "run.sh --collect presentation on Hyprland: worst scroll p95 of library_grid,console_fast (library_grid), 3 iterations, wheel every 4 ms",
+      "status": "pass",
+      "limit": 16.6
+    },
+    {
+      "key": "frame-pacing-mangohud",
+      "gate": "frame",
+      "subject": "native",
+      "unit": "%",
+      "value": 0.801,
+      "target": 0.5,
+      "ratio": 1.602,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: MangoHud present intervals over 1.5 refresh periods during the scroll, 3497 frames, 57 refreshes repeated",
+      "status": "pass",
+      "limit": 1.0
+    },
+    {
+      "key": "frame-pacing-duplicates",
+      "gate": "frame",
+      "subject": "native",
+      "unit": "%",
+      "value": 1.603,
+      "target": 1.0,
+      "ratio": 1.603,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: refreshes during the scroll that repeated the previous frame, 57 of 3555 by the compositor's refresh counter; gpu-screen-recorder counted 233 of 3253 (that count also holds the recorder's own capture misses)",
+      "status": "pass",
+      "limit": 2.0
+    },
+    {
+      "key": "G6",
+      "gate": "G6",
+      "subject": "native",
+      "unit": "stalls",
+      "value": 0.0,
+      "target": 0,
+      "ratio": 0.0,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: UI-thread updates over 16 ms (0 over 50 ms) in 24 s of library_grid and library_search, bench stall log",
+      "status": "pass",
+      "limit": 0.0
+    },
+    {
+      "key": "gamepad-to-focus",
+      "gate": "gamepad",
+      "subject": "native",
+      "unit": "ms",
+      "value": 12.429125999999995,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: uinput D-pad press to the presented focus change p95, 40 trials, production Library cards",
+      "status": "informational",
+      "reason": "no numeric target on this environment"
+    },
+    {
+      "key": "G1",
+      "gate": "G1",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 500,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G1 was not captured in this run"
+    },
+    {
+      "key": "G2",
+      "gate": "G2",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 250,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G2 was not captured in this run"
+    },
+    {
+      "key": "G3",
+      "gate": "G3",
+      "subject": "native",
+      "unit": "MB",
+      "value": null,
+      "target": 120,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G3 was not captured in this run"
+    },
+    {
+      "key": "G5-keystroke",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 25,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G5-keystroke was not captured in this run"
+    },
+    {
+      "key": "G5-dpad",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 5.554,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G5-dpad was not captured in this run"
+    },
+    {
+      "key": "G5-route",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 50,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G5-route was not captured in this run"
+    },
+    {
+      "key": "G7-cpu",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "%",
+      "value": null,
+      "target": 0.2,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G7-cpu was not captured in this run"
+    },
+    {
+      "key": "G7-wakeups",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "per_s",
+      "value": null,
+      "target": 2,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G7-wakeups was not captured in this run"
+    },
+    {
+      "key": "G7-idle-activity",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "signals",
+      "value": null,
+      "target": 0,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G7-idle-activity was not captured in this run"
+    },
+    {
+      "key": "G8-frame",
+      "gate": "G8",
+      "subject": "native",
+      "unit": "ms",
+      "value": null,
+      "target": 5.554,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G8-frame was not captured in this run"
+    },
+    {
+      "key": "G8-growth",
+      "gate": "G8",
+      "subject": "native",
+      "unit": "MB",
+      "value": null,
+      "target": 15,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G8-growth was not captured in this run"
+    },
+    {
+      "key": "G7-gpu-busy",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "%",
+      "value": null,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G7-gpu-busy was not captured in this run"
+    },
+    {
+      "key": "G10-binary",
+      "gate": "G10",
+      "subject": "native",
+      "unit": "MB",
+      "value": null,
+      "target": 25,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G10-binary was not captured in this run"
+    },
+    {
+      "key": "G10-bundle",
+      "gate": "G10",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": null,
+      "target": 12,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G10-bundle was not captured in this run"
+    },
+    {
+      "key": "G10-installed",
+      "gate": "G10",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": null,
+      "target": 40,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G10-installed was not captured in this run"
+    },
+    {
+      "key": "G10-delta",
+      "gate": "G10-delta",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": null,
+      "target": 30,
+      "ratio": null,
+      "required": true,
+      "source": "none",
+      "status": "not_measured",
+      "reason": "G10-delta was not captured in this run"
+    },
+    {
+      "key": "deck-idle-power",
+      "gate": "deck-idle-power",
+      "subject": "host",
+      "unit": null,
+      "value": null,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_applicable",
+      "reason": "Deck-only measurement"
+    }
+  ],
+  "status": "incomplete"
+}
