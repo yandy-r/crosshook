@@ -34,6 +34,8 @@ const TOOLTIP_PRIORITY: usize = 1000;
 impl Overlays {
     /// Keeps the focus layer of the root view `V` in lockstep with the overlay stack.
     ///
+    /// It also records these overlays as the window's, for [`Overlays::for_window`].
+    ///
     /// Call it once, when the root view is built. From then on every open applies
     /// [`FocusLayer::open_modal_with`] and every closed overlay applies
     /// [`FocusLayer::close_modal`], in order and top first, and the root repaints. A debug build asserts that the layer's modal
@@ -47,6 +49,7 @@ impl Overlays {
         cx: &mut Context<V>,
         focus: fn(&mut V) -> &mut FocusLayer,
     ) {
+        self.record_window(window, cx);
         let subscription = cx.observe_in(&self.0, window, move |view, host, window, cx| {
             let (effects, mut applied) = host.update(cx, |host, _| host.take_effects());
             for effect in effects {

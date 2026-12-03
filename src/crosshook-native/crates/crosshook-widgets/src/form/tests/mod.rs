@@ -19,6 +19,7 @@ mod number;
 mod option_group;
 mod secret_input;
 mod select;
+mod select_overlay;
 mod suggestions;
 mod tabs;
 mod text_input;

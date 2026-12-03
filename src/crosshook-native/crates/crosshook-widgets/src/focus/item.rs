@@ -166,6 +166,8 @@ pub enum Role {
     Menu,
     /// An entry in a [`Role::Menu`].
     MenuItem,
+    /// An option in a list box (an open [`Role::ComboBox`]'s list).
+    ListBoxOption,
     /// Read-only text that can be focused to select and copy it ([`crate::selectable`]).
     Text,
 }

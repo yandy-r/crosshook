@@ -134,6 +134,8 @@ pub const MAX_MENU_ITEMS: usize = 128;
 
 pub(crate) struct MenuView {
     pub(crate) rows: Vec<MenuRow>,
+    /// How the surface draws as a list box; `None` for a menu.
+    pub(crate) listbox: Option<super::listbox::ListboxStyle>,
     pub(crate) scroll: ScrollHandle,
     scrolled_to: Cell<Option<usize>>,
     pub(super) search: Rc<RefCell<super::menu_search::Search>>,
@@ -168,10 +170,17 @@ impl MenuView {
             .collect();
         Self {
             rows,
+            listbox: None,
             scroll: ScrollHandle::new(),
             scrolled_to: Cell::default(),
             search: Rc::default(),
         }
+    }
+
+    /// The view drawn as a list box styled `style`.
+    pub(crate) fn styled_as_listbox(mut self, style: super::listbox::ListboxStyle) -> Self {
+        self.listbox = Some(style);
+        self
     }
 
     pub(crate) fn reveal_focus(&self, focused: Option<&FocusId>) {

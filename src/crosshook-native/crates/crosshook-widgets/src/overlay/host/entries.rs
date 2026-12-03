@@ -16,6 +16,7 @@ use crate::overlay::model::{
     Closed, DialogRole, DismissPolicy, DismissReason, OverlayEntry, OverlayId, OverlayKind,
 };
 use crate::overlay::placement::{AnchorTarget, Placement};
+use crate::overlay::view::listbox::ListboxSpec;
 use crate::overlay::view::menu::SelectFn;
 use crate::overlay::view::menu_item::{MenuItem, MenuView};
 use crate::overlay::view::modal::{ContentFn, DismissRequestFn, ModalCx, ModalSpec};
@@ -106,17 +107,47 @@ impl OverlayHost {
         on_select: SelectFn,
         cx: &mut Context<Self>,
     ) -> Option<OverlayId> {
+        let view = move |ids: &ModalCx| MenuView::new(ids, items);
+        self.open_menu_view(anchor, label, view, None, on_select, cx)
+    }
+
+    /// Opens a list box: a menu drawn with the list box role that opens focused on
+    /// `spec.initial()`. It stacks and closes like a menu.
+    pub(super) fn open_listbox(
+        &mut self,
+        anchor: AnchorTarget,
+        spec: ListboxSpec,
+        on_select: SelectFn,
+        cx: &mut Context<Self>,
+    ) -> Option<OverlayId> {
+        let initial = spec.initial();
+        let label = spec.label.clone();
+        let view = move |ids: &ModalCx| {
+            MenuView::new(ids, spec.items()).styled_as_listbox(spec.style(ids))
+        };
+        self.open_menu_view(anchor, label, view, initial.as_deref(), on_select, cx)
+    }
+
+    fn open_menu_view(
+        &mut self,
+        anchor: AnchorTarget,
+        label: gpui::SharedString,
+        view: impl FnOnce(&ModalCx) -> MenuView,
+        initial: Option<&str>,
+        on_select: SelectFn,
+        cx: &mut Context<Self>,
+    ) -> Option<OverlayId> {
         let closed = self.stack.close_kind_above(&[OverlayKind::Menu]);
         self.release_all(closed);
         self.hide_tooltip_now();
-        let opened = self.push(OverlayKind::Menu, DismissPolicy::MODAL, None, Vec::new());
+        let opened = self.push(OverlayKind::Menu, DismissPolicy::MODAL, initial, Vec::new());
         cx.notify();
         let entry = opened?;
         let ids = ModalCx {
             id: entry.id,
             layer: entry.layer,
         };
-        let view = Rc::new(MenuView::new(&ids, items));
+        let view = Rc::new(view(&ids));
         self.entries.insert(
             entry.id,
             EntryContent::Menu {
@@ -282,7 +313,10 @@ impl OverlayHost {
             }
             Some(EntryContent::Popover { spec, .. }) => spec.on_dismiss,
             Some(EntryContent::Menu {
-                on_select, chosen, ..
+                view,
+                on_select,
+                chosen,
+                ..
             }) => {
                 if let (DismissReason::Action, Some(item)) = (reason, chosen) {
                     self.effects
@@ -290,7 +324,12 @@ impl OverlayHost {
                             on_select(&item, window, cx);
                         })));
                 }
-                self.on_menu_closed.clone()
+                // A list box is a select's list, not a menu: its owner tracks it itself.
+                if view.listbox.is_some() {
+                    None
+                } else {
+                    self.on_menu_closed.clone()
+                }
             }
             None => None,
         };

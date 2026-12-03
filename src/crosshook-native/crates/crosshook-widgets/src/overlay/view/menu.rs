@@ -25,7 +25,7 @@ use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::positioned::{room, Positioned};
 use crate::overlay::view::modal::{ContentFn, DismissRequestFn, ModalCx};
 use crate::theme::styles::{icon, surface, text, IconSize, SurfaceKind, TextRole};
-use crate::theme::{ColorToken, Theme};
+use crate::theme::{ColorToken, LengthToken, Theme};
 
 /// The accessible name of every menu surface.
 pub(crate) const MENU_LABEL: &str = "Menu";
@@ -52,6 +52,15 @@ fn separator(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// How a list box option row differs from a menu item row.
+#[derive(Clone, Copy)]
+struct OptionRow {
+    /// Drawn bold and announced selected.
+    selected: bool,
+    /// The touch-sized row height (larger in controller mode).
+    min_height: gpui::Pixels,
+}
+
 fn action_row(
     theme: &Theme,
     label: SharedString,
@@ -59,7 +68,9 @@ fn action_row(
     leading: Option<crate::icons::Icon>,
     disabled: bool,
     destructive: bool,
+    option: Option<OptionRow>,
 ) -> impl IntoElement {
+    let selected = option.is_some_and(|o| o.selected);
     let color = if disabled {
         ColorToken::TextSubtle
     } else if destructive {
@@ -69,7 +80,8 @@ fn action_row(
     };
     let body = text(theme, TextRole::Body)
         .apply(div().flex_1())
-        .text_color(theme.color(color));
+        .text_color(theme.color(color))
+        .when(selected, |el| el.font_weight(gpui::FontWeight::BOLD));
     let hint = text(theme, TextRole::Caption);
     let hover = theme.color(ColorToken::AccentSoft);
     div()
@@ -80,6 +92,7 @@ fn action_row(
         .py(theme.spacing(ROW_PADDING_Y))
         .rounded(theme.scaled(ROW_RADIUS))
         .flex_shrink_0()
+        .when_some(option, |el, o| el.min_h(o.min_height))
         .when(!disabled, |el| el.hover(move |style| style.bg(hover)))
         .when(disabled, |el| el.opacity(ROW_DISABLED_OPACITY))
         .when_some(leading, |el, glyph| {
@@ -117,9 +130,14 @@ fn raised(
     #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
     #[cfg(any(test, feature = "test-support"))]
-    if role == Role::Menu {
+    if matches!(role, Role::Menu | Role::ListBox) {
+        let kind = if role == Role::Menu {
+            "menu"
+        } else {
+            "listbox"
+        };
         crate::a11y::snapshot::record_element(
-            format!("overlay.{}.menu", mcx.id.get()),
+            format!("overlay.{}.{kind}", mcx.id.get()),
             None,
             &element,
             false,
@@ -130,7 +148,8 @@ fn raised(
 }
 
 /// Draws one menu: an elevated surface of `items` placed below `anchor` (flipping when it does not
-/// fit).
+/// fit). A menu view styled as a list box draws with the list box role, its rows as list box
+/// options (the selected one bold and announced selected), at least its trigger's width.
 ///
 /// `on_select` requests a selection. Tab and Shift+Tab close the menu with
 /// [`DismissReason::Programmatic`]
@@ -150,6 +169,18 @@ pub(crate) fn render_menu(
     menu_view.reveal_focus(focus.zones().focused());
     let theme = Theme::global(cx).clone();
     let animation = motion::enter(&theme, cx);
+    let listbox = menu_view.listbox.as_ref();
+    let selected_id = listbox.and_then(|style| style.selected.as_ref());
+    let item_role = if listbox.is_some() {
+        FocusRole::ListBoxOption
+    } else {
+        FocusRole::MenuItem
+    };
+    let option_height = theme.length(if theme.options().controller_mode {
+        LengthToken::TouchTargetMin
+    } else {
+        LengthToken::TouchTargetCompact
+    });
     let mut targets = Vec::new();
     let children = menu_view
         .rows
@@ -167,6 +198,11 @@ pub(crate) fn render_menu(
             } => {
                 let select = on_select.clone();
                 let chosen = chosen.clone();
+                let selected = selected_id == Some(id);
+                let option = listbox.map(|_| OptionRow {
+                    selected,
+                    min_height: option_height,
+                });
                 let element = action_row(
                     &theme,
                     label.clone(),
@@ -174,11 +210,17 @@ pub(crate) fn render_menu(
                     *icon,
                     *disabled,
                     *destructive,
+                    option,
                 );
                 if !disabled {
                     targets.push((label.to_lowercase(), focus.handle(id, cx)));
                 }
-                let a11y = A11y::new(FocusRole::MenuItem, label.clone());
+                let a11y = A11y::new(item_role, label.clone());
+                let a11y = if listbox.is_some() {
+                    a11y.selected(selected)
+                } else {
+                    a11y
+                };
                 let focusable = Focusable::new(id.clone(), Zone::Overlay, a11y, element)
                     .layer(mcx.layer)
                     .disabled(*disabled)
@@ -192,7 +234,15 @@ pub(crate) fn render_menu(
     let theme = Theme::global(cx);
     let menu_room = room(window);
     let room_width = menu_room.width;
-    let min_width = theme.scaled(MENU_MIN_WIDTH);
+    let min_width = match listbox.and_then(|style| style.min_width) {
+        Some(trigger) => gpui::px(trigger),
+        None => theme.scaled(MENU_MIN_WIDTH),
+    };
+    let role = if listbox.is_some() {
+        Role::ListBox
+    } else {
+        Role::Menu
+    };
     let close_menu = on_close.clone();
     let search = menu_view.search.clone();
     let outside = is_top.then(|| on_close.clone());
@@ -200,7 +250,7 @@ pub(crate) fn render_menu(
         theme,
         mcx,
         "overlay-menu",
-        Role::Menu,
+        role,
         label,
         menu_room,
         animation,

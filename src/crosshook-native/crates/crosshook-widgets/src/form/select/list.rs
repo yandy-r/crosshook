@@ -84,6 +84,11 @@ impl Popup {
         .size_full()
     }
 
+    /// The trigger's bounds when it was last drawn.
+    pub(in crate::form) fn trigger(&self) -> Option<Bounds<Pixels>> {
+        self.trigger.get()
+    }
+
     /// Whether `position` (window coordinates) is on the trigger.
     pub(in crate::form) fn on_trigger(&self, position: gpui::Point<Pixels>) -> bool {
         self.trigger.get().is_some_and(|b| b.contains(&position))
