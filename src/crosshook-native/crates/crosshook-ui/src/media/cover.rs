@@ -153,8 +153,9 @@ impl Cover {
     /// (YAN-2795). Call it only once the texture was painted: gpui's atlas
     /// keys its tile by that id and keeps its own copy of the pixels, so the
     /// cover still draws from the atlas while the decoded buffer is freed.
-    /// The stub holds the dominant colour. A lost GPU device empties the
-    /// atlas; [`super::CoverArt`] then drops and reloads its covers.
+    /// The stub holds the dominant colour. When gpui empties its atlas (a
+    /// lost GPU device, repeated frame errors), [`super::CoverArt`] drops and
+    /// reloads its covers.
     /// Callers must paint released covers with explicit bounds
     /// ([`super::paint_cover`]), since the stub no longer reports the
     /// texture's size. Returns whether pixels were released.

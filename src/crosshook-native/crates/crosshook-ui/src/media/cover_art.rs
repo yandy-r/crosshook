@@ -14,7 +14,16 @@ use gpui::{Context, ImageId, Task};
 use super::cover::{Cover, CoverFailure, CoverKey};
 use super::image_cache::{CoverState, CoverStore, DEFAULT_TEXTURE_BUDGET};
 use crate::bridge::LocalFuture;
-use crate::platform::logging::gpu_recoveries;
+#[cfg(not(test))]
+use crate::platform::logging::atlas_resets;
+
+/// Unit tests read a fixed count: the process-wide one is bumped by the log
+/// bridge's tests, which run in parallel. [`CoverArt::simulate_atlas_reset`]
+/// drives this path instead.
+#[cfg(test)]
+fn atlas_resets() -> u64 {
+    0
+}
 
 /// Loads one cover. Dropping the returned future cancels the load: work not
 /// started yet is skipped.
@@ -26,7 +35,7 @@ pub trait CoverSource: 'static {
 pub struct CoverArt {
     store: CoverStore<Task<()>>,
     source: Rc<dyn CoverSource>,
-    /// [`gpu_recoveries`] when the cache was last known to match gpui's atlas.
+    /// [`atlas_resets`] when the cache was last known to match gpui's atlas.
     atlas_epoch: u64,
 }
 
@@ -48,7 +57,7 @@ impl CoverArt {
         Self {
             store: CoverStore::new(budget),
             source,
-            atlas_epoch: gpu_recoveries(),
+            atlas_epoch: atlas_resets(),
         }
     }
 
@@ -81,11 +90,11 @@ impl CoverArt {
         self.store.release_pixels(key, image)
     }
 
-    /// After gpui rebuilt a lost GPU device its atlas is empty, and released
-    /// covers have no pixels left to upload again: drop every cover so this
-    /// `want` reloads them.
+    /// After gpui emptied its atlas (GPU device recovery, repeated frame
+    /// errors), released covers have no pixels left to upload again: drop
+    /// every cover so this `want` reloads them.
     fn forget_lost_atlas(&mut self, cx: &mut Context<Self>) {
-        let epoch = gpu_recoveries();
+        let epoch = atlas_resets();
         if epoch == self.atlas_epoch {
             return;
         }
@@ -109,6 +118,12 @@ impl CoverArt {
             cx.drop_image(cover.image, None);
         }
         cx.notify();
+    }
+
+    /// Makes the next [`Self::want`] behave as after an atlas reset.
+    #[cfg(test)]
+    pub(crate) fn simulate_atlas_reset(&mut self) {
+        self.atlas_epoch = self.atlas_epoch.wrapping_add(1);
     }
 
     /// Decoded bytes cached.

@@ -7,11 +7,12 @@
 //! size in its [`CoverKey`] instead (`object-fit: cover`, as the `img` it
 //! replaces). After the paint the atlas holds its own copy of the pixels (an
 //! upload is queued with a copy of the bytes), so the cache drops the decoded
-//! buffer at once.
+//! buffer and notifies its observers, whose next render lets go of their own
+//! clones (cached tile views hold one until then).
 //!
 //! The atlas belongs to the window: a [`CoverArt`] whose covers are painted
-//! this way must only be painted in one window. A lost GPU device empties the
-//! atlas; [`CoverArt`] then reloads its covers.
+//! this way must only be painted in one window. When gpui empties the atlas
+//! (a lost GPU device, repeated frame errors), [`CoverArt`] reloads its covers.
 
 use gpui::{
     canvas, size, App, Bounds, Corners, DevicePixels, Entity, IntoElement, ObjectFit, Pixels,
@@ -48,7 +49,13 @@ pub fn paint_cover(art: Entity<CoverArt>, key: CoverKey, cover: Cover) -> impl I
                 tracing::warn!(%error, "cover texture could not be painted");
                 return;
             }
-            art.update(cx, |art, _| art.release_pixels(&key, image));
+            // Observers render again, so cached views drop their clones of
+            // the full-pixel cover too.
+            art.update(cx, |art, cx| {
+                if art.release_pixels(&key, image) {
+                    cx.notify();
+                }
+            });
         },
     )
     .size_full()
@@ -96,6 +103,12 @@ mod tests {
             CoverState::Ready(cover) => cover,
             other => panic!("cover not ready: {other:?}"),
         };
+        let notified = Rc::new(std::cell::Cell::new(0));
+        let counter = notified.clone();
+        cx.update(|cx| {
+            cx.observe(&art, move |_, _| counter.set(counter.get() + 1))
+                .detach();
+        });
         let window = cx.add_empty_window();
 
         // Nothing is uploaded for an empty box, so the pixels stay.
@@ -124,6 +137,12 @@ mod tests {
             other => panic!("cover not ready: {other:?}"),
         };
         assert!(!released.holds_pixels(), "the decoded buffer is freed");
+        window.run_until_parked();
+        assert_eq!(
+            notified.get(),
+            1,
+            "observers render again and drop their full-pixel clones"
+        );
         assert_eq!(released.image.id, image.id);
         window.update(|window, _| {
             assert!(

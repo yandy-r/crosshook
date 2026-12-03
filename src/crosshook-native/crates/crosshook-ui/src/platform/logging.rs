@@ -1,6 +1,6 @@
 //! Forwards gpui's `log` records into CrossHook's `tracing` subscriber,
-//! remembers the GPU adapter gpui selected and counts GPU device recoveries
-//! (each one empties gpui's sprite atlas).
+//! remembers the GPU adapter gpui selected and counts the times gpui emptied
+//! its sprite atlas (a GPU device recovery, or repeated frame errors).
 //!
 //! `crosshook-app` installs a `tracing` subscriber during `App::bootstrap`;
 //! gpui, wgpu and GPUI Kit log through the `log` facade, which nothing else
@@ -26,11 +26,16 @@ const ADAPTER_PREFIX: &str = "Selected GPU adapter:";
 /// (`gpui_wgpu::wgpu_renderer`, gpui-pre 0.3.14).
 const GPU_RECOVERED: &str = "GPU recovery complete";
 
+/// gpui's frame-error line, `GPU error during frame (failure N of 10): …`.
+/// At the sixth consecutive failure it empties the atlas (same module).
+const FRAME_ERROR_PREFIX: &str = "GPU error during frame (failure ";
+const ATLAS_CLEARING_FAILURE: u32 = 6;
+
 /// Longest forwarded message; third-party text is flattened to one line.
 const MESSAGE_MAX: usize = 1000;
 
 static SELECTED_ADAPTER: Mutex<Option<String>> = Mutex::new(None);
-static GPU_RECOVERIES: AtomicU64 = AtomicU64::new(0);
+static ATLAS_RESETS: AtomicU64 = AtomicU64::new(0);
 
 struct LogBridge;
 
@@ -52,8 +57,8 @@ impl log::Log for LogBridge {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
                 Some(adapter.trim().to_owned());
-        } else if message == GPU_RECOVERED {
-            GPU_RECOVERIES.fetch_add(1, Ordering::Relaxed);
+        } else if empties_atlas(&message) {
+            ATLAS_RESETS.fetch_add(1, Ordering::Relaxed);
         }
         let target = record.target();
         match record.level() {
@@ -64,6 +69,16 @@ impl log::Log for LogBridge {
     }
 
     fn flush(&self) {}
+}
+
+/// Whether gpui logged that it emptied its sprite atlas.
+fn empties_atlas(message: &str) -> bool {
+    message == GPU_RECOVERED
+        || message
+            .strip_prefix(FRAME_ERROR_PREFIX)
+            .and_then(|rest| rest.split_once(' '))
+            .and_then(|(failure, _)| failure.parse::<u32>().ok())
+            == Some(ATLAS_CLEARING_FAILURE)
 }
 
 fn is_renderer_target(target: &str) -> bool {
@@ -98,11 +113,11 @@ pub fn selected_adapter() -> Option<String> {
         .clone()
 }
 
-/// How many times gpui has recovered a lost GPU device in this process. Each
-/// recovery empties the sprite atlas, so textures that keep no CPU-side
-/// pixels (released covers) must be reloaded.
-pub fn gpu_recoveries() -> u64 {
-    GPU_RECOVERIES.load(Ordering::Relaxed)
+/// How many times gpui has emptied its sprite atlas in this process (a GPU
+/// device recovery, or six consecutive frame errors). Textures that keep no
+/// CPU-side pixels (released covers) must then be reloaded.
+pub fn atlas_resets() -> u64 {
+    ATLAS_RESETS.load(Ordering::Relaxed)
 }
 
 /// `adapter="…" backend=… software=… driver="…"` for the window's GPU.
@@ -190,22 +205,18 @@ mod tests {
     }
 
     #[test]
-    fn counts_gpu_recoveries() {
-        let bridge = LogBridge;
-        let before = gpu_recoveries();
-        bridge.log(&record(
-            log::Level::Info,
-            "gpui_wgpu::wgpu_renderer",
-            format_args!("{GPU_RECOVERED}"),
+    fn recognises_gpuis_atlas_resets() {
+        assert!(empties_atlas("GPU recovery complete"));
+        assert!(empties_atlas(
+            "GPU error during frame (failure 6 of 10): Validation Error"
         ));
-        assert!(gpu_recoveries() > before);
-        let after = gpu_recoveries();
-        bridge.log(&record(
-            log::Level::Info,
-            "naga::front",
-            format_args!("{GPU_RECOVERED}"),
+        assert!(!empties_atlas(
+            "GPU error during frame (failure 5 of 10): Validation Error"
         ));
-        assert_eq!(gpu_recoveries(), after, "only gpui's renderer counts");
+        assert!(!empties_atlas("GPU error during frame (failure x of 10)"));
+        assert!(!empties_atlas(
+            "Selected GPU adapter: \"Test GPU\" (Vulkan)"
+        ));
     }
 
     #[test]

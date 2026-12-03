@@ -5,8 +5,8 @@
 //! textures (a few hundred KiB to a few MiB each) are then carved out of the
 //! heap and the per-thread arenas of the decode workers instead. Freed, they
 //! stay in those arenas as fragmented free space that `free` never returns to
-//! the kernel, so the idle PSS keeps it. On E1 that was about 35 MB at idle
-//! after start and about 100 MB after a Library scroll.
+//! the kernel, so the idle PSS keeps it. On E1 that was about 30 MB at idle
+//! after start and about 70 MB more after a Library scroll.
 //!
 //! Fixing the threshold turns the dynamic adjustment off: every allocation of
 //! at least [`MMAP_THRESHOLD`] gets its own mapping, which `free` unmaps at
