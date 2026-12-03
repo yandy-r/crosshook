@@ -3,9 +3,11 @@
 
 mod crud;
 mod defaults;
+mod import_apply;
 mod transfer;
 
 pub use defaults::LaunchDefaultsEdit;
+pub use import_apply::ImportApply;
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;

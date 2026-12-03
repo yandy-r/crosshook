@@ -9,6 +9,7 @@ use std::rc::Rc;
 use crosshook_view_model::library::collection_defaults::{
     DefaultsEdit, EffectiveLaunch, LaunchDefaults,
 };
+use crosshook_view_model::library::collection_import::ImportReview;
 use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 use crosshook_view_model::ServiceError;
 
@@ -60,6 +61,13 @@ pub(super) struct Store {
     /// Every `export` call, and whether exports fail.
     pub(super) exports: Vec<(String, PathBuf, SaveMode)>,
     pub(super) fail_export: bool,
+    /// What `preview_import` answers, and every path it was asked to read.
+    pub(super) import_review: Option<ImportReview>,
+    pub(super) previews: Vec<PathBuf>,
+    /// Every `apply_import` call; an error message makes it fail.
+    pub(super) applied: Vec<(String, Option<String>, Vec<Option<String>>)>,
+    pub(super) fail_apply: Option<String>,
+    pub(super) discarded: usize,
 }
 
 #[derive(Clone, Default)]
@@ -315,5 +323,45 @@ impl CollectionsPort for FakeCollections {
             ))));
         }
         Box::pin(ready(Ok(path)))
+    }
+
+    fn preview_import(&self, path: PathBuf) -> LocalFuture<Result<ImportReview, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.previews.push(path);
+        let answer = store.import_review.clone().ok_or_else(|| {
+            ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Validation {
+                    field: "collection_preset",
+                },
+                "unsupported schema version",
+            )
+        });
+        Box::pin(ready(answer))
+    }
+
+    fn apply_import(
+        &self,
+        name: String,
+        description: Option<String>,
+        resolutions: Vec<Option<String>>,
+    ) -> LocalFuture<Result<String, ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.applied.push((name.clone(), description, resolutions));
+        if let Some(message) = store.fail_apply.clone() {
+            return Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Conflict,
+                message,
+            ))));
+        }
+        let id = format!("imported-{}", store.applied.len());
+        store.all.push(CollectionSummary {
+            id: id.clone(),
+            name,
+        });
+        Box::pin(ready(Ok(id)))
+    }
+
+    fn discard_import(&self) {
+        self.0.borrow_mut().discarded += 1;
     }
 }

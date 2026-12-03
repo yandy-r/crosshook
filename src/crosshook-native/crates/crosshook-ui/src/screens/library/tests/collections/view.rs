@@ -95,25 +95,33 @@ fn a_members_edit_goes_where_the_cards_edit_goes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn delete_needs_a_second_press_and_cancel_disarms(cx: &mut TestAppContext) {
+fn delete_asks_in_a_confirm_and_only_confirm_deletes(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);
     open_view(&view, cx, "nav.collection.coop");
     tab_to(&view, cx, "delete");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 1, "the first press only arms");
+    assert_eq!(depth(&view, cx), 2, "the confirm stacks on the view");
+    // Escape answers no: back on the view, nothing deleted.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1);
     assert!(store.0.borrow().all.iter().any(|row| row.id == "coop"));
-    // Cancel disarms: the next Delete press arms again instead of deleting.
-    tab_to(&view, cx, "cancel-delete");
+
+    tab_to(&view, cx, "delete");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    tab_to(&view, cx, "delete");
+    // Before it arms, Confirm does nothing.
+    tab_to(&view, cx, "confirm");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
         store.0.borrow().all.iter().any(|row| row.id == "coop"),
-        "after Cancel one press only arms again"
+        "not armed yet"
     );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(depth(&view, cx), 0, "confirming deletes and closes");

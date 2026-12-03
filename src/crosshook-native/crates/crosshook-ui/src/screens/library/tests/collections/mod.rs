@@ -146,7 +146,7 @@ fn new_collection_checks_the_name_creates_and_adds_the_game(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
+fn sidebar_creates_and_renames_collections(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);
     // The sidebar lists the store's collections; New Collection opens the dialog.
     focus(&view, cx, crate::shell::view::collections::NEW_ID);
@@ -178,21 +178,7 @@ fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
     assert_eq!(depth(&view, cx), 1, "saving returns to the view modal");
     assert_eq!(store.0.borrow().all[0].name, "RPG 2");
 
-    // The edit dialog's own Delete: Name → description → Delete (arms), Delete again.
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 2);
-    cx.simulate_keystrokes("tab tab enter");
-    cx.run_until_parked();
-    assert_eq!(depth(&view, cx), 2, "first Delete press only arms");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(
-        depth(&view, cx),
-        0,
-        "the view closes with its deleted collection"
-    );
-    assert!(store.0.borrow().all.iter().all(|row| row.id != "rpg"));
+    // Delete is the view modal's, behind a confirm (`view::delete_asks_in_a_confirm_*`).
 }
 
 #[gpui::test]
@@ -337,4 +323,5 @@ fn a_superseded_collection_reload_does_not_overwrite_a_newer_one(cx: &mut TestAp
 mod assign_input;
 mod defaults;
 mod export;
+mod import;
 mod view;

@@ -14,15 +14,20 @@ use crosshook_widgets::theme::Theme;
 use gpui::{App, AppContext as _, Context, Entity, Window};
 
 mod dialog;
+mod import;
+mod import_render;
 mod view;
 
 use super::Shell;
 use crate::bridge::call;
 use dialog::Dialog;
+use import::ImportModal;
 use view::ViewModal;
 
 /// Focus id of the New Collection sidebar button.
 pub const NEW_ID: &str = "nav.collections.new";
+/// Focus id of the Import Preset sidebar button.
+pub const IMPORT_ID: &str = "nav.collections.import";
 /// Focus id prefix of a collection row (`nav.collection.<id>`).
 pub const ROW_PREFIX: &str = "nav.collection.";
 
@@ -46,6 +51,12 @@ pub struct State {
     effective_generation: u64,
     /// Text input states of the view modal's env var rows, one pair per row.
     env_inputs: Rc<RefCell<Vec<(Entity<TextInputState>, Entity<TextInputState>)>>>,
+    /// The import review, if one is open, and its two text fields.
+    import: Rc<RefCell<Option<ImportModal>>>,
+    import_name_input: Entity<TextInputState>,
+    import_desc_input: Entity<TextInputState>,
+    /// A preset is being chosen or previewed.
+    importing: bool,
 }
 
 impl State {
@@ -64,6 +75,10 @@ impl State {
             defaults_generation: 0,
             effective_generation: 0,
             env_inputs: Rc::default(),
+            import: Rc::default(),
+            import_name_input: cx.new(|cx| TextInputState::new(window, cx)),
+            import_desc_input: cx.new(|cx| TextInputState::new(window, cx)),
+            importing: false,
         }
     }
 }
@@ -186,12 +201,31 @@ pub fn sidebar_items(
             NEW_ID,
             Zone::Sidebar,
             A11y::new(Role::Button, "New Collection"),
-            super::chrome::collection_new_row(theme, variant),
+            super::chrome::collection_action_row(theme, variant, "+", "New Collection"),
         )
         .on_activate(move |window, cx| {
             me.update(cx, |shell, cx| shell.open_new_collection(window, cx))
                 .ok();
         }),
     );
+    let can_import = shell
+        .host
+        .collections
+        .as_ref()
+        .is_some_and(|port| port.dialogs().is_some());
+    if can_import {
+        let me = shell.me.clone();
+        items.push(
+            Focusable::new(
+                IMPORT_ID,
+                Zone::Sidebar,
+                A11y::new(Role::Button, "Import Preset"),
+                super::chrome::collection_action_row(theme, variant, "↓", "Import Preset"),
+            )
+            .on_activate(move |_, cx| {
+                me.update(cx, Shell::import_collection_preset).ok();
+            }),
+        );
+    }
     items
 }
