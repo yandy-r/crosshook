@@ -101,38 +101,20 @@ pub(super) fn build(
                 .child(retry)
                 .into_any_element()
         }
-        Step::Adjust => {
-            let mut sections = Vec::new();
-            for section in [
-                EditorSection::Identity,
-                EditorSection::Runtime,
-                EditorSection::Trainer,
-            ] {
-                let body = focus.with_modal_scope(ModalZone::Overlay, modal.layer, |focus| {
-                    editor.update(cx, |view, cx| {
-                        view.build_section(section, focus, window, cx)
-                    })
-                });
-                sections.push(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(theme.spacing(8.0))
-                        .child(
-                            styles::text(&theme, TextRole::Heading)
-                                .apply(div())
-                                .child(section.label()),
-                        )
-                        .child(body),
-                );
-            }
-            div()
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(16.0))
-                .children(sections)
-                .into_any_element()
-        }
+        Step::Adjust => focus.with_modal_scope(ModalZone::Overlay, modal.layer, |focus| {
+            editor.update(cx, |view, cx| {
+                view.build_sections(
+                    &[
+                        EditorSection::Identity,
+                        EditorSection::Runtime,
+                        EditorSection::Trainer,
+                    ],
+                    focus,
+                    window,
+                    cx,
+                )
+            })
+        }),
         Step::Validate => {
             let status = match (busy, validation.as_ref(), error.as_ref()) {
                 (Some(Effect::Validate), _, _) => "Checking launch settings…",

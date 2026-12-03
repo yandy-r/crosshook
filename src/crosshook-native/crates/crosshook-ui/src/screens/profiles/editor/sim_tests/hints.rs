@@ -21,7 +21,7 @@ use crosshook_view_model::profile::editor::{
 };
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::overlay::Politeness;
-use gpui::{px, Bounds, Pixels, TestAppContext};
+use gpui::{px, AppContext as _, Bounds, Pixels, TestAppContext};
 
 use super::support::{
     blur, harness, id, leak, profile, replace_text, Harness, OverlaysHost, Script, APP_ID,
@@ -336,6 +336,41 @@ fn open_with_suggestion(cx: &mut TestAppContext, suggestion: ProtonSuggestion) -
     let h = harness(cx, Script::new(profile(APP_ID, "")).suggestion(suggestion));
     h.open(cx);
     h
+}
+
+#[gpui::test]
+fn grouped_sections_draw_one_suggestion_and_one_of_each_action(cx: &mut TestAppContext) {
+    let h = harness(
+        cx,
+        Script::new(profile(APP_ID, ""))
+            .suggestion(missing(VERSION))
+            .overlays(OverlaysHost::SectionGroup),
+    );
+    h.open(cx);
+    assert!(h.drawn(cx, SUGGESTION).is_some());
+    let first_field_top = h
+        .sim
+        .find(cx, id(ProfileField::ProfileName))
+        .bounds()
+        .origin
+        .y;
+    cx.update_window(h.window, |_, window, _| {
+        let controls = gpui_base::test_support::snapshots(window);
+        for id in [SUGGESTION, SUGGESTION_INSTALL, SUGGESTION_DISMISS] {
+            let id = gpui::ElementId::Name(id.into());
+            let matching: Vec<_> = controls
+                .iter()
+                .filter(|control| control.path().last() == Some(&id))
+                .collect();
+            assert_eq!(matching.len(), 1, "{id:?} has one registered element");
+            let bounds = matching[0].bounds();
+            assert!(
+                bounds.origin.y + bounds.size.height <= first_field_top,
+                "{id:?} belongs to the notice above the sections"
+            );
+        }
+    })
+    .unwrap();
 }
 
 #[gpui::test]
