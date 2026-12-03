@@ -22,7 +22,9 @@ Approved differences vs Classic:
 - The results are a virtualized list of measured cards in a fixed-height viewport (the page scrolls around it) instead of a CSS grid, so thousands of reports build only what is in view.
 - The Results section's header "meta" (`{f} of {n} entries`) is not repeated: `CollapsibleSection` has no meta slot and the same count is the viewer header's chip.
 - The source line is Classic's `selectPreview` of the tap URL and the manifest path, which reads "{tap} +1" for every card; kept for parity.
-- Classic refetches when its hook mounts and when a sync finishes; there is no "sync finished" app event, so the native page reads again on every route entry and on a lagged app bus (`UiEvent::Resync`). There is no polling.
+- A platform tag that flattens to nothing and a description that is only whitespace (or flattens to nothing) are not drawn, where Classic would draw an empty chip or an empty paragraph. A card's accessible name lists its platforms, versions, author, description and source, because the list item's label replaces its content for a screen reader.
+- A report's id includes the tap branch (one repository can be subscribed on two branches), and the cards are keyed by position as well, so the same manifest listed twice never collides. After a reload the cards keep the previous reports together with their positions until the filter pass over the new reports answers, so old positions are never applied to new reports.
+- Classic refetches when its hook mounts and when a sync finishes; there is no "sync finished" app event, so the native page reads again on every route entry and, while the route is showing, on a lagged app bus (`UiEvent::Resync`). There is no polling.
 
 ## Controls
 

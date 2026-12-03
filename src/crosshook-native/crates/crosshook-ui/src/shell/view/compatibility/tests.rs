@@ -1,7 +1,7 @@
 use std::future::ready;
 use std::rc::Rc;
 
-use crosshook_view_model::compatibility::Report;
+use crosshook_view_model::compatibility::{Loaded, Report};
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::focus::FocusId;
 use gpui::TestAppContext;
@@ -15,13 +15,13 @@ use crate::shell::Route;
 struct Fixed;
 
 impl ReportsPort for Fixed {
-    fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>> {
-        Box::pin(ready(Ok(vec![Report {
+    fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
+        Box::pin(ready(Ok(Loaded::new(vec![Report {
             id: "tap::hades.json".into(),
             game: "Hades".into(),
             trainer: "FLiNG".into(),
             ..Report::default()
-        }])))
+        }]))))
     }
 }
 
@@ -71,9 +71,9 @@ fn entering_the_route_again_reads_the_reports_again(cx: &mut TestAppContext) {
     let calls = Rc::new(std::cell::Cell::new(0));
     struct Counting(Rc<std::cell::Cell<u32>>);
     impl ReportsPort for Counting {
-        fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>> {
+        fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
             self.0.set(self.0.get() + 1);
-            Box::pin(ready(Ok(Vec::new())))
+            Box::pin(ready(Ok(Loaded::default())))
         }
     }
     let port = Counting(calls.clone());

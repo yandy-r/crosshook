@@ -22,6 +22,14 @@ fn reports() -> Vec<Report> {
     ]
 }
 
+fn filter(generation: u64, query: Query, reports: &[Report]) -> Effect {
+    Effect::Filter {
+        generation,
+        query,
+        index: Arc::new(SearchIndex::new(reports)),
+    }
+}
+
 fn failure() -> ServiceError {
     ServiceError::new(ServiceErrorKind::Io, "community index unreadable")
 }
@@ -37,7 +45,7 @@ fn query(game: &str, trainer: &str, platform: &str) -> Query {
 fn loaded() -> Script<CompatibilityViewModel> {
     Script::new(CompatibilityViewModel::default())
         .step(Intent::Load, [Effect::FetchReports])
-        .step(Intent::Loaded(Ok(reports())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(reports()))), [])
 }
 
 #[test]
@@ -58,10 +66,10 @@ fn results_follow_loading_then_error_then_empty_then_cards() {
                 "loading wins over the error"
             );
         })
-        .step(Intent::Loaded(Ok(Vec::new())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(Vec::new()))), [])
         .assert_state(|vm| assert_eq!(vm.results(), Results::Empty))
         .step(Intent::Load, [Effect::FetchReports])
-        .step(Intent::Loaded(Ok(reports())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(reports()))), [])
         .assert_state(|vm| assert_eq!(vm.results(), Results::Cards));
 }
 
@@ -74,17 +82,20 @@ fn the_status_pill_reads_loading_error_count_or_nothing_indexed() {
         .step(Intent::Loaded(Err(failure())), [])
         .assert_state(|vm| assert_eq!(vm.trainer_status(), "Trainer data has inline errors"))
         .step(Intent::Load, [Effect::FetchReports])
-        .step(Intent::Loaded(Ok(vec![report("Hades", "FLiNG", &[])])), [])
+        .step(
+            Intent::Loaded(Ok(Loaded::new(vec![report("Hades", "FLiNG", &[])]))),
+            [],
+        )
         .assert_state(|vm| assert_eq!(vm.trainer_status(), "1 trainer report indexed"))
         .step(Intent::Load, [Effect::FetchReports])
-        .step(Intent::Loaded(Ok(reports())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(reports()))), [])
         .assert_state(|vm| assert_eq!(vm.trainer_status(), "3 trainer reports indexed"));
 }
 
 #[test]
 fn a_blank_query_shows_every_report_without_a_filter_pass() {
     let _ = loaded().assert_state(|vm| {
-        assert_eq!(vm.visible().as_slice(), &[0, 1, 2]);
+        assert_eq!(vm.shown().indices(), &[0, 1, 2]);
         assert_eq!(vm.count_line(), "3 of 3 entries");
     });
 }
@@ -94,15 +105,12 @@ fn typing_stores_the_text_and_asks_for_one_background_pass() {
     let _ = loaded()
         .step(
             Intent::SetGame("hol".into()),
-            [Effect::Filter {
-                generation: 2,
-                query: query("hol", "", ""),
-            }],
+            [filter(2, query("hol", "", ""), &reports())],
         )
         .assert_state(|vm| {
             assert_eq!(vm.query().game, "hol");
             assert_eq!(
-                vm.visible().as_slice(),
+                vm.shown().indices(),
                 &[0, 1, 2],
                 "the previous result stays until the pass answers"
             );
@@ -116,7 +124,7 @@ fn typing_stores_the_text_and_asks_for_one_background_pass() {
             [],
         )
         .assert_state(|vm| {
-            assert_eq!(vm.visible().as_slice(), &[2]);
+            assert_eq!(vm.shown().indices(), &[2]);
             assert_eq!(vm.count_line(), "1 of 3 entries");
         });
 }
@@ -126,17 +134,11 @@ fn a_stale_pass_is_dropped() {
     let _ = loaded()
         .step(
             Intent::SetGame("h".into()),
-            [Effect::Filter {
-                generation: 2,
-                query: query("h", "", ""),
-            }],
+            [filter(2, query("h", "", ""), &reports())],
         )
         .step(
             Intent::SetTrainer("fling".into()),
-            [Effect::Filter {
-                generation: 3,
-                query: query("h", "fling", ""),
-            }],
+            [filter(3, query("h", "fling", ""), &reports())],
         )
         .step(
             Intent::Filtered {
@@ -145,7 +147,7 @@ fn a_stale_pass_is_dropped() {
             },
             [],
         )
-        .assert_state(|vm| assert_eq!(vm.visible().as_slice(), &[0, 1, 2]))
+        .assert_state(|vm| assert_eq!(vm.shown().indices(), &[0, 1, 2]))
         .step(
             Intent::Filtered {
                 generation: 3,
@@ -153,7 +155,7 @@ fn a_stale_pass_is_dropped() {
             },
             [],
         )
-        .assert_state(|vm| assert_eq!(vm.visible().as_slice(), &[1]));
+        .assert_state(|vm| assert_eq!(vm.shown().indices(), &[1]));
 }
 
 #[test]
@@ -161,10 +163,7 @@ fn clearing_the_filters_restores_every_report_and_drops_a_pass_in_flight() {
     let _ = loaded()
         .step(
             Intent::SetGame("zzz".into()),
-            [Effect::Filter {
-                generation: 2,
-                query: query("zzz", "", ""),
-            }],
+            [filter(2, query("zzz", "", ""), &reports())],
         )
         .step(
             Intent::Filtered {
@@ -176,13 +175,10 @@ fn clearing_the_filters_restores_every_report_and_drops_a_pass_in_flight() {
         .assert_state(|vm| assert_eq!(vm.results(), Results::Empty))
         .step(
             Intent::SetGame("zz".into()),
-            [Effect::Filter {
-                generation: 3,
-                query: query("zz", "", ""),
-            }],
+            [filter(3, query("zz", "", ""), &reports())],
         )
         .step(Intent::SetGame("  ".into()), [])
-        .assert_state(|vm| assert_eq!(vm.visible().as_slice(), &[0, 1, 2]))
+        .assert_state(|vm| assert_eq!(vm.shown().indices(), &[0, 1, 2]))
         .step(
             Intent::Filtered {
                 generation: 3,
@@ -190,18 +186,32 @@ fn clearing_the_filters_restores_every_report_and_drops_a_pass_in_flight() {
             },
             [],
         )
-        .assert_state(|vm| assert_eq!(vm.visible().len(), 3));
+        .assert_state(|vm| assert_eq!(vm.shown().len(), 3));
+}
+
+/// Every card of the shown set resolves against the reports it was filtered from.
+fn assert_consistent(vm: &CompatibilityViewModel) {
+    let shown = vm.shown();
+    for card in 0..shown.len() {
+        assert!(
+            shown.get(card).is_some(),
+            "card {card} indexes its own reports"
+        );
+    }
 }
 
 #[test]
-fn new_reports_are_filtered_by_the_text_already_typed() {
+fn a_reload_in_another_order_never_applies_old_positions_to_new_reports() {
+    let reordered = vec![
+        report("Zelda", "Cheat Engine", &[]),
+        report("Hollow Knight", "Cheat Engine", &[]),
+        report("Hades", "FLiNG", &[]),
+        report("Elden Ring", "Cheat Engine", &[]),
+    ];
     let _ = loaded()
         .step(
-            Intent::SetTrainer("fling".into()),
-            [Effect::Filter {
-                generation: 2,
-                query: query("", "fling", ""),
-            }],
+            Intent::SetGame("hades".into()),
+            [filter(2, query("hades", "", ""), &reports())],
         )
         .step(
             Intent::Filtered {
@@ -210,28 +220,166 @@ fn new_reports_are_filtered_by_the_text_already_typed() {
             },
             [],
         )
+        .assert_state(|vm| assert_eq!(vm.shown().get(0).map(|r| r.game.as_str()), Some("Hades")))
         .step(Intent::Resync, [Effect::FetchReports])
         .step(
-            Intent::Loaded(Ok(vec![report("Hades", "FLiNG", &[])])),
-            [Effect::Filter {
-                generation: 3,
-                query: query("", "fling", ""),
-            }],
+            Intent::Loaded(Ok(Loaded::new(reordered.clone()))),
+            [filter(3, query("hades", "", ""), &reordered)],
         )
         .assert_state(|vm| {
-            assert!(
-                vm.visible().is_empty(),
-                "a stale position past the end is dropped"
+            assert_consistent(vm);
+            assert_eq!(
+                vm.shown().get(0).map(|r| r.game.as_str()),
+                Some("Hades"),
+                "the old pair stays whole until the new pass answers"
+            );
+            assert_eq!(vm.shown().total(), 3);
+            assert_eq!(vm.reports().len(), 4);
+        })
+        .step(
+            Intent::Filtered {
+                generation: 3,
+                indices: vec![2],
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert_consistent(vm);
+            assert_eq!(vm.shown().get(0).map(|r| r.game.as_str()), Some("Hades"));
+            assert_eq!(vm.shown().total(), 4);
+        });
+}
+
+#[test]
+fn a_reload_that_shrinks_the_reports_keeps_the_old_cards_until_the_pass_answers() {
+    let one = vec![report("Hades", "FLiNG", &[])];
+    let _ = loaded()
+        .step(
+            Intent::SetTrainer("cheat".into()),
+            [filter(2, query("", "cheat", ""), &reports())],
+        )
+        .step(
+            Intent::Filtered {
+                generation: 2,
+                indices: vec![0, 2],
+            },
+            [],
+        )
+        .step(Intent::Resync, [Effect::FetchReports])
+        .step(
+            Intent::Loaded(Ok(Loaded::new(one.clone()))),
+            [filter(3, query("", "cheat", ""), &one)],
+        )
+        .assert_state(|vm| {
+            assert_consistent(vm);
+            assert_eq!(vm.shown().len(), 2);
+        })
+        .step(
+            Intent::Filtered {
+                generation: 3,
+                indices: vec![],
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert_consistent(vm);
+            assert_eq!(vm.results(), Results::Empty);
+        });
+}
+
+#[test]
+fn a_query_that_matches_the_same_reports_is_not_filtered_again() {
+    let _ = loaded()
+        .step(
+            Intent::SetGame("hol".into()),
+            [filter(2, query("hol", "", ""), &reports())],
+        )
+        .step(Intent::SetGame(" HOL ".into()), [])
+        .assert_state(|vm| assert_eq!(vm.query().game, " HOL ", "the typed text is kept"))
+        .step(
+            Intent::Filtered {
+                generation: 2,
+                indices: vec![2],
+            },
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.shown().indices(), &[2]));
+}
+
+#[test]
+fn an_unchanged_result_keeps_the_shown_set_and_its_version() {
+    let _ = loaded()
+        .step(
+            Intent::SetGame("hol".into()),
+            [filter(2, query("hol", "", ""), &reports())],
+        )
+        .step(
+            Intent::Filtered {
+                generation: 2,
+                indices: vec![2],
+            },
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.shown_version(), 2))
+        .step(
+            Intent::SetGame("holl".into()),
+            [filter(3, query("holl", "", ""), &reports())],
+        )
+        .step(
+            Intent::Filtered {
+                generation: 3,
+                indices: vec![2],
+            },
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.shown_version(), 2, "same cards: no new list"))
+        .step(Intent::SetGame(String::new()), [])
+        .assert_state(|vm| assert_eq!(vm.shown_version(), 3, "everything is back: a new list"));
+}
+
+#[test]
+fn a_resync_while_a_filter_pass_is_in_flight_drops_the_old_pass() {
+    let newer = vec![
+        report("Hades", "FLiNG", &[]),
+        report("Hollow Knight", "FLiNG", &[]),
+    ];
+    let _ = loaded()
+        .step(
+            Intent::SetGame("h".into()),
+            [filter(2, query("h", "", ""), &reports())],
+        )
+        .step(Intent::Resync, [Effect::FetchReports])
+        .step(
+            Intent::Loaded(Ok(Loaded::new(newer.clone()))),
+            [filter(3, query("h", "", ""), &newer)],
+        )
+        .step(
+            Intent::Filtered {
+                generation: 2,
+                indices: vec![1, 2],
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert_consistent(vm);
+            assert_eq!(
+                vm.shown().total(),
+                3,
+                "the pass over the old reports is dropped"
             );
         })
         .step(
             Intent::Filtered {
                 generation: 3,
-                indices: vec![0],
+                indices: vec![0, 1],
             },
             [],
         )
-        .assert_state(|vm| assert_eq!(vm.visible().as_slice(), &[0]));
+        .assert_state(|vm| {
+            assert_consistent(vm);
+            assert_eq!(vm.shown().total(), 2);
+            assert_eq!(vm.shown().len(), 2);
+        });
 }
 
 #[test]
@@ -299,10 +447,7 @@ fn switching_tabs_keeps_the_filters_and_the_results() {
     let _ = loaded()
         .step(
             Intent::SetGame("hades".into()),
-            [Effect::Filter {
-                generation: 2,
-                query: query("hades", "", ""),
-            }],
+            [filter(2, query("hades", "", ""), &reports())],
         )
         .step(
             Intent::Filtered {
@@ -317,7 +462,7 @@ fn switching_tabs_keeps_the_filters_and_the_results() {
         .assert_state(|vm| {
             assert_eq!(vm.tab(), Tab::Trainer);
             assert_eq!(vm.query().game, "hades");
-            assert_eq!(vm.visible().as_slice(), &[1]);
+            assert_eq!(vm.shown().indices(), &[1]);
         });
     assert_eq!(Tab::ALL.map(Tab::label), ["Trainer", "Proton"]);
 }
@@ -328,14 +473,17 @@ fn a_resync_refetches_and_coalesces_while_a_read_is_in_flight() {
         .step(Intent::Resync, [Effect::FetchReports])
         .step(Intent::Resync, [])
         .step(Intent::Load, [])
-        .step(Intent::Loaded(Ok(Vec::new())), [Effect::FetchReports])
+        .step(
+            Intent::Loaded(Ok(Loaded::new(Vec::new()))),
+            [Effect::FetchReports],
+        )
         .assert_state(|vm| {
             assert!(vm.loading(), "still waiting for the newer read");
             assert_eq!(vm.reports().len(), 3, "the outdated result was dropped");
         })
-        .step(Intent::Loaded(Ok(reports())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(reports()))), [])
         .assert_state(|vm| assert!(!vm.loading()))
-        .step(Intent::Loaded(Ok(Vec::new())), [])
+        .step(Intent::Loaded(Ok(Loaded::new(Vec::new()))), [])
         .assert_state(|vm| assert_eq!(vm.reports().len(), 3, "an unsolicited result is ignored"));
 }
 

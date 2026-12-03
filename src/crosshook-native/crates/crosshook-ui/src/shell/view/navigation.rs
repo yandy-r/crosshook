@@ -270,7 +270,7 @@ impl Shell {
         if let Some(host_tools) = self.host_tools_page() {
             host_tools.update(cx, crate::screens::host_tools::HostToolsScreen::load);
         }
-        self.reload_compatibility(cx);
+        self.sync_compatibility(cx);
 
         let filter = destination.library_filter;
         let mut key = destination.route.key();

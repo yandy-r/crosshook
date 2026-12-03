@@ -28,7 +28,7 @@ use crosshook_widgets::r#virtual::{Layout, VirtualListState};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
-    Styled as _, Task, Window,
+    SharedString, Styled as _, Task, Window,
 };
 
 use crate::bridge::community::ReportsPort;
@@ -74,8 +74,13 @@ pub struct CompatibilityScreen {
     /// Classic's "Filters" and "Results" sections start open; the user's toggles win.
     filters_open: bool,
     results_open: bool,
+    /// Whether the route is showing: only then does a lagged app bus read the reports again
+    /// (entering the route reads them anyway).
+    active: bool,
     /// The newest background filter pass; replacing it drops the older delivery.
     filter_task: Option<Task<()>>,
+    /// The newest suggestion conversion.
+    suggest_task: Option<Task<()>>,
     _events: Option<Task<()>>,
 }
 
@@ -85,7 +90,7 @@ impl CompatibilityScreen {
         // First, so it is subscribed before the read is requested.
         let events = host.events.map(|session| {
             bridge::app_events(&session, cx, |screen: &mut Self, event, cx| {
-                if event == UiEvent::Resync {
+                if event == UiEvent::Resync && screen.active {
                     screen.send(Intent::Resync, cx);
                 }
             })
@@ -101,7 +106,9 @@ impl CompatibilityScreen {
             ],
             filters_open: true,
             results_open: true,
+            active: true,
             filter_task: None,
+            suggest_task: None,
             _events: events,
         };
         screen.load(cx);
@@ -113,21 +120,29 @@ impl CompatibilityScreen {
         self.send(Intent::Load, cx);
     }
 
+    /// The route is entered (reads the reports again) or left (a lagged app bus is ignored).
+    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
+        self.active = active;
+        if active {
+            self.load(cx);
+        }
+    }
+
     fn rows(count: usize) -> VirtualListState {
         VirtualListState::new(Layout::Measured, count)
     }
 
     fn send(&mut self, intent: Intent, cx: &mut Context<Self>) {
         bridge::stall::time_update("Compatibility", || {
-            let shown = self.model.visible().clone();
-            let options = self.model.options().clone();
+            let (shown, loaded) = (self.model.shown_version(), self.model.loaded_version());
             for effect in self.model.reduce(intent) {
                 self.run(effect, cx);
             }
-            if !Arc::ptr_eq(&shown, self.model.visible()) {
-                self.rows = Self::rows(self.model.visible().len());
+            // A new list (and its scroll position) only when the cards actually changed.
+            if self.model.shown_version() != shown {
+                self.rows = Self::rows(self.model.shown().len());
             }
-            if !Arc::ptr_eq(&options, self.model.options()) {
+            if self.model.loaded_version() != loaded {
                 self.suggest(self.model.options().clone(), cx);
             }
             cx.notify();
@@ -143,8 +158,11 @@ impl CompatibilityScreen {
                 })
                 .detach();
             }
-            Effect::Filter { generation, query } => {
-                let index = self.model.search_index();
+            Effect::Filter {
+                generation,
+                query,
+                index,
+            } => {
                 let pass = cx.background_spawn(async move { index.filter(&query) });
                 self.filter_task = Some(bridge::call(cx, pass, move |screen, indices, cx| {
                     screen.send(
@@ -159,15 +177,22 @@ impl CompatibilityScreen {
         }
     }
 
-    fn suggest(&self, options: Arc<Options>, cx: &mut App) {
-        let [game, trainer, platform] = &self.filters;
-        game.suggestions.set(options.games.iter().cloned(), cx);
-        trainer
-            .suggestions
-            .set(options.trainers.iter().cloned(), cx);
-        platform
-            .suggestions
-            .set(options.platforms.iter().cloned(), cx);
+    /// Offers the new reports' values in the three fields. The strings are converted on a
+    /// worker; replacing the task drops an older conversion.
+    fn suggest(&mut self, options: Arc<Options>, cx: &mut Context<Self>) {
+        let work = cx.background_spawn(async move {
+            [&options.games, &options.trainers, &options.platforms].map(|values| {
+                values
+                    .iter()
+                    .map(|value| SharedString::from(value.as_str()))
+                    .collect::<Vec<_>>()
+            })
+        });
+        self.suggest_task = Some(bridge::call(cx, work, |screen, lists, cx| {
+            for (field, list) in screen.filters.iter().zip(lists) {
+                field.suggestions.set(list, cx);
+            }
+        }));
     }
 }
 

@@ -127,9 +127,83 @@ pub struct Query {
 impl Query {
     /// Whether every field is blank, so every report matches.
     pub fn is_blank(&self) -> bool {
-        [&self.game, &self.trainer, &self.platform]
-            .iter()
-            .all(|field| field.trim().is_empty())
+        self.normalized().iter().all(String::is_empty)
+    }
+
+    /// The fields as the filter reads them (trimmed, lowercased): two queries with the same
+    /// normalized fields match the same reports.
+    pub fn normalized(&self) -> [String; 3] {
+        [&self.game, &self.trainer, &self.platform].map(|field| field.trim().to_lowercase())
+    }
+}
+
+/// The reports as read, with what a filter pass and the filter fields need, all built once off
+/// the UI thread ([`Loaded::new`]) so applying it is a pointer swap.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Loaded {
+    reports: Arc<Vec<Report>>,
+    index: Arc<SearchIndex>,
+    options: Arc<Options>,
+}
+
+impl Loaded {
+    /// Indexes `reports` and collects their filter suggestions. Linear work: call it on a worker.
+    pub fn new(reports: Vec<Report>) -> Self {
+        Self {
+            index: Arc::new(SearchIndex::new(&reports)),
+            options: Arc::new(Options::of(&reports)),
+            reports: Arc::new(reports),
+        }
+    }
+
+    /// The reports, in tap order.
+    pub fn reports(&self) -> &Arc<Vec<Report>> {
+        &self.reports
+    }
+
+    /// The snapshot a filter pass reads.
+    pub fn index(&self) -> &Arc<SearchIndex> {
+        &self.index
+    }
+
+    /// The suggestions of the filter fields.
+    pub fn options(&self) -> &Arc<Options> {
+        &self.options
+    }
+}
+
+/// The reports the cards show: the positions that passed the filter, together with the very
+/// reports they index, so a reload can never apply old positions to new reports.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Shown {
+    reports: Arc<Vec<Report>>,
+    indices: Arc<Vec<usize>>,
+}
+
+impl Shown {
+    /// How many cards there are.
+    pub fn len(&self) -> usize {
+        self.indices.len()
+    }
+
+    /// Whether there are no cards.
+    pub fn is_empty(&self) -> bool {
+        self.indices.is_empty()
+    }
+
+    /// The report of card `card`.
+    pub fn get(&self, card: usize) -> Option<&Report> {
+        self.indices.get(card).and_then(|at| self.reports.get(*at))
+    }
+
+    /// The positions in the reports this was filtered from, in report order.
+    pub fn indices(&self) -> &[usize] {
+        &self.indices
+    }
+
+    /// How many reports were filtered.
+    pub fn total(&self) -> usize {
+        self.reports.len()
     }
 }
 
@@ -142,7 +216,7 @@ pub enum Results<'a> {
     Failed(&'a str),
     /// No report matches (or there are none).
     Empty,
-    /// Cards, for the reports of [`CompatibilityViewModel::visible`].
+    /// Cards, for the reports of [`CompatibilityViewModel::shown`].
     Cards,
 }
 
@@ -152,7 +226,7 @@ pub enum Intent {
     /// Read the reports (route entry).
     Load,
     /// The reports were read, or reading them failed.
-    Loaded(Result<Vec<Report>, ServiceError>),
+    Loaded(Result<Loaded, ServiceError>),
     /// Show a tab.
     SelectTab(Tab),
     /// The game filter's text changed.
@@ -177,13 +251,15 @@ pub enum Intent {
 pub enum Effect {
     /// Read the reports from the subscribed taps.
     FetchReports,
-    /// Filter [`CompatibilityViewModel::search_index`] by `query` off the UI thread and answer
-    /// with [`Intent::Filtered`] carrying `generation`.
+    /// Filter `index` by `query` off the UI thread and answer with [`Intent::Filtered`] carrying
+    /// `generation`.
     Filter {
         /// The generation to answer with.
         generation: u64,
         /// The text to match.
         query: Query,
+        /// The snapshot to search: the reports of the last [`Intent::Loaded`].
+        index: Arc<SearchIndex>,
     },
 }
 
@@ -192,10 +268,14 @@ pub enum Effect {
 pub struct CompatibilityViewModel {
     tab: Tab,
     query: Query,
-    reports: Arc<Vec<Report>>,
-    index: Arc<SearchIndex>,
-    options: Arc<Options>,
-    visible: Arc<Vec<usize>>,
+    /// The newest reports read.
+    current: Loaded,
+    /// What the cards show: the previous pair until a pass over `current` answers.
+    shown: Shown,
+    /// Bumped whenever `shown` is replaced.
+    shown_version: u64,
+    /// Bumped whenever `current` is replaced.
+    loaded_version: u64,
     error: Option<ServiceError>,
     /// A read is in flight.
     loading: bool,
@@ -215,24 +295,29 @@ impl CompatibilityViewModel {
         &self.query
     }
 
-    /// Every report read.
+    /// Every report of the newest read.
     pub fn reports(&self) -> &Arc<Vec<Report>> {
-        &self.reports
+        self.current.reports()
     }
 
-    /// The positions in [`Self::reports`] of the reports that pass the filter as last applied.
-    pub fn visible(&self) -> &Arc<Vec<usize>> {
-        &self.visible
-    }
-
-    /// The snapshot a filter pass reads, for [`Effect::Filter`].
-    pub fn search_index(&self) -> Arc<SearchIndex> {
-        self.index.clone()
-    }
-
-    /// The suggestions of the filter fields.
+    /// The suggestions of the filter fields, for the newest read.
     pub fn options(&self) -> &Arc<Options> {
-        &self.options
+        self.current.options()
+    }
+
+    /// The cards to show.
+    pub fn shown(&self) -> &Shown {
+        &self.shown
+    }
+
+    /// Changes whenever [`Self::shown`] does (a new set of cards, not a repeat of the same one).
+    pub fn shown_version(&self) -> u64 {
+        self.shown_version
+    }
+
+    /// Changes whenever a read replaced the reports.
+    pub fn loaded_version(&self) -> u64 {
+        self.loaded_version
     }
 
     /// Whether the reports are being read.
@@ -246,7 +331,7 @@ impl CompatibilityViewModel {
             Results::Loading
         } else if let Some(error) = &self.error {
             Results::Failed(&error.message)
-        } else if self.visible.is_empty() {
+        } else if self.shown.is_empty() {
             Results::Empty
         } else {
             Results::Cards
@@ -255,7 +340,7 @@ impl CompatibilityViewModel {
 
     /// The header pill: what the Trainer tab has.
     pub fn trainer_status(&self) -> String {
-        let count = self.reports.len();
+        let count = self.current.reports.len();
         if self.loading {
             "Syncing trainer reports".to_owned()
         } else if self.error.is_some() {
@@ -272,7 +357,7 @@ impl CompatibilityViewModel {
 
     /// "{shown} of {all} entries".
     pub fn count_line(&self) -> String {
-        format!("{} of {} entries", self.visible.len(), self.reports.len())
+        format!("{} of {} entries", self.shown.len(), self.shown.total())
     }
 
     fn fetch(&mut self) -> Vec<Effect> {
@@ -285,7 +370,7 @@ impl CompatibilityViewModel {
         vec![Effect::FetchReports]
     }
 
-    fn loaded(&mut self, result: Result<Vec<Report>, ServiceError>) -> Vec<Effect> {
+    fn loaded(&mut self, result: Result<Loaded, ServiceError>) -> Vec<Effect> {
         if !self.loading {
             return Vec::new();
         }
@@ -295,14 +380,10 @@ impl CompatibilityViewModel {
         }
         self.loading = false;
         match result {
-            Ok(reports) => {
-                self.index = Arc::new(SearchIndex::new(&reports));
-                self.options = Arc::new(Options::of(&reports));
-                self.reports = Arc::new(reports);
+            Ok(loaded) => {
+                self.current = loaded;
+                self.loaded_version += 1;
                 self.error = None;
-                // Until the pass for the new reports answers, keep what still exists.
-                let count = self.reports.len();
-                Arc::make_mut(&mut self.visible).retain(|index| *index < count);
                 self.refilter()
             }
             Err(error) => {
@@ -312,25 +393,45 @@ impl CompatibilityViewModel {
         }
     }
 
-    /// Starts a new filter pass, dropping any in flight. A blank query needs no pass.
+    /// Starts a new filter pass, dropping any in flight. A blank query needs no pass. Until a
+    /// pass answers, the cards keep the previous reports and positions, which stay consistent.
     fn refilter(&mut self) -> Vec<Effect> {
         self.generation += 1;
         if self.query.is_blank() {
-            self.visible = Arc::new((0..self.reports.len()).collect());
+            self.show((0..self.current.reports.len()).collect());
             return Vec::new();
         }
         vec![Effect::Filter {
             generation: self.generation,
             query: self.query.clone(),
+            index: self.current.index.clone(),
         }]
     }
 
+    /// Shows the reports of `current` at `indices`, unless that is what is shown already.
+    fn show(&mut self, indices: Vec<usize>) {
+        if Arc::ptr_eq(&self.shown.reports, &self.current.reports) && *self.shown.indices == indices
+        {
+            return;
+        }
+        self.shown = Shown {
+            reports: self.current.reports.clone(),
+            indices: Arc::new(indices),
+        };
+        self.shown_version += 1;
+    }
+
     fn edit(&mut self, field: impl FnOnce(&mut Query) -> &mut String, text: String) -> Vec<Effect> {
+        let before = self.query.normalized();
         let slot = field(&mut self.query);
         if *slot == text {
             return Vec::new();
         }
         *slot = text;
+        if self.query.normalized() == before {
+            // Same match set: nothing to filter again.
+            return Vec::new();
+        }
         self.refilter()
     }
 }
@@ -355,7 +456,7 @@ impl ViewModel for CompatibilityViewModel {
                 indices,
             } => {
                 if generation == self.generation {
-                    self.visible = Arc::new(indices);
+                    self.show(indices);
                 }
                 Vec::new()
             }

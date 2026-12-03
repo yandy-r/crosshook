@@ -1,6 +1,6 @@
 //! The Trainer reports tab (Classic `CompatibilityViewer`): the filters and the result cards.
 
-use crosshook_view_model::compatibility::{Intent, Query, Rating, Report, Results};
+use crosshook_view_model::compatibility::{Intent, Query, Rating, Results, Shown};
 use crosshook_widgets::collapsible::CollapsibleSection;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Field, TextInput};
@@ -14,7 +14,6 @@ use gpui::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::sync::Arc;
 
 use super::header::Panel;
 use super::CompatibilityScreen;
@@ -197,16 +196,15 @@ fn results_body(
         }
         Results::Empty => message(theme, status_line(theme, "compatibility.empty", EMPTY)),
         Results::Cards => {
-            let reports = view.model.reports().clone();
-            let visible = view.model.visible().clone();
-            let total = visible.len();
+            let shown = view.model.shown().clone();
+            let total = shown.len();
             let state = view.rows.clone();
             let render_theme = theme.clone();
             let list = VirtualList::new(
                 "compatibility.cards",
                 "Trainer compatibility reports",
                 &state,
-                move |ctx, _, _| card(&reports, &visible, ctx, total, &render_theme),
+                move |ctx, _, _| card(&shown, ctx, total, &render_theme),
             )
             .build(focus, window, cx);
             div()
@@ -236,51 +234,56 @@ pub(super) fn rating_tone(rating: Rating) -> Tone {
     }
 }
 
-fn card(
-    reports: &Arc<Vec<Report>>,
-    visible: &Arc<Vec<usize>>,
-    ctx: ItemContext,
-    total: usize,
-    theme: &Theme,
-) -> AnyElement {
-    let Some(report) = visible.get(ctx.index).and_then(|at| reports.get(*at)) else {
+fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme) -> AnyElement {
+    let Some(report) = shown.get(ctx.index) else {
         return div().into_any_element();
     };
     let mut key = DefaultHasher::new();
-    report.id.hash(&mut key);
+    // The same report can appear twice (a repository on two branches), so the position is part of
+    // the identity.
+    (&report.id, ctx.index).hash(&mut key);
     let game = one_line(&report.game, 120);
     let trainer = one_line(&report.trainer_line(), 160);
     let rating = report.rating;
-    let name = format!("{game}, {trainer}, {}", rating.label());
-    let tags = report
+    // Empty chips and descriptions are not drawn (Classic's truthiness, also for text that
+    // flattens to nothing).
+    let tags: Vec<String> = report
         .platform_tags
         .iter()
         .map(|tag| one_line(tag, 40))
         .filter(|tag| !tag.is_empty())
-        .enumerate()
-        .map(|(position, tag)| pill(theme, ("compatibility.tag", position), &tag, Tone::Neutral));
-    let meta = [
+        .collect();
+    let meta: Vec<String> = [
         ("Game", &report.game_version),
         ("Proton", &report.proton_version),
         ("By", &report.author),
     ]
     .into_iter()
-    .filter_map(|(label, value)| Some((label, one_line(value.as_deref()?, 80))))
-    .enumerate()
-    .map(|(position, (label, value))| {
-        pill(
-            theme,
-            ("compatibility.meta", position),
-            &format!("{label} {value}"),
-            Tone::Neutral,
-        )
-    });
+    .filter_map(|(label, value)| Some(format!("{label} {}", one_line(value.as_deref()?, 80))))
+    .collect();
     let description = report
         .description
         .as_deref()
         .map(|text| one_line(text, 400))
         .filter(|text| !text.is_empty());
     let source = one_line(&report.source_line(), 200);
+    // The label replaces what is inside the item for a screen reader, so it names all of it.
+    let name = [format!("{game}, {trainer}, {}", rating.label())]
+        .into_iter()
+        .chain((!tags.is_empty()).then(|| format!("Platforms {}", tags.join(", "))))
+        .chain(meta.iter().cloned())
+        .chain(description.clone())
+        .chain([source.clone()])
+        .collect::<Vec<_>>()
+        .join(". ");
+    let tags = tags
+        .iter()
+        .enumerate()
+        .map(|(position, tag)| pill(theme, ("compatibility.tag", position), tag, Tone::Neutral));
+    let meta = meta
+        .iter()
+        .enumerate()
+        .map(|(position, text)| pill(theme, ("compatibility.meta", position), text, Tone::Neutral));
     let card = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
         .id(ElementId::NamedInteger(

@@ -2,9 +2,9 @@ use std::cell::Cell;
 use std::future::{pending, ready};
 use std::rc::Rc;
 
-use crosshook_view_model::compatibility::{Rating, Report, Tab};
+use crosshook_view_model::compatibility::{Intent, Loaded, Rating, Report, Tab};
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
-use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::theme::styles::Tone;
 use gpui::{div, IntoElement as _, ParentElement as _, Render, TestAppContext};
 
@@ -41,10 +41,10 @@ impl Fake {
 }
 
 impl ReportsPort for Fake {
-    fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>> {
+    fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
         self.calls.set(self.calls.get() + 1);
         match self.answer.clone() {
-            Answer::Reports(reports) => Box::pin(ready(Ok(reports))),
+            Answer::Reports(reports) => Box::pin(ready(Ok(Loaded::new(reports)))),
             Answer::Failure(message) => {
                 Box::pin(ready(Err(ServiceError::new(ServiceErrorKind::Io, message))))
             }
@@ -104,7 +104,7 @@ fn open(cx: &mut TestAppContext, host: CompatibilityHost) -> (testing::Simulator
 
 fn shown(harness: &Entity<Harness>, cx: &mut TestAppContext) -> usize {
     harness.read_with(cx, |harness, cx| {
-        harness.screen.read(cx).model.visible().len()
+        harness.screen.read(cx).model.shown().len()
     })
 }
 
@@ -338,4 +338,86 @@ fn the_route_default_focus_is_the_first_tab() {
         DEFAULT_FOCUS
     );
     assert!(DEFAULT_FOCUS.starts_with(FOCUS_PREFIX));
+}
+
+#[gpui::test]
+fn the_same_report_twice_draws_two_cards(cx: &mut TestAppContext) {
+    // One repository subscribed on two branches lists the same manifest twice.
+    let twin = report("Hades", "FLiNG", &["linux"]);
+    let (host, _) = Fake::host(Answer::Reports(vec![twin.clone(), twin]));
+    let (sim, harness) = open(cx, host);
+    assert_eq!(shown(&harness, cx), 2);
+    assert!(sim.drawn(cx, "compatibility.card.0").is_some());
+    assert!(sim.drawn(cx, "compatibility.card.1").is_some());
+}
+
+/// The id of the focused control, and whether the last frame drew a control with that id.
+fn focused_control(harness: &Entity<Harness>, cx: &mut TestAppContext) -> Option<String> {
+    harness.read_with(cx, |harness, _| {
+        harness
+            .focus
+            .zones()
+            .focused()
+            .map(|id| id.as_str().to_owned())
+    })
+}
+
+#[gpui::test]
+fn focus_stays_on_the_page_when_the_focused_cards_go_away(cx: &mut TestAppContext) {
+    let (host, _) = Fake::host(Answer::Reports(three()));
+    let (sim, harness) = open(cx, host);
+    let focus_cards =
+        |harness: &Entity<Harness>, cx: &mut TestAppContext, sim: &testing::Simulator| {
+            cx.update_window(sim.window(), |_, window, cx| {
+                harness.update(cx, |harness, cx| {
+                    assert!(harness
+                        .focus
+                        .focus(&FocusId::from("compatibility.cards"), window, cx));
+                });
+            })
+            .unwrap();
+            sim.render(cx);
+            assert_eq!(
+                focused_control(harness, cx).as_deref(),
+                Some("compatibility.cards")
+            );
+        };
+    let sane = |harness: &Entity<Harness>, cx: &mut TestAppContext, why: &str| {
+        let focused = focused_control(harness, cx);
+        assert!(
+            focused
+                .as_deref()
+                .is_some_and(|id| id.starts_with("compatibility.")),
+            "{why}: focus is on a page control, not {focused:?}"
+        );
+        assert_ne!(focused.as_deref(), Some("compatibility.cards"), "{why}");
+    };
+
+    // Every card is filtered away.
+    focus_cards(&harness, cx, &sim);
+    harness.update(cx, |harness, cx| {
+        harness.screen.update(cx, |screen, cx| {
+            screen.send(Intent::SetGame("zzz".into()), cx);
+        });
+    });
+    sim.render(cx);
+    assert_eq!(shown(&harness, cx), 0);
+    sane(&harness, cx, "filtered to empty");
+
+    // The reports are read again (Loading replaces the list).
+    harness.update(cx, |harness, cx| {
+        harness.screen.update(cx, |screen, cx| {
+            screen.send(Intent::SetGame(String::new()), cx);
+        });
+    });
+    sim.render(cx);
+    assert_eq!(shown(&harness, cx), 3);
+    focus_cards(&harness, cx, &sim);
+    harness.update(cx, |harness, cx| {
+        harness.screen.update(cx, |screen, cx| {
+            screen.send(Intent::Resync, cx);
+        });
+    });
+    sim.render(cx);
+    sane(&harness, cx, "resync");
 }

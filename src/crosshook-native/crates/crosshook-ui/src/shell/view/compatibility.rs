@@ -34,10 +34,12 @@ impl Shell {
         }
     }
 
-    /// Reads the reports again when the route is entered with the page already built.
-    pub(super) fn reload_compatibility(&self, cx: &mut Context<Self>) {
-        if let Some(page) = self.compatibility_page() {
-            page.update(cx, CompatibilityScreen::load);
+    /// Tells a built page whether its route shows: entering reads the reports again, and a page
+    /// off its route ignores a lagged app bus.
+    pub(super) fn sync_compatibility(&self, cx: &mut Context<Self>) {
+        let active = self.route() == Route::Compatibility && self.route().info().ported;
+        if let Some(page) = &self.compatibility {
+            page.update(cx, |page, cx| page.set_active(active, cx));
         }
     }
 

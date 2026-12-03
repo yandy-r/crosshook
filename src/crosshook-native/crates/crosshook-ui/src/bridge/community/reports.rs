@@ -2,23 +2,25 @@
 //! list Classic reads with `community_list_profiles`.
 
 use crosshook_core::community::{CommunityProfileIndexEntry, CompatibilityRating};
-use crosshook_view_model::compatibility::{Rating, Report};
+use crosshook_view_model::compatibility::{Loaded, Rating, Report};
 use crosshook_view_model::ServiceError;
 
 use super::{run_on, AppCommunity, LocalFuture};
 
 /// Report access used by the Compatibility page.
 pub trait ReportsPort: 'static {
-    /// Read the reports of the subscribed taps' local checkouts (no network).
-    fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>>;
+    /// Read the reports of the subscribed taps' local checkouts (no network), indexed for
+    /// filtering on the worker that read them.
+    fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>>;
 }
 
 impl ReportsPort for AppCommunity {
-    fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>> {
+    fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
         let app = self.0.clone();
         let work = run_on(&self.0, async move {
             let index = app.services().community.list_profiles().await?;
-            Ok::<_, ServiceError>(index.entries.into_iter().map(report).collect())
+            let reports = index.entries.into_iter().map(report).collect();
+            Ok::<_, ServiceError>(Loaded::new(reports))
         });
         Box::pin(async move { work.await? })
     }
@@ -27,8 +29,13 @@ impl ReportsPort for AppCommunity {
 fn report(entry: CommunityProfileIndexEntry) -> Report {
     let metadata = entry.manifest.metadata;
     let relative_path = entry.relative_path.to_string_lossy().into_owned();
+    // Taps are identified by URL and branch: one repository can be subscribed on two branches.
+    let id = match &entry.tap_branch {
+        Some(branch) => format!("{}::{branch}::{relative_path}", entry.tap_url),
+        None => format!("{}::{relative_path}", entry.tap_url),
+    };
     Report {
-        id: format!("{}::{relative_path}", entry.tap_url),
+        id,
         tap_url: entry.tap_url,
         relative_path,
         game: metadata.game_name,
@@ -104,7 +111,7 @@ mod tests {
         let fixture = testing::fixture_app().expect("fixture app");
         let session = testing::fixture_session(&fixture);
         let port = AppCommunity::new(&session);
-        assert_eq!(wait(port.reports()).expect("no taps"), Vec::<Report>::new());
+        assert!(wait(port.reports()).expect("no taps").reports().is_empty());
 
         let tap = CommunityTapSubscription {
             url: "https://example.invalid/reports.git".to_owned(),
@@ -138,9 +145,9 @@ mod tests {
             },
         );
 
-        let reports = wait(port.reports()).expect("one report");
+        let loaded = wait(port.reports()).expect("one report");
         assert_eq!(
-            reports,
+            loaded.reports().as_slice(),
             [Report {
                 id: "https://example.invalid/reports.git::profiles/hades/community-profile.json"
                     .to_owned(),
@@ -159,6 +166,53 @@ mod tests {
         );
     }
 
+    #[test]
+    fn one_repository_on_two_branches_yields_distinct_report_ids() {
+        let fixture = testing::fixture_app().expect("fixture app");
+        let session = testing::fixture_session(&fixture);
+        let port = AppCommunity::new(&session);
+        let taps: Vec<CommunityTapSubscription> = ["main", "stable"]
+            .into_iter()
+            .map(|branch| CommunityTapSubscription {
+                url: "https://example.invalid/reports.git".to_owned(),
+                branch: Some(branch.to_owned()),
+                ..CommunityTapSubscription::default()
+            })
+            .collect();
+        let stores = fixture.app().stores();
+        stores
+            .settings
+            .update(|settings| {
+                settings.community_taps = taps.clone();
+                Ok::<_, ()>(())
+            })
+            .unwrap()
+            .unwrap();
+        for tap in &taps {
+            let workspace = stores.community_taps.resolve_workspace(tap).unwrap();
+            write_manifest(
+                &workspace
+                    .local_path
+                    .join("profiles/hades/community-profile.json"),
+                CommunityProfileMetadata {
+                    game_name: "Hades".to_owned(),
+                    ..CommunityProfileMetadata::default()
+                },
+            );
+        }
+
+        let loaded = wait(port.reports()).expect("two reports");
+        let mut ids: Vec<_> = loaded.reports().iter().map(|r| r.id.clone()).collect();
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "https://example.invalid/reports.git::main::profiles/hades/community-profile.json",
+                "https://example.invalid/reports.git::stable::profiles/hades/community-profile.json",
+            ]
+        );
+    }
+
     /// A page over a port that counts its reads, with the fixture's app events.
     #[gpui::test]
     fn a_lagged_app_bus_reads_the_reports_again(cx: &mut gpui::TestAppContext) {
@@ -172,15 +226,15 @@ mod tests {
         struct Counting(Rc<Cell<u32>>);
 
         impl ReportsPort for Counting {
-            fn reports(&self) -> LocalFuture<Result<Vec<Report>, ServiceError>> {
+            fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
                 self.0.set(self.0.get() + 1);
-                Box::pin(std::future::ready(Ok(Vec::new())))
+                Box::pin(std::future::ready(Ok(Loaded::default())))
             }
         }
 
         /// A root that only keeps the page alive.
         struct Root {
-            _page: Entity<CompatibilityScreen>,
+            page: Entity<CompatibilityScreen>,
         }
 
         impl Render for Root {
@@ -192,7 +246,7 @@ mod tests {
         let fixture = testing::fixture_app().expect("fixture app");
         let session = testing::fixture_session(&fixture);
         let reads = Rc::new(Cell::new(0));
-        let (sim, _root) = testing::open(cx, {
+        let (sim, root) = testing::open(cx, {
             let reads = reads.clone();
             move |window, cx| {
                 let host = CompatibilityHost {
@@ -200,7 +254,7 @@ mod tests {
                     events: Some(session),
                 };
                 let page = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
-                cx.new(|_| Root { _page: page })
+                cx.new(|_| Root { page })
             }
         })
         .expect("open the page");
@@ -220,5 +274,21 @@ mod tests {
             .publish(crosshook_app::AppEvent::Resync { missed: 2 });
         sim.render(cx);
         assert_eq!(reads.get(), 2, "a lagged bus reads again");
+
+        // Off the route, a lagged bus is ignored: entering the route reads anyway.
+        root.update(cx, |root, cx| {
+            root.page.update(cx, |page, cx| page.set_active(false, cx));
+        });
+        fixture
+            .app()
+            .events()
+            .publish(crosshook_app::AppEvent::Resync { missed: 1 });
+        sim.render(cx);
+        assert_eq!(reads.get(), 2, "an inactive page does not read");
+        root.update(cx, |root, cx| {
+            root.page.update(cx, |page, cx| page.set_active(true, cx));
+        });
+        sim.render(cx);
+        assert_eq!(reads.get(), 3, "entering the route reads");
     }
 }
