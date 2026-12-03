@@ -238,7 +238,10 @@ fn guidance_section(
 ) -> AnyElement {
     let mut section = div().flex().flex_col().gap(theme.spacing(6.0));
     let mut actions = Vec::new();
-    if let Some(command) = tool.install_command.as_deref() {
+    // A dismissed reminder drops the install command, as Classic's refresh
+    // after a dismissal does; the card and its docs stay.
+    let dismissed = HostToolsScreen::dismissed(screen, &tool.tool_id, cx);
+    if let Some(command) = tool.install_command.as_deref().filter(|_| !dismissed) {
         let shown = one_line(command, MAX_COMMAND);
         section = section
             .child(label(
@@ -287,6 +290,21 @@ fn guidance_section(
                 false,
             )
             .on_activate(move |_, cx| HostToolsScreen::open_docs(&target, &url, cx))
+            .build(focus, window, cx),
+        );
+    }
+    if !tool.is_available {
+        let target = screen.clone();
+        let tool_id = tool.tool_id.clone();
+        actions.push(
+            button(
+                theme,
+                id("dismiss"),
+                "Dismiss reminder",
+                ButtonVariant::Ghost,
+                false,
+            )
+            .on_activate(move |_, cx| HostToolsScreen::dismiss(&target, &tool_id, cx))
             .build(focus, window, cx),
         );
     }

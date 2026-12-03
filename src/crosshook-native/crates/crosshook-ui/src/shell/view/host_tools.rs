@@ -5,7 +5,7 @@
 use gpui::{AnyElement, AppContext as _, Context, Entity, Window};
 
 use super::Shell;
-use crate::screens::host_tools::{build, HostToolsScreen, FOCUS_PREFIX};
+use crate::screens::host_tools::{build, scrolls_with_page, HostToolsScreen};
 use crate::shell::Route;
 
 impl Shell {
@@ -43,7 +43,7 @@ impl Shell {
         let screen = self.host_tools_page()?.clone();
         let scroll = screen.read(cx).scroll_handle().clone();
         self.focus
-            .track_scroll(&scroll, |id| id.as_str().starts_with(FOCUS_PREFIX));
+            .track_scroll(&scroll, |id| scrolls_with_page(id.as_str()));
         Some(build(&screen, &mut self.focus, window, cx))
     }
 }
