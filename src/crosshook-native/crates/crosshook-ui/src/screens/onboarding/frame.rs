@@ -78,6 +78,7 @@ impl OnboardingWizardView {
             fields,
             display: self.display.clone(),
             expanded: self.expanded_tool.clone(),
+            dismissals: self.dismissals(cx),
         });
         Frame {
             stage,

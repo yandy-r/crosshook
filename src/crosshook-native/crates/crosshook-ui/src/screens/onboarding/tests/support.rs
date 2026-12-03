@@ -344,6 +344,24 @@ pub(super) fn rig(
     steam_deck: bool,
     scripted: impl FnOnce(&PortFake, &EditorFake),
 ) -> Rig {
+    rig_with(cx, steam_deck, None, scripted)
+}
+
+/// A rig whose wizard shares a nag board over the scripted nag port `nags` (YAN-2814).
+pub(super) fn rig_with_nags(
+    cx: &mut TestAppContext,
+    nags: Rc<RefCell<crate::screens::nag_board::fake::Script>>,
+    scripted: impl FnOnce(&PortFake, &EditorFake),
+) -> Rig {
+    rig_with(cx, false, Some(nags), scripted)
+}
+
+fn rig_with(
+    cx: &mut TestAppContext,
+    steam_deck: bool,
+    nags: Option<Rc<RefCell<crate::screens::nag_board::fake::Script>>>,
+    scripted: impl FnOnce(&PortFake, &EditorFake),
+) -> Rig {
     let port = Rc::new(PortFake::default());
     let editor = Rc::new(EditorFake::default());
     scripted(&port, &editor);
@@ -372,7 +390,22 @@ pub(super) fn rig(
         cx.new(|cx| {
             let overlays = Overlays::new(cx).with_announcer(Said(announcements), cx);
             overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
-            let wizard = cx.new(|cx| OnboardingWizardView::new(host, window, cx));
+            let board = nags.map(|script| {
+                let host = crate::screens::nag_board::NagBoardHost {
+                    port: Rc::new(crate::screens::nag_board::fake::FakePort(script)),
+                    events: None,
+                    links: None,
+                };
+                let overlays = overlays.clone();
+                cx.new(|cx| crate::screens::nag_board::NagBoard::new(host, overlays, cx))
+            });
+            let wizard = cx.new(|cx| {
+                let wizard = OnboardingWizardView::new(host, window, cx);
+                match board {
+                    Some(board) => wizard.with_nags(board, cx),
+                    None => wizard,
+                }
+            });
             Harness {
                 overlays,
                 focus: FocusLayer::new("onboarding-test", cx),

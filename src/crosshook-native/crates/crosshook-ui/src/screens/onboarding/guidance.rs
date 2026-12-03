@@ -3,13 +3,15 @@
 //! the caveat items and Open docs.
 //!
 //! Draws the display model ([`super::display`]): the text is already flattened and bounded,
-//! and Copy command appears only for a command the sanitizer leaves unchanged. Classic's
-//! "Dismiss reminder" buttons are not drawn: nag dismissals are M3-12, and the onboarding
-//! service already leaves dismissed guidance out of the snapshot.
+//! and Copy command appears only for a command the sanitizer leaves unchanged. With the shell's
+//! nag board, each section also offers Classic's "Dismiss reminder", which dismisses through
+//! the board ([`super::nags`], YAN-2814), and the section hides once the board has it
+//! dismissed.
 
-use crosshook_widgets::focus::FocusLayer;
+use crosshook_view_model::nags::NagId;
+use crosshook_widgets::focus::{A11y, FocusLayer, Role};
 use crosshook_widgets::overlay::ModalCx;
-use crosshook_widgets::theme::styles::{self, TextRole};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -25,10 +27,14 @@ use crate::screens::profiles::dialogs;
 const UMU_TITLE: &str = "umu-launcher install guidance";
 /// The Deck section's heading.
 const DECK_TITLE: &str = "Steam Deck gaming-mode caveats";
+/// Classic's label of the two reminders' dismiss buttons.
+pub const DISMISS_REMINDER: &str = "Dismiss reminder";
 
-/// The umu-launcher install guidance.
+/// The umu-launcher install guidance; `dismissible` adds Dismiss reminder.
+#[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 pub(super) fn umu(
     guidance: &Umu,
+    dismissible: bool,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -48,27 +54,42 @@ pub(super) fn umu(
         .command
         .as_ref()
         .and_then(|command| command.copy.as_deref());
-    section
-        .child(action_row(
-            copy.map(|text| Target::new("umu.copy", "Copy umu-launcher install command", text)),
-            guidance
-                .install
-                .docs
-                .as_deref()
-                .map(|url| Target::new("umu.docs", "Open umu-launcher install documentation", url)),
-            theme,
+    let row = action_row(
+        copy.map(|text| Target::new("umu.copy", "Copy umu-launcher install command", text)),
+        guidance
+            .install
+            .docs
+            .as_deref()
+            .map(|url| Target::new("umu.docs", "Open umu-launcher install documentation", url)),
+        theme,
+        env,
+        mcx,
+        focus,
+        window,
+        cx,
+    );
+    let dismiss = dismissible.then(|| {
+        dismiss_button(
+            NagId::UmuInstall,
+            "umu.dismiss",
+            "Dismiss umu-launcher reminder",
             env,
             mcx,
             focus,
             window,
             cx,
-        ))
+        )
+    });
+    section
+        .child(actions(theme, row, dismiss))
         .into_any_element()
 }
 
-/// The Steam Deck gaming-mode caveats.
+/// The Steam Deck gaming-mode caveats; `dismissible` adds Dismiss reminder.
+#[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 pub(super) fn deck(
     caveats: &Deck,
+    dismissible: bool,
     env: &Env,
     theme: &Theme,
     mcx: &ModalCx,
@@ -96,21 +117,73 @@ pub(super) fn deck(
             "onboarding.deck.items-more",
         ));
     }
-    section
-        .child(action_row(
-            None,
-            caveats
-                .docs
-                .as_deref()
-                .map(|url| Target::new("deck.docs", "Open Steam Deck caveats documentation", url)),
-            theme,
+    let row = action_row(
+        None,
+        caveats
+            .docs
+            .as_deref()
+            .map(|url| Target::new("deck.docs", "Open Steam Deck caveats documentation", url)),
+        theme,
+        env,
+        mcx,
+        focus,
+        window,
+        cx,
+    );
+    let dismiss = dismissible.then(|| {
+        dismiss_button(
+            NagId::SteamDeckCaveats,
+            "deck.dismiss",
+            "Dismiss Steam Deck caveats reminder",
             env,
             mcx,
             focus,
             window,
             cx,
-        ))
+        )
+    });
+    section
+        .child(actions(theme, row, dismiss))
         .into_any_element()
+}
+
+/// A Dismiss reminder button (`suffix`) for `id`, named `name`; it dismisses through the
+/// shared nag board, which hides the section at once and toasts a failed write.
+#[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
+fn dismiss_button(
+    id: NagId,
+    suffix: &str,
+    name: &str,
+    env: &Env,
+    mcx: &ModalCx,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let dismiss = env.dismiss.clone();
+    crate::screens::profiles::dialogs::button_described(
+        mcx,
+        focus,
+        suffix,
+        DISMISS_REMINDER,
+        A11y::new(Role::Button, name),
+        ButtonVariant::Secondary,
+        true,
+        move |window, cx| dismiss(id.clone(), window, cx),
+        window,
+        cx,
+    )
+}
+
+/// The section's action row, then Dismiss reminder when given.
+fn actions(theme: &Theme, row: AnyElement, dismiss: Option<AnyElement>) -> gpui::Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap(theme.spacing(8.0))
+        .child(row)
+        .children(dismiss)
 }
 
 fn section(theme: &Theme, title: &str, selector: &'static str) -> gpui::Div {

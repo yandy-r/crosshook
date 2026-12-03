@@ -4,6 +4,7 @@
 
 mod a11y;
 mod lifecycle;
+mod nags;
 mod races;
 mod readiness;
 mod save;

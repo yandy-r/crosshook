@@ -167,6 +167,20 @@ impl NagRegistry {
         nags
     }
 
+    /// Whether `id` is dismissed: hidden this session (including a write still
+    /// in flight or queued behind a reset) or persisted in settings or SQLite.
+    /// A surface that draws its own guidance (the wizard's Review stage) hides
+    /// it with this, so every surface follows the same dismissals.
+    #[must_use]
+    pub fn is_dismissed(&self, id: &NagId) -> bool {
+        self.hidden.contains(id)
+            || id.key().is_some_and(|key| {
+                self.inputs
+                    .as_ref()
+                    .is_some_and(|inputs| inputs.persisted_dismissals.contains(key))
+            })
+    }
+
     /// Whether the nested-gamescope banner shows: the session runs inside
     /// gamescope and the banner was not dismissed this session.
     #[must_use]
