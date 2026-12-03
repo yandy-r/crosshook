@@ -49,6 +49,10 @@
 //! another stage, like a missing required row on the Review stage, moves the wizard to that
 //! stage and asks the layer to focus the field once it is drawn.
 //!
+//! LB/RB (F6 / Shift+F6) cycles the modal's declared sections — header (Skip Setup), body
+//! (the stage), footer — through the focus layer's one `cycle_zone` move (YAN-2820); focus
+//! never leaves the trap, and the controller legend keeps the bumpers while the wizard is open.
+//!
 //! Storage: runtime-only. `onboarding_completed` is written by the bridge's effect, the profile
 //! by the editor's save.
 

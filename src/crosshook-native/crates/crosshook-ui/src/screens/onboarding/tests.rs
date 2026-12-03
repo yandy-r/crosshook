@@ -8,6 +8,7 @@ mod races;
 mod readiness;
 mod save;
 mod support;
+mod zones;
 
 use std::time::Duration;
 

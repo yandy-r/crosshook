@@ -1,6 +1,7 @@
-//! Drawing a page's controls inside a modal: [`FocusLayer::with_modal_scope`].
+//! Drawing a page's controls inside a modal: [`FocusLayer::with_modal_scope`] and the modal
+//! section a group of them belongs to ([`FocusLayer::with_modal_section`]).
 
-use super::{FocusLayer, ModalZone, Zone};
+use super::{FocusLayer, ModalSection, ModalZone, Zone};
 
 impl FocusLayer {
     /// Runs `draw` with every [`Zone::Content`] control built through this layer registered in
@@ -26,5 +27,29 @@ impl FocusLayer {
             Some(scope) if zone == Zone::Content => scope,
             _ => (zone, layer),
         }
+    }
+
+    /// Runs `draw` with every control built through this layer registered in modal section
+    /// `section`, so a modal that declared sections can tag its header, body and footer groups
+    /// without each control naming its section. A section a control names itself wins. The
+    /// section ends when `draw` returns; nesting restores the outer one.
+    pub fn with_modal_section<R>(
+        &mut self,
+        section: impl Into<ModalSection>,
+        draw: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = self.modal_section.replace(section.into());
+        let drawn = draw(self);
+        self.modal_section = outer;
+        drawn
+    }
+
+    /// The modal section a control registers in: its own when it named one, else the ambient
+    /// one from [`FocusLayer::with_modal_section`].
+    pub(in crate::focus) fn scoped_section(
+        &self,
+        own: Option<ModalSection>,
+    ) -> Option<ModalSection> {
+        own.or_else(|| self.modal_section.clone())
     }
 }

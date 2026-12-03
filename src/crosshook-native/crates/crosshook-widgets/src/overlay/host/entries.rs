@@ -28,6 +28,7 @@ impl OverlayHost {
         kind: OverlayKind,
         dismiss: DismissPolicy,
         initial: Option<&str>,
+        sections: Vec<crate::focus::ModalSection>,
     ) -> Option<OverlayEntry> {
         let entry = self.stack.push(kind, dismiss)?;
         self.rendered_layers.take();
@@ -40,6 +41,7 @@ impl OverlayHost {
         self.effects.push_back(Effect::Open {
             layer: entry.layer,
             initial: initial.map(|suffix| ids.focus_id(suffix)),
+            sections,
         });
         Some(entry)
     }
@@ -55,6 +57,7 @@ impl OverlayHost {
             OverlayKind::Modal,
             spec.dismiss,
             spec.initial_focus.as_deref(),
+            spec.sections.clone(),
         )?;
         cx.notify();
         if spec.role == DialogRole::AlertDialog {
@@ -77,6 +80,7 @@ impl OverlayHost {
             OverlayKind::Popover,
             spec.dismiss,
             spec.initial_focus.as_deref(),
+            spec.sections.clone(),
         )?;
         cx.notify();
         self.entries.insert(
@@ -105,7 +109,7 @@ impl OverlayHost {
         let closed = self.stack.close_kind_above(&[OverlayKind::Menu]);
         self.release_all(closed);
         self.hide_tooltip_now();
-        let opened = self.push(OverlayKind::Menu, DismissPolicy::MODAL, None);
+        let opened = self.push(OverlayKind::Menu, DismissPolicy::MODAL, None, Vec::new());
         cx.notify();
         let entry = opened?;
         let ids = ModalCx {

@@ -15,7 +15,7 @@ use gpui::{
 };
 
 use crate::a11y::state::{with_flags, NodeFlags};
-use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Zone};
+use crate::focus::{A11y, FocusId, FocusLayer, Focusable, ModalSection, Zone};
 use crate::overlay::model::{DialogRole, DismissPolicy, DismissReason, OverlayId};
 use crate::overlay::motion;
 use crate::overlay::positioned::room;
@@ -63,6 +63,11 @@ pub struct ModalSpec {
     /// The suffix of the focus id (`overlay.<id>.<suffix>`) the modal opens focused on; the first
     /// control when `None`.
     pub initial_focus: Option<Cow<'static, str>>,
+    /// The modal's sections in LB/RB cycling order; empty (the default) keeps zone cycling
+    /// inert while the modal is open. Tag controls with
+    /// [`FocusLayer::with_modal_section`](crate::focus::FocusLayer::with_modal_section) or
+    /// [`ModalCx::focusable_in`].
+    pub sections: Vec<ModalSection>,
     /// Runs once when the modal closes, whatever the reason.
     pub on_dismiss: Option<DismissFn>,
     /// The accessible description, read after the name (a dialog's body).
@@ -110,6 +115,7 @@ impl ModalSpec {
             dismiss: DismissPolicy::MODAL,
             width: None,
             initial_focus: None,
+            sections: Vec::new(),
             on_dismiss: None,
             description: None,
             on_dismiss_request: None,
@@ -135,6 +141,13 @@ impl ModalSpec {
     /// Opens the modal focused on the control built with this suffix (see [`ModalCx::focusable`]).
     pub fn initial_focus(mut self, suffix: impl Into<Cow<'static, str>>) -> Self {
         self.initial_focus = Some(suffix.into());
+        self
+    }
+
+    /// Declares the modal's sections in LB/RB cycling order (the wizard's header, body,
+    /// footer). Without this, zone cycling does nothing while the modal is open.
+    pub fn sections(mut self, sections: impl IntoIterator<Item = impl Into<ModalSection>>) -> Self {
+        self.sections = sections.into_iter().map(Into::into).collect();
         self
     }
 
@@ -193,6 +206,17 @@ impl ModalCx {
     /// from [`ModalCx::focus_id`].
     pub fn focusable(&self, suffix: &str, a11y: A11y, child: impl IntoElement) -> Focusable {
         Focusable::new(self.focus_id(suffix), Zone::Overlay, a11y, child).layer(self.layer)
+    }
+
+    /// A focus target in modal section `section` (see [`ModalSpec::sections`]).
+    pub fn focusable_in(
+        &self,
+        section: impl Into<ModalSection>,
+        suffix: &str,
+        a11y: A11y,
+        child: impl IntoElement,
+    ) -> Focusable {
+        self.focusable(suffix, a11y, child).section(section)
     }
 }
 

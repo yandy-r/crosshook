@@ -6,7 +6,7 @@ use crosshook_view_model::navigation::prompts::PromptContext;
 use gpui::{AppContext as _, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc;
 
-use super::{depth, open, open_dialog, Harness, PadControl};
+use super::{depth, open, open_dialog, open_sectioned_dialog, Harness, PadControl};
 use super::{tests, Gamepad, CHANNEL_CAPACITY, DEFAULTS, DESK};
 use crate::shell::view::assist::LEGEND_HEIGHT;
 
@@ -32,6 +32,7 @@ fn the_legend_follows_the_dialog_context(cx: &mut TestAppContext) {
         Some(PromptContext {
             modal: false,
             context_menu: false,
+            zone_cycling: false,
         }),
         "the base UI: A, B, the bumpers and the triggers"
     );
@@ -41,6 +42,25 @@ fn the_legend_follows_the_dialog_context(cx: &mut TestAppContext) {
     h.tap(PadControl::East, cx);
     assert_eq!(depth(&h, cx), 0, "B closed the dialog");
     assert_eq!(legend(&h, cx).map(|c| c.modal), Some(false));
+}
+
+#[gpui::test]
+fn a_sectioned_dialog_keeps_the_bumpers_in_the_legend(cx: &mut TestAppContext) {
+    let (h, cx) = open(cx);
+    let (opened, ..) = open_sectioned_dialog(&h, cx);
+    assert!(opened);
+    assert_eq!(
+        legend(&h, cx),
+        Some(PromptContext {
+            modal: true,
+            context_menu: false,
+            zone_cycling: true,
+        }),
+        "the wizard's LB/RB stay listed while it is open"
+    );
+    h.tap(PadControl::East, cx);
+    assert_eq!(depth(&h, cx), 0, "B closed the dialog");
+    assert_eq!(legend(&h, cx).map(|c| c.zone_cycling), Some(false));
 }
 
 #[gpui::test]

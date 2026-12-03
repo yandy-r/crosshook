@@ -26,7 +26,9 @@
 use std::collections::HashMap;
 
 use super::geometry::{lies_beyond, overlaps_across, score, wrap_origin, Dir, Rect};
-use super::item::{FocusId, FocusItem, ModalZone, RouteKey, Zone};
+use super::item::{FocusId, FocusItem, ModalSection, ModalZone, RouteKey, Zone};
+
+mod sections;
 
 #[cfg(test)]
 mod default_tests;
@@ -43,6 +45,12 @@ struct ModalScope {
     /// What was focused when the scope opened, restored when it closes.
     restore: Option<FocusId>,
     restore_zone: Zone,
+    /// The sections this modal declared, in cycling order; empty when it did not opt in.
+    sections: Vec<ModalSection>,
+    /// Last focus of each section, for this scope only: a dialog starts fresh every time.
+    memory: HashMap<ModalSection, FocusId>,
+    /// The section focus was last in, so repair stays in it when the focused item goes away.
+    section_hint: Option<ModalSection>,
 }
 
 /// The focus model: focused item, zone memory, declared defaults and the modal stack.
@@ -98,6 +106,28 @@ impl FocusZones {
     /// The topmost open modal scope, as `(zone, layer)`.
     pub fn modal(&self) -> Option<(Zone, u32)> {
         self.modals.last().map(|m| (m.zone, m.layer))
+    }
+
+    /// The sections the topmost modal declared, in cycling order; empty when no modal is open
+    /// or it did not opt in.
+    pub fn modal_sections(&self) -> &[ModalSection] {
+        self.modals.last().map_or(&[], |m| &m.sections)
+    }
+
+    /// Whether the topmost modal opted into section cycling with at least two sections.
+    pub fn modal_cycles_sections(&self) -> bool {
+        self.modal_sections().len() >= 2
+    }
+
+    /// The section focus is in (or lands in on the next [`FocusZones::sync`]) of the topmost
+    /// modal; `None` outside a sectioned modal.
+    pub fn modal_section(&self) -> Option<&ModalSection> {
+        self.modals.last()?.section_hint.as_ref()
+    }
+
+    /// What `section` of the topmost modal last focused.
+    pub fn modal_remembered(&self, section: &ModalSection) -> Option<&FocusId> {
+        self.modals.last()?.memory.get(section)
     }
 
     /// The sidebar is the same on every route, so its memory is shared. Every other base zone
@@ -157,7 +187,10 @@ impl FocusZones {
     }
 
     /// The reachable items that spatial and zone navigation may pick: all but the Tab-only ones.
-    fn navigable<'a>(&self, items: &'a [FocusItem]) -> impl Iterator<Item = &'a FocusItem> + 'a {
+    pub(super) fn navigable<'a>(
+        &self,
+        items: &'a [FocusItem],
+    ) -> impl Iterator<Item = &'a FocusItem> + 'a {
         self.reachable(items).filter(|item| !item.tab_only)
     }
 
@@ -169,15 +202,25 @@ impl FocusZones {
         self.navigable(items).filter(move |item| item.zone == zone)
     }
 
-    fn current<'a>(&self, items: &'a [FocusItem]) -> Option<&'a FocusItem> {
+    pub(super) fn current<'a>(&self, items: &'a [FocusItem]) -> Option<&'a FocusItem> {
         let focused = self.focused.as_ref()?;
         self.reachable(items).find(|item| &item.id == focused)
     }
 
-    fn set(&mut self, item: &FocusItem) -> FocusId {
+    pub(super) fn set(&mut self, item: &FocusItem) -> FocusId {
         if !item.zone.is_modal() && !item.tab_only {
             let key = self.memory_key(item.zone);
             self.memory.insert(key, item.id.clone());
+        }
+        if item.zone.is_modal() && !item.tab_only {
+            if let Some(scope) = self.modals.last_mut() {
+                if scope.zone == item.zone && scope.layer == item.layer {
+                    scope.section_hint = item.section.clone();
+                    if let Some(section) = &item.section {
+                        scope.memory.insert(section.clone(), item.id.clone());
+                    }
+                }
+            }
         }
         self.focused = Some(item.id.clone());
         self.zone_hint = item.zone;
@@ -210,10 +253,15 @@ impl FocusZones {
         if self.current(items).is_some() {
             return None;
         }
-        let target = self
-            .landing(items, self.zone_hint)
-            .or_else(|| self.navigable(items).next())
-            .cloned();
+        // Inside a sectioned modal, repair stays in the hinted section before falling back to
+        // the modal's first reachable item, so a stage change does not jump to the header.
+        let section_target = self
+            .modal_section()
+            .cloned()
+            .and_then(|section| self.section_landing(items, &section).cloned());
+        let target = section_target
+            .or_else(|| self.landing(items, self.zone_hint).cloned())
+            .or_else(|| self.navigable(items).next().cloned());
         match target {
             Some(item) => Some(self.set(&item)),
             None => {
@@ -338,12 +386,17 @@ impl FocusZones {
         Some(self.set(&item))
     }
 
-    /// F6 (`forward`) or Shift+F6: the next base zone that has a reachable item, landing on its
-    /// remembered item, else the current route's declared default, else its first one. Does
-    /// nothing while a modal is open (the trap holds).
+    /// F6 (`forward`) or Shift+F6, and the gamepad's RB / LB: the next zone that has a
+    /// reachable item, landing on its remembered item, else the current route's declared
+    /// default, else its first one.
+    ///
+    /// With no modal open this cycles the base zones ([`Zone::CYCLE`]). While a modal is open
+    /// it cycles the topmost modal's declared sections instead (the same move, one mechanism):
+    /// a modal that declared no sections, or only one section with items, does nothing, so
+    /// every other modal keeps the trap's old behaviour and focus never leaves the top scope.
     pub fn cycle_zone(&mut self, items: &[FocusItem], forward: bool) -> Option<FocusId> {
         if !self.modals.is_empty() {
-            return None;
+            return self.cycle_modal_section(items, forward);
         }
         let cycle = Zone::CYCLE;
         let current = cycle.iter().position(|zone| *zone == self.zone_hint);
@@ -393,12 +446,28 @@ impl FocusZones {
     /// first. The next [`FocusZones::sync`] keeps `initial` when it is reachable in the scope,
     /// and otherwise (absent, disabled or in another scope) falls back to the scope's first item.
     pub fn open_modal_with(&mut self, zone: ModalZone, layer: u32, initial: Option<FocusId>) {
+        self.open_modal_with_sections(zone, layer, initial, &[]);
+    }
+
+    /// Opens a modal scope like [`FocusZones::open_modal_with`], declaring `sections` in
+    /// cycling order for LB/RB (F6 / Shift+F6) to move between. An empty list keeps the old
+    /// behaviour: zone cycling does nothing while the modal is open.
+    pub fn open_modal_with_sections(
+        &mut self,
+        zone: ModalZone,
+        layer: u32,
+        initial: Option<FocusId>,
+        sections: &[ModalSection],
+    ) {
         let zone = zone.zone();
         self.modals.push(ModalScope {
             zone,
             layer,
             restore: self.focused.take(),
             restore_zone: self.zone_hint,
+            sections: sections.to_vec(),
+            memory: HashMap::new(),
+            section_hint: None,
         });
         self.focused = initial;
         self.zone_hint = zone;

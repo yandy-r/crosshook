@@ -72,6 +72,7 @@ pub(super) enum Effect {
     Open {
         layer: u32,
         initial: Option<FocusId>,
+        sections: Vec<crate::focus::ModalSection>,
     },
     /// Close the topmost focus scope. It restores the focus it saved, unless `outside_click` is
     /// set and the press already focused a control that is reachable once the scope closes.
