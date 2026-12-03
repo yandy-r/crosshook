@@ -120,6 +120,12 @@ impl NagBoard {
         self.send(Intent::ResetDismissals, cx);
     }
 
+    /// Runs the readiness probe again (Settings' "Check again" after a
+    /// reset whose probe failed).
+    pub fn retry_probe(&mut self, cx: &mut Context<Self>) {
+        self.send(Intent::Reload, cx);
+    }
+
     /// Re-reads the gamescope session flag and the background-protection
     /// state without probing.
     pub fn refresh_platform(&mut self, cx: &mut Context<Self>) {

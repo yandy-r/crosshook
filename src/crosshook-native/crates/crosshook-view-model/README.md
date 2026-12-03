@@ -573,7 +573,10 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
 `useLaunchPrefixDependencyGate.ts` (the gamescope session check).
 
 - **Inputs** (`NagInputs`): the readiness probe (`Readiness`: umu guidance,
-  Deck caveats, the missing tools, Steam client and umu-run presence), the
+  Deck caveats, the missing tools, Steam client and umu-run presence; built by
+  `Readiness::from_snapshot` from the wizard's `onboarding::ReadinessSnapshot`,
+  so one set of plain types and one conversion from core serve both surfaces,
+  with a `GuidanceText` that fits commands and prose to the banner; YAN-2814), the
   platform facts (`PlatformFacts`: Flatpak, Steam Deck, gamescope session,
   `unshare --net`, background protection) and the persisted dismissal keys.
   The service has already removed guidance dismissed in settings or SQLite,
@@ -597,8 +600,15 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
   background-portal events. A failed probe keeps the previous inputs and
   records `load_error`.
 - **Reset**: `ResetDismissals` runs only when `can_reset()` (a persisted key,
-  or a nag dismissed this session); success clears the session's hidden set
-  and probes again.
+  or a nag dismissed this session, and no write in flight); success clears the
+  session's hidden set and probes again. A persisted `Dismiss` asked for while
+  the reset runs hides at once but is queued: its `Effect::Dismiss` starts only
+  after the reset answers (success or failure), so the reset never clears it
+  and a failed write still comes back with its error (YAN-2827).
+- **Retry after a reset**: the service removed the umu and Steam Deck guidance
+  for the old dismissals, so the inputs shown after a reset lack them until a
+  probe succeeds. `needs_retry()` is `true` while a reset succeeded, every
+  probe since failed and none is running; the view offers `Reload` again.
 
 ```rust
 use crosshook_view_model::nags::{Effect, Intent, NagId, NagInputs, NagRegistry, Surface};

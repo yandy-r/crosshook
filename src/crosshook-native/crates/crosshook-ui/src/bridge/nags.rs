@@ -11,10 +11,12 @@
 //!
 //! The pure mappings ([`readiness`], [`platform_facts`],
 //! [`background_protection`]) are free functions, so they are unit-tested
-//! without a probe. Catalog text is untrusted (a user override file): links
-//! are kept only when they are `https://`, and a command only when the
-//! widgets' text sanitizer shows it unchanged within one banner line, so the
-//! Copy button never copies what the banner does not show.
+//! without a probe. A probe maps through the wizard's shared conversion
+//! (`ReadinessSnapshot::from`, which keeps only `https://` links and drops
+//! commands with an unsafe character), then `Readiness::from_snapshot` with
+//! [`BannerText`]: a command is offered only when the widgets' text
+//! sanitizer shows it unchanged within one banner line, so the Copy button
+//! never copies what the banner does not show (YAN-2814).
 //!
 //! Order inside one probe: the readiness job first (it is the slow host
 //! probe and the only place `unshare --net` is ever spawned), then the
@@ -30,15 +32,13 @@ use crosshook_app::services::background::BackgroundProtectionState;
 use crosshook_app::services::onboarding::LegacyNag;
 use crosshook_app::AppError;
 use crosshook_core::launch::runtime_helpers::is_unshare_net_available;
-use crosshook_core::onboarding::{
-    HostToolCheckResult, ReadinessCheckResult, SteamDeckCaveats, UmuInstallGuidance,
-};
+use crosshook_core::onboarding::ReadinessCheckResult;
 use crosshook_core::platform::{is_flatpak, is_steam_deck};
-use crosshook_core::profile::health::HealthIssueSeverity;
 use crosshook_view_model::nags::{
-    DeckCaveats, Effect, InstallGuidance, Intent, NagId, NagInputs, NagRegistry, PlatformFacts,
-    PlatformLive, Readiness, ToolNag, MAX_GUIDANCE_LINE,
+    Effect, GuidanceText, Intent, NagId, NagInputs, NagRegistry, PlatformFacts, PlatformLive,
+    Readiness, MAX_GUIDANCE_LINE,
 };
+use crosshook_view_model::onboarding::ReadinessSnapshot;
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::text::{one_line, visible};
@@ -287,69 +287,9 @@ fn platform_live(app: &BootstrappedApp) -> PlatformLive {
 /// label of when the probe ran. The service already removed dismissed
 /// guidance; the missing tools are kept in catalog order.
 pub(crate) fn readiness(result: &ReadinessCheckResult, checked_at: String) -> Readiness {
-    Readiness {
-        checked_at: Some(checked_at),
-        umu: result.umu_install_guidance.as_ref().map(umu_guidance),
-        deck_caveats: result.steam_deck_caveats.as_ref().map(deck_caveats),
-        tools: result
-            .tool_checks
-            .iter()
-            .filter(|tool| !tool.is_available)
-            .map(tool_nag)
-            .collect(),
-        steam_client: probe_found(result, "steam_installed"),
-        umu_available: probe_found(result, "umu_run_available"),
-    }
-}
-
-/// Whether the probe reported `field` found (an `Info` row: `Error` or
-/// `Warning` means missing).
-fn probe_found(result: &ReadinessCheckResult, field: &str) -> bool {
-    result
-        .checks
-        .iter()
-        .any(|issue| issue.field == field && matches!(issue.severity, HealthIssueSeverity::Info))
-}
-
-/// The umu install guidance, with its untrusted text sanitized.
-fn umu_guidance(guidance: &UmuInstallGuidance) -> InstallGuidance {
-    InstallGuidance {
-        description: plain_text(&guidance.description),
-        install_command: plain_command(&guidance.install_command),
-        docs_url: https_url(&guidance.docs_url),
-    }
-}
-
-/// The Steam Deck caveats, with their link keep-listed.
-fn deck_caveats(caveats: &SteamDeckCaveats) -> DeckCaveats {
-    DeckCaveats {
-        description: caveats.description.clone(),
-        items: caveats.items.clone(),
-        docs_url: https_url(&caveats.docs_url),
-    }
-}
-
-/// One missing tool. The guidance carries the catalog's own text when it has
-/// one, else the fixed sentence; the command must be a single printable
-/// line and the link `https://`.
-fn tool_nag(tool: &HostToolCheckResult) -> ToolNag {
-    ToolNag {
-        tool_id: tool.tool_id.clone(),
-        display_name: tool.display_name.clone(),
-        is_required: tool.is_required,
-        guidance: tool
-            .install_guidance
-            .as_ref()
-            .map(|guidance| InstallGuidance {
-                description: non_blank(&guidance.alternatives)
-                    .map(|text| plain_text(&text))
-                    .unwrap_or_else(|| {
-                        format!("Install {} on the host.", plain_text(&tool.display_name))
-                    }),
-                install_command: plain_command(&guidance.command),
-                docs_url: https_url(&tool.docs_url),
-            }),
-    }
+    let mut snapshot = ReadinessSnapshot::from(result);
+    snapshot.checked_at = Some(checked_at);
+    Readiness::from_snapshot(&snapshot, &BannerText)
 }
 
 /// The platform facts as the registry reads them: the host flags plus the
@@ -387,35 +327,17 @@ pub(crate) fn background_protection(
     }
 }
 
-/// The scheme a documentation link must have to be kept.
-const HTTPS_SCHEME: &str = "https://";
+/// Fits catalog text to a nag banner with the banner's own renderer.
+pub(crate) struct BannerText;
 
-/// `Some(text)` unless the backend sent an empty or blank string for an
-/// optional value.
-fn non_blank(text: &str) -> Option<String> {
-    (!text.trim().is_empty()).then(|| text.to_owned())
-}
+impl GuidanceText for BannerText {
+    fn prose(&self, text: &str) -> String {
+        plain_text(text)
+    }
 
-/// The catalog can come from a user override file, so its text is untrusted.
-/// A documentation URL is kept only when it is a well-formed `https://` URL
-/// (scheme in any case): every character is printable ASCII with no
-/// whitespace or backslash, and the authority has a non-empty host and no
-/// userinfo (`https://github.com@evil.example/` would really open
-/// `evil.example`). A view therefore never offers a `file://`, `http://` or
-/// disguised link.
-fn https_url(url: &str) -> Option<String> {
-    let url = url.trim();
-    let rest = url
-        .get(..HTTPS_SCHEME.len())
-        .filter(|scheme| scheme.eq_ignore_ascii_case(HTTPS_SCHEME))
-        .and_then(|_| url.get(HTTPS_SCHEME.len()..))?;
-    let printable = url.chars().all(|c| c.is_ascii_graphic() && c != '\\');
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority
-        .rsplit_once(':')
-        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
-        .map_or(authority, |(host, _)| host);
-    (printable && !authority.contains('@') && !host.is_empty()).then(|| url.to_owned())
+    fn command(&self, command: &str) -> Option<String> {
+        plain_command(command)
+    }
 }
 
 /// A command is kept only when `crosshook_widgets::text::one_line` with the

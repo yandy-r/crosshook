@@ -15,6 +15,8 @@ use crate::bridge::{LocalFuture, NagsPort};
 
 /// Fixed, path-free reason a scripted write fails.
 pub(crate) const READ_ONLY: &str = "settings.toml is read-only";
+/// Fixed reason a scripted probe fails.
+pub(crate) const PROBE_FAILED: &str = "readiness probe failed";
 
 /// What the fake port answers, and the calls it saw.
 #[derive(Default)]
@@ -25,6 +27,8 @@ pub(crate) struct Script {
     pub dismissed: Vec<NagId>,
     /// Whether `dismiss` and `reset` fail.
     pub fail_writes: bool,
+    /// Whether `load` fails ([`PROBE_FAILED`]).
+    pub fail_load: bool,
     /// What `platform` answers.
     pub live: PlatformLive,
     /// What `load` answers.
@@ -38,6 +42,12 @@ impl NagsPort for FakePort {
     fn load(&self) -> LocalFuture<Result<NagInputs, ServiceError>> {
         let mut script = self.0.borrow_mut();
         script.calls.push("load");
+        if script.fail_load {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Io,
+                PROBE_FAILED,
+            ))));
+        }
         Box::pin(ready(Ok(script.inputs.clone())))
     }
 

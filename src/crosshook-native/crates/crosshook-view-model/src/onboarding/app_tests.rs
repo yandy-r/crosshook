@@ -245,6 +245,11 @@ fn only_an_https_docs_url_is_kept() {
         ("https://[]/docs", false),
         ("https://[::1/docs", false),
         ("https://[evil.example]/docs", false),
+        // Moved from the nag bridge with its link check (YAN-2814).
+        ("https://github.com/a/b", true),
+        ("https://example.test\\x", false),
+        ("https://example.test/\u{00AD}", false),
+        ("   ", false),
     ] {
         let row = HostToolRow::from(&tool(None, url));
         assert_eq!(row.docs_url.is_some(), kept, "{url:?}");
@@ -332,6 +337,40 @@ fn a_command_with_an_unsafe_character_is_dropped_but_alternatives_stay() {
         Some("sudo pacman -S gamescope")
     );
     assert_eq!(blank.alternatives, None);
+}
+
+#[test]
+fn a_command_is_trimmed_before_its_characters_are_checked() {
+    for (raw, kept) in [
+        ("sudo pacman -S gamescope\n", "sudo pacman -S gamescope"),
+        ("\tflatpak install x", "flatpak install x"),
+        (
+            "\r\n  pipx install umu-launcher \r\n",
+            "pipx install umu-launcher",
+        ),
+    ] {
+        let row = HostToolRow::from(&tool(
+            Some(HostToolInstallCommand {
+                distro_family: "Arch".into(),
+                command: raw.into(),
+                alternatives: String::new(),
+            }),
+            "",
+        ));
+        assert_eq!(row.install_command.as_deref(), Some(kept), "{raw:?}");
+    }
+    let row = HostToolRow::from(&tool(
+        Some(HostToolInstallCommand {
+            distro_family: "Arch".into(),
+            command: " a\nb ".into(),
+            alternatives: String::new(),
+        }),
+        "",
+    ));
+    assert_eq!(
+        row.install_command, None,
+        "an inner newline is still refused"
+    );
 }
 
 #[test]

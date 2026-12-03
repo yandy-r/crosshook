@@ -17,231 +17,15 @@
 use std::collections::BTreeSet;
 
 use crate::launch::LaunchMethod;
-use crate::settings::runtime_services::BackgroundProtection;
 use crate::{ServiceError, ViewModel};
 
-/// Where nags and banners are shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Surface {
-    /// The Library page.
-    Library,
-    /// The Host tools page (YAN-791).
-    HostTools,
-    /// The launch area: Hero Detail's Launch options tab and its panels.
-    Launch,
-    /// Settings shows no nag; its Reset dismissed tips action reads the
-    /// registry.
-    Settings,
-}
-
-/// The most characters of one guidance line a banner shows (a description,
-/// an install command or a link). The bridge offers no install command longer
-/// than this, so the Copy button never puts text on the clipboard that the
-/// banner cut off.
-pub const MAX_GUIDANCE_LINE: usize = 240;
-
-/// Stable id of a dismissible nag and the key the service persists.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum NagId {
-    /// Missing umu-run guidance (`umu_run`).
-    UmuInstall,
-    /// Steam Deck caveats (`steam_deck_caveats`).
-    SteamDeckCaveats,
-    /// A missing host tool, by catalog tool id.
-    Tool(String),
-    /// The nested-gamescope notice; never persisted.
-    GamescopeSession,
-}
-
-impl NagId {
-    /// The key the service writes: the SQLite `tool_id` (the umu and Steam
-    /// Deck keys are also the settings timestamps).
-    ///
-    /// [`Self::GamescopeSession`] is never sent to the service and has no key.
-    pub fn key(&self) -> Option<&str> {
-        match self {
-            Self::UmuInstall => Some("umu_run"),
-            Self::SteamDeckCaveats => Some("steam_deck_caveats"),
-            Self::Tool(id) => Some(id),
-            Self::GamescopeSession => None,
-        }
-    }
-
-    /// Whether the service persists a dismissal of this nag. A nag that is
-    /// not persisted is dismissed for this session only.
-    #[must_use]
-    pub fn persists(&self) -> bool {
-        !matches!(self, Self::GamescopeSession)
-    }
-}
-
-/// Actionable install guidance (the umu nag and tool nags). Untrusted text
-/// from the catalog: the bridge keeps only single-line commands and
-/// allow-listed links.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallGuidance {
-    /// Human-readable description of what to install.
-    pub description: String,
-    /// Host shell command to run, when the catalog has one.
-    pub install_command: Option<String>,
-    /// Documentation link, when it passed the bridge's allow-list.
-    pub docs_url: Option<String>,
-}
-
-/// The known limitations on Steam Deck (SteamOS 3.7+ Game Mode).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeckCaveats {
-    /// Summary of the caveat context.
-    pub description: String,
-    /// Individual caveats.
-    pub items: Vec<String>,
-    /// Upstream issue tracker, when it passed the bridge's allow-list.
-    pub docs_url: Option<String>,
-}
-
-/// A missing host tool the user can act on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToolNag {
-    /// Catalog tool id; the dismissal key.
-    pub tool_id: String,
-    /// Display name from the catalog.
-    pub display_name: String,
-    /// Whether the readiness catalog marks the tool required.
-    pub is_required: bool,
-    /// Install guidance, when one applies (Flatpak) and was not dismissed.
-    pub guidance: Option<InstallGuidance>,
-}
-
-impl ToolNag {
-    /// The nag's id.
-    #[must_use]
-    pub fn id(&self) -> NagId {
-        NagId::Tool(self.tool_id.clone())
-    }
-}
-
-/// Platform facts, runtime-only, read by the bridge off the UI thread.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PlatformFacts {
-    /// Running inside the Flatpak sandbox.
-    pub flatpak: bool,
-    /// Steam Deck (SteamOS), Desktop or Game Mode.
-    pub steam_deck: bool,
-    /// Inside a gamescope session (`GAMESCOPE_WAYLAND_DISPLAY` is set).
-    pub gamescope: bool,
-    /// `unshare --net` works for this user (network isolation).
-    pub unshare_net: bool,
-    /// Flatpak background protection (the compact indicator).
-    pub background: BackgroundProtection,
-}
-
-/// The facts re-read between probes: an environment read and the
-/// background-portal holder, no host command.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PlatformLive {
-    /// Inside a gamescope session now.
-    pub gamescope: bool,
-    /// The background-protection state now.
-    pub background: BackgroundProtection,
-}
-
-/// What the readiness probe reported. Persisted dismissals are already
-/// applied by the service: guidance that was dismissed is absent.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Readiness {
-    /// When the probe ran, as a display label.
-    pub checked_at: Option<String>,
-    /// umu-run is missing and an install command applies (Flatpak).
-    pub umu: Option<InstallGuidance>,
-    /// The host is a Steam Deck and the caveats were not dismissed.
-    pub deck_caveats: Option<DeckCaveats>,
-    /// The missing tools, in catalog order.
-    pub tools: Vec<ToolNag>,
-    /// A Steam installation was found.
-    pub steam_client: bool,
-    /// umu-run resolves on the host.
-    pub umu_available: bool,
-}
-
-/// What the platform status banner shows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PlatformStatus {
-    /// Running inside the Flatpak sandbox.
-    pub flatpak: bool,
-    /// Steam Deck (SteamOS).
-    pub steam_deck: bool,
-    /// Inside a gamescope session.
-    pub gamescope: bool,
-    /// `unshare --net` works for this user.
-    pub unshare_net: bool,
-    /// A Steam installation was found.
-    pub steam_client: bool,
-    /// umu-run resolves on the host.
-    pub umu_available: bool,
-    /// Flatpak background protection (the compact indicator).
-    pub background: BackgroundProtection,
-}
-
-/// Everything the registry decides from, as the bridge loads it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct NagInputs {
-    /// The readiness probe.
-    pub readiness: Readiness,
-    /// The platform facts.
-    pub platform: PlatformFacts,
-    /// Keys with a persisted dismissal: the settings timestamps and the
-    /// active SQLite rows, as one set of `tool_id`s.
-    pub persisted_dismissals: BTreeSet<String>,
-}
-
-impl NagInputs {
-    /// The banner's view of the inputs.
-    #[must_use]
-    pub fn platform_status(&self) -> PlatformStatus {
-        PlatformStatus {
-            flatpak: self.platform.flatpak,
-            steam_deck: self.platform.steam_deck,
-            gamescope: self.platform.gamescope,
-            unshare_net: self.platform.unshare_net,
-            steam_client: self.readiness.steam_client,
-            umu_available: self.readiness.umu_available,
-            background: self.platform.background,
-        }
-    }
-}
-
-/// One active nag, with what its banner shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Nag {
-    /// Install umu-launcher on the host.
-    UmuInstall(InstallGuidance),
-    /// The Steam Deck caveats.
-    SteamDeckCaveats(DeckCaveats),
-    /// A missing host tool.
-    Tool(ToolNag),
-}
-
-impl Nag {
-    /// The nag's id.
-    #[must_use]
-    pub fn id(&self) -> NagId {
-        match self {
-            Self::UmuInstall(_) => NagId::UmuInstall,
-            Self::SteamDeckCaveats(_) => NagId::SteamDeckCaveats,
-            Self::Tool(tool) => tool.id(),
-        }
-    }
-
-    /// The install guidance, for nags that have one.
-    #[must_use]
-    pub fn guidance(&self) -> Option<&InstallGuidance> {
-        match self {
-            Self::UmuInstall(guidance) => Some(guidance),
-            Self::Tool(tool) => tool.guidance.as_ref(),
-            Self::SteamDeckCaveats(_) => None,
-        }
-    }
-}
+mod snapshot;
+mod types;
+pub use snapshot::{AsGiven, GuidanceText};
+pub use types::{
+    DeckCaveats, InstallGuidance, Nag, NagId, NagInputs, PlatformFacts, PlatformLive,
+    PlatformStatus, Readiness, Surface, ToolNag, MAX_GUIDANCE_LINE,
+};
 
 /// Service calls the bridge executes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,9 +91,17 @@ pub struct NagRegistry {
     hidden: BTreeSet<NagId>,
     /// Dismissals whose write has not answered.
     pending: BTreeSet<NagId>,
+    /// Persisted dismissals asked for while a reset runs: hidden at once,
+    /// written once the reset answers, so the reset cannot clear them.
+    queued: BTreeSet<NagId>,
     dismiss_error: Option<(NagId, ServiceError)>,
     resetting: bool,
     reset_error: Option<ServiceError>,
+    /// A reset succeeded and no probe has succeeded since: the shown inputs
+    /// still lack the guidance the service removed for the old dismissals.
+    reload_needed: bool,
+    /// A probe was requested and its answer has not arrived.
+    probing: bool,
 }
 
 impl NagRegistry {
@@ -439,6 +231,15 @@ impl NagRegistry {
         self.reset_error.as_ref()
     }
 
+    /// Whether to offer a retry of the readiness probe: a reset succeeded,
+    /// every probe since failed, and none is running. Until a probe
+    /// succeeds, the restored umu and Steam Deck tips are missing from the
+    /// shown inputs (the service had removed them).
+    #[must_use]
+    pub fn needs_retry(&self) -> bool {
+        self.reload_needed && !self.probing && self.load_error.is_some()
+    }
+
     /// Whether a reset is running.
     #[must_use]
     pub fn is_resetting(&self) -> bool {
@@ -447,8 +248,16 @@ impl NagRegistry {
 
     fn reload(&mut self) -> Vec<Effect> {
         self.request += 1;
+        self.probing = true;
         self.probe_marker = self.platform_request;
         vec![Effect::Load(self.request)]
+    }
+
+    /// Starts the writes queued while a reset ran.
+    fn flush_queued(&mut self) -> Vec<Effect> {
+        let queued = std::mem::take(&mut self.queued);
+        self.pending.extend(queued.iter().cloned());
+        queued.into_iter().map(Effect::Dismiss).collect()
     }
 
     /// Applies `live` to the loaded facts.
@@ -471,6 +280,8 @@ impl ViewModel for NagRegistry {
             }
             Intent::Loaded(id, result) if id == self.request => match result {
                 Ok(mut inputs) => {
+                    self.probing = false;
+                    self.reload_needed = false;
                     // Ordered by request: a refresh requested after this probe
                     // (a higher id than the marker) wins over its snapshot.
                     if let Some((live_id, live)) = self.live {
@@ -482,7 +293,10 @@ impl ViewModel for NagRegistry {
                     self.loaded_marker = self.probe_marker;
                     self.load_error = None;
                 }
-                Err(error) => self.load_error = Some(error),
+                Err(error) => {
+                    self.probing = false;
+                    self.load_error = Some(error);
+                }
             },
             // Facts are ordered by request: the newest refresh wins, and one
             // requested before the shown probe started never overwrites it.
@@ -496,7 +310,12 @@ impl ViewModel for NagRegistry {
             }
             Intent::Dismiss(id) if !self.hidden.contains(&id) => {
                 self.hidden.insert(id.clone());
-                if id.persists() {
+                if id.persists() && self.resetting {
+                    // A write now could land before the reset and be cleared
+                    // by it: queue it until the reset answers.
+                    self.queued.insert(id);
+                    self.dismiss_error = None;
+                } else if id.persists() {
                     self.pending.insert(id.clone());
                     self.dismiss_error = None;
                     return vec![Effect::Dismiss(id)];
@@ -521,18 +340,26 @@ impl ViewModel for NagRegistry {
             Intent::DismissalsReset(Ok(())) if self.resetting => {
                 self.resetting = false;
                 // The persisted tips come back; a session-only dismissal (the
-                // gamescope notice) is not a tip and stays hidden.
-                self.hidden.retain(|id| !id.persists());
+                // gamescope notice) is not a tip and stays hidden, and one
+                // asked for during the reset stays hidden until its write
+                // answers.
+                let queued = &self.queued;
+                self.hidden
+                    .retain(|id| !id.persists() || queued.contains(id));
                 self.pending.clear();
                 self.dismiss_error = None;
                 if let Some(inputs) = self.inputs.as_mut() {
                     inputs.persisted_dismissals.clear();
                 }
-                return self.reload();
+                self.reload_needed = true;
+                let mut effects = self.reload();
+                effects.extend(self.flush_queued());
+                return effects;
             }
             Intent::DismissalsReset(Err(error)) if self.resetting => {
                 self.resetting = false;
                 self.reset_error = Some(error);
+                return self.flush_queued();
             }
             Intent::ClearErrors => {
                 // A failed probe is state, not a notice: it clears when the
@@ -547,4 +374,8 @@ impl ViewModel for NagRegistry {
 }
 
 #[cfg(test)]
+mod reset_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_support;

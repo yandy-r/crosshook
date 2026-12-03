@@ -19,6 +19,11 @@ pub const RESET_TIPS_ID: &str = "settings.general.reset-tips";
 const RESETTING: &str = "Resetting…";
 /// The button's label otherwise.
 const RESET_TIPS: &str = "Reset dismissed tips";
+/// Focus id of the "Check again" button, shown when the probe after a reset failed
+/// (YAN-2827).
+pub const RETRY_PROBE_ID: &str = "settings.general.retry-readiness";
+/// The retry button's label.
+const RETRY_PROBE: &str = "Check again";
 
 /// Focus id of the Run setup wizard button.
 pub const SETUP_WIZARD_ID: &str = "settings.general.setup-wizard";
@@ -164,7 +169,8 @@ impl SettingsScreen {
     /// restores the umu, Steam Deck and host-tool reminders the user dismissed. Absent
     /// without a board. No confirm dialog: restoring is undone by dismissing again, and
     /// the board toasts when the write fails. A failed probe is reported here as its
-    /// message, since the block is where the user looks for the nags' state.
+    /// message, since the block is where the user looks for the nags' state; when that
+    /// probe was the one after a reset, a "Check again" button runs it again (YAN-2827).
     fn dismissed_tips(
         &mut self,
         theme: &Theme,
@@ -173,7 +179,7 @@ impl SettingsScreen {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let board = self.nags.clone()?;
-        let (label, enabled, load_error) = {
+        let (label, enabled, load_error, retry) = {
             let registry = board.read(cx).registry();
             let label = if registry.is_resetting() {
                 RESETTING
@@ -184,6 +190,7 @@ impl SettingsScreen {
                 label,
                 registry.can_reset(),
                 registry.load_error().map(|e| e.message.clone()),
+                registry.needs_retry(),
             )
         };
         let button = self.command_button(
@@ -208,6 +215,19 @@ impl SettingsScreen {
         if let Some(error) = load_error {
             body = body.child(super::advanced::caption(theme, error));
         }
+        // The restored umu and Steam Deck tips stay missing until a probe succeeds, so
+        // the user can run it again instead of waiting for the next resync.
+        if retry {
+            body = body.child(self.command_button(
+                RETRY_PROBE_ID,
+                RETRY_PROBE,
+                true,
+                SettingsScreen::retry_readiness_probe,
+                focus,
+                window,
+                cx,
+            ));
+        }
         Some(
             div()
                 .flex()
@@ -227,6 +247,13 @@ impl SettingsScreen {
     pub(super) fn reset_dismissed_tips(&mut self, cx: &mut Context<Self>) {
         if let Some(board) = &self.nags {
             board.update(cx, NagBoard::reset);
+        }
+    }
+
+    /// Runs the readiness probe again through the nag board.
+    pub(super) fn retry_readiness_probe(&mut self, cx: &mut Context<Self>) {
+        if let Some(board) = &self.nags {
+            board.update(cx, NagBoard::retry_probe);
         }
     }
 }

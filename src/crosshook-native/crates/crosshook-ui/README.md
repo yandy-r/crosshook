@@ -343,10 +343,16 @@ and `GamescopeConfigPanel.tsx`.
   "Tips not restored" for a failed reset). The gamescope notice is
   session-only: it hides without an effect and never reaches the service. A
   failed probe is not toasted (it would nag at every start); Settings › General
-  shows `load_error` under its Reset dismissed tips row.
+  shows `load_error` under its Reset dismissed tips row, with a **Check again**
+  button (`settings.general.retry-readiness`) when the failed probe was the one
+  after a reset (`NagRegistry::needs_retry`). A dismissal asked for during a
+  reset is written after the reset answers (YAN-2827).
 - **Untrusted text.** Catalog text (display names, commands, links) is
-  untrusted: the bridge keeps only `https://` links and single-line commands,
-  and the banners bound every line (`crosshook_widgets::text`).
+  untrusted: a probe maps through the wizard's shared conversion
+  (`ReadinessSnapshot::from`: `https://` links only, no command with an unsafe
+  character), then `Readiness::from_snapshot` with the bridge's `BannerText`,
+  which offers a command only when the banner shows it verbatim on one line;
+  the banners bound every line (`crosshook_widgets::text`).
 - **Widgets** (`widgets/nags/{umu_install,steam_deck_caveats,readiness}.rs`,
   `widgets/platform_banner.rs`): `nag.<key>` status regions (`Role::Status`)
   with Copy install command (the clipboard seam, then an info toast) and an
@@ -374,9 +380,11 @@ and `GamescopeConfigPanel.tsx`.
   native strip is composed from the live services instead of a resurrected IPC
   command.
 
-`cargo test -p crosshook-ui --features test-support nags` runs the bridge, board,
-shell and launch tests; `widgets` the banner tests;
-`--test nags_gamescope` sets `GAMESCOPE_WAYLAND_DISPLAY` in its own process.
+`cargo test -p crosshook-ui --features test-support -- nag banner` runs the bridge,
+board, shell, Settings, launch-banner and widget tests (`nag` matches `nags`,
+`nag_board` and `nags_launch_tests`, `banner` the launch `banners` and
+`platform_banner`); `--test nags_gamescope` sets `GAMESCOPE_WAYLAND_DISPLAY` in its
+own process.
 
 ## Controller input (YAN-839)
 
