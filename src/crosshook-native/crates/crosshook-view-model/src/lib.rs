@@ -12,6 +12,7 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 pub mod community;
+pub mod compatibility;
 pub mod discovery;
 pub mod error;
 pub mod file_dialog;
