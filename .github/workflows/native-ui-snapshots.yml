@@ -70,16 +70,27 @@ jobs:
         working-directory: src/crosshook-native
         run: env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features test-support --test behavior
 
-      - name: Build the core-loop suite
+      - name: Build the core-loop suite and the screen tests
         # M2-09 (YAN-821): the core-loop parity target and the fixture-store
-        # suites it completes. Built first so the timed step measures the
-        # suite, not the compiler.
+        # suites it completes, plus the lib tests behind `test-support`. Built
+        # first so the timed steps measure the suites, not the compiler.
         if: matrix.run == 1
         working-directory: src/crosshook-native
         run: >
           cargo test --locked -p crosshook-ui --features test-support --no-run
-          --test core_loop --test profile_editor --test profile_workspace
+          --lib --test core_loop --test profile_editor --test profile_workspace
           --test profile_exchange --test hero_trainer
+
+      - name: Run the screen tests without a display server (5-minute budget)
+        # YAN-905 / YAN-3029: the M3 screen suites, the Classic-twin launch
+        # option saves and the 16 ms frame-budget gates are lib tests gated on
+        # `test-support`, which the workspace test job does not enable.
+        if: matrix.run == 1
+        working-directory: src/crosshook-native
+        run: |
+          start=$(date +%s)
+          env -u DISPLAY -u WAYLAND_DISPLAY timeout 300 cargo test --locked -p crosshook-ui --features test-support --lib
+          echo "screen tests: $(( $(date +%s) - start )) s"
 
       - name: Run the core-loop suite without a display server (3-minute budget)
         if: matrix.run == 1

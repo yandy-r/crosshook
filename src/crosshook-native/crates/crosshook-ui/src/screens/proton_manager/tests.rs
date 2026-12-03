@@ -30,14 +30,14 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Route, Shell, ShellHost};
 
 #[derive(Default)]
-struct Backend {
+pub(super) struct Backend {
     catalog_loads: Vec<(String, bool)>,
     installs: Vec<(VersionKey, String)>,
     cancels: Vec<String>,
     cancel_answer: Option<ServiceError>,
     refuse_install: Option<ServiceError>,
     /// The test's end of each started install's feed.
-    feeds: Vec<UnboundedSender<InstallProgress>>,
+    pub(super) feeds: Vec<UnboundedSender<InstallProgress>>,
     installed: Vec<InstalledTool>,
     plans: Vec<String>,
     removals: Vec<String>,
@@ -174,7 +174,9 @@ impl ProtonManagerPort for Fake {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
     open_with(cx, Backend::default())
 }
 
@@ -240,20 +242,23 @@ fn open_with(
     (view, cx, backend)
 }
 
-fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<ProtonManagerScreen> {
+pub(super) fn screen(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+) -> Entity<ProtonManagerScreen> {
     view.read_with(cx, |shell, _| {
         shell.proton_manager().cloned().expect("page")
     })
 }
 
-fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
+pub(super) fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {
     let id = id.into();
     let done = view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx));
     assert!(done, "could not focus {id}");
     cx.run_until_parked();
 }
 
-fn progress(phase: InstallPhase, done: u64) -> InstallProgress {
+pub(super) fn progress(phase: InstallPhase, done: u64) -> InstallProgress {
     InstallProgress {
         phase,
         bytes_done: done,

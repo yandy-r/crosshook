@@ -19,6 +19,8 @@ mod migration_rows;
 mod status;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_frame_budget;
 pub mod uninstall_confirm;
 
 use std::rc::Rc;
