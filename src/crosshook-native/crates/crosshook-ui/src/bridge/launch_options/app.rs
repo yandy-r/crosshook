@@ -14,10 +14,11 @@ use super::super::call::LocalFuture;
 use super::super::session::run_on;
 use super::super::Session;
 use super::environment::{self, EnvironmentLoad};
-use super::{command_args, mangohud, optimizations, steam};
+use super::{command_args, gamescope, mangohud, optimizations, steam};
 use super::{
     CommandArgsLoad, CommandArgsSaveJob, CommandArgsSaveOutcome, EnvironmentSaveJob,
-    EnvironmentSaveOutcome, LaunchOptionsPort, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome,
+    EnvironmentSaveOutcome, GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome,
+    LaunchOptionsPort, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome,
     OptimizationPresetAction, OptimizationsLoad, OptimizationsSaveJob, OptimizationsSaveOutcome,
     SteamPreviewRequest,
 };
@@ -179,6 +180,17 @@ impl LaunchOptionsPort for AppLaunchOptions {
     fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome> {
         let work = run_on(&self.app, mangohud::write(self.app.clone(), job));
         Box::pin(async move { work.await.unwrap_or_else(MangoHudSaveOutcome::Failed) })
+    }
+
+    fn load_gamescope(&self, name: String) -> LocalFuture<Result<GamescopeLoad, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move { gamescope::load(&app, name).await });
+        Box::pin(async move { work.await? })
+    }
+
+    fn save_gamescope(&self, job: GamescopeSaveJob) -> LocalFuture<GamescopeSaveOutcome> {
+        let work = run_on(&self.app, gamescope::write(self.app.clone(), job));
+        Box::pin(async move { work.await.unwrap_or_else(GamescopeSaveOutcome::Failed) })
     }
 
     fn steam_preview(

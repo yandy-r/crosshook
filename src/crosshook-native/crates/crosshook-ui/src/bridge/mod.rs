@@ -105,16 +105,18 @@ pub use launch::{
 };
 pub use launch_options::{
     apply_command_args, apply_env_vars, command_args_revision, enabled_option_ids,
-    environment_revision, mangohud_revision, optimizations_revision, restore_missing_env,
-    AppLaunchOptions, AppProtonDb, CommandArgsLoad, CommandArgsSaveJob, CommandArgsSaveOutcome,
-    EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome, LaunchOptionsPort, MangoHudLoad,
+    environment_revision, gamescope_revision, mangohud_revision, optimizations_revision,
+    restore_missing_env, AppLaunchOptions, AppProtonDb, CommandArgsLoad, CommandArgsSaveJob,
+    CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
+    GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome, LaunchOptionsPort, MangoHudLoad,
     MangoHudSaveJob, MangoHudSaveOutcome, OptimizationPresetAction, OptimizationsLoad,
     OptimizationsSaveJob, OptimizationsSaveOutcome, ProtonDbPort, RecordLoad, RecordSaveJob,
     RecordSaveOutcome, SteamPreviewRequest,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use launch_options::{
-    command_args_test_load, environment_test_load, mangohud_test_load, optimizations_test_load,
+    command_args_test_load, environment_test_load, gamescope_test_load, mangohud_test_load,
+    optimizations_test_load,
 };
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};

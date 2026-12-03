@@ -6,16 +6,19 @@ use std::rc::Rc;
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_widgets::overlay::{Announcer, Overlays};
 
+use gpui::Entity;
+
 use crate::bridge::{LaunchOptionsPort, ProtonDbPort};
 use crate::platform::clipboard::Clipboard;
 use crate::platform::links::ExternalLinks;
+use crate::screens::nag_board::NagBoard;
 
 /// What the launch options sub-tabs need from the host.
 #[derive(Clone)]
 pub struct LaunchOptionsHost {
     /// The service calls of the ported tabs.
     pub port: Rc<dyn LaunchOptionsPort>,
-    /// Where Steam Options' Copy and MangoHud's "Copy install command" write
+    /// Where Steam Options' Copy and the "Copy install command" actions write
     /// (the shell's `SystemClipboard`).
     pub clipboard: Rc<dyn Clipboard>,
     /// Speaks the chip's status (the window's `a11y::Announcer`); `None` is silent.
@@ -26,9 +29,13 @@ pub struct LaunchOptionsHost {
     /// The ProtonDB calls of the Environment tab's guidance card; `None`
     /// hides the card.
     pub protondb: Option<Rc<dyn ProtonDbPort>>,
-    /// Opens "Open in ProtonDB" and MangoHud's "Open docs" (the shell's
-    /// portal links).
+    /// Opens "Open in ProtonDB" and MangoHud's and gamescope's "Open docs"
+    /// (the shell's portal links).
     pub links: Option<Rc<dyn ExternalLinks>>,
+    /// The shell's nag board (the launch flow's `nags()`): its platform
+    /// facts say whether the session runs inside gamescope, for the
+    /// Gamescope tab's warning. Read only; `None` never warns.
+    pub nags: Option<Entity<NagBoard>>,
 }
 
 /// The shown profile as the host knows it.

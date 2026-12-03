@@ -1,0 +1,182 @@
+//! What the MangoHud and gamescope panels share about a host capability
+//! (Classic `useCapabilityGate`): the cached readiness snapshot loaded once
+//! ([`HostCapabilities`], never a probe on render), the banner's actions
+//! ([`CapabilityActions`]: "Copy install command" and "Open docs") and the
+//! banner itself ([`banner`]).
+
+use std::rc::Rc;
+
+use crosshook_view_model::launch::options::capability::{COPY_INSTALL, OPEN_DOCS};
+use crosshook_view_model::launch::options::{CapabilityGate, CapabilityStatus};
+use crosshook_widgets::focus::{FocusId, FocusLayer};
+use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
+use crosshook_widgets::theme::Theme;
+use gpui::{
+    div, prelude::FluentBuilder as _, AnyElement, App, Context, ElementId, InteractiveElement as _,
+    IntoElement, ParentElement as _, Styled as _, Window,
+};
+
+use super::section::{self, button};
+use crate::bridge::{call, LaunchOptionsPort};
+use crate::platform::clipboard::Clipboard;
+use crate::platform::links::{open_link, ExternalLinks};
+
+/// The host capabilities of the cached readiness snapshot, asked for once.
+#[derive(Default)]
+pub(super) struct HostCapabilities {
+    list: Rc<[CapabilityStatus]>,
+    requested: bool,
+}
+
+impl HostCapabilities {
+    /// The gate of capability `id`; unavailable until the snapshot answered.
+    pub(super) fn gate(&self, id: &str) -> CapabilityGate {
+        CapabilityGate::of(id, &self.list)
+    }
+
+    /// Asks `port` for the snapshot unless it was asked for already; `slot`
+    /// finds this list on the view. A failure leaves the list empty (every
+    /// capability then reads unavailable) and is asked again on the next
+    /// call, so the panel does not stay locked.
+    pub(super) fn ensure<V: 'static>(
+        view: &mut V,
+        slot: fn(&mut V) -> &mut Self,
+        port: &dyn LaunchOptionsPort,
+        cx: &mut Context<V>,
+    ) {
+        if std::mem::replace(&mut slot(view).requested, true) {
+            return;
+        }
+        call(cx, port.capabilities(), move |view: &mut V, result, cx| {
+            let this = slot(view);
+            match result {
+                Ok(list) => this.list = Rc::from(list),
+                Err(_) => this.requested = false,
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+}
+
+/// Where the banner's actions go: the clipboard, and the portal links with
+/// the overlays their failure toast opens in.
+pub(super) struct CapabilityActions {
+    clipboard: Rc<dyn Clipboard>,
+    links: Option<Rc<dyn ExternalLinks>>,
+    overlays: Option<Overlays>,
+}
+
+impl CapabilityActions {
+    /// The actions over the host's seams.
+    pub(super) fn new(
+        clipboard: Rc<dyn Clipboard>,
+        links: Option<Rc<dyn ExternalLinks>>,
+        overlays: Option<Overlays>,
+    ) -> Self {
+        Self {
+            clipboard,
+            links,
+            overlays,
+        }
+    }
+
+    /// "Copy install command": `gate`'s command onto the clipboard.
+    pub(super) fn copy_install_command(&self, gate: &CapabilityGate, cx: &mut App) {
+        if let Some(command) = &gate.install_command {
+            self.clipboard.write_text(command, cx);
+        }
+    }
+
+    /// Whether "Open docs" can open anything.
+    pub(super) fn can_open_docs(&self) -> bool {
+        self.links.is_some() && self.overlays.is_some()
+    }
+
+    /// "Open docs": `gate`'s allow-listed link through the portal.
+    pub(super) fn open_docs(&self, gate: &CapabilityGate, cx: &mut App) {
+        if let (Some(url), Some(links), Some(overlays)) = (
+            gate.docs_url.clone(),
+            self.links.clone(),
+            self.overlays.as_ref(),
+        ) {
+            open_link(links, overlays, url, cx).detach();
+        }
+    }
+}
+
+/// The capability banner (warning while unavailable, else info) with its
+/// actions; `None` without a rationale (Classic drops a blank one). Selector
+/// and banner id `<prefix>.capability`, buttons `<prefix>.copy_install` and
+/// `<prefix>.open_docs`; "Open docs" only when `on_open_docs` is given.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn banner(
+    theme: &Theme,
+    prefix: &str,
+    gate: &CapabilityGate,
+    on_copy_install: Rc<dyn Fn(&mut App)>,
+    on_open_docs: Option<Rc<dyn Fn(&mut App)>>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let rationale = gate.rationale.as_deref()?;
+    let tone = if gate.unavailable {
+        Tone::Warning
+    } else {
+        Tone::Info
+    };
+    let mut actions = Vec::new();
+    if gate.install_command.is_some() {
+        actions.push(button(
+            theme,
+            FocusId::new(format!("{prefix}.copy_install")),
+            COPY_INSTALL,
+            ButtonVariant::Ghost,
+            true,
+            move |_, cx| on_copy_install(cx),
+            focus,
+            window,
+            cx,
+        ));
+    }
+    if let Some(open) = on_open_docs.filter(|_| gate.docs_url.is_some()) {
+        actions.push(button(
+            theme,
+            FocusId::new(format!("{prefix}.open_docs")),
+            OPEN_DOCS,
+            ButtonVariant::Ghost,
+            true,
+            move |_, cx| open(cx),
+            focus,
+            window,
+            cx,
+        ));
+    }
+    let id = format!("{prefix}.capability");
+    let selector = id.clone();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(8.0))
+            .debug_selector(move || selector.clone())
+            .child(section::banner(
+                theme,
+                ElementId::Name(id.into()),
+                rationale,
+                tone,
+            ))
+            .when(!actions.is_empty(), |block| {
+                block.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(theme.spacing(8.0))
+                        .children(actions),
+                )
+            })
+            .into_any_element(),
+    )
+}

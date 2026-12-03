@@ -12,18 +12,19 @@ use crosshook_view_model::launch::options::mangohud::{self as mh, method_note};
 use crosshook_view_model::launch::options::{
     CapabilityGate, MangoHudPosition, MangoHudPreset, MangoHudRecord, MangoHudStat,
 };
-use crosshook_widgets::focus::{FocusId, FocusLayer};
+use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Checkbox, Field, FieldStatus, Select, SelectOption, TextInput};
-use crosshook_widgets::theme::styles::{ButtonVariant, TextRole, Tone};
+use crosshook_widgets::theme::styles::{TextRole, Tone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window,
 };
 
 use super::MangoHudTab;
+use crate::screens::launch::subtabs::capability;
 use crate::screens::launch::subtabs::section::{
-    alert_line, banner, button, conflict_choice, status_line, text_line, Section,
+    alert_line, banner, conflict_choice, status_line, text_line, Section,
 };
 
 /// Focus id prefix of the tab's controls.
@@ -124,7 +125,24 @@ pub(crate) fn build(
             })
             .build(focus, window, cx),
     );
-    if let Some(gate) = capability(theme, &frame, &weak, focus, window, cx) {
+    let (copy, open) = (weak.clone(), weak.clone());
+    let open_docs: Option<Rc<dyn Fn(&mut App)>> = frame.can_open_docs.then(|| {
+        Rc::new(move |cx: &mut App| {
+            open.update(cx, MangoHudTab::open_docs).ok();
+        }) as Rc<dyn Fn(&mut App)>
+    });
+    if let Some(gate) = capability::banner(
+        theme,
+        PREFIX,
+        &frame.gate,
+        Rc::new(move |cx: &mut App| {
+            copy.update(cx, MangoHudTab::copy_install_command).ok();
+        }),
+        open_docs,
+        focus,
+        window,
+        cx,
+    ) {
         section = section.body(gate);
     }
     if let Some(hint) = frame
@@ -149,79 +167,6 @@ pub(crate) fn build(
     section
         .body(body(tab, &record, &frame, theme, focus, window, cx))
         .build(theme)
-}
-
-/// The capability banner and its actions; `None` without a rationale.
-fn capability(
-    theme: &Theme,
-    frame: &Frame,
-    weak: &WeakEntity<MangoHudTab>,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let rationale = frame.gate.rationale.as_deref()?;
-    let tone = if frame.gate.unavailable {
-        Tone::Warning
-    } else {
-        Tone::Info
-    };
-    let mut actions = Vec::new();
-    if frame.gate.install_command.is_some() {
-        let copy = weak.clone();
-        actions.push(button(
-            theme,
-            FocusId::new(format!("{PREFIX}.copy_install")),
-            mh::COPY_INSTALL,
-            ButtonVariant::Ghost,
-            true,
-            move |_, cx| {
-                copy.update(cx, MangoHudTab::copy_install_command).ok();
-            },
-            focus,
-            window,
-            cx,
-        ));
-    }
-    if frame.gate.docs_url.is_some() && frame.can_open_docs {
-        let open = weak.clone();
-        actions.push(button(
-            theme,
-            FocusId::new(format!("{PREFIX}.open_docs")),
-            mh::OPEN_DOCS,
-            ButtonVariant::Ghost,
-            true,
-            move |_, cx| {
-                open.update(cx, MangoHudTab::open_docs).ok();
-            },
-            focus,
-            window,
-            cx,
-        ));
-    }
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme.spacing(8.0))
-            .debug_selector(|| format!("{PREFIX}.capability"))
-            .child(banner(
-                theme,
-                "launch.options.mangohud.capability",
-                rationale,
-                tone,
-            ))
-            .when(!actions.is_empty(), |block| {
-                block.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(theme.spacing(8.0))
-                        .children(actions),
-                )
-            })
-            .into_any_element(),
-    )
 }
 
 /// The body: dimmed and inert while the config is off or MangoHud is missing.

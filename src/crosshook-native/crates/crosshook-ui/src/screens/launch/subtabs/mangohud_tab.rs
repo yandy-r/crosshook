@@ -23,10 +23,9 @@ pub(super) use view::build;
 
 use std::rc::Rc;
 
-use crosshook_view_model::launch::options::mangohud::{parse_fps_limit, CAPABILITY_ID};
+use crosshook_view_model::launch::options::mangohud::{fps_text, parse_fps_limit, CAPABILITY_ID};
 use crosshook_view_model::launch::options::{
-    CapabilityGate, CapabilityStatus, MangoHudPosition, MangoHudPreset, MangoHudRecord,
-    MangoHudStat,
+    CapabilityGate, MangoHudPosition, MangoHudPreset, MangoHudRecord, MangoHudStat, TypedTexts,
 };
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveSection, RevisionHash};
@@ -35,13 +34,14 @@ use crosshook_widgets::form::{SelectState, TextInputState};
 use crosshook_widgets::overlay::Overlays;
 use gpui::{AppContext as _, Context, Entity, Window};
 
+use super::capability::{CapabilityActions, HostCapabilities};
 use super::record_tab::{RecordSpec, RecordTab};
 use crate::bridge::{
     call, mangohud_revision, LaunchOptionsPort, LocalFuture, MangoHudLoad, MangoHudSaveJob,
     MangoHudSaveOutcome, ProfileBase,
 };
 use crate::platform::clipboard::Clipboard;
-use crate::platform::links::{open_link, ExternalLinks};
+use crate::platform::links::ExternalLinks;
 
 /// The MangoHud section of [`RecordTab`].
 pub struct MangoHudSpec;
@@ -74,29 +74,21 @@ impl RecordSpec for MangoHudSpec {
 /// The MangoHud sub-tab of one profile.
 pub type MangoHudTab = RecordTab<MangoHudSpec>;
 
-/// The FPS limit as last typed, and the draft right after: any other change
-/// to the draft (a preset, a stat, a load, a rollback) drops the typed text.
-struct TypedFps {
-    text: String,
-    error: Option<&'static str>,
-    draft: Option<MangoHudRecord>,
-}
-
 /// What only the MangoHud tab keeps.
 pub struct MangoHudExtra {
     presets: Rc<[MangoHudPreset]>,
-    capabilities: Rc<[CapabilityStatus]>,
-    /// The presets and capabilities were asked for.
-    lists_requested: bool,
+    /// The presets were asked for.
+    presets_requested: bool,
+    capabilities: HostCapabilities,
     /// Whether the Optimizations draft enables the overlay; `None` while unknown.
     overlay_enabled: Option<bool>,
-    clipboard: Rc<dyn Clipboard>,
-    links: Option<Rc<dyn ExternalLinks>>,
-    overlays: Option<Overlays>,
+    actions: CapabilityActions,
     preset_select: Option<Entity<SelectState>>,
     position_select: Option<Entity<SelectState>>,
     fps_input: Option<Entity<TextInputState>>,
-    typed_fps: Option<TypedFps>,
+    /// The FPS limit as last typed: any other change to the draft (a preset,
+    /// a stat, a load, a rollback) drops it.
+    typed_fps: TypedTexts<(), MangoHudRecord>,
 }
 
 impl MangoHudTab {
@@ -110,16 +102,14 @@ impl MangoHudTab {
     ) -> Self {
         let extra = MangoHudExtra {
             presets: Rc::from(Vec::new()),
-            capabilities: Rc::from(Vec::new()),
-            lists_requested: false,
+            presets_requested: false,
+            capabilities: HostCapabilities::default(),
             overlay_enabled: None,
-            clipboard,
-            links,
-            overlays,
+            actions: CapabilityActions::new(clipboard, links, overlays),
             preset_select: None,
             position_select: None,
             fps_input: None,
-            typed_fps: None,
+            typed_fps: TypedTexts::default(),
         };
         Self::with_extra(port, extra, cx)
     }
@@ -131,13 +121,15 @@ impl MangoHudTab {
             self.ensure_lists(cx);
         }
         if profile.as_ref().map(|(name, _)| name.trim()) != self.profile() {
-            self.extra.typed_fps = None;
+            self.extra.typed_fps.clear();
         }
         self.sync_profile(profile, cx);
     }
 
     fn ensure_lists(&mut self, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.extra.lists_requested, true) {
+        let port = self.port.clone();
+        HostCapabilities::ensure(self, |tab| &mut tab.extra.capabilities, port.as_ref(), cx);
+        if std::mem::replace(&mut self.extra.presets_requested, true) {
             return;
         }
         call(
@@ -145,20 +137,6 @@ impl MangoHudTab {
             self.port.mangohud_presets(),
             |tab: &mut Self, result, cx| {
                 tab.extra.presets = Rc::from(result.unwrap_or_default());
-                cx.notify();
-            },
-        )
-        .detach();
-        call(
-            cx,
-            self.port.capabilities(),
-            |tab: &mut Self, result, cx| {
-                match result {
-                    Ok(capabilities) => tab.extra.capabilities = Rc::from(capabilities),
-                    // An unlisted capability locks the body: ask again for the
-                    // next profile shown instead of keeping it locked.
-                    Err(_) => tab.extra.lists_requested = false,
-                }
                 cx.notify();
             },
         )
@@ -172,7 +150,7 @@ impl MangoHudTab {
 
     /// The `mangohud` capability's gate.
     pub fn gate(&self) -> CapabilityGate {
-        CapabilityGate::of(CAPABILITY_ID, &self.extra.capabilities)
+        self.extra.capabilities.gate(CAPABILITY_ID)
     }
 
     /// Whether the Optimizations draft enables the overlay; `None` while unknown.
@@ -258,49 +236,33 @@ impl MangoHudTab {
                 cx,
             );
         }
-        self.extra.typed_fps = Some(TypedFps {
-            text,
-            error: parsed.err(),
-            draft: self.draft().cloned(),
-        });
+        let draft = self.draft().cloned();
+        self.extra.typed_fps.typed((), text, parsed.err(), draft);
         cx.notify();
     }
 
     /// The FPS limit field's text and error: the typed text while the draft
     /// is still what it was after the typing, else the draft's limit.
     pub fn fps_field(&self) -> (String, Option<&'static str>) {
-        let draft = self.draft().cloned();
-        let limit = draft.as_ref().and_then(|record| record.fps_limit);
-        match &self.extra.typed_fps {
-            Some(typed) if typed.draft == draft => (typed.text.clone(), typed.error),
-            _ => (
-                crosshook_view_model::launch::options::mangohud::fps_text(limit),
-                None,
-            ),
-        }
+        let draft = self.draft();
+        self.extra.typed_fps.field((), draft, || {
+            fps_text(draft.and_then(|record| record.fps_limit))
+        })
     }
 
     /// "Copy install command".
     pub fn copy_install_command(&mut self, cx: &mut Context<Self>) {
-        if let Some(command) = self.gate().install_command {
-            self.extra.clipboard.write_text(&command, cx);
-        }
+        self.extra.actions.copy_install_command(&self.gate(), cx);
     }
 
     /// Whether "Open docs" can open anything.
     pub fn can_open_docs(&self) -> bool {
-        self.extra.links.is_some() && self.extra.overlays.is_some()
+        self.extra.actions.can_open_docs()
     }
 
     /// "Open docs": the allow-listed link through the portal.
     pub fn open_docs(&mut self, cx: &mut Context<Self>) {
-        if let (Some(url), Some(links), Some(overlays)) = (
-            self.gate().docs_url,
-            self.extra.links.clone(),
-            self.extra.overlays.as_ref(),
-        ) {
-            open_link(links, overlays, url, cx).detach();
-        }
+        self.extra.actions.open_docs(&self.gate(), cx);
     }
 
     /// A select's state, created on first draw (`position` picks which).

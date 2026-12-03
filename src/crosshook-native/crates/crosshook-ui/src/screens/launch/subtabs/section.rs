@@ -263,7 +263,12 @@ pub(super) fn pill(theme: &Theme, id: String, label: &str, tone: Tone) -> AnyEle
 }
 
 /// A banner (Classic's warning and error banners, `role="note"`).
-pub(super) fn banner(theme: &Theme, id: &'static str, text: &str, tone: Tone) -> AnyElement {
+pub(super) fn banner(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    tone: Tone,
+) -> AnyElement {
     let selector = format!("banner:{text}");
     observed(
         styles::tone(theme, tone)

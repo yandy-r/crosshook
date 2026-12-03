@@ -41,6 +41,8 @@ impl LaunchSubTabs {
             .update(cx, optimizations_tab::OptimizationsTab::refresh_if_clean);
         self.mangohud
             .update(cx, mangohud_tab::MangoHudTab::refresh_if_clean);
+        self.gamescope
+            .update(cx, gamescope_tab::GamescopeTab::refresh_if_clean);
         self.steam_options
             .update(cx, steam_options_tab::SteamOptionsTab::refresh);
     }
@@ -55,6 +57,8 @@ impl LaunchSubTabs {
         self.optimizations
             .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
         self.mangohud
+            .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
+        self.gamescope
             .update(cx, |tab, cx| tab.on_external_change(change, cx));
     }
 
@@ -75,6 +79,7 @@ impl LaunchSubTabs {
             || self.command_args.read(cx).has_unsaved()
             || self.optimizations.read(cx).has_unsaved()
             || self.mangohud.read(cx).has_unsaved()
+            || self.gamescope.read(cx).has_unsaved()
     }
 
     /// Writes pending edits now (a profile switch, the Classic handoff).
@@ -86,12 +91,14 @@ impl LaunchSubTabs {
         self.optimizations
             .update(cx, optimizations_tab::OptimizationsTab::flush);
         self.mangohud.update(cx, mangohud_tab::MangoHudTab::flush);
+        self.gamescope
+            .update(cx, gamescope_tab::GamescopeTab::flush);
     }
 
     /// Flushes, then runs `then` once every autosaved tab settles (committed
     /// or definitively failed); `then` gets `true` when every edit is on disk.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut App)>, cx: &mut Context<Self>) {
-        let state = Rc::new(std::cell::Cell::new((4_u8, true)));
+        let state = Rc::new(std::cell::Cell::new((5_u8, true)));
         let each = {
             let then = then.clone();
             Rc::new(move |ok: bool, cx: &mut App| {
@@ -105,6 +112,7 @@ impl LaunchSubTabs {
         let second = each.clone();
         let third = each.clone();
         let fourth = each.clone();
+        let fifth = each.clone();
         self.environment
             .update(cx, |tab, cx| tab.settle_then(each, cx));
         self.command_args
@@ -113,6 +121,8 @@ impl LaunchSubTabs {
             .update(cx, |tab, cx| tab.settle_then(third, cx));
         self.mangohud
             .update(cx, |tab, cx| tab.settle_then(fourth, cx));
+        self.gamescope
+            .update(cx, |tab, cx| tab.settle_then(fifth, cx));
     }
 
     /// The chip's Retry, for the section that owns the chip.
@@ -128,13 +138,16 @@ impl LaunchSubTabs {
                 .optimizations
                 .update(cx, optimizations_tab::OptimizationsTab::retry),
             Some(ChipOwner::MangoHud) => self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry),
+            Some(ChipOwner::Gamescope) => self
+                .gamescope
+                .update(cx, gamescope_tab::GamescopeTab::retry),
             None => {}
         }
     }
 
     /// The chip's Resolve: the Environment tab's conflict prompt, or the
-    /// Command Arguments, Optimizations or MangoHud tab, whose body offers
-    /// the choice.
+    /// Command Arguments, Optimizations, MangoHud or Gamescope tab, whose
+    /// body offers the choice.
     pub(super) fn show_conflict(&mut self, cx: &mut Context<Self>) {
         match chip::read(self, cx).owner {
             Some(ChipOwner::Environment) => self
@@ -147,6 +160,7 @@ impl LaunchSubTabs {
                 self.select(LaunchSubTab::Optimizations, cx);
             }
             Some(ChipOwner::MangoHud) => self.select(LaunchSubTab::MangoHud, cx),
+            Some(ChipOwner::Gamescope) => self.select(LaunchSubTab::Gamescope, cx),
             None => {}
         }
     }
@@ -183,6 +197,21 @@ impl LaunchSubTabs {
             .map(|ids| crosshook_view_model::launch::options::mangohud::overlay_enabled(&ids));
         self.mangohud
             .update(cx, |tab, cx| tab.set_overlay_enabled(overlay, cx));
+    }
+
+    /// Tells the Gamescope tab whether the session runs inside gamescope:
+    /// the nag board's platform facts as last read (false before the first
+    /// probe or without a board). Reads only; the board owns every probe.
+    pub(super) fn sync_gamescope_session(&mut self, cx: &mut Context<Self>) {
+        let inside = self.host.nags.as_ref().is_some_and(|board| {
+            board
+                .read(cx)
+                .registry()
+                .platform_status()
+                .is_some_and(|status| status.gamescope)
+        });
+        self.gamescope
+            .update(cx, |tab, cx| tab.set_inside_session(inside, cx));
     }
 
     /// Hands the Steam Options tab the profile with the other tabs' current records.

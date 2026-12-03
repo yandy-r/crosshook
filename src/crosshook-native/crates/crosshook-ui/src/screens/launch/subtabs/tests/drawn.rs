@@ -37,8 +37,13 @@ impl Render for Harness {
 }
 
 pub(super) fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<LaunchSubTabs>) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
     let tabs = tabs_with(fake, cx);
+    (open_tabs(&tabs, cx), tabs)
+}
+
+/// Draws `tabs` (built over any host) in a window.
+pub(super) fn open_tabs(tabs: &Entity<LaunchSubTabs>, cx: &mut TestAppContext) -> Simulator {
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
     let host = tabs.clone();
     let (sim, _view) = crate::testing::open(cx, move |_, cx| {
         cx.new(|cx| Harness {
@@ -47,7 +52,7 @@ pub(super) fn open(fake: &Fake, cx: &mut TestAppContext) -> (Simulator, Entity<L
         })
     })
     .expect("window");
-    (sim, tabs)
+    sim
 }
 
 fn drawn_tabs(sim: &Simulator, cx: &mut TestAppContext) -> usize {
