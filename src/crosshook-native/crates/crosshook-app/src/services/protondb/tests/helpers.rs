@@ -1,7 +1,8 @@
 use crosshook_core::metadata::{MetadataStore, SyncSource};
 use crosshook_core::profile::{GameProfile, ProfileStore};
 use crosshook_core::protondb::{
-    cache_key_for_app_id, ProtonDbLookupResult, ProtonDbLookupState, ProtonDbSnapshot, ProtonDbTier,
+    cache_key_for_app_id, ProtonDbLookupResult, ProtonDbLookupState, ProtonDbRecommendationGroup,
+    ProtonDbSnapshot, ProtonDbTier,
 };
 use tempfile::TempDir;
 
@@ -46,6 +47,16 @@ impl Harness {
     }
 
     pub(super) fn seed_cache(&self, app_id: &str, stale: bool) {
+        self.seed_cache_with_groups(app_id, stale, Vec::new());
+    }
+
+    /// Like [`Self::seed_cache`], with `groups` as the snapshot's recommendation groups.
+    pub(super) fn seed_cache_with_groups(
+        &self,
+        app_id: &str,
+        stale: bool,
+        groups: Vec<ProtonDbRecommendationGroup>,
+    ) {
         let payload = ProtonDbLookupResult {
             app_id: app_id.into(),
             state: ProtonDbLookupState::Ready,
@@ -54,6 +65,7 @@ impl Harness {
                 app_id: app_id.into(),
                 tier: ProtonDbTier::Gold,
                 total_reports: Some(12),
+                recommendation_groups: groups,
                 source_url: "https://www.protondb.com/app/test".into(),
                 ..Default::default()
             }),

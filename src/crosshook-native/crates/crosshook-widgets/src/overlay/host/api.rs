@@ -110,6 +110,15 @@ impl Overlays {
         self.0.read(cx).stack.contains(id)
     }
 
+    /// Whether `id` is the topmost open overlay, so [`Overlays::close`] on it closes nothing else.
+    pub fn is_top(&self, id: OverlayId, cx: &App) -> bool {
+        self.0
+            .read(cx)
+            .stack
+            .top()
+            .is_some_and(|entry| entry.id == id)
+    }
+
     /// How many overlays are open.
     pub fn depth(&self, cx: &App) -> usize {
         self.0.read(cx).stack.depth()

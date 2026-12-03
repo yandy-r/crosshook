@@ -24,9 +24,9 @@ mod guidance_tests;
 mod tests;
 
 pub use display::{
-    banner, format_relative_time, format_tier_label, meta_items, state_label, supporting_text,
-    tier_tone, Banner, MetaItem, TierTone, COMMUNITY_EMPTY, COMMUNITY_TITLE, OVERWRITE_COPY,
-    OVERWRITE_TITLE, SMART_STALE, SMART_TITLE, SUBTITLE, TITLE,
+    banner, format_relative_time, format_tier_label, meta_items, stale_badge, state_label,
+    supporting_text, tier_tone, Banner, MetaItem, TierTone, COMMUNITY_EMPTY, COMMUNITY_TITLE,
+    OVERWRITE_COPY, OVERWRITE_TITLE, SMART_STALE, SMART_TITLE, SUBTITLE, TITLE,
 };
 pub use guidance::{
     OverwriteResolution, PendingOverwrite, ProtonDbEffect, ProtonDbGuidance, ProtonDbIntent,

@@ -1,11 +1,11 @@
 //! The Environment tab's ProtonDB card over the fake ports: when it shows,
-//! the lookup and suggestions, "Apply Suggested Env Vars" with its overwrite
-//! confirmation and catalog routing, the smart-suggestion accept, Dismiss and
-//! Copy.
+//! the lookup and suggestions, "Apply Suggested Env Vars" with catalog routing
+//! (the overwrite confirmation is a modal: see `protondb_modal`), the
+//! smart-suggestion accept, Dismiss and Copy.
 
 use crosshook_view_model::launch::options::protondb::{
     Acceptance, CatalogEnvIndex, EnvSuggestion, EnvVarSuggestion, LookupResult, LookupState,
-    OverwriteResolution, RecommendationGroup, Snapshot, SuggestionSet, SuggestionStatus,
+    RecommendationGroup, Snapshot, SuggestionSet, SuggestionStatus,
 };
 use crosshook_view_model::launch::options::CopyLabel;
 use crosshook_view_model::launch::LaunchMethod;
@@ -147,36 +147,6 @@ fn applying_a_group_without_conflicts_saves_its_variables(cx: &mut TestAppContex
         .advance_clock(std::time::Duration::from_millis(4_000));
     cx.run_until_parked();
     assert_eq!(status(&card, cx), None);
-}
-
-#[gpui::test]
-fn conflicts_ask_per_key_before_anything_is_applied(cx: &mut TestAppContext) {
-    let fake = Fake::default();
-    fake.0
-        .borrow_mut()
-        .records
-        .insert("alpha".into(), record(&[("A", "old"), ("B", "old")]));
-    let suggested = group("g", &[("A", "new"), ("B", "new")]);
-    fake.0.borrow_mut().lookup = Some(ready(vec![suggested.clone()]));
-    let (tabs, card) = open(&fake, cx);
-    tabs.update(cx, |t, cx| t.protondb_apply(suggested, "g".into(), cx));
-    cx.run_until_parked();
-    assert!(card.read_with(cx, |card, _| card.state().pending_overwrite().is_some()));
-    assert!(fake.0.borrow().saves.is_empty(), "nothing applied yet");
-    tabs.update(cx, |t, cx| {
-        t.protondb_resolve("B", OverwriteResolution::UseSuggestion, cx);
-        t.protondb_confirm(cx);
-    });
-    flush(&tabs, cx);
-    assert_eq!(
-        fake.0.borrow().saves.last().cloned(),
-        Some(("alpha".to_owned(), record(&[("A", "old"), ("B", "new")])))
-    );
-    assert_eq!(status(&card, cx).as_deref(), Some("Applied 1 env var."));
-    assert_eq!(
-        env_record(&tabs, cx),
-        Some(record(&[("A", "old"), ("B", "new")]))
-    );
 }
 
 #[gpui::test]

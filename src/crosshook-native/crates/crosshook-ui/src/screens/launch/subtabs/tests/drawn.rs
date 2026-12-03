@@ -334,6 +334,10 @@ fn the_protondb_card_draws_its_guidance_and_suggestions(cx: &mut TestAppContext)
     assert_eq!(card.role(), Some(gpui::Role::Region));
     assert_eq!(card.label(), Some("ProtonDB Guidance"));
     assert!(sim.drawn(cx, "pill:Gold").is_some());
+    assert!(
+        sim.drawn(cx, "pill:Stale").is_some(),
+        "a stale lookup carries a stale badge next to the tier"
+    );
     assert!(sim.drawn(cx, "Reports: 12").is_some());
     assert!(sim
         .drawn(

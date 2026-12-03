@@ -6,18 +6,19 @@
 //! a region named after its title, status lines are `Status` nodes, errors are
 //! `Alert` nodes, and text lines carry their text as the debug selector.
 
-use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crosshook_widgets::theme::styles::{
-    self, ButtonSize, ButtonVariant, SurfaceKind, TextRole, Tone,
-};
+use crosshook_widgets::focus::{FocusId, FocusLayer};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, AnyElement, InteractiveElement as _, IntoElement, ParentElement as _,
+    div, AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
-use gpui::{prelude::FluentBuilder as _, App};
 
-pub(super) use crate::screens::observe::{observed, text_line};
+// The shared drawing parts live in the widgets crate (the ProtonDB card draws with them too).
+pub(super) use crosshook_widgets::parts::{
+    alert_banner, alert_line, banner, button, labelled_button, observed, pill, status_line,
+    text_line,
+};
 
 /// A visually hidden heading (Classic `.crosshook-visually-hidden`): no room on
 /// screen, but a `Heading` node with its name for screen readers.
@@ -32,33 +33,6 @@ pub(super) fn hidden_heading(id: &'static str, text: &'static str) -> AnyElement
             .size_0()
             .overflow_hidden(),
     )
-}
-
-/// A `Status` line (`role="status"` in Classic): announced politely, named by its text.
-pub(super) fn status_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
-    let line = div()
-        .id(id)
-        .role(gpui::Role::Status)
-        .aria_label(text.to_owned())
-        .debug_selector(|| format!("status:{text}"))
-        .child(text_line(theme, TextRole::Muted, text));
-    observed(line)
-}
-
-/// A `role="alert"` message, drawn in the danger colour.
-pub(super) fn alert_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
-    let line = div()
-        .id(id)
-        .role(gpui::Role::Alert)
-        .aria_label(text.to_owned())
-        .debug_selector(|| format!("alert:{text}"))
-        .child(
-            styles::text(theme, TextRole::Body)
-                .apply(div())
-                .text_color(theme.color(crosshook_widgets::theme::ColorToken::Danger))
-                .child(text.to_owned()),
-        );
-    observed(line)
 }
 
 /// A named list (`<ul aria-label>`): `Role::List` with its name; its items are
@@ -173,139 +147,6 @@ impl Section {
             .children(body);
         observed(card)
     }
-}
-
-/// A compact button registered with the focus layer in [`Zone::Content`],
-/// dimmed and inert while `enabled` is false; its accessible name is its text.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn button(
-    theme: &Theme,
-    id: FocusId,
-    label: &str,
-    variant: ButtonVariant,
-    enabled: bool,
-    on_activate: impl Fn(&mut Window, &mut App) + 'static,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    labelled_button(
-        theme,
-        id,
-        label,
-        label,
-        variant,
-        enabled,
-        on_activate,
-        focus,
-        window,
-        cx,
-    )
-}
-
-/// [`button`] whose accessible name differs from its text (Classic's
-/// `aria-label`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn labelled_button(
-    theme: &Theme,
-    id: FocusId,
-    text: &str,
-    name: &str,
-    variant: ButtonVariant,
-    enabled: bool,
-    on_activate: impl Fn(&mut Window, &mut App) + 'static,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
-        .flex()
-        .items_center()
-        .when(!enabled, |face| face.opacity(0.5))
-        .child(text.to_owned());
-    Focusable::new(
-        id,
-        Zone::Content,
-        A11y::new(Role::Button, name.to_owned()),
-        face,
-    )
-    .disabled(!enabled)
-    .on_activate(on_activate)
-    .build(focus, window, cx)
-}
-
-/// A pill (Classic's status and option pills): `label` on `tone`, a `Status`
-/// node named by its text.
-pub(super) fn pill(theme: &Theme, id: String, label: &str, tone: Tone) -> AnyElement {
-    let selector = format!("pill:{label}");
-    let face = styles::tone(theme, tone)
-        .apply(div())
-        .debug_selector(move || selector.clone())
-        .min_h(theme.scaled(24.0))
-        .px(theme.spacing(10.0))
-        .flex()
-        .items_center()
-        .rounded(theme.scaled(999.0))
-        .child(
-            styles::text(theme, TextRole::Caption)
-                .apply(div())
-                .font_weight(gpui::FontWeight::BOLD)
-                .child(label.to_owned()),
-        );
-    observed(
-        div()
-            .id(id)
-            .role(gpui::Role::Status)
-            .aria_label(label.to_owned())
-            .child(face),
-    )
-}
-
-/// A banner (Classic's warning and error banners, `role="note"`).
-pub(super) fn banner(
-    theme: &Theme,
-    id: impl Into<gpui::ElementId>,
-    text: &str,
-    tone: Tone,
-) -> AnyElement {
-    role_banner(theme, id, text, tone, gpui::Role::Note)
-}
-
-/// A banner Classic marks `role="alert"`.
-pub(super) fn alert_banner(
-    theme: &Theme,
-    id: impl Into<gpui::ElementId>,
-    text: &str,
-    tone: Tone,
-) -> AnyElement {
-    role_banner(theme, id, text, tone, gpui::Role::Alert)
-}
-
-fn role_banner(
-    theme: &Theme,
-    id: impl Into<gpui::ElementId>,
-    text: &str,
-    tone: Tone,
-    role: gpui::Role,
-) -> AnyElement {
-    let selector = format!("banner:{text}");
-    observed(
-        styles::tone(theme, tone)
-            .apply(div())
-            .id(id)
-            .role(role)
-            .aria_label(text.to_owned())
-            .debug_selector(move || selector.clone())
-            .rounded(theme.scaled(8.0))
-            .px(theme.spacing(12.0))
-            .py(theme.spacing(8.0))
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .child(text.to_owned()),
-            ),
-    )
 }
 
 /// The inline "Profile changed on disk" choice (the Trainer tab's): `body`,

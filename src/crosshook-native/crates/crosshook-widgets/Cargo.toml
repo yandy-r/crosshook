@@ -17,6 +17,9 @@ gallery = []
 test-support = ["dep:gpui-base", "gpui-base/test-support", "gpui-component/test-support"]
 
 [dependencies]
+# `ProtonDbCard` takes the current time as a `DateTime<Utc>` for the relative ages it prints; the
+# same crate and spec crosshook-view-model already uses (no clock feature: callers pass `now`).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 gpui.workspace = true
 gpui-base = { workspace = true, optional = true }
 # Text editing (IME, selection, masking) for the form primitives' text fields.
