@@ -119,6 +119,25 @@ fn a_result_in_flight_across_a_profile_change_is_dropped() {
 }
 
 #[test]
+fn a_failed_stale_check_does_not_drop_the_next_result() {
+    let mut vm = loaded(&["a", "b"]);
+    let stored = vm.summary().cloned().expect("summary");
+    vm.reduce(HealthIntent::CheckVersions);
+    vm.reduce(HealthIntent::ProfilesChanged);
+    // "a" was deleted while its check ran: the check fails.
+    vm.reduce(checked("a", None));
+    let effects = vm.reduce(checked("b", Some("trainer_changed")));
+    let [HealthEffect::Batch { seq }] = effects.as_slice() else {
+        panic!("the scan ends with a batch: {effects:?}");
+    };
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: *seq,
+        result: Ok(stored),
+    });
+    assert_eq!(version(&vm, "b").as_deref(), Some("trainer_changed"));
+}
+
+#[test]
 fn check_all_versions_with_nothing_shown_does_nothing() {
     let mut vm = loaded(&["a"]);
     vm.reduce(HealthIntent::Search("zzz".into()));

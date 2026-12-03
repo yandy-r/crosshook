@@ -49,7 +49,9 @@ impl HealthDashboard {
         let Some(scan) = self.version_scan.as_mut() else {
             return Vec::new();
         };
-        if let Some(status) = status.filter(|_| !std::mem::take(&mut scan.stale)) {
+        // The stale mark covers only the check that was in flight, failed or not.
+        let stale = std::mem::take(&mut scan.stale);
+        if let Some(status) = status.filter(|_| !stale) {
             self.version_statuses.insert(name, status);
         }
         scan.done += 1;
