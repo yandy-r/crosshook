@@ -84,6 +84,7 @@ mod tests {
         let legend = prompt_legend(PromptContext {
             modal: false,
             context_menu: true,
+            zone_cycling: false,
         });
         let pads: BTreeSet<_> = legend
             .iter()

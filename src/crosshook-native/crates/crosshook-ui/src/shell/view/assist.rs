@@ -168,6 +168,7 @@ impl Shell {
         PromptContext {
             modal: self.focus.zones().modal().is_some() || self.overlays.depth(cx) > 0,
             context_menu: self.drawn.is_some() && window.is_action_available(&OpenContextMenu, cx),
+            zone_cycling: self.focus.zones().modal_cycles_sections(),
         }
     }
 }

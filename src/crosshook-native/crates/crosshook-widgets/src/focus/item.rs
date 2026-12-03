@@ -90,6 +90,45 @@ impl Zone {
     }
 }
 
+/// A named section inside a modal scope, declared in cycling order by the modal (the wizard's
+/// `header`, `body`, `footer`). LB/RB (F6 / Shift+F6) cycles the sections of the topmost modal
+/// that declared them; a modal that declares none keeps the trap's old behaviour. Sections are
+/// runtime-only and never persisted.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ModalSection(SharedString);
+
+impl ModalSection {
+    pub const fn new_static(id: &'static str) -> Self {
+        Self(SharedString::new_static(id))
+    }
+
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        Self(id.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&'static str> for ModalSection {
+    fn from(id: &'static str) -> Self {
+        Self::new_static(id)
+    }
+}
+
+impl From<String> for ModalSection {
+    fn from(id: String) -> Self {
+        Self(id.into())
+    }
+}
+
+impl fmt::Display for ModalSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// A modal zone, for [`super::FocusZones::open_modal`]: only these can trap focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModalZone {
@@ -176,6 +215,10 @@ pub struct FocusItem {
     /// Home/End, zone landing (F6, the bumpers) and focus repair never pick it, and it never
     /// becomes its zone's remembered item: a one-shot control such as the shell's skip link.
     pub tab_only: bool,
+    /// The modal section this control belongs to, when its modal declared sections. `None`
+    /// outside a sectioned modal: Tab, arrows and direct focus still reach the control, but
+    /// section cycling never lands on it.
+    pub section: Option<ModalSection>,
     pub a11y: A11y,
 }
 
@@ -189,8 +232,14 @@ impl FocusItem {
             layer: 0,
             tab_stop: true,
             tab_only: false,
+            section: None,
             a11y,
         }
+    }
+
+    pub fn section(mut self, section: impl Into<ModalSection>) -> Self {
+        self.section = Some(section.into());
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {

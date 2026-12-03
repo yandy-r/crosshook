@@ -7,7 +7,7 @@
 //! the stage's first field and Skip Setup is the last stop in Tab order.
 
 use crosshook_view_model::onboarding::OnboardingIntent;
-use crosshook_widgets::focus::{FocusLayer, ModalZone};
+use crosshook_widgets::focus::{FocusLayer, ModalSection, ModalZone};
 use crosshook_widgets::overlay::{
     ConfirmSpec, DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Overlays,
 };
@@ -26,6 +26,15 @@ use super::review;
 use super::{OnboardingWizardView, MODAL_LABEL, STEAM_KEYBOARD_HINT};
 use crate::screens::profiles::dialogs;
 use crate::screens::profiles::editor::field_focus_id;
+
+/// The wizard's modal sections in LB/RB cycling order: RB moves header → body → footer →
+/// header and LB reverses (YAN-2820). The header holds Skip Setup, the body the stage, the
+/// footer Back / Run Checks / Next / Save.
+pub const HEADER: ModalSection = ModalSection::new_static("header");
+pub const BODY: ModalSection = ModalSection::new_static("body");
+pub const FOOTER: ModalSection = ModalSection::new_static("footer");
+/// Every wizard section, in cycling order.
+pub const SECTIONS: [ModalSection; 3] = [HEADER, BODY, FOOTER];
 
 /// The Skip Setup button's suffix (`overlay.<id>.<suffix>`).
 pub const SKIP: &str = "skip";
@@ -58,6 +67,7 @@ pub(super) fn open(
         .role(DialogRole::Dialog)
         // Escape and the gamepad's B only: a click outside never ends setup.
         .dismiss(DismissPolicy::DIALOG)
+        .sections(SECTIONS)
         .width(WIDTH)
         .on_dismiss_request(move |_, _, cx| {
             request
@@ -141,17 +151,21 @@ fn content(
     let frame = wizard.read(cx).frame(cx);
     let actions = actions(&wizard);
 
-    // Registration order is Tab order: the body, then Skip Setup, then the footer.
-    let body = body(
-        &frame,
-        &env(&wizard, overlays, cx),
-        &wizard,
-        mcx,
-        focus,
-        window,
-        cx,
-    );
-    let skip = {
+    // Registration order is Tab order: the body, then Skip Setup, then the footer. Sections
+    // tag the same groups for LB/RB cycling (header → body → footer); they do not change Tab
+    // order, and focus still lands on the body's first field.
+    let body = focus.with_modal_section(BODY, |focus| {
+        body(
+            &frame,
+            &env(&wizard, overlays.clone(), cx),
+            &wizard,
+            mcx,
+            focus,
+            window,
+            cx,
+        )
+    });
+    let skip = focus.with_modal_section(HEADER, |focus| {
         let skip = actions.skip.clone();
         dialogs::button(
             mcx,
@@ -164,16 +178,18 @@ fn content(
             window,
             cx,
         )
-    };
-    let footer = footer::footer(
-        &frame.footer,
-        &actions.footer,
-        &theme,
-        mcx,
-        focus,
-        window,
-        cx,
-    );
+    });
+    let footer = focus.with_modal_section(FOOTER, |focus| {
+        footer::footer(
+            &frame.footer,
+            &actions.footer,
+            &theme,
+            mcx,
+            focus,
+            window,
+            cx,
+        )
+    });
     land_on_first_field(&frame, &wizard, window, cx);
 
     // Skip Setup sits top right but is the last child, so it registers last: focus lands on the

@@ -154,6 +154,58 @@ fn to_sidebar(h: &Harness, cx: &mut VisualTestContext) {
     assert_focused(h, cx, &nav_id(Route::Library));
 }
 
+/// Opens a sectioned dialog (header/body/footer, one button each) like the wizard;
+/// returns whether it opened, plus its three focus ids.
+fn open_sectioned_dialog(
+    h: &Harness,
+    cx: &mut VisualTestContext,
+) -> (bool, String, String, String) {
+    let mut ids = (String::new(), String::new(), String::new());
+    let opened = h.view.update(cx, |shell, cx| {
+        let id = shell.overlays.open_modal(
+            ModalSpec::new("Sectioned").sections(["header", "body", "footer"]),
+            |modal, focus, window, cx| {
+                let header = modal
+                    .focusable_in(
+                        "header",
+                        "head",
+                        A11y::new(Role::Button, "Head"),
+                        div().child("H"),
+                    )
+                    .build(focus, window, cx);
+                let body = modal
+                    .focusable_in(
+                        "body",
+                        "body",
+                        A11y::new(Role::Button, "Body"),
+                        div().child("B"),
+                    )
+                    .build(focus, window, cx);
+                let foot = modal
+                    .focusable_in(
+                        "footer",
+                        "foot",
+                        A11y::new(Role::Button, "Foot"),
+                        div().child("F"),
+                    )
+                    .build(focus, window, cx);
+                gpui::IntoElement::into_any_element(div().child(body).child(header).child(foot))
+            },
+            cx,
+        );
+        if let Some(id) = id {
+            ids = (
+                format!("overlay.{}.head", id.get()),
+                format!("overlay.{}.body", id.get()),
+                format!("overlay.{}.foot", id.get()),
+            );
+        }
+        id.is_some()
+    });
+    cx.run_until_parked();
+    (opened, ids.0, ids.1, ids.2)
+}
+
 /// Opens a dialog with one OK button; returns whether it opened.
 fn open_dialog(h: &Harness, cx: &mut VisualTestContext, label: &str) -> bool {
     let opened = h.view.update(cx, |shell, cx| {
@@ -227,6 +279,44 @@ fn bumpers_cycle_the_routes_zones_like_f6_and_are_inert_under_a_dialog(cx: &mut 
     h.tap(PadControl::LeftTrigger, cx);
     assert_eq!(zone(&h, cx), Zone::Overlay);
     assert_eq!(depth(&h, cx), 1);
+}
+
+#[gpui::test]
+fn bumpers_cycle_a_sectioned_dialogs_sections_and_b_still_closes_it(cx: &mut TestAppContext) {
+    let (h, cx) = open(cx);
+    let (opened, head, body, foot) = open_sectioned_dialog(&h, cx);
+    assert!(opened);
+    assert_eq!(depth(&h, cx), 1);
+    // Opens on the first registered control (the body); RB then walks the declared order.
+    assert_focused(&h, cx, &body);
+    h.tap(PadControl::RightTrigger, cx);
+    assert_eq!(
+        focused(&h, cx).as_deref(),
+        Some(foot.as_str()),
+        "RB body → footer"
+    );
+    h.tap(PadControl::RightTrigger, cx);
+    assert_eq!(
+        focused(&h, cx).as_deref(),
+        Some(head.as_str()),
+        "RB footer → header wraps"
+    );
+    h.tap(PadControl::RightTrigger, cx);
+    assert_eq!(
+        focused(&h, cx).as_deref(),
+        Some(body.as_str()),
+        "RB header → body"
+    );
+    h.tap(PadControl::LeftTrigger, cx);
+    assert_eq!(
+        focused(&h, cx).as_deref(),
+        Some(head.as_str()),
+        "LB reverses body → header"
+    );
+    assert_eq!(depth(&h, cx), 1, "cycling never closes the dialog");
+    // B still closes the dialog and focus returns to the page.
+    h.tap(PadControl::East, cx);
+    assert_eq!(depth(&h, cx), 0, "B closed the dialog");
 }
 
 #[gpui::test]

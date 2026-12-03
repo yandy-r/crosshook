@@ -51,7 +51,7 @@ pub mod zones;
 
 pub use focusable::{FocusRing, Focusable};
 pub use geometry::{Dir, Rect};
-pub use item::{A11y, FocusId, FocusItem, ModalZone, Role, RouteKey, Zone};
+pub use item::{A11y, FocusId, FocusItem, ModalSection, ModalZone, Role, RouteKey, Zone};
 pub use layer::{
     bind_keys, FocusDown, FocusLayer, FocusUp, Nav, ACTIVATE_CONTEXT, KEY_CONTEXT, STEP_CONTEXT,
 };

@@ -31,7 +31,7 @@ use gpui::{
 };
 
 use super::geometry::{Dir, Rect};
-use super::item::{FocusId, ModalZone, Role, RouteKey, Zone};
+use super::item::{FocusId, ModalSection, ModalZone, Role, RouteKey, Zone};
 use super::registry::Registry;
 use super::scroll::Scrolls;
 use super::zones::{in_scope, FocusZones};
@@ -138,6 +138,9 @@ pub struct FocusLayer {
     /// While set ([`FocusLayer::with_modal_scope`]), the modal scope content-zone controls
     /// register in.
     modal_scope: Option<(Zone, u32)>,
+    /// While set ([`FocusLayer::with_modal_section`]), the modal section controls built
+    /// through this layer register in, for LB/RB cycling.
+    modal_section: Option<ModalSection>,
     /// A control to focus and reveal once it is drawn ([`FocusLayer::request_focus_and_reveal`]).
     requested: Option<request::Request>,
 }
@@ -156,6 +159,7 @@ impl FocusLayer {
             parked: false,
             rechecking: Rc::default(),
             modal_scope: None,
+            modal_section: None,
             requested: None,
         }
     }
@@ -443,10 +447,25 @@ impl FocusLayer {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.open_modal_with_sections(zone, layer, initial, &[], window, cx);
+    }
+
+    /// Opens a modal scope like [`FocusLayer::open_modal_with`], declaring `sections` in
+    /// cycling order for LB/RB (F6 / Shift+F6). An empty list keeps the old behaviour.
+    pub fn open_modal_with_sections(
+        &mut self,
+        zone: ModalZone,
+        layer: u32,
+        initial: Option<FocusId>,
+        sections: &[ModalSection],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         // Save the focus gpui holds now: a handler may focus its control and open a modal in
         // the same event (a right click on a card), before any frame has synced the model.
         self.follow_gpui_focus(window, cx);
-        self.zones.open_modal_with(zone, layer, initial);
+        self.zones
+            .open_modal_with_sections(zone, layer, initial, sections);
         self.park(window, cx);
     }
 

@@ -34,10 +34,14 @@ pub struct PromptContext {
     pub modal: bool,
     /// The focused control offers a context menu (Y opens it).
     pub context_menu: bool,
+    /// The topmost modal declared sections LB/RB cycles (the wizard): the bumpers act inside
+    /// it too, so the legend keeps them next to A and B.
+    pub zone_cycling: bool,
 }
 
-/// The legend for `context`, in display order: A and B always; outside a modal the
-/// context-menu button when the focused control has one, then the zone and page cycles.
+/// The legend for `context`, in display order: A and B always; inside a sectioned modal
+/// (the wizard) the bumpers join them; outside a modal the context-menu button when the
+/// focused control has one, then the zone and page cycles.
 pub fn prompt_legend(context: PromptContext) -> Vec<Prompt> {
     let mut prompts = vec![
         Prompt {
@@ -50,6 +54,12 @@ pub fn prompt_legend(context: PromptContext) -> Vec<Prompt> {
         },
     ];
     if context.modal {
+        if context.zone_cycling {
+            prompts.push(Prompt {
+                button: PromptButton::Bumpers,
+                label: "Switch area",
+            });
+        }
         return prompts;
     }
     if context.context_menu {
@@ -85,6 +95,7 @@ mod tests {
             let legend = prompt_legend(PromptContext {
                 modal: true,
                 context_menu,
+                zone_cycling: false,
             });
             assert_eq!(
                 legend,
@@ -117,11 +128,37 @@ mod tests {
     }
 
     #[test]
+    fn a_sectioned_modal_keeps_the_bumpers() {
+        assert_eq!(
+            prompt_legend(PromptContext {
+                modal: true,
+                context_menu: false,
+                zone_cycling: true,
+            }),
+            [
+                Prompt {
+                    button: PromptButton::Confirm,
+                    label: "Select"
+                },
+                Prompt {
+                    button: PromptButton::Back,
+                    label: "Close"
+                },
+                Prompt {
+                    button: PromptButton::Bumpers,
+                    label: "Switch area"
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn the_context_menu_button_shows_only_where_a_menu_exists() {
         assert_eq!(
             buttons(PromptContext {
                 modal: false,
                 context_menu: true,
+                zone_cycling: false,
             }),
             [
                 PromptButton::Confirm,
@@ -140,6 +177,7 @@ mod tests {
                 let legend = prompt_legend(PromptContext {
                     modal,
                     context_menu,
+                    zone_cycling: modal,
                 });
                 for prompt in &legend {
                     assert!(!prompt.label.is_empty() && prompt.label.len() <= 12);

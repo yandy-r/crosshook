@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::geometry::Rect;
-use super::item::{A11y, FocusId, FocusItem, Zone};
+use super::item::{A11y, FocusId, FocusItem, ModalSection, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
 use crate::a11y::state::{describe, with_flags, NodeFlags};
 use crate::theme::{ColorToken, Theme};
@@ -95,6 +95,7 @@ pub struct Focusable {
     id: FocusId,
     zone: Zone,
     layer: u32,
+    section: Option<ModalSection>,
     a11y: A11y,
     disabled: bool,
     keep_focus_while_disabled: bool,
@@ -119,6 +120,7 @@ impl Focusable {
             id: id.into(),
             zone,
             layer: 0,
+            section: None,
             a11y,
             disabled: false,
             keep_focus_while_disabled: false,
@@ -173,6 +175,14 @@ impl Focusable {
     /// uses a higher layer).
     pub fn layer(mut self, layer: u32) -> Self {
         self.layer = layer;
+        self
+    }
+
+    /// The modal section this control belongs to, for LB/RB cycling inside a sectioned modal.
+    /// A section set on the layer with [`super::FocusLayer::with_modal_section`] wins when
+    /// this is unset.
+    pub fn section(mut self, section: impl Into<ModalSection>) -> Self {
+        self.section = Some(section.into());
         self
     }
 
@@ -265,6 +275,7 @@ impl Focusable {
         let focusable = !self.disabled || holds;
         let ring_on = focusable && layer.ring_visible(&handle, window, cx);
         let (zone, modal_layer) = layer.scoped(self.zone, self.layer);
+        let section = layer.scoped_section(self.section.clone());
         let item = FocusItem {
             id: self.id.clone(),
             zone,
@@ -273,6 +284,7 @@ impl Focusable {
             layer: modal_layer,
             tab_stop: self.tab_stop,
             tab_only: self.tab_only,
+            section,
             a11y: self.a11y.clone(),
         };
         let probe = bounds_probe(move |rect, _, _| registry.push(FocusItem { rect, ..item }));

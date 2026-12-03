@@ -51,11 +51,16 @@ impl Overlays {
             let (effects, mut applied) = host.update(cx, |host, _| host.take_effects());
             for effect in effects {
                 match effect {
-                    Effect::Open { layer, initial } => {
-                        focus(view).open_modal_with(
+                    Effect::Open {
+                        layer,
+                        initial,
+                        sections,
+                    } => {
+                        focus(view).open_modal_with_sections(
                             ModalZone::Overlay,
                             layer,
                             initial,
+                            &sections,
                             window,
                             cx,
                         );
