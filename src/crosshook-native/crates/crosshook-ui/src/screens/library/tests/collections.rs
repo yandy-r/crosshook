@@ -15,10 +15,21 @@ struct Store {
     reads: usize,
     writes: Vec<(String, String, bool)>,
     created: Vec<String>,
+    /// While true, `create` waits for `create_release`.
+    hold_create: bool,
+    create_release: Option<tokio::sync::oneshot::Sender<String>>,
 }
 
 #[derive(Clone, Default)]
 struct FakeCollections(Rc<RefCell<Store>>);
+
+impl FakeCollections {
+    fn release_create(&self, id: String) {
+        if let Some(sender) = self.0.borrow_mut().create_release.take() {
+            let _ = sender.send(id);
+        }
+    }
+}
 
 impl CollectionsPort for FakeCollections {
     fn available(&self) -> bool {
@@ -60,6 +71,21 @@ impl CollectionsPort for FakeCollections {
 
     fn create(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
         let mut store = self.0.borrow_mut();
+        if store.hold_create {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.create_release = Some(sender);
+            let held = self.0.clone();
+            return Box::pin(async move {
+                let id = receiver.await.unwrap_or_else(|_| "held".to_owned());
+                let mut store = held.borrow_mut();
+                store.created.push(name.clone());
+                store.all.push(CollectionSummary {
+                    id: id.clone(),
+                    name,
+                });
+                Ok(id)
+            });
+        }
         let id = format!("new-{}", store.created.len());
         store.created.push(name.clone());
         store.all.push(CollectionSummary {
@@ -277,6 +303,49 @@ fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(depth(&view, cx), 0);
     assert!(store.0.borrow().all.iter().all(|row| row.id != "rpg"));
+}
+
+#[gpui::test]
+fn sidebar_reflects_a_collection_created_from_the_library(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    focus(&view, cx, super::super::grid::GRID_ID);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    open_new_collection(cx);
+    cx.simulate_input("Racing");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(store.0.borrow().created, ["Racing"]);
+    let names: Vec<String> = view.read_with(cx, |shell, _| {
+        shell
+            .collection_rows()
+            .iter()
+            .map(|row| row.name.clone())
+            .collect()
+    });
+    assert!(
+        names.contains(&"Racing".to_owned()),
+        "sidebar rows: {names:?}"
+    );
+}
+
+#[gpui::test]
+fn escape_waits_for_a_pending_collection_write(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    store.0.borrow_mut().hold_create = true;
+    focus(&view, cx, crate::shell::view::collections::NEW_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_input("Held");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "Escape is vetoed while writing");
+    store.release_create("held-0".to_owned());
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0, "the dialog closes once settled");
+    assert_eq!(store.0.borrow().created, ["Held"]);
 }
 
 #[gpui::test]

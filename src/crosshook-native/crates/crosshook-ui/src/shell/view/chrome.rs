@@ -51,7 +51,7 @@ pub(super) fn sidebar(
         }
     }
     items.extend(quick_filters(shell, theme, variant, cx));
-    items.extend(super::collections::sidebar_items(shell, theme, cx));
+    items.extend(super::collections::sidebar_items(shell, theme, variant, cx));
     for route in Route::in_section(SidebarSection::Footer) {
         items.push(route_item(shell, theme, variant, current, route));
     }
@@ -374,24 +374,31 @@ fn collections_frame(
     column
 }
 
-/// One collection row's face: initial avatar, label, member count.
+/// One collection row's face: initial avatar, label, member count. Compact
+/// variants show the initial only, centered (like `nav_row`).
 pub(super) fn collection_row(
     theme: &Theme,
+    variant: SidebarVariant,
     row: &crosshook_view_model::library::collections::CollectionRow,
 ) -> Div {
     use crosshook_view_model::library::collections::{collection_initial, sidebar_label};
-    div()
+    let base = div()
         .flex()
         .items_center()
         .gap(theme.spacing(12.0))
         .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
         .rounded(theme.scaled(8.0))
-        .px(theme.spacing(12.0))
         .child(
             styles::text(theme, TextRole::Body)
                 .apply(div())
                 .child(collection_initial(&row.name)),
-        )
+        );
+    if !variant.shows_labels() {
+        return base
+            .w(theme.scaled(variant.width() - 16.0))
+            .justify_center();
+    }
+    base.px(theme.spacing(12.0))
         .child(
             styles::text(theme, TextRole::Body)
                 .apply(div())
@@ -408,21 +415,25 @@ pub(super) fn collection_row(
 }
 
 /// The New Collection row's face.
-pub(super) fn collection_new_row(theme: &Theme) -> Div {
-    div()
+pub(super) fn collection_new_row(theme: &Theme, variant: SidebarVariant) -> Div {
+    let base = div()
         .flex()
         .items_center()
         .gap(theme.spacing(12.0))
         .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
         .rounded(theme.scaled(8.0))
-        .px(theme.spacing(12.0))
-        .child(styles::text(theme, TextRole::Body).apply(div()).child("+"))
-        .child(
-            styles::text(theme, TextRole::Body)
-                .apply(div())
-                .text_color(theme.color(ColorToken::TextMuted))
-                .child("New Collection"),
-        )
+        .child(styles::text(theme, TextRole::Body).apply(div()).child("+"));
+    if !variant.shows_labels() {
+        return base
+            .w(theme.scaled(variant.width() - 16.0))
+            .justify_center();
+    }
+    base.px(theme.spacing(12.0)).child(
+        styles::text(theme, TextRole::Body)
+            .apply(div())
+            .text_color(theme.color(ColorToken::TextMuted))
+            .child("New Collection"),
+    )
 }
 
 /// The header's focusables: back, then forward.

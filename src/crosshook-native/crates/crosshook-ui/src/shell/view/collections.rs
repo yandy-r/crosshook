@@ -105,6 +105,11 @@ impl Shell {
         }
     }
 
+    /// Sidebar collection rows (tests).
+    pub fn collection_rows(&self) -> &[CollectionRow] {
+        &self.collections.rows
+    }
+
     /// The collections port, when the host gave one and the store is up.
     pub fn collections_available(&self) -> bool {
         self.host
@@ -200,10 +205,26 @@ impl Shell {
         let rows = self.collections.rows.clone();
         let weak = cx.weak_entity();
         let dismiss_state = state.clone();
+        let request_state = state.clone();
+        let request_weak = weak.clone();
         let spec = ModalSpec::new(title)
             .role(DialogRole::Dialog)
             .dismiss(DismissPolicy::DIALOG)
             .initial_focus("name")
+            .on_dismiss_request(move |_, _, cx| {
+                // A write is in flight: keep the dialog (and its failure
+                // surface) until it settles.
+                if request_state
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|dialog| dialog.busy)
+                {
+                    return;
+                }
+                request_weak
+                    .update(cx, super::Shell::close_collection_dialog)
+                    .ok();
+            })
             .on_dismiss(move |_, _, _, _| {
                 let idle = dismiss_state
                     .borrow()
@@ -566,7 +587,12 @@ impl Shell {
 }
 
 /// Sidebar rows for the collections, plus the New Collection button.
-pub fn sidebar_items(shell: &Shell, theme: &Theme, cx: &App) -> Vec<Focusable> {
+pub fn sidebar_items(
+    shell: &Shell,
+    theme: &Theme,
+    variant: crate::shell::layout::SidebarVariant,
+    cx: &App,
+) -> Vec<Focusable> {
     let mut items: Vec<Focusable> = Vec::new();
     if !shell.collections_available() {
         return items;
@@ -575,7 +601,7 @@ pub fn sidebar_items(shell: &Shell, theme: &Theme, cx: &App) -> Vec<Focusable> {
         let me = shell.me.clone();
         let id = row.id.clone();
         let label = format!("{} ({} profiles)", row.name, row.profile_count);
-        let face = super::chrome::collection_row(theme, row);
+        let face = super::chrome::collection_row(theme, variant, row);
         items.push(
             Focusable::new(
                 format!("{ROW_PREFIX}{}", row.id),
@@ -596,7 +622,7 @@ pub fn sidebar_items(shell: &Shell, theme: &Theme, cx: &App) -> Vec<Focusable> {
             NEW_ID,
             Zone::Sidebar,
             A11y::new(Role::Button, "New Collection"),
-            super::chrome::collection_new_row(theme),
+            super::chrome::collection_new_row(theme, variant),
         )
         .on_activate(move |window, cx| {
             me.update(cx, |shell, cx| shell.open_new_collection(window, cx))

@@ -231,6 +231,8 @@ pub struct Shell {
     legend: Option<PromptContext>,
     /// Sidebar collections (YAN-800): rows and the create/edit dialog.
     collections: collections::State,
+    /// Last Library collections revision the sidebar has reflected.
+    library_collections_seen: u64,
 }
 
 impl Shell {
@@ -284,9 +286,14 @@ impl Shell {
             let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
             // `observe_in`: a saved install profile opens its page from here,
             // once the Library lists it, which needs the window.
-            cx.observe_in(&screen, window, |shell, _, window, cx| {
+            cx.observe_in(&screen, window, |shell, screen, window, cx| {
                 shell.sync_hero_favorite(cx);
                 shell.open_pending_profile(window, cx);
+                let revision = screen.read(cx).collections_revision();
+                if revision != shell.library_collections_seen {
+                    shell.library_collections_seen = revision;
+                    shell.reload_collections(cx);
+                }
                 cx.notify();
             })
             .detach();
@@ -399,6 +406,7 @@ impl Shell {
             gamepad: None,
             legend: None,
             collections: collections::State::new(window, cx),
+            library_collections_seen: 0,
         };
         shell.reload_collections(cx);
         if controller_mode {
