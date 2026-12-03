@@ -27,27 +27,55 @@ impl Shell {
         else {
             return;
         };
+        self.collections.members_generation += 1;
+        let generation = self.collections.members_generation;
         let read = port.members(id.clone());
         call(cx, read, move |shell: &mut Shell, result, cx| {
-            let members = match result {
-                Ok(names) => Ok(shell.collection_members(names, cx)),
-                Err(error) => Err(one_line(&error.message, 200)),
-            };
-            if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
-                if view.row.id != id {
+            // A newer read started after this one: its answer wins.
+            if generation != shell.collections.members_generation {
+                return;
+            }
+            {
+                let mut view = shell.collections.view.borrow_mut();
+                let Some(view) = view.as_mut().filter(|view| view.row.id == id) else {
                     return;
-                }
-                match members {
-                    Ok(members) => view.members = Some(members),
-                    Err(message) => {
-                        view.members = Some(Vec::new());
-                        view.error = Some(message);
+                };
+                match result {
+                    Ok(names) => {
+                        view.member_names = Some(names);
+                        view.members_error = None;
+                    }
+                    Err(error) => {
+                        view.member_names = Some(view.member_names.take().unwrap_or_default());
+                        view.members_error = Some(one_line(&error.message, 200));
                     }
                 }
             }
-            cx.notify();
+            shell.rejoin_collection_members(cx);
         })
         .detach();
+    }
+
+    /// Joins the open view's member names with the Library again: after a read, and whenever
+    /// the Library changes (its first load included), so game names and the hidden-orphan
+    /// rule follow the Library.
+    pub(in crate::shell::view) fn rejoin_collection_members(&mut self, cx: &mut Context<Self>) {
+        let names = self
+            .collections
+            .view
+            .borrow()
+            .as_ref()
+            .and_then(|view| view.member_names.clone());
+        let Some(names) = names else {
+            return;
+        };
+        let members = self.collection_members(names, cx);
+        if let Some(view) = self.collections.view.borrow_mut().as_mut() {
+            if view.members.as_ref() != Some(&members) {
+                view.members = Some(members);
+                cx.notify();
+            }
+        }
     }
 
     fn collection_members(&self, names: Vec<String>, cx: &gpui::App) -> Vec<CollectionMember> {

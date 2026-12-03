@@ -35,8 +35,12 @@ const VIEW_WIDTH: f32 = 640.0;
 pub(super) struct ViewModal {
     modal: Option<ModalId>,
     row: CollectionRow,
-    /// `None` while the members load.
+    /// The member names last read; `None` while the first read runs.
+    member_names: Option<Vec<String>>,
+    /// `member_names` joined with the Library, as listed.
     members: Option<Vec<CollectionMember>>,
+    /// Why the last member read failed; cleared by a successful read.
+    members_error: Option<String>,
     query: String,
     confirm_delete: bool,
     busy: bool,
@@ -59,6 +63,16 @@ impl Shell {
         )
     }
 
+    /// The open view modal's member-read error (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collection_view_members_error(&self) -> Option<String> {
+        self.collections
+            .view
+            .borrow()
+            .as_ref()
+            .and_then(|view| view.members_error.clone())
+    }
+
     /// Opens the view modal for collection `id`.
     pub(super) fn open_collection_view(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.collections.view.borrow().is_some() {
@@ -77,7 +91,9 @@ impl Shell {
         *self.collections.view.borrow_mut() = Some(ViewModal {
             modal: None,
             row,
+            member_names: None,
             members: None,
+            members_error: None,
             query: String::new(),
             confirm_delete: false,
             busy: false,
@@ -131,11 +147,13 @@ impl Shell {
                         view.confirm_delete,
                         view.busy,
                         view.error.clone(),
+                        view.members_error.clone(),
                     )
                 }) else {
                     return div().into_any_element();
                 };
-                let (row, total, shown, query, confirm_delete, busy, error) = snapshot;
+                let (row, total, shown, query, confirm_delete, busy, error, members_error) =
+                    snapshot;
                 let action =
                     |suffix: &str,
                      label: &str,
@@ -225,7 +243,7 @@ impl Shell {
                 match (total, shown) {
                     (Some(total), Some(shown)) => match empty_text(total, shown.len()) {
                         // A failed read shows its error alone, not "no profiles yet".
-                        Some(_) if total == 0 && error.is_some() => {}
+                        Some(_) if total == 0 && members_error.is_some() => {}
                         Some(text) => body.push(dialogs::paragraph(&theme, text)),
                         None => {
                             for (index, member) in shown.iter().enumerate() {
@@ -250,7 +268,7 @@ impl Shell {
                     },
                     _ => body.push(dialogs::paragraph(&theme, "Loading members…")),
                 }
-                if let Some(error) = error {
+                for error in [members_error, error].into_iter().flatten() {
                     body.push(
                         styles::text(&theme, TextRole::Body)
                             .apply(div().id("collections.view.error").role(gpui::Role::Alert))

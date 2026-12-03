@@ -128,3 +128,84 @@ fn delete_needs_a_second_press_and_cancel_disarms(cx: &mut TestAppContext) {
     });
     assert_eq!(ids, ["rpg"]);
 }
+
+#[gpui::test]
+fn a_superseded_member_read_does_not_overwrite_a_newer_one(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    store.0.borrow_mut().hold_members = true;
+    open_view(&view, cx, "nav.collection.rpg");
+    // A membership change, then a reload: the second read sees gamma too.
+    store
+        .0
+        .borrow_mut()
+        .members
+        .push(("rpg".into(), "gamma".into()));
+    view.update(cx, Shell::reload_collections);
+    cx.run_until_parked();
+    let mut held = std::mem::take(&mut store.0.borrow_mut().held_members);
+    assert_eq!(held.len(), 2);
+    let _ = held.remove(1).send(());
+    cx.run_until_parked();
+    let _ = held.remove(0).send(());
+    cx.run_until_parked();
+    assert_eq!(
+        members(&view, cx),
+        Some(vec![
+            "alpha".to_owned(),
+            "beta".to_owned(),
+            "gamma".to_owned()
+        ])
+    );
+}
+
+#[gpui::test]
+fn a_successful_member_read_clears_an_earlier_failure(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    store.0.borrow_mut().fail_members = 1;
+    open_view(&view, cx, "nav.collection.rpg");
+    let error = view.read_with(cx, |shell, _| shell.collection_view_members_error());
+    assert!(error.is_some(), "the failed read is shown");
+    view.update(cx, Shell::reload_collections);
+    cx.run_until_parked();
+    let error = view.read_with(cx, |shell, _| shell.collection_view_members_error());
+    assert_eq!(error, None, "a later success clears it");
+    assert_eq!(
+        members(&view, cx),
+        Some(vec!["alpha".to_owned(), "beta".to_owned()])
+    );
+}
+
+#[gpui::test]
+fn members_follow_a_library_change_while_the_view_is_open(cx: &mut TestAppContext) {
+    let (view, cx, store, harness) = open_with_collections_and_harness(cx);
+    seed(&store);
+    open_view(&view, cx, "nav.collection.rpg");
+    assert_eq!(
+        members(&view, cx),
+        Some(vec!["alpha".to_owned(), "beta".to_owned()])
+    );
+    // The Library now lists `ghost`: the open view shows it without a new member read.
+    harness
+        .backend
+        .borrow_mut()
+        .cards
+        .push(super::super::card("ghost", "Ghost Game", ""));
+    harness
+        .events
+        .send(UiEvent::ProfilesChanged {
+            names: vec!["ghost".into()],
+            favorite_only: false,
+        })
+        .expect("send");
+    cx.run_until_parked();
+    assert_eq!(
+        members(&view, cx),
+        Some(vec![
+            "alpha".to_owned(),
+            "beta".to_owned(),
+            "ghost".to_owned()
+        ])
+    );
+}

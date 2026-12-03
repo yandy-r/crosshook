@@ -38,6 +38,8 @@ pub struct State {
     dialog: Rc<RefCell<Option<Dialog>>>,
     search_input: Entity<TextInputState>,
     view: Rc<RefCell<Option<ViewModal>>>,
+    /// Bumped by each member read; only the newest read's answer is applied.
+    members_generation: u64,
 }
 
 impl State {
@@ -52,6 +54,7 @@ impl State {
             dialog: Rc::default(),
             search_input: cx.new(|cx| TextInputState::new(window, cx)),
             view: Rc::default(),
+            members_generation: 0,
         }
     }
 }
