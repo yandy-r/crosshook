@@ -15,6 +15,71 @@ pub struct CollectionSummary {
     pub name: String,
 }
 
+/// A collection as the sidebar shows it (Classic `CollectionRow`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CollectionRow {
+    /// Stable id (`collections.collection_id`).
+    pub id: String,
+    /// Display name, unique in the store.
+    pub name: String,
+    /// Optional description.
+    pub description: Option<String>,
+    /// Number of member profiles.
+    pub profile_count: usize,
+}
+
+/// Longest collection name the sidebar shows whole (Classic
+/// `CollectionsSidebar`).
+pub const SIDEBAR_NAME_CHARS: usize = 24;
+
+/// The one-letter avatar of a sidebar row: the uppercased first character of
+/// the trimmed name, or `?` for a blank name (Classic `collectionInitial`).
+#[must_use]
+pub fn collection_initial(name: &str) -> String {
+    match name.trim().chars().next() {
+        Some(first) => first.to_uppercase().collect(),
+        None => "?".to_owned(),
+    }
+}
+
+/// The sidebar's visible name: trimmed, truncated to [`SIDEBAR_NAME_CHARS`]
+/// with an ellipsis (Classic `formatCollectionLabel`).
+#[must_use]
+pub fn sidebar_label(name: &str) -> String {
+    let trimmed = name.trim();
+    if trimmed.chars().count() <= SIDEBAR_NAME_CHARS {
+        return trimmed.to_owned();
+    }
+    let head: String = trimmed.chars().take(SIDEBAR_NAME_CHARS - 1).collect();
+    format!("{}...", head.trim_end())
+}
+
+/// Normalizes an edited description: blank becomes `None` (Classic trims).
+#[must_use]
+pub fn normalized_description(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+/// Checks a create/edit name against the store rules, ignoring the row with
+/// `self_id` when editing. Empty is refused; duplicates are case-sensitive
+/// in the store but Classic's import apply compared case-insensitively, so
+/// create/edit keeps the store rule (case-sensitive) via
+/// [`check_new_collection_name`].
+#[must_use]
+pub fn check_collection_name(
+    value: &str,
+    existing: &[CollectionSummary],
+    self_id: Option<&str>,
+) -> NewCollectionName {
+    let others: Vec<CollectionSummary> = existing
+        .iter()
+        .filter(|row| Some(row.id.as_str()) != self_id)
+        .cloned()
+        .collect();
+    check_new_collection_name(value, &others)
+}
+
 /// One row of the assignment menu: a collection and whether the game is in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollectionChoice {
@@ -134,6 +199,31 @@ mod tests {
             .map(|i| summary(&i.to_string(), &format!("C{i}")))
             .collect();
         assert_eq!(collection_choices(&all, &[]).len(), MAX_COLLECTION_CHOICES);
+    }
+
+    #[test]
+    fn sidebar_rows_truncate_and_initial() {
+        assert_eq!(collection_initial("  rpgs"), "R");
+        assert_eq!(collection_initial("   "), "?");
+        assert_eq!(sidebar_label(" Short "), "Short");
+        let long = "a".repeat(30);
+        assert_eq!(sidebar_label(&long).chars().count(), 26);
+        assert!(sidebar_label(&long).ends_with("..."));
+        assert_eq!(normalized_description("  x  ").as_deref(), Some("x"));
+        assert_eq!(normalized_description("   "), None);
+    }
+
+    #[test]
+    fn edit_name_ignores_itself() {
+        let existing = [summary("a", "RPGs"), summary("b", "Co-op")];
+        assert_eq!(
+            check_collection_name("RPGs", &existing, Some("a")),
+            NewCollectionName::Ok("RPGs".into())
+        );
+        assert_eq!(
+            check_collection_name("Co-op", &existing, Some("a")),
+            NewCollectionName::Taken("Co-op".into())
+        );
     }
 
     #[test]

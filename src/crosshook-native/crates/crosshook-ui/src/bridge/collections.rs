@@ -7,7 +7,7 @@
 //! The menu reads the collections and memberships each time it opens, so it
 //! keeps no copy that could go stale and needs no change event.
 
-use crosshook_view_model::library::collections::CollectionSummary;
+use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 use crosshook_view_model::ServiceError;
 
 use crosshook_app::bootstrap::BootstrappedApp;
@@ -37,6 +37,20 @@ pub trait CollectionsPort: 'static {
     ) -> LocalFuture<Result<(), ServiceError>>;
     /// Creates a collection named `name` (trimmed by the store) and returns its id.
     fn create(&self, name: String) -> LocalFuture<Result<String, ServiceError>>;
+    /// Every collection with its member count, in the store's order.
+    fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>>;
+    /// Renames a collection.
+    fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>>;
+    /// Deletes a collection; an unknown id succeeds.
+    fn delete(&self, collection_id: String) -> LocalFuture<Result<(), ServiceError>>;
+    /// Sets or clears a collection's description.
+    fn set_description(
+        &self,
+        collection_id: String,
+        description: Option<String>,
+    ) -> LocalFuture<Result<(), ServiceError>>;
+    /// The member profile names of a collection, in the store's order.
+    fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>>;
 }
 
 /// The production port over `crosshook-app`.
@@ -114,6 +128,47 @@ impl CollectionsPort for AppCollections {
     fn create(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
         let service = self.app.services().collections.clone();
         self.run(async move { service.create(name).await })
+    }
+
+    fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move {
+            Ok(service
+                .list()
+                .await?
+                .into_iter()
+                .map(|row| CollectionRow {
+                    id: row.collection_id,
+                    name: row.name,
+                    description: row.description,
+                    profile_count: usize::try_from(row.profile_count.max(0)).unwrap_or(0),
+                })
+                .collect())
+        })
+    }
+
+    fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move { service.rename(collection_id, name).await })
+    }
+
+    fn delete(&self, collection_id: String) -> LocalFuture<Result<(), ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move { service.delete(collection_id).await })
+    }
+
+    fn set_description(
+        &self,
+        collection_id: String,
+        description: Option<String>,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move { service.update_description(collection_id, description).await })
+    }
+
+    fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let service = self.app.services().collections.clone();
+        self.run(async move { service.list_profiles(collection_id).await })
     }
 }
 

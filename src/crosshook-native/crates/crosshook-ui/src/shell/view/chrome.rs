@@ -51,6 +51,7 @@ pub(super) fn sidebar(
         }
     }
     items.extend(quick_filters(shell, theme, variant, cx));
+    items.extend(super::collections::sidebar_items(shell, theme, cx));
     for route in Route::in_section(SidebarSection::Footer) {
         items.push(route_item(shell, theme, variant, current, route));
     }
@@ -247,6 +248,8 @@ pub(super) fn sidebar_frame(
     variant: SidebarVariant,
     built: Vec<AnyElement>,
     scroll_handle: &ScrollHandle,
+    collections_count: usize,
+    collections_empty: Option<&str>,
 ) -> Div {
     let full = variant.shows_labels();
     let mut built = built.into_iter();
@@ -261,6 +264,11 @@ pub(super) fn sidebar_frame(
         nav = nav.children(built.by_ref().take(Route::in_section(section).count()));
     }
     let quick: Vec<AnyElement> = built.by_ref().take(QUICK_FILTER_COUNT).collect();
+    let collection_items: Vec<AnyElement> = built.by_ref().take(collections_count).collect();
+    let quick = quick
+        .into_iter()
+        .chain(collection_items)
+        .collect::<Vec<_>>();
     let mut footer = div().flex().flex_col().gap(theme.spacing(4.0));
     footer = footer.children(
         built
@@ -280,7 +288,7 @@ pub(super) fn sidebar_frame(
         .items_center()
         .gap(theme.spacing(16.0))
         .child(nav.flex_none())
-        .child(collections_frame(theme, variant, quick).flex_none());
+        .child(collections_frame(theme, variant, quick, collections_empty).flex_none());
     div()
         .size_full()
         .flex()
@@ -338,25 +346,83 @@ fn brand(theme: &Theme, full: bool) -> Div {
 }
 
 /// The Collections group: the quick filters in every variant, and in the
-/// full variant the heading plus the placeholder for user collections
-/// (M4-06, not yet ported).
-fn collections_frame(theme: &Theme, variant: SidebarVariant, built: Vec<AnyElement>) -> Div {
+/// full variant the heading, the user collections and the empty/degraded
+/// note (YAN-800).
+fn collections_frame(
+    theme: &Theme,
+    variant: SidebarVariant,
+    built: Vec<AnyElement>,
+    empty: Option<&str>,
+) -> Div {
     let full = variant.shows_labels();
     let mut column = div().flex().flex_col().gap(theme.spacing(4.0));
     if full {
         column = column
             .w(theme.scaled(SidebarVariant::Full.width() - 32.0))
             .child(section_heading(theme, "Collections"))
-            .children(built)
-            .child(
+            .children(built);
+        if let Some(empty) = empty {
+            column = column.child(
                 styles::text(theme, TextRole::Subtle)
                     .apply(div())
-                    .child("No collections yet"),
+                    .child(empty.to_owned()),
             );
+        }
     } else {
         column = column.children(built);
     }
     column
+}
+
+/// One collection row's face: initial avatar, label, member count.
+pub(super) fn collection_row(
+    theme: &Theme,
+    row: &crosshook_view_model::library::collections::CollectionRow,
+) -> Div {
+    use crosshook_view_model::library::collections::{collection_initial, sidebar_label};
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.spacing(12.0))
+        .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
+        .rounded(theme.scaled(8.0))
+        .px(theme.spacing(12.0))
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .child(collection_initial(&row.name)),
+        )
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .text_color(theme.color(ColorToken::TextMuted))
+                .child(sidebar_label(&row.name)),
+        )
+        .child(
+            div().ml_auto().child(
+                styles::text(theme, TextRole::Caption)
+                    .apply(div())
+                    .child(row.profile_count.to_string()),
+            ),
+        )
+}
+
+/// The New Collection row's face.
+pub(super) fn collection_new_row(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.spacing(12.0))
+        .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
+        .rounded(theme.scaled(8.0))
+        .px(theme.spacing(12.0))
+        .child(styles::text(theme, TextRole::Body).apply(div()).child("+"))
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .text_color(theme.color(ColorToken::TextMuted))
+                .child("New Collection"),
+        )
 }
 
 /// The header's focusables: back, then forward.

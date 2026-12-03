@@ -1,7 +1,7 @@
 //! The card menu's Add to collection (YAN-2722), driven through the real shell with a fake
 //! collections port: membership toggles, New collection…, focus return, grid and list.
 
-use crosshook_view_model::library::collections::CollectionSummary;
+use crosshook_view_model::library::collections::{CollectionRow, CollectionSummary};
 
 use super::*;
 use crate::bridge::CollectionsPort;
@@ -68,6 +68,53 @@ impl CollectionsPort for FakeCollections {
         });
         Box::pin(ready(Ok(id)))
     }
+
+    fn list(&self) -> LocalFuture<Result<Vec<CollectionRow>, ServiceError>> {
+        let store = self.0.borrow();
+        Box::pin(ready(Ok(store
+            .all
+            .iter()
+            .map(|row| CollectionRow {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                description: None,
+                profile_count: store.members.iter().filter(|(id, _)| id == &row.id).count(),
+            })
+            .collect())))
+    }
+
+    fn rename(&self, collection_id: String, name: String) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        if let Some(row) = store.all.iter_mut().find(|row| row.id == collection_id) {
+            row.name = name;
+        }
+        Box::pin(ready(Ok(())))
+    }
+
+    fn delete(&self, collection_id: String) -> LocalFuture<Result<(), ServiceError>> {
+        let mut store = self.0.borrow_mut();
+        store.all.retain(|row| row.id != collection_id);
+        store.members.retain(|(id, _)| id != &collection_id);
+        Box::pin(ready(Ok(())))
+    }
+
+    fn set_description(
+        &self,
+        _collection_id: String,
+        _description: Option<String>,
+    ) -> LocalFuture<Result<(), ServiceError>> {
+        Box::pin(ready(Ok(())))
+    }
+
+    fn members(&self, collection_id: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let store = self.0.borrow();
+        Box::pin(ready(Ok(store
+            .members
+            .iter()
+            .filter(|(id, _)| id == &collection_id)
+            .map(|(_, name)| name.clone())
+            .collect())))
+    }
 }
 
 fn open_with_collections(
@@ -86,6 +133,7 @@ fn open_with_collections(
     ];
     let (mut host, _harness) = shell_host(library_backend(), true);
     host.library.as_mut().expect("library").collections = Some(Rc::new(store.clone()));
+    host.collections = Some(Rc::new(store.clone()));
     let (view, cx) = open_host(cx, host);
     cx.simulate_resize(size(px(1920.), px(1080.)));
     cx.update(|window, _| window.activate_window());
@@ -190,6 +238,45 @@ fn new_collection_checks_the_name_creates_and_adds_the_game(cx: &mut TestAppCont
         focused(&view, cx),
         Some(FocusId::from(super::super::grid::GRID_ID))
     );
+}
+
+#[gpui::test]
+fn sidebar_creates_renames_and_deletes_collections(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    // The sidebar lists the store's collections; New Collection opens the dialog.
+    focus(&view, cx, crate::shell::view::collections::NEW_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "the create dialog is open");
+    cx.simulate_input("Racing");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(store.0.borrow().created, ["Racing"]);
+    assert_eq!(depth(&view, cx), 0);
+
+    // The new row opens the edit dialog: rename RPGs, then delete it.
+    focus(&view, cx, "nav.collection.rpg");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "the edit dialog is open");
+    cx.simulate_keystrokes("backspace backspace backspace backspace");
+    cx.simulate_input("RPG 2");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(store.0.borrow().all[0].name, "RPG 2");
+
+    focus(&view, cx, "nav.collection.rpg");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    // Name → description → Delete (arms), Delete again (confirms).
+    cx.simulate_keystrokes("tab tab enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "first Delete press only arms");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+    assert!(store.0.borrow().all.iter().all(|row| row.id != "rpg"));
 }
 
 #[gpui::test]

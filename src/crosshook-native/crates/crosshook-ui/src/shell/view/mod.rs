@@ -9,6 +9,7 @@ mod assist;
 #[cfg(test)]
 mod assist_tests;
 mod chrome;
+pub(crate) mod collections;
 mod community;
 mod gamepad;
 #[cfg(test)]
@@ -117,6 +118,8 @@ pub struct ShellHost {
     /// The nag registry's link to the app (YAN-904). `None` (tests of the shell alone) shows
     /// no nag or platform banner.
     pub nags: Option<NagBoardHost>,
+    /// Collections for the sidebar (YAN-800). `None` hides user collections.
+    pub collections: Option<Rc<dyn crate::bridge::CollectionsPort>>,
     /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
     /// the theme and the input source share. `true` starts the controller reader with the
     /// shell; tests leave it `false` and attach a synthetic source with
@@ -226,6 +229,8 @@ pub struct Shell {
     gamepad: Option<GamepadLink>,
     /// The prompt legend's context in the last frame; `None` when no legend was drawn.
     legend: Option<PromptContext>,
+    /// Sidebar collections (YAN-800): rows and the create/edit dialog.
+    collections: collections::State,
 }
 
 impl Shell {
@@ -393,7 +398,9 @@ impl Shell {
             gamepad_on: controller_mode,
             gamepad: None,
             legend: None,
+            collections: collections::State::new(window, cx),
         };
+        shell.reload_collections(cx);
         if controller_mode {
             shell.start_gamepad(window, cx);
         }
