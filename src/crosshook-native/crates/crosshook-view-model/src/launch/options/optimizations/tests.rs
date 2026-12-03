@@ -232,3 +232,41 @@ fn every_shipped_option_is_drawn_once_and_toggles() {
         assert!(catalog.toggle(&on, &entry.id, false).unwrap().is_empty());
     }
 }
+
+#[test]
+fn an_enabled_row_stays_clearable_when_it_could_not_be_enabled_now() {
+    let catalog = catalog();
+    let tool = catalog
+        .row(
+            "c",
+            &ids(&["c"]),
+            LaunchMethod::ProtonRun,
+            &missing_gamemode(),
+        )
+        .unwrap();
+    assert!(tool.enabled);
+    assert!(!tool.disabled);
+    assert_eq!(tool.disabled_reason, None);
+    let native = catalog
+        .row("a", &ids(&["a"]), LaunchMethod::Native, &[])
+        .unwrap();
+    assert!(!native.disabled);
+    assert!(catalog.toggle(&ids(&["c"]), "c", false).unwrap().is_empty());
+}
+
+#[test]
+fn an_unknown_enabled_id_blocks_no_toggle() {
+    let mut a = entry("a", "input", false);
+    a.conflicts_with = ids(&["ghost"]);
+    let catalog = OptimizationCatalog::new(vec![a]);
+    assert!(
+        !catalog
+            .row("a", &ids(&["ghost"]), LaunchMethod::ProtonRun, &[])
+            .unwrap()
+            .disabled
+    );
+    assert_eq!(
+        catalog.toggle(&ids(&["ghost"]), "a", true).unwrap(),
+        ids(&["a"])
+    );
+}

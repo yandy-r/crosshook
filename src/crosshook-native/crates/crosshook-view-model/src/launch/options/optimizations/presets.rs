@@ -190,7 +190,16 @@ impl PresetChoice {
                 .iter()
                 .find(|preset| &preset.preset_id == id)
                 .map(|preset| preset.enabled_option_ids.as_slice()),
-            Self::Saved(key) => saved.get(key.trim()).map(Vec::as_slice),
+            Self::Saved(key) => saved.get(key).map(Vec::as_slice),
+        }
+    }
+
+    /// The `launch.presets` key the choice applies.
+    #[must_use]
+    pub fn key(&self) -> String {
+        match self {
+            Self::Bundled(id) => bundled_key(id),
+            Self::Saved(key) => key.clone(),
         }
     }
 
@@ -207,19 +216,22 @@ impl PresetChoice {
     }
 }
 
-/// Whether applying a preset that enables `target` would overwrite local
-/// edits: the enabled ids are not held by an active preset (core mirrors
-/// every toggle into the active preset's table, so those survive a switch),
-/// some are enabled, and the preset would change them.
+/// Whether applying the preset stored under `target_key` that enables
+/// `target` would overwrite local edits. Toggles held by another active
+/// preset survive the switch (core mirrors every toggle into the active
+/// preset's table), so only a switch away from no preset, or a re-apply of
+/// the active preset itself, can lose them: then it does when some ids are
+/// enabled and the preset would change them.
 #[must_use]
 pub fn overwrites_local_edits(
     enabled: &[String],
     active: &str,
     saved: &BTreeMap<String, Vec<String>>,
+    target_key: &str,
     target: &[String],
 ) -> bool {
     let active = active.trim();
-    if !active.is_empty() && saved.contains_key(active) {
+    if !active.is_empty() && saved.contains_key(active) && active != target_key.trim() {
         return false;
     }
     if enabled.is_empty() {
@@ -356,27 +368,45 @@ mod tests {
             &enabled,
             "",
             &saved,
+            "other",
             &strings(&["c"])
         ));
         assert!(overwrites_local_edits(
             &enabled,
             "gone",
             &saved,
+            "other",
             &strings(&["c"])
         ));
-        // Held by the active preset: nothing is lost.
+        // Held by the active preset: nothing is lost by a switch.
         assert!(!overwrites_local_edits(
             &enabled,
             " mine ",
             &saved,
+            "other",
+            &strings(&["c"])
+        ));
+        // Re-applying the active preset would replace the ids added to it.
+        assert!(overwrites_local_edits(
+            &enabled,
+            " mine ",
+            &saved,
+            "mine",
             &strings(&["c"])
         ));
         // Nothing enabled, or the same set in another order.
-        assert!(!overwrites_local_edits(&[], "", &saved, &strings(&["c"])));
+        assert!(!overwrites_local_edits(
+            &[],
+            "",
+            &saved,
+            "other",
+            &strings(&["c"])
+        ));
         assert!(!overwrites_local_edits(
             &enabled,
             "",
             &saved,
+            "other",
             &strings(&["b", "a"])
         ));
     }

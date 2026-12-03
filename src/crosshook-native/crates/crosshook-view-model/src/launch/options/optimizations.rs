@@ -337,7 +337,8 @@ impl OptimizationCatalog {
             .any(|wire| wire == method_wire(method));
         let supported = method_supported && applicable && !blocked;
         let missing_tool = missing_tool(entry, capabilities);
-        let disabled = !supported || missing_tool.is_some();
+        // An enabled option always stays clearable: only enabling is refused.
+        let disabled = !is_enabled && (!supported || missing_tool.is_some());
         let disabled_reason = disabled.then_some(if blocked {
             "Resolve conflict first"
         } else if missing_tool.is_some() {
@@ -383,10 +384,11 @@ impl OptimizationCatalog {
                 .cloned()
                 .collect());
         }
-        let all: Vec<&str> = enabled.iter().map(String::as_str).collect();
+        // The same selection the rows check: an unknown enabled id blocks nothing.
+        let selected = self.selected(enabled);
         let conflicting: Vec<String> = self
             .conflicts
-            .blocking(id, &all)
+            .blocking(id, &selected)
             .into_iter()
             .map(|other| self.label_of(other).to_owned())
             .collect();

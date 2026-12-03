@@ -8,8 +8,8 @@
 //! `on_toggle` into its own edit; no option id is known here.
 //!
 //! Row `id` has focus ids `<prefix>.<id>` (the check box) and
-//! `<prefix>.<id>.info` (the info button); its tooltip key is
-//! `<prefix>.<id>.tooltip`. Pills carry the debug selector `pill:<text>`, the
+//! `<prefix>.<id>.info` (the info button), which is also its tooltip key, so
+//! keyboard focus and hover show the same tooltip. Pills carry the debug selector `pill:<text>`, the
 //! warning `banner:<text>` and the legend `legend:<key>` (the key defaults to
 //! the prefix; see [`OptionGroup::key`]). Each row is an element scope
 //! `row:<prefix>.<id>`, so repeated pill texts keep distinct ids.
@@ -242,7 +242,7 @@ impl OptionGroup {
             )),
         );
         match &self.overlays {
-            Some(overlays) => Tooltip::new(format!("{prefix}.{id}.tooltip"), text.to_string())
+            Some(overlays) => Tooltip::new(format!("{prefix}.{id}.info"), text.to_string())
                 .wrap_focusable(overlays, button, layer, window, cx),
             None => button.description(text.clone()).build(layer, window, cx),
         }
