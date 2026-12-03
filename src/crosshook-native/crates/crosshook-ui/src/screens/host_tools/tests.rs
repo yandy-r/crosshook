@@ -110,7 +110,7 @@ fn rig(cx: &mut TestAppContext, backend: Backend, nags: Script) -> Rig {
         links: links.clone(),
     };
     let script = nags.clone();
-    let (sim, harness) = testing::open_at(cx, (1440., 2400.), move |window, cx| {
+    let (sim, harness) = testing::open_at(cx, (1440., 4800.), move |window, cx| {
         cx.new(|cx| {
             let overlays = Overlays::new(cx);
             overlays.attach(window, cx, |h: &mut Harness| &mut h.focus);
@@ -338,4 +338,34 @@ fn capability_tiles_copy_their_hint_and_open_their_docs(cx: &mut TestAppContext)
         .sim
         .try_find(cx, "host-tools.capability.0.docs")
         .is_none());
+}
+
+#[gpui::test]
+fn the_page_shows_the_board_nags_and_a_card_dismisses_its_reminder(cx: &mut TestAppContext) {
+    use crosshook_view_model::nags::NagId;
+
+    let nags = Script {
+        inputs: crate::screens::nag_board::fake::inputs(),
+        ..Script::default()
+    };
+    let rig = rig(cx, cached(), nags);
+    assert!(rig.sim.try_find(cx, "platform.status").is_some());
+    assert!(rig.sim.try_find(cx, "nag.umu_run.dismiss").is_some());
+    assert!(rig.sim.try_find(cx, "nag.winetricks.dismiss").is_some());
+
+    // Winetricks (snapshot index 3) is missing with an install command.
+    rig.sim.click(cx, "host-tools.tool.3.guidance");
+    assert!(rig.sim.try_find(cx, "host-tools.tool.3.copy").is_some());
+    rig.sim.click(cx, "host-tools.tool.3.dismiss");
+    assert_eq!(
+        rig.nags.borrow().dismissed,
+        [NagId::Tool("winetricks".to_owned())]
+    );
+    // The command and the banner hide; the card, its docs and the button stay.
+    assert!(rig.sim.try_find(cx, "host-tools.tool.3.copy").is_none());
+    assert!(rig.sim.try_find(cx, "host-tools.tool.3.docs").is_some());
+    assert!(rig.sim.try_find(cx, "nag.winetricks.dismiss").is_none());
+    // An installed tool offers no Dismiss reminder.
+    rig.sim.click(cx, "host-tools.tool.0.guidance");
+    assert!(rig.sim.try_find(cx, "host-tools.tool.0.dismiss").is_none());
 }

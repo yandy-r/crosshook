@@ -23,6 +23,7 @@ mod toolbar;
 use std::rc::Rc;
 
 use crosshook_view_model::host_tools::{Effect, HostToolsModel, Intent};
+use crosshook_view_model::nags::{NagId, Surface};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{SelectState, TextInputState};
@@ -190,6 +191,25 @@ impl HostToolsScreen {
         overlays.toast(ToastSpec::success(toast), cx);
     }
 
+    /// Dismisses a tool's readiness reminder through the shell's board,
+    /// which hides it at once on every surface and writes it (90 days).
+    fn dismiss(screen: &Entity<Self>, tool_id: &str, cx: &mut App) {
+        let board = screen.read(cx).board.clone();
+        board.update(cx, |board, cx| {
+            board.dismiss(NagId::Tool(tool_id.to_owned()), cx);
+        });
+    }
+
+    /// Whether a tool's reminder is dismissed (its install command hides).
+    fn dismissed(screen: &Entity<Self>, tool_id: &str, cx: &App) -> bool {
+        screen
+            .read(cx)
+            .board
+            .read(cx)
+            .registry()
+            .is_dismissed(&NagId::Tool(tool_id.to_owned()))
+    }
+
     /// Opens an allow-listed docs link (a refusal shows a toast).
     fn open_docs(screen: &Entity<Self>, url: &str, cx: &mut App) {
         let (links, overlays) = {
@@ -208,11 +228,21 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let scroll = screen.read(cx).scroll.clone();
+    let (scroll, board) = {
+        let page = screen.read(cx);
+        (page.scroll.clone(), page.board.clone())
+    };
+    // The platform strip and the readiness reminders come from the shell's
+    // board, as on the Library and Launch surfaces (YAN-904).
+    let platform = crate::widgets::platform_banner::platform(&board, &theme, focus, window, cx);
+    let nags =
+        crate::widgets::nags::stack(&board, Surface::HostTools, None, &theme, focus, window, cx);
     let body = div()
         .flex()
         .flex_col()
         .gap(theme.spacing(20.0))
+        .children(platform)
+        .children(nags)
         .children(hero::refresh_alert(screen, &theme, focus, window, cx))
         .child(hero::build(screen, &theme, cx))
         .children(capabilities::build(screen, &theme, focus, window, cx))
