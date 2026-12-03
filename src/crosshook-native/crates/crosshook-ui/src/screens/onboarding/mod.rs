@@ -64,6 +64,7 @@ mod footer;
 mod frame;
 mod guidance;
 mod modal;
+mod nags;
 mod review;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
@@ -172,6 +173,9 @@ pub struct OnboardingWizardView {
     wanted_focus: Option<ProfileField>,
     /// The modal opened and has not drawn the editor's form yet (see `modal::land_on_first_field`).
     landing_pending: bool,
+    /// The shell's nag board, which the Review stage's reminders follow ([`nags`]).
+    nags: Option<Entity<crate::screens::nag_board::NagBoard>>,
+    _nags: Option<Subscription>,
     _editor: Subscription,
 }
 
@@ -200,6 +204,8 @@ impl OnboardingWizardView {
             display: Rc::default(),
             wanted_focus: None,
             landing_pending: false,
+            nags: None,
+            _nags: None,
             _editor: subscription,
         }
     }

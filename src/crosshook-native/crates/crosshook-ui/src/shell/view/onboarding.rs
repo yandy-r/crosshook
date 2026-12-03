@@ -227,6 +227,7 @@ impl Shell {
     /// stack is full. Opening it ends the first run (a late first-run answer is ignored) and
     /// cancels a wizard waiting for a startup notice.
     fn try_open_wizard(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let nags = self.nags.clone();
         let Some(onboarding) = &mut self.onboarding else {
             return false;
         };
@@ -234,7 +235,14 @@ impl Shell {
             Some(wizard) => wizard.clone(),
             None => {
                 let host = onboarding.host.clone();
-                let wizard = cx.new(|cx| OnboardingWizardView::new(host, window, cx));
+                // The Review stage's reminders follow the shell's nag board (YAN-2814).
+                let wizard = cx.new(|cx| {
+                    let wizard = OnboardingWizardView::new(host, window, cx);
+                    match nags {
+                        Some(board) => wizard.with_nags(board, cx),
+                        None => wizard,
+                    }
+                });
                 onboarding.wizard = Some(wizard.clone());
                 wizard
             }

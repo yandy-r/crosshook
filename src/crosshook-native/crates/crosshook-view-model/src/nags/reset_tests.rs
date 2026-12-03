@@ -269,3 +269,35 @@ proptest::proptest! {
 fn ids_on_host_tools(vm: &NagRegistry) -> Vec<NagId> {
     ids(&vm.nags_for(Surface::HostTools, None))
 }
+
+#[test]
+fn is_dismissed_follows_session_persisted_and_failed_dismissals() {
+    let mut persisted = everything(true, true);
+    persisted
+        .persisted_dismissals
+        .insert("steam_deck_caveats".to_owned());
+    let mut vm = NagRegistry::default();
+    assert!(
+        !vm.is_dismissed(&NagId::UmuInstall),
+        "nothing before a probe"
+    );
+    load(&mut vm, persisted);
+    assert!(vm.is_dismissed(&NagId::SteamDeckCaveats), "persisted");
+    assert!(!vm.is_dismissed(&NagId::UmuInstall));
+    vm.reduce(Intent::Dismiss(NagId::UmuInstall));
+    assert!(
+        vm.is_dismissed(&NagId::UmuInstall),
+        "hidden while the write runs"
+    );
+    vm.reduce(Intent::Dismissed(NagId::UmuInstall, Err(read_only())));
+    assert!(
+        !vm.is_dismissed(&NagId::UmuInstall),
+        "back after a failed write"
+    );
+    vm.reduce(Intent::ResetDismissals);
+    vm.reduce(Intent::DismissalsReset(Ok(())));
+    assert!(
+        !vm.is_dismissed(&NagId::SteamDeckCaveats),
+        "restored by a reset"
+    );
+}

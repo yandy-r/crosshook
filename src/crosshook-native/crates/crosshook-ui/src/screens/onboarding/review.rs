@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use crosshook_view_model::nags::NagId;
 use crosshook_view_model::onboarding::{RequiredField, RUN_CHECKS_HINT};
 use crosshook_view_model::profile::editor::ProfileField;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
@@ -60,6 +61,8 @@ pub(super) struct Env {
     pub retry_load: Rc<dyn Fn(&mut Window, &mut App)>,
     /// Go to the stage that owns a field and focus it.
     pub show_field: Rc<dyn Fn(ProfileField, &mut Window, &mut App)>,
+    /// Dismiss a reminder through the shared nag board.
+    pub dismiss: Rc<dyn Fn(NagId, &mut Window, &mut App)>,
 }
 
 /// What the stage draws this frame: the required rows (cheap, from the draft) and the shared
@@ -69,6 +72,8 @@ pub(super) struct Data {
     pub display: Rc<ReadinessDisplay>,
     /// The tool whose Install help is open: its row index and id.
     pub expanded: Option<(usize, String)>,
+    /// Which reminders the shared nag board has dismissed.
+    pub dismissals: super::nags::Dismissals,
 }
 
 /// The theme colour of a badge tone.
@@ -123,14 +128,35 @@ pub(super) fn review(
         window,
         cx,
     );
-    let umu = display
-        .umu
-        .as_ref()
-        .map(|umu| guidance::umu(umu, env, &theme, mcx, focus, window, cx));
+    let dismissals = data.dismissals;
+    let umu = display.umu.as_ref().filter(|_| !dismissals.umu).map(|umu| {
+        guidance::umu(
+            umu,
+            dismissals.dismissible,
+            env,
+            &theme,
+            mcx,
+            focus,
+            window,
+            cx,
+        )
+    });
     let deck = display
         .deck
         .as_ref()
-        .map(|deck| guidance::deck(deck, env, &theme, mcx, focus, window, cx));
+        .filter(|_| !dismissals.deck)
+        .map(|deck| {
+            guidance::deck(
+                deck,
+                dismissals.dismissible,
+                env,
+                &theme,
+                mcx,
+                focus,
+                window,
+                cx,
+            )
+        });
     div()
         .debug_selector(|| "onboarding.review".into())
         .flex()

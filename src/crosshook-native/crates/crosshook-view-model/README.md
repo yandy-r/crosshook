@@ -609,6 +609,11 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
   for the old dismissals, so the inputs shown after a reset lack them until a
   probe succeeds. `needs_retry()` is `true` while a reset succeeded, every
   probe since failed and none is running; the view offers `Reload` again.
+- **Dismissed state for other surfaces**: `is_dismissed(&NagId)` is `true` while
+  a nag is hidden this session (a write in flight or queued included) or has a
+  persisted key. The wizard's Review stage draws its own umu and Steam Deck
+  guidance and hides it with this, so it follows the same dismissals
+  (YAN-2814).
 
 ```rust
 use crosshook_view_model::nags::{Effect, Intent, NagId, NagInputs, NagRegistry, Surface};

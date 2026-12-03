@@ -218,7 +218,7 @@ fn two_tools_with_one_id_have_separate_controls(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn umu_guidance_and_deck_caveats_show_with_copy_and_docs_and_no_dismissals(
+fn umu_guidance_and_deck_caveats_show_with_copy_and_docs_and_no_dismissal_without_a_board(
     cx: &mut TestAppContext,
 ) {
     let command = "pipx install umu-launcher";
@@ -254,7 +254,10 @@ fn umu_guidance_and_deck_caveats_show_with_copy_and_docs_and_no_dismissals(
     );
     for suffix in ["umu.dismiss", "deck.dismiss", "dismiss"] {
         let id = rig.id(cx, suffix);
-        assert!(!rig.focus(cx, &id), "nag dismissals are M3-12: {suffix}");
+        assert!(
+            !rig.focus(cx, &id),
+            "no Dismiss without a nag board: {suffix}"
+        );
     }
 }
 

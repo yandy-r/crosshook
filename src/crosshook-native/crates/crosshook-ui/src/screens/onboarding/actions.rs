@@ -24,6 +24,7 @@ pub(super) fn env(
     let toggle = wizard.clone();
     let show = wizard.clone();
     let reload = wizard.clone();
+    let dismiss = wizard.clone();
     review::Env {
         overlays,
         clipboard: view.clipboard.clone(),
@@ -41,6 +42,9 @@ pub(super) fn env(
         }),
         show_field: Rc::new(move |field, _, cx| {
             show.update(cx, |wizard, cx| wizard.show_field(field, cx));
+        }),
+        dismiss: Rc::new(move |id, _, cx| {
+            dismiss.update(cx, |wizard, cx| wizard.dismiss_reminder(id, cx));
         }),
     }
 }

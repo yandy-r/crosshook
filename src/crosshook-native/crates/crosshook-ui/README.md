@@ -315,7 +315,10 @@ startup notice, Add game through a real `ProfileWriter` save, Settings, the empt
 
 The umu install guidance, the Steam Deck caveats, the per-tool reminders, the
 nested-gamescope notice and the platform status come from one place
-(YAN-904, #915). Classic oracle: `useOnboarding.ts`,
+(YAN-904, #915). The setup wizard's Review stage shares the same board
+(`OnboardingWizardView::with_nags`): its umu and Steam Deck sections hide when
+the board has them dismissed, and their **Dismiss reminder** buttons
+(`umu.dismiss`, `deck.dismiss`) dismiss through it (YAN-2814). Classic oracle: `useOnboarding.ts`,
 `WizardReviewSummary.tsx`, `HostToolsPage.tsx`, `useLaunchPrefixDependencyGate.ts`
 and `GamescopeConfigPanel.tsx`.
 
