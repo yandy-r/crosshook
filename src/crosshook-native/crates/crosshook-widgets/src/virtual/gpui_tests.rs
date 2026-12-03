@@ -558,6 +558,11 @@ fn the_focused_log_reads_the_line_its_cursor_moves_to(cx: &mut TestAppContext) {
             .find(|node| node.role() == AkRole::List)
             .expect("the log's list");
         assert_eq!(list.label().as_deref(), Some("Launch log"));
+        assert_eq!(
+            list.size_of_set(),
+            Some(1000),
+            "the list reports the log's line count, not the drawn rows (YAN-2808)"
+        );
         let items: Vec<_> = list
             .children()
             .filter(|node| node.role() == AkRole::ListItem)
@@ -584,14 +589,27 @@ fn the_focused_log_reads_the_line_its_cursor_moves_to(cx: &mut TestAppContext) {
             ],
             "the level filter reports the active level (YAN-2807)"
         );
-        let group = state
+        assert!(
+            state
+                .root()
+                .children()
+                .all(|node| node.role() != AkRole::RadioGroup),
+            "the level filter is not an AT-SPI panel (YAN-2808)"
+        );
+        let groups: Vec<_> = state
             .root()
             .children()
-            .find(|node| node.role() == AkRole::RadioGroup)
-            .expect("the level filter group");
-        assert_eq!(group.label().as_deref(), Some("Log level"));
+            .filter(|node| node.label().as_deref() == Some("Log level"))
+            .collect();
+        assert_eq!(groups.len(), 1, "the filter name is carried once");
+        assert_eq!(groups[0].role(), AkRole::Section);
         let focus = state.focus().expect("a focused node");
         assert_eq!(focus.role(), AkRole::ListItem);
+        assert_ne!(
+            focus.is_selected(),
+            Some(false),
+            "the focused line is not read as not selected (YAN-2808)"
+        );
         focus.label().expect("the focused line is named")
     };
 

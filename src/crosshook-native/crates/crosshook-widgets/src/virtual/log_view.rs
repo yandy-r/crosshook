@@ -344,7 +344,10 @@ impl LogView {
                 .aria_label(one_line(&line.text, MAX_ROW_CHARS))
                 .aria_position_in_set(ctx.index + 1)
                 .aria_size_of_set(total.max(ctx.index + 1))
-                .aria_selected(selected)
+                // Only a line in the copy selection reports selected: an explicit
+                // not-selected state makes a screen reader read every focused line as
+                // "not selected" before the cursor first moves (YAN-2808).
+                .when(selected, |el| el.aria_selected(true))
                 .when(
                     ctx.focused,
                     gpui::StatefulInteractiveElement::aria_active_descendant,
