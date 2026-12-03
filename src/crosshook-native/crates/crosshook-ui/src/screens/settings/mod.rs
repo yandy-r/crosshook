@@ -450,7 +450,7 @@ const SELECT_IDS: &[&str] = &[
 ];
 
 /// Focus id of General's "Reset dismissed tips" button (YAN-904).
-pub use general::RESET_TIPS_ID;
+pub use general::{RESET_TIPS_ID, RETRY_PROBE_ID};
 #[cfg(test)]
 mod tests;
 

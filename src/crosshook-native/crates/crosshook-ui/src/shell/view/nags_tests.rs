@@ -21,7 +21,7 @@ use crate::bridge::{LocalFuture, NagsPort, Session};
 use crate::screens::library::SEARCH_ID;
 use crate::screens::nag_board::fake::{inputs, FakePort, Script};
 use crate::screens::nag_board::NagBoardHost;
-use crate::screens::settings::RESET_TIPS_ID;
+use crate::screens::settings::{RESET_TIPS_ID, RETRY_PROBE_ID};
 use crate::shell::route::Route;
 use crate::testing::{
     fixture_app, fixture_nag_board_host, fixture_session, fixture_shell_host, FixtureApp, Simulator,
@@ -361,6 +361,67 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
     assert!(
         fixture.sim.try_find(cx, RESET_TIPS_ID).is_none(),
         "no board, no block"
+    );
+}
+
+#[gpui::test]
+fn settings_general_offers_check_again_when_the_probe_after_a_reset_fails(cx: &mut TestAppContext) {
+    // The umu tip is dismissed and persisted: the service removed its guidance.
+    let script = Rc::new(RefCell::new(Script {
+        inputs: NagInputs {
+            persisted_dismissals: BTreeSet::from(["umu_run".to_owned()]),
+            ..inputs()
+        },
+        ..Script::default()
+    }));
+    script.borrow_mut().inputs.readiness.umu = None;
+    let (view, cx, fixture) = open(cx, (1440.0, 1000.0), |host, _| {
+        host.nags = Some(NagBoardHost {
+            port: Rc::new(ResettingPort {
+                script: script.clone(),
+                inner: FakePort(script.clone()),
+            }),
+            events: None,
+        });
+    });
+    let sim = fixture.sim;
+    open_general(&view, cx);
+    assert!(
+        sim.try_find(cx, RETRY_PROBE_ID).is_none(),
+        "nothing to retry yet"
+    );
+
+    // The reset succeeds and the probe after it fails: Check again is offered.
+    script.borrow_mut().fail_load = true;
+    reveal(&view, cx, RESET_TIPS_ID);
+    sim.click(cx, RESET_TIPS_ID);
+    assert_eq!(calls(&script), ["load", "reset", "load"]);
+    assert_eq!(sim.find(cx, RETRY_PROBE_ID).label(), Some("Check again"));
+    assert!(focusable(&view, cx, RETRY_PROBE_ID));
+
+    // A retry that fails again keeps it; one that succeeds removes it.
+    reveal(&view, cx, RETRY_PROBE_ID);
+    sim.click(cx, RETRY_PROBE_ID);
+    assert_eq!(calls(&script), ["load", "reset", "load", "load"]);
+    assert!(sim.try_find(cx, RETRY_PROBE_ID).is_some());
+    {
+        let mut script = script.borrow_mut();
+        script.fail_load = false;
+        script.inputs.readiness.umu = inputs().readiness.umu;
+    }
+    reveal(&view, cx, RETRY_PROBE_ID);
+    sim.click(cx, RETRY_PROBE_ID);
+    assert_eq!(calls(&script), ["load", "reset", "load", "load", "load"]);
+    assert!(
+        sim.try_find(cx, RETRY_PROBE_ID).is_none(),
+        "the probe succeeded"
+    );
+    let board = view
+        .read_with(cx, |shell, _| shell.nags().cloned())
+        .expect("the board");
+    assert!(
+        board.read_with(cx, |board, _| board.registry().load_error().is_none()),
+        "the restored umu tip is back in the inputs"
     );
 }
 

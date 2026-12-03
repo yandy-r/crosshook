@@ -307,9 +307,17 @@ pub struct NagRegistry {
     hidden: BTreeSet<NagId>,
     /// Dismissals whose write has not answered.
     pending: BTreeSet<NagId>,
+    /// Persisted dismissals asked for while a reset runs: hidden at once,
+    /// written once the reset answers, so the reset cannot clear them.
+    queued: BTreeSet<NagId>,
     dismiss_error: Option<(NagId, ServiceError)>,
     resetting: bool,
     reset_error: Option<ServiceError>,
+    /// A reset succeeded and no probe has succeeded since: the shown inputs
+    /// still lack the guidance the service removed for the old dismissals.
+    reload_needed: bool,
+    /// A probe was requested and its answer has not arrived.
+    probing: bool,
 }
 
 impl NagRegistry {
@@ -439,6 +447,15 @@ impl NagRegistry {
         self.reset_error.as_ref()
     }
 
+    /// Whether to offer a retry of the readiness probe: a reset succeeded,
+    /// every probe since failed, and none is running. Until a probe
+    /// succeeds, the restored umu and Steam Deck tips are missing from the
+    /// shown inputs (the service had removed them).
+    #[must_use]
+    pub fn needs_retry(&self) -> bool {
+        self.reload_needed && !self.probing && self.load_error.is_some()
+    }
+
     /// Whether a reset is running.
     #[must_use]
     pub fn is_resetting(&self) -> bool {
@@ -447,8 +464,16 @@ impl NagRegistry {
 
     fn reload(&mut self) -> Vec<Effect> {
         self.request += 1;
+        self.probing = true;
         self.probe_marker = self.platform_request;
         vec![Effect::Load(self.request)]
+    }
+
+    /// Starts the writes queued while a reset ran.
+    fn flush_queued(&mut self) -> Vec<Effect> {
+        let queued = std::mem::take(&mut self.queued);
+        self.pending.extend(queued.iter().cloned());
+        queued.into_iter().map(Effect::Dismiss).collect()
     }
 
     /// Applies `live` to the loaded facts.
@@ -471,6 +496,8 @@ impl ViewModel for NagRegistry {
             }
             Intent::Loaded(id, result) if id == self.request => match result {
                 Ok(mut inputs) => {
+                    self.probing = false;
+                    self.reload_needed = false;
                     // Ordered by request: a refresh requested after this probe
                     // (a higher id than the marker) wins over its snapshot.
                     if let Some((live_id, live)) = self.live {
@@ -482,7 +509,10 @@ impl ViewModel for NagRegistry {
                     self.loaded_marker = self.probe_marker;
                     self.load_error = None;
                 }
-                Err(error) => self.load_error = Some(error),
+                Err(error) => {
+                    self.probing = false;
+                    self.load_error = Some(error);
+                }
             },
             // Facts are ordered by request: the newest refresh wins, and one
             // requested before the shown probe started never overwrites it.
@@ -496,7 +526,12 @@ impl ViewModel for NagRegistry {
             }
             Intent::Dismiss(id) if !self.hidden.contains(&id) => {
                 self.hidden.insert(id.clone());
-                if id.persists() {
+                if id.persists() && self.resetting {
+                    // A write now could land before the reset and be cleared
+                    // by it: queue it until the reset answers.
+                    self.queued.insert(id);
+                    self.dismiss_error = None;
+                } else if id.persists() {
                     self.pending.insert(id.clone());
                     self.dismiss_error = None;
                     return vec![Effect::Dismiss(id)];
@@ -521,18 +556,26 @@ impl ViewModel for NagRegistry {
             Intent::DismissalsReset(Ok(())) if self.resetting => {
                 self.resetting = false;
                 // The persisted tips come back; a session-only dismissal (the
-                // gamescope notice) is not a tip and stays hidden.
-                self.hidden.retain(|id| !id.persists());
+                // gamescope notice) is not a tip and stays hidden, and one
+                // asked for during the reset stays hidden until its write
+                // answers.
+                let queued = &self.queued;
+                self.hidden
+                    .retain(|id| !id.persists() || queued.contains(id));
                 self.pending.clear();
                 self.dismiss_error = None;
                 if let Some(inputs) = self.inputs.as_mut() {
                     inputs.persisted_dismissals.clear();
                 }
-                return self.reload();
+                self.reload_needed = true;
+                let mut effects = self.reload();
+                effects.extend(self.flush_queued());
+                return effects;
             }
             Intent::DismissalsReset(Err(error)) if self.resetting => {
                 self.resetting = false;
                 self.reset_error = Some(error);
+                return self.flush_queued();
             }
             Intent::ClearErrors => {
                 // A failed probe is state, not a notice: it clears when the
@@ -547,4 +590,8 @@ impl ViewModel for NagRegistry {
 }
 
 #[cfg(test)]
+mod reset_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_support;

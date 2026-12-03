@@ -597,8 +597,15 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
   background-portal events. A failed probe keeps the previous inputs and
   records `load_error`.
 - **Reset**: `ResetDismissals` runs only when `can_reset()` (a persisted key,
-  or a nag dismissed this session); success clears the session's hidden set
-  and probes again.
+  or a nag dismissed this session, and no write in flight); success clears the
+  session's hidden set and probes again. A persisted `Dismiss` asked for while
+  the reset runs hides at once but is queued: its `Effect::Dismiss` starts only
+  after the reset answers (success or failure), so the reset never clears it
+  and a failed write still comes back with its error (YAN-2827).
+- **Retry after a reset**: the service removed the umu and Steam Deck guidance
+  for the old dismissals, so the inputs shown after a reset lack them until a
+  probe succeeds. `needs_retry()` is `true` while a reset succeeded, every
+  probe since failed and none is running; the view offers `Reload` again.
 
 ```rust
 use crosshook_view_model::nags::{Effect, Intent, NagId, NagInputs, NagRegistry, Surface};
