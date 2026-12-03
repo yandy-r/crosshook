@@ -259,3 +259,33 @@ fn steam_trainer_only_umu_decision_reports_no_gameid() {
     let umu = preview.umu_decision.as_ref().expect("umu decision");
     assert!(umu.gameid_resolution.is_none(), "{umu:?}");
 }
+
+#[test]
+fn steam_trainer_only_preview_matches_the_builder_when_copying_to_the_prefix() {
+    let (_umu_dir, _search_path) = umu_run_on_search_path();
+    let (_td, mut request) = steam_trainer_only_request();
+    request.trainer_loading_mode = crate::profile::TrainerLoadingMode::CopyToPrefix;
+    assert_preview_matches_builder(&request);
+}
+
+#[test]
+fn steam_trainer_only_preview_matches_the_builder_under_network_isolation() {
+    let (_umu_dir, _search_path) = umu_run_on_search_path();
+    let (_td, mut request) = steam_trainer_only_request();
+    request.network_isolation = true;
+    assert_preview_matches_builder(&request);
+}
+
+#[test]
+fn steam_trainer_only_preview_matches_the_builder_with_trainer_gamescope() {
+    let (_umu_dir, _search_path) = umu_run_on_search_path();
+    let (_td, mut request) = steam_trainer_only_request();
+    request.trainer_gamescope = Some(crate::profile::GamescopeConfig {
+        enabled: true,
+        internal_width: Some(800),
+        internal_height: Some(600),
+        allow_nested: true,
+        ..Default::default()
+    });
+    assert_preview_matches_builder(&request);
+}
