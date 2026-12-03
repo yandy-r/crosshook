@@ -67,7 +67,11 @@ pub(super) fn build_effective_command_string(
             if request.launch_trainer_only {
                 parts.push(resolve_trainer_launch_path_for_preview(request));
             } else {
-                parts.push(request.game_path.trim().to_string());
+                parts.push(
+                    normalize_flatpak_host_path(&request.game_path)
+                        .trim()
+                        .to_string(),
+                );
                 if let Some(tokens) = resolved_argument_tokens {
                     parts.extend(tokens.iter().cloned());
                 }
@@ -90,7 +94,9 @@ pub(super) fn build_effective_command_string(
             })
             .map_err(|error| error.to_string())
         }
-        ResolvedLaunchMethod::Native => Ok(request.game_path.trim().to_string()),
+        ResolvedLaunchMethod::Native => Ok(normalize_flatpak_host_path(&request.game_path)
+            .trim()
+            .to_string()),
     }
 }
 

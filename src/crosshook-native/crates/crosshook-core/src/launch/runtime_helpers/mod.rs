@@ -49,4 +49,6 @@ pub use proton_command::{
 pub(crate) use proton_command::build_proton_command_with_gamescope_pid_capture_in_directory_inner;
 
 // `pub(crate)` items — re-export with the same visibility
-pub(crate) use environment::{env_value, resolve_host_x11_display};
+pub(crate) use environment::{
+    env_value, resolve_host_dbus_session_bus_address, resolve_host_x11_display,
+};

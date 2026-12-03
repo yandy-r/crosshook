@@ -1,3 +1,4 @@
+mod builder_parity;
 mod command_string;
 mod csv_coverage;
 mod environment;

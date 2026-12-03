@@ -9,7 +9,9 @@
 //! profile's Steam app ID as `SteamAppId`/`SteamGameId`/`STEAM_COMPAT_APP_ID`
 //! (YAN-2828), and its command starts the game with Proton's `waitforexitandrun`
 //! verb, the one Steam and umu use and the only one protonfixes run under
-//! (YAN-2841). Only the temporary root and D4's two timestamp
+//! (YAN-2841). D2's environment no longer lists `PROTON_VERB`: direct Proton
+//! takes the verb as that argument, and only umu-run gets it as a variable
+//! (YAN-2860). Only the temporary root and D4's two timestamp
 //! representations are masked. Every started launch writes one history row.
 //! Replay, invalid UTF-8, CRLF and unterminated lines are intentionally excluded.
 

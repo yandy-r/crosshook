@@ -71,7 +71,7 @@ pub fn build_proton_trainer_command(
 /// Shared trainer builder. `flatpak` decides whether a gamescope-wrapped
 /// trainer runs through the PID-capture shell, so tests can cover both shapes
 /// without a sandbox; the non-gamescope branch still detects the real sandbox.
-pub(super) fn build_proton_trainer_command_inner(
+pub(crate) fn build_proton_trainer_command_inner(
     request: &LaunchRequest,
     log_path: &Path,
     force_no_umu: bool,
