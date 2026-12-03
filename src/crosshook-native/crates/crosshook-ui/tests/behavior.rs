@@ -42,6 +42,7 @@ fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
         settings: None,
         proton_manager: None,
         community: None,
+        health: None,
         discover: None,
         host_tools: None,
         install: None,

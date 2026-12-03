@@ -13,8 +13,8 @@ use gpui::{
 };
 
 use super::{
-    bind_keys, Column, GridSpec, Layout, LogChunk, LogRing, LogView, LogViewState, VirtualList,
-    VirtualListState, VirtualTable, VirtualTableState,
+    bind_keys, Column, GridSpec, Layout, LogChunk, LogRing, LogView, LogViewState, SortDirection,
+    SortState, VirtualList, VirtualListState, VirtualTable, VirtualTableState,
 };
 use crate::focus::{self, A11y, FocusLayer, Focusable, Role, Zone};
 
@@ -29,6 +29,8 @@ enum Widget {
     List(VirtualListState),
     Log(LogViewState),
     Table(VirtualTableState<Game>),
+    /// A table whose view sorts the rows: header activations land in `activated`.
+    ExternalTable(VirtualTableState<Game>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +89,12 @@ impl Render for Harness {
                 let activated = self.activated.clone();
                 VirtualTable::new("table", "Games", &state)
                     .on_activate(move |row, _, _| activated.borrow_mut().push(row))
+                    .build(&mut self.focus, window, cx)
+            }
+            Widget::ExternalTable(state) => {
+                let activated = self.activated.clone();
+                VirtualTable::new("table", "Games", &state)
+                    .on_sort(move |column, _, _| activated.borrow_mut().push(column))
                     .build(&mut self.focus, window, cx)
             }
         };
@@ -518,6 +526,36 @@ fn table_headers_sort_and_the_cursor_keeps_its_row(cx: &mut TestAppContext) {
         focused(&view, cx).as_deref(),
         Some("table.sort.1"),
         "the header stays in place above the rows"
+    );
+}
+
+/// A view that sorts its own rows gets the header activation and sets the arrow; the
+/// table keeps the rows in the order given.
+#[gpui::test]
+fn external_sort_headers_report_the_column_and_keep_the_order(cx: &mut TestAppContext) {
+    let columns = vec![
+        Column::new("Name", |g: &Game| g.name.into()).sortable_externally(),
+        Column::new("Size", |g: &Game| format!("{} GB", g.size).into()),
+    ];
+    let state = VirtualTableState::new(columns, games(), px(ROW));
+    let (window, view, _) = open(cx, Widget::ExternalTable(state.clone()));
+    keys(window, cx, "tab tab");
+    assert_eq!(focused(&view, cx).as_deref(), Some("table.sort.0"));
+    keys(window, cx, "enter");
+    let sorted = view.read_with(cx, |h, _| h.activated.borrow().clone());
+    assert_eq!(sorted, vec![0], "the view hears the sorted column");
+    assert_eq!(&*state.order(), &[0, 1, 2], "the table does not reorder");
+    state.show_sort(Some(SortState {
+        column: 0,
+        direction: SortDirection::Descending,
+    }));
+    assert_eq!(state.sort().map(|s| s.column), Some(0));
+    assert_eq!(&*state.order(), &[0, 1, 2]);
+    keys(window, cx, "tab");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("table.rows"),
+        "a column without a sort is a plain header"
     );
 }
 

@@ -278,6 +278,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
             clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),
             links: bridge::external_links(session),
         }),
+        health: Some(bridge::health_host(session)),
         install: Some(bridge::install_host(session, cx)),
         onboarding: Some(onboarding),
         instance_unguarded: session.instance_unguarded(),

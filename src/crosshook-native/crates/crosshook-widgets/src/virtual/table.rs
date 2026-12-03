@@ -32,6 +32,8 @@ pub struct Column<T> {
     width: ColumnWidth,
     cell: CellFn<T>,
     compare: Option<CompareFn<T>>,
+    /// The view sorts the rows itself (see [`VirtualTable::on_sort`]).
+    external_sort: bool,
 }
 
 impl<T> Clone for Column<T> {
@@ -41,6 +43,7 @@ impl<T> Clone for Column<T> {
             width: self.width,
             cell: self.cell.clone(),
             compare: self.compare.clone(),
+            external_sort: self.external_sort,
         }
     }
 }
@@ -56,6 +59,7 @@ impl<T: 'static> Column<T> {
             width: ColumnWidth::Fill,
             cell: Rc::new(cell),
             compare: None,
+            external_sort: false,
         }
     }
 
@@ -76,8 +80,16 @@ impl<T: 'static> Column<T> {
         self.sortable_by(move |a, b| cell(a).cmp(&cell(b)))
     }
 
+    /// Makes the header a sort button while the view orders the rows itself: activating
+    /// it runs [`VirtualTable::on_sort`], and [`VirtualTableState::show_sort`] sets its
+    /// arrow. The table keeps the rows in the order given.
+    pub fn sortable_externally(mut self) -> Self {
+        self.external_sort = true;
+        self
+    }
+
     pub fn is_sortable(&self) -> bool {
-        self.compare.is_some()
+        self.compare.is_some() || self.external_sort
     }
 }
 
@@ -188,6 +200,12 @@ impl<T: 'static> VirtualTableState<T> {
         }
     }
 
+    /// Shows `sort` as the header arrow without reordering: for a view that passes rows
+    /// already sorted by [`Column::sortable_externally`] columns.
+    pub fn show_sort(&self, sort: Option<SortState>) {
+        self.inner.borrow_mut().sort = sort;
+    }
+
     /// Source row indices in display order.
     pub fn order(&self) -> Rc<[usize]> {
         self.inner.borrow().order.clone()
@@ -206,6 +224,7 @@ impl<T: 'static> VirtualTableState<T> {
 }
 
 type RowFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type SortFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A table with a sticky header: the header sits outside the scrolled rows, so it stays put.
 /// Sortable column headers are buttons; activating one sorts by that column, then flips the
@@ -216,6 +235,7 @@ pub struct VirtualTable<T> {
     zone: Zone,
     state: VirtualTableState<T>,
     on_activate: Option<RowFn>,
+    on_sort: Option<SortFn>,
 }
 
 impl<T: 'static> VirtualTable<T> {
@@ -230,6 +250,7 @@ impl<T: 'static> VirtualTable<T> {
             zone: Zone::Content,
             state: state.clone(),
             on_activate: None,
+            on_sort: None,
         }
     }
 
@@ -241,6 +262,14 @@ impl<T: 'static> VirtualTable<T> {
     /// Runs with the source row index on Enter, Space or a click on a row.
     pub fn on_activate(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_activate = Some(Rc::new(f));
+        self
+    }
+
+    /// Runs with the column index when a sortable header is activated, in place of the
+    /// table's own sort: the view reorders the rows and calls
+    /// [`VirtualTableState::show_sort`].
+    pub fn on_sort(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_sort = Some(Rc::new(f));
         self
     }
 
@@ -281,14 +310,18 @@ impl<T: 'static> VirtualTable<T> {
                 .child(title.clone());
             let cell = if column.is_sortable() {
                 let state = self.state.clone();
+                let on_sort = self.on_sort.clone();
                 Focusable::new(
                     format!("{}.sort.{index}", self.id.as_str()),
                     self.zone,
                     A11y::new(Role::Button, format!("Sort by {}", column.title)),
                     cell,
                 )
-                .on_activate(move |window, _| {
-                    state.toggle_sort(index);
+                .on_activate(move |window, cx| {
+                    match &on_sort {
+                        Some(on_sort) => on_sort(index, window, cx),
+                        None => state.toggle_sort(index),
+                    }
                     window.refresh();
                 })
                 .build(focus, window, cx)

@@ -278,6 +278,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         launch: None,
         proton_manager: None,
         community: None,
+        health: None,
         discover: None,
         host_tools: None,
         settings: None,

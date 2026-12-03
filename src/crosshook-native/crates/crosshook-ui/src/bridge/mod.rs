@@ -39,6 +39,7 @@ pub(crate) mod fixture;
 pub mod gamepad;
 mod gpui_tokio;
 pub mod handoff;
+mod health;
 mod hero;
 mod hero_trainer;
 pub mod host_tools;
@@ -92,6 +93,7 @@ pub use events::{app_events, ui_event, AppEvents, UiEvent};
 pub use file_chooser::UnavailableChooser;
 pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
 pub use handoff::{open_classic, ClassicTarget};
+pub use health::{health_host, health_intent, AppHealth, HealthEffects, HealthPort};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub use hero_trainer::{
     apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,

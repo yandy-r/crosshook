@@ -10,6 +10,7 @@ pub(crate) mod background_protection;
 pub mod community;
 pub mod console;
 pub mod discover;
+pub mod health;
 pub mod hero;
 pub mod host_tools;
 pub mod install;

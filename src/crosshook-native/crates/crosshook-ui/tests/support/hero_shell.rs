@@ -129,6 +129,7 @@ fn host() -> ShellHost {
         settings: None,
         proton_manager: None,
         community: None,
+        health: None,
         discover: None,
         host_tools: None,
         install: None,
