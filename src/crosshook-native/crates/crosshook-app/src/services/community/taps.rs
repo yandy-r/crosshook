@@ -123,7 +123,7 @@ fn validate_incoming(tap: &CommunityTapSubscription) -> Result<CommunityTapSubsc
 /// Normalizes and dedupes stored taps. A stored tap that no longer validates is
 /// kept unchanged (compared by its raw triple) so it can never block add or
 /// remove of other taps.
-fn normalize_taps(taps: &[CommunityTapSubscription]) -> Vec<CommunityTapSubscription> {
+pub(super) fn normalize_taps(taps: &[CommunityTapSubscription]) -> Vec<CommunityTapSubscription> {
     let mut unique: Vec<CommunityTapSubscription> = Vec::with_capacity(taps.len());
     for tap in taps {
         let normalized = match CommunityTapStore::normalize_and_validate(tap) {

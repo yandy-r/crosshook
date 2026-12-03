@@ -180,7 +180,7 @@ pub struct Shell {
     /// Built on the first visit to its route (its mount reads the catalog).
     proton_manager: Option<Entity<ProtonManagerScreen>>,
     /// Built lazily when the Community route is first shown.
-    community: Option<Entity<crate::screens::community::TapPanel>>,
+    community: Option<Entity<crate::screens::community::BrowseScreen>>,
     /// Built on the first visit to Discover (its mount reads settings).
     discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).

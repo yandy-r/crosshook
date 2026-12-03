@@ -11,8 +11,10 @@ use tokio_util::sync::CancellationToken;
 use crate::jobs::{JobRegistry, TakeOnceResults};
 use crate::services::ProfileWriter;
 
+pub use catalog::CommunityCatalog;
 pub use taps::CommunityTapSettings;
 
+mod catalog;
 mod containment;
 mod import;
 mod persist;

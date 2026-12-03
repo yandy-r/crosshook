@@ -20,6 +20,7 @@ fn community_route_mounts_native_taps_with_the_classic_handoff(cx: &mut TestAppC
 
     sim.click(cx, "nav.community");
     shell.update(cx, |shell, _| assert_eq!(shell.route(), Route::Community));
+    assert!(sim.try_find(cx, "community.search").is_some());
     assert_eq!(sim.find(cx, "community.tap.add").label(), Some("Add tap"));
     assert_eq!(
         sim.find(cx, super::super::OPEN_CLASSIC_ID).label(),
