@@ -470,6 +470,7 @@ pub(super) fn open(
         launch: None,
         proton_manager: None,
         community: None,
+        health: None,
         discover: None,
         host_tools: None,
         settings: None,

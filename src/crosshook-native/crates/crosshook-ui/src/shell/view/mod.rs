@@ -13,6 +13,7 @@ mod community;
 mod gamepad;
 #[cfg(test)]
 mod gamepad_tests;
+mod health;
 mod hero;
 mod hero_launch;
 mod host_tools;
@@ -99,6 +100,9 @@ pub struct ShellHost {
     /// The Host Tools page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub host_tools: Option<crate::screens::host_tools::HostToolsHost>,
+    /// The Health dashboard's link to the app. `None` keeps the unported
+    /// placeholder on its route. The page is built on its first visit.
+    pub health: Option<crate::screens::health::HealthHost>,
     /// The Install & Run page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub install: Option<InstallHost>,
@@ -192,6 +196,8 @@ pub struct Shell {
     discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Host Tools (its mount reads the snapshot).
     host_tools: Option<Entity<crate::screens::host_tools::HostToolsScreen>>,
+    /// Built on the first visit to Health (its mount reads the cached snapshots).
+    health: Option<Entity<crate::screens::health::HealthScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
     install: Option<Entity<InstallScreen>>,
     /// Hero Detail, created with the Library when its host is given.
@@ -374,6 +380,7 @@ impl Shell {
             community_export: None,
             discover: None,
             host_tools: None,
+            health: None,
             install: None,
             hero,
             pending_focus: None,
@@ -501,6 +508,7 @@ impl Shell {
             Route::Community => self.host.community.is_some(),
             Route::Discover => self.host.discover.is_some(),
             Route::HostTools => self.host.host_tools.is_some() && self.nags.is_some(),
+            Route::Health => self.host.health.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
             _ => false,

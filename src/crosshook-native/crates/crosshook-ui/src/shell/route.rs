@@ -296,8 +296,11 @@ const HEALTH: RouteInfo = RouteInfo {
     summary: "Validate profiles, review issues, and track launch health across your library.",
     art: Icon::ArtHealthDashboard,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: GamepadRouteContract {
+        default_focus: crate::screens::health::RECHECK_ALL_ID,
+        ..UNPORTED
+    },
 };
 
 const HOST_TOOLS: RouteInfo = RouteInfo {

@@ -366,28 +366,23 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
     to_sidebar(&h, cx);
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Install));
-    // A is Enter: move to Health and open its still-unported page, which
-    // keeps the sidebar selection focused. Install's hostless fallback is
-    // covered by the dialog and trigger tests instead.
+    // A is Enter: move to Health and open it. This shell has no Health host, so
+    // like Install's hostless fallback the sidebar selection keeps focus.
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Health));
     h.tap(PadControl::South, cx);
     assert_eq!(route(&h, cx), Route::Health);
     assert_focused(&h, cx, &nav_id(Route::Health));
-    // B returns to the content: Health's declared default, its Classic button.
+    // B returns to the content: Back is its first control without the page.
     h.tap(PadControl::East, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
     assert_eq!(
         route(&h, cx),
         Route::Health,
         "B outside the content only moves focus"
     );
-    // A hands off to Classic once; a pending handoff ignores further presses.
-    h.tap(PadControl::South, cx);
-    assert_eq!(h.handoffs(), 1);
-    h.tap(PadControl::South, cx);
-    assert_eq!(h.handoffs(), 1);
+    assert_eq!(h.handoffs(), 0, "moving focus hands nothing off");
     // At the content root, B goes back in history.
     h.tap(PadControl::East, cx);
     assert_eq!(route(&h, cx), Route::Library);

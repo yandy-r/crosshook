@@ -75,6 +75,7 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         // The fixture owns its instance lock.
         proton_manager: None,
         community: None,
+        health: None,
         discover: None,
         host_tools: None,
         install: None,
