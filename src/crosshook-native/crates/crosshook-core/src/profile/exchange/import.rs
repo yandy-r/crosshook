@@ -27,12 +27,7 @@ pub fn import_community_profile(
     let preview = preview_community_profile_import(json_path)?;
     let manifest = preview.manifest;
     let mut profile = preview.profile;
-    if let Some(h) = &manifest.metadata.trainer_sha256 {
-        let t = h.trim();
-        if !t.is_empty() {
-            profile.trainer.community_trainer_sha256 = t.to_string();
-        }
-    }
+    manifest.apply_trainer_hash(&mut profile);
 
     let store = ProfileStore::with_base_path(profiles_dir.to_path_buf());
     let profile_name = unique_profile_name(&store, &preview.profile_name)?;

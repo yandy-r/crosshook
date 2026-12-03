@@ -61,9 +61,10 @@ impl CommunityService {
         &self,
         review: CommunityImportReview,
         name: String,
-        profile: GameProfile,
+        mut profile: GameProfile,
     ) -> Result<(), AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
+        review.preview.manifest.apply_trainer_hash(&mut profile);
         if let Some(path) = review.catalog_path {
             let service = self.clone();
             run_blocking(move || {

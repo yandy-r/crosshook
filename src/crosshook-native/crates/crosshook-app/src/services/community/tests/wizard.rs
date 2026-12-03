@@ -1,8 +1,19 @@
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::path::Path;
+
+use crosshook_core::profile::import_community_profile;
 
 use super::helpers::{write_manifest, Harness};
 use crate::AppErrorKind;
+
+const TRAINER_HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn write_metadata_hash(path: &Path) {
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    json["metadata"]["trainer_sha256"] = format!(" {TRAINER_HASH} ").into();
+    fs::write(path, serde_json::to_vec(&json).unwrap()).unwrap();
+}
 
 #[tokio::test]
 async fn catalog_review_rejects_non_direct_paths_and_rechecks_the_subscription_before_save() {
@@ -37,17 +48,50 @@ async fn catalog_review_rejects_non_direct_paths_and_rechecks_the_subscription_b
 
 #[tokio::test]
 async fn reviewed_import_writes_the_same_toml_as_classic_save() {
+    assert_classic_twin(false).await;
+    assert_classic_twin(true).await;
+}
+
+#[tokio::test]
+async fn reviewed_import_saves_a_trainer_hash_from_manifest_metadata() {
+    let app = Harness::new();
+    let path = app.root.path().join("trainer.json");
+    write_manifest(&path, "Review Game");
+    write_metadata_hash(&path);
+    let review = app.service.prepare_file_review(path).await.unwrap();
+    let profile = review.preview().profile.clone();
+    assert!(profile.trainer.community_trainer_sha256.is_empty());
+
+    app.service
+        .save_reviewed_import(review, "review-game".into(), profile)
+        .await
+        .unwrap();
+    let imported = app.profiles.load("review-game").unwrap();
+    assert_eq!(imported.trainer.community_trainer_sha256, TRAINER_HASH);
+}
+
+async fn assert_classic_twin(metadata_hash: bool) {
     let native = Harness::new();
     let classic = Harness::new();
     let workspace = native.subscribe_workspace("https://example.invalid/catalog.git");
     let path = workspace.join("game.json");
     write_manifest(&path, "Fixture Game");
+    if metadata_hash {
+        write_metadata_hash(&path);
+    }
     let review = native
         .service
         .prepare_catalog_review(path.clone())
         .await
         .unwrap();
-    let classic_preview = classic.service.prepare_import(path).await.unwrap();
+    let mut classic_profile = if metadata_hash {
+        // Start from the profile produced by the legacy importer, then send
+        // the same edit through Classic's managed save.
+        let staging = classic.root.path().join("legacy-import");
+        import_community_profile(&path, &staging).unwrap().profile
+    } else {
+        classic.service.prepare_import(path).await.unwrap().profile
+    };
     let name = "fixture-game";
 
     let mut edited = review.preview().profile.clone();
@@ -58,7 +102,6 @@ async fn reviewed_import_writes_the_same_toml_as_classic_save() {
         .await
         .unwrap();
 
-    let mut classic_profile = classic_preview.profile;
     classic_profile.game.executable_path = "/games/fixture.exe".into();
     classic
         .service

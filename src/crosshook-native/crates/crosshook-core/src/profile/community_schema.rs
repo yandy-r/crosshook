@@ -80,6 +80,19 @@ impl CommunityProfileManifest {
             profile,
         }
     }
+
+    /// Carries a known trainer digest from the manifest into the imported profile.
+    pub fn apply_trainer_hash(&self, profile: &mut GameProfile) {
+        if let Some(hash) = self
+            .metadata
+            .trainer_sha256
+            .as_deref()
+            .map(str::trim)
+            .filter(|hash| !hash.is_empty())
+        {
+            profile.trainer.community_trainer_sha256 = hash.to_owned();
+        }
+    }
 }
 
 #[cfg(test)]
