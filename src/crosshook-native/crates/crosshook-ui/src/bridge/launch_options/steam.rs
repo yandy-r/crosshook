@@ -13,7 +13,7 @@ use crosshook_view_model::ServiceError;
 use super::super::profile_editor::load_for_edit;
 
 /// What the preview is built from: the profile, with the records the
-/// Environment and Command Arguments tabs hold (their unsaved edits
+/// Environment, Command Arguments and Optimizations tabs hold (their unsaved edits
 /// included, as Classic's in-memory profile has them).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SteamPreviewRequest {
@@ -23,6 +23,8 @@ pub struct SteamPreviewRequest {
     pub env_vars: Option<EnvVarRecord>,
     /// The Command Arguments tab's record, when it holds one.
     pub args: Option<CommandArgs>,
+    /// The Optimizations tab's enabled ids, when it holds them.
+    pub option_ids: Option<Vec<String>>,
 }
 
 /// The preview of `request`. Runs on the app runtime.
@@ -34,6 +36,7 @@ pub(super) async fn preview(
         name,
         env_vars,
         args,
+        option_ids,
     } = request;
     let profile = load_for_edit(app, name).await?;
     let launch = &profile.launch;
@@ -42,7 +45,7 @@ pub(super) async fn preview(
         enabled_argument_ids: launch.command_arguments.enabled_argument_ids.clone(),
         custom_args: launch.command_arguments.custom_args.clone(),
     });
-    let option_ids = &launch.optimizations.enabled_option_ids;
+    let option_ids = &option_ids.unwrap_or_else(|| launch.optimizations.enabled_option_ids.clone());
     let services = app.services();
     let line = services.launch.steam_launch_options_command(
         option_ids,

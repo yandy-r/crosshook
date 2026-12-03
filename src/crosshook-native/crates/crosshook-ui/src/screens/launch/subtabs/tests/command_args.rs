@@ -87,9 +87,7 @@ fn a_toggle_saves_the_normalized_record_and_a_conflict_is_refused(cx: &mut TestA
         fake.0.borrow().arg_saves.last().map(|(_, a)| a.clone()),
         Some(args(&[], &[]))
     );
-    let merged = tabs.read_with(cx, |t, cx| {
-        chip::read(t.environment(), t.command_args(), cx)
-    });
+    let merged = tabs.read_with(cx, chip::read);
     assert_eq!(merged.status.label, "Saved automatically");
     assert_eq!(
         merged.status.detail.as_deref(),
@@ -172,9 +170,7 @@ fn a_failed_write_owns_the_chip_and_retry_writes_it(cx: &mut TestAppContext) {
     let args_tab = tabs.read_with(cx, |t, _| t.command_args().clone());
     args_tab.update(cx, |tab, cx| tab.toggle("dx12", true, cx));
     flush(&tabs, cx);
-    let merged = tabs.read_with(cx, |t, cx| {
-        chip::read(t.environment(), t.command_args(), cx)
-    });
+    let merged = tabs.read_with(cx, chip::read);
     assert_eq!(merged.status.tone, AutosaveTone::Error);
     assert_eq!(merged.owner, Some(chip::ChipOwner::CommandArguments));
     tabs.update(cx, LaunchSubTabs::retry);

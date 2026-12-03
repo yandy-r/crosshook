@@ -8,7 +8,7 @@ use crosshook_view_model::launch::options::{
 use crosshook_view_model::profile::autosave::AutosaveStatus;
 use gpui::App;
 
-use super::{CommandArgsTab, EnvironmentTab};
+use super::LaunchSubTabs;
 
 /// The autosaved section a chip status belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,16 @@ pub(super) enum ChipOwner {
     Environment,
     /// The Command Arguments tab.
     CommandArguments,
+    /// The Optimizations tab.
+    Optimizations,
+}
+
+/// One section's part of the chip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ChipPart {
+    pub owner: ChipOwner,
+    pub status: AutosaveStatus,
+    pub conflict: bool,
 }
 
 /// The merged chip: its status, its owner and whether that owner holds a conflict.
@@ -27,40 +37,44 @@ pub(super) struct MergedChip {
     pub conflict: bool,
 }
 
-/// The chip of `environment` and `command_args`, in Classic's launch wording.
-pub(super) fn merged(environment: &EnvironmentTab, command_args: &CommandArgsTab) -> MergedChip {
-    let statuses = [
-        launch_autosave_status(environment.autosave_status(), None),
-        launch_autosave_status(
-            &command_args.autosave_status(),
-            Some(AutosaveSectionLabel::CommandArguments),
-        ),
-    ];
+/// The chip of `parts`, in Classic's launch wording, in section order.
+pub(super) fn merged(parts: &[ChipPart]) -> MergedChip {
+    let statuses: Vec<AutosaveStatus> = parts.iter().map(|part| part.status.clone()).collect();
     let (status, index) = merge_launch_statuses(&statuses);
-    let owner = index.map(|index| {
-        if index == 0 {
-            ChipOwner::Environment
-        } else {
-            ChipOwner::CommandArguments
-        }
-    });
-    let conflict = match owner {
-        Some(ChipOwner::Environment) => environment.conflict(),
-        Some(ChipOwner::CommandArguments) => command_args.conflict(),
-        None => false,
-    };
+    let part = index.and_then(|index| parts.get(index));
     MergedChip {
         status,
-        owner,
-        conflict,
+        owner: part.map(|part| part.owner),
+        conflict: part.is_some_and(|part| part.conflict),
     }
 }
 
-/// [`merged`] read from the entities.
-pub(super) fn read(
-    environment: &gpui::Entity<EnvironmentTab>,
-    command_args: &gpui::Entity<CommandArgsTab>,
-    cx: &App,
-) -> MergedChip {
-    merged(environment.read(cx), command_args.read(cx))
+/// The merged chip of the sub-tabs' autosaved sections.
+pub(super) fn read(tabs: &LaunchSubTabs, cx: &App) -> MergedChip {
+    let environment = tabs.environment.read(cx);
+    let command_args = tabs.command_args.read(cx);
+    let optimizations = tabs.optimizations.read(cx);
+    merged(&[
+        ChipPart {
+            owner: ChipOwner::Environment,
+            status: launch_autosave_status(environment.autosave_status(), None),
+            conflict: environment.conflict(),
+        },
+        ChipPart {
+            owner: ChipOwner::CommandArguments,
+            status: launch_autosave_status(
+                &command_args.autosave_status(),
+                Some(AutosaveSectionLabel::CommandArguments),
+            ),
+            conflict: command_args.conflict(),
+        },
+        ChipPart {
+            owner: ChipOwner::Optimizations,
+            status: launch_autosave_status(
+                &optimizations.autosave_status(),
+                Some(AutosaveSectionLabel::LaunchOptimizations),
+            ),
+            conflict: optimizations.conflict(),
+        },
+    ])
 }

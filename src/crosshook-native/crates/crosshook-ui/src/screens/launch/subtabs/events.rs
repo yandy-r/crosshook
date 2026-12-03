@@ -37,6 +37,8 @@ impl LaunchSubTabs {
             .update(cx, environment_tab::EnvironmentTab::refresh_if_clean);
         self.command_args
             .update(cx, command_args_tab::CommandArgsTab::refresh_if_clean);
+        self.optimizations
+            .update(cx, optimizations_tab::OptimizationsTab::refresh_if_clean);
         self.steam_options
             .update(cx, steam_options_tab::SteamOptionsTab::refresh);
     }
@@ -47,6 +49,8 @@ impl LaunchSubTabs {
         self.environment
             .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
         self.command_args
+            .update(cx, |tab, cx| tab.on_external_change(change.clone(), cx));
+        self.optimizations
             .update(cx, |tab, cx| tab.on_external_change(change, cx));
     }
 
@@ -63,7 +67,9 @@ impl LaunchSubTabs {
 
     /// Whether an autosaved tab has edits waiting to be written.
     pub fn has_unsaved(&self, cx: &App) -> bool {
-        self.environment.read(cx).has_unsaved() || self.command_args.read(cx).has_unsaved()
+        self.environment.read(cx).has_unsaved()
+            || self.command_args.read(cx).has_unsaved()
+            || self.optimizations.read(cx).has_unsaved()
     }
 
     /// Writes pending edits now (a profile switch, the Classic handoff).
@@ -72,12 +78,14 @@ impl LaunchSubTabs {
             .update(cx, environment_tab::EnvironmentTab::flush);
         self.command_args
             .update(cx, command_args_tab::CommandArgsTab::flush);
+        self.optimizations
+            .update(cx, optimizations_tab::OptimizationsTab::flush);
     }
 
-    /// Flushes, then runs `then` once both autosaved tabs settle (committed
+    /// Flushes, then runs `then` once every autosaved tab settles (committed
     /// or definitively failed); `then` gets `true` when every edit is on disk.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut App)>, cx: &mut Context<Self>) {
-        let state = Rc::new(std::cell::Cell::new((2_u8, true)));
+        let state = Rc::new(std::cell::Cell::new((3_u8, true)));
         let each = {
             let then = then.clone();
             Rc::new(move |ok: bool, cx: &mut App| {
@@ -89,36 +97,94 @@ impl LaunchSubTabs {
             }) as Rc<dyn Fn(bool, &mut App)>
         };
         let second = each.clone();
+        let third = each.clone();
         self.environment
             .update(cx, |tab, cx| tab.settle_then(each, cx));
         self.command_args
             .update(cx, |tab, cx| tab.settle_then(second, cx));
+        self.optimizations
+            .update(cx, |tab, cx| tab.settle_then(third, cx));
     }
 
     /// The chip's Retry, for the section that owns the chip.
     pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
-        match chip::read(&self.environment, &self.command_args, cx).owner {
+        match chip::read(self, cx).owner {
             Some(ChipOwner::Environment) => self
                 .environment
                 .update(cx, environment_tab::EnvironmentTab::retry),
             Some(ChipOwner::CommandArguments) => self
                 .command_args
                 .update(cx, command_args_tab::CommandArgsTab::retry),
+            Some(ChipOwner::Optimizations) => self
+                .optimizations
+                .update(cx, optimizations_tab::OptimizationsTab::retry),
             None => {}
         }
     }
 
     /// The chip's Resolve: the Environment tab's conflict prompt, or the
-    /// Command Arguments tab, whose body offers the choice.
+    /// Command Arguments or Optimizations tab, whose body offers the choice.
     pub(super) fn show_conflict(&mut self, cx: &mut Context<Self>) {
-        match chip::read(&self.environment, &self.command_args, cx).owner {
+        match chip::read(self, cx).owner {
             Some(ChipOwner::Environment) => self
                 .environment
                 .update(cx, environment_tab::EnvironmentTab::show_conflict),
             Some(ChipOwner::CommandArguments) => {
                 self.select(LaunchSubTab::CommandArguments, cx);
             }
+            Some(ChipOwner::Optimizations) => {
+                self.select(LaunchSubTab::Optimizations, cx);
+            }
             None => {}
         }
+    }
+
+    /// A change of an autosaved tab: speak the merged chip's new status
+    /// through the polite region, refresh the Steam preview's inputs and redraw.
+    pub(super) fn sections_changed(&mut self, cx: &mut Context<Self>) {
+        let status = chip::read(self, cx).status;
+        if status.tone == AutosaveTone::Idle {
+            self.announced = None;
+        } else {
+            let message = AutosaveChip::message(&status);
+            if self.announced.as_deref() != Some(message.as_str()) {
+                if let Some(announcer) = self.host.announcer.as_ref() {
+                    announcer.announce(&message, Politeness::Polite, cx);
+                }
+                self.announced = Some(message);
+            }
+        }
+        self.sync_steam_options(cx);
+        cx.notify();
+    }
+
+    /// Hands the Steam Options tab the profile with the other tabs' current records.
+    pub(super) fn sync_steam_options(&mut self, cx: &mut Context<Self>) {
+        // A tab still holding another profile (a deferred switch) lends no
+        // record: the preview then uses the shown profile's saved one.
+        let request = self.profile.as_ref().map(|profile| {
+            let name = profile.name.as_str();
+            let environment = self.environment.read(cx);
+            let env_vars = (environment.profile() == Some(name)
+                && environment.switching().is_none())
+            .then(|| environment.current_record())
+            .flatten();
+            let args_tab = self.command_args.read(cx);
+            let args = (args_tab.profile() == Some(name) && args_tab.switching().is_none())
+                .then(|| args_tab.current())
+                .flatten();
+            let optimizations = self.optimizations.read(cx);
+            let option_ids = (optimizations.profile() == Some(name))
+                .then(|| optimizations.current_ids())
+                .flatten();
+            SteamPreviewRequest {
+                name: profile.name.clone(),
+                env_vars,
+                args,
+                option_ids,
+            }
+        });
+        self.steam_options
+            .update(cx, |tab, cx| tab.sync(request, cx));
     }
 }

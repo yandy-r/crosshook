@@ -11,6 +11,7 @@ fn request(env_vars: Option<EnvVarRecord>, args: Option<CommandArgs>) -> SteamPr
         name: GAME.to_owned(),
         env_vars,
         args,
+        option_ids: None,
     }
 }
 
