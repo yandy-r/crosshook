@@ -17,6 +17,7 @@ mod close_guard;
 pub(crate) mod collections;
 mod community;
 mod construct;
+mod compatibility;
 mod gamepad;
 #[cfg(test)]
 mod gamepad_tests;
@@ -63,6 +64,7 @@ use super::history::NavHistory;
 use super::layout::{LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
 use crate::bridge::ClassicTarget;
+use crate::screens::compatibility::CompatibilityScreen;
 use crate::screens::console::Console;
 use crate::screens::discover::DiscoverScreen;
 use crate::screens::hero::HeroScreen;
@@ -144,6 +146,8 @@ pub struct Shell {
     community: Option<Entity<crate::screens::community::BrowseScreen>>,
     community_import: community::ImportFlow,
     community_export: Option<Entity<crate::screens::community::ExportPicker>>,
+    /// Built on the first visit to Compatibility (its mount reads the trainer reports).
+    compatibility: Option<Entity<CompatibilityScreen>>,
     /// Built on the first visit to Discover (its mount reads settings).
     discover: Option<Entity<DiscoverScreen>>,
     /// Built on the first visit to Host Tools (its mount reads the snapshot).

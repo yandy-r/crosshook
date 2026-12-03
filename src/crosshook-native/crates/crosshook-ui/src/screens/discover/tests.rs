@@ -141,6 +141,7 @@ pub(super) fn open(
         proton_manager: None,
         community: None,
         health: None,
+        compatibility: None,
         discover: Some(super::DiscoverHost {
             runner: Rc::new(DiscoveryEffects::new(Fake(backend.clone()))),
             links: Rc::new(NoLinks),

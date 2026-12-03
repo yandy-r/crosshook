@@ -32,6 +32,7 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
         || shell.settings_page().is_some()
         || shell.install_page().is_some()
         || shell.host_tools_page().is_some()
+        || shell.compatibility_page().is_some()
     {
         return Vec::new();
     }

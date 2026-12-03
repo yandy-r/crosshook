@@ -1,0 +1,199 @@
+//! The Compatibility page (YAN-776): the hub header and its two tabs, the community Trainer
+//! reports and (next) the Proton versions.
+//!
+//! Parity oracle: Classic `CompatibilityPage.tsx` and `CompatibilityViewer.tsx`. State lives in
+//! [`CompatibilityViewModel`]; this module draws it and turns input into intents. The reports are
+//! read through the bridge's [`ReportsPort`] on mount, on every route entry and on a lagged app
+//! bus (`UiEvent::Resync`); there is no polling. A filter change never filters on the keystroke:
+//! the view-model returns [`Effect::Filter`] and the pass runs on gpui's background executor over
+//! a snapshot (see [`CompatibilityScreen::send`]). Untrusted tap text goes through
+//! `crosshook_widgets::text::one_line`. Every tab keeps its state while the other one shows
+//! (runtime-only).
+
+mod header;
+mod proton;
+mod trainer;
+
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use crosshook_view_model::compatibility::{CompatibilityViewModel, Effect, Intent, Options, Tab};
+use crosshook_view_model::ViewModel as _;
+use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::form::{Suggestions, TextInputState};
+use crosshook_widgets::r#virtual::{Layout, VirtualListState};
+use crosshook_widgets::theme::Theme;
+use gpui::{
+    div, AnyElement, App, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
+    Styled as _, Task, Window,
+};
+
+use crate::bridge::community::ReportsPort;
+use crate::bridge::{self, Session, UiEvent};
+
+/// Prefix of every focus id on the page.
+pub const FOCUS_PREFIX: &str = "compatibility.";
+/// Focus id of the first tab: the route's default focus.
+pub const DEFAULT_FOCUS: &str = "compatibility.tab.0";
+
+/// What the page needs from outside the view.
+#[derive(Clone)]
+pub struct CompatibilityHost {
+    /// Reads the Trainer reports.
+    pub reports: Rc<dyn ReportsPort>,
+    /// The app event bus, for a lagged-bus refetch. `None` (tests of the page alone) skips it.
+    pub events: Option<Session>,
+}
+
+/// One of the three Trainer filter fields: its text input and its suggestions.
+struct FilterField {
+    input: Entity<TextInputState>,
+    suggestions: Suggestions,
+}
+
+impl FilterField {
+    fn new(window: &mut Window, cx: &mut Context<CompatibilityScreen>) -> Self {
+        Self {
+            input: cx.new(|cx| TextInputState::new(window, cx)),
+            suggestions: Suggestions::new(window, cx),
+        }
+    }
+}
+
+/// The page's state.
+pub struct CompatibilityScreen {
+    model: CompatibilityViewModel,
+    port: Rc<dyn ReportsPort>,
+    /// The result cards. Replaced whenever the shown reports change, which scrolls to the top.
+    rows: VirtualListState,
+    /// Game, trainer and platform.
+    filters: [FilterField; 3],
+    /// Classic's "Filters" and "Results" sections start open; the user's toggles win.
+    filters_open: bool,
+    results_open: bool,
+    /// The newest background filter pass; replacing it drops the older delivery.
+    filter_task: Option<Task<()>>,
+    _events: Option<Task<()>>,
+}
+
+impl CompatibilityScreen {
+    /// Builds the page, subscribes to the app events and reads the reports.
+    pub fn new(host: CompatibilityHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // First, so it is subscribed before the read is requested.
+        let events = host.events.map(|session| {
+            bridge::app_events(&session, cx, |screen: &mut Self, event, cx| {
+                if event == UiEvent::Resync {
+                    screen.send(Intent::Resync, cx);
+                }
+            })
+        });
+        let mut screen = Self {
+            model: CompatibilityViewModel::default(),
+            port: host.reports,
+            rows: Self::rows(0),
+            filters: [
+                FilterField::new(window, cx),
+                FilterField::new(window, cx),
+                FilterField::new(window, cx),
+            ],
+            filters_open: true,
+            results_open: true,
+            filter_task: None,
+            _events: events,
+        };
+        screen.load(cx);
+        screen
+    }
+
+    /// Reads the reports again (entering the route).
+    pub fn load(&mut self, cx: &mut Context<Self>) {
+        self.send(Intent::Load, cx);
+    }
+
+    fn rows(count: usize) -> VirtualListState {
+        VirtualListState::new(Layout::Measured, count)
+    }
+
+    fn send(&mut self, intent: Intent, cx: &mut Context<Self>) {
+        bridge::stall::time_update("Compatibility", || {
+            let shown = self.model.visible().clone();
+            let options = self.model.options().clone();
+            for effect in self.model.reduce(intent) {
+                self.run(effect, cx);
+            }
+            if !Arc::ptr_eq(&shown, self.model.visible()) {
+                self.rows = Self::rows(self.model.visible().len());
+            }
+            if !Arc::ptr_eq(&options, self.model.options()) {
+                self.suggest(self.model.options().clone(), cx);
+            }
+            cx.notify();
+        });
+    }
+
+    fn run(&mut self, effect: Effect, cx: &mut Context<Self>) {
+        match effect {
+            Effect::FetchReports => {
+                let work = self.port.reports();
+                bridge::call(cx, work, |screen, result, cx| {
+                    screen.send(Intent::Loaded(result), cx);
+                })
+                .detach();
+            }
+            Effect::Filter { generation, query } => {
+                let index = self.model.search_index();
+                let pass = cx.background_spawn(async move { index.filter(&query) });
+                self.filter_task = Some(bridge::call(cx, pass, move |screen, indices, cx| {
+                    screen.send(
+                        Intent::Filtered {
+                            generation,
+                            indices,
+                        },
+                        cx,
+                    );
+                }));
+            }
+        }
+    }
+
+    fn suggest(&self, options: Arc<Options>, cx: &mut App) {
+        let [game, trainer, platform] = &self.filters;
+        game.suggestions.set(options.games.iter().cloned(), cx);
+        trainer
+            .suggestions
+            .set(options.trainers.iter().cloned(), cx);
+        platform
+            .suggestions
+            .set(options.platforms.iter().cloned(), cx);
+    }
+}
+
+/// Draws the page and registers its controls in the content focus zone.
+pub fn build(
+    screen: &Entity<CompatibilityScreen>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = Theme::global(cx).clone();
+    let (tab, status) = {
+        let view = screen.read(cx);
+        (view.model.tab(), view.model.trainer_status())
+    };
+    // Registered in tree order: the tabs, then the active panel's controls.
+    let tabs = header::tabs(screen, focus, window, cx);
+    let body = match tab {
+        Tab::Trainer => trainer::viewer(screen, &theme, focus, window, cx),
+        Tab::Proton => proton::panel(&theme),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(12.0))
+        .child(header::hub(&theme, tab, &status))
+        .child(header::workspace(&theme, tabs, body))
+        .into_any_element()
+}

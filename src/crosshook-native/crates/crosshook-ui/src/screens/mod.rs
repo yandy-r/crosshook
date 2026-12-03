@@ -8,6 +8,7 @@ pub(crate) mod a11y_names;
 pub mod autosave_chip;
 pub(crate) mod background_protection;
 pub mod community;
+pub mod compatibility;
 pub mod console;
 pub mod discover;
 pub(crate) mod env_rows;

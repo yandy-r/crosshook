@@ -61,6 +61,7 @@ pub(super) fn open_with(
         proton_manager: Some(manager),
         community: None,
         health: None,
+        compatibility: None,
         discover: None,
         host_tools: None,
         settings: None,
