@@ -3,8 +3,9 @@
 //!
 //! Parity oracles: React `useTabVisibility.ts` and `LaunchSubTabs.tsx` (the
 //! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
-//! and `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
-//! readiness). Classic keeps its TypeScript copies; the committed fixtures
+//! `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
+//! readiness) and `LaunchOptimizationsPanel.tsx` (the optimization catalog
+//! and presets, M3-02). Classic keeps its TypeScript copies; the committed fixtures
 //! under `tests/fixtures/ts_parity/` freeze the behaviour both must match
 //! (`parity_tests.rs` replays `launch_subtabs.json`).
 //!
@@ -12,14 +13,18 @@
 
 #[cfg(feature = "app")]
 mod app;
+pub mod capability;
 pub mod chip;
 pub mod command_args;
+pub mod conflicts;
 pub mod environment;
 pub mod offline;
+pub mod optimizations;
 pub mod protondb;
 pub mod steam_options;
 pub mod subtabs;
 
+pub use capability::{CapabilityGate, CapabilityStatus};
 pub use chip::{launch_autosave_status, merge_launch_statuses, AutosaveSectionLabel};
 #[cfg(test)]
 mod parity_tests;
@@ -38,8 +43,13 @@ pub use offline::{
     HASH_UPDATE_FAILED_HELP, MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_COMMUNITY_MISMATCH,
     TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
 };
+pub use optimizations::presets::{BundledPreset, PresetChoice, PresetMenu};
+pub use optimizations::{
+    OptimizationCatalog, OptimizationCategory, OptimizationCounts, OptimizationEntry,
+    OptimizationRow, OptimizationSection,
+};
 pub use steam_options::{
-    CapabilityStatus, CopyLabel, SteamAdvisoryInputs, SteamOptionsEffect, SteamOptionsIntent,
-    SteamOptionsState, SteamPreview,
+    CopyLabel, SteamAdvisoryInputs, SteamOptionsEffect, SteamOptionsIntent, SteamOptionsState,
+    SteamPreview,
 };
 pub use subtabs::{visible_launch_tabs, LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};

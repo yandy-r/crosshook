@@ -7,6 +7,7 @@ fn capability(id: &str, unavailable: bool) -> CapabilityStatus {
         id: id.into(),
         unavailable,
         rationale: Some(format!("{id} is not installed.")),
+        ..CapabilityStatus::default()
     }
 }
 

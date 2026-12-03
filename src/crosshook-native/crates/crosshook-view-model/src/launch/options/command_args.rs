@@ -13,10 +13,12 @@
 
 pub mod custom;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::launch::LaunchMethod;
 
+pub use super::conflicts::{count_label, format_conflict_labels};
+use super::conflicts::{selected_ids, ConflictMatrix};
 pub use custom::{
     custom_token_error, normalize_custom_args, CustomTokenRow, CustomTokensDraft,
     CustomTokensEffect, CustomTokensIntent, MAX_TOKEN_LEN,
@@ -150,37 +152,18 @@ pub const SECTION_TABS_LABEL: &str = "Command argument detail level";
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CommandArgCatalog {
     entries: Vec<CommandArgEntry>,
-    conflicts: BTreeMap<String, Vec<String>>,
+    conflicts: ConflictMatrix,
 }
 
 impl CommandArgCatalog {
     /// The catalog of `entries`, in catalog order.
     #[must_use]
     pub fn new(entries: Vec<CommandArgEntry>) -> Self {
-        let known: BTreeSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
-        let mut matrix: BTreeMap<String, BTreeSet<String>> = known
-            .iter()
-            .map(|id| ((*id).to_owned(), BTreeSet::new()))
-            .collect();
-        for entry in &entries {
-            for to in &entry.conflicts_with {
-                if *to == entry.id {
-                    continue;
-                }
-                if let Some(set) = matrix.get_mut(&entry.id) {
-                    set.insert(to.clone());
-                }
-                if known.contains(to.as_str()) {
-                    if let Some(set) = matrix.get_mut(to) {
-                        set.insert(entry.id.clone());
-                    }
-                }
-            }
-        }
-        let conflicts = matrix
-            .into_iter()
-            .map(|(id, set)| (id, set.into_iter().collect()))
-            .collect();
+        let conflicts = ConflictMatrix::new(
+            entries
+                .iter()
+                .map(|entry| (entry.id.as_str(), entry.conflicts_with.as_slice())),
+        );
         Self { entries, conflicts }
     }
 
@@ -199,7 +182,7 @@ impl CommandArgCatalog {
     /// The ids `id` conflicts with (sorted; may name ids outside the catalog).
     #[must_use]
     pub fn conflicts_of(&self, id: &str) -> &[String] {
-        self.conflicts.get(id).map_or(&[], Vec::as_slice)
+        self.conflicts.conflicts_of(id)
     }
 
     /// `id`'s label, or the id when the catalog does not know it.
@@ -240,34 +223,14 @@ impl CommandArgCatalog {
     /// The enabled ids the panel counts: known ids, deduplicated, in order.
     #[must_use]
     pub fn selected<'a>(&self, enabled: &'a [String]) -> Vec<&'a str> {
-        let mut seen = BTreeSet::new();
-        enabled
-            .iter()
-            .map(String::as_str)
-            .filter(|id| self.entry(id).is_some() && seen.insert(*id))
-            .collect()
+        selected_ids(enabled, |id| self.entry(id).is_some())
     }
 
     /// The enabled pairs that conflict, each pair once, in enable order
     /// (`findCommandArgumentConflicts`).
     #[must_use]
     pub fn selected_conflicts(&self, enabled: &[String]) -> Vec<(String, String)> {
-        let selected = self.selected(enabled);
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for id in &selected {
-            for with in self.conflicts_of(id) {
-                if !selected.contains(&with.as_str()) {
-                    continue;
-                }
-                let mut key = [(*id).to_owned(), with.clone()];
-                key.sort();
-                if seen.insert(key) {
-                    out.push(((*id).to_owned(), with.clone()));
-                }
-            }
-        }
-        out
+        self.conflicts.selected_conflicts(&self.selected(enabled))
     }
 
     /// The group warning: each conflict of `category`'s entries as
@@ -307,10 +270,10 @@ impl CommandArgCatalog {
         let selected = self.selected(enabled);
         let is_enabled = selected.contains(&id);
         // Enable order, as Classic's `getConflictingLaunchOptimizationIds`.
-        let conflicts = self.conflicts_of(id);
-        let blocked_by: Vec<String> = selected
-            .iter()
-            .filter(|other| **other != id && conflicts.iter().any(|c| c == *other))
+        let blocked_by: Vec<String> = self
+            .conflicts
+            .blocking(id, &selected)
+            .into_iter()
             .map(|other| self.label_of(other).to_owned())
             .collect();
         let blocked = !is_enabled && !blocked_by.is_empty();
@@ -457,23 +420,6 @@ pub const fn method_wire(method: LaunchMethod) -> &'static str {
         LaunchMethod::SteamApplaunch => "steam_applaunch",
         LaunchMethod::Native => "native",
     }
-}
-
-/// "A", "A or B", "A, B, or C" (`formatConflictLabels`).
-#[must_use]
-pub fn format_conflict_labels(labels: &[String]) -> String {
-    match labels {
-        [] => String::new(),
-        [one] => one.clone(),
-        [a, b] => format!("{a} or {b}"),
-        [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
-    }
-}
-
-/// "1 enabled argument", "2 enabled arguments" (`formatCountLabel`).
-#[must_use]
-pub fn count_label(count: usize, singular: &str, plural: &str) -> String {
-    format!("{count} {}", if count == 1 { singular } else { plural })
 }
 
 /// Ids deduplicated in order; with a catalog, unknown ids are dropped

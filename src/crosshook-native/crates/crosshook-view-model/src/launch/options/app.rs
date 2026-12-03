@@ -77,9 +77,35 @@ impl From<crosshook_core::launch::command_arguments::CommandArgumentEntry>
     }
 }
 
-impl From<&crosshook_core::onboarding::Capability> for super::steam_options::CapabilityStatus {
+impl From<crosshook_core::launch::catalog::OptimizationEntry>
+    for super::optimizations::OptimizationEntry
+{
+    fn from(entry: crosshook_core::launch::catalog::OptimizationEntry) -> Self {
+        Self {
+            id: entry.id,
+            label: entry.label,
+            description: entry.description,
+            help_text: entry.help_text,
+            category: entry.category,
+            target_gpu_vendor: entry.target_gpu_vendor,
+            advanced: entry.advanced,
+            community: entry.community,
+            applicable_methods: entry.applicable_methods,
+            conflicts_with: entry.conflicts_with,
+            required_binary: entry.required_binary,
+        }
+    }
+}
+
+impl From<&crosshook_core::onboarding::Capability> for super::capability::CapabilityStatus {
     fn from(capability: &crosshook_core::onboarding::Capability) -> Self {
         use crosshook_core::onboarding::CapabilityState;
+        let missing = || {
+            capability
+                .missing_required
+                .iter()
+                .chain(&capability.missing_optional)
+        };
         Self {
             id: capability.id.clone(),
             unavailable: match capability.state {
@@ -87,6 +113,15 @@ impl From<&crosshook_core::onboarding::Capability> for super::steam_options::Cap
                 CapabilityState::Available | CapabilityState::Degraded => false,
             },
             rationale: capability.rationale.clone(),
+            missing_tool_ids: missing().map(|tool| tool.tool_id.clone()).collect(),
+            install_command: capability
+                .install_hints
+                .first()
+                .map(|hint| hint.command.clone()),
+            docs_url: missing()
+                .map(|tool| tool.docs_url.trim())
+                .find(|url| !url.is_empty())
+                .map(str::to_owned),
         }
     }
 }
