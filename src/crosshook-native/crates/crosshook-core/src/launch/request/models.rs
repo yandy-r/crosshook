@@ -54,7 +54,9 @@ pub struct LaunchRequest {
     )]
     pub custom_env_vars: BTreeMap<String, String>,
     /// User preference for whether to invoke `umu-run` instead of direct Proton.
-    /// Defaults to `UmuPreference::Auto`, which prefers umu-run when available and falls back to direct Proton otherwise.
+    /// Defaults to `UmuPreference::Auto`, which prefers umu-run when available and falls back to direct Proton otherwise,
+    /// except that a Steam game in a Steam compatdata prefix on a Proton that ships protonfixes runs on direct Proton
+    /// (YAN-2841; see `script_runner::umu::auto_direct_proton_steam_app_id`).
     #[serde(default)]
     pub umu_preference: UmuPreference,
     /// Backend-populated umu GAMEID resolution. Skipped during deserialization so

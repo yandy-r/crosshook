@@ -233,7 +233,7 @@ fn build_umu_decision_preview(request: &LaunchRequest) -> UmuDecisionPreview {
         }
         (UmuPreference::Auto, _, false) => match auto_direct_proton_steam_app_id(request) {
             Some(app_id) => format!(
-                "preference = Auto and this is Steam app {app_id} in a Steam compatdata prefix — direct Proton, so GE-Proton/UMU-Proton protonfixes apply gamefixes-steam/{app_id} and the game keeps its app ID (umu-run would apply only gamefixes-umu/umu-{app_id}); choose Umu to force umu-run"
+                "preference = Auto, Steam app {app_id} in a Steam compatdata prefix and this Proton ships protonfixes — direct Proton, so GE-Proton/UMU-Proton protonfixes apply gamefixes-steam/{app_id} and the game keeps its app ID (umu-run would apply only gamefixes-umu/umu-{app_id}); choose Umu to force umu-run"
             ),
             None => "preference = Auto but umu-run was not found on the backend PATH — falling back to direct Proton".to_string(),
         },

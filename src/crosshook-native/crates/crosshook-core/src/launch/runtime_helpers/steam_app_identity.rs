@@ -15,13 +15,16 @@
 //! umu-run export app ID `0`, which stops games like God of War Ragnarök
 //! starting. umu-launcher 1.4.4 has no GAMEID/`STORE` pair that gives both, so
 //! under umu preference `auto` a Steam game in a Steam compatdata prefix runs
-//! on direct Proton (see [`direct_proton_steam_app_id`]): protonfixes then reads
-//! the numeric `SteamAppId` and loads the Steam fix (YAN-2841).
+//! on direct Proton when its Proton ships protonfixes (see
+//! [`direct_proton_steam_app_id`] and [`proton_ships_protonfixes`]):
+//! protonfixes then reads the numeric `SteamAppId` and loads the Steam fix
+//! (YAN-2841). Valve Proton has no protonfixes and keeps umu-run.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::launch::LaunchRequest;
+use crate::platform::normalized_path_is_dir_on_host;
 use crate::steam::{is_steam_compatdata_prefix, validate_steam_app_id};
 
 /// Environment keys that carry the Steam app ID to the game and to Proton.
@@ -90,6 +93,18 @@ pub fn direct_proton_steam_app_id<'a>(
         return None;
     }
     custom_steam_app_id(custom_env_vars).or(app_id)
+}
+
+/// `true` when the Proton build at `proton_path` (its `proton` script) ships
+/// protonfixes, as GE-Proton and UMU-Proton do: a `protonfixes` directory
+/// next to the script. Checked on the host under Flatpak.
+pub fn proton_ships_protonfixes(proton_path: &str) -> bool {
+    Path::new(proton_path.trim())
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .is_some_and(|dir| {
+            normalized_path_is_dir_on_host(&dir.join("protonfixes").to_string_lossy())
+        })
 }
 
 /// Exports the launch's Steam app ID (see [`launch_steam_app_id`]) as
@@ -194,6 +209,18 @@ mod tests {
             direct_proton_steam_app_id(None, root, "", &custom),
             Some("70")
         );
+    }
+
+    #[test]
+    fn protonfixes_are_detected_next_to_the_proton_script() {
+        let dir = tempfile::tempdir().expect("proton dir");
+        let proton = dir.path().join("proton");
+        let proton = proton.to_string_lossy();
+        assert!(!proton_ships_protonfixes(&proton));
+        std::fs::create_dir(dir.path().join("protonfixes")).expect("protonfixes");
+        assert!(proton_ships_protonfixes(&proton));
+        assert!(!proton_ships_protonfixes(""));
+        assert!(!proton_ships_protonfixes("proton"));
     }
 
     #[test]

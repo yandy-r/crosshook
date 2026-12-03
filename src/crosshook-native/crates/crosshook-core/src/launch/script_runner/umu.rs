@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
+use super::proton_resolution::resolve_launch_proton_path;
 use crate::launch::request::UmuGameIdResolutionSource;
 use crate::launch::runtime_helpers::{
     custom_steam_app_id, direct_proton_steam_app_id, is_usable_steam_app_id, launch_steam_app_id,
-    resolve_umu_run_path, umu_game_id_for_steam_app_id,
+    proton_ships_protonfixes, resolve_umu_run_path, umu_game_id_for_steam_app_id,
 };
 use crate::launch::{LaunchRequest, METHOD_STEAM_APPLAUNCH};
 
@@ -115,9 +116,9 @@ pub(crate) fn force_no_umu_for_launch_request(request: &LaunchRequest) -> bool {
 }
 
 /// The Steam app ID that keeps umu preference `auto` on direct Proton, if any:
-/// a Steam game in a Steam compatdata prefix keeps both its app ID and its
-/// `gamefixes-steam` protonfix only there (YAN-2841; see
-/// [`crate::launch::runtime_helpers::steam_app_identity`]).
+/// a Steam game in a Steam compatdata prefix, on a Proton that ships
+/// protonfixes, keeps both its app ID and its `gamefixes-steam` protonfix only
+/// there (YAN-2841; see [`crate::launch::runtime_helpers::steam_app_identity`]).
 pub(crate) fn auto_direct_proton_steam_app_id(request: &LaunchRequest) -> Option<&str> {
     direct_proton_steam_app_id(
         launch_steam_app_id(request),
@@ -125,6 +126,12 @@ pub(crate) fn auto_direct_proton_steam_app_id(request: &LaunchRequest) -> Option
         &request.runtime.umu_game_id,
         &request.custom_env_vars,
     )
+    .filter(|_| {
+        proton_ships_protonfixes(&resolve_launch_proton_path(
+            request.runtime.proton_path.trim(),
+            request.steam.steam_client_install_path.trim(),
+        ))
+    })
 }
 
 pub(crate) fn should_use_umu(

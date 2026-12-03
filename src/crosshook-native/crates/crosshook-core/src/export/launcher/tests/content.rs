@@ -339,12 +339,22 @@ fn umu_export_keeps_a_custom_wineprefix() {
     assert!(!content.contains("export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\""));
 }
 
+/// A Proton dir that ships protonfixes (GE-Proton, UMU-Proton).
+fn ge_proton() -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().expect("proton dir");
+    std::fs::create_dir(dir.path().join("protonfixes")).expect("protonfixes");
+    let proton = dir.path().join("proton").to_string_lossy().into_owned();
+    (dir, proton)
+}
+
 #[test]
 fn auto_export_of_a_steam_compatdata_game_runs_the_trainer_on_direct_proton() {
+    let (_ge, proton) = ge_proton();
     let mut request = make_gamescope_request(
         GamescopeConfig::default(),
         TrainerLoadingMode::SourceDirectory,
     );
+    request.proton_path = proton;
     request.runtime_steam_app_id = "2322010".to_string();
     assert_eq!(request.umu_preference, UmuPreference::Auto);
 
@@ -360,11 +370,20 @@ fn auto_export_of_a_steam_compatdata_game_runs_the_trainer_on_direct_proton() {
 }
 
 #[test]
-fn auto_export_keeps_umu_for_an_explicit_gameid_or_a_standalone_prefix() {
+fn auto_export_keeps_umu_for_an_explicit_gameid_a_standalone_prefix_or_valve_proton() {
+    let (_ge, proton) = ge_proton();
+    let mut valve = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    valve.runtime_steam_app_id = "2322010".to_string();
+    assert!(build_trainer_script_content(&valve, "Test Game").contains("exec umu-run"));
+
     let mut explicit = make_gamescope_request(
         GamescopeConfig::default(),
         TrainerLoadingMode::SourceDirectory,
     );
+    explicit.proton_path = proton.clone();
     explicit.runtime_steam_app_id = "2322010".to_string();
     explicit.umu_game_id = "umu-custom".to_string();
     assert!(build_trainer_script_content(&explicit, "Test Game").contains("exec umu-run"));
@@ -373,6 +392,7 @@ fn auto_export_keeps_umu_for_an_explicit_gameid_or_a_standalone_prefix() {
         GamescopeConfig::default(),
         TrainerLoadingMode::SourceDirectory,
     );
+    standalone.proton_path = proton;
     standalone.runtime_steam_app_id = "2322010".to_string();
     standalone.prefix_path = "/home/u/Games/prefixes/game".to_string();
     assert!(build_trainer_script_content(&standalone, "Test Game").contains("exec umu-run"));

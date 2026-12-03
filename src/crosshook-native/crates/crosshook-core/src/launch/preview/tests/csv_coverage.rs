@@ -200,7 +200,10 @@ fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
         umu_preference: crate::settings::UmuPreference::Auto,
         ..Default::default()
     };
-    request.runtime.proton_path = "/opt/proton/GE-Proton11-16/proton".to_string();
+    let ge = tempfile::tempdir().unwrap();
+    std::fs::create_dir(ge.path().join("protonfixes")).unwrap();
+    let proton = ge.path().join("proton").to_string_lossy().into_owned();
+    request.runtime.proton_path = proton.clone();
     request.runtime.prefix_path = "/s/steamapps/compatdata/2322010".to_string();
     request.runtime.steam_app_id = "2322010".to_string();
 
@@ -217,7 +220,7 @@ fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
     );
     assert_eq!(
         preview.effective_command.as_deref(),
-        Some("/opt/proton/GE-Proton11-16/proton waitforexitandrun /tmp/game.exe")
+        Some(format!("{proton} waitforexitandrun /tmp/game.exe").as_str())
     );
     let env = preview.environment.as_deref().unwrap_or_default();
     let value = |key: &str| {
@@ -228,7 +231,24 @@ fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
     assert_eq!(value("SteamAppId"), Some("2322010"));
     assert_eq!(value("GAMEID"), None);
 
+    let mut trainer = request.clone();
+    trainer.launch_trainer_only = true;
+    trainer.trainer_path = "/tmp/trainer.exe".to_string();
+    trainer.trainer_host_path = "/tmp/trainer.exe".to_string();
+    let preview = build_launch_preview(&trainer).unwrap();
+    assert!(!preview.umu_decision.as_ref().unwrap().will_use_umu);
+    let command = preview.effective_command.unwrap_or_default();
+    assert!(command.starts_with(&format!("{proton} run ")), "{command}");
+
     request.umu_preference = crate::settings::UmuPreference::Umu;
     let preview = build_launch_preview(&request).unwrap();
     assert!(preview.umu_decision.as_ref().unwrap().will_use_umu);
+
+    std::fs::remove_dir(ge.path().join("protonfixes")).unwrap();
+    request.umu_preference = crate::settings::UmuPreference::Auto;
+    let preview = build_launch_preview(&request).unwrap();
+    assert!(
+        preview.umu_decision.as_ref().unwrap().will_use_umu,
+        "Valve Proton keeps umu-run"
+    );
 }
