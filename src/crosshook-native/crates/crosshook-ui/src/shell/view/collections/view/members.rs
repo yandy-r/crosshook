@@ -52,6 +52,8 @@ impl Shell {
                 }
             }
             shell.rejoin_collection_members(cx);
+            // The error may have changed with the same members: redraw either way.
+            cx.notify();
         })
         .detach();
     }

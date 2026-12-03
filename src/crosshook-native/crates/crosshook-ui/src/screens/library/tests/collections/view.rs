@@ -209,3 +209,23 @@ fn members_follow_a_library_change_while_the_view_is_open(cx: &mut TestAppContex
         ])
     );
 }
+
+#[gpui::test]
+fn a_failed_refresh_with_unchanged_members_shows_its_error(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    seed(&store);
+    open_view(&view, cx, "nav.collection.rpg");
+    assert!(cx.debug_bounds("collections.view.error").is_none());
+    // The refresh fails: the members stay as they were, and the error is drawn.
+    store.0.borrow_mut().fail_members = 1;
+    view.update(cx, Shell::reload_collections);
+    cx.run_until_parked();
+    assert_eq!(
+        members(&view, cx),
+        Some(vec!["alpha".to_owned(), "beta".to_owned()])
+    );
+    assert!(
+        cx.debug_bounds("collections.view.error").is_some(),
+        "the member-read error is drawn"
+    );
+}

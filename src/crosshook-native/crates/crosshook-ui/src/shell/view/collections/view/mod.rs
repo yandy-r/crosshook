@@ -271,7 +271,12 @@ impl Shell {
                 for error in [members_error, error].into_iter().flatten() {
                     body.push(
                         styles::text(&theme, TextRole::Body)
-                            .apply(div().id("collections.view.error").role(gpui::Role::Alert))
+                            .apply(
+                                div()
+                                    .id("collections.view.error")
+                                    .role(gpui::Role::Alert)
+                                    .debug_selector(|| "collections.view.error".into()),
+                            )
                             .text_color(theme.color(ColorToken::Danger))
                             .child(one_line(&error, 200))
                             .into_any_element(),
