@@ -10,6 +10,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "scripts/lib/native-build-deps.sh"
+# Must match CROSSHOOK_RUNTIME_HELPERS in scripts/lib/runtime-helpers.sh.
+RUNTIME_HELPERS = ("steam-launch-helper.sh", "steam-host-trainer-runner.sh")
 
 # One native UI package per package manager, to tell the sets apart.
 UI_PACKAGE = {"fedora": "libxkbcommon-devel", "debian": "libxkbcommon-x11-dev",
@@ -255,8 +257,7 @@ esac''')
         install_deps.chmod(0o755)
         helpers = repo / "src/crosshook-native/runtime-helpers"
         helpers.mkdir(parents=True)
-        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
-                     "steam-host-trainer-runner.sh"):
+        for name in RUNTIME_HELPERS:
             helper = helpers / name
             helper.write_text("#!/bin/sh\n")
             helper.chmod(0o755)
@@ -315,8 +316,7 @@ chmod +x "{out}/crosshook-native"
         self.assertEqual(result.returncode, 0, result.stderr)
         dist = Path(self.env["DIST_DIR"])
         source_dir = ROOT / "src/crosshook-native/runtime-helpers"
-        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
-                     "steam-host-trainer-runner.sh"):
+        for name in RUNTIME_HELPERS:
             staged = dist / name
             self.assertTrue(staged.is_file(), name)
             self.assertTrue(os.access(staged, os.X_OK), name)
@@ -326,11 +326,11 @@ chmod +x "{out}/crosshook-native"
 
     def test_release_build_fails_when_a_runtime_helper_is_missing(self):
         repo, script = self.fallback_repo("missing-helper")
-        (repo / "src/crosshook-native/runtime-helpers/steam-launch-trainer.sh").unlink()
+        (repo / "src/crosshook-native/runtime-helpers/steam-host-trainer-runner.sh").unlink()
         result = subprocess.run([str(script), "--only-tauri"], env=self.env,
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("steam-launch-trainer.sh", result.stderr)
+        self.assertIn("steam-host-trainer-runner.sh", result.stderr)
         self.assertIn("runtime helper", result.stderr)
 
     def test_only_tauri_skips_the_native_ui_build_and_its_check(self):
@@ -494,8 +494,7 @@ class DevNativeScriptTest(ScriptStubTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         target = Path(self.env["CARGO_TARGET_DIR"]) / "release"
         source_dir = ROOT / "src/crosshook-native/runtime-helpers"
-        for name in ("steam-launch-helper.sh", "steam-launch-trainer.sh",
-                     "steam-host-trainer-runner.sh"):
+        for name in RUNTIME_HELPERS:
             staged = target / name
             self.assertTrue(staged.is_file(), name)
             self.assertTrue(os.access(staged, os.X_OK), name)

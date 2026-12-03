@@ -428,8 +428,9 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   session's child is the trainer's own Proton (or gamescope) process: the
   session lasts as long as the trainer, the gamescope watchdog follows the
   same predicate as a `proton_run` trainer, and the game's
-  `cancel_linked_children` cascade reaches it (YAN-2842). The trainer never
-  goes through `steam-launch-trainer.sh`, which detached its runner.
+  `cancel_linked_children` cascade reaches it (YAN-2842). No runtime helper
+  script runs it; the launch preview shows the same `proton_run` command
+  (YAN-2853).
 - **Post-exit pipe drain.** A piped (Proton) session ends when its own child exits,
   not when the last holder of its output pipes does: a Proton game's
   `wineserver` inherits the game's stdout and stderr and stays up while a

@@ -1,12 +1,14 @@
 use super::super::optimizations::{build_steam_launch_options_command, escape_steam_token};
 use super::super::request::LaunchRequest;
 use super::super::runtime_helpers::{build_gamescope_args, ProtonInvocation};
-use super::super::script_runner::{force_no_umu_for_launch_request, should_use_umu};
+use super::super::script_runner::{resolve_launch_proton_path, should_use_umu};
 use super::types::ResolvedLaunchMethod;
 use crate::launch::trainer_paths::build_staged_trainer_path;
+use crate::platform::normalize_flatpak_host_path;
 use crate::profile::{GamescopeConfig, TrainerLoadingMode};
 
 /// Builds a human-readable command string showing the effective launch command.
+/// `force_no_umu` mirrors the builders' umu opt-out for this request.
 pub(super) fn build_effective_command_string(
     request: &LaunchRequest,
     method: ResolvedLaunchMethod,
@@ -14,11 +16,11 @@ pub(super) fn build_effective_command_string(
     gamescope_config: &GamescopeConfig,
     gamescope_active: bool,
     resolved_argument_tokens: Option<&[String]>,
+    force_no_umu: bool,
 ) -> Result<String, String> {
     match method {
         ResolvedLaunchMethod::ProtonRun => {
             let mut parts: Vec<String> = Vec::new();
-            let force_no_umu = force_no_umu_for_launch_request(request);
             let (use_umu, umu_run_path) = should_use_umu(request, force_no_umu);
 
             if gamescope_active {
@@ -50,7 +52,12 @@ pub(super) fn build_effective_command_string(
             if use_umu {
                 parts.push(umu_run_path.unwrap_or_default());
             } else {
-                parts.push(request.runtime.proton_path.trim().to_string());
+                // The Proton the builders run: under Flatpak a matching
+                // user-local compat tool replaces the configured one.
+                parts.push(resolve_launch_proton_path(
+                    request.runtime.proton_path.trim(),
+                    request.steam.steam_client_install_path.trim(),
+                ));
                 if let ProtonInvocation::Direct(verb) =
                     ProtonInvocation::for_target(false, request.launch_trainer_only)
                 {
@@ -89,7 +96,11 @@ pub(super) fn build_effective_command_string(
 
 pub(super) fn resolve_trainer_launch_path_for_preview(request: &LaunchRequest) -> String {
     match request.trainer_loading_mode {
-        TrainerLoadingMode::SourceDirectory => request.trainer_host_path.trim().to_string(),
+        TrainerLoadingMode::SourceDirectory => {
+            normalize_flatpak_host_path(&request.trainer_host_path)
+                .trim()
+                .to_string()
+        }
         TrainerLoadingMode::CopyToPrefix => {
             build_staged_trainer_path(request.trainer_host_path.as_str())
                 .unwrap_or_else(|| request.trainer_host_path.trim().to_string())

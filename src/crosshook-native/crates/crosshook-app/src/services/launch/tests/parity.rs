@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use crosshook_core::launch::runtime_helpers::host_environment_map;
 use crosshook_core::launch::{LaunchRequest, SessionKind, METHOD_PROTON_RUN};
 use crosshook_core::profile::{GamescopeConfig, HookStage, LaunchHook};
+use crosshook_core::runtime_helpers::RuntimeHelper;
 use crosshook_core::settings::UmuPreference;
 
 use super::super::{gamescope_required, pid_capture_required, LaunchEnv};
@@ -107,11 +108,12 @@ async fn steam_trainer_matches_proton_twin_env_directory_and_gamescope() {
             "same direct Proton/gamescope builder: {env:?}"
         );
         assert!(
-            !steam
-                .args
-                .iter()
-                .any(|arg| arg.to_string_lossy().ends_with("steam-launch-trainer.sh")),
-            "the detaching trainer helper is never used: {env:?}"
+            !std::iter::once(&steam.program)
+                .chain(&steam.args)
+                .any(|arg| RuntimeHelper::ALL
+                    .iter()
+                    .any(|helper| arg.to_string_lossy().ends_with(helper.file_name()))),
+            "no runtime helper script runs the trainer: {env:?}"
         );
         assert_eq!(stable_env(steam), stable_env(proton), "{env:?}");
         assert_eq!(steam.current_dir, Some(working_directory.clone()));

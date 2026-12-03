@@ -192,7 +192,7 @@ CrossHook supports a dry run mode that shows exactly what commands, environment 
 - Debugging launch configurations that fail silently.
 - Sharing your launch configuration with others for troubleshooting.
 
-The dry run output includes the full Proton or `umu-run` command line (with **command arguments** after the game executable when configured), the umu decision (which runner the launch gets and why), the generated Steam launch-options string (with arguments after `%command%` when applicable), all exported environment variables (including merged **Profile custom** entries), and the trainer staging steps (if applicable). Trainer-only previews omit game command arguments.
+The dry run output includes the full Proton or `umu-run` command line (with **command arguments** after the game executable when configured), the umu decision (which runner the launch gets and why), the generated Steam launch-options string (with arguments after `%command%` when applicable), all exported environment variables (including merged **Profile custom** entries), and the trainer staging steps (if applicable). Trainer-only previews omit game command arguments. A trainer-only preview of a `steam_applaunch` profile shows what the trainer runs: method `proton_run`, `<Steam Proton> run <trainer>` on the Steam prefix (inside the trainer gamescope when it is enabled; umu is always off for Steam trainers), with its environment and working directory. It has no Steam launch-options string, which applies to the game only.
 
 ## Auto-Populate and Steam Discovery
 

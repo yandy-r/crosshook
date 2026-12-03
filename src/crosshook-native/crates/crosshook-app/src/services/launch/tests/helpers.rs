@@ -211,7 +211,7 @@ impl Harness {
         // plain 0755 stubs resolve without any uid games.
         let helper_dir = root.path().join("helpers");
         fs::create_dir_all(&helper_dir).unwrap();
-        for name in ["steam-launch-helper.sh", "steam-launch-trainer.sh"] {
+        for name in ["steam-launch-helper.sh", "steam-host-trainer-runner.sh"] {
             write_file(&helper_dir.join(name), "#!/bin/sh\nexit 0\n", 0o755);
         }
 

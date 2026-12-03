@@ -254,7 +254,6 @@ trap cleanup EXIT
 log "staging -> $STAGE_DIR"
 install -Dm755 "$BINARY_PATH"             "$STAGE_DIR/crosshook-native"
 install -Dm755 "$HELPERS_DIR/steam-launch-helper.sh"        "$STAGE_DIR/runtime-helpers/steam-launch-helper.sh"
-install -Dm755 "$HELPERS_DIR/steam-launch-trainer.sh"       "$STAGE_DIR/runtime-helpers/steam-launch-trainer.sh"
 install -Dm755 "$HELPERS_DIR/steam-host-trainer-runner.sh"  "$STAGE_DIR/runtime-helpers/steam-host-trainer-runner.sh"
 install -Dm644 "$ASSETS_DIR/icon-128.png" "$STAGE_DIR/icon-128.png"
 install -Dm644 "$ASSETS_DIR/icon-256.png" "$STAGE_DIR/icon-256.png"

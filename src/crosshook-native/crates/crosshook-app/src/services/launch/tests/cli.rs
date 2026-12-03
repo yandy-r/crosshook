@@ -24,7 +24,7 @@ use super::helpers::{seeded, session_context, Harness, LaunchCase, Metadata, GUA
 use crate::jobs::test_log_dir;
 
 const HELPER: &str = "steam-launch-helper.sh";
-const TRAINER_HELPER: &str = "steam-launch-trainer.sh";
+const SIBLING_HELPER: &str = "steam-host-trainer-runner.sh";
 
 fn log_dir(harness: &Harness) -> PrivateDir {
     Arc::try_unwrap(test_log_dir(harness.root.path()).expect("usable log dir")).expect("sole owner")
@@ -143,14 +143,14 @@ async fn a_scripts_dir_failing_the_trust_check_is_never_spawned() {
 
     // A writable sibling helper taints the directory.
     fs::set_permissions(&scripts, fs::Permissions::from_mode(0o700)).unwrap();
-    write_script(&scripts.join(TRAINER_HELPER), 0o777);
+    write_script(&scripts.join(SIBLING_HELPER), 0o777);
     assert_untrusted(&start_error(&harness, scripts.clone()).await);
 
     // A symlink is judged by its real target.
     let open = harness.root.path().join("open");
     fs::create_dir(&open).unwrap();
     write_script(&open.join(HELPER), 0o777);
-    fs::remove_file(scripts.join(TRAINER_HELPER)).unwrap();
+    fs::remove_file(scripts.join(SIBLING_HELPER)).unwrap();
     fs::remove_file(scripts.join(HELPER)).unwrap();
     symlink(open.join(HELPER), scripts.join(HELPER)).unwrap();
     assert_untrusted(&start_error(&harness, scripts).await);

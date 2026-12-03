@@ -111,7 +111,6 @@ jobs:
 
           install -Dm755 "dist/crosshook-native" "$stage_dir/crosshook-native"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-launch-helper.sh" "$stage_dir/runtime-helpers/steam-launch-helper.sh"
-          install -Dm755 "src/crosshook-native/runtime-helpers/steam-launch-trainer.sh" "$stage_dir/runtime-helpers/steam-launch-trainer.sh"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-host-trainer-runner.sh" "$stage_dir/runtime-helpers/steam-host-trainer-runner.sh"
 
           install -Dm644 "assets/icon-128.png" "$stage_dir/icon-128.png"

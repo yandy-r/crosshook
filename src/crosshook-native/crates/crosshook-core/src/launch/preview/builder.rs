@@ -13,21 +13,44 @@ use crate::launch::optimizations::{
     resolve_launch_directives_for_method,
 };
 use crate::launch::request::{
-    is_inside_gamescope_session, validate_all, LaunchRequest, ValidationError, METHOD_PROTON_RUN,
-    METHOD_STEAM_APPLAUNCH,
+    is_inside_gamescope_session, validate_all, LaunchRequest, LaunchValidationIssue,
+    ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 use crate::launch::runtime_helpers::is_unshare_net_available;
 use crate::launch::script_runner::{
     auto_direct_proton_steam_app_id, force_no_umu_for_launch_request, should_use_umu,
+    steam_trainer_request,
 };
 
 /// Builds a complete launch preview from a launch request.
 ///
 /// Assembles validation, directives, environment, command, and metadata
 /// into a single `LaunchPreview` struct for display in the frontend modal.
+///
+/// A Steam trainer-only launch runs as its `proton_run` twin
+/// ([`steam_trainer_request`]) with umu off, so it is previewed as that twin;
+/// validation still checks the Steam request the user launches.
 pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, String> {
-    let resolved_method = ResolvedLaunchMethod::from_request(request);
     let validation_issues = validate_all(request);
+    if force_no_umu_for_launch_request(request) {
+        build_preview(
+            &steam_trainer_request(request),
+            validation_issues,
+            /*force_no_umu=*/ true,
+        )
+    } else {
+        build_preview(request, validation_issues, /*force_no_umu=*/ false)
+    }
+}
+
+/// Builds the preview of the request that executes. `force_no_umu` mirrors
+/// the builders' umu opt-out for that request.
+fn build_preview(
+    request: &LaunchRequest,
+    validation_issues: Vec<LaunchValidationIssue>,
+    force_no_umu: bool,
+) -> Result<LaunchPreview, String> {
+    let resolved_method = ResolvedLaunchMethod::from_request(request);
     let gamescope_config = request.effective_gamescope_config();
 
     let inside_gamescope_session = is_inside_gamescope_session();
@@ -40,7 +63,6 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
     // Resolve launch directives (wrappers + optimization env).
     // `steam_applaunch` uses the same optimization catalog as `proton_run` for Steam Launch Options,
     // without going through `resolve_launch_directives` (which is proton_run-only on the request).
-    // Trainer-only launches use the same resolution path so previews match Proton-aligned semantics.
     // This can fail independently of validation (e.g., missing wrapper binary).
     let (directives, mut directives_error) = match request.resolved_method() {
         METHOD_STEAM_APPLAUNCH => match resolve_launch_directives_for_method(
@@ -95,7 +117,7 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
                     merge_optimization_and_custom_preview_env(request, directives, &mut env);
                 }
                 ResolvedLaunchMethod::ProtonRun => {
-                    collect_runtime_proton_environment(request, &mut env);
+                    collect_runtime_proton_environment(request, force_no_umu, &mut env);
                     merge_optimization_and_custom_preview_env(request, directives, &mut env);
                 }
                 ResolvedLaunchMethod::Native => {
@@ -115,6 +137,7 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
                 &gamescope_config,
                 gamescope_active,
                 argument_tokens,
+                force_no_umu,
             ) {
                 Ok(command) => Some(command),
                 Err(error) => {
@@ -170,7 +193,7 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
     };
 
     // These sections are independent of directive resolution.
-    let proton_setup = build_proton_setup(request, resolved_method.as_str());
+    let proton_setup = build_proton_setup(request, resolved_method.as_str(), force_no_umu);
     let trainer = build_trainer_info(request, resolved_method.as_str());
     let cleared_variables = if resolved_method != ResolvedLaunchMethod::Native {
         WINE_ENV_VARS_TO_CLEAR
@@ -184,7 +207,7 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
     let generated_at = chrono::Utc::now().to_rfc3339();
 
     let umu_decision = if resolved_method == ResolvedLaunchMethod::ProtonRun {
-        Some(build_umu_decision_preview(request))
+        Some(build_umu_decision_preview(request, force_no_umu))
     } else {
         None
     };
@@ -218,12 +241,15 @@ pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, St
 }
 
 /// Builds the diagnostic `umu_decision` field for `proton_run` previews.
-fn build_umu_decision_preview(request: &LaunchRequest) -> UmuDecisionPreview {
+fn build_umu_decision_preview(request: &LaunchRequest, force_no_umu: bool) -> UmuDecisionPreview {
     use crate::settings::UmuPreference;
     let requested = request.umu_preference;
-    let force_no_umu = force_no_umu_for_launch_request(request);
     let (will_use_umu, umu_run_path) = should_use_umu(request, force_no_umu);
     let reason = match (requested, umu_run_path.as_deref(), will_use_umu) {
+        _ if force_no_umu => {
+            "Steam trainer — direct Proton on the Steam prefix; umu is always off for Steam trainers"
+                .to_string()
+        }
         (_, _, true) => format!(
             "using umu-run at {}",
             umu_run_path.as_deref().unwrap_or("<unknown>")
@@ -253,7 +279,10 @@ fn build_umu_decision_preview(request: &LaunchRequest) -> UmuDecisionPreview {
         will_use_umu,
         reason,
         csv_coverage,
-        gameid_resolution: request.resolved_umu_game_id.clone(),
+        // A GAMEID applies only when umu can run; a Steam trainer never uses it.
+        gameid_resolution: (!force_no_umu)
+            .then(|| request.resolved_umu_game_id.clone())
+            .flatten(),
     }
 }
 

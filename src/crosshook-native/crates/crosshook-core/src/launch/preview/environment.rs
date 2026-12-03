@@ -9,8 +9,7 @@ use crate::launch::runtime_helpers::{
     STEAM_APP_ID_ENV_KEYS,
 };
 use crate::launch::script_runner::{
-    force_no_umu_for_launch_request, proton_path_dirname, resolve_launch_proton_path,
-    should_use_umu,
+    proton_path_dirname, resolve_launch_proton_path, should_use_umu,
 };
 
 /// Collects host environment variables that will be passed through to the launch command.
@@ -57,12 +56,13 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
 /// Uses `resolve_wine_prefix_path()` heuristic for WINEPREFIX resolution,
 /// which differs from `steam_applaunch` (hardcoded `{compatdata}/pfx`). On the
 /// umu-run path WINEPREFIX is the compat-data directory, as the builders pass it.
+/// `force_no_umu` mirrors the builders' umu opt-out for this request.
 pub(super) fn collect_runtime_proton_environment(
     request: &LaunchRequest,
+    force_no_umu: bool,
     env: &mut Vec<PreviewEnvVar>,
 ) {
     let resolved_paths = resolve_proton_paths(Path::new(request.runtime.prefix_path.trim()));
-    let force_no_umu = force_no_umu_for_launch_request(request);
     let (use_umu, _umu_run_path) = should_use_umu(request, force_no_umu);
     let compat_data_path = resolved_paths
         .compat_data_path
@@ -109,16 +109,22 @@ pub(super) fn collect_runtime_proton_environment(
         });
     }
 
-    let proton_verb = if request.launch_trainer_only {
-        "runinprefix"
+    // The trainer builder passes PROTON_VERB to umu-run only; a direct Proton
+    // trainer takes the verb as an argument.
+    let proton_verb = if !request.launch_trainer_only {
+        Some("waitforexitandrun")
+    } else if use_umu {
+        Some("runinprefix")
     } else {
-        "waitforexitandrun"
+        None
     };
-    env.push(PreviewEnvVar {
-        key: "PROTON_VERB".to_string(),
-        value: proton_verb.to_string(),
-        source: EnvVarSource::ProtonRuntime,
-    });
+    if let Some(proton_verb) = proton_verb {
+        env.push(PreviewEnvVar {
+            key: "PROTON_VERB".to_string(),
+            value: proton_verb.to_string(),
+            source: EnvVarSource::ProtonRuntime,
+        });
+    }
 
     let pressure_vessel_paths = collect_pressure_vessel_paths(request).join(":");
     env.push(PreviewEnvVar {
