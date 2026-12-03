@@ -35,9 +35,9 @@ pub trait HealthPort: 'static {
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>>;
     /// The favorite profile names (metadata only).
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
-    /// Checks one profile's version status (Classic `check_version_status`); the
-    /// result lands in metadata and shows after the next batch.
-    fn check_version(&self, name: String) -> LocalFuture<Result<(), ServiceError>>;
+    /// Checks one profile's version status (Classic `check_version_status`) and returns
+    /// it (`game_updated`, …). The service does not store it.
+    fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>>;
 }
 
 /// The production port over the bootstrapped app.
@@ -64,9 +64,12 @@ impl AppHealth {
 }
 
 impl HealthPort for AppHealth {
-    fn check_version(&self, name: String) -> LocalFuture<Result<(), ServiceError>> {
+    fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
         let version = self.app.services().version.clone();
-        self.run(async move { version.check_status(name).await.map(|_| ()) })
+        self.run(async move {
+            let result = version.check_status(name).await?;
+            Ok(result.status.as_str().to_owned())
+        })
     }
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
@@ -144,10 +147,14 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
             }),
             HealthEffect::CheckVersion { name } => Box::pin(async move {
                 // Errors are ignored, as in Classic: the scan moves to the next profile.
-                if let Err(error) = port.check_version(name.clone()).await {
-                    tracing::debug!(%error, "version check failed");
-                }
-                Some(HealthIntent::VersionChecked(name))
+                let status = match port.check_version(name.clone()).await {
+                    Ok(status) => Some(status),
+                    Err(error) => {
+                        tracing::debug!(%error, "version check failed");
+                        None
+                    }
+                };
+                Some(HealthIntent::VersionChecked { name, status })
             }),
             HealthEffect::LoadFavorites => {
                 Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })

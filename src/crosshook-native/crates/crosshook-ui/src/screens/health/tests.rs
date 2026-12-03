@@ -50,9 +50,9 @@ impl HealthPort for Fake {
         Box::pin(std::future::ready(answer))
     }
 
-    fn check_version(&self, name: String) -> LocalFuture<Result<(), ServiceError>> {
+    fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
         self.0.borrow_mut().versions.push(name);
-        Box::pin(std::future::ready(Ok(())))
+        Box::pin(std::future::ready(Ok("matched".to_owned())))
     }
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {

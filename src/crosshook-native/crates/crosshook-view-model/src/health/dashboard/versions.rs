@@ -1,6 +1,9 @@
 //! "Check All Versions": every displayed profile's version status, one at a time.
 
+use std::sync::Arc;
+
 use super::{HealthDashboard, HealthEffect, VersionScan};
+use crate::health::model::{Metadata, Report};
 
 impl HealthDashboard {
     /// The version scan's `(done, total)`, while it runs.
@@ -23,6 +26,7 @@ impl HealthDashboard {
             .collect();
         let total = queue.len();
         let first = queue.pop_front();
+        self.version_statuses.clear();
         self.version_scan = Some(VersionScan {
             done: 0,
             total,
@@ -34,11 +38,19 @@ impl HealthDashboard {
             .collect()
     }
 
-    /// One check finished (errors are ignored, as in Classic): the next one, or the batch.
-    pub(super) fn version_checked(&mut self, _name: &str) -> Vec<HealthEffect> {
+    /// One check finished (errors are ignored, as in Classic): its status is kept, then
+    /// the next check runs, or the batch.
+    pub(super) fn version_checked(
+        &mut self,
+        name: String,
+        status: Option<String>,
+    ) -> Vec<HealthEffect> {
         let Some(scan) = self.version_scan.as_mut() else {
             return Vec::new();
         };
+        if let Some(status) = status {
+            self.version_statuses.insert(name, status);
+        }
         scan.done += 1;
         if let Some(name) = scan.queue.pop_front() {
             return vec![HealthEffect::CheckVersion { name }];
@@ -49,5 +61,25 @@ impl HealthDashboard {
             return Vec::new();
         }
         vec![self.start_batch(true)]
+    }
+
+    /// `report` with the status the last version scan computed for it, if any.
+    pub(super) fn overlay_version(&self, report: Arc<Report>) -> Arc<Report> {
+        let Some(status) = self.version_statuses.get(&report.name) else {
+            return report;
+        };
+        let Some(metadata) = report.metadata.as_ref() else {
+            return report;
+        };
+        if metadata.version_status.as_deref() == Some(status.as_str()) {
+            return report;
+        }
+        Arc::new(Report {
+            metadata: Some(Metadata {
+                version_status: Some(status.clone()),
+                ..metadata.clone()
+            }),
+            ..(*report).clone()
+        })
     }
 }

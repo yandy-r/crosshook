@@ -45,19 +45,57 @@ fn check_all_versions_runs_one_at_a_time_then_rescans() {
         // A second press while it runs does nothing.
         .step(HealthIntent::CheckVersions, [])
         .step(
-            HealthIntent::VersionChecked("a".into()),
+            checked("a", Some("game_updated")),
             [HealthEffect::CheckVersion { name: "b".into() }],
         )
         .assert_state(|vm| assert_eq!(vm.version_progress(), Some((1, 2))))
-        .step(
-            HealthIntent::VersionChecked("b".into()),
-            [HealthEffect::Batch { seq: 2 }],
-        )
+        .step(checked("b", None), [HealthEffect::Batch { seq: 2 }])
         .assert_state(|vm| {
             assert_eq!(vm.version_progress(), None);
             assert!(vm.loading());
             assert_eq!(vm.announcement(), None, "no announcement, as in Classic");
         });
+}
+
+fn checked(name: &str, status: Option<&str>) -> HealthIntent {
+    HealthIntent::VersionChecked {
+        name: name.into(),
+        status: status.map(str::to_owned),
+    }
+}
+
+fn version(vm: &HealthDashboard, name: &str) -> Option<String> {
+    vm.report(name)
+        .and_then(|r| r.metadata.as_ref())
+        .and_then(|m| m.version_status.clone())
+}
+
+#[test]
+fn computed_statuses_show_over_the_stored_snapshot_until_a_profile_change() {
+    let mut vm = loaded(&["a", "b"]);
+    let stored = vm.summary().cloned().expect("summary");
+    vm.reduce(HealthIntent::CheckVersions);
+    vm.reduce(checked("a", Some("game_updated")));
+    // A failed check keeps the stored status.
+    let batch = vm.reduce(checked("b", None));
+    assert_eq!(batch, [HealthEffect::Batch { seq: 2 }]);
+    // The batch reads the stored snapshot, which the check did not update.
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 2,
+        result: Ok(stored.clone()),
+    });
+    assert_eq!(version(&vm, "a").as_deref(), Some("game_updated"));
+    assert_eq!(version(&vm, "b"), None);
+    // A profile change or game exit can record a new snapshot: the stored one wins.
+    assert_eq!(
+        vm.reduce(HealthIntent::ProfilesChanged),
+        [HealthEffect::Batch { seq: 3 }]
+    );
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 3,
+        result: Ok(stored),
+    });
+    assert_eq!(version(&vm, "a"), None);
 }
 
 #[test]
@@ -80,9 +118,7 @@ fn a_scan_ending_during_a_user_batch_reruns_once_after_it() {
         [HealthEffect::Batch { seq: 2 }]
     );
     // The scan ends while the user's batch runs: it waits, then one quiet re-run.
-    assert!(vm
-        .reduce(HealthIntent::VersionChecked("a".into()))
-        .is_empty());
+    assert!(vm.reduce(checked("a", None)).is_empty());
     assert_eq!(
         vm.reduce(HealthIntent::BatchLoaded {
             seq: 2,
