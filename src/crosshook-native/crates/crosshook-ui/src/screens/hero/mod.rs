@@ -11,11 +11,12 @@
 //! card, the game's other profiles, favorites, Currently Playing) comes in each frame as a
 //! [`HeroContext`], so nothing is copied out of the Library's view-model.
 //!
-//! - **Tabs.** Overview, Profiles and Trainer (M2-10) are ported. Launch options
-//!   (M3-08), History (M4-13) and Compatibility (M4-14) show an "Open in Classic"
-//!   placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the visible tabs
-//!   ([`PrevHeroTab`] / [`NextHeroTab`]; the gamepad layer (YAN-839) is to map
-//!   LB/RB to the same actions).
+//! - **Tabs.** Overview, Profiles, Launch options (M3-08) and Trainer (M2-10)
+//!   are ported. History (M4-13) and Compatibility (M4-14) show an "Open in
+//!   Classic" placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the
+//!   visible tabs ([`PrevHeroTab`] / [`NextHeroTab`]). With a tab router
+//!   ([`HeroScreen::set_tab_router`]) every tab the user picks is a history
+//!   location the shell pushes and restores (M3-08).
 //! - **Scrolling.** The whole page (header, strip and panel) is one scroll container the
 //!   shell registers with the focus layer, so a keyboard or gamepad move reveals the focused
 //!   control, and a deck-height window keeps most of its height for the panel.
@@ -24,16 +25,19 @@
 //! - **Editor.** Profiles mounts the workspace for its active profile. The shell and Hero
 //!   wait for its autosave before leaving the profile or handing off to Classic.
 //! - **Launch.** The Launch button sends [`HeroEvent::Launch`], which the shell hands to the
-//!   launch flow (M2-07), and shows the Launch options tab. That tab draws the flow's launch
-//!   section (buttons, warnings, the launch panel) above the Classic card for the options
-//!   M3-08 ports.
+//!   launch flow (M2-07), and shows the Launch options tab. That tab ([`launch_tab`]) draws
+//!   the flow's launch section (buttons, warnings, the launch panel) above the launch
+//!   options sub-tabs (M3-01, M3-02) bound to the active profile.
 
+mod handoff;
 mod header;
 mod known_good;
+pub mod launch_tab;
 mod overview;
 mod placeholder;
 mod profile_workspace;
 mod profiles_tab;
+mod tab_routing;
 pub mod trainer_tab;
 
 use std::rc::Rc;
@@ -57,7 +61,10 @@ use gpui::{
 
 use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort, UiEvent};
 use crate::media::{CoverArt, CoverSource};
+use crate::screens::launch::subtabs::{LaunchOptionsHost, LaunchSubTabs};
 use crate::screens::profiles::workspace::ProfileWorkspaceView;
+
+pub use tab_routing::TabRouter;
 
 actions!(
     crosshook_hero,
@@ -107,6 +114,10 @@ pub struct HeroHost {
     /// Discover's link to the app for the Trainer tab's TrainerDiscovery
     /// modal; `None` hides the Find-a-trainer entry.
     pub discover: Option<crate::screens::discover::DiscoverHost>,
+    /// The launch options sub-tabs of the Launch options tab (M3-08); the
+    /// shell adds its overlays, announcer, nag board and history router.
+    /// `None` draws the launch section only.
+    pub launch_options: Option<LaunchOptionsHost>,
 }
 
 /// What the screen asks the shell to do.
@@ -139,6 +150,9 @@ pub enum HeroEvent {
     ToggleFavorite(String),
     /// Ctrl+PgUp/PgDn (or LB/RB) changed the tab: focus on the strip follows the selection.
     TabCycled,
+    /// The shown Launch options tab was activated again from the strip (Enter or A): focus
+    /// moves into it, onto the launch options sub-tab strip.
+    EnterLaunchOptions,
     /// Mark Known-Good finished: the shell shows `notice` as a toast.
     Notice(ExchangeNotice),
 }
@@ -170,6 +184,8 @@ pub struct HeroScreen {
     known_good: Option<Rc<dyn ProfileExchangePort>>,
     exchange: ProfileExchange,
     trainer: Entity<trainer_tab::TrainerTab>,
+    launch_options: Option<Entity<LaunchSubTabs>>,
+    tab_router: Option<TabRouter>,
     scroll: ScrollHandle,
     workspace: Option<Entity<ProfileWorkspaceView>>,
     editor_profile: Option<String>,
@@ -191,8 +207,14 @@ impl HeroScreen {
                 cx,
             )
         });
+        let launch_options = host
+            .launch_options
+            .map(|options| cx.new(|cx| LaunchSubTabs::new(options, cx)));
         let mut subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
         subscriptions.push(cx.observe(&trainer, |_, _, cx| cx.notify()));
+        if let Some(options) = &launch_options {
+            subscriptions.push(cx.observe(options, |_, _, cx| cx.notify()));
+        }
         let events = (host.events)(cx);
         let exchange = ProfileExchange::new(
             host.known_good
@@ -206,6 +228,8 @@ impl HeroScreen {
             known_good: host.known_good,
             exchange,
             trainer,
+            launch_options,
+            tab_router: None,
             scroll: ScrollHandle::new(),
             workspace: None,
             editor_profile: None,
@@ -294,6 +318,9 @@ impl HeroScreen {
             self.trainer
                 .update(cx, |tab, cx| tab.refresh_if_clean(method, cx));
         }
+        if let Some(options) = &self.launch_options {
+            options.update(cx, |options, cx| options.on_ui_event(&event, cx));
+        }
         for intent in crate::bridge::hero_intents(event.clone()) {
             self.send(intent, cx);
         }
@@ -332,37 +359,7 @@ impl HeroScreen {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
                 HeroEffect::OpenInClassic { tab, profile } => {
-                    // Hand off only once pending trainer writes commit, so
-                    // quitting the native UI cannot cancel a save in flight
-                    // or destroy a retained draft. A failed or conflicting
-                    // write cancels the handoff: the native UI stays open
-                    // on the Trainer tab, where Retry and the conflict
-                    // controls are. With nothing pending the event goes
-                    // out directly.
-                    if !self.trainer.read(cx).has_unsaved() {
-                        cx.emit(HeroEvent::OpenInClassic { tab, profile });
-                        continue;
-                    }
-                    let weak = cx.weak_entity();
-                    self.trainer.update(cx, |trainer, cx| {
-                        trainer.settle_then(
-                            std::rc::Rc::new(move |settled, cx| {
-                                if settled {
-                                    let profile = profile.clone();
-                                    weak.update(cx, move |_screen, cx| {
-                                        cx.emit(HeroEvent::OpenInClassic { tab, profile });
-                                    })
-                                    .ok();
-                                } else {
-                                    weak.update(cx, |screen, cx| {
-                                        screen.send(HeroIntent::SelectTab(HeroTab::Trainer), cx);
-                                    })
-                                    .ok();
-                                }
-                            }),
-                            cx,
-                        );
-                    });
+                    self.hand_off_when_settled(tab, profile, cx);
                 }
                 load => {
                     call(cx, self.runner.run(load), |screen, answer, cx| {
@@ -415,33 +412,14 @@ pub fn build(
     )
     .label(TABS_LABEL)
     .zone(Zone::Content)
-    .on_select(move |&t, _, cx| {
-        select.update(cx, |s, cx| s.send(HeroIntent::SelectTab(t), cx));
+    .on_select(move |&t, window, cx| {
+        select.update(cx, |s, cx| s.request_tab(t, window, cx));
     })
     .build(focus, window, cx);
     let panel = match tab {
         HeroTab::Overview => overview::build(screen, ctx, &theme, focus, window, cx),
         HeroTab::Profiles => profiles_tab::build(screen, ctx, &theme, focus, window, cx),
-        HeroTab::LaunchOptions => match ctx.launch.clone() {
-            Some(flow) => div()
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(16.0))
-                .child(crate::screens::launch::actions::build(
-                    &flow, &theme, focus, window, cx,
-                ))
-                .child(placeholder::build(
-                    screen,
-                    HeroTab::LaunchOptions,
-                    ctx,
-                    &theme,
-                    focus,
-                    window,
-                    cx,
-                ))
-                .into_any_element(),
-            None => placeholder::build(screen, tab, ctx, &theme, focus, window, cx),
-        },
+        HeroTab::LaunchOptions => launch_tab::build(screen, ctx, &theme, focus, window, cx),
         HeroTab::Trainer => {
             let trainer = screen.read(cx).trainer.clone();
             trainer_tab::build(&trainer, screen, ctx, &theme, focus, window, cx)
@@ -458,11 +436,11 @@ pub fn build(
         .flex_col()
         .gap(theme.spacing(16.0))
         .key_context(HERO_CONTEXT)
-        .on_action(move |_: &PrevHeroTab, _, cx| {
-            prev.update(cx, |s, cx| s.cycle(TabStep::Prev, cx));
+        .on_action(move |_: &PrevHeroTab, window, cx| {
+            prev.update(cx, |s, cx| s.request_cycle(TabStep::Prev, window, cx));
         })
-        .on_action(move |_: &NextHeroTab, _, cx| {
-            next.update(cx, |s, cx| s.cycle(TabStep::Next, cx));
+        .on_action(move |_: &NextHeroTab, window, cx| {
+            next.update(cx, |s, cx| s.request_cycle(TabStep::Next, window, cx));
         })
         .child(header)
         .child(

@@ -83,6 +83,16 @@ fn open_on_tab(
             screen.send(HeroIntent::SelectTab(tab), cx);
         });
         cx.run_until_parked();
+        if tab == HeroTab::LaunchOptions {
+            // The headless window takes no keyboard focus, so instead of
+            // entering the tab (the gpui tests cover the focus) the page
+            // scrolls to its end, where the sub-tab strip and the first
+            // sub-tab's body are drawn (M3-08).
+            cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
+            cx.update(|cx| hero.read(cx).scroll_handle().scroll_to_bottom());
+            cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
+            cx.run_until_parked();
+        }
     }
     Ok(window)
 }
@@ -110,6 +120,7 @@ fn host() -> ShellHost {
             trainer: None,
             trainer_clipboard: None,
             discover: None,
+            launch_options: Some(super::fixed_launch_options::host()),
         }),
         launch: Some(fake_launch::launch_host(
             &fake_launch::FakeLaunch::default(),

@@ -10,7 +10,8 @@ use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, AnyElement, App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window,
+    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
 };
 
 use super::header::{chip, display_name, health_tone, method_id};
@@ -31,14 +32,16 @@ pub(super) fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (game, active, profile, health, metadata) = {
-        let vm = &screen.read(cx).vm;
+    let (game, active, profile, health, metadata, optimizations) = {
+        let s = screen.read(cx);
+        let vm = &s.vm;
         (
             vm.game().unwrap_or_default().to_owned(),
             vm.active_profile().unwrap_or_default().to_owned(),
             vm.profile().cloned().unwrap_or_default(),
             vm.health().cloned().unwrap_or_default(),
             vm.metadata().cloned().unwrap_or_default(),
+            super::launch_tab::shown_optimizations(s, cx),
         )
     };
     let tab_button = |id: &'static str, label: &'static str, tab: HeroTab| {
@@ -49,8 +52,8 @@ pub(super) fn build(
             label,
             None,
             ButtonVariant::Secondary,
-            move |_, cx| {
-                screen.update(cx, |s, cx| s.send(HeroIntent::SelectTab(tab), cx));
+            move |window, cx| {
+                screen.update(cx, |s, cx| s.request_tab(tab, window, cx));
             },
         )
     };
@@ -125,6 +128,11 @@ pub(super) fn build(
                 p.and_then(|p| p.method).map_or("Not available", method_id),
                 false,
             ))
+            .child({
+                let summary = optimizations_summary(optimizations.as_deref());
+                let selector = format!("hero.overview.optimizations:{summary}");
+                kv(theme, "Optimizations", summary, false).debug_selector(move || selector)
+            })
             .child(kv(
                 theme,
                 "Command",
@@ -165,6 +173,16 @@ pub(super) fn build(
 }
 
 /// An Overview action card: title, description and its button, then key/value lines.
+/// The launch summary's optimizations line: how many are enabled.
+pub fn optimizations_summary(enabled: Option<&[String]>) -> String {
+    match enabled.map(<[String]>::len) {
+        None => "Not available".to_owned(),
+        Some(0) => "None enabled".to_owned(),
+        Some(1) => "1 enabled".to_owned(),
+        Some(n) => format!("{n} enabled"),
+    }
+}
+
 fn action_card(
     theme: &Theme,
     title: &'static str,

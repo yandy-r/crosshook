@@ -79,19 +79,9 @@ impl HeroDetailViewModel {
     }
 
     fn cycle(&mut self, step: TabStep) {
-        let Some(current) = self.tab() else {
-            return;
-        };
-        let tabs = self.visible_tabs();
-        let Some(index) = tabs.iter().position(|&tab| tab == current) else {
-            self.show_tab(tabs.first().copied().unwrap_or_default());
-            return;
-        };
-        let next = match step {
-            TabStep::Next => (index + 1) % tabs.len(),
-            TabStep::Prev => (index + tabs.len() - 1) % tabs.len(),
-        };
-        self.show_tab(tabs[next]);
+        if let Some(tab) = self.cycle_target(step) {
+            self.show_tab(tab);
+        }
     }
 
     fn requested_tab(&self, game: &str, tab: TabRequest) -> HeroTab {

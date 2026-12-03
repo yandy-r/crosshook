@@ -283,7 +283,8 @@ fn history_waits_for_the_mounted_editor_in_both_directions(cx: &mut TestAppConte
     cx.executor().advance_clock(Duration::from_millis(350));
     cx.run_until_parked();
     backend.answer("latest", true, cx);
-    assert!(tab(&shell, cx).is_none());
+    // "Edit profile" was a history location (M3-08): Back returns to Overview.
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Overview));
 
     shell.update_in(cx, |shell, window, cx| {
         shell.go_forward(window, cx);
@@ -402,7 +403,8 @@ fn renaming_the_hero_anchor_keeps_the_editor_and_history(cx: &mut TestAppContext
 
     shell.update_in(cx, Shell::go_back);
     settle(cx);
-    assert!(tab(&shell, cx).is_none());
+    // "Edit profile" was a history location (M3-08): Back returns to Overview.
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Overview));
     shell.update_in(cx, Shell::go_forward);
     settle(cx);
     assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));

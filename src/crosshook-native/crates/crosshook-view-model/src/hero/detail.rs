@@ -102,6 +102,9 @@ pub struct HeroProfile {
     pub pre_launch_hooks: usize,
     /// Post-exit hooks configured.
     pub post_exit_hooks: usize,
+    /// `launch.optimizations.enabled_option_ids`, in saved order (the
+    /// Overview's launch summary, M3-08).
+    pub launch_optimizations: Vec<String>,
     /// Network isolation enabled.
     pub network_isolation: bool,
     /// Trainer type catalog id (`"unknown"` when unset).
@@ -410,6 +413,23 @@ impl HeroDetailViewModel {
     #[must_use]
     pub fn tab(&self) -> Option<HeroTab> {
         self.open.as_ref().map(|open| open.tab)
+    }
+
+    /// The tab [`HeroIntent::CycleTab`] with `step` would show: the next or
+    /// previous visible tab, wrapping at both ends, or the first visible tab
+    /// when the shown one is hidden. `None` while no game is open.
+    #[must_use]
+    pub fn cycle_target(&self, step: TabStep) -> Option<HeroTab> {
+        let current = self.tab()?;
+        let tabs = self.visible_tabs();
+        let Some(index) = tabs.iter().position(|&tab| tab == current) else {
+            return Some(tabs.first().copied().unwrap_or_default());
+        };
+        let next = match step {
+            TabStep::Next => (index + 1) % tabs.len(),
+            TabStep::Prev => (index + tabs.len() - 1) % tabs.len(),
+        };
+        Some(tabs[next])
     }
 
     /// The remembered tab of `game`, if it was ever opened this session.

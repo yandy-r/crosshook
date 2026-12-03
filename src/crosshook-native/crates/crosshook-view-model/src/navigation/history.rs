@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 
 use crate::hero::HeroTab;
 use crate::install::InstallTab;
+use crate::launch::options::LaunchSubTab;
 use crate::library::LibraryFilter;
 use crate::profile::AutosaveEvent;
 use crate::settings::SettingsSection;
@@ -19,6 +20,34 @@ pub struct HeroLocation {
     pub profile: String,
     /// The selected Hero Detail tab.
     pub tab: HeroTab,
+    /// The launch options sub-tab shown, only on the Launch options tab
+    /// (M3-08): `None` on every other tab, and on Launch options before a
+    /// sub-tab was chosen or captured. Two Launch options locations that
+    /// differ only by sub-tab are different locations, so Back returns to
+    /// the previous sub-tab.
+    pub launch_tab: Option<LaunchSubTab>,
+}
+
+impl HeroLocation {
+    /// `profile` on `tab`, with no sub-tab.
+    #[must_use]
+    pub fn new(profile: impl Into<String>, tab: HeroTab) -> Self {
+        Self {
+            profile: profile.into(),
+            tab,
+            launch_tab: None,
+        }
+    }
+
+    /// The same location on Launch options' `sub_tab`. Other tabs have no
+    /// sub-tab, so the location is returned unchanged.
+    #[must_use]
+    pub fn with_launch_tab(mut self, sub_tab: LaunchSubTab) -> Self {
+        if self.tab == HeroTab::LaunchOptions {
+            self.launch_tab = Some(sub_tab);
+        }
+        self
+    }
 }
 
 /// The view state retained when a route leaves the screen.
@@ -88,12 +117,19 @@ pub enum Navigation<R> {
     Redirect(RouteState<R>),
     /// Go to the preceding location.
     Back,
+    /// Go back this many locations at once (one transition); the skipped
+    /// entries move to the forward stack in order, as repeated
+    /// [`Navigation::Back`] would. Ignored when fewer entries exist.
+    BackBy(usize),
     /// Go to the next location.
     Forward,
     /// Snapshot scroll and selection without changing the destination.
     RememberViewport(Viewport),
     /// Remember the visible Hero tab without adding a navigation entry.
     RememberHeroTab(HeroTab),
+    /// Remember the visible launch options sub-tab of the Launch options
+    /// tab without adding a navigation entry (M3-08); ignored on other tabs.
+    RememberLaunchSubTab(LaunchSubTab),
     /// Snapshot the Library filter (set from the toolbar) into the current
     /// entry without adding a navigation entry, so leaving and returning —
     /// or pushing a quick-filter location — keeps it as the Back target.
@@ -161,6 +197,12 @@ impl<R> NavHistory<R> {
         self.back.len()
     }
 
+    /// How many back steps reach the newest earlier entry matching `pred`,
+    /// if any (a Hero page's Back leaves every tab entry of that game).
+    pub fn back_steps_to(&self, pred: impl Fn(&RouteState<R>) -> bool) -> Option<usize> {
+        self.back.iter().rev().position(pred).map(|index| index + 1)
+    }
+
     /// Number of entries available to a forward action.
     pub fn forward_len(&self) -> usize {
         self.forward.len()
@@ -173,9 +215,11 @@ impl<R: PartialEq> NavHistory<R> {
         match intent {
             Navigation::Push(to) | Navigation::Redirect(to) => !self.current.same_location(to),
             Navigation::Back => self.can_go_back(),
+            Navigation::BackBy(steps) => *steps > 0 && self.back.len() >= *steps,
             Navigation::Forward => self.can_go_forward(),
             Navigation::RememberViewport(_)
             | Navigation::RememberHeroTab(_)
+            | Navigation::RememberLaunchSubTab(_)
             | Navigation::RememberLibraryFilter(_)
             | Navigation::RememberSettingsSection(_)
             | Navigation::RememberInstallTab(_)
@@ -218,6 +262,14 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
                 };
                 push_capped(&mut self.forward, std::mem::replace(&mut self.current, to));
             }
+            Navigation::BackBy(steps) if navigates => {
+                for _ in 0..steps {
+                    if let Some(to) = self.back.pop_back() {
+                        push_capped(&mut self.forward, std::mem::replace(&mut self.current, to));
+                    }
+                }
+            }
+            Navigation::BackBy(_) => return Vec::new(),
             Navigation::Forward => {
                 let Some(to) = self.forward.pop_back() else {
                     return Vec::new();
@@ -230,7 +282,18 @@ impl<R: PartialEq> ViewModel for NavHistory<R> {
             }
             Navigation::RememberHeroTab(tab) => {
                 if let Some(hero) = &mut self.current.hero {
-                    hero.tab = tab;
+                    if hero.tab != tab {
+                        hero.tab = tab;
+                        hero.launch_tab = None;
+                    }
+                }
+                return Vec::new();
+            }
+            Navigation::RememberLaunchSubTab(sub_tab) => {
+                if let Some(hero) = &mut self.current.hero {
+                    if hero.tab == HeroTab::LaunchOptions {
+                        hero.launch_tab = Some(sub_tab);
+                    }
                 }
                 return Vec::new();
             }

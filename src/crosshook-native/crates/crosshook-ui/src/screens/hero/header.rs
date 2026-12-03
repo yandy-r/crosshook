@@ -182,10 +182,8 @@ pub(super) fn build(
             "Edit profile",
             Some(Icon::Pencil),
             ButtonVariant::Secondary,
-            move |_, cx| {
-                screen.update(cx, |s, cx| {
-                    s.send(HeroIntent::SelectTab(HeroTab::Profiles), cx);
-                });
+            move |window, cx| {
+                screen.update(cx, |s, cx| s.request_tab(HeroTab::Profiles, window, cx));
             },
         )
     };

@@ -162,6 +162,7 @@ fn the_tab_is_remembered_per_game_and_explicit_requests_win() {
         .step(HeroIntent::SelectTab(HeroTab::History), [])
         .step(HeroIntent::Close, [])
         .assert_state(|vm| {
+            assert_eq!(vm.cycle_target(TabStep::Next), None);
             assert!(!vm.is_open());
             assert_eq!(vm.remembered_tab("a"), Some(HeroTab::History));
         })
@@ -220,7 +221,10 @@ fn cycling_wraps_through_the_visible_tabs() {
     vm.reduce(open("a", TabRequest::Remembered));
     let mut seen = vec![vm.tab().unwrap()];
     for _ in 0..HeroTab::ALL.len() {
+        // The shell routes a cycle through history with the same target.
+        let target = vm.cycle_target(TabStep::Next);
         assert!(vm.reduce(HeroIntent::CycleTab(TabStep::Next)).is_empty());
+        assert_eq!(target, vm.tab());
         seen.push(vm.tab().unwrap());
     }
     let mut expected = HeroTab::ALL.to_vec();

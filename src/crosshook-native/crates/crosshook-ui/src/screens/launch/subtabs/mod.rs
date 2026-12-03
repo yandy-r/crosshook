@@ -56,8 +56,11 @@
 //!    are `launch.tab.{i}` in `Zone::Content`, so Left/Right/Home/End and the
 //!    D-pad come from the `TabStrip`; LB/RB keep their app-wide zone meaning.
 //!
-//! Sub-tab switches push no navigation-history entry: the M2 model remembers
-//! the Hero tab, as it does for Hero tabs. All state is runtime-only.
+//! 7. Give [`LaunchOptionsHost::on_select`] to record sub-tab switches in the
+//!    navigation history (M3-08): a pick goes to the host, which pushes the
+//!    location and shows it with [`LaunchSubTabs::restore_tab`] (which waits
+//!    for its profile when that is not shown yet). Without it a pick selects
+//!    in place. All state is runtime-only.
 
 pub(crate) mod capability;
 mod chip;
@@ -66,6 +69,7 @@ mod environment_tab;
 mod events;
 pub mod gamescope_form;
 mod gamescope_tab;
+mod history;
 mod host;
 mod mangohud_tab;
 mod offline_tab;
@@ -77,7 +81,7 @@ mod section;
 mod steam_options_tab;
 
 #[cfg(all(test, feature = "test-support"))]
-mod tests;
+pub(crate) mod tests;
 
 use std::rc::Rc;
 
@@ -91,7 +95,7 @@ use crosshook_widgets::overlay::Politeness;
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, Subscription, Window,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
 };
 
 use crate::bridge::{SteamPreviewRequest, UiEvent};
@@ -100,7 +104,7 @@ use crate::screens::autosave_chip::AutosaveChip;
 pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
 pub use gamescope_tab::{GamescopeSpec, GamescopeTab};
-pub use host::{LaunchOptionsHost, LaunchProfile};
+pub use host::{LaunchOptionsHost, LaunchProfile, SelectSubTabFn};
 pub use mangohud_tab::{MangoHudSpec, MangoHudTab};
 pub use offline_tab::OfflineTab;
 pub use optimizations_tab::{OptimizationsSpec, OptimizationsTab};
@@ -146,6 +150,8 @@ pub struct LaunchSubTabs {
     offline_concern: bool,
     /// The chip label last spoken.
     announced: Option<String>,
+    /// A history restore for a profile not shown yet: `(profile, tab)`.
+    pending_restore: Option<(String, LaunchSubTab)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -218,6 +224,7 @@ impl LaunchSubTabs {
             protondb,
             offline_concern: false,
             announced: None,
+            pending_restore: None,
             _subscriptions: subscriptions,
         };
         this.sync_gamescope_session(cx);
@@ -317,9 +324,11 @@ impl LaunchSubTabs {
         } = next.clone();
         self.profile = Some(next);
         if !same {
-            // Another profile: the first visible tab, with the guard reset.
+            // Another profile: the first visible tab, with the guard reset,
+            // unless history restores one of its sub-tabs.
             self.strip = Some(LaunchSubTabState::new(method));
             self.offline_concern = false;
+            self.apply_pending_restore(&name);
         } else if let Some(strip) = self.strip.as_mut() {
             strip.reduce(LaunchSubTabIntent::MethodChanged(method));
         }
@@ -430,6 +439,7 @@ impl LaunchSubTabs {
             )
         };
         let select = tabs.clone();
+        let route = tabs.read(cx).host.on_select.clone();
         let strip = TabStrip::new(
             TABS_PREFIX,
             strip
@@ -441,7 +451,10 @@ impl LaunchSubTabs {
         )
         .label(TABS_LABEL)
         .zone(Zone::Content)
-        .on_select(move |&tab, _, cx| select.update(cx, |this, cx| this.select(tab, cx)))
+        .on_select(move |&tab, window, cx| match &route {
+            Some(route) if select.read(cx).selected() != Some(tab) => route(tab, window, cx),
+            _ => select.update(cx, |this, cx| this.select(tab, cx)),
+        })
         .build(focus, window, cx);
         let (retry, resolve) = (tabs.clone(), tabs.clone());
         let chip = AutosaveChip::new(CHIP_PREFIX, merged.status)
@@ -490,7 +503,16 @@ impl LaunchSubTabs {
             .gap(theme.spacing(12.0))
             .debug_selector(|| "launch.options".into())
             .child(hidden_heading("launch.options.heading", HEADING))
-            .child(div().debug_selector(|| "launch.tabs".into()).child(strip))
+            // A column narrower than the strip (the deck bucket) scrolls it
+            // sideways instead of squeezing the tabs (M3-08).
+            .child(
+                div()
+                    .id("launch.tabs")
+                    .debug_selector(|| "launch.tabs".into())
+                    .w_full()
+                    .overflow_x_scroll()
+                    .child(strip),
+            )
             .child(
                 div()
                     .debug_selector(|| "launch.options.body".into())
