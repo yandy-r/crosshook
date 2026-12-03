@@ -100,6 +100,9 @@ pub(super) fn assert_diagnostic_sections(
         setup.umu_run_path.is_some(),
         "umu_decision: {case:?}"
     );
+    if !umu_decision.will_use_umu {
+        assert_eq!(umu_decision.gameid_resolution, None, "gameid: {case:?}");
+    }
 }
 
 /// A Steam game's environment and `proton_setup` are what the Steam helper

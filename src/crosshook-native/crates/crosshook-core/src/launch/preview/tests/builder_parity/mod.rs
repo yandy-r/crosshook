@@ -19,9 +19,11 @@
 //!
 //! Not compared here: a `steam_applaunch` game, which Steam starts from the
 //! launch-options string (the preview shows that string; the helper script
-//! only calls `steam -applaunch`), except its environment and
-//! `proton_setup`, which `diagnostics::steam_game_preview_matches_the_steam_helper`
-//! compares with the helper's; `MANGOHUD_CONFIGFILE` for a Proton game,
+//! only calls `steam -applaunch`), except its `WINEPREFIX`,
+//! `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, Proton,
+//! `cleared_variables` and `proton_setup`, which
+//! `diagnostics::steam_game_preview_matches_the_steam_helper` compares with
+//! the helper's; `MANGOHUD_CONFIGFILE` for a Proton game,
 //! which the preview shows even before the profile's config file exists;
 //! the Flatpak custom-env file (the native cases cover the custom map); and
 //! `cleared_variables` in the Flatpak cases: the `flatpak` seam does not
@@ -220,6 +222,8 @@ fn request_for(case: Case, temp_dir: &Path) -> (tempfile::TempDir, LaunchRequest
         request.custom_env_vars = BTreeMap::from([
             ("CROSSHOOK_PARITY".to_string(), "custom".to_string()),
             ("PROTON_NO_STEAMINPUT".to_string(), "0".to_string()),
+            // In the trainer builder's clear list: a custom value is kept.
+            ("WINEDEBUG".to_string(), "-all".to_string()),
         ]);
     }
     (fixture_dir, request)

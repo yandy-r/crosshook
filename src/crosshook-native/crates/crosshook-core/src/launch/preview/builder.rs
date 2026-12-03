@@ -301,8 +301,9 @@ fn build_umu_decision_preview(request: &LaunchRequest, force_no_umu: bool) -> Um
         will_use_umu,
         reason,
         csv_coverage,
-        // A GAMEID applies only when umu can run; a Steam trainer never uses it.
-        gameid_resolution: (!force_no_umu)
+        // A GAMEID applies only when umu-run runs the launch (never for a
+        // Steam trainer, nor on direct Proton).
+        gameid_resolution: will_use_umu
             .then(|| request.resolved_umu_game_id.clone())
             .flatten(),
     }
