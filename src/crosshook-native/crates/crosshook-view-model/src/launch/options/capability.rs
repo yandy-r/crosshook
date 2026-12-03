@@ -6,6 +6,11 @@
 //! rationale to show (Classic's `capability?.state ?? 'unavailable'`). All
 //! state is runtime-only.
 
+/// The capability banner's copy action (MangoHud and gamescope panels).
+pub const COPY_INSTALL: &str = "Copy install command";
+/// The capability banner's docs action.
+pub const OPEN_DOCS: &str = "Open docs";
+
 /// A host capability as the readiness snapshot reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CapabilityStatus {

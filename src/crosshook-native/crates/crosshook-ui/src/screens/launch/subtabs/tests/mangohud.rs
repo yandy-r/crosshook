@@ -316,7 +316,7 @@ fn an_unavailable_capability_warns_and_disables_the_body(cx: &mut TestAppContext
     cx.run_until_parked();
     sim.render(cx);
     let banner = sim.find(cx, "launch.options.mangohud.capability");
-    assert_eq!(banner.role(), Some(gpui::Role::Note));
+    assert_eq!(banner.role(), Some(gpui::Role::Alert));
     assert!(sim.drawn(cx, "banner:MangoHud is not installed.").is_some());
     assert!(sim
         .drawn(cx, "launch.options.mangohud.body.disabled")
@@ -413,4 +413,18 @@ fn a_failed_capability_load_is_asked_again_for_the_next_profile(cx: &mut TestApp
     cx.run_until_parked();
     tab.update(cx, |tab, cx| tab.set_enabled(true, cx));
     assert!(tab.read_with(cx, |tab, _| tab.body_editable()));
+}
+
+#[gpui::test]
+fn invalid_fps_text_does_not_come_back_when_the_draft_returns(cx: &mut TestAppContext) {
+    let fake = fake_with_mangohud();
+    let (_tabs, tab) = open(&fake, cx);
+    let own = tab.read_with(cx, |tab, _| tab.fps_field());
+    tab.update(cx, |tab, cx| {
+        tab.set_fps_text("abc".into(), cx);
+        let on = !tab.draft().expect("loaded").stats.ram;
+        tab.set_stat(MangoHudStat::Ram, on, cx);
+        tab.set_stat(MangoHudStat::Ram, !on, cx);
+    });
+    assert_eq!(tab.read_with(cx, |tab, _| tab.fps_field()), own);
 }

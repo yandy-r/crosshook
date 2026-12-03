@@ -5,8 +5,8 @@
 //! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
 //! `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
 //! readiness), `LaunchOptimizationsPanel.tsx` (the optimization catalog
-//! and presets, M3-02) and `MangoHudConfigPanel.tsx` (the MangoHud panel,
-//! M3-02). Classic keeps its TypeScript copies; the committed fixtures
+//! and presets, M3-02), `MangoHudConfigPanel.tsx` (the MangoHud panel,
+//! M3-02) and `GamescopeConfigPanel.tsx` (the gamescope panel, M3-02). Classic keeps its TypeScript copies; the committed fixtures
 //! under `tests/fixtures/ts_parity/` freeze the behaviour both must match
 //! (`parity_tests.rs` replays `launch_subtabs.json`).
 //!
@@ -19,6 +19,7 @@ pub mod chip;
 pub mod command_args;
 pub mod conflicts;
 pub mod environment;
+pub mod gamescope;
 pub mod mangohud;
 pub mod offline;
 pub mod optimistic;
@@ -26,6 +27,7 @@ pub mod optimizations;
 pub mod protondb;
 pub mod steam_options;
 pub mod subtabs;
+pub mod typed_text;
 
 pub use capability::{CapabilityGate, CapabilityStatus};
 pub use chip::{launch_autosave_status, merge_launch_statuses, AutosaveSectionLabel};
@@ -39,6 +41,10 @@ pub use command_args::{
 pub use environment::{
     classic_trim, is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId,
     EnvVarRecord, EnvVarRow, EnvironmentDraft,
+};
+pub use gamescope::{
+    GamescopeEdit, GamescopeFilter, GamescopeFlag, GamescopeNumber, GamescopeRecord, GamescopeText,
+    ResolutionPreset, ResolutionTarget,
 };
 pub use mangohud::{MangoHudPosition, MangoHudPreset, MangoHudRecord, MangoHudStat, MangoHudStats};
 pub use offline::{
@@ -58,3 +64,4 @@ pub use steam_options::{
     SteamPreview,
 };
 pub use subtabs::{visible_launch_tabs, LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};
+pub use typed_text::TypedTexts;

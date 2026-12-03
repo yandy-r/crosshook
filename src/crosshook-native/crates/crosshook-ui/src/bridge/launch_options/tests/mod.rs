@@ -466,6 +466,7 @@ fn an_environment_save_is_byte_identical_to_classic() {
 }
 
 mod command_args;
+mod gamescope;
 mod mangohud;
 mod optimizations;
 mod protondb;

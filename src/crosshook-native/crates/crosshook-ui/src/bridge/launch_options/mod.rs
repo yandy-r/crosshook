@@ -26,12 +26,16 @@
 //! - **MangoHud.** The record is `launch.mangohud` without its unknown keys;
 //!   edits are a section save (`save_mangohud_config_with_origin`) behind the
 //!   same revision check, and the presets are the built-in catalog's.
+//! - **Gamescope.** The record is `launch.gamescope` without its unknown
+//!   keys; edits are a section save (`save_gamescope_config_with_origin`)
+//!   behind the same revision check.
 //! - **Revisions** are hashed as [`super::profile_autosave`] hashes them, so
 //!   the autosave machine recognises its own `profiles-changed` echo.
 
 mod app;
 mod command_args;
 mod environment;
+mod gamescope;
 mod mangohud;
 mod optimizations;
 mod protondb;
@@ -60,6 +64,9 @@ pub use environment::{
     apply_env_vars, environment_revision, EnvironmentLoad, EnvironmentSaveJob,
     EnvironmentSaveOutcome,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use gamescope::gamescope_test_load;
+pub use gamescope::{gamescope_revision, GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome};
 #[cfg(any(test, feature = "test-support"))]
 pub use mangohud::mangohud_test_load;
 pub use mangohud::{mangohud_revision, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome};
@@ -130,6 +137,10 @@ pub trait LaunchOptionsPort: 'static {
     fn load_mangohud(&self, name: String) -> LocalFuture<Result<MangoHudLoad, ServiceError>>;
     /// Writes `job` through `ProfileWriter::save_mangohud_config_with_origin`.
     fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome>;
+    /// The gamescope section of profile `name`, as the tab loads it.
+    fn load_gamescope(&self, name: String) -> LocalFuture<Result<GamescopeLoad, ServiceError>>;
+    /// Writes `job` through `ProfileWriter::save_gamescope_config_with_origin`.
+    fn save_gamescope(&self, job: GamescopeSaveJob) -> LocalFuture<GamescopeSaveOutcome>;
     /// The Steam launch options line and its advisories for `request`.
     fn steam_preview(
         &self,

@@ -10,18 +10,19 @@ use crosshook_view_model::launch::options::protondb::{
     Acceptance, CatalogEnvIndex, LookupResult, SuggestionSet,
 };
 use crosshook_view_model::launch::options::{
-    BundledPreset, CapabilityStatus, CommandArgEntry, CommandArgs, EnvVarRecord, MangoHudPreset,
-    MangoHudRecord, OfflineReport, OptimizationEntry, OptimizationsRecord, SteamPreview,
-    VerifiedTrainerHash,
+    BundledPreset, CapabilityStatus, CommandArgEntry, CommandArgs, EnvVarRecord, GamescopeRecord,
+    MangoHudPreset, MangoHudRecord, OfflineReport, OptimizationEntry, OptimizationsRecord,
+    SteamPreview, VerifiedTrainerHash,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use crate::bridge::{
     command_args_test_load, environment_test_load, CommandArgsLoad, CommandArgsSaveJob,
     CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, LocalFuture, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome,
-    OptimizationPresetAction, OptimizationsLoad, OptimizationsSaveJob, OptimizationsSaveOutcome,
-    ProtonDbPort, SteamPreviewRequest,
+    GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome, LaunchOptionsPort, LocalFuture,
+    MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome, OptimizationPresetAction,
+    OptimizationsLoad, OptimizationsSaveJob, OptimizationsSaveOutcome, ProtonDbPort,
+    SteamPreviewRequest,
 };
 
 #[derive(Default)]
@@ -87,6 +88,10 @@ pub(in super::super) struct Backend {
     pub mangohud: BTreeMap<String, MangoHudRecord>,
     /// Every committed MangoHud write.
     pub mangohud_saves: Vec<(String, MangoHudRecord)>,
+    /// The gamescope section each profile loads.
+    pub gamescope: BTreeMap<String, GamescopeRecord>,
+    /// Every committed gamescope write.
+    pub gamescope_saves: Vec<(String, GamescopeRecord)>,
 }
 
 impl ProtonDbPort for Fake {
@@ -314,6 +319,15 @@ impl LaunchOptionsPort for Fake {
 
     fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome> {
         let outcome = self.mangohud_outcome(job);
+        self.held_or_ready(outcome)
+    }
+
+    fn load_gamescope(&self, name: String) -> LocalFuture<Result<GamescopeLoad, ServiceError>> {
+        Box::pin(ready(Ok(self.gamescope_load(&name))))
+    }
+
+    fn save_gamescope(&self, job: GamescopeSaveJob) -> LocalFuture<GamescopeSaveOutcome> {
+        let outcome = self.gamescope_outcome(job);
         self.held_or_ready(outcome)
     }
 

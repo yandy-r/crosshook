@@ -263,13 +263,38 @@ pub(super) fn pill(theme: &Theme, id: String, label: &str, tone: Tone) -> AnyEle
 }
 
 /// A banner (Classic's warning and error banners, `role="note"`).
-pub(super) fn banner(theme: &Theme, id: &'static str, text: &str, tone: Tone) -> AnyElement {
+pub(super) fn banner(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    tone: Tone,
+) -> AnyElement {
+    role_banner(theme, id, text, tone, gpui::Role::Note)
+}
+
+/// A banner Classic marks `role="alert"`.
+pub(super) fn alert_banner(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    tone: Tone,
+) -> AnyElement {
+    role_banner(theme, id, text, tone, gpui::Role::Alert)
+}
+
+fn role_banner(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    tone: Tone,
+    role: gpui::Role,
+) -> AnyElement {
     let selector = format!("banner:{text}");
     observed(
         styles::tone(theme, tone)
             .apply(div())
             .id(id)
-            .role(gpui::Role::Note)
+            .role(role)
             .aria_label(text.to_owned())
             .debug_selector(move || selector.clone())
             .rounded(theme.scaled(8.0))

@@ -31,10 +31,7 @@ pub const ACTIVATION_HINT: &str =
 /// The note shown for `steam_applaunch` profiles.
 pub const METHOD_NOTE: &str =
     "Per-profile MangoHud config is only supported with the proton_run launch method.";
-/// The capability banner's copy action.
-pub const COPY_INSTALL: &str = "Copy install command";
-/// The capability banner's docs action.
-pub const OPEN_DOCS: &str = "Open docs";
+pub use super::capability::{COPY_INSTALL, OPEN_DOCS};
 /// The preset section's title.
 pub const PRESET_SECTION: &str = "Preset";
 /// The preset select's label.

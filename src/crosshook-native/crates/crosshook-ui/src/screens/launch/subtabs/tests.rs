@@ -13,8 +13,11 @@ use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 mod command_args;
 pub(super) mod drawn;
 mod fake;
+mod fake_gamescope;
 mod fake_mangohud;
 mod fake_optimizations;
+mod gamescope;
+mod gamescope_drawn;
 mod mangohud;
 mod optimizations;
 mod protondb;
@@ -54,15 +57,21 @@ pub(super) fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option
 }
 
 pub(super) fn tabs_with(fake: &Fake, cx: &mut TestAppContext) -> Entity<LaunchSubTabs> {
-    let host = LaunchOptionsHost {
+    let host = host(fake);
+    cx.update(|cx| cx.new(|cx| LaunchSubTabs::new(host, cx)))
+}
+
+/// The host over `fake`, without a nag board.
+pub(super) fn host(fake: &Fake) -> LaunchOptionsHost {
+    LaunchOptionsHost {
         port: Rc::new(fake.clone()),
         clipboard: fake.0.borrow().clipboard.clone(),
         announcer: None,
         overlays: None,
         protondb: Some(Rc::new(fake.clone())),
         links: None,
-    };
-    cx.update(|cx| cx.new(|cx| LaunchSubTabs::new(host, cx)))
+        nags: None,
+    }
 }
 
 /// Edits the Environment draft as the table would report it and blurs row `index`.

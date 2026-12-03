@@ -2,10 +2,9 @@
 //! `LaunchSubTabs.tsx` and the Offline ([`OfflineTab`]), Environment
 //! ([`EnvironmentTab`], with the ProtonDB guidance card [`ProtonDbCard`]),
 //! Command Arguments ([`CommandArgsTab`]), Steam Options
-//! ([`SteamOptionsTab`]), Optimizations ([`OptimizationsTab`]) and MangoHud
-//! ([`MangoHudTab`]) bodies, the last two on the shared
-//! [`record_tab::RecordTab`]. The Gamescope body shows a placeholder naming
-//! the issue that ports it ([`body_owner`]).
+//! ([`SteamOptionsTab`]), Optimizations ([`OptimizationsTab`]), MangoHud
+//! ([`MangoHudTab`]) and Gamescope ([`GamescopeTab`], over the shared
+//! [`gamescope_form`]) bodies, the last three on [`record_tab::RecordTab`].
 //!
 //! Parity oracles: React `LaunchSubTabs.tsx` with `useTabVisibility.ts` and
 //! `useAutoSaveChip.ts` (the strip and the chip), `OfflineTabContent.tsx`
@@ -28,9 +27,10 @@
 //!    [`LaunchOptionsHost`]: the `Rc<dyn LaunchOptionsPort>` (the shell's
 //!    `AppLaunchOptions::new(session)`), the clipboard, the ProtonDB port
 //!    (`AppProtonDb::new(session)`; `None` hides the guidance card) and the
-//!    link opener, and optionally the window's polite `Announcer` and its
+//!    link opener, and optionally the window's polite `Announcer`, its
 //!    `Overlays` handle (the Environment tab's conflict prompt opens in them;
-//!    without overlays it draws the Trainer tab's inline choice).
+//!    without overlays it draws the Trainer tab's inline choice) and the
+//!    shell's nag board (`LaunchFlow::nags`, the gamescope session flag).
 //! 2. Every frame, call [`LaunchSubTabs::sync_profile`] with the shown
 //!    profile's name, launch method, trainer host path (blank without a
 //!    trainer), Steam App ID (Classic `resolveArtAppId`: `steam.app_id`, else
@@ -59,15 +59,17 @@
 //! Sub-tab switches push no navigation-history entry: the M2 model remembers
 //! the Hero tab, as it does for Hero tabs. All state is runtime-only.
 
+mod capability;
 mod chip;
 mod command_args_tab;
 mod environment_tab;
 mod events;
+pub mod gamescope_form;
+mod gamescope_tab;
 mod host;
 mod mangohud_tab;
 mod offline_tab;
 mod optimizations_tab;
-mod placeholder;
 mod protondb_card;
 mod protondb_flow;
 mod record_tab;
@@ -97,11 +99,11 @@ use crate::screens::autosave_chip::AutosaveChip;
 
 pub use command_args_tab::CommandArgsTab;
 pub use environment_tab::EnvironmentTab;
+pub use gamescope_tab::{GamescopeSpec, GamescopeTab};
 pub use host::{LaunchOptionsHost, LaunchProfile};
 pub use mangohud_tab::{MangoHudSpec, MangoHudTab};
 pub use offline_tab::OfflineTab;
 pub use optimizations_tab::{OptimizationsSpec, OptimizationsTab};
-pub use placeholder::body_owner;
 pub use protondb_card::ProtonDbCard;
 pub use record_tab::{RecordSpec, RecordTab};
 pub use steam_options_tab::SteamOptionsTab;
@@ -109,6 +111,7 @@ pub use steam_options_tab::SteamOptionsTab;
 use chip::ChipOwner;
 use command_args_tab::build as build_command_args;
 use environment_tab::build as build_environment;
+use gamescope_tab::build as build_gamescope;
 use mangohud_tab::build as build_mangohud;
 use offline_tab::build as build_offline;
 use optimizations_tab::build as build_optimizations;
@@ -135,6 +138,7 @@ pub struct LaunchSubTabs {
     command_args: Entity<CommandArgsTab>,
     optimizations: Entity<OptimizationsTab>,
     mangohud: Entity<MangoHudTab>,
+    gamescope: Entity<GamescopeTab>,
     steam_options: Entity<SteamOptionsTab>,
     /// The Environment tab's ProtonDB card, when the host has the port.
     protondb: Option<Entity<ProtonDbCard>>,
@@ -163,6 +167,15 @@ impl LaunchSubTabs {
                 cx,
             )
         });
+        let gamescope = cx.new(|cx| {
+            GamescopeTab::new(
+                host.port.clone(),
+                host.clipboard.clone(),
+                host.links.clone(),
+                host.overlays.clone(),
+                cx,
+            )
+        });
         let steam_options = cx.new(|_| {
             SteamOptionsTab::new(
                 host.port.clone(),
@@ -180,14 +193,18 @@ impl LaunchSubTabs {
                 )
             })
         });
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe(&environment, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&command_args, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&optimizations, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&mangohud, |this, _, cx| this.sections_changed(cx)),
+            cx.observe(&gamescope, |this, _, cx| this.sections_changed(cx)),
             cx.observe(&offline, |this, _, cx| this.sync_offline_concern(cx)),
         ];
-        Self {
+        if let Some(board) = &host.nags {
+            subscriptions.push(cx.observe(board, |this, _, cx| this.sync_gamescope_session(cx)));
+        }
+        let mut this = Self {
             host,
             strip: None,
             profile: None,
@@ -196,12 +213,15 @@ impl LaunchSubTabs {
             command_args,
             optimizations,
             mangohud,
+            gamescope,
             steam_options,
             protondb,
             offline_concern: false,
             announced: None,
             _subscriptions: subscriptions,
-        }
+        };
+        this.sync_gamescope_session(cx);
+        this
     }
 
     /// The Offline tab's state (the host forwards launch warnings here).
@@ -227,6 +247,11 @@ impl LaunchSubTabs {
     /// The MangoHud tab's state.
     pub fn mangohud(&self) -> &Entity<MangoHudTab> {
         &self.mangohud
+    }
+
+    /// The Gamescope tab's state.
+    pub fn gamescope(&self) -> &Entity<GamescopeTab> {
+        &self.gamescope
     }
 
     /// The ProtonDB card's state, when the host has the port.
@@ -310,6 +335,9 @@ impl LaunchSubTabs {
         self.mangohud.update(cx, |tab, cx| {
             tab.sync(Some((name.clone(), method)), cx);
         });
+        self.gamescope.update(cx, |tab, cx| {
+            tab.sync(Some((name.clone(), method)), cx);
+        });
         self.sync_mangohud_overlay(cx);
         self.sync_steam_options(cx);
         self.sync_protondb(cx);
@@ -333,6 +361,7 @@ impl LaunchSubTabs {
             .update(cx, |tab, cx| tab.sync_profile(None, cx));
         self.optimizations.update(cx, |tab, cx| tab.sync(None, cx));
         self.mangohud.update(cx, |tab, cx| tab.sync(None, cx));
+        self.gamescope.update(cx, |tab, cx| tab.sync(None, cx));
         self.steam_options.update(cx, |tab, cx| tab.sync(None, cx));
         self.sync_protondb(cx);
         self.offline.update(cx, offline_tab::OfflineTab::unload);
@@ -378,6 +407,7 @@ impl LaunchSubTabs {
             command_args,
             optimizations,
             mangohud,
+            gamescope,
             steam_options,
             merged,
             overlays,
@@ -393,6 +423,7 @@ impl LaunchSubTabs {
                 this.command_args.clone(),
                 this.optimizations.clone(),
                 this.mangohud.clone(),
+                this.gamescope.clone(),
                 this.steam_options.clone(),
                 chip::read(this, cx),
                 this.host.overlays.clone(),
@@ -448,10 +479,10 @@ impl LaunchSubTabs {
                 cx,
             ),
             LaunchSubTab::MangoHud => build_mangohud(&mangohud, chip, &theme, focus, window, cx),
+            LaunchSubTab::Gamescope => build_gamescope(&gamescope, chip, &theme, focus, window, cx),
             LaunchSubTab::SteamOptions => {
                 build_steam_options(&steam_options, chip, &theme, focus, window, cx)
             }
-            unported => placeholder::build(unported, chip, &theme),
         };
         div()
             .flex()

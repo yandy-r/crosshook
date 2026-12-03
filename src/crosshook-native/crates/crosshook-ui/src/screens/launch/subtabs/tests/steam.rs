@@ -116,3 +116,20 @@ fn a_waiting_switch_previews_the_new_profile_without_the_old_records(cx: &mut Te
     assert_eq!(asked.env_vars, None, "Alpha's draft is not lent to Beta");
     assert_eq!(preview(&tabs, cx), "BETA=1 %command%");
 }
+
+#[gpui::test]
+fn the_preview_follows_an_unsaved_gamescope_edit(cx: &mut TestAppContext) {
+    let fake = fake_with_catalog();
+    let tabs = tabs_with(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(profile("alpha", LaunchMethod::SteamApplaunch, ""), cx);
+    });
+    cx.run_until_parked();
+    settle(cx);
+    let gamescope = tabs.read_with(cx, |t, _| t.gamescope().clone());
+    gamescope.update(cx, |tab, cx| tab.set_enabled(true, cx));
+    cx.run_until_parked();
+    settle(cx);
+    let last = fake.0.borrow().previews.last().cloned().expect("a preview");
+    assert_eq!(last.gamescope.map(|record| record.enabled), Some(true));
+}
