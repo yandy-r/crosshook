@@ -5,8 +5,8 @@
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_view_model::launch::options::{
-    BundledPreset, CapabilityStatus, CommandArgEntry, OfflineReport, OptimizationEntry,
-    SteamPreview, VerifiedTrainerHash,
+    BundledPreset, CapabilityStatus, CommandArgEntry, MangoHudPreset, OfflineReport,
+    OptimizationEntry, SteamPreview, VerifiedTrainerHash,
 };
 use crosshook_view_model::ServiceError;
 
@@ -14,11 +14,12 @@ use super::super::call::LocalFuture;
 use super::super::session::run_on;
 use super::super::Session;
 use super::environment::{self, EnvironmentLoad};
-use super::{command_args, optimizations, steam};
+use super::{command_args, mangohud, optimizations, steam};
 use super::{
     CommandArgsLoad, CommandArgsSaveJob, CommandArgsSaveOutcome, EnvironmentSaveJob,
-    EnvironmentSaveOutcome, LaunchOptionsPort, OptimizationPresetAction, OptimizationsLoad,
-    OptimizationsSaveJob, OptimizationsSaveOutcome, SteamPreviewRequest,
+    EnvironmentSaveOutcome, LaunchOptionsPort, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome,
+    OptimizationPresetAction, OptimizationsLoad, OptimizationsSaveJob, OptimizationsSaveOutcome,
+    SteamPreviewRequest,
 };
 
 /// The launch options port over the bootstrapped app.
@@ -161,6 +162,23 @@ impl LaunchOptionsPort for AppLaunchOptions {
             optimizations::preset(&app, action).await
         });
         Box::pin(async move { work.await? })
+    }
+
+    fn mangohud_presets(&self) -> LocalFuture<Result<Vec<MangoHudPreset>, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move { mangohud::presets(&app).await });
+        Box::pin(work)
+    }
+
+    fn load_mangohud(&self, name: String) -> LocalFuture<Result<MangoHudLoad, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move { mangohud::load(&app, name).await });
+        Box::pin(async move { work.await? })
+    }
+
+    fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome> {
+        let work = run_on(&self.app, mangohud::write(self.app.clone(), job));
+        Box::pin(async move { work.await.unwrap_or_else(MangoHudSaveOutcome::Failed) })
     }
 
     fn steam_preview(

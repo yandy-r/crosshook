@@ -19,6 +19,8 @@ pub(super) enum ChipOwner {
     CommandArguments,
     /// The Optimizations tab.
     Optimizations,
+    /// The MangoHud tab.
+    MangoHud,
 }
 
 /// One section's part of the chip.
@@ -54,6 +56,7 @@ pub(super) fn read(tabs: &LaunchSubTabs, cx: &App) -> MergedChip {
     let environment = tabs.environment.read(cx);
     let command_args = tabs.command_args.read(cx);
     let optimizations = tabs.optimizations.read(cx);
+    let mangohud = tabs.mangohud.read(cx);
     merged(&[
         ChipPart {
             owner: ChipOwner::Environment,
@@ -75,6 +78,12 @@ pub(super) fn read(tabs: &LaunchSubTabs, cx: &App) -> MergedChip {
                 Some(AutosaveSectionLabel::LaunchOptimizations),
             ),
             conflict: optimizations.conflict(),
+        },
+        ChipPart {
+            owner: ChipOwner::MangoHud,
+            // Classic's MangoHud save names no section.
+            status: launch_autosave_status(&mangohud.autosave_status(), None),
+            conflict: mangohud.conflict(),
         },
     ])
 }

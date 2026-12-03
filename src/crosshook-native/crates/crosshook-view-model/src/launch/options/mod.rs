@@ -4,8 +4,9 @@
 //! Parity oracles: React `useTabVisibility.ts` and `LaunchSubTabs.tsx` (the
 //! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
 //! `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
-//! readiness) and `LaunchOptimizationsPanel.tsx` (the optimization catalog
-//! and presets, M3-02). Classic keeps its TypeScript copies; the committed fixtures
+//! readiness), `LaunchOptimizationsPanel.tsx` (the optimization catalog
+//! and presets, M3-02) and `MangoHudConfigPanel.tsx` (the MangoHud panel,
+//! M3-02). Classic keeps its TypeScript copies; the committed fixtures
 //! under `tests/fixtures/ts_parity/` freeze the behaviour both must match
 //! (`parity_tests.rs` replays `launch_subtabs.json`).
 //!
@@ -18,6 +19,7 @@ pub mod chip;
 pub mod command_args;
 pub mod conflicts;
 pub mod environment;
+pub mod mangohud;
 pub mod offline;
 pub mod optimistic;
 pub mod optimizations;
@@ -38,6 +40,7 @@ pub use environment::{
     classic_trim, is_reserved_env_key, EnvDraftEffect, EnvDraftIntent, EnvRowError, EnvRowId,
     EnvVarRecord, EnvVarRow, EnvironmentDraft,
 };
+pub use mangohud::{MangoHudPosition, MangoHudPreset, MangoHudRecord, MangoHudStat, MangoHudStats};
 pub use offline::{
     readiness_state_text, OfflineBadge, OfflineBadgeKind, OfflineCheck, OfflineEffect,
     OfflineIntent, OfflineReport, OfflineSeverity, OfflineTabState, VerifiedTrainerHash,

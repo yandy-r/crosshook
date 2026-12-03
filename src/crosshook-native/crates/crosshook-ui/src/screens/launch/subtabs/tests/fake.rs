@@ -10,16 +10,18 @@ use crosshook_view_model::launch::options::protondb::{
     Acceptance, CatalogEnvIndex, LookupResult, SuggestionSet,
 };
 use crosshook_view_model::launch::options::{
-    BundledPreset, CapabilityStatus, CommandArgEntry, CommandArgs, EnvVarRecord, OfflineReport,
-    OptimizationEntry, OptimizationsRecord, SteamPreview, VerifiedTrainerHash,
+    BundledPreset, CapabilityStatus, CommandArgEntry, CommandArgs, EnvVarRecord, MangoHudPreset,
+    MangoHudRecord, OfflineReport, OptimizationEntry, OptimizationsRecord, SteamPreview,
+    VerifiedTrainerHash,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use crate::bridge::{
     command_args_test_load, environment_test_load, CommandArgsLoad, CommandArgsSaveJob,
     CommandArgsSaveOutcome, EnvironmentLoad, EnvironmentSaveJob, EnvironmentSaveOutcome,
-    LaunchOptionsPort, LocalFuture, OptimizationPresetAction, OptimizationsLoad,
-    OptimizationsSaveJob, OptimizationsSaveOutcome, ProtonDbPort, SteamPreviewRequest,
+    LaunchOptionsPort, LocalFuture, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome,
+    OptimizationPresetAction, OptimizationsLoad, OptimizationsSaveJob, OptimizationsSaveOutcome,
+    ProtonDbPort, SteamPreviewRequest,
 };
 
 #[derive(Default)]
@@ -71,12 +73,20 @@ pub(in super::super) struct Backend {
     pub bundled: Vec<BundledPreset>,
     /// The host capabilities.
     pub capabilities: Vec<CapabilityStatus>,
+    /// Capabilities calls fail while set.
+    pub capabilities_fail: bool,
     /// The optimizations each profile loads.
     pub optimizations: BTreeMap<String, OptimizationsRecord>,
     /// Every committed optimizations write.
     pub optimization_saves: Vec<(String, OptimizationsRecord)>,
     /// Every preset action.
     pub preset_actions: Vec<OptimizationPresetAction>,
+    /// The built-in MangoHud presets.
+    pub mangohud_presets: Vec<MangoHudPreset>,
+    /// The MangoHud section each profile loads.
+    pub mangohud: BTreeMap<String, MangoHudRecord>,
+    /// Every committed MangoHud write.
+    pub mangohud_saves: Vec<(String, MangoHudRecord)>,
 }
 
 impl ProtonDbPort for Fake {
@@ -262,7 +272,14 @@ impl LaunchOptionsPort for Fake {
     }
 
     fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
-        Box::pin(ready(Ok(self.0.borrow().capabilities.clone())))
+        let backend = self.0.borrow();
+        if backend.capabilities_fail {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Internal,
+                "readiness unavailable",
+            ))));
+        }
+        Box::pin(ready(Ok(backend.capabilities.clone())))
     }
 
     fn load_optimizations(
@@ -285,6 +302,19 @@ impl LaunchOptionsPort for Fake {
         action: OptimizationPresetAction,
     ) -> LocalFuture<Result<OptimizationsLoad, ServiceError>> {
         Box::pin(ready(Ok(self.apply_preset(action))))
+    }
+
+    fn mangohud_presets(&self) -> LocalFuture<Result<Vec<MangoHudPreset>, ServiceError>> {
+        Box::pin(ready(Ok(self.0.borrow().mangohud_presets.clone())))
+    }
+
+    fn load_mangohud(&self, name: String) -> LocalFuture<Result<MangoHudLoad, ServiceError>> {
+        Box::pin(ready(Ok(self.mangohud_load(&name))))
+    }
+
+    fn save_mangohud(&self, job: MangoHudSaveJob) -> LocalFuture<MangoHudSaveOutcome> {
+        let outcome = self.mangohud_outcome(job);
+        self.held_or_ready(outcome)
     }
 
     fn steam_preview(
