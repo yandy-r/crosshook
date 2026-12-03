@@ -1,0 +1,2769 @@
+{
+  "required": [
+    {
+      "name": "proton_run/all_filled",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/all_blank",
+      "method": "proton_run",
+      "profile_name": "",
+      "game_name": "",
+      "executable_path": "",
+      "steam_app_id": "",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "proton_run/all_whitespace",
+      "method": "proton_run",
+      "profile_name": " \t ",
+      "game_name": " \t ",
+      "executable_path": " \t ",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "proton_run/profile_name_blank",
+      "method": "proton_run",
+      "profile_name": "",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "proton_run/profile_name_whitespace",
+      "method": "proton_run",
+      "profile_name": " \t ",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "proton_run/game_name_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "proton_run/game_name_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": " \t ",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "proton_run/executable_path_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "proton_run/executable_path_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": " \t ",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "proton_run/steam_app_id_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/steam_app_id_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/steam_compatdata_path_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/steam_compatdata_path_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/steam_proton_path_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/steam_proton_path_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "proton_run/runtime_prefix_path_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "runtime-prefix-path"
+      }
+    },
+    {
+      "name": "proton_run/runtime_prefix_path_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "runtime-prefix-path"
+      }
+    },
+    {
+      "name": "proton_run/runtime_proton_path_blank",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "runtime-proton-path"
+      }
+    },
+    {
+      "name": "proton_run/runtime_proton_path_whitespace",
+      "method": "proton_run",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-prefix-path",
+            "label": "Proton prefix path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runtime-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "runtime-proton-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/all_filled",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "steam_applaunch/all_blank",
+      "method": "steam_applaunch",
+      "profile_name": "",
+      "game_name": "",
+      "executable_path": "",
+      "steam_app_id": "",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/all_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": " \t ",
+      "game_name": " \t ",
+      "executable_path": " \t ",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/profile_name_blank",
+      "method": "steam_applaunch",
+      "profile_name": "",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/profile_name_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": " \t ",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/game_name_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/game_name_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": " \t ",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "steam_applaunch/executable_path_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/executable_path_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": " \t ",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_app_id_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-app-id"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_app_id_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-app-id"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_compatdata_path_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-compatdata-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_compatdata_path_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": false
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-compatdata-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_proton_path_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-proton-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/steam_proton_path_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": false
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "steam-proton-path"
+      }
+    },
+    {
+      "name": "steam_applaunch/runtime_prefix_path_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "steam_applaunch/runtime_prefix_path_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "steam_applaunch/runtime_proton_path_blank",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "steam_applaunch/runtime_proton_path_whitespace",
+      "method": "steam_applaunch",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-app-id",
+            "label": "Steam App ID",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-compatdata-path",
+            "label": "Steam prefix (compatdata) path",
+            "is_satisfied": true
+          },
+          {
+            "id": "steam-proton-path",
+            "label": "Proton path",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/all_filled",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/all_blank",
+      "method": "native",
+      "profile_name": "",
+      "game_name": "",
+      "executable_path": "",
+      "steam_app_id": "",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "native/all_whitespace",
+      "method": "native",
+      "profile_name": " \t ",
+      "game_name": " \t ",
+      "executable_path": " \t ",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "native/profile_name_blank",
+      "method": "native",
+      "profile_name": "",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "native/profile_name_whitespace",
+      "method": "native",
+      "profile_name": " \t ",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "profile-name"
+      }
+    },
+    {
+      "name": "native/game_name_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "native/game_name_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": " \t ",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": false
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-name"
+      }
+    },
+    {
+      "name": "native/executable_path_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "native/executable_path_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": " \t ",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": false
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": false,
+        "first_missing_id": "game-executable-path"
+      }
+    },
+    {
+      "name": "native/steam_app_id_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/steam_app_id_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": " \t ",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/steam_compatdata_path_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/steam_compatdata_path_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": " \t ",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/steam_proton_path_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/steam_proton_path_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": " \t ",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/runtime_prefix_path_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/runtime_prefix_path_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": " \t ",
+      "runtime_proton_path": "/synthetic/value",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/runtime_proton_path_blank",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": "",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    },
+    {
+      "name": "native/runtime_proton_path_whitespace",
+      "method": "native",
+      "profile_name": "/synthetic/value",
+      "game_name": "/synthetic/value",
+      "executable_path": "/synthetic/value",
+      "steam_app_id": "/synthetic/value",
+      "steam_compatdata_path": "/synthetic/value",
+      "steam_proton_path": "/synthetic/value",
+      "runtime_prefix_path": "/synthetic/value",
+      "runtime_proton_path": " \t ",
+      "expected": {
+        "fields": [
+          {
+            "id": "profile-name",
+            "label": "Profile name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-name",
+            "label": "Game name",
+            "is_satisfied": true
+          },
+          {
+            "id": "game-executable-path",
+            "label": "Game executable path",
+            "is_satisfied": true
+          },
+          {
+            "id": "runner-method",
+            "label": "Runner method",
+            "is_satisfied": true
+          }
+        ],
+        "is_ready": true,
+        "first_missing_id": null
+      }
+    }
+  ],
+  "steps": [
+    {
+      "stage": "identity_game",
+      "method": "proton_run",
+      "title": "Identity & Game",
+      "step_number": 1,
+      "total_steps": 5
+    },
+    {
+      "stage": "runtime",
+      "method": "proton_run",
+      "title": "Runtime",
+      "step_number": 2,
+      "total_steps": 5
+    },
+    {
+      "stage": "trainer",
+      "method": "proton_run",
+      "title": "Trainer",
+      "step_number": 3,
+      "total_steps": 5
+    },
+    {
+      "stage": "media",
+      "method": "proton_run",
+      "title": "Media",
+      "step_number": 4,
+      "total_steps": 5
+    },
+    {
+      "stage": "review",
+      "method": "proton_run",
+      "title": "Review & Save",
+      "step_number": 5,
+      "total_steps": 5
+    },
+    {
+      "stage": "identity_game",
+      "method": "steam_applaunch",
+      "title": "Identity & Game",
+      "step_number": 1,
+      "total_steps": 5
+    },
+    {
+      "stage": "runtime",
+      "method": "steam_applaunch",
+      "title": "Runtime",
+      "step_number": 2,
+      "total_steps": 5
+    },
+    {
+      "stage": "trainer",
+      "method": "steam_applaunch",
+      "title": "Trainer",
+      "step_number": 3,
+      "total_steps": 5
+    },
+    {
+      "stage": "media",
+      "method": "steam_applaunch",
+      "title": "Media",
+      "step_number": 4,
+      "total_steps": 5
+    },
+    {
+      "stage": "review",
+      "method": "steam_applaunch",
+      "title": "Review & Save",
+      "step_number": 5,
+      "total_steps": 5
+    },
+    {
+      "stage": "identity_game",
+      "method": "native",
+      "title": "Identity & Game",
+      "step_number": 1,
+      "total_steps": 4
+    },
+    {
+      "stage": "runtime",
+      "method": "native",
+      "title": "Runtime",
+      "step_number": 2,
+      "total_steps": 4
+    },
+    {
+      "stage": "trainer",
+      "method": "native",
+      "title": "Trainer",
+      "step_number": 3,
+      "total_steps": 4
+    },
+    {
+      "stage": "media",
+      "method": "native",
+      "title": "Media",
+      "step_number": 3,
+      "total_steps": 4
+    },
+    {
+      "stage": "review",
+      "method": "native",
+      "title": "Review & Save",
+      "step_number": 4,
+      "total_steps": 4
+    }
+  ],
+  "badges": [
+    {
+      "severity": "error",
+      "icon": "✗",
+      "color": "var(--crosshook-color-danger)"
+    },
+    {
+      "severity": "warning",
+      "icon": "⚠",
+      "color": "var(--crosshook-color-warning)"
+    },
+    {
+      "severity": "info",
+      "icon": "ℹ",
+      "color": "var(--crosshook-color-info)"
+    }
+  ]
+}

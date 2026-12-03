@@ -15,6 +15,7 @@ use super::*;
 
 mod fields;
 mod required;
+mod ts_parity;
 
 /// One row of `INSTALL_GAME_VALIDATION_MESSAGES` + `_FIELD`, in the
 /// `InstallGameValidationError` union's order: (variant, message, field).
