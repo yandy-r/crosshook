@@ -331,6 +331,11 @@ impl VirtualList {
             .id(ElementId::Name(format!("{}.body", self.id.as_str()).into()))
             .role(role)
             .aria_label(self.label.clone())
+            // The whole list's size, not the drawn rows': a screen reader reads it as the
+            // list's item count (YAN-2808). A grid's count travels on its items instead.
+            .when(role == gpui::Role::List && count > 0, |el| {
+                el.aria_size_of_set(count)
+            })
             .key_context(LIST_CONTEXT)
             .track_focus(&handle)
             .relative()

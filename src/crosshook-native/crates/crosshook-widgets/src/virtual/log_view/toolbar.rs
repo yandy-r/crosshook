@@ -35,10 +35,12 @@ impl LogView {
             .items_center()
             .gap(theme.spacing(6.0))
             .pb(theme.spacing(6.0));
-        // One named radio group, the active level checked (M2-14, YAN-2807).
+        // One named group, the active level checked (M2-14, YAN-2807). A section, not a
+        // radio group: AT-SPI maps RadioGroup to a panel, which Orca reads twice on entry
+        // ("Log level panel", then the group name again) (YAN-2808).
         let mut levels = div()
             .id(format!("{id}.filter"))
-            .role(gpui::Role::RadioGroup)
+            .role(gpui::Role::Section)
             .aria_label("Log level")
             .flex()
             .items_center()
