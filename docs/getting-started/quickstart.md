@@ -337,7 +337,16 @@ Before writing the bundle, CrossHook removes credentials it can recognize: the S
 
 ## Using the CLI
 
-Source builds include a standalone CLI binary (`crosshook`) for headless operation, scripting, and automation. Current public releases publish the Flatpak bundle only, not a separate CLI archive. All CLI commands support `--json` for machine-readable output and `--verbose` for diagnostic detail.
+CrossHook includes a CLI binary (`crosshook`) for headless operation, scripting, and automation. The Flatpak bundle ships it; source builds build it too. Releases publish no separate CLI archive. All CLI commands support `--json` for machine-readable output and `--verbose` for diagnostic detail.
+
+With the Flatpak, run the CLI through `flatpak run --command=crosshook`:
+
+```bash
+flatpak run --command=crosshook dev.crosshook.CrossHook status
+flatpak run --command=crosshook dev.crosshook.CrossHook launch --profile elden-ring
+```
+
+A shell alias keeps the examples below short: `alias crosshook='flatpak run --command=crosshook dev.crosshook.CrossHook'`. The Flatpak CLI uses the same profiles, settings and metadata as the Flatpak app, and finds the bundled helper scripts itself, so it needs no `--scripts-dir`. Like the app, the first CLI run imports existing host data into the Flatpak. When you run the app with `CROSSHOOK_FLATPAK_HOST_XDG=1`, set it for the CLI too (`flatpak run --env=CROSSHOOK_FLATPAK_HOST_XDG=1 --command=crosshook …`), so both use the same data.
 
 ### Check system status
 
@@ -381,7 +390,7 @@ crosshook launch --profile elden-ring --dry-run
 crosshook launch --profile elden-ring --dry-run --json
 ```
 
-For `steam_applaunch` profiles, non-Flatpak release builds of the CLI need `--scripts-dir path/to/src/crosshook-native/runtime-helpers`. Debug builds find the source-tree helpers automatically. The helper scripts must be owned by you or root, and neither they nor their directory may be writable by others.
+For `steam_applaunch` profiles, release builds of the CLI outside the Flatpak need `--scripts-dir path/to/src/crosshook-native/runtime-helpers`. Debug builds find the source-tree helpers automatically. The helper scripts must be owned by you or root, and neither they nor their directory may be writable by others.
 
 `crosshook launch` prints the launch output to stdout and warnings and diagnostics to stderr. It exits with the launched process's exit code, or `128 + signal` when a signal ended it; a launch that could not start exits with 4.
 
