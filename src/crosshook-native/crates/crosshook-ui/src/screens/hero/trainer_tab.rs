@@ -100,6 +100,12 @@ pub struct TrainerTab {
     method_select: Entity<SelectState>,
     stage_select: Entity<SelectState>,
     fallback_select: Entity<SelectState>,
+    /// Discover's host for the TrainerDiscovery modal; `None` hides the entry.
+    pub discover: Option<crate::screens::discover::DiscoverHost>,
+    /// The window's overlays (set by the hero screen's owner once).
+    pub overlays: Option<crosshook_widgets::overlay::Overlays>,
+    /// The trainer chosen in the modal (runtime-only typed result).
+    pub discovered: Option<crosshook_view_model::discovery::SelectedTrainer>,
 }
 
 impl TrainerTab {
@@ -107,11 +113,15 @@ impl TrainerTab {
     pub fn new(
         port: Option<Rc<dyn TrainerPort>>,
         clipboard: Option<Rc<dyn Clipboard>>,
+        discover: Option<crate::screens::discover::DiscoverHost>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
             port,
             clipboard,
+            discover,
+            overlays: None,
+            discovered: None,
             profile: None,
             base: None,
             draft: None,
@@ -143,6 +153,30 @@ impl TrainerTab {
             stage_select: cx.new(|_| SelectState::new()),
             fallback_select: cx.new(|_| SelectState::new()),
         }
+    }
+
+    /// Gives the tab the window's overlays (the modal's stack).
+    pub fn set_overlays(&mut self, overlays: crosshook_widgets::overlay::Overlays) {
+        self.overlays = Some(overlays);
+    }
+
+    /// Opens the TrainerDiscovery modal; the typed selection is stored in
+    /// `discovered` and shown on the tab (it does not rewrite the trainer
+    /// path: a catalog manifest is a profile, not a trainer executable).
+    pub fn open_discovery(&mut self, cx: &mut Context<Self>) {
+        let (Some(host), Some(overlays)) = (self.discover.clone(), self.overlays.clone()) else {
+            return;
+        };
+        let me = cx.entity().downgrade();
+        let on_selected: crate::screens::discover::modal::OnSelected =
+            Rc::new(move |selected, cx| {
+                me.update(cx, |tab, cx| {
+                    tab.discovered = Some(selected);
+                    cx.notify();
+                })
+                .ok();
+            });
+        crate::screens::discover::modal::open_trainer_discovery(&overlays, host, on_selected, cx);
     }
 
     /// The profile the tab edits, if any.

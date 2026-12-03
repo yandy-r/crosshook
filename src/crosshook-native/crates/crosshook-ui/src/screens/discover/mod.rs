@@ -73,9 +73,13 @@ pub struct DiscoverScreen {
     pub source_url: String,
     selects: [Entity<SelectState>; 4],
     notices_seen: u64,
-    /// Set when a row selection should be handed to a modal caller (PR2 wires
-    /// the modal's callback through the shell; the page records it too).
+    /// Set when a row selection should be handed to a modal caller (the
+    /// Trainer tab wires this through the shell; the page records it too).
     pub on_selected: Option<Rc<dyn Fn(crosshook_view_model::discovery::SelectedTrainer, &mut App)>>,
+    /// The last trainer chosen in the modal (runtime-only).
+    pub last_selection: Option<crosshook_view_model::discovery::SelectedTrainer>,
+    trainer_modal: Option<crosshook_widgets::overlay::ModalId>,
+    trainer_modal_entity: Option<Entity<modal::TrainerDiscovery>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -118,6 +122,9 @@ impl DiscoverScreen {
             selects,
             notices_seen: 0,
             on_selected: None,
+            last_selection: None,
+            trainer_modal: None,
+            trainer_modal_entity: None,
             _subscriptions: subscriptions,
         };
         screen.send(DiscoveryIntent::Mount, cx);
@@ -160,6 +167,49 @@ impl DiscoverScreen {
             ToastSpec::info(notice.text.clone())
         };
         self.overlays.toast(spec, cx);
+    }
+
+    /// Opens the TrainerDiscovery modal; the chosen trainer is recorded and
+    /// toasted, and forwarded to `on_selected` when a caller wired one.
+    pub fn open_trainer_modal(&mut self, cx: &mut Context<Self>) {
+        let host = DiscoverHost {
+            runner: self.runner.clone(),
+            links: self.links.clone(),
+        };
+        let me = cx.entity().downgrade();
+        let on_selected: modal::OnSelected = Rc::new(move |selected, cx| {
+            me.update(cx, |screen, cx| {
+                screen.last_selection = Some(selected.clone());
+                if let Some(callback) = screen.on_selected.clone() {
+                    callback(selected.clone(), cx);
+                }
+                screen.overlays.toast(
+                    ToastSpec::info(format!("Selected trainer for {}", selected.game_name)),
+                    cx,
+                );
+            })
+            .ok();
+        });
+        match modal::open_trainer_discovery(&self.overlays.clone(), host, on_selected, cx) {
+            Some((id, entity)) => {
+                self.trainer_modal = Some(id);
+                self.trainer_modal_entity = Some(entity);
+            }
+            None => {
+                self.overlays
+                    .toast(ToastSpec::error("Could not open Trainer Discovery."), cx);
+            }
+        }
+    }
+
+    /// The open TrainerDiscovery modal, if any (tests).
+    pub fn trainer_modal(&self) -> Option<crosshook_widgets::overlay::ModalId> {
+        self.trainer_modal
+    }
+
+    /// How many overlays are open (tests).
+    pub fn overlay_depth(&self, cx: &App) -> usize {
+        self.overlays.depth(cx)
     }
 
     /// Opens the consent confirm; only an explicit accept enables discovery.
@@ -206,6 +256,19 @@ pub fn build(
     if !seen || !enabled {
         body = body.child(gate(screen, &theme, focus, window, cx));
     } else {
+        let target = screen.clone();
+        let find = button(
+            &theme,
+            "discover.find-trainer",
+            "Find a trainer…",
+            ButtonVariant::Primary,
+            false,
+        )
+        .on_activate(move |_, cx| {
+            target.update(cx, DiscoverScreen::open_trainer_modal);
+        })
+        .build(focus, window, cx);
+        body = body.child(find);
         body = body.child(cards::catalog_section(screen, &theme, focus, window, cx));
         body = body.child(external::external_section(
             screen, &theme, focus, window, cx,
