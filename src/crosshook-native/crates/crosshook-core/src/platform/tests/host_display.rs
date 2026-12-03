@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::super::host_display::{
     host_display_lookup_command, lookup_host_display, parse_lookup_output, resolve_cached,
     sanitize_display_value, sanitize_xauthority_path, HostDisplayCache, HostX11Display,
-    HOST_DISPLAY_RETRY_AFTER,
+    X11Liveness, HOST_DISPLAY_RETRY_AFTER, PROC_NET_UNIX,
 };
 
 fn std_args(cmd: &StdCommand) -> Vec<String> {
@@ -25,6 +25,11 @@ fn local_sh(script: &str) -> StdCommand {
     cmd
 }
 
+/// Liveness probe for cache tests that only exercise the lookup policy.
+fn assume_live(_: &HostX11Display) -> X11Liveness {
+    X11Liveness::Live
+}
+
 fn display(value: &str, xauthority: Option<&str>) -> HostX11Display {
     HostX11Display {
         display: value.to_string(),
@@ -32,9 +37,10 @@ fn display(value: &str, xauthority: Option<&str>) -> HostX11Display {
     }
 }
 
-/// The lookup script run locally against `socket_dir` with a controlled env.
+/// The lookup script run locally against `socket_dir` and the real
+/// `/proc/net/unix` with a controlled env.
 fn local_lookup(socket_dir: &str, envs: &[(&str, &str)]) -> Option<HostX11Display> {
-    let mut cmd = host_display_lookup_command(false, socket_dir);
+    let mut cmd = host_display_lookup_command(false, socket_dir, PROC_NET_UNIX);
     cmd.env_remove("DISPLAY").env_remove("XAUTHORITY");
     for (key, value) in envs {
         cmd.env(key, value);
@@ -117,11 +123,11 @@ fn parse_reads_display_and_optional_xauthority() {
 
 #[test]
 fn flatpak_lookup_runs_on_host_through_lifecycle_gateway_without_clear_env() {
-    let cmd = host_display_lookup_command(true, "/tmp/.X11-unix");
+    let cmd = host_display_lookup_command(true, "/tmp/.X11-unix", "/proc/net/unix");
     assert_eq!(cmd.get_program(), "flatpak-spawn");
     let args = std_args(&cmd);
     assert_eq!(&args[..4], ["--host", "--watch-bus", "sh", "-c"]);
-    assert_eq!(&args[5..], ["sh", "/tmp/.X11-unix"]);
+    assert_eq!(&args[5..], ["sh", "/tmp/.X11-unix", "/proc/net/unix"]);
     assert!(
         !args.iter().any(|arg| arg == "--clear-env"),
         "lookup must read the host session environment: {args:?}"
@@ -130,15 +136,16 @@ fn flatpak_lookup_runs_on_host_through_lifecycle_gateway_without_clear_env() {
 
 #[test]
 fn native_lookup_command_runs_sh_directly() {
-    let cmd = host_display_lookup_command(false, "/tmp/.X11-unix");
+    let cmd = host_display_lookup_command(false, "/tmp/.X11-unix", "/proc/net/unix");
     assert_eq!(cmd.get_program(), "sh");
     assert_eq!(std_args(&cmd)[0], "-c");
 }
 
 #[test]
 fn script_prints_session_display_and_xauthority() {
-    let empty = tempfile::tempdir().unwrap();
-    let dir = empty.path().to_str().unwrap();
+    let sockets = tempfile::tempdir_in("/tmp").unwrap();
+    let _live = UnixListener::bind(sockets.path().join("X7")).unwrap();
+    let dir = sockets.path().to_str().unwrap();
     assert_eq!(
         local_lookup(
             dir,
@@ -154,7 +161,7 @@ fn script_prints_session_display_and_xauthority() {
 
 #[test]
 fn script_falls_back_to_owned_x_socket_without_session_display() {
-    let sockets = tempfile::tempdir().unwrap();
+    let sockets = tempfile::tempdir_in("/tmp").unwrap();
     let _listener = UnixListener::bind(sockets.path().join("X3")).unwrap();
     std::fs::write(sockets.path().join("X1"), b"not a socket").unwrap();
     assert_eq!(
@@ -191,11 +198,11 @@ fn cache_keeps_first_success_without_new_lookups() {
     let cache = HostDisplayCache::new();
     let now = Instant::now();
     assert_eq!(
-        resolve_cached(&cache, now, || Some(display(":0", None))),
+        resolve_cached(&cache, now, assume_live, || Some(display(":0", None))),
         Some(display(":0", None))
     );
     assert_eq!(
-        resolve_cached(&cache, now, || panic!(
+        resolve_cached(&cache, now, assume_live, || panic!(
             "cached success must not look up again"
         )),
         Some(display(":0", None))
@@ -211,9 +218,9 @@ fn cache_backs_off_after_failure_then_retries() {
         calls.set(calls.get() + 1);
         None
     };
-    assert_eq!(resolve_cached(&cache, start, failing), None);
+    assert_eq!(resolve_cached(&cache, start, assume_live, failing), None);
     assert_eq!(
-        resolve_cached(&cache, start + Duration::from_secs(1), failing),
+        resolve_cached(&cache, start + Duration::from_secs(1), assume_live, failing),
         None
     );
     assert_eq!(
@@ -223,7 +230,7 @@ fn cache_backs_off_after_failure_then_retries() {
     );
     let later = start + HOST_DISPLAY_RETRY_AFTER;
     assert_eq!(
-        resolve_cached(&cache, later, || Some(display(":0", None))),
+        resolve_cached(&cache, later, assume_live, || Some(display(":0", None))),
         Some(display(":0", None))
     );
 }
