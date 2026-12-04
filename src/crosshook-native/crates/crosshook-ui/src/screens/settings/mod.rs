@@ -9,8 +9,8 @@
 //! [`SettingsSection`] entry, one `*_section` builder and its patch
 //! fields. Storage Health and Diagnostic Export (M3-09) own their
 //! view-models ([`PrefixStorageModel`], [`DiagnosticsModel`]) next to the
-//! page model; the M4-08 (manage launchers) slot renders as an unwired
-//! placeholder. Appearance/accessibility changes apply live through
+//! page model, and Manage Launchers (M4-08) owns [`LaunchersModel`].
+//! Appearance/accessibility changes apply live through
 //! the theme; renderer and profiles-directory changes show the restart
 //! banner. The SteamGridDB key only ever travels as a [`Secret`].
 
@@ -20,8 +20,8 @@ mod appearance;
 mod controls;
 mod diagnostics;
 mod general;
+mod launchers;
 mod layout;
-mod placeholders;
 mod prefix_deps;
 mod prefix_storage;
 mod profiles;
@@ -34,6 +34,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crosshook_view_model::settings::diagnostics::DiagnosticsModel;
+use crosshook_view_model::settings::launchers::LaunchersModel;
 use crosshook_view_model::settings::prefix_storage::PrefixStorageModel;
 use crosshook_view_model::settings::runtime_services::RuntimeServices;
 use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
@@ -114,6 +115,9 @@ pub struct SettingsHost {
     pub storage: Option<Rc<dyn EffectRunner<PrefixStorageModel>>>,
     /// Diagnostic export; `None` shows the section as unavailable.
     pub diagnostics: Option<DiagnosticsHost>,
+    /// Manage Launchers list, re-export and delete; `None` shows the
+    /// section as unavailable.
+    pub launchers: Option<Rc<dyn EffectRunner<LaunchersModel>>>,
 }
 
 /// Focus id of a section's nav entry.
@@ -172,6 +176,11 @@ pub struct SettingsScreen {
     storage_confirm_shown: u64,
     diagnostics_vm: DiagnosticsModel,
     diagnostics: Option<DiagnosticsHost>,
+    launchers_vm: LaunchersModel,
+    launchers: Option<Rc<dyn EffectRunner<LaunchersModel>>>,
+    /// The delete confirmation and the notice already shown (by `seq`).
+    launchers_confirm_shown: u64,
+    launchers_notice_shown: u64,
     /// The save-dialog flow; dropping it abandons the flow.
     export_pick: Option<Task<()>>,
     /// The scanned-prefix list's scroll and cursor.
@@ -225,6 +234,10 @@ impl SettingsScreen {
             storage_confirm_shown: 0,
             diagnostics_vm: DiagnosticsModel::new(),
             diagnostics: host.diagnostics,
+            launchers_vm: LaunchersModel::new(),
+            launchers: host.launchers,
+            launchers_confirm_shown: 0,
+            launchers_notice_shown: 0,
             export_pick: None,
             storage_rows: VirtualListState::new(
                 Layout::Rows {
@@ -455,6 +468,8 @@ pub use general::{RESET_TIPS_ID, RETRY_PROBE_ID};
 mod tests;
 #[cfg(test)]
 mod tests_frame_budget;
+#[cfg(test)]
+mod tests_launchers;
 #[cfg(test)]
 mod tests_sections;
 #[cfg(test)]

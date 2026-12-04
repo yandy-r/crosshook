@@ -53,6 +53,9 @@ pub(super) struct Log {
     pub(super) pick: Option<PathBuf>,
     /// When set, the export runner answers with this error instead of a bundle.
     pub(super) export_error: Option<ServiceError>,
+    /// Manage Launchers effects, and the launchers the fake lists.
+    pub(super) launcher_effects: Vec<crosshook_view_model::settings::launchers::LaunchersEffect>,
+    pub(super) launchers: Vec<crosshook_view_model::settings::launchers::LauncherRow>,
 }
 
 pub(super) type Shared = Rc<RefCell<Log>>;
@@ -274,6 +277,7 @@ fn open_with(
             }),
             clipboard: Rc::new(FakeClipboard(log.clone())),
         }),
+        launchers: Some(Rc::new(super::tests_launchers::FakeLaunchers(log.clone()))),
     };
     let host = ShellHost {
         prefs: LayoutPrefs {

@@ -8,7 +8,7 @@ Each ported screen has a filled-in copy of the checklist, in this folder:
 
 - [Library](library.md), [Hero Detail](hero-detail.md), [Launch](launch.md) and the [profile editor](profile-editor.md): the core loop.
 - [Proton Manager](proton-manager.md), [Advanced Settings](settings-advanced.md) and the [onboarding wizard](onboarding.md) (a modal with three entry points: first run, Library Add game, Settings > General).
-- [Install, Update and Run executable](install.md) (with the Lutris import), [prefix dependencies](prefix-deps.md) (with Windows-version repair) and [Settings](settings.md) (the general sections, prefix storage health and diagnostic export; the Advanced section stays in [Advanced Settings](settings-advanced.md)).
+- [Install, Update and Run executable](install.md) (with the Lutris import), [prefix dependencies](prefix-deps.md) (with Windows-version repair) and [Settings](settings.md) (the general sections, prefix storage health, diagnostic export and Manage Launchers; the Advanced section stays in [Advanced Settings](settings-advanced.md)).
 - [Discover](discover.md): trainer catalog search, facets, external sources and the TrainerDiscovery modal (Discover page + Hero Trainer tab entry points).
 - [Community Browse](community.md), including taps, indexed results, the import wizard and export.
 - [Host Tools](host-tools.md): metrics hero, capability tiles, tool inventory with filters, per-tool guidance and details, readiness nags and platform strip.

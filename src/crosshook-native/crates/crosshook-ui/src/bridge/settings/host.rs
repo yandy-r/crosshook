@@ -9,7 +9,9 @@ use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
 use crosshook_view_model::settings::{ContrastChoice, DensityChoice, MotionChoice};
 use crosshook_widgets::theme::Density;
 
-use super::{diagnostics_host, AppSettings, SettingsEffects, SettingsWriter, StorageEffects};
+use super::{
+    diagnostics_host, AppSettings, LauncherEffects, SettingsEffects, SettingsWriter, StorageEffects,
+};
 use crate::bridge::{external_links, file_dialogs, Session};
 use crate::screens::settings::SettingsHost;
 
@@ -64,6 +66,7 @@ pub fn settings_host(session: &Session) -> SettingsHost {
         controller_auto_active: session.controller().auto_active,
         storage: Some(StorageEffects::runner(session.clone())),
         diagnostics: Some(diagnostics_host(session)),
+        launchers: Some(LauncherEffects::runner(session.clone())),
     }
 }
 

@@ -115,6 +115,7 @@ fn fake_settings_host() -> crate::screens::settings::SettingsHost {
         controller_auto_active: false,
         storage: None,
         diagnostics: None,
+        launchers: None,
     }
 }
 

@@ -1,10 +1,10 @@
 //! Settings page model (M3-06): section navigation, per-section drafts,
 //! typed partial updates, restart detection and layout reset.
 //!
-//! The page owns nine M3-06 sections and three placeholder slots
-//! (M3-09 storage health / diagnostic export, M4-08 manage launchers).
-//! Placeholders render in the section list but have no editable fields;
-//! their content lands with the owning issue. Every edit updates a draft
+//! The page owns nine M3-06 sections and three action sections (storage
+//! health, diagnostic export, manage launchers) whose own view-models
+//! (`prefix_storage`, `diagnostics`, `launchers`) hold their state; they
+//! have no settings fields. Every edit updates a draft
 //! and emits a [`PageEffect::SaveSection`] with a [`SettingsPatch`] holding
 //! only the changed fields of that section; the bridge coalesces saves
 //! (short debounce) through `SettingsService::update`, so a save never
@@ -36,11 +36,11 @@ pub enum SettingsSection {
     SteamGridDb,
     /// Advanced shell; content lands in M3-10.
     Advanced,
-    /// Placeholder for M4-08 (Classic `ManageLaunchersSection`).
+    /// Exported launchers (Classic `ManageLaunchersSection`).
     ManageLaunchers,
-    /// Placeholder for M3-09 (Classic `PrefixStorageHealthSection`).
+    /// Prefix storage scan and cleanup (Classic `PrefixStorageHealthSection`).
     StorageHealth,
-    /// Placeholder for M3-09 (Classic `DiagnosticExportSection`).
+    /// Diagnostic bundle export (Classic `DiagnosticExportSection`).
     DiagnosticExport,
 }
 
@@ -95,20 +95,6 @@ impl SettingsSection {
             Self::ManageLaunchers => "Manage Launchers",
             Self::StorageHealth => "Storage Health",
             Self::DiagnosticExport => "Diagnostic Export",
-        }
-    }
-
-    /// Whether this slot is filled by a later issue (M4-08).
-    /// Placeholders list but expose no editable controls.
-    pub fn is_placeholder(self) -> bool {
-        matches!(self, Self::ManageLaunchers)
-    }
-
-    /// The issue that fills a placeholder (`None` for owned sections).
-    pub fn placeholder_owner(self) -> Option<&'static str> {
-        match self {
-            Self::ManageLaunchers => Some("M4-08"),
-            _ => None,
         }
     }
 
