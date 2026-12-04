@@ -176,6 +176,11 @@ impl LauncherExportModel {
         self.loading && self.context.is_none()
     }
 
+    /// Whether a status load for the current name runs (actions wait).
+    pub fn is_checking(&self) -> bool {
+        self.loading
+    }
+
     /// Whether the profile's launch method has no launcher export.
     pub fn unsupported(&self) -> bool {
         self.unsupported
@@ -228,7 +233,10 @@ impl LauncherExportModel {
 
     /// Whether Export and Preview may run (Classic `canExport`).
     pub fn can_export(&self) -> bool {
-        self.busy.is_none()
+        // The context must describe the name in the field: nothing runs
+        // while that name's status is still loading.
+        !self.loading
+            && self.busy.is_none()
             && self.confirm_seq.is_none()
             && !self.name.trim().is_empty()
             && self.context.as_ref().is_some_and(|c| c.can_export)
@@ -236,7 +244,7 @@ impl LauncherExportModel {
 
     /// Whether Delete is offered (a launcher file exists).
     pub fn can_delete(&self) -> bool {
-        self.context.as_ref().is_some_and(|c| c.status.any_file())
+        !self.loading && self.context.as_ref().is_some_and(|c| c.status.any_file())
     }
 
     fn next_seq(&mut self) -> u64 {
@@ -437,7 +445,7 @@ impl ViewModel for LauncherExportModel {
                 Vec::new()
             }
             I::AnswerDelete(confirmed) => {
-                if self.confirm_seq.take().is_none() || !confirmed {
+                if self.confirm_seq.take().is_none() || !confirmed || !self.can_delete() {
                     return Vec::new();
                 }
                 let Some(slug) = self

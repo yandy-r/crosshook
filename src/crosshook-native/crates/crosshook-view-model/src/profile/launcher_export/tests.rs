@@ -150,6 +150,16 @@ fn export_reports_and_refreshes_the_status() {
             assert_eq!(vm.result(), Some(&exported));
             assert_eq!(vm.notice().unwrap().title, "Exported Elden Ring - Trainer");
         })
+        // Export waits for the refreshed status.
+        .step(I::Export, [])
+        .step(
+            loaded(
+                2,
+                Some("Elden Ring"),
+                context(true, status(true, true, false)),
+            ),
+            [],
+        )
         .step(
             I::Export,
             [E::Export {
@@ -341,4 +351,21 @@ fn a_failed_load_drops_the_status_of_the_previous_name() {
                 Some("Failed to check launcher status: Could not read the launcher files.")
             );
         });
+}
+
+#[test]
+fn nothing_runs_on_the_previous_name_while_the_new_one_loads() {
+    let _ = opened(status(true, true, false))
+        .assert_state(|vm| assert!(vm.can_delete() && vm.can_export()))
+        .step(I::NameChanged("B".into()), [load(2, Some("B"))])
+        .assert_state(|vm| assert!(!vm.can_delete() && !vm.can_export()))
+        .step(I::RequestDelete, [])
+        .step(I::Export, [])
+        .step(I::Preview, [])
+        .assert_state(|vm| assert!(vm.confirm().is_none() && vm.busy().is_none()))
+        .step(
+            loaded(2, Some("B"), context(true, status(false, false, false))),
+            [],
+        )
+        .assert_state(|vm| assert!(vm.can_export() && !vm.can_delete()));
 }

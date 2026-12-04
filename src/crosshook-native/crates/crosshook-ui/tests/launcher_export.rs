@@ -191,7 +191,7 @@ impl Harness {
     fn idle(&self, cx: &mut TestAppContext) {
         self.settle(cx, |view, _| {
             view.launcher_model().is_some_and(|m| {
-                m.busy().is_none() && !m.is_loading() && (m.context().is_some() || m.unsupported())
+                m.busy().is_none() && !m.is_checking() && (m.context().is_some() || m.unsupported())
             })
         });
     }
