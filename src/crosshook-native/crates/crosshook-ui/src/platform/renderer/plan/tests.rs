@@ -271,3 +271,13 @@ fn the_fallback_auto_marker_is_read_once_and_reaches_the_reason() {
     let plan = apply(&RendererInputs::default(), &mut env, &mesa());
     assert_eq!(plan.reason, DecisionReason::NoWindow { auto: false });
 }
+
+#[test]
+fn a_cpu_retry_keeps_the_original_gl_request() {
+    let mut env = Env::with(&[(FALLBACK_ATTEMPT_ENV, "lavapipe"), (RENDERER_ENV, "vulkan")]);
+    let plan = apply(&inputs(Some("gl"), Some("auto")), &mut env, &mesa());
+    assert_eq!(plan.renderer, Renderer::Lavapipe);
+    assert_eq!(plan.source, RequestSource::Fallback);
+    assert_eq!(plan.requested, Renderer::Gl);
+    assert_eq!(plan.request_source, RequestSource::Flag);
+}

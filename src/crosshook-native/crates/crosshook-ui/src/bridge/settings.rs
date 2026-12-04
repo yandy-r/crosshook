@@ -31,7 +31,7 @@ use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::runtime;
 use super::Session;
-use crate::platform::renderer::{DecisionReason, Renderer, RequestSource};
+use crate::platform::renderer::{Renderer, RequestSource};
 
 mod diagnostics;
 mod host;
@@ -217,15 +217,8 @@ fn snapshot_from(
         renderer: RendererInfo {
             persisted: renderer_from_core(data.ui.renderer),
             effective: renderer_from_plan(plan.renderer),
-            requested: if matches!(
-                plan.reason,
-                DecisionReason::Requested | DecisionReason::NoWindow { auto: false }
-            ) {
-                renderer_from_plan(plan.renderer)
-            } else {
-                RendererChoice::Auto
-            },
-            source: source_from(plan.source),
+            requested: renderer_from_plan(plan.requested),
+            source: source_from(plan.request_source),
             reason: plan.reason.describe(),
         },
     }

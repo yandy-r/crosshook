@@ -2,9 +2,40 @@
 //! and the SteamGridDB key survive, and merges keep the newest value.
 
 use crosshook_core::settings::{AppSettingsData, UiRenderer};
-use crosshook_view_model::settings::{RendererChoice, SettingsPatch};
+use crosshook_view_model::settings::{
+    PageIntent, RendererChoice, RendererSource, SettingsPageModel, SettingsPatch,
+};
+use crosshook_view_model::ViewModel;
 
-use super::{apply_patch, merge_patch};
+use super::{apply_patch, merge_patch, snapshot_from};
+use crate::platform::renderer::{DecisionReason, Renderer, RequestSource};
+
+#[test]
+fn gl_fallback_shows_the_active_cpu_renderer_without_a_restart_banner() {
+    let mut data = AppSettingsData::default();
+    data.ui.renderer = UiRenderer::Gl;
+    let mut plan = crate::bridge::startup::missing_plan();
+    plan.renderer = Renderer::Lavapipe;
+    plan.requested = Renderer::Gl;
+    plan.source = RequestSource::Fallback;
+    plan.request_source = RequestSource::Settings;
+    plan.reason = DecisionReason::NoWindow { auto: false };
+    let snapshot = snapshot_from(
+        &data,
+        String::new(),
+        String::new(),
+        false,
+        Default::default(),
+        String::new(),
+        &plan,
+    );
+    assert_eq!(snapshot.renderer.requested, RendererChoice::Gl);
+    assert_eq!(snapshot.renderer.effective, RendererChoice::Lavapipe);
+    assert_eq!(snapshot.renderer.source, RendererSource::Settings);
+    let mut model = SettingsPageModel::new();
+    model.reduce(PageIntent::Loaded(snapshot));
+    assert!(!model.renderer_restart_needed());
+}
 
 #[test]
 fn a_patch_touches_only_its_named_fields() {

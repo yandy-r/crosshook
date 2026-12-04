@@ -6,6 +6,7 @@ const AMD: &str = "0x1002";
 
 fn gpu(vendors: &[&str], issue: Option<NvidiaExtensionIssue>, env: &[(&str, &str)]) -> GpuFacts {
     GpuFacts {
+        nvidia_present: vendors.contains(&NVIDIA),
         non_nvidia_gpu: vendors.iter().any(|v| *v != NVIDIA),
         nvidia_extension: issue,
         env_overrides: env.iter().map(|(k, _)| (*k).to_owned()).collect(),
@@ -28,6 +29,25 @@ fn mismatch() -> Option<NvidiaExtensionIssue> {
                 .to_owned(),
         wanted_extension: "org.freedesktop.Platform.GL.nvidia-615-78-08".to_owned(),
     })
+}
+
+#[test]
+fn a_failed_explicit_gl_request_explains_the_software_retry() {
+    let decision = select_renderer(
+        Lavapipe,
+        RequestSource::Fallback,
+        false,
+        &GpuFacts::default(),
+        CrashState::default(),
+        |_| true,
+    );
+    assert_eq!(decision.renderer, Lavapipe);
+    assert!(decision.reason.is_auto_fallback());
+    assert!(!decision.reason.crash_breaker_applies());
+    assert_eq!(
+        decision.reason.describe(),
+        "the requested renderer could not open a window"
+    );
 }
 
 fn crashed(renderer: Renderer) -> CrashState {
