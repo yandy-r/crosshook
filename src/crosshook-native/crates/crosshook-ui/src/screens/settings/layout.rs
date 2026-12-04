@@ -144,7 +144,7 @@ fn section_build(
             SettingsSection::Advanced => view.advanced_section(theme, focus, window, cx),
             SettingsSection::StorageHealth => view.prefix_storage_section(theme, focus, window, cx),
             SettingsSection::DiagnosticExport => view.diagnostics_section(theme, focus, window, cx),
-            SettingsSection::ManageLaunchers => view.placeholder_section(theme, section),
+            SettingsSection::ManageLaunchers => view.launchers_section(theme, focus, window, cx),
         };
         col = col.child(body);
         let scroll = view.scroll.clone();

@@ -12,6 +12,7 @@
 //! - `log_filter` is a select over [`LogFilter`].
 
 pub mod diagnostics;
+pub mod launchers;
 pub mod page;
 pub mod page_model;
 pub mod page_patch;

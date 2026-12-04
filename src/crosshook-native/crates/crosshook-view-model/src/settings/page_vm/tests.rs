@@ -298,7 +298,7 @@ fn coalesced_persistent_failures_terminate_as_failed() {
 }
 
 #[test]
-fn placeholders_and_advanced_emit_no_section_save() {
+fn action_sections_and_advanced_emit_no_section_save() {
     let mut vm = loaded_vm();
     for section in [
         SettingsSection::ManageLaunchers,
@@ -308,10 +308,6 @@ fn placeholders_and_advanced_emit_no_section_save() {
     ] {
         assert!(vm.reduce(PageIntent::RetrySave(section)).is_empty());
     }
-    assert!(SettingsSection::ManageLaunchers.is_placeholder());
-    assert!(!SettingsSection::StorageHealth.is_placeholder());
-    assert_eq!(SettingsSection::DiagnosticExport.placeholder_owner(), None);
-    assert_eq!(SettingsSection::Advanced.placeholder_owner(), None);
 }
 
 #[test]

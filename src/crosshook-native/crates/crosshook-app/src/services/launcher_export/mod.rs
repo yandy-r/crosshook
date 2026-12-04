@@ -3,7 +3,10 @@
 
 mod export;
 mod list;
+mod paths;
 mod preview;
+
+pub use paths::derive_target_home_path;
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
