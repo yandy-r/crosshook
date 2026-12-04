@@ -473,7 +473,7 @@ exported wins over the mapping, except on a fallback relaunch.
 | `auto`        | none                                                                                                   |
 | `vulkan`      | none                                                                                                   |
 | `gl`          | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = `/dev/null`                                                    |
-| `lavapipe`    | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = the `lvp_icd` manifest; GL forced to Mesa software (below)    |
+| `lavapipe`    | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = the `lvp_icd` manifest; GL forced to Mesa software (below)     |
 | `llvmpipe-gl` | Vulkan hidden, `__EGL_VENDOR_LIBRARY_FILENAMES` = Mesa's `50_mesa.json`, `LIBGL_ALWAYS_SOFTWARE` = `1` |
 
 `software` is accepted as an alias for `lavapipe`. gpui also enumerates GL
