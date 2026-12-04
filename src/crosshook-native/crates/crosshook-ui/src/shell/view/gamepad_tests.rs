@@ -8,6 +8,7 @@
 //! hostless fallback, and the tests say so where they rely on it.
 
 mod contract;
+mod hotplug;
 mod legend;
 
 use std::cell::RefCell;

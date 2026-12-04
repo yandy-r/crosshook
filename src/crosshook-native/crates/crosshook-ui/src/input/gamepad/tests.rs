@@ -64,7 +64,7 @@ fn directions_after(events: &[PadEvent]) -> Vec<Option<Dir>> {
     let mut state = PadState::new();
     let mut held = Vec::new();
     for event in events {
-        state.apply(*event, Instant::now());
+        state.apply(event.clone(), Instant::now());
         held.push(state.held());
     }
     held
@@ -120,7 +120,11 @@ fn stick_input_points_where_the_sign_says_on_each_axis() {
         (stick_y(0.8), Dir::Up),
         (stick_y(-0.8), Dir::Down),
     ] {
-        assert_eq!(directions_after(&[event]), [Some(direction)], "{event:?}");
+        assert_eq!(
+            directions_after(std::slice::from_ref(&event)),
+            [Some(direction)],
+            "{event:?}"
+        );
     }
 }
 

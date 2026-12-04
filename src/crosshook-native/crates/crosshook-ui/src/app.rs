@@ -199,6 +199,7 @@ fn open_main_window(
                         window,
                         cx,
                     );
+                    shell.start_gamepad(session.controller_choice(), window, cx);
                     let writer = session.layout_writer().clone();
                     shell.configure_palette(session.palette_recent(), move |recent| {
                         writer.save_palette(recent);
@@ -303,8 +304,6 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         hero: Some(bridge::hero_host(session)),
         launch: Some(bridge::launch_host(session)),
         settings: Some(bridge::settings_host(session)),
-        // The same resolved Boolean the theme uses: the shell starts the controller reader
-        // and shows the prompt legend only when it is set, after the no-display guard in `run`.
         controller_mode: session.controller().enabled,
         pad_layout: pad_layout(session.controller()),
     }
@@ -316,9 +315,7 @@ fn first_run_read(read: Option<FirstRunFn>, bench: bool) -> Option<FirstRunFn> {
     read.filter(|_| !bench)
 }
 
-/// The legend's glyphs: the Deck's on a Deck, else Xbox, the layout gilrs' mappings
-/// normalize to (per-device glyphs need the device's identity, which the reader does not
-/// report yet).
+/// Fallback prompt layout before an active device is known.
 fn pad_layout(controller: bridge::ControllerSession) -> PadLayout {
     if controller.steam_deck {
         PadLayout::SteamDeck

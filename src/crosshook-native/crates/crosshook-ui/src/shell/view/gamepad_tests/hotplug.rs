@@ -1,0 +1,94 @@
+//! Hotplug and Steam Input through the synthetic event source and real shell focus.
+
+use super::*;
+
+#[gpui::test]
+fn mirrored_input_moves_once_and_hotplug_preserves_focus_and_controller_mode(
+    cx: &mut TestAppContext,
+) {
+    use crate::input::gamepad::devices::Device;
+    use crosshook_widgets::icons::PadLayout;
+
+    let (h, cx) = open(cx);
+    let virtual_pad = GamepadDeviceId(2);
+    let dualsense = GamepadDeviceId(3);
+    let deck = Device::classify(Some(0x28de), Some(0x1205), "Steam Deck");
+    let steam = Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad");
+    let sony = Device::classify(Some(0x054c), Some(0x0ce6), "DualSense");
+    let mode =
+        |cx: &mut VisualTestContext| h.view.read_with(cx, |shell, _| shell.controller_mode());
+    let tap = |device, button, cx: &mut VisualTestContext| {
+        h.send(PadEvent::ButtonPressed { device, button }, cx);
+        h.send(PadEvent::ButtonReleased { device, button }, cx);
+    };
+    assert!(!mode(cx));
+    h.send(
+        PadEvent::Devices(vec![(PAD, deck), (virtual_pad, steam)]),
+        cx,
+    );
+    assert!(!mode(cx), "enumeration alone leaves auto mode off");
+
+    tap(virtual_pad, PadControl::RightTrigger, cx);
+    tap(virtual_pad, PadControl::RightTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Sidebar);
+    assert!(mode(cx));
+    assert_focused(&h, cx, &nav_id(Route::Library));
+    tap(PAD, PadControl::DPadDown, cx);
+    advance(cx, 10);
+    tap(virtual_pad, PadControl::DPadDown, cx);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+
+    tap(virtual_pad, PadControl::RightTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Content);
+    tap(PAD, PadControl::South, cx);
+    advance(cx, 10);
+    tap(virtual_pad, PadControl::South, cx);
+    assert_eq!(h.handoffs(), 1);
+    tap(virtual_pad, PadControl::LeftTrigger, cx);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+
+    // A wake scan can replace the entire inventory without individual connection events.
+    h.send(PadEvent::Devices(Vec::new()), cx);
+    assert_eq!(zone(&h, cx), Zone::Sidebar);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+    assert!(mode(cx));
+    assert!(!h.repeating(cx));
+    h.send(PadEvent::Devices(vec![(dualsense, sony)]), cx);
+    advance(cx, 41);
+    tap(dualsense, PadControl::RightTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Content);
+    assert_eq!(
+        h.view.read_with(cx, Shell::controller_layout),
+        PadLayout::PlayStation
+    );
+    tap(dualsense, PadControl::LeftTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Sidebar);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+
+    h.send(
+        PadEvent::ButtonPressed {
+            device: dualsense,
+            button: PadControl::DPadDown,
+        },
+        cx,
+    );
+    assert_focused(&h, cx, &nav_id(Route::Health));
+    assert!(h.repeating(cx));
+    h.send(PadEvent::Resumed, cx);
+    advance(cx, 500);
+    assert_focused(&h, cx, &nav_id(Route::Health));
+    assert!(!h.repeating(cx));
+
+    h.view.update_in(cx, |shell, _, cx| {
+        shell.apply_controller_choice(
+            crosshook_view_model::settings::ControllerChoice::Off,
+            false,
+            cx,
+        );
+    });
+    tap(dualsense, PadControl::RightTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Sidebar);
+    assert!(!mode(cx));
+    cx.simulate_keystrokes("f6");
+    assert_eq!(zone(&h, cx), Zone::Content);
+}

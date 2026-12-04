@@ -34,6 +34,8 @@ finish-args:
   # gilrs opens evdev nodes under /dev/input for controller discovery and events.
   # Older Flatpak clients ignore this grant and can use Steam Input keyboard emulation.
   - --device=input
+  # Listen for PrepareForSleep so a wake rescans controllers even without a focus change.
+  - --system-talk-name=org.freedesktop.login1
 
   # Audio — games via Proton need PulseAudio
   - --socket=pulseaudio

@@ -50,7 +50,7 @@ pub fn settings_host(session: &Session) -> SettingsHost {
                     scale,
                     controller,
                 );
-                let options = appearance_session.theme_options_live();
+                let options = appearance_session.theme_options_live(cx);
                 if cx.try_global::<gpui_component::Theme>().is_some() {
                     crate::app::apply_theme(options, cx);
                 } else {
@@ -60,10 +60,6 @@ pub fn settings_host(session: &Session) -> SettingsHost {
                 cx.refresh_windows();
             },
         )),
-        // Host detection only, never the startup preference (Codex P2):
-        // switching to `auto` mid-session must follow the Deck/gamescope
-        // signals even when CrossHook started with `on` or `off`.
-        controller_auto_active: session.controller().auto_active,
         storage: Some(StorageEffects::runner(session.clone())),
         diagnostics: Some(diagnostics_host(session)),
         launchers: Some(LauncherEffects::runner(session.clone())),

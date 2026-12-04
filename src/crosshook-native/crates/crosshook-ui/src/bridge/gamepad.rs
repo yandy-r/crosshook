@@ -1,39 +1,15 @@
-//! The gamepad reader: the one thread that owns gilrs and turns its events into owned
-//! [`PadEvent`]s for the UI.
-//!
-//! `bridge/` is the only place blocking I/O runs (AGENTS.md § Native UI rules), so the gilrs
-//! context lives here, on a process-lifetime thread named [`READER_THREAD`], and nowhere else.
-//! [`start`] spawns that thread and returns the receiving end of a bounded channel;
-//! `crate::input::gamepad` turns the events into navigation intents on the gpui side.
-//!
-//! # Lifecycle
-//!
-//! - The thread builds gilrs with the default mappings and filters (so the embedded database
-//!   and `SDL_GAMECONTROLLERCONFIG` still apply) and only force feedback disabled, then blocks
-//!   in `next_event_blocking(None)` while nothing happens: no polling, no timeout, no idle
-//!   wake-up.
-//! - Every supported button and left-stick axis becomes a fixed owned [`PadEvent`], tagged
-//!   with the numeric [`GamepadDeviceId`] (the seam a later device policy can build on).
-//!   Everything else is dropped: the right stick, `ButtonChanged`, `ButtonRepeated`, unknown
-//!   and future variants. `Connected` does nothing.
-//! - The channel holds [`CHANNEL_CAPACITY`] entries. A full channel blocks the reader
-//!   (`blocking_send`) instead of dropping, so a release always follows its press.
-//! - Nothing joins the thread: gilrs has no public wake or join counterpart. When the UI drops
-//!   the receiver the next send fails and the thread exits; an idle reader lives until the
-//!   process exits.
-//! - Failures are terminal and silent. A reader that cannot start, or that keeps waking with
-//!   no event at all (a spin, see `EmptyReadBurst`), sends [`PadEvent::Unavailable`] once and
-//!   exits. No retry, no dialog: keyboard navigation simply stays the only input.
-//!
-//! Tests drive [`normalize`] with synthetic `EventType`s and numeric ids. A full gilrs
-//! `Event` cannot be built safely from outside the crate, and no test starts gilrs.
+//! Linux gamepad I/O. A single reader owns gilrs and waits on its device descriptor
+//! and a focus-rescan socket. Both are event sources; neither uses an idle timer.
+
+mod reader;
+pub use reader::{start, ReaderControl};
 
 use std::fmt;
-use std::thread;
 use std::time::{Duration, Instant};
 
-use gilrs::{Axis, Button, Error, EventType, GilrsBuilder};
-use tokio::sync::mpsc;
+use gilrs::{Axis, Button, Error, EventType};
+
+use crate::input::gamepad::devices::Device;
 
 /// Name of the reader thread.
 pub const READER_THREAD: &str = "crosshook-gamepad";
@@ -49,8 +25,8 @@ const EMPTY_READ_BURST: u32 = 256;
 /// produced nothing.
 const IMMEDIATE: Duration = Duration::from_millis(1);
 
-/// Numeric identity of one device, as gilrs numbers it. Runtime-only; an opaque seam for a
-/// later device policy (YAN-845), never persisted or logged with a device path.
+/// Numeric identity of one device, as gilrs numbers it. Runtime-only; never persisted
+/// or logged with a device path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GamepadDeviceId(pub u64);
 
@@ -130,7 +106,7 @@ impl PadAxis {
 
 /// One normalized device event, owned and `Send`: the only thing that crosses from the
 /// reader thread to the UI.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PadEvent {
     ButtonPressed {
         device: GamepadDeviceId,
@@ -149,8 +125,16 @@ pub enum PadEvent {
     Disconnected {
         device: GamepadDeviceId,
     },
+    Devices(Vec<(GamepadDeviceId, Device)>),
+    Resumed,
     /// The reader could not start or stopped; it will send nothing else.
     Unavailable,
+}
+
+/// The event time is captured on the reader, before bounded-channel backpressure.
+pub struct TimedEvent {
+    pub event: PadEvent,
+    pub at: Instant,
 }
 
 /// Neutral for a value that is not finite, clamped to `[-1.0, 1.0]` otherwise.
@@ -181,7 +165,7 @@ pub fn normalize(device: GamepadDeviceId, event: &EventType) -> Option<PadEvent>
         }
         EventType::Disconnected => Some(PadEvent::Disconnected { device }),
         // Edges only: a changed value repeats what the press or release already said.
-        // Connected changes nothing until the device produces input. The enum is
+        // The reader handles Connected separately by refreshing inventory. The enum is
         // non-exhaustive: unknown and future variants land here too.
         EventType::Connected
         | EventType::ButtonChanged(..)
@@ -217,54 +201,6 @@ impl From<std::io::Error> for SpawnError {
     }
 }
 
-/// Starts the reader thread and returns the receiving end. Only the spawn can fail here; a
-/// gilrs that cannot start reports [`PadEvent::Unavailable`] through the channel instead.
-pub fn start() -> Result<mpsc::Receiver<PadEvent>, SpawnError> {
-    let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
-    thread::Builder::new()
-        .name(READER_THREAD.to_owned())
-        .spawn(move || read(tx))?;
-    Ok(rx)
-}
-
-/// The reader's whole life: build gilrs, then forward normalized events until the UI stops
-/// listening. Runs on the reader thread with nothing from gpui in scope.
-fn read(tx: mpsc::Sender<PadEvent>) {
-    let mut gilrs = match GilrsBuilder::new().with_force_feedback(false).build() {
-        Ok(gilrs) => gilrs,
-        Err(error) => {
-            tracing::warn!(
-                category = start_failure(&error),
-                "gamepad input unavailable: the device reader could not start"
-            );
-            let _ = tx.blocking_send(PadEvent::Unavailable);
-            return;
-        }
-    };
-    let mut burst = EmptyReadBurst::default();
-    loop {
-        let started = Instant::now();
-        let Some(event) = gilrs.next_event_blocking(None) else {
-            if burst.push(started.elapsed()) {
-                tracing::warn!(
-                    "gamepad input stopped: the device reader kept waking with no event"
-                );
-                let _ = tx.blocking_send(PadEvent::Unavailable);
-                return;
-            }
-            continue;
-        };
-        burst.reset();
-        let device = GamepadDeviceId::from(usize::from(event.id));
-        if let Some(pad) = normalize(device, &event.event) {
-            // The UI dropped the receiver: nothing listens any more.
-            if tx.blocking_send(pad).is_err() {
-                return;
-            }
-        }
-    }
-}
-
 /// The fixed category of a reader that could not start, for the log only. The error itself is
 /// never formatted: its text may carry a device path, an OS error or mapping details. The
 /// enum is non-exhaustive, so a variant added later gets the last line instead of a leak.
@@ -279,7 +215,7 @@ fn start_failure(error: &Error) -> &'static str {
 
 /// Bounds how often a blocking read may come back empty at once.
 ///
-/// `next_event_blocking(None)` blocks while neutral, but a wake that yields nothing (a
+/// The reader blocks while neutral, but a wake that yields nothing (a
 /// hotplug notice for a device gilrs does not report, or a failing poll) returns `None`
 /// right away. One such read is normal and the next one blocks again. Only a run of
 /// immediate empty reads is a spin, and that is bounded: past [`EMPTY_READ_BURST`] the
@@ -307,3 +243,40 @@ impl EmptyReadBurst {
 
 #[cfg(test)]
 mod tests;
+
+thread_local! {
+    static INVENTORY: std::cell::RefCell<Vec<crosshook_core::export::diagnostics::GamepadDiagnostic>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn record_inventory(devices: impl Iterator<Item = (Device, bool, bool)>) {
+    use crate::input::gamepad::devices::DeviceClass;
+    use crosshook_core::export::diagnostics::{GamepadClass, GamepadDiagnostic};
+
+    let mut devices: Vec<_> = devices
+        .map(|(device, active, suppressed)| {
+            let class = match device.class {
+                DeviceClass::SteamVirtual => GamepadClass::SteamVirtual,
+                DeviceClass::SteamDeckBuiltin => GamepadClass::SteamDeckBuiltin,
+                DeviceClass::ExternalPhysical => GamepadClass::ExternalPhysical,
+                DeviceClass::Unknown => GamepadClass::Unknown,
+            };
+            GamepadDiagnostic::new(class, device.vendor, device.product, active, suppressed)
+        })
+        .collect();
+    devices.sort_by(|a, b| {
+        a.vendor_product
+            .cmp(&b.vendor_product)
+            .then(b.active.cmp(&a.active))
+    });
+    INVENTORY.set(devices);
+}
+
+pub(super) fn diagnostic_attachment(
+) -> Result<crosshook_app::services::DiagnosticAttachment, serde_json::Error> {
+    use crosshook_core::export::diagnostics::gamepads_json;
+    Ok(crosshook_app::services::DiagnosticAttachment {
+        name: "gamepads.json".to_owned(),
+        contents: INVENTORY.with_borrow(|devices| gamepads_json(devices))?,
+    })
+}

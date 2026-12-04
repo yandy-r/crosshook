@@ -20,9 +20,11 @@
 //! - A window that is not active rejects input, and losing the window clears the hold and the
 //!   schedule ([`Gamepad::track_window_activation`]). A disconnect of the tracked device and
 //!   an unavailable reader do the same.
-//! - Dropping the entity cancels its tasks, which closes the channel; the reader exits on
-//!   its next send. Nothing waits for it.
+//! - Dropping the entity cancels its tasks and closes the reader's control socket, waking
+//!   its blocking wait so it exits. Nothing waits for it.
 
+mod dedupe;
+pub(crate) mod devices;
 mod state;
 
 #[cfg(test)]
@@ -36,10 +38,27 @@ pub use state::{PadState, Transition, ACTIVATE, HYSTERESIS, INITIAL_REPEAT, RELE
 use std::time::Instant;
 
 use crosshook_widgets::focus::Dir;
+use crosshook_widgets::icons::PadLayout;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Subscription, Task, Window};
 use tokio::sync::mpsc;
 
-use crate::bridge::gamepad::SpawnError;
+use crate::bridge::gamepad::{ReaderControl, SpawnError, TimedEvent};
+use dedupe::Dedupe;
+use devices::DeviceClass;
+
+struct AutoEngaged;
+impl gpui::Global for AutoEngaged {}
+
+/// The first accepted controller action latches auto mode for this UI session.
+pub(crate) fn engage_auto(cx: &mut App) {
+    if !auto_engaged(cx) {
+        cx.set_global(AutoEngaged);
+    }
+}
+
+pub(crate) fn auto_engaged(cx: &App) -> bool {
+    cx.has_global::<AutoEngaged>()
+}
 
 /// What the user asked for with the controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,11 +124,15 @@ struct Repeat {
 /// The controller input source: drains the bridge reader and emits [`GamepadIntent`]s.
 pub struct Gamepad {
     state: PadState,
+    dedupe: Dedupe,
+    controller: Option<ReaderControl>,
+    enabled: bool,
     /// Whether the window is active. Input is rejected while it is not, and losing it clears
     /// the hold.
     window_active: bool,
     /// Drains the reader's channel; held only so it is cancelled with the entity.
     _receiver: Task<()>,
+    resume: Option<Task<()>>,
     /// The armed repeat timer; `None` while nothing is held.
     repeat: Option<Repeat>,
     /// Bumped whenever the schedule changes, so a stale timer wake can be told apart.
@@ -125,28 +148,66 @@ impl Gamepad {
     /// devices reports `Unavailable` through the channel instead, and the entity simply stays
     /// idle: keyboard navigation is unaffected either way.
     pub fn start(cx: &mut App) -> Result<Entity<Self>, SpawnError> {
-        let receiver = crate::bridge::gamepad::start()?;
-        Ok(cx.new(|cx| Self::from_receiver(receiver, cx)))
+        let (receiver, controller) = crate::bridge::gamepad::start()?;
+        Ok(cx.new(|cx| Self::receive(receiver, Some(controller), |frame, _| frame, cx)))
     }
 
     /// The entity over an existing channel: the seam for synthetic input.
-    pub fn from_receiver(mut receiver: mpsc::Receiver<PadEvent>, cx: &mut Context<Self>) -> Self {
+    pub fn from_receiver(receiver: mpsc::Receiver<PadEvent>, cx: &mut Context<Self>) -> Self {
+        Self::receive(receiver, None, |event, at| TimedEvent { event, at }, cx)
+    }
+
+    fn receive<T: Send + 'static>(
+        mut receiver: mpsc::Receiver<T>,
+        controller: Option<ReaderControl>,
+        frame: fn(T, Instant) -> TimedEvent,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let draining = cx.spawn(async move |this, cx| {
             while let Some(event) = receiver.recv().await {
                 if this
-                    .update(cx, |gamepad, cx| gamepad.handle(event, cx))
+                    .update(cx, |gamepad, cx| {
+                        let now = cx.background_executor().now();
+                        gamepad.handle(frame(event, now), now, cx);
+                    })
                     .is_err()
                 {
                     break;
                 }
             }
         });
+        let resume = controller
+            .clone()
+            .map(|controller| cx.spawn(async move |_, _| controller.watch_resume().await));
         Self {
             state: PadState::new(),
+            dedupe: Dedupe::default(),
+            controller,
+            enabled: true,
             window_active: true,
             _receiver: draining,
+            resume,
             repeat: None,
             generation: 0,
+        }
+    }
+
+    pub(crate) fn layout(&self, fallback: PadLayout) -> PadLayout {
+        self.dedupe.active_device().map_or(fallback, |device| {
+            if device.class == DeviceClass::SteamVirtual && fallback == PadLayout::SteamDeck {
+                fallback
+            } else {
+                device.layout
+            }
+        })
+    }
+
+    pub(crate) fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.clear();
+            self.dedupe.reset_activity();
+            self.publish_inventory();
         }
     }
 
@@ -171,6 +232,10 @@ impl Gamepad {
         self.window_active = active;
         if !active {
             self.clear();
+            self.dedupe.reset_activity();
+            self.publish_inventory();
+        } else if let Some(controller) = &self.controller {
+            controller.rescan();
         }
     }
 
@@ -183,28 +248,111 @@ impl Gamepad {
     ) -> Subscription {
         cx.update_entity(entity, |gamepad, cx| {
             gamepad.set_window_active(window.is_window_active());
-            cx.observe_window_activation(window, |gamepad, window, _| {
+            cx.observe_window_activation(window, |gamepad, window, cx| {
                 gamepad.set_window_active(window.is_window_active());
+                cx.notify();
             })
         })
     }
 
-    fn handle(&mut self, event: PadEvent, cx: &mut Context<Self>) {
-        if !self.window_active {
+    fn handle(&mut self, frame: TimedEvent, now: Instant, cx: &mut Context<Self>) {
+        let active_before = self.dedupe.active();
+        let device = match frame.event {
+            PadEvent::Devices(devices) => {
+                self.dedupe.inventory(devices);
+                self.topology_changed(active_before, cx);
+                return;
+            }
+            PadEvent::Disconnected { device } => {
+                self.dedupe.disconnect(device);
+                self.topology_changed(active_before, cx);
+                return;
+            }
+            PadEvent::Resumed => {
+                self.dedupe.reset_activity();
+                self.clear();
+                self.topology_changed(active_before, cx);
+                return;
+            }
+            PadEvent::Unavailable => {
+                self.dedupe.inventory(Vec::new());
+                self.clear();
+                self.topology_changed(active_before, cx);
+                self.resume = None;
+                self.controller = None;
+                return;
+            }
+            PadEvent::ButtonPressed { device, .. }
+            | PadEvent::ButtonReleased { device, .. }
+            | PadEvent::AxisChanged { device, .. } => device,
+        };
+        if !self.window_active || !self.enabled {
             return;
         }
-        match event {
-            // Non-direction buttons are press edges only: no state, no repeat.
-            PadEvent::ButtonPressed { button, .. } if button.direction().is_none() => {
-                if let Some(intent) = button.intent() {
-                    cx.emit(intent);
-                }
+        let mut next = if active_before == Some(device) {
+            self.state
+        } else {
+            PadState::new()
+        };
+        let button = match frame.event {
+            PadEvent::ButtonPressed { button, .. } => Some(button),
+            _ => None,
+        };
+        let transition = next.apply(frame.event, now);
+        let action = match transition {
+            Transition::Move { direction, .. } => Some(GamepadIntent::Move(direction)),
+            _ => button.and_then(PadControl::intent),
+        };
+        let glyph_before = self.dedupe.active_device().map(|d| d.layout);
+        let decision = self.dedupe.input(
+            device,
+            action,
+            button.is_some(),
+            self.state.held().is_some(),
+            frame.at,
+        );
+        let active_changed = active_before != self.dedupe.active();
+        if active_changed {
+            self.clear();
+        }
+        if active_changed || glyph_before != self.dedupe.active_device().map(|d| d.layout) {
+            cx.notify();
+        }
+        if decision.track {
+            self.state = next;
+            match transition {
+                Transition::Move { deadline, .. } => self.arm(deadline, cx),
+                Transition::Released => self.clear(),
+                Transition::Unchanged => {}
             }
-            _ => {
-                let now = cx.background_executor().now();
-                let transition = self.state.apply(event, now);
-                self.follow(transition, cx);
+        }
+        if decision.emit {
+            if let Some(action) = action {
+                cx.emit(action);
             }
+        }
+        if button.is_some() || active_changed {
+            self.publish_inventory();
+        }
+    }
+
+    fn topology_changed(&mut self, active_before: Option<GamepadDeviceId>, cx: &mut Context<Self>) {
+        if active_before != self.dedupe.active() {
+            self.clear();
+        }
+        cx.notify();
+        self.publish_inventory();
+    }
+
+    fn publish_inventory(&self) {
+        if self.controller.is_some() {
+            crate::bridge::gamepad::record_inventory(self.dedupe.devices().map(|(id, device)| {
+                (
+                    device,
+                    self.dedupe.active() == Some(id),
+                    self.dedupe.suppressed(id),
+                )
+            }));
         }
     }
 

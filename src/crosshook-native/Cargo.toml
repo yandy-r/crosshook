@@ -58,3 +58,7 @@ result_large_err = "allow"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+gilrs = { path = "../../third-party/gilrs/gilrs" }
+gilrs-core = { path = "../../third-party/gilrs/gilrs-core" }

@@ -1,11 +1,8 @@
 //! Controller mode and the Deck glyphs, resolved once per session (YAN-813).
 //!
-//! Phase A gathers the host signals ([`HandheldEnv::detect`]: env flags, then the host
-//! os-release) and resolves `[ui].controller_mode` from them before any thread starts. Once
-//! gpui is up, [`super::Session::resolve_controller`] adds the primary display's size, which
-//! only the fallback reads (Steam-launched on a display no larger than the Deck's panel), and
-//! fixes the result for the session. Everything here is runtime-only; the preference itself
-//! stays the existing `[ui].controller_mode` TOML setting.
+//! Phase A reads the explicit TOML preference and the host signals. The primary
+//! display size is only used to choose a fallback glyph set before a controller
+//! is active. Auto mode waits for the user's first deliberate input.
 
 use crosshook_core::platform::{classify_handheld, HandheldEnv};
 use crosshook_core::settings::ControllerMode;
@@ -22,15 +19,10 @@ pub(super) struct ControllerStartup {
 /// The session's controller mode and pad layout.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ControllerSession {
-    /// Controller mode is on: `on`, or `auto` on a Deck, in gamescope or by the fallback. It
-    /// shapes the theme, starts the controller reader and shows the prompt legend.
+    /// Explicit On starts with the controller layout. Auto waits for the first input.
     pub enabled: bool,
     /// The session looks like a Steam Deck: the legend shows the Deck's button glyphs.
     pub steam_deck: bool,
-    /// What `auto` resolves to on this host, independent of the persisted
-    /// preference (Deck/gamescope/display detection only). Settings uses
-    /// it when the user switches to `auto` mid-session.
-    pub auto_active: bool,
 }
 
 /// Resolves `startup` against `display` (the primary display's logical size, `None` when
@@ -41,9 +33,8 @@ pub(super) fn resolve(
 ) -> ControllerSession {
     let handheld = classify_handheld(startup.env, display);
     ControllerSession {
-        enabled: controller_enabled(startup.preference, handheld.controller_first()),
+        enabled: controller_enabled(startup.preference, false),
         steam_deck: handheld.steam_deck(),
-        auto_active: handheld.controller_first(),
     }
 }
 
@@ -67,14 +58,13 @@ mod tests {
     }
 
     #[test]
-    fn auto_follows_detection_and_explicit_choices_win() {
+    fn explicit_on_wins_and_auto_waits_for_input_even_on_deck() {
         let deck = resolve(startup(ControllerMode::Auto, DECK), None);
         assert_eq!(
             deck,
             ControllerSession {
-                enabled: true,
+                enabled: false,
                 steam_deck: true,
-                auto_active: true
             }
         );
         let off = resolve(startup(ControllerMode::Off, DECK), None);
@@ -83,7 +73,6 @@ mod tests {
             ControllerSession {
                 enabled: false,
                 steam_deck: true,
-                auto_active: true
             }
         );
         let on = resolve(
@@ -95,7 +84,6 @@ mod tests {
             ControllerSession {
                 enabled: true,
                 steam_deck: false,
-                auto_active: false
             }
         );
         let desktop = resolve(
@@ -112,9 +100,8 @@ mod tests {
         assert_eq!(
             resolve(auto, Some((1280, 800))),
             ControllerSession {
-                enabled: true,
+                enabled: false,
                 steam_deck: true,
-                auto_active: true
             }
         );
         assert_eq!(

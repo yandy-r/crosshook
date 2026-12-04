@@ -266,7 +266,6 @@ fn open_with(
         setup_wizard,
         restart: None,
         on_appearance: None,
-        controller_auto_active: false,
         runtime_services: None,
         storage: Some(Rc::new(FakeStorage(log.clone()))),
         diagnostics: Some(DiagnosticsHost {

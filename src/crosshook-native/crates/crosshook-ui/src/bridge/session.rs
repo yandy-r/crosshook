@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::jobs::JobId;
 use crosshook_app::App;
-use crosshook_view_model::ServiceError;
+use crosshook_view_model::{settings::ControllerChoice, ServiceError};
 
 use super::controller_session::{self, ControllerSession};
 use super::layout_prefs::LayoutWriter;
@@ -34,7 +34,7 @@ pub struct LivePrefs {
     pub scale: f32,
     /// Resolved controller mode once Settings changes it; `None` keeps
     /// the startup resolution.
-    pub controller: Option<bool>,
+    pub controller: Option<ControllerChoice>,
 }
 
 use crate::platform::renderer::RendererPlan;
@@ -104,7 +104,7 @@ impl Session {
         motion: ReducedMotionPreference,
         density: Density,
         scale: f32,
-        controller: bool,
+        controller: ControllerChoice,
     ) {
         *self
             .live
@@ -144,13 +144,14 @@ impl Session {
 
     /// Theme options from the live preferences and the latest portal
     /// appearance: the one resolution Settings edits and OS events share.
-    pub fn theme_options_live(&self) -> ThemeOptions {
+    pub fn theme_options_live(&self, cx: &gpui::App) -> ThemeOptions {
         let live = self.live_prefs();
         let portal = self.current_portal();
         ThemeOptions {
             contrast: resolve_contrast(live.contrast, portal.high_contrast),
             reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
-            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
+            controller_mode: self
+                .resolve_live_controller(live, crate::input::gamepad::auto_engaged(cx)),
             density: live.density,
             ui_scale: live.scale,
         }
@@ -168,7 +169,7 @@ impl Session {
         ThemeOptions {
             contrast: resolve_contrast(live.contrast, portal.high_contrast),
             reduced_motion: resolve_reduced_motion(live.motion, portal.reduced_motion),
-            controller_mode: live.controller.unwrap_or_else(|| self.controller().enabled),
+            controller_mode: self.resolve_live_controller(live, false),
             density: live.density,
             ui_scale: live.scale,
         }
@@ -197,6 +198,23 @@ impl Session {
             .get()
             .copied()
             .unwrap_or_else(|| controller_session::resolve(self.ui.controller, None))
+    }
+
+    pub(crate) fn controller_choice(&self) -> ControllerChoice {
+        use crosshook_core::settings::ControllerMode;
+        match self.ui.controller.preference {
+            ControllerMode::Auto => ControllerChoice::Auto,
+            ControllerMode::On => ControllerChoice::On,
+            ControllerMode::Off => ControllerChoice::Off,
+        }
+    }
+
+    fn resolve_live_controller(&self, live: LivePrefs, engaged: bool) -> bool {
+        match live.controller.unwrap_or_else(|| self.controller_choice()) {
+            ControllerChoice::Auto => engaged,
+            ControllerChoice::On => true,
+            ControllerChoice::Off => false,
+        }
     }
 
     /// The shell layout `settings.toml` held at startup.

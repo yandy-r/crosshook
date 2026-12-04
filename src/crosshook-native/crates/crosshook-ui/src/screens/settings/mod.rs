@@ -29,6 +29,8 @@ mod proton_defaults;
 mod runner;
 mod steamgriddb;
 
+use crosshook_view_model::settings::ControllerChoice;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -58,7 +60,7 @@ pub type SectionFn = Rc<dyn Fn(SettingsSection, &mut Window, &mut App)>;
 pub type SetupWizardFn = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Restart-now callback (the bridge shuts down and re-execs).
 pub type RestartFn = Rc<dyn Fn(&mut App)>;
-/// Live appearance callback: raw choices + scale + resolved controller.
+/// Live appearance callback: raw choices and scale.
 /// The bridge records them on the session (so the portal listener
 /// resolves the same state) and applies the theme.
 pub type AppearanceFn = Rc<
@@ -67,7 +69,7 @@ pub type AppearanceFn = Rc<
         crosshook_view_model::settings::MotionChoice,
         crosshook_view_model::settings::DensityChoice,
         f32,
-        bool,
+        ControllerChoice,
         &mut App,
     ),
 >;
@@ -109,7 +111,6 @@ pub struct SettingsHost {
     pub on_appearance: Option<AppearanceFn>,
     /// Whether controller `auto` is active on this host (Deck/gamescope),
     /// for live resolution before the next start.
-    pub controller_auto_active: bool,
     /// Prefix storage scan, cleanup and history; `None` shows the
     /// section as unavailable.
     pub storage: Option<Rc<dyn EffectRunner<PrefixStorageModel>>>,
@@ -161,15 +162,13 @@ pub struct SettingsScreen {
     setup_wizard: Option<SetupWizardFn>,
     restart: Option<RestartFn>,
     on_appearance: Option<AppearanceFn>,
-    controller_auto_active: bool,
     texts: HashMap<&'static str, Entity<TextInputState>>,
     selects: HashMap<&'static str, Entity<SelectState>>,
     secret: Entity<SecretInputState>,
     scroll: ScrollHandle,
     started: bool,
-    /// Resolved controller mode once the user picks one this session;
-    /// `None` leaves the startup reader untouched.
-    controller_choice: Option<bool>,
+    /// Live controller preference once the user changes it this session.
+    controller_choice: Option<ControllerChoice>,
     storage_vm: PrefixStorageModel,
     storage: Option<Rc<dyn EffectRunner<PrefixStorageModel>>>,
     /// The cleanup confirmation already opened (by `seq`), so each opens once.
@@ -222,7 +221,6 @@ impl SettingsScreen {
             setup_wizard: host.setup_wizard,
             restart: host.restart,
             on_appearance: host.on_appearance,
-            controller_auto_active: host.controller_auto_active,
             texts,
             selects,
             secret: cx.new(|cx| SecretInputState::new(window, cx)),
@@ -295,12 +293,12 @@ impl SettingsScreen {
             cx,
         );
         if picks_controller {
-            self.controller_choice = Some(self.resolved_controller());
+            self.controller_choice = Some(self.vm.draft().controller);
         }
     }
 
     /// The user's live controller choice, once picked this session.
-    pub fn controller_choice(&self) -> Option<bool> {
+    pub fn controller_choice(&self) -> Option<ControllerChoice> {
         self.controller_choice
     }
 
@@ -358,13 +356,12 @@ impl SettingsScreen {
                 crosshook_view_model::settings::page_model::parse_scale(&draft.ui_scale_text)
                     .map(|v| v as f32)
                     .unwrap_or(self.vm.snapshot().ui_scale as f32);
-            let resolved = self.resolved_controller();
             on_appearance(
                 draft.contrast,
                 draft.motion,
                 draft.density,
                 scale,
-                resolved,
+                draft.controller,
                 cx,
             );
             return;
@@ -407,9 +404,8 @@ impl SettingsScreen {
             crosshook_view_model::settings::MotionChoice::Full => options.reduced_motion = false,
             crosshook_view_model::settings::MotionChoice::Auto => options.reduced_motion = false,
         }
-        // Controller flag follows the resolved mode; the shell starts
-        // or stops the reader when it changes (see `resolved_controller`).
-        options.controller_mode = self.resolved_controller();
+        // The same choice drives the shell's controller input and legend.
+        options.controller_mode = self.resolved_controller(cx);
         if options != current {
             // Production installs the GPUI Kit theme at startup; headless
             // shell tests only carry the widgets theme.
@@ -422,14 +418,12 @@ impl SettingsScreen {
         }
     }
 
-    /// Controller mode resolved against this host: explicit `on`/`off`
-    /// win; `auto` follows Deck/gamescope detection. The shell compares
-    /// it with the running reader and starts/stops it live.
-    pub fn resolved_controller(&self) -> bool {
+    /// Resolves the choice for the current session's layout.
+    pub fn resolved_controller(&self, cx: &gpui::App) -> bool {
         match self.vm.draft().controller {
-            crosshook_view_model::settings::ControllerChoice::On => true,
-            crosshook_view_model::settings::ControllerChoice::Off => false,
-            crosshook_view_model::settings::ControllerChoice::Auto => self.controller_auto_active,
+            ControllerChoice::On => true,
+            ControllerChoice::Off => false,
+            ControllerChoice::Auto => crate::input::gamepad::auto_engaged(cx),
         }
     }
 }
