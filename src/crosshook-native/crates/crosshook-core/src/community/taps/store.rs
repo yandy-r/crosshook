@@ -130,7 +130,8 @@ impl CommunityTapStore {
         subscription: &CommunityTapSubscription,
         runner: Arc<dyn TapGitRunner>,
     ) -> Result<CommunityTapSyncResult, CommunityTapError> {
-        let workspace = self.resolve_workspace(subscription)?;
+        ensure_not_cancelled(runner.as_ref())?;
+        let workspace = self.resolve_one(subscription, &mut HashMap::new())?;
         self.sync_workspace_with_runner(&workspace, runner).await
     }
 

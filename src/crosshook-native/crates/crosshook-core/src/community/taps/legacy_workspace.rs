@@ -46,9 +46,48 @@ pub(super) fn matches_checkout(path: &Path, workspace: &CommunityTapWorkspace) -
     let detached = matches!(head.len(), 40 | 64) && is_valid_git_sha(head);
     match workspace.subscription.pinned_commit.as_deref() {
         Some(pin) => detached && is_valid_git_sha(pin) && pin_matches_head(pin, head),
-        None if tracks_tag => detached,
+        None if tracks_tag => detached && tag_matches_head(&git, &tag_ref, head),
         None => head == format!("ref: {branch_ref}"),
     }
+}
+
+fn tag_matches_head(git: &Path, tag_ref: &str, head: &str) -> bool {
+    if tag_ref
+        .split('/')
+        .any(|part| part.is_empty() || part.starts_with('.'))
+    {
+        return false;
+    }
+    // Loose refs take precedence. A packed peel is useful only for the same object.
+    let loose_path = git.join(tag_ref);
+    let loose = match fs::symlink_metadata(&loose_path) {
+        Ok(_) => match read_git_file(&loose_path, 1024) {
+            Some(oid) => Some(oid),
+            None => return false,
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return false,
+    };
+    let loose = loose.as_deref().map(str::trim);
+    if loose == Some(head) {
+        return true;
+    }
+    let Some(packed) = read_git_file(&git.join("packed-refs"), 1024 * 1024) else {
+        return false;
+    };
+    let mut lines = packed.lines();
+    let Some((object, _)) = lines
+        .by_ref()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(_, name)| *name == tag_ref)
+    else {
+        return false;
+    };
+    if loose.is_some_and(|oid| oid != object) {
+        return false;
+    }
+    let commit = lines.next().and_then(|line| line.strip_prefix('^'));
+    commit.unwrap_or(object) == head
 }
 
 pub(crate) fn pin_matches_head(pin: &str, head: &str) -> bool {

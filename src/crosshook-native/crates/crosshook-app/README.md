@@ -532,9 +532,8 @@ import is already running`) and writes, spawns and publishes nothing. The
   with the same validation error rather than silently ignoring subscriptions;
   they remain removable through `remove_tap`. Invalid stored pins retain the
   existing listing/import tolerance and are rejected at sync checkout time.
-  Subscriptions differing only by pin still share a workspace and the
-  `(tap_url, tap_branch)` index key; isolating them requires the tracked
-  workspace/key-collision follow-up and a database compatibility migration.
+  Subscriptions differing only by pin have independent workspaces and SQLite
+  index entries.
 - **Offline policy.** With `offline_mode` on, `sync` fails with `Unavailable`
   before any git run, and `search_external` serves fresh or stale cache only
   (`Unavailable` when nothing is cached). The catalog, the indexed lists and

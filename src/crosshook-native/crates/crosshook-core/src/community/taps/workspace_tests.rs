@@ -58,13 +58,7 @@ async fn only_the_matching_pin_reuses_a_legacy_clone_and_hooks_stay_disabled() {
         ..older.clone()
     };
     let legacy = root.join(older.legacy_directory_name());
-    assert!(Command::new("git")
-        .args(["clone", "--branch", "main", "--single-branch", "--"])
-        .arg(&remote)
-        .arg(&legacy)
-        .status()
-        .unwrap()
-        .success());
+    clone_legacy(&remote, &legacy, "main");
     assert!(Command::new("git")
         .current_dir(&legacy)
         .args(["checkout", "--detach", &first])
@@ -125,4 +119,100 @@ async fn only_the_matching_pin_reuses_a_legacy_clone_and_hooks_stay_disabled() {
     );
     // A marker under .git survives the sync's worktree cleanup.
     assert!(!legacy.join(".git/hook-ran").exists());
+}
+
+#[tokio::test]
+async fn single_sync_reuses_a_verified_legacy_clone_without_the_remote() {
+    use super::types::CommunityTapSyncStatus;
+
+    let temp = tempdir().unwrap();
+    let remote = temp.path().join("source");
+    init_repo(&remote);
+    commit_file(&remote, "revision.txt", "cached", "First");
+    let head = rev_parse_head(&remote);
+    let tap = CommunityTapSubscription {
+        url: remote.to_str().unwrap().into(),
+        ..Default::default()
+    };
+    let root = temp.path().join("taps");
+    fs::create_dir(&root).unwrap();
+    let legacy = root.join(tap.legacy_directory_name());
+    clone_legacy(&remote, &legacy, "main");
+    fs::rename(&remote, temp.path().join("offline")).unwrap();
+
+    let result = CommunityTapStore::with_base_path(root)
+        .sync_tap_with_runner(&tap, runner())
+        .await
+        .unwrap();
+    assert_eq!(result.status, CommunityTapSyncStatus::CachedFallback);
+    assert_eq!(result.workspace.local_path, legacy);
+    assert_eq!(result.head_commit, head);
+}
+
+#[test]
+fn legacy_tag_requires_its_peeled_target_before_claiming_the_checkout() {
+    let temp = tempdir().unwrap();
+    let remote = temp.path().join("source");
+    init_repo(&remote);
+    commit_file(&remote, "revision.txt", "first", "First");
+    let first = rev_parse_head(&remote);
+    commit_file(&remote, "revision.txt", "second", "Second");
+    let second = rev_parse_head(&remote);
+
+    let root = temp.path().join("taps");
+    fs::create_dir(&root).unwrap();
+    let store = CommunityTapStore::with_base_path(root.clone());
+    for (tag, args) in [
+        ("lightweight", &["tag", "lightweight"][..]),
+        (
+            "annotated",
+            &["tag", "-a", "annotated", "-m", "Release"][..],
+        ),
+    ] {
+        assert!(Command::new("git")
+            .current_dir(&remote)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+        let tap = CommunityTapSubscription {
+            url: remote.to_str().unwrap().into(),
+            branch: Some(tag.into()),
+            ..Default::default()
+        };
+        let pinned = CommunityTapSubscription {
+            pinned_commit: Some(first.clone()),
+            ..tap.clone()
+        };
+        let legacy = root.join(tap.legacy_directory_name());
+        clone_legacy(&remote, &legacy, tag);
+        assert_eq!(rev_parse_head(&legacy), second);
+        assert_eq!(
+            store.resolve_workspaces(&[tap.clone()])[0]
+                .as_ref()
+                .unwrap()
+                .local_path,
+            legacy
+        );
+
+        assert!(Command::new("git")
+            .current_dir(&legacy)
+            .args(["checkout", "--detach", &first])
+            .status()
+            .unwrap()
+            .success());
+        let resolved = store.resolve_workspaces(&[tap, pinned]);
+        assert_ne!(resolved[0].as_ref().unwrap().local_path, legacy);
+        assert_eq!(resolved[1].as_ref().unwrap().local_path, legacy);
+    }
+}
+
+fn clone_legacy(remote: &std::path::Path, legacy: &std::path::Path, branch: &str) {
+    assert!(Command::new("git")
+        .args(["clone", "--branch", branch, "--single-branch", "--"])
+        .arg(remote)
+        .arg(legacy)
+        .status()
+        .unwrap()
+        .success());
 }
