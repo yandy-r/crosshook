@@ -5,6 +5,7 @@ mod proton_resolution;
 mod proton_trainer;
 mod steam_helpers;
 mod trainer_staging;
+mod trainer_staging_host;
 mod umu;
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::paths::normalize_host_unix_path;
+use crate::platform::{path_exists_visible_or_host_with, GatewayHostPathProbe, HostPathProbe};
 use crate::profile::{GamescopeConfig, TrainerLoadingMode};
 use crate::settings::UmuPreference;
 
@@ -138,6 +139,15 @@ impl From<io::Error> for SteamExternalLauncherExportError {
 pub fn validate(
     request: &SteamExternalLauncherExportRequest,
 ) -> Result<(), SteamExternalLauncherExportValidationError> {
+    validate_with(request, &GatewayHostPathProbe)
+}
+
+/// [`validate`] with the host view injected: the launcher icon is a host-use
+/// pick, so it may exist only on the host.
+pub(crate) fn validate_with(
+    request: &SteamExternalLauncherExportRequest,
+    probe: &dyn HostPathProbe,
+) -> Result<(), SteamExternalLauncherExportValidationError> {
     match request.method.trim() {
         "steam_applaunch" | "proton_run" => {}
         other => {
@@ -189,7 +199,7 @@ pub fn validate(
         let normalized_icon_path = normalize_host_unix_path(&request.launcher_icon_path);
         let icon_path = Path::new(&normalized_icon_path);
 
-        if !icon_path.exists() {
+        if !path_exists_visible_or_host_with(probe, &normalized_icon_path) {
             return Err(SteamExternalLauncherExportValidationError::LauncherIconPathNotFound);
         }
 

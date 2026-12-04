@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::trainer_staging_host::{choose_staging_route, stage_on_host_with, StagingRoute};
 use crate::launch::runtime_helpers::resolve_wine_prefix_path;
 use crate::launch::trainer_paths::build_staged_trainer_path;
+use crate::platform::{is_flatpak, GatewayHostPathProbe, HostPathProbe};
 
 const STAGED_TRAINER_ROOT: &str = "CrossHook/StagedTrainers";
 const SUPPORT_DIRECTORIES: [&str; 9] = [
@@ -23,6 +25,23 @@ pub(super) fn stage_trainer_into_prefix(
     prefix_path: &Path,
     trainer_host_path: &Path,
 ) -> std::io::Result<String> {
+    stage_trainer_into_prefix_with(
+        prefix_path,
+        trainer_host_path,
+        &GatewayHostPathProbe,
+        is_flatpak(),
+    )
+}
+
+/// [`stage_trainer_into_prefix`] with the host view and the Flatpak decision
+/// injected. A trainer the sandbox cannot see (a pick outside the granted
+/// filesystems) is staged on the host; see `trainer_staging_host.rs`.
+pub(super) fn stage_trainer_into_prefix_with(
+    prefix_path: &Path,
+    trainer_host_path: &Path,
+    probe: &dyn HostPathProbe,
+    flatpak: bool,
+) -> std::io::Result<String> {
     let trainer_file_name = trainer_host_path
         .file_name()
         .ok_or_else(|| io_error("trainer host path is missing a file name"))?;
@@ -40,13 +59,24 @@ pub(super) fn stage_trainer_into_prefix(
     let staged_directory = staged_root.join(trainer_base_name);
     let staged_host_path = staged_directory.join(trainer_file_name);
 
-    if staged_directory.exists() {
-        fs::remove_dir_all(&staged_directory)?;
-    }
+    match choose_staging_route(trainer_host_path, probe, flatpak) {
+        StagingRoute::Sandbox => {
+            if staged_directory.exists() {
+                fs::remove_dir_all(&staged_directory)?;
+            }
 
-    fs::create_dir_all(&staged_directory)?;
-    fs::copy(trainer_host_path, &staged_host_path)?;
-    stage_trainer_support_files(trainer_source_dir, &staged_directory, trainer_file_name)?;
+            fs::create_dir_all(&staged_directory)?;
+            fs::copy(trainer_host_path, &staged_host_path)?;
+            stage_trainer_support_files(trainer_source_dir, &staged_directory, trainer_file_name)?;
+        }
+        StagingRoute::Host => stage_on_host_with(
+            trainer_host_path,
+            trainer_source_dir,
+            &staged_directory,
+            trainer_file_name,
+            flatpak,
+        )?,
+    }
 
     build_staged_trainer_path(&trainer_host_path.to_string_lossy())
         .ok_or_else(|| io_error("trainer host path cannot be staged"))
@@ -117,6 +147,10 @@ fn copy_dir_all(source: &Path, destination: &Path) -> std::io::Result<()> {
 fn io_error(message: &str) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, message)
 }
+
+#[cfg(test)]
+#[path = "trainer_staging_host_tests.rs"]
+mod host_tests;
 
 #[cfg(test)]
 mod tests {

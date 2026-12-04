@@ -5,6 +5,7 @@ mod handheld;
 mod host_display;
 mod host_display_liveness;
 mod host_fs;
+mod host_view;
 mod persisted_path_normalization;
 mod picked_path;
 mod picked_path_normalization;
