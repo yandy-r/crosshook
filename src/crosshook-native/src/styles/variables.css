@@ -191,7 +191,7 @@
   --crosshook-color-accent-strong: #f97316;
   --crosshook-color-accent-soft: rgba(250, 204, 21, 0.35);
   --crosshook-color-accent-fill: var(--crosshook-color-accent);
-  --crosshook-color-accent-fill-deep: var(--crosshook-color-accent);
+  --crosshook-color-accent-fill-deep: var(--crosshook-color-accent-strong);
   /* White on the yellow fill is 1.5:1; the near-black background reads at 12.7:1. */
   --crosshook-color-on-accent-fill: var(--crosshook-color-bg);
   --crosshook-focus-ring-inner: rgba(250, 204, 21, 0.4);

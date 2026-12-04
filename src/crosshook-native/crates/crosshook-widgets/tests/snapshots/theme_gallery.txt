@@ -337,7 +337,7 @@ focus ring 2px
 --crosshook-color-accent-soft #facc1559
 --crosshook-color-accent-glow #6ba3d938
 --crosshook-color-accent-fill #facc15ff
---crosshook-color-accent-fill-deep #facc15ff
+--crosshook-color-accent-fill-deep #f97316ff
 --crosshook-color-on-accent-fill #0b0c12ff
 --crosshook-focus-ring-inner #facc1566
 --crosshook-color-success #22d3eeff

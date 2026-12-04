@@ -794,7 +794,7 @@ pub(super) const BLOCKS: &[Block] = &[
             (ColorToken::AccentStrong, ColorExpr::Lit(rgba8(0xf9, 0x73, 0x16, 1.0))),
             (ColorToken::AccentSoft, ColorExpr::Lit(rgba8(0xfa, 0xcc, 0x15, 0.35))),
             (ColorToken::AccentFill, ColorExpr::Var(ColorToken::Accent)),
-            (ColorToken::AccentFillDeep, ColorExpr::Var(ColorToken::Accent)),
+            (ColorToken::AccentFillDeep, ColorExpr::Var(ColorToken::AccentStrong)),
             (ColorToken::OnAccentFill, ColorExpr::Var(ColorToken::Bg)),
             (ColorToken::FocusRingInner, ColorExpr::Lit(rgba8(0xfa, 0xcc, 0x15, 0.4))),
             (ColorToken::Success, ColorExpr::Lit(rgba8(0x22, 0xd3, 0xee, 1.0))),

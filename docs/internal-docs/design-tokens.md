@@ -297,7 +297,7 @@ Key overrides:
 
 - Accent pair swaps from steel-blue to amber: `--crosshook-color-accent → #facc15`,
   `--crosshook-color-accent-strong → #f97316`
-- Both accent fills alias the amber accent, and `--crosshook-color-on-accent-fill` becomes
+- The accent fills alias the amber pair (`fill` → accent, `fill-deep` → accent-strong), and `--crosshook-color-on-accent-fill` becomes
   `--crosshook-color-bg` (dark text on yellow)
 - Background and surface tokens shift to near-black for maximum contrast
 - Border tokens increase opacity for higher contrast

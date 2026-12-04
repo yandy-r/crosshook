@@ -216,9 +216,6 @@ fn status(theme: &Theme, base: ColorToken, on: ColorToken) -> StatusColors {
     }
 }
 
-/// A solid CrossHook colour and the text that reads best on it: the `on` token Classic pairs
-/// with it (`OnAccentStrong` where Classic has none) or `Bg`, whichever contrasts more. Stated
-/// once here so every Kit foreground follows the native primary button's rule.
 /// Kit's primary hover and pressed fill. Kit keeps one primary text colour for every state, so
 /// the hover is the native one (`AccentStrong`) only when that text still reads on it; white on
 /// the default `AccentStrong` is 2.7:1, so the default theme darkens to `AccentFillDeep`.
@@ -231,6 +228,9 @@ fn primary_hover(theme: &Theme, text: Hsla) -> Hsla {
     }
 }
 
+/// A solid CrossHook colour and the text that reads best on it: the `on` token Classic pairs
+/// with it (`OnAccentStrong` where Classic has none) or `Bg`, whichever contrasts more. Stated
+/// once here so every Kit foreground follows the native primary button's rule.
 fn solid_with_text(theme: &Theme, background: ColorToken, on: ColorToken) -> (Hsla, Hsla) {
     let background = color(theme, background);
     let text = readable_on(background, [color(theme, on), color(theme, ColorToken::Bg)]);
