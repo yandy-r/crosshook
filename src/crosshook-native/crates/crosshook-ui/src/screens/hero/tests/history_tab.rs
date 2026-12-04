@@ -1,6 +1,7 @@
 use super::*;
 use crate::bridge::fixture::{fixture_app, fixture_session};
 use crate::bridge::profile_history::tests::{fixture_history, wait_for_editor_name};
+use crosshook_view_model::library::{SessionEvent, SessionId};
 use crosshook_widgets::a11y::snapshot;
 use crosshook_widgets::overlay::CONFIRM_ARM_DELAY;
 
@@ -21,7 +22,7 @@ fn hero_history_shows_profile_launches_and_refreshes_after_restore(cx: &mut Test
     store
         .record_launch_started(Some("beta"), "steam_applaunch", None)
         .unwrap();
-    store
+    let trainer = store
         .record_launch_started(Some("alpha"), "proton_run", None)
         .unwrap();
     let classic = store.query_launch_history_for_profile("alpha", 20).unwrap();
@@ -51,6 +52,25 @@ fn hero_history_shows_profile_launches_and_refreshes_after_restore(cx: &mut Test
         let label = accessible_label(cx, &format!("hero.history.launch.{index}"));
         assert!(label.ends_with(&format!(" · In progress · {}", launch.launch_method)));
     }
+    let trainer_row = classic
+        .iter()
+        .position(|row| row.operation_id == trainer)
+        .unwrap();
+    fixture.finish_launch(&trainer, "proton_run");
+    harness
+        .hero_events
+        .send(UiEvent::Session(SessionEvent::Exited {
+            session_id: SessionId::new("fixture-trainer"),
+            seq: 1,
+        }))
+        .unwrap();
+    settle(cx);
+    let finished = accessible_label(cx, &format!("hero.history.launch.{trainer_row}"));
+    assert!(
+        finished.contains("Succeeded · proton_run · finished"),
+        "{finished}"
+    );
+    assert!(finished.contains("clean exit"), "{finished}");
     focus(&shell, cx, "hero.history.launches");
     assert_eq!(focused(&shell, cx).unwrap(), "hero.history.launches");
 

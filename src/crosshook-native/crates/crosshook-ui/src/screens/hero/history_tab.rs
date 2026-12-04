@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crosshook_view_model::{hero::HeroTab, ServiceError};
+use crosshook_view_model::{hero::HeroTab, library::SessionEvent, ServiceError};
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::r#virtual::{Layout, VirtualList, VirtualListState};
 use crosshook_widgets::theme::Theme;
@@ -95,6 +95,9 @@ impl HeroScreen {
                 UiEvent::GameExited { profile, .. } if *profile == tab.profile => {
                     tab.reload_launches(cx);
                 }
+                // Trainer exits share the unscoped session event. Refresh the
+                // mounted list since it can include one of those launches.
+                UiEvent::Session(SessionEvent::Exited { .. }) => tab.reload_launches(cx),
                 UiEvent::ProfilesChanged {
                     names,
                     favorite_only: false,
