@@ -93,11 +93,16 @@ impl Started {
     pub fn finish(self) -> bool {
         let Self { session, runtime } = self;
         let app = session.app().clone();
+        let settings_writer = session.layout_writer().clone();
         drop(session);
         // Main thread, after gpui's event loop returned: nothing renders now.
         #[allow(clippy::disallowed_methods)]
         let finished = runtime
-            .block_on(runtime.spawn(async move { shutdown_app(&app).await }))
+            .block_on(runtime.spawn(async move {
+                let (_, finished) =
+                    tokio::join!(settings_writer.flush_palette(), shutdown_app(&app));
+                finished
+            }))
             .unwrap_or(false);
         runtime.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
         finished
@@ -146,6 +151,7 @@ pub fn start<T>(
         high_contrast: Default::default(),
         reduced_motion: Default::default(),
         layout: read_startup_prefs_defaults(),
+        palette_recent: Vec::new(),
         panes: Default::default(),
         controller: Default::default(),
     });

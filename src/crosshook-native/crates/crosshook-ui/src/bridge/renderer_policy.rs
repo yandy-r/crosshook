@@ -37,6 +37,7 @@ pub(super) struct StartupUi {
     pub high_contrast: HighContrastPreference,
     pub reduced_motion: ReducedMotionPreference,
     pub layout: LayoutPrefs,
+    pub palette_recent: Vec<String>,
     /// `[ui.panes]`, handed to the pane writer when the session starts.
     pub panes: BTreeMap<String, PaneState>,
     /// The raw controller preference and the host signals, for the session's final
@@ -87,6 +88,7 @@ impl EnvPolicy for StartupEnvPolicy {
             high_contrast: prefs.high_contrast,
             reduced_motion: prefs.reduced_motion,
             layout: prefs.layout,
+            palette_recent: prefs.palette_recent,
             panes: prefs.panes,
             controller: ControllerStartup {
                 preference: prefs.controller_mode,
@@ -124,6 +126,7 @@ pub(super) struct StartupPrefs {
     high_contrast: HighContrastPreference,
     reduced_motion: ReducedMotionPreference,
     pub(super) layout: LayoutPrefs,
+    pub(super) palette_recent: Vec<String>,
     pub(super) panes: BTreeMap<String, PaneState>,
     /// Set when the file exists but could not be read.
     warning: Option<String>,
@@ -140,6 +143,7 @@ impl Default for StartupPrefs {
             high_contrast: HighContrastPreference::default(),
             reduced_motion: ReducedMotionPreference::default(),
             layout: layout_prefs(&AppSettingsData::default()),
+            palette_recent: Vec::new(),
             panes: BTreeMap::new(),
             warning: None,
         }
@@ -177,6 +181,12 @@ pub(super) fn read_startup_prefs_from(store: &SettingsStore) -> StartupPrefs {
             layout: layout_prefs(&settings),
             panes: pane_prefs(&settings),
             gpu_device: settings.ui.gpu_device,
+            palette_recent: settings
+                .ui
+                .palette_recent
+                .into_iter()
+                .filter(|id| crate::shell::commands::known(id))
+                .collect(),
             warning: None,
         },
         Err(_) => unreadable("settings.toml could not be read"),

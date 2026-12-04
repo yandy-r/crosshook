@@ -150,6 +150,59 @@ impl Session {
     }
 }
 
+/// Counts only. File and directory names never reach the notification.
+pub(crate) struct MigrationCounts {
+    pub config: usize,
+    pub imported: usize,
+    pub skipped: usize,
+}
+
+pub(crate) struct StartupNotices {
+    pub migration: Option<MigrationCounts>,
+    pub newer_schema: Option<(u32, u32)>,
+    pub background: crosshook_view_model::settings::runtime_services::BackgroundProtection,
+    pub version_mismatches: u32,
+}
+
+impl StartupNotices {
+    pub(super) fn from_report(
+        report: StartupReport,
+        holder: crosshook_app::services::background::BackgroundProtectionState,
+    ) -> Self {
+        Self {
+            migration: report.flatpak.migration.map(|migration| MigrationCounts {
+                config: usize::from(migration.imported_config),
+                imported: migration.imported_subtrees.len(),
+                skipped: migration.skipped_subtrees.len(),
+            }),
+            newer_schema: match report.degraded.metadata {
+                crosshook_core::metadata::MetadataStatus::NewerSchema { found, supported } => {
+                    Some((found, supported))
+                }
+                _ => None,
+            },
+            background: super::nags::background_protection(holder, &report.jobs.background_portal),
+            version_mismatches: match report.jobs.version_scan {
+                JobState::Complete { data } => data.mismatches,
+                _ => 0,
+            },
+        }
+    }
+}
+
+impl Session {
+    pub(crate) fn startup_notices(
+        &self,
+    ) -> impl Future<Output = Result<StartupNotices, ServiceError>> + 'static {
+        let app = self.app().clone();
+        self.run(async move {
+            let report = app.startup_report();
+            let (holder, _) = app.services().background.status();
+            StartupNotices::from_report(report, holder)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +254,36 @@ mod tests {
                 background_portal: JobState::Pending,
             },
         }
+    }
+
+    #[test]
+    fn startup_notice_projects_the_report_without_migration_paths() {
+        use crosshook_app::bootstrap::{FlatpakMigrationReport, VersionScanSummary};
+        use crosshook_app::services::background::BackgroundProtectionState;
+        use crosshook_core::metadata::MetadataStatus;
+
+        let mut report = report(false, false, true);
+        report.flatpak.migration = Some(FlatpakMigrationReport {
+            imported_config: true,
+            imported_subtrees: vec!["profiles".into(), "data".into()],
+            skipped_subtrees: vec!["logs".into()],
+            error: None,
+        });
+        report.degraded.metadata = MetadataStatus::NewerSchema {
+            found: 30,
+            supported: 29,
+        };
+        report.jobs.version_scan = JobState::Complete {
+            data: VersionScanSummary {
+                scanned: 5,
+                mismatches: 3,
+            },
+        };
+        let notices = StartupNotices::from_report(report, BackgroundProtectionState::Available);
+        let counts = notices.migration.expect("migration counts");
+        assert_eq!((counts.config, counts.imported, counts.skipped), (1, 2, 1));
+        assert_eq!(notices.newer_schema, Some((30, 29)));
+        assert_eq!(notices.version_mismatches, 3);
     }
 
     #[test]

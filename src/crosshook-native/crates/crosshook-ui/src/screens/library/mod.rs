@@ -428,3 +428,18 @@ pub fn build(
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn rename(
+    screen: &Entity<LibraryScreen>,
+    name: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    menu::crud(
+        screen,
+        name,
+        crate::screens::profiles::workspace::ProfileAction::Rename,
+        window,
+        cx,
+    );
+}

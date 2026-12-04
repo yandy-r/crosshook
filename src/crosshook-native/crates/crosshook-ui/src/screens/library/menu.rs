@@ -118,7 +118,7 @@ fn activate(
     }
 }
 
-fn crud(
+pub(super) fn crud(
     screen: &Entity<LibraryScreen>,
     name: &str,
     action: ProfileAction,

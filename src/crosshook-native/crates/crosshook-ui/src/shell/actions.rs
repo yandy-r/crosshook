@@ -26,8 +26,19 @@ actions!(
         PreviousRoute,
         /// RT: the next route in `Route::ALL` order, wrapping. Controller only.
         NextRoute,
+        OpenCommandPalette,
+        RenameActiveProfile,
     ]
 );
+
+#[derive(Clone, Copy, PartialEq, Eq, gpui::Action)]
+#[action(namespace = crosshook_shell, no_json)]
+pub(super) enum PaletteMove {
+    Up,
+    Down,
+    First,
+    Last,
+}
 
 impl NavigateBack {
     /// Label for the header control and command palette.
@@ -45,8 +56,17 @@ pub const SHELL_CONTEXT: &str = "CrosshookShell";
 /// Binds the shell keys. Call once per app, with the focus layer's [`crosshook_widgets::focus::bind_keys`].
 pub fn bind_keys(cx: &mut App) {
     let shell = Some(SHELL_CONTEXT);
+    // Match at the Kit input's depth as well as on a focused result row.
+    let palette = Some("CommandPalette > Input || CommandPalette");
     cx.bind_keys([
         KeyBinding::new("alt-left", NavigateBack, shell),
         KeyBinding::new("alt-right", NavigateForward, shell),
+        KeyBinding::new("ctrl-k", OpenCommandPalette, shell),
+        KeyBinding::new("cmd-k", OpenCommandPalette, shell),
+        KeyBinding::new("f2", RenameActiveProfile, shell),
+        KeyBinding::new("up", PaletteMove::Up, palette),
+        KeyBinding::new("down", PaletteMove::Down, palette),
+        KeyBinding::new("home", PaletteMove::First, palette),
+        KeyBinding::new("end", PaletteMove::Last, palette),
     ]);
 }

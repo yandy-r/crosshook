@@ -38,26 +38,74 @@ pub fn layout_limits() -> LayoutLimits {
 #[derive(Clone)]
 pub struct LayoutWriter {
     pending: watch::Sender<Option<LayoutPrefs>>,
+    palette: watch::Sender<(u64, Vec<String>)>,
+    written_palette: watch::Receiver<u64>,
 }
 
 impl LayoutWriter {
-    /// Starts the writer task on `handle`. It ends when every [`LayoutWriter`] is dropped.
+    /// Starts the writer tasks on `handle`. They end when the writers are dropped.
     pub(super) fn spawn(settings: SettingsService, handle: &tokio::runtime::Handle) -> Self {
-        let (pending, mut latest) = watch::channel(None);
+        let (pending, mut latest) = watch::channel::<Option<LayoutPrefs>>(None);
+        let layout_settings = settings.clone();
         handle.spawn(async move {
             while latest.changed().await.is_ok() {
                 let Some(prefs) = *latest.borrow_and_update() else {
                     continue;
                 };
-                write(&settings, prefs).await;
+                write(&layout_settings, prefs).await;
             }
         });
-        Self { pending }
+        let (palette, mut latest) = watch::channel((0, Vec::new()));
+        let (written, written_palette) = watch::channel(0);
+        handle.spawn(async move {
+            while latest.changed().await.is_ok() {
+                let (revision, recent) = latest.borrow_and_update().clone();
+                write_palette(&settings, recent).await;
+                written.send_replace(revision);
+            }
+        });
+        Self {
+            pending,
+            palette,
+            written_palette,
+        }
     }
 
     /// Queues `prefs` for writing, replacing any value not yet written.
     pub fn save(&self, prefs: LayoutPrefs) {
         self.pending.send_replace(Some(prefs));
+    }
+
+    /// Queues the latest palette recency without blocking the UI thread.
+    pub fn save_palette(&self, recent: Vec<String>) {
+        self.palette.send_modify(|(revision, pending)| {
+            *revision += 1;
+            *pending = recent;
+        });
+    }
+
+    /// Waits for the final palette write attempt after the UI event loop ends.
+    pub(super) async fn flush_palette(&self) {
+        let wanted = self.palette.borrow().0;
+        let mut written = self.written_palette.clone();
+        let flushed = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            written.wait_for(|revision| *revision >= wanted),
+        )
+        .await;
+        if !matches!(flushed, Ok(Ok(_))) {
+            tracing::warn!("palette recency could not be flushed before shutdown");
+        }
+    }
+}
+
+async fn write_palette(settings: &SettingsService, recent: Vec<String>) {
+    runtime::assert_off_ui_thread();
+    if let Err(error) = settings
+        .update(move |data| data.ui.palette_recent = recent)
+        .await
+    {
+        tracing::warn!(%error, "palette recency could not be saved; it applies until exit");
     }
 }
 
@@ -136,6 +184,38 @@ mod tests {
 
         // A new process reads the same values in Phase A.
         assert_eq!(read_startup_prefs_from(&store).layout, changed);
+    }
+
+    #[test]
+    fn palette_recency_survives_restart_and_preserves_unknown_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SettingsStore::with_base_path(dir.path().to_path_buf());
+        assert!(read_startup_prefs_from(&store).palette_recent.is_empty());
+        std::fs::write(
+            store.settings_path(),
+            "[ui]\nfuture_key = true\npalette_recent = [\"route:future\", \"route:library\"]\n",
+        )
+        .expect("settings fixture");
+        assert_eq!(
+            read_startup_prefs_from(&store).palette_recent,
+            ["route:library"]
+        );
+
+        let expected = vec!["route:health".to_owned(), "route:library".to_owned()];
+        let service = SettingsService::new(store.clone(), dir.path().join("profiles"));
+        let rt = runtime();
+        let writer = LayoutWriter::spawn(service, rt.handle());
+        writer.save_palette(vec!["route:settings".into()]);
+        writer.save_palette(expected.clone());
+        rt.block_on(writer.flush_palette());
+        assert_eq!(read_startup_prefs_from(&store).palette_recent, expected);
+        assert!(std::fs::read_to_string(store.settings_path())
+            .unwrap()
+            .contains("future_key = true"));
+
+        writer.save_palette(Vec::new());
+        rt.block_on(writer.flush_palette());
+        assert!(read_startup_prefs_from(&store).palette_recent.is_empty());
     }
 
     #[test]

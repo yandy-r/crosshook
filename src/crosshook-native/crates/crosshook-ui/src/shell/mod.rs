@@ -11,6 +11,7 @@
 //! Nothing here calls the app: [`ShellHost`] brings in persistence and the Classic handoff.
 
 pub mod actions;
+pub(crate) mod commands;
 pub mod history;
 pub mod layout;
 pub mod route;

@@ -85,6 +85,7 @@ pub use collections::{AppCollections, CollectionsPort};
 pub use controller_session::ControllerSession;
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting, ExportedBundle};
+pub(crate) use crosshook_core::settings::PALETTE_RECENT_MAX;
 pub use dialogs::{external_links, file_dialogs};
 pub use discovery::{
     discovery_host, AppDiscovery, DiscoveryEffects, DiscoveryPort, DiscoverySettings,
@@ -153,6 +154,7 @@ pub use proton_manager::{
     progress_subscription, proton_manager_host, AppProtonManager, ProgressFeed, ProgressFeeds,
     ProtonDefaults, ProtonManagerEffects, ProtonManagerPort,
 };
+pub(crate) use startup_report::{MigrationCounts, StartupNotices};
 pub use startup_report::{OnboardingPrompt, StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
     job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,
