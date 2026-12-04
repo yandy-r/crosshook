@@ -1,6 +1,6 @@
 //! The shell's onboarding entry points (YAN-870, M3-07): the first-run wizard, Library "Add
-//! game" and Settings > General "Run setup wizard". They all open the one
-//! [`OnboardingWizardView`] the shell owns, in create mode.
+//! game", Settings > General "Run setup wizard" and the command palette's "Run setup wizard"
+//! (YAN-2815). They all open the one [`OnboardingWizardView`] the shell owns, in create mode.
 //!
 //! # First run
 //!
@@ -25,13 +25,15 @@
 //! notice is always the top (first) modal and nothing waits on the read. Any number of notices
 //! may be open; the wizard opens after the last.
 //!
-//! # Add game and Settings
+//! # Add game, Settings and the palette
 //!
-//! Both call [`Shell::open_wizard`] through a callback the shell puts in the Library and
-//! Settings hosts. When the wizard closes with a saved profile, the Library selects it
-//! (Classic `handleAddGameComplete`), and a wizard started from another route lands on the
-//! Library so the new profile is visible. Skipping changes nothing. When it cannot open (it is
-//! already open, or the overlay stack is full) a toast says so ([`SETUP_ALREADY_RUNNING`]).
+//! Add game and Settings call [`Shell::open_wizard`] through a callback the shell puts in the
+//! Library and Settings hosts; the palette command calls it directly. When the wizard closes
+//! with a saved profile, the Library selects it (Classic `handleAddGameComplete`), and a wizard
+//! started from another route lands on the Library so the new profile is visible. Skipping
+//! changes nothing. When it cannot open (it is already open, or the overlay stack is full) a
+//! toast says so ([`SETUP_ALREADY_RUNNING`]). Over any other dialog the palette command does
+//! not call it; it asks to close that dialog first, like navigation.
 
 use std::rc::Rc;
 
@@ -43,7 +45,7 @@ use crate::bridge::stall;
 use crate::screens::onboarding::{OnboardingHost, OnboardingWizardView, OpenHostTools};
 use crate::shell::Route;
 
-/// The toast when Add game or Run setup wizard cannot open the wizard.
+/// The toast when Add game, Settings or the palette's Run setup wizard cannot open the wizard.
 pub const SETUP_ALREADY_RUNNING: &str = "Setup is already running.";
 
 /// Tells the shell that a startup notice it opened has closed, however it closed.
@@ -215,7 +217,8 @@ impl Shell {
         }
     }
 
-    fn wizard_open(&self, cx: &App) -> bool {
+    /// Whether the onboarding wizard is open (the palette's Run setup wizard reports it).
+    pub(super) fn wizard_open(&self, cx: &App) -> bool {
         self.onboarding()
             .is_some_and(|wizard| wizard.read(cx).is_open())
     }
