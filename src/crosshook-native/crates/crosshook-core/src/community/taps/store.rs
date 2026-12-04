@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -5,6 +6,7 @@ use super::git::{
     clone_invocations, git_failure, rev_parse_invocation, run_failure, update_invocations,
 };
 use super::index;
+use super::legacy_workspace::matches_checkout;
 use super::runner::{GitInvocation, GitOutput, TapGitRunner};
 use super::types::{
     CommunityTapError, CommunityTapSubscription, CommunityTapSyncResult, CommunityTapSyncStatus,
@@ -32,17 +34,59 @@ impl CommunityTapStore {
         Self { base_path }
     }
 
+    /// Computes the canonical path for an individual subscription.
+    /// Use the batch resolver when accessing existing subscription caches.
     pub fn resolve_workspace(
         &self,
         subscription: &CommunityTapSubscription,
     ) -> Result<CommunityTapWorkspace, CommunityTapError> {
         let subscription = normalize_subscription(subscription)?;
         let local_path = self.workspace_path(&subscription);
-
         Ok(CommunityTapWorkspace {
             subscription,
             local_path,
         })
+    }
+
+    /// Resolves the settings snapshot in order, with one claimant per legacy checkout.
+    pub fn resolve_workspaces(
+        &self,
+        subscriptions: &[CommunityTapSubscription],
+    ) -> Vec<Result<CommunityTapWorkspace, CommunityTapError>> {
+        let mut legacy_paths = HashMap::new();
+        subscriptions
+            .iter()
+            .map(|subscription| self.resolve_one(subscription, &mut legacy_paths))
+            .collect()
+    }
+
+    fn resolve_one(
+        &self,
+        subscription: &CommunityTapSubscription,
+        legacy_paths: &mut HashMap<PathBuf, PathBuf>,
+    ) -> Result<CommunityTapWorkspace, CommunityTapError> {
+        let mut workspace = self.resolve_workspace(subscription)?;
+        // An established workspace takes precedence, including a path occupied by
+        // something unexpected. Only consult legacy storage for a missing path.
+        if std::fs::symlink_metadata(&workspace.local_path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            let legacy_path = self
+                .base_path
+                .join(workspace.subscription.legacy_directory_name());
+            let owns_legacy = match legacy_paths.get(&legacy_path) {
+                Some(owner) => owner == &workspace.local_path,
+                None if matches_checkout(&legacy_path, &workspace) => {
+                    legacy_paths.insert(legacy_path.clone(), workspace.local_path.clone());
+                    true
+                }
+                None => false,
+            };
+            if owns_legacy {
+                workspace.local_path = legacy_path;
+            }
+        }
+        Ok(workspace)
     }
 
     pub fn index_workspaces(
@@ -70,9 +114,10 @@ impl CommunityTapStore {
     ) -> Result<Vec<CommunityTapSyncResult>, CommunityTapError> {
         let mut results = Vec::with_capacity(subscriptions.len());
 
-        for subscription in subscriptions {
+        ensure_not_cancelled(runner.as_ref())?;
+        for workspace in self.resolve_workspaces(subscriptions) {
             results.push(
-                self.sync_tap_with_runner(subscription, Arc::clone(&runner))
+                self.sync_workspace_with_runner(&workspace?, Arc::clone(&runner))
                     .await?,
             );
         }
@@ -85,7 +130,8 @@ impl CommunityTapStore {
         subscription: &CommunityTapSubscription,
         runner: Arc<dyn TapGitRunner>,
     ) -> Result<CommunityTapSyncResult, CommunityTapError> {
-        let workspace = self.resolve_workspace(subscription)?;
+        ensure_not_cancelled(runner.as_ref())?;
+        let workspace = self.resolve_one(subscription, &mut HashMap::new())?;
         self.sync_workspace_with_runner(&workspace, runner).await
     }
 

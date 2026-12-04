@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use crate::metadata::db;
 use crate::metadata::test_support::insert_test_profile_row;
 
-use super::super::run_migrations;
+use super::super::{run_migrations, run_migrations_through_29};
 
 fn migrated_conn() -> Connection {
     let conn = db::open_in_memory().unwrap();
@@ -25,7 +25,8 @@ fn fresh_db_reaches_at_least_user_version_28_with_hmac_signature_column() {
 
 #[test]
 fn migration_27_to_28_adds_nullable_column_and_preserves_rows() {
-    let conn = migrated_conn();
+    let conn = Connection::open_in_memory().unwrap();
+    run_migrations_through_29(&conn, 0).unwrap();
     // Rebuild the v27 steady state with an existing revision row.
     conn.execute_batch("ALTER TABLE config_revisions DROP COLUMN hmac_signature;")
         .unwrap();

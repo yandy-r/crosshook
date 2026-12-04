@@ -176,7 +176,7 @@ async fn community_cancelled_fetch_kills_child_without_cached_success_or_metadat
         .is_empty());
     assert!(harness
         .metadata
-        .lookup_community_tap_id(&subscription.url, "")
+        .lookup_community_tap_id(&subscription)
         .unwrap()
         .is_none());
     harness.service.jobs().reap(&id).unwrap();

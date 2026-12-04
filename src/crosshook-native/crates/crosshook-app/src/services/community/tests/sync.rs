@@ -113,7 +113,7 @@ async fn community_bare_sync_indexes_updates_backfills_and_preserves_cached_time
     assert_eq!(rows[0].game_name.as_deref(), Some("First Game"));
     let tap_id = harness
         .metadata
-        .lookup_community_tap_id(&subscription.url, "")
+        .lookup_community_tap_id(&subscription)
         .unwrap()
         .unwrap();
     let offline = harness
@@ -261,5 +261,71 @@ async fn community_sync_result_survives_outcome_eviction_and_another_sync() {
     assert_eq!(
         harness.service.sync_result(&unknown).unwrap_err().kind(),
         AppErrorKind::NotFound
+    );
+}
+
+#[tokio::test]
+async fn community_sync_keeps_two_pins_independent_through_catalog_and_offline_state() {
+    let harness = Harness::new();
+    let fixture = BareFixture::new(harness.root.path());
+    let pin = || {
+        std::fs::read_to_string(fixture.remote.join("refs/heads/main"))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let mut first = tap(fixture.remote.to_str().unwrap());
+    first.pinned_commit = Some(pin());
+    fixture.update("Second Game");
+    let mut second = first.clone();
+    second.pinned_commit = Some(pin());
+    for subscription in [&first, &second] {
+        harness.service.add_tap(subscription.clone()).await.unwrap();
+    }
+
+    let results = harness.service.sync().await.unwrap();
+    assert_eq!(results.len(), 2);
+    assert_ne!(
+        results[0].workspace.local_path,
+        results[1].workspace.local_path
+    );
+    let mut ids = Vec::new();
+    for (result, subscription) in results.iter().zip([&first, &second]) {
+        assert_eq!(
+            Some(&result.head_commit),
+            subscription.pinned_commit.as_ref()
+        );
+        let id = harness
+            .metadata
+            .lookup_community_tap_id(subscription)
+            .unwrap()
+            .unwrap();
+        let offline = harness
+            .metadata
+            .lookup_community_tap_offline_state_row(&id)
+            .unwrap()
+            .unwrap();
+        assert!(offline.last_sync_at.is_some());
+        assert_eq!(offline.last_sync_at, result.last_sync_at);
+        ids.push(id);
+    }
+    assert_ne!(ids[0], ids[1]);
+    let before = harness
+        .service
+        .browse_catalog(Default::default())
+        .await
+        .unwrap();
+    assert_eq!(before.page.total_count, 2);
+
+    harness.service.remove_tap(second).await.unwrap();
+    let after = harness
+        .service
+        .browse_catalog(Default::default())
+        .await
+        .unwrap();
+    assert_eq!(after.page.total_count, 1);
+    assert_eq!(
+        after.page.entries[0].game_name.as_deref(),
+        Some("First Game")
     );
 }

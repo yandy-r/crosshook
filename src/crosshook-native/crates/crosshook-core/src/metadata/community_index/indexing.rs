@@ -2,79 +2,32 @@
 
 use super::helpers::*;
 use super::{db, MetadataStoreError};
-use crate::community::taps::CommunityTapSyncResult;
+use crate::community::taps::{pin_matches_head, CommunityTapSyncResult};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// Index a community tap sync result and its trainer sources in one call.
-///
-/// Wraps [`index_community_tap_result`] + trainer sources indexing from the
-/// `trainer_sources` module, looking up the `tap_id` between the two steps via
-/// a row read on `community_taps`.
+/// Index a community tap and its trainer sources using one resolved identity.
 pub fn index_community_tap_result_with_trainers(
     conn: &mut Connection,
     result: &CommunityTapSyncResult,
 ) -> Result<(), MetadataStoreError> {
-    index_community_tap_result(conn, result)?;
-
-    if result.index.trainer_sources.is_empty() {
-        return Ok(());
-    }
-
-    let tap_url = &result.workspace.subscription.url;
-    let tap_branch = result
-        .workspace
-        .subscription
-        .branch
-        .as_deref()
-        .unwrap_or("");
-
-    let tap_id = conn
-        .query_row(
-            "SELECT tap_id FROM community_taps WHERE tap_url = ?1 AND tap_branch = ?2",
-            params![tap_url, tap_branch],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(|source| MetadataStoreError::Database {
-            action: "look up tap_id for trainer sources indexing",
-            source,
-        })?;
-
-    if let Some(tap_id) = tap_id {
+    let tap_id = index_community_tap_result(conn, result)?;
+    if !result.index.trainer_sources.is_empty() {
         super::trainer_sources::index_trainer_sources(
             conn,
             &tap_id,
             &result.index.trainer_sources,
         )?;
     }
-
     Ok(())
 }
 
-/// Index the sync result for a single community tap into the metadata store.
-///
-/// If the tap's HEAD commit is unchanged since the last index, this is a no-op
-/// (watermark skip). Otherwise, the tap's `community_profiles` rows are replaced
-/// via transactional DELETE+INSERT to eliminate stale ghost entries.
-pub fn index_community_tap_result(
+/// Advance the watermark and replace profiles in one savepoint.
+fn index_community_tap_result(
     conn: &mut Connection,
     result: &CommunityTapSyncResult,
-) -> Result<(), MetadataStoreError> {
-    let tap_url = &result.workspace.subscription.url;
-    let tap_branch = result
-        .workspace
-        .subscription
-        .branch
-        .as_deref()
-        .unwrap_or("");
-
-    // Watermark skip: if HEAD is unchanged, nothing to do.
-    let stored_head = get_tap_head_commit(conn, tap_url, tap_branch)?;
-    if stored_head.as_deref() == Some(&result.head_commit) {
-        return Ok(());
-    }
-
+) -> Result<String, MetadataStoreError> {
+    let [tap_url, tap_branch, tap_pin] = tap_identity(&result.workspace.subscription);
     let now = Utc::now().to_rfc3339();
     let local_path = result.workspace.local_path.to_string_lossy();
     let profile_count = result.index.entries.len() as i64;
@@ -87,44 +40,77 @@ pub fn index_community_tap_result(
         }
     })?;
 
-    tx.execute(
-        "INSERT INTO community_taps (
-            tap_id, tap_url, tap_branch, local_path,
+    // A migrated row has no pin identity. Adopt it in place when the
+    // resolved workspace matches and the current checkout agrees with the pin.
+    if tap_pin.is_empty() || pin_matches_head(tap_pin, &result.head_commit) {
+        tx.execute(
+            "UPDATE community_taps SET pinned_commit = ?3
+             WHERE tap_url = ?1 AND tap_branch = ?2 AND pinned_commit IS NULL AND local_path = ?4
+               AND NOT EXISTS (
+                   SELECT 1 FROM community_taps
+                   WHERE tap_url = ?1 AND tap_branch = ?2 AND pinned_commit = ?3
+               )",
+            params![tap_url, tap_branch, tap_pin, local_path.as_ref()],
+        )
+        .map_err(|source| MetadataStoreError::Database {
+            action: "adopt legacy community tap identity",
+            source,
+        })?;
+    }
+
+    let indexed_id = tx
+        .query_row(
+            "SELECT tap_id FROM community_taps
+             WHERE tap_url = ?1 AND tap_branch = ?2 AND pinned_commit = ?3
+               AND local_path = ?4 AND last_head_commit = ?5",
+            params![
+                tap_url,
+                tap_branch,
+                tap_pin,
+                local_path.as_ref(),
+                result.head_commit
+            ],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|source| MetadataStoreError::Database {
+            action: "look up tap HEAD commit watermark",
+            source,
+        })?;
+    if let Some(tap_id) = indexed_id {
+        return commit_index(tx, tap_id);
+    }
+
+    let tap_id: String = tx
+        .query_row(
+            "INSERT INTO community_taps (
+            tap_id, tap_url, tap_branch, pinned_commit, local_path,
             last_head_commit, profile_count, last_indexed_at,
             created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-        ON CONFLICT(tap_url, tap_branch) DO UPDATE SET
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        ON CONFLICT(tap_url, tap_branch, pinned_commit) DO UPDATE SET
             local_path = excluded.local_path,
             last_head_commit = excluded.last_head_commit,
             profile_count = excluded.profile_count,
             last_indexed_at = excluded.last_indexed_at,
-            updated_at = excluded.updated_at",
-        params![
-            db::new_id(),
-            tap_url,
-            tap_branch,
-            local_path.as_ref(),
-            result.head_commit,
-            profile_count,
-            now,
-            now,
-            now,
-        ],
-    )
-    .map_err(|source| MetadataStoreError::Database {
-        action: "upsert a community_taps row",
-        source,
-    })?;
-
-    // Retrieve the tap_id for this (tap_url, tap_branch).
-    let tap_id: String = tx
-        .query_row(
-            "SELECT tap_id FROM community_taps WHERE tap_url = ?1 AND tap_branch = ?2",
-            params![tap_url, tap_branch],
+            updated_at = excluded.updated_at
+        RETURNING tap_id",
+            params![
+                db::new_id(),
+                tap_url,
+                tap_branch,
+                tap_pin,
+                local_path.as_ref(),
+                result.head_commit,
+                profile_count,
+                now,
+                now,
+                now,
+            ],
             |row| row.get(0),
         )
         .map_err(|source| MetadataStoreError::Database {
-            action: "look up community_taps tap_id after upsert",
+            action: "upsert a community_taps row",
             source,
         })?;
 
@@ -196,9 +182,16 @@ pub fn index_community_tap_result(
         source,
     })?;
 
+    commit_index(tx, tap_id)
+}
+
+fn commit_index(
+    tx: crate::metadata::util::WriteSavepoint<'_>,
+    tap_id: String,
+) -> Result<String, MetadataStoreError> {
     tx.commit().map_err(|source| MetadataStoreError::Database {
         action: "commit the community profiles re-index transaction",
         source,
     })?;
-    Ok(())
+    Ok(tap_id)
 }

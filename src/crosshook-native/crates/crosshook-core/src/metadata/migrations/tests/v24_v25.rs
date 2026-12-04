@@ -2,7 +2,7 @@ use rusqlite::params;
 
 use crate::metadata::db;
 
-use super::super::run_migrations;
+use super::super::{run_migrations, run_migrations_through_29};
 
 #[test]
 fn migration_24_to_25_adds_trainer_loading_mode_column() {
@@ -50,8 +50,8 @@ fn migration_24_to_25_adds_trainer_loading_mode_column() {
 
 #[test]
 fn migration_24_to_25_resets_tap_watermarks() {
-    let conn = db::open_in_memory().unwrap();
-    run_migrations(&conn).unwrap();
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    run_migrations_through_29(&conn, 0).unwrap();
 
     // Rebuild the v24 steady state: no trainer_loading_mode column, no
     // profile_mods and prefix-version journal tables (added in v26 and v27),

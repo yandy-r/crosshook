@@ -29,6 +29,7 @@ impl TapGitRunner for RealGitRunner {
                 directory.as_deref(),
                 &BTreeMap::new(),
             );
+            invocation.strip_inherited_git_env(&mut command);
             command.args(&invocation.args).stdin(Stdio::null());
             let output = command.output().await.map_err(GitRunError::Failed)?;
             Ok(GitOutput {

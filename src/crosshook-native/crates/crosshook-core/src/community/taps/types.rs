@@ -1,8 +1,9 @@
 use std::error::Error;
-use std::fmt;
+use std::fmt::{self, Write};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::index::CommunityProfileIndexError;
 
@@ -23,6 +24,28 @@ pub struct CommunityTapSubscription {
 
 impl CommunityTapSubscription {
     pub(crate) fn directory_name(&self) -> String {
+        let mut digest = Sha256::new();
+        for field in [
+            &self.url,
+            self.branch.as_deref().unwrap_or(""),
+            self.pin_key(),
+        ] {
+            digest.update((field.len() as u64).to_be_bytes());
+            digest.update(field.as_bytes());
+        }
+        // Legacy slugs collapse every run of punctuation into one dash.
+        let mut name = String::from("tap--");
+        for byte in digest.finalize() {
+            write!(name, "{byte:02x}").expect("writing to a string cannot fail");
+        }
+        name
+    }
+
+    pub(crate) fn pin_key(&self) -> &str {
+        self.pinned_commit.as_deref().unwrap_or_default()
+    }
+
+    pub(super) fn legacy_directory_name(&self) -> String {
         use super::utils::slugify;
         let mut slug = slugify(&self.url);
         if let Some(branch) = &self.branch {

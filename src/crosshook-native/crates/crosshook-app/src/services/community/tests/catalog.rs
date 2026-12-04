@@ -40,6 +40,7 @@ async fn removed_branches_and_outdated_pins_do_not_count_in_results_or_facets() 
         ..main.clone()
     };
     index(&harness, &main, "Excluded main", "111111111111");
+    branch.pinned_commit = Some("AAAAAAAA".into());
     index(&harness, &branch, "Stable game", "aaaaaaaabbbb");
     branch.pinned_commit = Some("bbbbbbbb".into());
     harness.set_taps(vec![branch.clone()]);

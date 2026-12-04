@@ -5,6 +5,7 @@ mod v25_v26;
 mod v26_v27;
 mod v27_v28;
 mod v28_v29;
+mod v29_v30;
 
 #[test]
 fn migration_ladder_reaches_supported_max_and_rejects_newer_before_writes() {

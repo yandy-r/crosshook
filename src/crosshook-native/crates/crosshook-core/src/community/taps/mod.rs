@@ -1,4 +1,5 @@
 mod git;
+mod legacy_workspace;
 mod runner;
 mod store;
 mod types;
@@ -11,7 +12,10 @@ mod async_tests;
 mod test_runner;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod workspace_tests;
 
+pub(crate) use legacy_workspace::pin_matches_head;
 pub use runner::{GitInvocation, GitOutput, GitRunError, TapGitRunner};
 pub use store::CommunityTapStore;
 pub use types::{

@@ -1,5 +1,5 @@
 use crosshook_core::discovery::{CatalogPage, CatalogQuery};
-use crosshook_core::metadata::degraded_catalog_from_taps;
+use crosshook_core::metadata::degraded_catalog_from_workspaces;
 
 use super::{taps::normalize_taps, CommunityService};
 use crate::services::run_blocking;
@@ -19,9 +19,11 @@ impl CommunityService {
         let service = self.clone();
         run_blocking(move || {
             let settings = service.settings.load()?;
-            let workspaces: Vec<_> = normalize_taps(&settings.community_taps)
-                .iter()
-                .filter_map(|tap| service.taps.resolve_workspace(tap).ok())
+            let workspaces: Vec<_> = service
+                .taps
+                .resolve_workspaces(&normalize_taps(&settings.community_taps))
+                .into_iter()
+                .filter_map(Result::ok)
                 .collect();
             let page = service
                 .metadata
@@ -29,12 +31,10 @@ impl CommunityService {
                 .unwrap_or_else(|_| {
                     tracing::warn!("community catalog unavailable, using local tap checkouts");
                     // Without indexed HEAD metadata, a checkout cannot attest to a pin.
-                    let taps: Vec<_> = workspaces
+                    let unpinned = workspaces
                         .into_iter()
-                        .map(|workspace| workspace.subscription)
-                        .filter(|tap| tap.pinned_commit.is_none())
-                        .collect();
-                    degraded_catalog_from_taps(&service.taps, &taps, &query)
+                        .filter(|workspace| workspace.subscription.pinned_commit.is_none());
+                    degraded_catalog_from_workspaces(&service.taps, unpinned, &query)
                 });
             Ok(CommunityCatalog {
                 page,

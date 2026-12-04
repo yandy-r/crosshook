@@ -1,30 +1,17 @@
 //! Helper functions for community profile indexing.
 
 use super::constants::*;
-use crate::community::index::CommunityProfileIndexEntry;
+use crate::community::{index::CommunityProfileIndexEntry, CommunityTapSubscription};
 use crate::metadata::models::CommunityProfileRow;
 use crate::profile::community_schema::CompatibilityRating;
-use rusqlite::{params, Connection, OptionalExtension};
 
-use super::MetadataStoreError;
-
-/// Look up the stored HEAD commit for a tap, if any.
-pub(super) fn get_tap_head_commit(
-    conn: &Connection,
-    tap_url: &str,
-    tap_branch: &str,
-) -> Result<Option<String>, MetadataStoreError> {
-    conn.query_row(
-        "SELECT last_head_commit FROM community_taps WHERE tap_url = ?1 AND tap_branch = ?2",
-        params![tap_url, tap_branch],
-        |row| row.get(0),
-    )
-    .optional()
-    .map(std::option::Option::flatten)
-    .map_err(|source| MetadataStoreError::Database {
-        action: "look up tap HEAD commit watermark",
-        source,
-    })
+/// SQLite represents the normalized optional branch and known optional pin as empty text.
+pub(in crate::metadata) fn tap_identity(tap: &CommunityTapSubscription) -> [&str; 3] {
+    [
+        &tap.url,
+        tap.branch.as_deref().unwrap_or_default(),
+        tap.pin_key(),
+    ]
 }
 
 /// Validate A6 string length bounds for a community profile entry.

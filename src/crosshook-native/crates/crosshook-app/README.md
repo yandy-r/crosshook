@@ -478,6 +478,20 @@ strings.
   `jobs::TakeOnceResults` owner (see [Jobs](#jobs)): a waiter that is dropped
   abandons its job's result and reaps the job once it finishes, and only the
   newest `DEFAULT_RESULT_RETENTION` (16) untaken results are kept.
+- **Tap identity and Git configuration.** A normalized URL, optional branch and
+  optional commit pin identify one subscription. New clones use a SHA-256 name
+  derived from that triple. Each batch can reuse a legacy slug directory for
+  one matching clone, based on its origin, tracked ref and HEAD. Unverified
+  legacy directories stay on disk while sync uses the new name. SQLite v30
+  retains legacy tap and dependent rows, including cache timestamps. An indexed
+  result adopts the old tap ID when the checkout matches the legacy record.
+  Each managed Git command sets `core.hooksPath=/dev/null`. The Git environment
+  allow-list consists of CrossHook's explicit `GIT_CONFIG_NOSYSTEM`,
+  `GIT_CONFIG_GLOBAL`, `GIT_TERMINAL_PROMPT`, `GIT_HTTP_LOW_SPEED_LIMIT` and
+  `GIT_HTTP_LOW_SPEED_TIME`. Native SSH uses the usual executable and user
+  configuration via `PATH` and `HOME`, and can use the inherited
+  `SSH_AUTH_SOCK`. Flatpak host Git starts through the gateway's cleared
+  environment.
 - **Lutris import is a supervised job.** `import_profiles` and the
   native-facing `start_import` run one selected batch as a `lutris-import`
   job holding the exclusive `lutris-import` `JobKey`, so one batch runs at a
@@ -518,9 +532,8 @@ import is already running`) and writes, spawns and publishes nothing. The
   with the same validation error rather than silently ignoring subscriptions;
   they remain removable through `remove_tap`. Invalid stored pins retain the
   existing listing/import tolerance and are rejected at sync checkout time.
-  Subscriptions differing only by pin still share a workspace and the
-  `(tap_url, tap_branch)` index key; isolating them requires the tracked
-  workspace/key-collision follow-up and a database compatibility migration.
+  Subscriptions differing only by pin have independent workspaces and SQLite
+  index entries.
 - **Offline policy.** With `offline_mode` on, `sync` fails with `Unavailable`
   before any git run, and `search_external` serves fresh or stale cache only
   (`Unavailable` when nothing is cached). The catalog, the indexed lists and

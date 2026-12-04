@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use crate::metadata::db;
 use crate::metadata::test_support::insert_test_profile_row;
 
-use super::super::run_migrations;
+use super::super::{run_migrations, SUPPORTED_MAX_VERSION};
 
 fn migrated_conn() -> Connection {
     let conn = db::open_in_memory().unwrap();
@@ -36,7 +36,7 @@ fn fresh_db_reaches_current_user_version() {
     let version: u32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 29, "fresh DB should migrate to current schema v29");
+    assert_eq!(version, SUPPORTED_MAX_VERSION);
 }
 
 #[test]

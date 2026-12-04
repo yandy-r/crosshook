@@ -256,3 +256,105 @@ fn test_index_tap_result_disabled_store_noop() {
     let outcome = store.index_community_tap_result(&result);
     assert!(outcome.is_ok());
 }
+
+#[test]
+fn same_url_and_branch_keep_independent_indexed_pins() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let url = "https://example.invalid/tap.git";
+    let mut first = sample_sync_result(
+        url,
+        "abcdef0123456789012345678901234567890123",
+        vec![sample_index_entry(
+            url,
+            "community-profile.json",
+            "First pin",
+        )],
+    );
+    let mut second = sample_sync_result(
+        url,
+        "1234567890abcdef012345678901234567890123",
+        vec![sample_index_entry(
+            url,
+            "community-profile.json",
+            "Second pin",
+        )],
+    );
+    first.workspace.subscription.pinned_commit = Some("abcdef0".into());
+    second.workspace.subscription.pinned_commit = Some("1234567".into());
+    second.workspace.local_path = PathBuf::from("/tmp/other-tap");
+    store.index_community_tap_result(&first).unwrap();
+    store.index_community_tap_result(&second).unwrap();
+    let rows = store.list_community_tap_profiles(None).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0].tap_id, rows[1].tap_id);
+}
+
+#[test]
+fn verified_legacy_pin_is_browsable_and_adopts_its_existing_tap_id() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let url = "https://example.invalid/tap.git";
+    let mut result = sample_sync_result(
+        url,
+        "abcdef0123456789012345678901234567890123",
+        vec![sample_index_entry(
+            url,
+            "community-profile.json",
+            "Legacy pin",
+        )],
+    );
+    store.index_community_tap_result(&result).unwrap();
+    let old = store.list_community_tap_profiles(None).unwrap().remove(0);
+    store
+        .upsert_community_tap_offline_state_row(&old.tap_id, Some("original timestamp"))
+        .unwrap();
+    store
+        .with_sqlite_conn("seed legacy tap identity", |conn| {
+            conn.execute("UPDATE community_taps SET pinned_commit = NULL", [])
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    result.workspace.subscription.pinned_commit = Some("ABCDEF0".into());
+    let query = Default::default();
+    let subscriptions = std::slice::from_ref(&result.workspace);
+    let cached = store
+        .query_subscribed_community_catalog(&query, subscriptions)
+        .unwrap();
+    assert_eq!(cached.total_count, 1);
+    assert_eq!(cached.entries[0].id, Some(old.id));
+
+    store.index_community_tap_result(&result).unwrap();
+    let id = store
+        .lookup_community_tap_id(&result.workspace.subscription)
+        .unwrap()
+        .unwrap();
+    assert_eq!(id, old.tap_id);
+    let profiles = store.list_community_tap_profiles(None).unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].id, old.id);
+    let state = store
+        .lookup_community_tap_offline_state_row(&id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(state.last_sync_at.as_deref(), Some("original timestamp"));
+
+    // The legacy index can lag behind the checkout after an interrupted sync.
+    store
+        .with_sqlite_conn("seed legacy tap with a stale watermark", |conn| {
+            conn.execute(
+                "UPDATE community_taps SET pinned_commit = NULL, last_head_commit = '7654321'",
+                [],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    store.index_community_tap_result(&result).unwrap();
+    assert_eq!(
+        store
+            .lookup_community_tap_id(&result.workspace.subscription)
+            .unwrap(),
+        Some(id)
+    );
+    assert_eq!(store.list_community_tap_profiles(None).unwrap().len(), 1);
+}

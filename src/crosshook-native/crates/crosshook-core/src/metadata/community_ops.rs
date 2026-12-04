@@ -1,9 +1,9 @@
 use chrono::Utc;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::OptionalExtension;
 
 use super::{community_index, MetadataStore, MetadataStoreError};
 use crate::community::taps::CommunityTapSyncResult;
-use crate::community::CommunityTapWorkspace;
+use crate::community::{CommunityTapSubscription, CommunityTapWorkspace};
 use crate::discovery::{CatalogPage, CatalogQuery};
 use crate::metadata::models::CommunityProfileRow;
 
@@ -19,22 +19,20 @@ impl MetadataStore {
 
     pub fn lookup_community_tap_id(
         &self,
-        tap_url: &str,
-        tap_branch: &str,
+        tap: &CommunityTapSubscription,
     ) -> Result<Option<String>, MetadataStoreError> {
         self.with_conn("look up community tap id", |conn| {
-            let mut stmt = conn
-                .prepare("SELECT tap_id FROM community_taps WHERE tap_url = ?1 AND tap_branch = ?2")
-                .map_err(|source| MetadataStoreError::Database {
-                    action: "prepare community tap id lookup",
-                    source,
-                })?;
-            stmt.query_row(params![tap_url, tap_branch], |row| row.get(0))
-                .optional()
-                .map_err(|source| MetadataStoreError::Database {
-                    action: "look up community tap id",
-                    source,
-                })
+            conn.query_row(
+                "SELECT tap_id FROM community_taps
+                 WHERE tap_url = ?1 AND tap_branch = ?2 AND pinned_commit = ?3",
+                community_index::tap_identity(tap),
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|source| MetadataStoreError::Database {
+                action: "look up community tap id",
+                source,
+            })
         })
     }
 
@@ -44,14 +42,7 @@ impl MetadataStore {
         &self,
         result: &CommunityTapSyncResult,
     ) -> Result<(), MetadataStoreError> {
-        let tap_url = &result.workspace.subscription.url;
-        let tap_branch = result
-            .workspace
-            .subscription
-            .branch
-            .as_deref()
-            .unwrap_or("");
-        let Some(tap_id) = self.lookup_community_tap_id(tap_url, tap_branch)? else {
+        let Some(tap_id) = self.lookup_community_tap_id(&result.workspace.subscription)? else {
             return Ok(());
         };
         let now = Utc::now().to_rfc3339();

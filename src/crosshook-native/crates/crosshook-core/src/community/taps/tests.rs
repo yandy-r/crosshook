@@ -15,11 +15,11 @@ use super::types::{
 };
 use super::validation::{is_valid_git_sha, validate_branch_name, validate_tap_url};
 
-fn runner() -> Arc<dyn TapGitRunner> {
+pub(super) fn runner() -> Arc<dyn TapGitRunner> {
     Arc::new(RealGitRunner)
 }
 
-fn init_repo(path: &Path) {
+pub(super) fn init_repo(path: &Path) {
     let output = Command::new("git")
         .args(["init", "-b", "main"])
         .arg(path)
@@ -48,7 +48,7 @@ fn init_repo(path: &Path) {
     assert!(output.status.success());
 }
 
-fn commit_file(path: &Path, relative: &str, content: &str, message: &str) {
+pub(super) fn commit_file(path: &Path, relative: &str, content: &str, message: &str) {
     let full_path = path.join(relative);
     if let Some(parent) = full_path.parent() {
         fs::create_dir_all(parent).unwrap();
@@ -84,7 +84,7 @@ fn commit_file(path: &Path, relative: &str, content: &str, message: &str) {
     );
 }
 
-fn rev_parse_head(path: &Path) -> String {
+pub(super) fn rev_parse_head(path: &Path) -> String {
     let output = Command::new("git")
         .arg("-C")
         .arg(path)
