@@ -217,8 +217,6 @@ fn log_view_appends_without_replacing_existing_lines(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAppContext) {
-    use std::time::{Duration, Instant};
-
     use crosshook_core::metadata::UmuGameIdCacheRow;
     use crosshook_ui::input::gamepad::GamepadIntent;
     use crosshook_ui::testing::{fixture_session, fixture_shell_host, open_at};
@@ -246,7 +244,7 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     };
     seed_cache();
 
-    let session = fixture_session(&fixture);
+    let session = fixture_session(&fixture).with_synchronous_worker_results();
     let host = fixture_shell_host(&session, None);
     let (sim, shell) = open_at(cx, (1440., 1000.), |window, cx| {
         cx.new(|cx| NativeShell::new(host, window, cx))
@@ -258,19 +256,10 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
             shell.navigate_to_settings_section(SettingsSection::Advanced, window, cx);
         },
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        sim.render(cx);
-        if sim
-            .try_find(cx, CLEAR)
-            .is_some_and(|button| button.focused().is_some())
-        {
-            break;
-        }
-        assert!(Instant::now() < deadline, "cache status never loaded");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(sim.find(cx, CLEAR).label(), Some("Clear GAMEID cache"));
+    sim.render(cx);
+    let clear = sim.find(cx, CLEAR);
+    assert!(clear.focused().is_some(), "cache status never loaded");
+    assert_eq!(clear.label(), Some("Clear GAMEID cache"));
     assert_eq!(
         sim.find(cx, "settings.advanced.background").label(),
         Some("Background protection: Not applicable")
@@ -305,33 +294,17 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
         sim.try_find(cx, confirm).is_none(),
         "confirm did not dismiss the modal"
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        sim.render(cx);
-        if cache.umu_gameid_cache_counts().unwrap().hits == 0
-            && sim.find(cx, CLEAR).focused().is_none()
-        {
-            break;
-        }
-        assert!(Instant::now() < deadline, "confirmed clear did not finish");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    assert_eq!(cache.umu_gameid_cache_counts().unwrap().hits, 0);
+    assert_eq!(sim.find(cx, CLEAR).focused(), None);
 
     // A lookup can add rows while the retained Settings screen is hidden.
     // Returning to the same Advanced section must enable clearing again.
     sim.click(cx, "nav.library");
     seed_cache();
     cx.dispatch_action(sim.window(), crosshook_ui::shell::actions::OpenSettings);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        sim.render(cx);
-        if sim.find(cx, CLEAR).focused().is_some() {
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "returning to Advanced left the cache disabled"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    sim.render(cx);
+    assert!(
+        sim.find(cx, CLEAR).focused().is_some(),
+        "returning to Advanced left the cache disabled"
+    );
 }
