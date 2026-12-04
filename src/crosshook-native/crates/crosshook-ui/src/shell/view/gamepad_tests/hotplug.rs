@@ -97,20 +97,8 @@ fn mirrored_input_moves_once_and_hotplug_preserves_focus_and_controller_mode(
 fn a_virtual_press_that_arrives_first_keeps_repeating_after_mirror_detection(
     cx: &mut TestAppContext,
 ) {
-    use crate::input::gamepad::devices::Device;
-
     let (h, cx) = open(cx);
-    let virtual_pad = GamepadDeviceId(2);
-    h.send(
-        PadEvent::Devices(vec![
-            (PAD, Device::classify(Some(0x045e), Some(0x0b13), "Xbox")),
-            (
-                virtual_pad,
-                Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad"),
-            ),
-        ]),
-        cx,
-    );
+    let virtual_pad = steam_and_xbox(&h, cx);
     to_sidebar(&h, cx);
     h.send(
         PadEvent::ButtonPressed {
@@ -134,5 +122,54 @@ fn a_virtual_press_that_arrives_first_keeps_repeating_after_mirror_detection(
         },
         cx,
     );
+    assert!(!h.repeating(cx));
+}
+
+fn steam_and_xbox(h: &Harness, cx: &mut VisualTestContext) -> GamepadDeviceId {
+    use crate::input::gamepad::devices::Device;
+
+    let virtual_pad = GamepadDeviceId(2);
+    h.send(
+        PadEvent::Devices(vec![
+            (PAD, Device::classify(Some(0x045e), Some(0x0b13), "Xbox")),
+            (
+                virtual_pad,
+                Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad"),
+            ),
+        ]),
+        cx,
+    );
+    virtual_pad
+}
+
+#[gpui::test]
+fn a_mirrored_confirm_transfers_an_already_held_stick(cx: &mut TestAppContext) {
+    let (h, cx) = open(cx);
+    let virtual_pad = steam_and_xbox(&h, cx);
+    to_sidebar(&h, cx);
+
+    h.send(stick_y(-1.0), cx);
+    let virtual_stick = |value| PadEvent::AxisChanged {
+        device: virtual_pad,
+        axis: PadAxis::LeftStickY,
+        value,
+    };
+    h.send(virtual_stick(-1.0), cx);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+    assert_eq!(h.held(cx), Some(Dir::Down));
+
+    h.send(
+        PadEvent::ButtonPressed {
+            device: virtual_pad,
+            button: PadControl::South,
+        },
+        cx,
+    );
+    advance(cx, 10);
+    h.tap(PadControl::South, cx);
+    assert_eq!(h.held(cx), Some(Dir::Down));
+    assert!(h.repeating(cx));
+
+    h.send(virtual_stick(0.0), cx);
     assert!(!h.repeating(cx));
 }

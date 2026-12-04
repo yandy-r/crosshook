@@ -187,6 +187,13 @@ impl PadState {
         self.deadline
     }
 
+    /// Keep the former owner's repeat deadline when both devices hold the same direction.
+    pub(super) fn keep_repeat_cadence(&mut self, former: Self) {
+        if self.held() == former.held() {
+            self.deadline = former.deadline;
+        }
+    }
+
     /// The device whose stick and D-pad are tracked.
     pub fn tracked_device(&self) -> Option<GamepadDeviceId> {
         self.tracked

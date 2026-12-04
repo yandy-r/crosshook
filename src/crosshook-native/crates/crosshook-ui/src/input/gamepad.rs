@@ -326,13 +326,18 @@ impl Gamepad {
         let active = self.dedupe.active();
         let active_changed = active_before != active;
         if active_changed {
+            let former = self.state;
             self.clear();
             let candidate = active.and_then(|id| self.virtual_directions.remove(&id));
-            if let (false, Some(state), Some(GamepadIntent::Move(direction))) =
-                (decision.track, candidate, action)
-            {
-                if let Some(deadline) = state.deadline().filter(|_| state.held() == Some(direction))
-                {
+            if let (false, Some(mut state)) = (decision.track, candidate) {
+                let expected = match action {
+                    Some(GamepadIntent::Move(direction)) => Some(direction),
+                    _ => {
+                        state.keep_repeat_cadence(former);
+                        former.held()
+                    }
+                };
+                if let Some(deadline) = state.deadline().filter(|_| state.held() == expected) {
                     self.state = state;
                     self.arm(deadline, cx);
                 }
