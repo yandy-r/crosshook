@@ -10,7 +10,9 @@
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
-use super::model::{CachedSnapshot, Report, StartupHealth, Summary, UNKNOWN_PROFILE};
+use super::model::{
+    CachedSnapshot, Report, StartupHealth, StartupVersionScan, Summary, UNKNOWN_PROFILE,
+};
 use super::offline::{HashCheck, OfflineReport, TrainerCatalog};
 use super::table::{self, Sort, StatusFilter};
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
@@ -68,6 +70,8 @@ pub struct HealthDashboard {
     announcement: Option<String>,
     rechecking: BTreeSet<String>,
     version_scan: Option<VersionScan>,
+    /// The startup version scan, once read.
+    startup_versions: Option<StartupVersionScan>,
     /// Statuses the last version scan computed. The service does not store them, and
     /// the batch reads the stored snapshot, so they are laid over each batch until a
     /// profile change or game exit (which can record a new snapshot) or the next scan.
@@ -334,13 +338,17 @@ impl ViewModel for HealthDashboard {
         match intent {
             HealthIntent::Mount => {
                 if self.summary.is_some() {
-                    // A refetch: keep what is shown and refresh it quietly.
+                    // A refetch: keep what is shown and refresh it quietly. Statuses of an
+                    // earlier Check All Versions may predate an acknowledge or a manual
+                    // version (no app event reports those): the batch reads them fresh.
+                    self.version_statuses.clear();
                     // A missed readiness-job event is recovered here too: the job state is
                     // read again (the scan still starts at most once).
                     let mut effects = vec![
                         HealthEffect::LoadCached,
                         HealthEffect::LoadOfflineCached,
                         HealthEffect::LoadStartupOffline,
+                        HealthEffect::LoadStartupVersionScan,
                     ];
                     effects.extend(self.background_batch());
                     return effects;
@@ -350,6 +358,7 @@ impl ViewModel for HealthDashboard {
                     HealthEffect::LoadStartup,
                     HealthEffect::LoadOfflineCached,
                     HealthEffect::LoadStartupOffline,
+                    HealthEffect::LoadStartupVersionScan,
                 ]
             }
             HealthIntent::CachedLoaded(Ok(rows)) => {
@@ -471,6 +480,15 @@ impl ViewModel for HealthDashboard {
                     return self.reduce(HealthIntent::Recheck(name));
                 }
                 Vec::new()
+            }
+            HealthIntent::StartupVersionScanLoaded(result) => {
+                self.startup_versions_loaded(result);
+                Vec::new()
+            }
+            HealthIntent::StartupVersionScanFinished => {
+                let mut effects = vec![HealthEffect::LoadStartupVersionScan];
+                effects.extend(self.reduce(HealthIntent::ProfilesChanged));
+                effects
             }
             HealthIntent::FavoritesChanged => vec![HealthEffect::LoadFavorites],
             HealthIntent::FavoritesLoaded(result) => {

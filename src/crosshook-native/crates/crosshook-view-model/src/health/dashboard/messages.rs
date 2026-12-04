@@ -1,7 +1,7 @@
 //! The dashboard's intents (user actions and service results) and effects (service
 //! calls for the bridge).
 
-use super::super::model::{CachedSnapshot, Report, StartupHealth, Summary};
+use super::super::model::{CachedSnapshot, Report, StartupHealth, StartupVersionScan, Summary};
 use super::super::offline::{HashCheck, OfflineReport, TrainerCatalog};
 use super::super::table::{SortField, StatusFilter};
 use crate::ServiceError;
@@ -75,6 +75,10 @@ pub enum HealthIntent {
         /// The result.
         result: Result<HashCheck, ServiceError>,
     },
+    /// The startup report's version scan was read.
+    StartupVersionScanLoaded(Result<StartupVersionScan, ServiceError>),
+    /// The startup version scan finished: read it again and re-validate (new statuses).
+    StartupVersionScanFinished,
     /// Favorite flags changed: read them again (no re-validation).
     FavoritesChanged,
     /// The favorite profile names arrived.
@@ -115,6 +119,8 @@ pub enum HealthEffect {
         /// Profile name.
         name: String,
     },
+    /// Read the startup report's version scan.
+    LoadStartupVersionScan,
     /// Check one profile's version status.
     CheckVersion {
         /// Profile name.

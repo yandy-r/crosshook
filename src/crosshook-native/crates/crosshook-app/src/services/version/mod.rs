@@ -3,6 +3,8 @@
 mod ops;
 mod status;
 
+pub use ops::{validate_trainer_version, MAX_TRAINER_VERSION_CHARS};
+
 use crosshook_core::metadata::{MetadataStore, VersionCorrelationStatus};
 use crosshook_core::profile::ProfileStore;
 use serde::Serialize;

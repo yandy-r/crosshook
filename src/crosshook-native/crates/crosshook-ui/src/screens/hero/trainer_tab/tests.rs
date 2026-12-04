@@ -75,7 +75,7 @@ fn injection(profile: &str, message: &str) -> SessionUpdate {
 }
 
 fn tab_with(fake: Fake, cx: &mut TestAppContext) -> Entity<TrainerTab> {
-    cx.update(|cx| cx.new(|cx| TrainerTab::new(Some(Rc::new(fake)), None, None, cx)))
+    cx.update(|cx| cx.new(|cx| TrainerTab::new(Some(Rc::new(fake)), None, None, None, cx)))
 }
 
 #[gpui::test]

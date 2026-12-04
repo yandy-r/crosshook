@@ -4,13 +4,45 @@ use super::VersionService;
 use crate::error::{AppError, AppErrorKind};
 use crate::services::run_blocking;
 
+/// Longest trainer version a user may record, in characters.
+pub const MAX_TRAINER_VERSION_CHARS: usize = 64;
+
+/// Trims a manually entered trainer version and checks it: not empty, at most
+/// [`MAX_TRAINER_VERSION_CHARS`] characters, no control characters. Returns the
+/// trimmed text to store.
+///
+/// # Errors
+/// `Validation { field: "version" }` with a user-facing message.
+pub fn validate_trainer_version(raw: &str) -> Result<String, AppError> {
+    let version = raw.trim();
+    if version.is_empty() {
+        return Err(AppError::validation("version", "Enter a trainer version."));
+    }
+    if version.chars().count() > MAX_TRAINER_VERSION_CHARS {
+        return Err(AppError::validation(
+            "version",
+            format!("Use {MAX_TRAINER_VERSION_CHARS} characters or fewer."),
+        ));
+    }
+    if version.chars().any(char::is_control) {
+        return Err(AppError::validation(
+            "version",
+            "Remove line breaks and other control characters.",
+        ));
+    }
+    Ok(version.to_owned())
+}
+
 impl VersionService {
     /// Records a manual trainer version hint for a named profile.
     ///
-    /// Upserts a new snapshot row with `status = "untracked"` and the provided
-    /// version string. The `steam_app_id` is preserved from the latest existing
-    /// snapshot, or left empty if no snapshot has been recorded yet.
+    /// Upserts a new snapshot row with `status = "untracked"` and the version
+    /// string, trimmed and checked by [`validate_trainer_version`] first (a
+    /// `Validation { field: "version" }` error writes nothing). The
+    /// `steam_app_id` is preserved from the latest existing snapshot, or left
+    /// empty if no snapshot has been recorded yet.
     pub async fn set_trainer_version(&self, name: String, version: String) -> Result<(), AppError> {
+        let version = validate_trainer_version(&version)?;
         if !self.metadata.is_available() {
             return Err(AppError::new(
                 AppErrorKind::Unavailable,

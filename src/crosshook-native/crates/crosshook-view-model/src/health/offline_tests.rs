@@ -28,11 +28,12 @@ fn summary(reports: Vec<Report>) -> Summary {
     summary
 }
 
-const MOUNT: [HealthEffect; 4] = [
+const MOUNT: [HealthEffect; 5] = [
     HealthEffect::LoadCached,
     HealthEffect::LoadStartup,
     HealthEffect::LoadOfflineCached,
     HealthEffect::LoadStartupOffline,
+    HealthEffect::LoadStartupVersionScan,
 ];
 
 #[test]

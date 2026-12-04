@@ -122,17 +122,11 @@ pub fn version_rank(status: Option<&str>) -> i8 {
     }
 }
 
-/// Classic `getVersionStatusLabel`.
+/// Classic `getVersionStatusLabel`: unrecognized or missing values read as "Untracked".
 pub fn version_label(status: Option<&str>) -> &'static str {
-    match status {
-        Some("matched") => "Matched",
-        Some("game_updated") => "Game Updated",
-        Some("trainer_changed") => "Trainer Changed",
-        Some("both_changed") => "Both Changed",
-        Some("update_in_progress") => "Updating",
-        Some("unknown") => "Unknown",
-        _ => "Untracked",
-    }
+    status
+        .and_then(crate::version::VersionStatus::parse)
+        .map_or("Untracked", crate::version::VersionStatus::label)
 }
 
 /// An approximation of JavaScript `localeCompare` in the default ICU collation for

@@ -27,7 +27,7 @@ use std::rc::Rc;
 
 use crate::bridge::{
     call, trainer_draft_revision, ProfileBase, SessionUpdate, TrainerLoad, TrainerPort,
-    TrainerSaveJob, TrainerSaveOutcome,
+    TrainerSaveJob, TrainerSaveOutcome, VersionPort,
 };
 use crate::platform::clipboard::Clipboard;
 use crosshook_view_model::hero::{TailScope, TrainerDraft, TrainerTail, MAX_TAIL_ROWS};
@@ -48,8 +48,10 @@ use crate::screens::profiles::section_autosave::{
 };
 
 mod merge;
+mod version;
 mod view;
 
+pub use version::TrainerVersion;
 pub(super) use view::build;
 
 use merge::replay_changes;
@@ -106,17 +108,24 @@ pub struct TrainerTab {
     pub overlays: Option<crosshook_widgets::overlay::Overlays>,
     /// The trainer chosen in the modal (runtime-only typed result).
     pub discovered: Option<crosshook_view_model::discovery::SelectedTrainer>,
+    /// The Version section (badge, snapshot, manual version, acknowledge).
+    version: Entity<TrainerVersion>,
 }
 
 impl TrainerTab {
-    /// An idle tab. `port` is `None` without a backend (read-only).
+    /// An idle tab. `port` is `None` without a backend (read-only);
+    /// `version` is `None` without version tracking (the section hides).
     pub fn new(
         port: Option<Rc<dyn TrainerPort>>,
         clipboard: Option<Rc<dyn Clipboard>>,
         discover: Option<crate::screens::discover::DiscoverHost>,
+        version: Option<Rc<dyn VersionPort>>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let version = cx.new(|_| TrainerVersion::new(version, clipboard.clone()));
+        cx.observe(&version, |_, _, cx| cx.notify()).detach();
         Self {
+            version,
             port,
             clipboard,
             discover,
@@ -156,7 +165,14 @@ impl TrainerTab {
     }
 
     /// Gives the tab the window's overlays (the modal's stack).
-    pub fn set_overlays(&mut self, overlays: crosshook_widgets::overlay::Overlays) {
+    pub fn set_overlays(
+        &mut self,
+        overlays: crosshook_widgets::overlay::Overlays,
+        cx: &mut Context<Self>,
+    ) {
+        let for_version = overlays.clone();
+        self.version
+            .update(cx, |version, _| version.set_overlays(for_version));
         self.overlays = Some(overlays);
     }
 
@@ -186,6 +202,16 @@ impl TrainerTab {
             // through it to the hero screen and shell) so results redraw.
             cx.observe(&entity, |_, _, cx| cx.notify()).detach();
         }
+    }
+
+    /// The Version section.
+    pub fn version(&self) -> &Entity<TrainerVersion> {
+        &self.version
+    }
+
+    /// Re-checks the shown profile's version status (an app event changed it).
+    pub fn refresh_version(&self, cx: &mut Context<Self>) {
+        self.version.update(cx, TrainerVersion::refresh);
     }
 
     /// The profile the tab edits, if any.
@@ -275,6 +301,8 @@ impl TrainerTab {
             self.trainer_session = None;
             self.open_hook = None;
         }
+        self.version
+            .update(cx, |version, cx| version.show(&profile, cx));
         self.profile = Some(profile);
         self.section_reset(cx);
         self.base = None;

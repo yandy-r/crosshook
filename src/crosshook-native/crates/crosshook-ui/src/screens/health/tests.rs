@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crosshook_view_model::health::offline::{HashCheck, OfflineReport, TrainerCatalog};
 use crosshook_view_model::health::{
     CachedSnapshot, HealthDashboard, Issue, Metadata, Report, SortDirection as VmDirection,
-    SortField, StartupHealth, Status, StatusFilter, Summary,
+    SortField, StartupHealth, StartupVersionScan, Status, StatusFilter, Summary,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusLayer;
@@ -37,6 +37,8 @@ struct Backend {
     catalog: TrainerCatalog,
     hashes: Vec<String>,
     hash: Option<Result<HashCheck, ServiceError>>,
+    startup_versions: Option<StartupVersionScan>,
+    startup_version_reads: usize,
 }
 
 #[derive(Clone, Default)]
@@ -67,6 +69,15 @@ impl HealthPort for Fake {
 
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
         Box::pin(std::future::ready(Ok(Vec::new())))
+    }
+
+    fn startup_version_scan(&self) -> LocalFuture<Result<StartupVersionScan, ServiceError>> {
+        let mut backend = self.0.borrow_mut();
+        backend.startup_version_reads += 1;
+        let answer = backend
+            .startup_versions
+            .unwrap_or(StartupVersionScan::Pending);
+        Box::pin(std::future::ready(Ok(answer)))
     }
 
     fn offline_cached(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>> {
@@ -620,6 +631,50 @@ fn check_all_versions_shows_progress_then_rescans(cx: &mut TestAppContext) {
         "then one batch"
     );
     assert!(model(&o, cx, HealthDashboard::loading));
+}
+
+#[gpui::test]
+fn the_startup_version_scan_shows_progress_then_its_result_from_the_event(cx: &mut TestAppContext) {
+    let mut backend = startup(vec![report("a", Status::Healthy, 0)]);
+    backend.startup_versions = Some(StartupVersionScan::Running);
+    let o = open(cx, backend);
+    assert_eq!(
+        o.backend.borrow().startup_version_reads,
+        1,
+        "read once on mount"
+    );
+    assert_eq!(
+        model(&o, cx, HealthDashboard::startup_version_scan),
+        Some(StartupVersionScan::Running)
+    );
+    assert!(o.sim.drawn(cx, "health.version-scan").is_some());
+
+    // No polling: frames alone read nothing.
+    o.sim.render(cx);
+    o.sim.render(cx);
+    assert_eq!(o.backend.borrow().startup_version_reads, 1);
+
+    o.backend.borrow_mut().startup_versions = Some(StartupVersionScan::Complete {
+        scanned: 3,
+        mismatches: 2,
+    });
+    let intent = crate::bridge::health_intent(&crate::bridge::UiEvent::StartupJobFinished(
+        crate::bridge::StartupJob::VersionScan,
+    ))
+    .expect("mapped");
+    o.harness.update(cx, |h, cx| {
+        h.screen.update(cx, |screen, cx| screen.send(intent, cx));
+    });
+    o.sim.render(cx);
+    assert_eq!(o.backend.borrow().startup_version_reads, 2);
+    assert_eq!(
+        model(&o, cx, HealthDashboard::startup_version_scan),
+        Some(StartupVersionScan::Complete {
+            scanned: 3,
+            mismatches: 2
+        })
+    );
+    assert!(o.sim.drawn(cx, "health.version-scan").is_some());
 }
 
 #[gpui::test]

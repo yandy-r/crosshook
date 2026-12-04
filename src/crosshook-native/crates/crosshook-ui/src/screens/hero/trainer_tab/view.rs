@@ -406,6 +406,7 @@ pub(crate) fn build(
     let method_select = snapshot.method_select.clone();
     let stage_select = snapshot.stage_select.clone();
     let fallback_select = snapshot.fallback_select.clone();
+    let version = snapshot.version.clone();
 
     let mut page = div().flex().flex_col().gap(theme.spacing(16.0));
     if has_discover {
@@ -535,6 +536,10 @@ pub(crate) fn build(
             window,
             cx,
         ));
+    }
+
+    if let Some(version) = super::version::version_section(&version, theme, focus, window, cx) {
+        page = page.child(version);
     }
 
     // Injection log tail: selectable, copyable, capped at 200 rows.

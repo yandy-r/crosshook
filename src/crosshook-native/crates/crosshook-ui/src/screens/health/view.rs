@@ -2,7 +2,7 @@
 //! table and the selected profile's details.
 
 use crosshook_view_model::health::dashboard::{SCAN_FAILED, UNKNOWN_PROFILE_ALERT};
-use crosshook_view_model::health::{HealthIntent, StatusFilter};
+use crosshook_view_model::health::{HealthIntent, StartupVersionScan, StatusFilter};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::r#virtual::VirtualTable;
@@ -268,6 +268,7 @@ fn live_section(
     let search_state = view.search.clone();
     let selected = view.selected.clone();
     let progress = view.vm.version_progress();
+    let startup_scan = view.vm.startup_version_scan();
     let proton = view.rollups.missing_proton;
 
     let versions_label: gpui::SharedString = match progress {
@@ -398,6 +399,18 @@ fn live_section(
                 .child(muted(theme, format!("Showing {shown} of {total}")))
                 .child(versions)
                 .children(fix_proton),
+        )
+        .children(
+            startup_scan
+                .and_then(StartupVersionScan::caption)
+                .map(|caption| {
+                    // The startup scan's progress and result (M4-15), from the startup report
+                    // and its finished event; nothing polls.
+                    muted(theme, caption)
+                        .id("health.version-scan")
+                        .role(gpui::Role::Status)
+                        .debug_selector(|| "health.version-scan".to_owned())
+                }),
         )
         .child(wide(theme, "health.table.scroll", TABLE_HEIGHT, table))
         .when(shown == 0 && total > 0, |el| {

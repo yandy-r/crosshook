@@ -11,8 +11,8 @@ pub mod table;
 
 pub use dashboard::{HealthDashboard, HealthEffect, HealthIntent};
 pub use model::{
-    CachedSnapshot, Issue, Metadata, OfflineBrief, Report, Severity, StartupHealth, Status,
-    Summary, UNKNOWN_PROFILE,
+    CachedSnapshot, Issue, Metadata, OfflineBrief, Report, Severity, StartupHealth,
+    StartupVersionScan, Status, Summary, UNKNOWN_PROFILE,
 };
 pub use table::{Sort, SortDirection, SortField, StatusFilter};
 
