@@ -188,7 +188,7 @@ fn legacy_tag_requires_its_peeled_target_before_claiming_the_checkout() {
         clone_legacy(&remote, &legacy, tag);
         assert_eq!(rev_parse_head(&legacy), second);
         assert_eq!(
-            store.resolve_workspaces(&[tap.clone()])[0]
+            store.resolve_workspaces(std::slice::from_ref(&tap))[0]
                 .as_ref()
                 .unwrap()
                 .local_path,
