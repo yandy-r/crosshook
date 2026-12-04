@@ -187,7 +187,14 @@ fn an_uncached_hash_verify_rescans_offline_readiness() {
             verified("p", true),
             [single("p"), HealthEffect::ScanOffline],
         )
+        // Verifies while that scan runs collapse into one trailing scan.
+        .step(verified("q", true), [single("q")])
+        .step(verified("r", true), [single("r")])
+        .step(
+            HealthIntent::OfflineScanned(Ok(Vec::new())),
+            [HealthEffect::ScanOffline],
+        )
         .step(HealthIntent::OfflineScanned(Ok(Vec::new())), [])
         // A cached verify relies on the health re-check alone.
-        .step(verified("q", false), [single("q")]);
+        .step(verified("s", false), [single("s")]);
 }

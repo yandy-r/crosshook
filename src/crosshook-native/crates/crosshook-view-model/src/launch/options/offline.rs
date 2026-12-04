@@ -19,8 +19,9 @@ mod warnings_tests;
 
 pub use crate::health::offline::UNCACHED_NOTE;
 pub use tab::{
-    OfflineEffect, OfflineIntent, OfflineTabState, HASH_UPDATE_FAILED_HELP,
-    TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
+    OfflineEffect, OfflineIntent, OfflineTabState, HASH_BASELINE_NOT_SAVED,
+    HASH_UPDATE_FAILED_HELP, TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH,
+    TRAINER_HASH_VERIFY_FAILED,
 };
 
 /// Readiness score under which a profile is flagged

@@ -35,6 +35,10 @@ pub const TRAINER_HASH_VERIFY_FAILED: &str = "trainer_hash_verify_failed";
 /// Warning code of a community trainer-hash advisory, which offers
 /// **Dismiss** (`trainer_hash_community_mismatch`).
 pub const TRAINER_HASH_COMMUNITY_MISMATCH: &str = "trainer_hash_community_mismatch";
+/// Why an uncached stored-hash update failed: the hash was computed, but with
+/// the metadata database unavailable or read-only the baseline was not saved.
+pub const HASH_BASELINE_NOT_SAVED: &str =
+    "the metadata database is unavailable, so the new baseline was not saved";
 /// Help text of a failed stored-hash update.
 pub const HASH_UPDATE_FAILED_HELP: &str =
     "Check that the trainer file exists, the profile is saved, and try again.";
@@ -297,6 +301,13 @@ impl ViewModel for OfflineTabState {
                     generation: self.hash_generation,
                     profile_name: self.profile_name.clone(),
                 }];
+            }
+            OfflineIntent::HashVerified { generation, hash } if hash.uncached => {
+                // Nothing was stored: keep the mismatch and say why.
+                return self.reduce(OfflineIntent::HashUpdateFailed {
+                    generation,
+                    message: HASH_BASELINE_NOT_SAVED.to_owned(),
+                });
             }
             OfflineIntent::HashVerified { generation, .. } => {
                 if generation == self.hash_generation {

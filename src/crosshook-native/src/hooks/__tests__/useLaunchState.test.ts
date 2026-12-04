@@ -1,5 +1,5 @@
 /**
- * Focused tests for useLaunchState's resetLaunchSession path.
+ * Focused tests for useLaunchState: resetLaunchSession and the stored trainer-hash update.
  *
  * resetLaunchSession must best-effort cancel backend launch sessions via
  * `launch_reset_sessions` (keyed by the current profile name) and always
@@ -7,6 +7,7 @@
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRAINER_HASH_BASELINE_NOT_SAVED } from '@/constants/offline';
 import { makeLaunchRequest } from '@/test/fixtures';
 import type { OfflineReadinessReport } from '@/types';
 import { LaunchPhase } from '@/types';
@@ -163,5 +164,55 @@ describe('useLaunchState resetLaunchSession', () => {
     });
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('useLaunchState updateStoredTrainerHash', () => {
+  const mismatch = {
+    message: 'The trainer changed since its hash was stored.',
+    help: 'Update the stored hash if you replaced the trainer.',
+    severity: 'warning' as const,
+    code: 'trainer_hash_mismatch',
+  };
+
+  async function launchWithMismatch(verify: () => Promise<unknown>) {
+    vi.clearAllMocks();
+    mockCommands({
+      launch_game: async () => ({
+        succeeded: true,
+        message: 'Game launch started.',
+        helper_log_path: '/tmp/game.log',
+        session_id: 'game-session-1',
+        warnings: [mismatch],
+      }),
+      verify_trainer_hash: verify,
+    });
+    const hook = renderLaunchState();
+    await act(async () => {
+      await hook.result.current.launchGame();
+    });
+    expect(hook.result.current.launchPathWarnings).toEqual([mismatch]);
+    await act(async () => {
+      await hook.result.current.updateStoredTrainerHash();
+    });
+    return hook.result.current.launchPathWarnings;
+  }
+
+  it('resolves the mismatch when the new baseline is stored', async () => {
+    const warnings = await launchWithMismatch(async () => ({ hash: 'abc', from_cache: false, file_size: 3 }));
+
+    expect(warnings).toEqual([]);
+  });
+
+  it('keeps the mismatch and says why when the baseline could not be saved', async () => {
+    const warnings = await launchWithMismatch(async () => ({
+      hash: 'abc',
+      from_cache: false,
+      file_size: 3,
+      uncached: true,
+    }));
+
+    expect(warnings.map((w) => w.code)).toEqual(['trainer_hash_mismatch', 'trainer_hash_verify_failed']);
+    expect(warnings[1]?.message).toBe(`Could not update stored trainer hash: ${TRAINER_HASH_BASELINE_NOT_SAVED}`);
   });
 });

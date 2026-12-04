@@ -117,19 +117,23 @@ async fn enabled_metadata_store_scores_readiness_and_caches_the_hash() {
 }
 
 #[tokio::test]
-async fn enabled_metadata_store_without_a_profile_id_is_not_found_and_skipped() {
+async fn enabled_metadata_store_without_a_profile_id_scores_uncached() {
     let root = tempfile::tempdir().unwrap();
     let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
     save_profile_with_trainer(&profiles, root.path(), "unindexed");
     let service = OfflineService::new(profiles, MetadataStore::open_in_memory().unwrap());
 
-    let error = service
-        .check_readiness("unindexed".into())
+    let single = service.check_readiness("unindexed".into()).await.unwrap();
+    let batch = service.batch_readiness().await.unwrap();
+    let verify = service
+        .verify_trainer_hash("unindexed".into())
         .await
-        .unwrap_err();
+        .unwrap();
 
-    assert_eq!(error.kind(), AppErrorKind::NotFound);
-    assert!(service.batch_readiness().await.unwrap().is_empty());
+    assert!(single.uncached && hash_verified(&single));
+    assert_eq!(batch.len(), 1);
+    assert!(batch[0].uncached);
+    assert!(verify.uncached && !verify.from_cache);
 }
 
 #[tokio::test]

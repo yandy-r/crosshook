@@ -191,9 +191,6 @@ fn hash_error(error: &ServiceError) -> &'static str {
         ServiceErrorKind::NotFound => {
             "The trainer file is missing or unreadable, or the profile no longer exists."
         }
-        ServiceErrorKind::Unavailable => {
-            "Hash checks need the metadata store, which is unavailable."
-        }
         _ => "The trainer hash could not be verified.",
     }
 }

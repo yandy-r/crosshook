@@ -5,6 +5,7 @@ use super::readiness::*;
 use crate::launch::request::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crate::metadata::{MetadataStore, SyncSource};
 use crate::profile::health::HealthIssueSeverity;
+use crate::profile::health::{HealthStatus, ProfileHealthReport};
 use crate::profile::GameProfile;
 
 /// A `proton_run` profile whose trainer, game, Proton and prefix all exist.
@@ -320,4 +321,74 @@ fn a_read_only_hash_cache_falls_back_to_uncached_results() {
     assert!(!hash.from_cache);
     assert!(report.uncached);
     assert!(matches!(hash_check(&report), HealthIssueSeverity::Info));
+}
+
+#[test]
+fn a_profile_without_a_trainer_file_is_not_marked_uncached() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let mut profile = ready_profile(tmp.path());
+    profile.trainer.path.clear();
+
+    let report = check_offline_preflight("p", &profile, None).expect("preflight");
+
+    assert!(!report.uncached);
+}
+
+#[test]
+fn uncached_hashing_follows_trainer_changes() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let trainer = tmp.path().join("trainer.exe");
+    std::fs::write(&trainer, b"first").expect("write trainer");
+    let first = verify_trainer_hash(None, &trainer)
+        .expect("verify")
+        .expect("hash");
+
+    std::fs::write(&trainer, b"second build").expect("rewrite trainer");
+    let second = verify_trainer_hash(None, &trainer)
+        .expect("verify")
+        .expect("hash");
+
+    assert_ne!(first.hash, second.hash);
+    assert_eq!(second.file_size, 12);
+}
+
+#[test]
+fn health_enrichment_keeps_offline_checks_on_a_read_only_store() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let profile = ready_profile(tmp.path());
+    let store = MetadataStore::open_in_memory().expect("store");
+    store
+        .observe_profile_write(
+            "p",
+            &profile,
+            &tmp.path().join("p.toml"),
+            SyncSource::AppWrite,
+            None,
+        )
+        .expect("observe");
+    let profile_id = store.lookup_profile_id("p").expect("lookup").expect("id");
+    let mut health = ProfileHealthReport {
+        name: "p".into(),
+        status: HealthStatus::Healthy,
+        launch_method: METHOD_PROTON_RUN.into(),
+        issues: Vec::new(),
+        checked_at: String::new(),
+    };
+
+    let offline = store
+        .with_sqlite_conn("read-only enrich test", |conn| {
+            conn.execute_batch("PRAGMA query_only = ON")?;
+            let offline =
+                enrich_health_report_with_offline(conn, "p", &profile_id, &profile, &mut health);
+            conn.execute_batch("PRAGMA query_only = OFF")?;
+            offline
+        })
+        .expect("enrich")
+        .expect("offline report");
+
+    assert!(offline.uncached);
+    assert!(health
+        .issues
+        .iter()
+        .any(|issue| issue.field == "offline_readiness.trainer_hash_valid"));
 }

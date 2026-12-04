@@ -250,10 +250,12 @@ pub fn check_offline_preflight(
         None
     };
     let trainer_hash_valid = trainer_hash.is_some();
-    // Uncached when no cache was given or it could not be used for this file.
-    let uncached = trainer_hash
-        .as_ref()
-        .map_or(hash_cache.is_none(), |hash| hash.uncached);
+    // Uncached when a present trainer was checked without a usable cache; a
+    // profile without a trainer file has no hash to cache.
+    let uncached = match &trainer_hash {
+        Some(hash) => hash.uncached,
+        None => trainer_present && hash_cache.is_none(),
+    };
 
     let normalized_game_path = normalize_flatpak_host_path(&effective.game.executable_path);
     let game_path = normalized_game_path.trim();
@@ -324,7 +326,8 @@ pub fn check_offline_preflight(
     Ok(report)
 }
 
-/// Append offline readiness checks to a profile health report and persist a snapshot row.
+/// Append offline readiness checks to a profile health report and persist a
+/// snapshot row (best-effort).
 pub fn enrich_health_report_with_offline(
     conn: &Connection,
     profile_name: &str,
@@ -337,7 +340,10 @@ pub fn enrich_health_report_with_offline(
         profile,
         Some(TrainerHashCache::new(conn, profile_id)),
     )?;
-    persist_offline_readiness_from_report(conn, profile_id, &off)?;
+    // The snapshot is advisory: a read-only store still gets the checks.
+    if let Err(error) = persist_offline_readiness_from_report(conn, profile_id, &off) {
+        tracing::warn!(%error, "offline readiness snapshot not persisted");
+    }
     for c in &off.checks {
         report.issues.push(HealthIssue {
             field: format!("offline_readiness.{}", c.field),

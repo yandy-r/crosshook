@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { subscribeEvent } from '@/lib/events';
 import { callCommand } from '@/lib/ipc';
-import { MIN_OFFLINE_READINESS_SCORE } from '../constants/offline';
+import { MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_BASELINE_NOT_SAVED } from '../constants/offline';
 import type {
   DiagnosticReport,
   HashVerifyResult,
@@ -463,13 +463,7 @@ export function useLaunchState({ profileId, profileName, method, request, reques
       return;
     }
     setTrainerHashUpdateBusy(true);
-    try {
-      await callCommand<HashVerifyResult>('verify_trainer_hash', { name: profileName });
-      setLaunchPathWarnings((prev) =>
-        prev.filter((i) => i.code !== 'trainer_hash_mismatch' && i.code !== 'trainer_hash_verify_failed')
-      );
-    } catch (error) {
-      const message = normalizeRuntimeError(error);
+    const reportUpdateFailure = (message: string) =>
       setLaunchPathWarnings((prev) => {
         const rest = prev.filter((i) => i.code !== 'trainer_hash_verify_failed');
         return [
@@ -482,6 +476,18 @@ export function useLaunchState({ profileId, profileName, method, request, reques
           },
         ];
       });
+    try {
+      const result = await callCommand<HashVerifyResult>('verify_trainer_hash', { name: profileName });
+      if (result.uncached) {
+        // Hashed, but nothing was stored: the mismatch stays.
+        reportUpdateFailure(TRAINER_HASH_BASELINE_NOT_SAVED);
+        return;
+      }
+      setLaunchPathWarnings((prev) =>
+        prev.filter((i) => i.code !== 'trainer_hash_mismatch' && i.code !== 'trainer_hash_verify_failed')
+      );
+    } catch (error) {
+      reportUpdateFailure(normalizeRuntimeError(error));
     } finally {
       setTrainerHashUpdateBusy(false);
     }

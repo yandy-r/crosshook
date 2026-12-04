@@ -9,8 +9,8 @@
 //! record.
 //!
 //! - **Offline.** `offline_readiness` and `verify_trainer_hash` are the
-//!   offline service's own checks, run on the app runtime; both answer
-//!   `Unavailable` when the metadata store is disabled.
+//!   offline service's own checks, run on the app runtime; without a usable
+//!   metadata store both still answer, marked `uncached`.
 //! - **Environment.** The record is the profile's whole
 //!   `launch.custom_env_vars`. Every write goes through `ProfileWriter::save_with_origin`
 //!   (tagged with its save request id) with the autosave revision check, the flow shared with the Trainer tab

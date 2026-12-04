@@ -1,5 +1,7 @@
-use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{TimeZone, Utc};
 use uuid::Uuid;
@@ -46,23 +48,13 @@ fn file_mtime_rfc3339(meta: &std::fs::Metadata) -> Option<String> {
         .map(|dt| dt.to_rfc3339())
 }
 
-/// Stat, compare to SQLite cache, re-hash when stale; upsert and return digest.
-pub fn verify_and_cache_trainer_hash(
-    conn: &Connection,
-    profile_id: &str,
-    trainer_path: &Path,
-) -> Result<Option<HashVerifyResult>, MetadataStoreError> {
-    verify_trainer_hash(Some(TrainerHashCache::new(conn, profile_id)), trainer_path)
-}
-
 /// Hashes the trainer file at `trainer_path`, or `None` when it is missing or
 /// unreadable.
 ///
 /// With a `cache`, an unchanged file (same size and mtime) reuses the stored
 /// digest and a re-hash refreshes the row. The cache is best-effort: without
-/// one, or when it cannot be read or written (read-only or newer-schema
-/// database, a busy lock), the file is hashed and the result is marked
-/// `uncached`.
+/// one, or when it cannot be read or written (a read-only or newer-schema
+/// database), the file is hashed and the result is marked `uncached`.
 pub fn verify_trainer_hash(
     cache: Option<TrainerHashCache<'_>>,
     trainer_path: &Path,
@@ -80,7 +72,7 @@ pub fn verify_trainer_hash(
     };
 
     let Some(cache) = cache else {
-        return Ok(hash_trainer_file(trainer_path).map(uncached));
+        return Ok(memoized_digest(trainer_path, &meta).map(uncached));
     };
 
     let file_path = trainer_path.to_string_lossy().into_owned();
@@ -104,7 +96,7 @@ pub fn verify_trainer_hash(
         Ok(_) => {}
         Err(error) => {
             tracing::warn!(%error, "trainer hash cache unreadable; hashing uncached");
-            return Ok(hash_trainer_file(trainer_path).map(uncached));
+            return Ok(memoized_digest(trainer_path, &meta).map(uncached));
         }
     }
 
@@ -136,6 +128,34 @@ pub fn verify_trainer_hash(
         file_size,
         uncached: false,
     }))
+}
+
+/// Key of [`memoized_digest`]: the file and the stat fields the SQLite cache
+/// also trusts.
+type DigestKey = (PathBuf, u64, Option<SystemTime>);
+
+/// Most digests [`memoized_digest`] keeps before it starts over.
+const DIGEST_MEMO_CAP: usize = 256;
+
+/// The trainer digest when no hash cache is usable, memoized in process
+/// memory (runtime-only) by path, size and mtime, so degraded scans and
+/// launch checks do not re-hash unchanged trainers every time.
+fn memoized_digest(trainer_path: &Path, meta: &std::fs::Metadata) -> Option<String> {
+    static MEMO: OnceLock<Mutex<HashMap<DigestKey, String>>> = OnceLock::new();
+    let memo = MEMO.get_or_init(Mutex::default);
+    let key = (trainer_path.to_path_buf(), meta.len(), meta.modified().ok());
+    if let Some(hash) = memo.lock().ok().and_then(|m| m.get(&key).cloned()) {
+        return Some(hash);
+    }
+    // Hash outside the lock; a poisoned memo only costs a re-hash.
+    let hash = hash_trainer_file(trainer_path)?;
+    if let Ok(mut memo) = memo.lock() {
+        if memo.len() >= DIGEST_MEMO_CAP {
+            memo.clear();
+        }
+        memo.insert(key, hash.clone());
+    }
+    Some(hash)
 }
 
 /// Normalizes a 64-character hex SHA-256 digest (optional `0x` prefix).
@@ -188,7 +208,7 @@ pub struct TrainerHashLaunchOutcome {
 ///
 /// On first seen `(profile_id, file_path)`, stores the current hash as baseline. On content change
 /// vs stored baseline, returns [`TrainerHashBaselineResult::Mismatch`] without overwriting the cache
-/// (call [`verify_and_cache_trainer_hash`] / `verify_trainer_hash` IPC after user confirmation).
+/// (call [`verify_trainer_hash`] / the `verify_trainer_hash` IPC after user confirmation).
 pub fn trainer_hash_launch_check(
     conn: &Connection,
     profile_id: &str,

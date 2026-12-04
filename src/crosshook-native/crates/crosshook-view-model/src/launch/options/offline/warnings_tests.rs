@@ -388,3 +388,55 @@ fn a_recheck_of_the_same_profile_keeps_a_running_hash_update() {
         })
         .into_inner();
 }
+
+#[test]
+fn an_uncached_hash_update_reports_the_baseline_was_not_saved() {
+    let hash = VerifiedTrainerHash {
+        hash: "abc".into(),
+        from_cache: false,
+        file_size: 3,
+        uncached: true,
+    };
+    Script::new(OfflineTabState::new())
+        .step(
+            changed("Game", "/t.exe", LaunchMethod::ProtonRun),
+            [check(1, "Game")],
+        )
+        .step(
+            OfflineIntent::PathWarnings(vec![warning(TRAINER_HASH_MISMATCH)]),
+            [],
+        )
+        .step(
+            OfflineIntent::UpdateStoredHash,
+            [OfflineEffect::VerifyTrainerHash {
+                generation: 1,
+                profile_name: "Game".into(),
+            }],
+        )
+        .step(
+            OfflineIntent::HashVerified {
+                generation: 1,
+                hash,
+            },
+            [],
+        )
+        .assert_state(|s| {
+            assert!(!s.is_hash_busy());
+            // Nothing was stored, so the mismatch stays and the update says why.
+            assert_eq!(
+                s.warnings(),
+                [
+                    warning(TRAINER_HASH_MISMATCH),
+                    LaunchWarning {
+                        message: format!(
+                            "Could not update stored trainer hash: {HASH_BASELINE_NOT_SAVED}"
+                        ),
+                        help: HASH_UPDATE_FAILED_HELP.into(),
+                        severity: Severity::Warning,
+                        code: Some(TRAINER_HASH_VERIFY_FAILED.into()),
+                    }
+                ]
+            );
+        })
+        .into_inner();
+}
