@@ -9,7 +9,7 @@ use std::time::Duration;
 use crosshook_view_model::hero::{HealthLevel, HeroHealth, HeroProfile, StoreMetadata};
 use crosshook_view_model::launch::{
     DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext, LaunchMethod,
-    PipelineProfile, RepairStatus, RestoreState, ValidationOutcome,
+    LaunchPreview, PipelineProfile, RepairStatus, RestoreState, ValidationOutcome,
 };
 use crosshook_view_model::library::{LibraryViewMode, ProfileCard, RunningSession, SessionId};
 use crosshook_view_model::prefix_deps::{ObservedDependency, Snapshot};
@@ -21,9 +21,9 @@ use tokio::sync::mpsc;
 
 use super::{Shell, ShellHost, ShellLaunchHost};
 use crate::bridge::{
-    DepGatePort, HeroEffects, HeroPort, InstallFeed, InstallUpdate, LaunchPort, LaunchTarget,
-    LibraryEffects, LibraryPort, LocalFuture, LogUpdate, PrefixActivityFeed, PrefixDepsPort,
-    SessionFeed, SessionUpdate, StartedLaunch,
+    DepGatePort, DryRun, HeroEffects, HeroPort, InstallFeed, InstallUpdate, LaunchPort,
+    LaunchTarget, LibraryEffects, LibraryPort, LocalFuture, LogUpdate, PrefixActivityFeed,
+    PrefixDepsPort, SessionFeed, SessionUpdate, StartedLaunch,
 };
 use crate::media::{Cover, CoverFailure, CoverKey, CoverSource};
 use crate::platform::clipboard::MemoryClipboard;
@@ -112,8 +112,27 @@ impl LaunchPort for Fake {
         })))
     }
 
-    fn preview(&self, _: String) -> LocalFuture<Result<crate::bridge::DryRun, ServiceError>> {
-        unreachable!("the Profiles tab does not request a launch preview")
+    fn preview(&self, _: String) -> LocalFuture<Result<DryRun, ServiceError>> {
+        // Hero Detail prepares the Overview preview even when opened on Profiles.
+        Box::pin(ready(Ok(DryRun {
+            preview: LaunchPreview {
+                resolved_method: LaunchMethod::ProtonRun,
+                validation: Default::default(),
+                environment: Some(Vec::new()),
+                cleared_variables: Vec::new(),
+                wrappers: Some(Vec::new()),
+                wrapper_details: Some(Vec::new()),
+                effective_command: Some("/proton run /games/fixture.exe".into()),
+                directives_error: None,
+                steam_launch_options: None,
+                proton_setup: None,
+                game_executable: "/games/fixture.exe".into(),
+                game_executable_name: "fixture.exe".into(),
+                trainer: None,
+                umu_decision: None,
+            },
+            command: Vec::new(),
+        })))
     }
 
     fn reset_sessions(&self, _: String) -> LocalFuture<Result<usize, ServiceError>> {
