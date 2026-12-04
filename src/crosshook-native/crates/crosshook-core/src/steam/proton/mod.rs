@@ -16,4 +16,4 @@ pub use resolution::{resolve_proton_path, resolve_proton_path_from};
 pub use types::{CompatToolMappings, ProtonResolution};
 
 // `pub(crate)` items — re-export with the same visibility
-pub(crate) use matching::normalize_alias;
+pub(crate) use matching::{normalize_alias, strip_x86_64_suffix};

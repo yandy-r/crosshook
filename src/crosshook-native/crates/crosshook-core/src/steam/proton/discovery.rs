@@ -7,7 +7,7 @@ use crate::platform;
 use super::super::models::ProtonInstall;
 use super::super::paths::canonical_or_raw;
 use super::super::vdf::parse_vdf;
-use super::matching::{normalize_alias, push_alias};
+use super::matching::{normalize_alias, push_alias, strip_x86_64_suffix};
 use super::types::{CompatToolMappings, SYSTEM_COMPAT_TOOL_ROOTS};
 use super::util::safe_enumerate_directories;
 
@@ -307,12 +307,4 @@ fn try_add_compat_tool_install(
         aliases,
         normalized_aliases,
     });
-}
-
-/// `name` without a trailing `-x86_64` (any case), or `None` when absent.
-fn strip_x86_64_suffix(name: &str) -> Option<&str> {
-    const SUFFIX: &str = "-x86_64";
-    let split = name.len().checked_sub(SUFFIX.len())?;
-    let (tag, suffix) = (name.get(..split)?, name.get(split..)?);
-    (suffix.eq_ignore_ascii_case(SUFFIX) && !tag.is_empty()).then_some(tag)
 }

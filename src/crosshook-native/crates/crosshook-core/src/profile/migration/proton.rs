@@ -1,22 +1,24 @@
 use std::path::PathBuf;
 
-use crate::steam::proton::normalize_alias;
+use crate::steam::proton::{normalize_alias, strip_x86_64_suffix};
 use crate::steam::ProtonInstall;
 
 /// Extracts the Proton family key from a name or path component.
 ///
-/// Normalizes via `normalize_alias`, then strips trailing digit sequences.
+/// Drops a trailing `-x86_64`, normalizes via `normalize_alias`, then strips
+/// trailing digit sequences.
 ///
 /// TKG-Proton is detected by prefix and returned as `"protontkg"` — its
 /// directory names embed git commit hashes that make version ranking unreliable.
 ///
 /// Examples:
 /// - `"GE-Proton9-7"`         → `Some("geproton")`
+/// - `"GE-Proton11-15-x86_64"` → `Some("geproton")`
 /// - `"Proton 9.0-4"`         → `Some("proton")`
 /// - `"Proton Experimental"`  → `Some("protonexperimental")`
 /// - `"Proton-9.23-GE-2"`    → `Some("protonge")` (legacy GE)
 pub fn extract_proton_family(name: &str) -> Option<String> {
-    let normalized = normalize_alias(strip_arch_suffix(name))?;
+    let normalized = normalize_alias(release_tag(name))?;
 
     // TKG embeds git hashes — version ranking is not possible.
     if normalized.starts_with("protontkg") {
@@ -31,31 +33,10 @@ pub fn extract_proton_family(name: &str) -> Option<String> {
     }
 }
 
-/// Architecture suffixes some Proton builds append to their directory name,
-/// such as current GE-Proton releases (`GE-Proton11-15-x86_64`).
-const ARCH_SUFFIXES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
-
-/// Removes one trailing architecture suffix (`-x86_64`, `_amd64`, …) so it
-/// does not leak into the family key or the version segments.
-fn strip_arch_suffix(name: &str) -> &str {
-    let trimmed = name.trim_end();
-    for suffix in ARCH_SUFFIXES {
-        let Some(split) = trimmed.len().checked_sub(suffix.len()) else {
-            continue;
-        };
-        let Some((head, tail)) = trimmed.split_at_checked(split) else {
-            continue;
-        };
-        if !tail.eq_ignore_ascii_case(suffix) {
-            continue;
-        }
-        if let Some(stem) = head.strip_suffix(['-', '_', '.', ' ']) {
-            if !stem.is_empty() {
-                return stem;
-            }
-        }
-    }
-    trimmed
+/// `name` without the `-x86_64` suffix current GE-Proton and Proton-CachyOS
+/// directories carry, so it leaks into neither the family nor the version.
+fn release_tag(name: &str) -> &str {
+    strip_x86_64_suffix(name).unwrap_or(name)
 }
 
 /// Returns `true` for families that cannot be ranked by version (TKG).
@@ -65,15 +46,17 @@ fn is_non_rankable_family(family: &str) -> bool {
 
 /// Extracts integer version segments from a raw Proton directory name.
 ///
-/// Operates on the **raw** (non-normalized) name to preserve multi-digit
+/// Drops a trailing `-x86_64`, then operates on the **raw** (non-normalized)
+/// name to preserve multi-digit
 /// numbers like `"10"` as a single segment rather than splitting them.
 ///
 /// Examples:
 /// - `"GE-Proton10-34"`      → `[10, 34]`
+/// - `"GE-Proton11-15-x86_64"` → `[11, 15]`
 /// - `"Proton 9.0-1"`        → `[9, 0, 1]`
 /// - `"Proton Experimental"` → `[]`
 pub fn extract_version_segments(name: &str) -> Vec<u32> {
-    strip_arch_suffix(name)
+    release_tag(name)
         .split(|c: char| !c.is_ascii_digit())
         .filter(|s| !s.is_empty())
         .filter_map(|s| s.parse::<u32>().ok())
@@ -99,7 +82,7 @@ pub fn extract_name_from_proton_path(path: &str) -> String {
 /// - The stale family is non-rankable (TKG).
 ///
 /// Confidence tiers (descending):
-/// - 0.9: same family, same major, newer build
+/// - 0.9: same family, same major, newer or same build under another name
 /// - 0.8: same family, versionless match (e.g., Proton Experimental)
 /// - 0.75: same family, newer major (may need prefix migration)
 /// - 0.7: same family, older build (same major)
@@ -143,12 +126,14 @@ pub fn find_best_replacement(
         }
 
         let tool_version = extract_version_segments(&tool.name);
-        // Skip versionless installs and exact version matches.
-        if tool_version.is_empty() || tool_version == old_version {
+        // Skip versionless installs and the stale directory name itself. The
+        // same build under another name (`GE-Proton11-15` reinstalled as
+        // `GE-Proton11-15-x86_64`) is a valid replacement.
+        if tool_version.is_empty() || tool.name == stale_name {
             continue;
         }
 
-        let is_newer = tool_version > old_version;
+        let is_newer = tool_version >= old_version;
         // Both vectors are non-empty at this point.
         let crosses_major = tool_version[0] != old_version[0];
 
@@ -162,11 +147,11 @@ pub fn find_best_replacement(
         candidates.push((tool, confidence, crosses_major));
     }
 
-    // Sort by version descending — pick the newest available.
+    // Sort by version descending — pick the newest available; ties by name.
     candidates.sort_by(|a, b| {
         let va = extract_version_segments(&a.0.name);
         let vb = extract_version_segments(&b.0.name);
-        vb.cmp(&va)
+        vb.cmp(&va).then_with(|| a.0.name.cmp(&b.0.name))
     });
 
     candidates
