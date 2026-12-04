@@ -19,6 +19,8 @@
 //! The tree is runtime-only and never persisted.
 
 mod announcer;
+#[cfg(any(test, feature = "test-support"))]
+pub mod audit;
 pub mod live;
 mod log;
 pub(crate) mod state;
