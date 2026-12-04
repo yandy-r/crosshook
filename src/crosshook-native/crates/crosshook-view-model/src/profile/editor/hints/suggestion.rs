@@ -3,9 +3,7 @@
 //! game name requires a Proton version the user does not have.
 //!
 //! - **Query.** A saved profile (Classic `selectedProfile`) with a nonblank
-//!   trimmed game name, under the effective Steam client root
-//!   ([`ProfileEditor::effective_steam_client_install_path`]: the context's
-//!   default, else the one derived from the Steam prefix path). Matching the
+//!   trimmed game name and the raw Steam path inputs. Matching the
 //!   name to a community profile and comparing its Proton version with the
 //!   installed runtimes is the bridge's work
 //!   ([`EditorEffect::LoadProtonSuggestion`]).
@@ -31,6 +29,7 @@ use std::fmt::Debug;
 
 use super::super::intents::{EditorEffect, EditorSignal, RequestId};
 use super::super::reduce::ProfileEditor;
+use super::super::state::SteamClientPathInput;
 use crate::error::{ServiceError, ServiceErrorKind};
 
 /// Banner title.
@@ -123,8 +122,8 @@ pub(super) struct SuggestionQuery {
     pub profile: String,
     /// Trimmed game name.
     pub game_name: String,
-    /// Effective Steam client root; `None` lets the backend pick.
-    pub steam_root: Option<String>,
+    /// Raw Steam path inputs resolved by the backend.
+    pub steam_client_path: SteamClientPathInput,
 }
 
 /// Runtime state of the community runtime suggestion.
@@ -180,7 +179,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         let community_version = suggestion.shown_version();
         let can_install = !installing
             && suggestion.installable_version().is_some()
-            && self.effective_steam_client_install_path().is_some();
+            && self.steam_client_path_available();
         Some(RuntimeSuggestionBanner {
             community_version,
             body: runtime_suggestion_body(community_version),
@@ -201,7 +200,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         (!game_name.is_empty()).then(|| SuggestionQuery {
             profile: profile.to_owned(),
             game_name: game_name.to_owned(),
-            steam_root: self.effective_steam_client_install_path(),
+            steam_client_path: self.steam_client_path_input(),
         })
     }
 
@@ -223,7 +222,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         vec![EditorEffect::LoadProtonSuggestion {
             request,
             game_name: query.game_name,
-            steam_client_install_path: query.steam_root,
+            steam_client_path: query.steam_client_path,
         }]
     }
 

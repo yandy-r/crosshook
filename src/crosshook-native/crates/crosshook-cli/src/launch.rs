@@ -7,14 +7,13 @@ use crate::session_presenter::SessionPresenter;
 use crate::store::{is_configured_profiles_dir, profile_store};
 use crosshook_app::services::launch::{CliLaunchOptions, LaunchService, LaunchStartError};
 use crosshook_app::AppErrorKind;
-use crosshook_core::launch::runtime_helpers::resolve_steam_client_install_path;
 use crosshook_core::launch::{self, build_launch_preview, LaunchRequest, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::resolve_launch_method;
 use crosshook_core::runtime_files::{launch_log_dir, prune_stale, RetentionPolicy};
 use crosshook_core::runtime_helpers::RuntimeHelper;
 use crosshook_core::settings::SettingsStore;
-use crosshook_core::steam::steam_client_install_path_from_compatdata;
+use crosshook_core::steam::resolve_steam_client_install_path;
 use crosshook_core::umu_database;
 
 pub(crate) async fn launch_profile(
@@ -39,14 +38,12 @@ pub(crate) async fn launch_profile(
     let settings = settings_store
         .load()
         .map_err(|e| CliError::General(format!("settings load: {e}")))?;
-    let steam_client_install_path = resolve_steam_client_install_path(
-        &steam_client_install_path_from_compatdata(&profile.steam.compatdata_path),
-    )
-    .unwrap_or_default();
+    let steam_client_install_path =
+        resolve_steam_client_install_path(&profile.steam.compatdata_path, "");
     let mut request = LaunchRequest::from_profile(
         &profile,
         resolve_launch_method(&profile),
-        &steam_client_install_path,
+        &steam_client_install_path.to_string_lossy(),
         &profile_name,
         settings.umu_preference,
     )

@@ -1,3 +1,4 @@
+/** Lexical compatdata hint. Runtime resolution lives in Rust at crosshook_core::steam::resolve_steam_client_install_path. */
 export function deriveSteamClientInstallPath(compatdataPath: string): string {
   const marker = '/steamapps/compatdata/';
   const normalized = compatdataPath.trim().replace(/\\/g, '/');

@@ -65,7 +65,8 @@ impl ProfileEditorPort for Counting {
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
         self.tick(None);
         Box::pin(std::future::ready(Ok(EditorContext {
-            default_steam_client_install_path: "/fixture/steam".to_owned(),
+            configured_steam_client_install_path: String::new(),
+            discovered_steam_client_path: String::new(),
             trainer_types: Vec::new(),
             trainer_types_error: None,
             global_umu_preference: UmuPreference::Auto,
@@ -80,7 +81,7 @@ impl ProfileEditorPort for Counting {
     }
     fn list_proton_installs(
         &self,
-        root: Option<String>,
+        root: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         self.tick(None);
         let _ = root;
@@ -89,7 +90,7 @@ impl ProfileEditorPort for Counting {
     fn auto_populate(
         &self,
         game_path: String,
-        root: String,
+        root: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         self.tick(None);
         self.inner.auto_populate(game_path, root)
@@ -128,7 +129,7 @@ impl ProfileEditorPort for Counting {
     fn proton_suggestion(
         &self,
         _: String,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
         self.tick(Some("suggestion"));
         Box::pin(std::future::ready(Ok(ProtonSuggestion {

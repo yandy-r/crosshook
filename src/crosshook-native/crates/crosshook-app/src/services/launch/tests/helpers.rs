@@ -431,6 +431,7 @@ pub(super) fn session_context(
         profile_name: Some(GUARD_PROFILE.to_string()),
         steam_app_id: String::new(),
         steam_client_path: String::new(),
+        steam_compatdata_path: String::new(),
         trainer_host_path: None,
         log_path,
         operation_id: spec.operation_id.clone(),

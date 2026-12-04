@@ -7,28 +7,33 @@ use super::autopopulate::{AutoPopulateState, AutoPopulateTarget};
 use super::fields::ProfileField;
 use super::intents::{EditorEffect, EditorSignal, RequestId};
 use super::reduce::{ProfileEditor, ProtonInstalls, PICKER_FALLBACK};
-use super::sections::runtime::steam_client_install_path;
-use super::state::{proton_install_labels, sort_proton_installs, ProtonInstallOption};
+use super::state::{
+    proton_install_labels, sort_proton_installs, ProtonInstallOption, SteamClientPathInput,
+};
 use crate::error::{ServiceError, ServiceErrorKind};
 use crate::launch::LaunchMethod;
 
 impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
-    /// The effective Steam client root (Classic `effectiveSteamClientInstallPath`
-    /// of the Hero editor): the context's default client path, else the one
-    /// derived from the Steam prefix path (`deriveSteamClientInstallPath`);
-    /// `None` when neither is known and the backend picks its default.
-    pub fn effective_steam_client_install_path(&self) -> Option<String> {
-        let default = self
+    /// Raw inputs for the backend's Steam client path resolver.
+    pub fn steam_client_path_input(&self) -> SteamClientPathInput {
+        let configured_default = self
             .context
             .as_ref()
-            .map(|c| c.default_steam_client_install_path.trim().to_owned())
+            .map(|c| c.configured_steam_client_install_path.trim().to_owned())
             .unwrap_or_default();
-        let root = if default.is_empty() {
-            steam_client_install_path(&self.draft().runtime.steam_compatdata_path)
-        } else {
-            default
-        };
-        (!root.is_empty()).then_some(root)
+        SteamClientPathInput {
+            compatdata_path: self.draft().runtime.steam_compatdata_path.clone(),
+            configured_default,
+        }
+    }
+
+    /// Whether an explicit/profile path exists or backend discovery found a default.
+    pub fn steam_client_path_available(&self) -> bool {
+        self.steam_client_path_input().has_path_hint()
+            || self
+                .context
+                .as_ref()
+                .is_some_and(|context| !context.discovered_steam_client_path.is_empty())
     }
 
     /// Requests installs once the context and a profile are both there;
@@ -37,11 +42,11 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         if self.context.is_none() || self.opened.is_none() {
             return Vec::new();
         }
-        let root = self.effective_steam_client_install_path();
-        if !force && self.proton_root.as_ref() == Some(&root) {
+        let path = self.steam_client_path_input();
+        if !force && self.proton_root.as_ref() == Some(&path) {
             return Vec::new();
         }
-        self.proton_root = Some(root.clone());
+        self.proton_root = Some(path.clone());
         let request = self.request_id();
         self.proton_request = Some(request);
         self.proton = match std::mem::take(&mut self.proton) {
@@ -53,7 +58,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         };
         vec![EditorEffect::ListProtonInstalls {
             request,
-            steam_client_install_path: root,
+            steam_client_path: path,
         }]
     }
 
@@ -146,14 +151,14 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             return Vec::new();
         }
         let game_path = draft.identity.executable_path.clone();
-        let root = steam_client_install_path(&draft.runtime.steam_compatdata_path);
+        let steam_client_path = self.steam_client_path_input();
         let request = self.request_id();
         self.autopopulate_request = Some(request);
         self.autopopulate = AutoPopulateState::Scanning;
         vec![EditorEffect::AutoPopulate {
             request,
             game_path,
-            steam_client_install_path: root,
+            steam_client_path,
         }]
     }
 

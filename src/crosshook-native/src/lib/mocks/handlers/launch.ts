@@ -11,6 +11,7 @@ import type {
 import type { LaunchHistoryEntry } from '../../../types/library';
 import type { GameProfile } from '../../../types/profile';
 import type { UmuPreference } from '../../../types/settings';
+import { deriveSteamClientInstallPath } from '../../../utils/steam';
 import { getActiveFixture } from '../../fixture';
 import { emitMockEvent } from '../eventBus';
 import { getStore } from '../store';
@@ -501,7 +502,9 @@ export function registerLaunch(map: Map<string, Handler>): void {
     return buildMockLaunchRequest(
       profile,
       method,
-      steamClientInstallPath ?? '',
+      steamClientInstallPath?.trim() ||
+        deriveSteamClientInstallPath(profile.steam.compatdata_path) ||
+        getStore().defaultSteamClientInstallPath,
       profileName ?? '',
       umuDefault ?? 'auto'
     );

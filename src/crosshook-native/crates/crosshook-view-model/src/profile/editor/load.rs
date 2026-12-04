@@ -132,7 +132,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             // A refresh that failed keeps what the editor already knows.
             Err(_) if self.context.is_some() => return Vec::new(),
             Err(error) => EditorContext {
-                default_steam_client_install_path: String::new(),
+                configured_steam_client_install_path: String::new(),
+                discovered_steam_client_path: String::new(),
                 trainer_types: Vec::new(),
                 trainer_types_error: Some(error.message),
                 global_umu_preference: super::sections::UmuPreference::Auto,
@@ -141,8 +142,14 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
                 profile_names: Vec::new(),
             },
         };
+        let default_changed = self.context.as_ref().is_some_and(|previous| {
+            previous.discovered_steam_client_path != context.discovered_steam_client_path
+        });
+        if default_changed {
+            self.suggestion.reset();
+        }
         self.context = Some(context);
-        let mut effects = self.request_proton_installs(false);
+        let mut effects = self.request_proton_installs(default_changed);
         effects.extend(self.hints_context_loaded());
         effects
     }

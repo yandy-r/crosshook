@@ -93,5 +93,5 @@ pub use select::{
 };
 pub use state::{
     proton_install_labels, sort_proton_installs, EditorContext, ProfileDraft, ProtonInstallOption,
-    TrainerTypeOption,
+    SteamClientPathInput, TrainerTypeOption,
 };

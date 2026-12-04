@@ -1,57 +1,13 @@
-use std::ffi::OsString;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::steam::{SteamAutoPopulateFieldState, SteamAutoPopulateRequest};
 
-use super::super::client::default_client_install_path_with_env;
 use super::helpers::{create_proton, service};
 
-#[test]
-fn resolver_preserves_override_and_handles_absent_home() {
-    let override_path = default_client_install_path_with_env(|key| {
-        (key == "STEAM_COMPAT_CLIENT_INSTALL_PATH").then(|| OsString::from("  /not/installed  "))
-    });
-    assert_eq!(override_path, "/not/installed");
-    assert_eq!(default_client_install_path_with_env(|_| None), "");
-    assert_eq!(
-        default_client_install_path_with_env(|key| {
-            (key == "STEAM_COMPAT_CLIENT_INSTALL_PATH").then(|| OsString::from(" \t "))
-        }),
-        ""
-    );
-}
-
-#[test]
-fn resolver_probes_directory_candidates_in_frozen_order() {
-    let temp = tempfile::tempdir().unwrap();
-    let candidates = [
-        ".local/share/Steam",
-        ".steam/root",
-        ".var/app/com.valvesoftware.Steam/data/Steam",
-    ];
-    let resolve = || {
-        default_client_install_path_with_env(|key| {
-            (key == "HOME").then(|| temp.path().as_os_str().to_owned())
-        })
-    };
-    assert_eq!(resolve(), "");
-    // A regular file named steamapps is not an installation.
-    let first = temp.path().join(candidates[0]);
-    std::fs::create_dir_all(&first).unwrap();
-    std::fs::write(first.join("steamapps"), b"").unwrap();
-    assert_eq!(resolve(), "");
-    std::fs::remove_file(first.join("steamapps")).unwrap();
-    for candidate in candidates.iter().rev() {
-        let path = temp.path().join(candidate);
-        std::fs::create_dir_all(path.join("steamapps")).unwrap();
-        assert_eq!(resolve(), path.to_string_lossy());
-    }
-}
-
 #[tokio::test]
-async fn proton_discovery_is_fresh_and_uses_fixture_root() {
+async fn proton_discovery_is_fresh_and_accepts_library_only_root() {
     let temp = tempfile::tempdir().unwrap();
     let service = service(temp.path(), MetadataStore::disabled());
     let root = temp.path().join("Steam");
@@ -174,7 +130,9 @@ async fn default_client_install_path_matches_the_synchronous_resolver() {
 
     // The async wrapper must return exactly what the pure resolver returns
     // for the same process environment (the value itself is host-dependent).
-    let expected = default_client_install_path_with_env(|key| std::env::var_os(key));
+    let expected = crosshook_core::steam::resolve_steam_client_install_path("", "")
+        .to_string_lossy()
+        .into_owned();
 
     assert_eq!(steam.default_client_install_path().await, expected);
 }

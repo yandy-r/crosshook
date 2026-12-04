@@ -184,9 +184,11 @@ impl TrainerTypeOption {
 /// Backend data the editor needs once per mount.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorContext {
-    /// Default Steam client root (`default_steam_client_install_path`), may
-    /// be empty.
-    pub default_steam_client_install_path: String,
+    /// Explicit Steam client root override, when the host supplies one.
+    /// Discovered defaults stay in the backend resolver.
+    pub configured_steam_client_install_path: String,
+    /// The backend's discovered default, used to invalidate cached lookups on refresh.
+    pub discovered_steam_client_path: String,
     /// Trainer type catalog; empty when it failed to load.
     pub trainer_types: Vec<TrainerTypeOption>,
     /// Why the trainer type catalog failed to load, if it did (sanitized).
@@ -202,4 +204,24 @@ pub struct EditorContext {
     /// for the Profile Name suggestions (Classic's `datalist`). Loaded once
     /// with the rest of the context; empty when none could be listed.
     pub profile_names: Vec<String>,
+}
+
+/// Raw inputs for backend Steam client path resolution.
+///
+/// The view-model keeps these as data so it remains filesystem-free. Ports
+/// resolve them through `crosshook_core::steam::resolve_steam_client_install_path`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SteamClientPathInput {
+    /// Profile `steam.compatdata_path`, possibly blank or incomplete.
+    pub compatdata_path: String,
+    /// Explicit client root override, possibly blank.
+    pub configured_default: String,
+}
+
+impl SteamClientPathInput {
+    /// Whether the editor has any user/profile path input for an install action.
+    #[must_use]
+    pub fn has_path_hint(&self) -> bool {
+        !self.configured_default.trim().is_empty() || !self.compatdata_path.trim().is_empty()
+    }
 }

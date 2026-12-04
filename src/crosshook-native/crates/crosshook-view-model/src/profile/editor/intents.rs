@@ -19,7 +19,7 @@ use super::autopopulate::{AutoPopulateResult, AutoPopulateTarget};
 use super::fields::{EditorSection, PickerSpec, ProfileField};
 use super::hints::{ProtonSuggestion, SteamMetadataLookupResult};
 use super::sections::{TrainerLoadingMode, UmuPreference};
-use super::state::{EditorContext, ProfileDraft, ProtonInstallOption};
+use super::state::{EditorContext, ProfileDraft, ProtonInstallOption, SteamClientPathInput};
 use crate::error::ServiceError;
 use crate::form::SubmitId;
 use crate::launch::options::GamescopeRecord;
@@ -260,8 +260,8 @@ pub enum EditorEffect<B> {
     ListProtonInstalls {
         /// Echo in the answer.
         request: RequestId,
-        /// Steam client root to search; `None` uses the backend default.
-        steam_client_install_path: Option<String>,
+        /// Raw path inputs resolved by the backend.
+        steam_client_path: SteamClientPathInput,
     },
     /// Open the file chooser; answer with [`EditorIntent::PathPicked`].
     PickPath {
@@ -278,8 +278,8 @@ pub enum EditorEffect<B> {
         request: RequestId,
         /// Game executable path.
         game_path: String,
-        /// Steam client root derived from the prefix path (may be empty).
-        steam_client_install_path: String,
+        /// Raw path inputs resolved by the backend.
+        steam_client_path: SteamClientPathInput,
     },
     /// Open the art chooser for `field`'s slot and import the pick into the
     /// managed media directory; answer with [`EditorIntent::ArtImported`].
@@ -319,8 +319,7 @@ pub enum EditorEffect<B> {
         app_id: String,
     },
     /// Find the community Proton suggestion for `game_name`, reading the
-    /// installed runtimes under `steam_client_install_path` (`None` lets the
-    /// backend pick its default); answer with
+    /// installed runtimes under the resolved Steam client path; answer with
     /// [`EditorIntent::ProtonSuggestionLoaded`]. Matching the game name to a
     /// community profile and comparing its Proton version with the installed
     /// runtimes is the bridge's work.
@@ -329,8 +328,8 @@ pub enum EditorEffect<B> {
         request: RequestId,
         /// Trimmed game name, nonempty.
         game_name: String,
-        /// Effective Steam client root; `None` when none is known.
-        steam_client_install_path: Option<String>,
+        /// Raw path inputs resolved by the backend.
+        steam_client_path: SteamClientPathInput,
     },
     /// Install Proton `version` (the banner's recommended version) into the
     /// backend's default trusted install root; answer with

@@ -7,13 +7,11 @@ use crosshook_core::metadata::{
 };
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
-use crosshook_core::steam::{
-    discover_steam_root_candidates, steam_client_install_path_from_compatdata,
-};
 
 use super::{VersionCheckResult, VersionService, VersionSnapshotInfo};
 use crate::error::AppError;
 use crate::services::run_blocking;
+use crate::services::steam::steam_roots_for_profile;
 
 pub(super) fn status_from_str(s: &str) -> VersionCorrelationStatus {
     match s {
@@ -42,9 +40,9 @@ pub(super) fn row_to_snapshot_info(row: VersionSnapshotRow) -> VersionSnapshotIn
 
 /// Scan known Steam libraries for `appmanifest_{app_id}.acf` and return the first
 /// path found, or `None` if the game is not installed in any discovered library.
-pub(super) fn locate_manifest_for_app(app_id: &str, steam_client_path: &str) -> Option<PathBuf> {
+pub(super) fn locate_manifest_for_app(app_id: &str, compatdata_path: &str) -> Option<PathBuf> {
     let mut diagnostics = Vec::new();
-    let steam_roots = discover_steam_root_candidates(steam_client_path, &mut diagnostics);
+    let steam_roots = steam_roots_for_profile(compatdata_path, "", &mut diagnostics);
     let libraries = discover_steam_libraries(&steam_roots, &mut diagnostics);
 
     for entry in &diagnostics {
@@ -70,11 +68,8 @@ impl VersionService {
         run_blocking(move || {
             let profile = profiles.load(&name)?;
             let app_id = profile.steam.app_id.trim().to_string();
-            let steam_client_path =
-                steam_client_install_path_from_compatdata(&profile.steam.compatdata_path);
-
             let (current_build_id_raw, state_flags): (String, Option<u32>) = if !app_id.is_empty() {
-                locate_manifest_for_app(&app_id, &steam_client_path)
+                locate_manifest_for_app(&app_id, &profile.steam.compatdata_path)
                     .and_then(|path| parse_manifest_full(&path).ok())
                     .map(|data| (data.build_id, data.state_flags))
                     .unwrap_or_default()

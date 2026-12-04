@@ -25,7 +25,8 @@ fn rid(n: u64) -> RequestId {
 
 fn context() -> EditorContext {
     EditorContext {
-        default_steam_client_install_path: "/steam".to_owned(),
+        configured_steam_client_install_path: "/steam".to_owned(),
+        discovered_steam_client_path: "/steam-default".to_owned(),
         trainer_types: vec![
             TrainerTypeOption {
                 id: "unknown".to_owned(),
@@ -73,7 +74,21 @@ fn suggestion_effect(request: u64, game_name: &str, root: Option<&str>) -> Effec
     Effect::LoadProtonSuggestion {
         request: rid(request),
         game_name: game_name.to_owned(),
-        steam_client_install_path: root.map(str::to_owned),
+        steam_client_path: root_input(root),
+    }
+}
+
+fn root_input(root: Option<&str>) -> SteamClientPathInput {
+    SteamClientPathInput {
+        compatdata_path: String::new(),
+        configured_default: root.unwrap_or_default().to_owned(),
+    }
+}
+
+fn compatdata_input(path: &str) -> SteamClientPathInput {
+    SteamClientPathInput {
+        compatdata_path: path.to_owned(),
+        configured_default: String::new(),
     }
 }
 
@@ -120,7 +135,7 @@ fn opened_with(context: EditorContext) -> Editor {
             [
                 Effect::ListProtonInstalls {
                     request: rid(2),
-                    steam_client_install_path: Some("/steam".to_owned()),
+                    steam_client_path: root_input(Some("/steam")),
                 },
                 suggestion_effect(3, "Alpha Game", Some("/steam")),
             ],
@@ -197,7 +212,7 @@ fn proton_installs_wait_for_context_and_profile() {
             Intent::ContextLoaded(Ok(context())),
             [Effect::ListProtonInstalls {
                 request: rid(2),
-                steam_client_install_path: Some("/steam".to_owned()),
+                steam_client_path: root_input(Some("/steam")),
             }],
         );
 }

@@ -15,7 +15,10 @@ pub mod vdf;
 
 pub use app_id::{validate_steam_app_id, SteamAppIdValidationError, MAX_STEAM_APP_ID_DIGITS};
 pub use auto_populate::attempt_auto_populate;
-pub use client_path::{is_steam_compatdata_prefix, steam_client_install_path_from_compatdata};
+pub use client_path::{
+    is_steam_compatdata_prefix, resolve_steam_client_install_path,
+    resolve_steam_client_install_paths, steam_library_root_from_compatdata,
+};
 pub use diagnostics::DiagnosticCollector;
 pub use discovery::{default_steam_roots, discover_steam_root_candidates};
 pub use library_scan::{
