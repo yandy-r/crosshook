@@ -11,9 +11,6 @@ SHIM="$ROOT_DIR/packaging/flatpak/crosshook-native-shim.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-# Both targets are started with exec, so no shell stays between the caller and the UI.
-[[ "$(grep -c 'exec /app/bin/crosshook-\(ui\|classic\) "\$@"' "$SHIM")" == 2 ]] \
-  || { echo "the shim must exec both targets with \"\$@\"" >&2; exit 1; }
 sed "s#/app/bin/#$tmp_dir/bin/#g" "$SHIM" > "$tmp_dir/crosshook-native"
 chmod 755 "$tmp_dir/crosshook-native"
 grep -q '/app/bin' "$tmp_dir/crosshook-native" && { echo "a /app/bin path was not redirected" >&2; exit 1; }
@@ -71,7 +68,20 @@ for shell in "${shells[@]}"; do
   CROSSHOOK_SHIM_TARGET='' run crosshook-ui 0
 done
 
-# A signal ends the shim's process itself: exec leaves no shell in between.
+# exec leaves no shell in between: the target runs as the shim's own process.
+for shell in "${shells[@]}"; do
+  cat > "$tmp_dir/bin/crosshook-ui" <<'STUB'
+#!/bin/sh
+echo "$$" > "$STUB_OUT"
+STUB
+  # shellcheck disable=SC2086 # "busybox sh" is two words on purpose
+  STUB_OUT="$tmp_dir/pid" $shell "$tmp_dir/crosshook-native" &
+  shim_pid=$!
+  wait "$shim_pid"
+  [[ "$(cat "$tmp_dir/pid")" == "$shim_pid" ]] || fail "$shell: the shim did not exec crosshook-ui"
+done
+
+# A signal to the target ends the shim's process with that signal.
 cat > "$tmp_dir/bin/crosshook-ui" <<'STUB'
 #!/bin/sh
 kill -TERM $$

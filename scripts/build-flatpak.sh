@@ -302,13 +302,22 @@ log "checking the bundled CLI: crosshook --version"
     crosshook --version
 ) || die "the bundled crosshook CLI did not run"
 
-# Every target of the crosshook-native shim (M5-06) must be installed and executable.
+# Runs a POSIX sh snippet inside the finished build (SDK mounted, like the CLI check above).
+run_in_build() {
+  (
+    cd "$STAGE_DIR"
+    flatpak-builder --run --state-dir="$STATE_DIR" "$BUILD_DIR" "$MANIFEST_NAME" sh -c "$1"
+  )
+}
+
+# The default command, Classic and the crosshook-native shim (M5-06) must all be installed, and
+# the shim must be the script, not a binary under the old name.
 log "checking the bundled UI binaries and the crosshook-native shim"
-(
-  cd "$STAGE_DIR"
-  flatpak-builder --run --state-dir="$STATE_DIR" "$BUILD_DIR" "$MANIFEST_NAME" \
-    sh -c 'for bin in crosshook-ui crosshook-classic crosshook-native; do test -x "/app/bin/$bin" || { echo "/app/bin/$bin missing" >&2; exit 1; }; done; head -n 1 /app/bin/crosshook-native | grep -qx "#!/bin/sh"'
-) || die "the bundle lacks crosshook-ui, crosshook-classic or the crosshook-native shim"
+for bin in crosshook-ui crosshook-classic crosshook-native; do
+  run_in_build "test -x /app/bin/$bin" || die "the bundle lacks an executable /app/bin/$bin"
+done
+run_in_build 'head -n 1 /app/bin/crosshook-native | grep -qx "#!/bin/sh"' \
+  || die "/app/bin/crosshook-native is not the crosshook-native shim"
 
 log "flatpak build-bundle -> $BUNDLE_PATH"
 flatpak build-bundle \

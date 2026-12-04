@@ -82,6 +82,9 @@ flatpak override --user --unset-env=CROSSHOOK_SHIM_TARGET dev.crosshook.CrossHoo
 ```
 
 `flatpak run dev.crosshook.CrossHook` and `--command=crosshook-ui` always start the native UI.
+With the override set on an X11 session, the main menu entry's `StartupWMClass`
+(`dev.crosshook.CrossHook`) no longer matches Classic's window class (`CrossHook`), so the window
+may show its own taskbar icon; Wayland is unaffected.
 "Open in Classic UI" in the native UI starts `crosshook-classic`, never the shim.
 
 ## Desktop identity
@@ -90,11 +93,11 @@ The native UI uses `dev.crosshook.CrossHook` as its Wayland app ID and as both p
 `WM_CLASS` (gpui sets both from the app ID). Classic's X11 window class is `CrossHook`. The
 shared instance lock permits one CrossHook interface at a time.
 
-| Desktop entry                                   | Starts                                  | `StartupWMClass`          |
-| ----------------------------------------------- | --------------------------------------- | ------------------------- |
-| `dev.crosshook.CrossHook.desktop`               | `crosshook-native`, the shim (native)   | `dev.crosshook.CrossHook` |
-| `dev.crosshook.CrossHook.NativePreview.desktop` | `crosshook-ui`                          | `dev.crosshook.CrossHook` |
-| `dev.crosshook.CrossHook.Classic.desktop`       | `crosshook-classic` (not installed yet) | `CrossHook`               |
+| Desktop entry                                   | Starts                                        | `StartupWMClass`          |
+| ----------------------------------------------- | --------------------------------------------- | ------------------------- |
+| `dev.crosshook.CrossHook.desktop`               | `crosshook-native`, the shim (native)         | `dev.crosshook.CrossHook` |
+| `dev.crosshook.CrossHook.NativePreview.desktop` | `crosshook-ui`                                | `dev.crosshook.CrossHook` |
+| `dev.crosshook.CrossHook.Classic.desktop`       | `crosshook-classic` (entry not installed yet) | `CrossHook`               |
 
 The main entry keeps `Exec=crosshook-native` so its menu launches honour
 `CROSSHOOK_SHIM_TARGET`. On Wayland every CrossHook window groups under the main entry's icon

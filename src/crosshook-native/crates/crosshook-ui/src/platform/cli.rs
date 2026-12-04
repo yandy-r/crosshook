@@ -55,7 +55,9 @@ Native CrossHook UI (preview).
 Options:
   --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
                       [ui].renderer in settings.toml.{gallery_options}{crash_test_option}
-  -h, --help          Show this help.",
+  -h, --help          Show this help.
+
+Other arguments are logged and ignored.",
         gallery_flag = if gallery {
             " [--gallery[=profile-editor[:<profile>]]]"
         } else {
@@ -250,7 +252,8 @@ mod tests {
         // Every option starts on its own line, whichever build prints the text.
         assert!(text.starts_with("Usage: crosshook-ui [--renderer <"));
         assert!(text.contains("\n  --renderer <value>  "));
-        assert!(text.ends_with("\n  -h, --help          Show this help."));
+        assert!(text.contains("\n  -h, --help          Show this help.\n"));
+        assert!(text.ends_with("\nOther arguments are logged and ignored."));
     }
 
     #[test]
