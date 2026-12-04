@@ -5,11 +5,11 @@ use crosshook_view_model::library::collections::CollectionSummary;
 
 use super::*;
 mod chooser;
-mod fake;
+pub(super) mod fake;
 
 use fake::FakeCollections;
 
-fn open_with_collections(
+pub(super) fn open_with_collections(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, FakeCollections) {
     let (view, cx, store, _harness) = open_with_collections_and_harness(cx);

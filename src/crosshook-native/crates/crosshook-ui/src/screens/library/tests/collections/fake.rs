@@ -74,7 +74,7 @@ pub(super) struct Store {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct FakeCollections(pub(super) Rc<RefCell<Store>>);
+pub(in crate::screens::library::tests) struct FakeCollections(pub(super) Rc<RefCell<Store>>);
 
 impl FakeCollections {
     pub(super) fn release_create(&self, id: String) {
