@@ -33,13 +33,16 @@ fail() {
 }
 
 # expect <shell> <target> <status> [args...]: runs the shim with args and checks the stub saw
-# exactly <target> and args, and that the shim exited with <status>.
+# exactly <target> and args, and that the shim exited with <status>. <shell> is one string that
+# may hold a command and its arguments ("busybox sh").
 expect() {
   local shell="$1" target="$2" status="$3"
   shift 3
   local out="$tmp_dir/out" expected="$tmp_dir/expected" actual=0
+  local -a shell_cmd
+  read -ra shell_cmd <<<"$shell"
   rm -f "$out"
-  STUB_OUT="$out" STUB_STATUS="$status" "$shell" "$tmp_dir/crosshook-native" "$@" || actual=$?
+  STUB_OUT="$out" STUB_STATUS="$status" "${shell_cmd[@]}" "$tmp_dir/crosshook-native" "$@" || actual=$?
   [[ "$actual" == "$status" ]] || fail "$shell: exit status $actual, expected $status (args: $*)"
   printf '%s\0' "$target" "$@" > "$expected"
   cmp -s "$out" "$expected" || fail "$shell: $target did not get argv byte-for-byte (args: $*)"
@@ -50,8 +53,7 @@ command -v dash >/dev/null 2>&1 && shells+=(dash)
 command -v busybox >/dev/null 2>&1 && busybox sh -c true 2>/dev/null && shells+=("busybox sh")
 
 for shell in "${shells[@]}"; do
-  # shellcheck disable=SC2086 # "busybox sh" is two words on purpose
-  run() { expect $shell "$@"; }
+  run() { expect "$shell" "$@"; }
   run crosshook-ui 0
   run crosshook-ui 0 ''
   run crosshook-ui 0 'two words' "it's \"quoted\"" '$(id)' '`id`' '*' '\back\slash'
@@ -74,8 +76,8 @@ for shell in "${shells[@]}"; do
 #!/bin/sh
 echo "$$" > "$STUB_OUT"
 STUB
-  # shellcheck disable=SC2086 # "busybox sh" is two words on purpose
-  STUB_OUT="$tmp_dir/pid" $shell "$tmp_dir/crosshook-native" &
+  read -ra shell_cmd <<<"$shell"
+  STUB_OUT="$tmp_dir/pid" "${shell_cmd[@]}" "$tmp_dir/crosshook-native" &
   shim_pid=$!
   wait "$shim_pid"
   [[ "$(cat "$tmp_dir/pid")" == "$shim_pid" ]] || fail "$shell: the shim did not exec crosshook-ui"
