@@ -63,10 +63,17 @@ pub(super) fn cleanup_launchers_for_profile_delete(
     };
 
     let mut result = delete_named(&derive_launcher_name(profile))?;
-    let fallback = delete_named(&profile.steam.launcher.display_name)?;
-    if fallback.script_path != result.script_path {
-        result.script_deleted |= fallback.script_deleted;
-        result.desktop_entry_deleted |= fallback.desktop_entry_deleted;
+    // The derived-name result stands even if the fallback fails, so rename
+    // still learns a launcher was removed; the fallback error is only logged.
+    match delete_named(&profile.steam.launcher.display_name) {
+        Ok(fallback) if fallback.script_path != result.script_path => {
+            result.script_deleted |= fallback.script_deleted;
+            result.desktop_entry_deleted |= fallback.desktop_entry_deleted;
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(%error, profile_name, "fallback launcher cleanup failed");
+        }
     }
     Ok(Some(result))
 }
