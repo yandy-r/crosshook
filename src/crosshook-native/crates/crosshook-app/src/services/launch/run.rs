@@ -4,6 +4,7 @@
 //! the session before spawn, tees the child into its event stream, and starts
 //! the one cancel consumer. It never signals the child.
 
+use std::fs::File;
 use std::io;
 
 use crosshook_core::launch::{
@@ -58,6 +59,7 @@ impl LaunchService {
             mut warnings,
             coexistence,
             log_path,
+            log_file,
             gamescope,
         } = prepared;
 
@@ -177,7 +179,7 @@ impl LaunchService {
         // Stream first, then the cancel consumer. Neither path kills.
         // The session task's guard owns deregistration from here on.
         registration.disarm();
-        drop(spawn_session_task(ctx, child, publisher));
+        drop(spawn_session_task(ctx, child, log_file, publisher));
         match (steam_exe, handoff_rx) {
             (Some(exe_name), Some(handoff)) => {
                 let watch = SteamWatch {
@@ -387,6 +389,7 @@ impl Drop for RegistrationGuard<'_> {
 pub(super) fn spawn_session_task(
     ctx: SessionContext,
     child: Child,
+    log_file: File,
     publisher: EventPublisher,
 ) -> tokio::task::JoinHandle<()> {
     let log_path = ctx.log_path.clone();
@@ -394,7 +397,7 @@ pub(super) fn spawn_session_task(
     // is first polled, `Drop` still tears the session down.
     let guard = SessionGuard::new(ctx, publisher.clone());
     tokio::spawn(async move {
-        let status = stream_session(child, &log_path, &publisher).await;
+        let status = stream_session(child, &log_path, &log_file, &publisher).await;
         guard.finish(status).await;
     })
 }

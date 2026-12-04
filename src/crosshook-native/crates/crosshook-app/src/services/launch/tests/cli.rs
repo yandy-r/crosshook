@@ -19,9 +19,10 @@ use crosshook_core::runtime_files::PrivateDir;
 
 use super::super::finalizer::SessionGuard;
 use super::super::types::EventPublisher;
-use super::super::{CliLaunchOptions, InheritedEnvSource, LaunchEnv, LaunchService};
+use super::super::{CliLaunchOptions, InheritedEnvSource, LaunchEnv, LaunchEvent, LaunchService};
 use super::helpers::{seeded, session_context, Harness, LaunchCase, Metadata, GUARD_PROFILE};
 use crate::jobs::test_log_dir;
+use crate::log_tail::LogBatch;
 
 const HELPER: &str = "steam-launch-helper.sh";
 const SIBLING_HELPER: &str = "steam-host-trainer-runner.sh";
@@ -107,6 +108,27 @@ async fn sessions_log_to_a_private_cli_file_named_after_the_profile() {
         assert_eq!(mode & 0o777, 0o600);
         Harness::collect(session).await;
     }
+}
+
+#[tokio::test]
+async fn cli_launch_live_stream_ignores_a_replacement_log_file() {
+    let harness = Harness::new(Metadata::Disabled);
+    let session = cli_service(&harness, "pinned", None)
+        .start_game(harness.proton_request("pinned"))
+        .await
+        .expect("launch");
+
+    // On the current-thread runtime the stream task has not run yet.
+    fs::rename(&session.log_path, harness.log_dir.join("original.log")).unwrap();
+    let replacement = "replacement log line";
+    fs::write(&session.log_path, format!("{replacement}\n")).unwrap();
+
+    let events = Harness::collect(session).await;
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        LaunchEvent::Log { batch: LogBatch::Lines(lines), .. }
+            if lines.iter().any(|line| line == replacement)
+    )));
 }
 
 #[tokio::test]

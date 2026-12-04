@@ -1,9 +1,10 @@
 //! Stream tee, lag and ordering tests.
 //!
-//! Covers the lossy pipe tee, the `follow`-driven tail replacing the
+//! Covers the lossy pipe tee, the pinned tail replacing the
 //! 500 ms re-read, the bounded-channel lag mapping and the
 //! no-kill rule.
 
+use std::fs::File;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -47,14 +48,14 @@ fn piped_child(body: &str) -> tokio::process::Child {
 async fn lossy_pipe_tee_survives_bad_utf8_and_overlong_line() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("h2.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
 
     // \377\376 (invalid UTF-8) line, then 1 MiB with no newline, then exit 0
     // (H-2). Octal escapes: POSIX printf (dash on CI) has no `\x`.
     let mut child = piped_child(
         "printf 'bad\\377\\376\\n'; head -c 1048576 /dev/zero | tr '\\0' 'A'; printf '\\n'",
     );
-    let status = stream_child_log(&mut child, &log_path, |_| {})
+    let status = stream_child_log(&mut child, &log_path, &log_file, |_| {})
         .await
         .unwrap();
     assert!(status.success(), "exit 0 despite bad bytes and a huge line");
@@ -84,7 +85,7 @@ async fn lossy_pipe_tee_survives_bad_utf8_and_overlong_line() {
 async fn newline_free_flood_is_streamed_with_bounded_memory() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("flood.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
     let registry = crosshook_core::launch::LaunchSessionRegistry::new();
     let (session_id, _rx) = registry.register(SessionKind::Game, "newline-free");
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -95,7 +96,7 @@ async fn newline_free_flood_is_streamed_with_bounded_memory() {
     let publisher_clone = publisher.clone();
     let log_for_stream = log_path.clone();
     let stream = tokio::spawn(async move {
-        stream_child_log(&mut child, &log_for_stream, move |batch| {
+        stream_child_log(&mut child, &log_for_stream, &log_file, move |batch| {
             publisher_clone.log(batch);
         })
         .await
@@ -150,7 +151,7 @@ async fn newline_free_flood_is_streamed_with_bounded_memory() {
 async fn exiting_after_a_large_burst_delivers_every_line_or_a_truncated_notice() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("burst.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
     let registry = crosshook_core::launch::LaunchSessionRegistry::new();
     let (session_id, _rx) = registry.register(SessionKind::Game, "burst-exit");
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -158,7 +159,7 @@ async fn exiting_after_a_large_burst_delivers_every_line_or_a_truncated_notice()
     // ~2.4 MiB of distinct numbered lines written in one burst, then exit.
     let mut child = piped_child("seq 1 360000");
     let publisher_clone = publisher.clone();
-    let status = stream_child_log(&mut child, &log_path, move |batch| {
+    let status = stream_child_log(&mut child, &log_path, &log_file, move |batch| {
         publisher_clone.log(batch);
     })
     .await
@@ -200,10 +201,10 @@ async fn exiting_after_a_large_burst_delivers_every_line_or_a_truncated_notice()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failing_log_follow_still_returns_the_real_exit_status() {
     let root = TempDir::new().unwrap();
-    // A directory opens fine but every read fails (EISDIR), so the follow
-    // ends with an error once the child has exited.
+    // The tail rejects the directory as a non-regular file.
     let log_path = root.path().join("not-a-file.log");
     std::fs::create_dir(&log_path).unwrap();
+    let log_file = File::open(&log_path).unwrap();
     let mut child = Command::new("sh");
     child
         .arg("-c")
@@ -213,7 +214,7 @@ async fn a_failing_log_follow_still_returns_the_real_exit_status() {
         .stderr(Stdio::null());
     let mut child = child.spawn().unwrap();
 
-    let status = stream_child_log(&mut child, &log_path, |_| {})
+    let status = stream_child_log(&mut child, &log_path, &log_file, |_| {})
         .await
         .expect("a follow failure is logged, not returned");
     assert_eq!(status.code(), Some(7));
@@ -223,7 +224,7 @@ async fn a_failing_log_follow_still_returns_the_real_exit_status() {
 async fn stdout_and_stderr_both_stream_and_final_lines_arrive_before_return() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("both.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
     let registry = crosshook_core::launch::LaunchSessionRegistry::new();
     let (session_id, _rx) = registry.register(SessionKind::Game, "stream-both");
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -231,7 +232,7 @@ async fn stdout_and_stderr_both_stream_and_final_lines_arrive_before_return() {
     let mut child =
         piped_child("echo out-one; echo err-one >&2; sleep 0.1; echo out-two; echo err-two >&2");
     let publisher_clone = publisher.clone();
-    let status = stream_child_log(&mut child, &log_path, move |batch| {
+    let status = stream_child_log(&mut child, &log_path, &log_file, move |batch| {
         publisher_clone.log(batch);
     })
     .await
@@ -252,7 +253,7 @@ async fn stdout_and_stderr_both_stream_and_final_lines_arrive_before_return() {
 async fn file_mode_child_streams_without_a_tee() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("file-mode.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
     let registry = crosshook_core::launch::LaunchSessionRegistry::new();
     let (session_id, _rx) = registry.register(SessionKind::Game, "file-mode");
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -274,7 +275,7 @@ async fn file_mode_child_streams_without_a_tee() {
     let mut child = child.spawn().unwrap();
 
     let publisher_clone = publisher.clone();
-    let status = stream_child_log(&mut child, &log_path, move |batch| {
+    let status = stream_child_log(&mut child, &log_path, &log_file, move |batch| {
         publisher_clone.log(batch);
     })
     .await
@@ -296,7 +297,7 @@ async fn file_mode_child_streams_without_a_tee() {
 async fn lagging_receiver_sees_dropped_notice_and_exited_last() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("lag.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
     let registry = crosshook_core::launch::LaunchSessionRegistry::new();
     let (session_id, _rx) = registry.register(SessionKind::Game, "lag-test");
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -307,7 +308,7 @@ async fn lagging_receiver_sees_dropped_notice_and_exited_last() {
     let mut child = piped_child("sleep 0.3; echo done");
     let publisher_clone = publisher.clone();
     let stream = tokio::spawn(async move {
-        stream_child_log(&mut child, &log_path, move |batch| {
+        stream_child_log(&mut child, &log_path, &log_file, move |batch| {
             publisher_clone.log(batch);
         })
         .await
@@ -360,11 +361,13 @@ async fn stream_session_drains_forever_without_killing_the_child() {
     let (session_id, _rx) = registry.register(SessionKind::Game, "never-kill");
     let (publisher, _events) = EventPublisher::channel(session_id);
 
-    // The log path cannot be opened (missing parent): the tee keeps draining
+    // The log path cannot be opened after removal: the tee keeps draining
     // the child's pipes to EOF instead of killing it, so `yes` — which would
     // block on a full pipe within milliseconds if undrained — finishes on
     // its own with exit 0.
-    let missing = root.path().join("no-such-dir").join("missing.log");
+    let missing = root.path().join("missing.log");
+    let log_file = File::create(&missing).unwrap();
+    std::fs::remove_file(&missing).unwrap();
     let mut command = Command::new("sh");
     command
         .arg("-c")
@@ -376,7 +379,7 @@ async fn stream_session_drains_forever_without_killing_the_child() {
     let child = command.spawn().unwrap();
 
     let started = Instant::now();
-    let status = stream_session(child, &missing, &publisher).await;
+    let status = stream_session(child, &missing, &log_file, &publisher).await;
     assert_eq!(
         status.map(|status| status.success()),
         Some(true),
@@ -397,7 +400,7 @@ async fn stream_session_drains_forever_without_killing_the_child() {
 async fn a_grandchild_holding_the_pipes_does_not_keep_the_session_running() {
     let root = TempDir::new().unwrap();
     let log_path = root.path().join("held.log");
-    std::fs::File::create(&log_path).unwrap();
+    let log_file = File::create(&log_path).unwrap();
 
     // The background subshell keeps stdout and stderr open for 4 s after
     // the child exits, like a shared wineserver.
@@ -407,7 +410,7 @@ async fn a_grandchild_holding_the_pipes_does_not_keep_the_session_running() {
     let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink_lines = std::sync::Arc::clone(&lines);
     let started = Instant::now();
-    let status = stream_child_log(&mut child, &log_path, move |batch| {
+    let status = stream_child_log(&mut child, &log_path, &log_file, move |batch| {
         if let LogBatch::Lines(batch) = batch {
             sink_lines.lock().unwrap().extend(batch);
         }

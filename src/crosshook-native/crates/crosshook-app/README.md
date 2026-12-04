@@ -991,8 +991,8 @@ bootstrap by `crosshook_core::runtime_files`, which refuses a symlinked,
 non-directory or foreign-owned directory and tightens a group/world-accessible
 one of ours to `0700`; the file `<prefix>-<slug>-<millis>.log` is created
 relative to that handle with mode `0600` and `O_EXCL|O_NOFOLLOW`, and the call
-returns the path plus the open handle the child's stdio is attached to), `create_log_path_in`
-(the same, path only; `LaunchService::prepare` uses it),
+returns the path plus the open handle used to attach job child stdio and
+pin live tails, including those started by `LaunchService`),
 `slugify_target`, `processes_using_prefix` (`/proc/*/environ` scan, no
 signals), `kill_processes_using_prefix` (one pass, between throwaway-prefix
 removal retries) and `sweep_prefix_until_clear(prefix, grace)` (kill and

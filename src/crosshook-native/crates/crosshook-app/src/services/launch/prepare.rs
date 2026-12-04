@@ -4,6 +4,7 @@
 //! enriches the UMU GAMEID, collects warnings, and allocates the log file and
 //! gamescope plan both entry points share.
 
+use std::fs::File;
 use std::path::PathBuf;
 
 use crosshook_core::launch::{
@@ -14,7 +15,7 @@ use super::gamescope::{execution_method, gamescope_plan, GamescopePlan};
 use super::queries::enrich_umu_gameid;
 use super::warnings::collect_launch_warnings;
 use super::{run_blocking, LaunchEnv, LaunchService};
-use crate::jobs::{create_log_path_in, require};
+use crate::jobs::{create_log_file_in, require};
 use crate::AppError;
 
 /// Validated launch plus the facts both entry points need before building a command.
@@ -32,6 +33,8 @@ pub(super) struct Prepared {
     pub coexistence: Vec<CoexistenceAdvisoryRecord>,
     /// Log file created for this launch.
     pub log_path: PathBuf,
+    /// Creation handle used to pin the live tail.
+    pub log_file: File,
     /// Gamescope predicate evaluated once for [`Self::log_path`].
     pub gamescope: GamescopePlan,
 }
@@ -68,8 +71,8 @@ impl LaunchService {
             .log_name
             .clone()
             .unwrap_or_else(|| (log_prefix(kind), request.log_target_slug()));
-        let log_path =
-            run_blocking(move || create_log_path_in(require(&log_dir)?, prefix, &slug)).await?;
+        let (log_path, log_file) =
+            run_blocking(move || create_log_file_in(require(&log_dir)?, prefix, &slug)).await?;
         let gamescope = gamescope_plan(&request, kind, env, &log_path);
 
         Ok(Prepared {
@@ -79,6 +82,7 @@ impl LaunchService {
             warnings: collected.issues,
             coexistence: collected.coexistence,
             log_path,
+            log_file,
             gamescope,
         })
     }

@@ -3,9 +3,7 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 
-use super::{
-    create_log_file_in, create_log_path_in, require, slugify_target, test_log_dir, unusable_log_dir,
-};
+use super::{create_log_file_in, require, slugify_target, test_log_dir, unusable_log_dir};
 use crate::AppErrorKind;
 
 fn mode_of(path: &std::path::Path) -> u32 {
@@ -17,12 +15,12 @@ fn mode_of(path: &std::path::Path) -> u32 {
 }
 
 #[test]
-fn create_log_path_in_creates_a_named_file_in_the_directory() {
+fn create_log_file_in_creates_a_named_file_in_the_directory() {
     let root = tempfile::tempdir().unwrap();
     let log_dir = test_log_dir(root.path());
     let dir = require(&log_dir).expect("usable log dir");
 
-    let path = create_log_path_in(dir, "game", "quest").expect("log file");
+    let (path, _) = create_log_file_in(dir, "game", "quest").expect("log file");
 
     assert_eq!(path.parent(), Some(dir.path()));
     assert!(path.is_file(), "the log file exists and is empty");
@@ -34,16 +32,16 @@ fn create_log_path_in_creates_a_named_file_in_the_directory() {
 }
 
 #[test]
-fn create_log_path_in_never_truncates_an_existing_same_millisecond_file() {
+fn create_log_file_in_never_truncates_an_existing_same_millisecond_file() {
     let root = tempfile::tempdir().unwrap();
     let log_dir = test_log_dir(root.path());
     let dir = require(&log_dir).unwrap();
     // Two sessions in the same millisecond resolve to the same stem; the
     // second call must not open (and truncate) the first file.
-    let first = create_log_path_in(dir, "game", "twin").expect("first log file");
+    let (first, _) = create_log_file_in(dir, "game", "twin").expect("first log file");
     std::fs::write(&first, b"first-session-bytes").unwrap();
 
-    let second = create_log_path_in(dir, "game", "twin").expect("second log file");
+    let (second, _) = create_log_file_in(dir, "game", "twin").expect("second log file");
 
     assert_ne!(first, second, "the second session gets its own file");
     assert_eq!(

@@ -406,7 +406,8 @@ async fn a_session_task_never_polled_still_tears_down() {
     let child = command.spawn().unwrap();
 
     // The real session-task spawner: the guard is built before the spawn.
-    let task = super::super::run::spawn_session_task(ctx, child, publisher);
+    let log_file = std::fs::File::open(&ctx.log_path).unwrap();
+    let task = super::super::run::spawn_session_task(ctx, child, log_file, publisher);
     // Abort before the task is ever polled: the async body never runs, but
     // the guard moved into it is dropped and must tear the session down.
     task.abort();

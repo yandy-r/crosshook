@@ -6,11 +6,12 @@
 //! log file (one writer task, bounded channel,
 //! [`PARTIAL_CAP`](crate::log_tail::PARTIAL_CAP)-bounded reads) so a pipe is
 //! never left undrained — even on invalid UTF-8, where the old line-based
-//! reader used to stop. Whether or not a tee is needed, [`follow`] tails
+//! reader used to stop. Whether or not a tee is needed, [`follow_file`] tails
 //! the log file and delivers coalesced [`LogBatch`]es to the sink, replacing
 //! the 500 ms whole-file re-read. Neither path ever kills the child: it
 //! exits on its own, or not at all.
 
+use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::process::ExitStatus;
@@ -20,7 +21,7 @@ use tokio::process::Child;
 use tokio_util::sync::CancellationToken;
 
 use super::types::EventPublisher;
-use crate::log_tail::{follow, LogBatch, TailConfig};
+use crate::log_tail::{follow_file, LogBatch, TailConfig};
 use crate::services::process::tee::spawn_pipe_tee;
 
 /// How long the pipe tee may take to reach EOF after the child exited.
@@ -43,7 +44,7 @@ pub(super) const POST_EXIT_PIPE_GRACE: Duration = Duration::from_secs(2);
 /// log. Reads are bounded to [`PARTIAL_CAP`](crate::log_tail::PARTIAL_CAP) and forwarded byte-exact, so
 /// even a newline-free stream flows in capped pieces; a write failure stops
 /// file writes but never the draining, so the child can never stall on a
-/// full pipe. In every mode [`follow`] runs concurrently, delivering
+/// full pipe. In every mode [`follow_file`] runs concurrently, delivering
 /// coalesced, lossily decoded lines to `sink`.
 ///
 /// On exit the tee gets [`POST_EXIT_PIPE_GRACE`] to reach EOF and flush;
@@ -53,11 +54,9 @@ pub(super) const POST_EXIT_PIPE_GRACE: Duration = Duration::from_secs(2);
 /// session ends when its own child exits. The child is never killed; with `kill_on_drop` configured, a
 /// still-running child is left to the caller's `Child` drop semantics.
 ///
-/// The log file must already exist (the service creates it in the private
-/// log directory via `create_log_path_in`); this function opens it
-/// append-mode without following a symlink and fails fast otherwise. `sink`
-/// must be non-blocking — `EventPublisher::log` is a bounded
-/// `broadcast::send`.
+/// The service creates the log in the private log directory and passes its
+/// creation handle as `log_file`, so the live tail can verify device and
+/// inode before reading. `sink` must be non-blocking.
 ///
 /// # Errors
 /// Returns the I/O error of `child.wait()`. A failure of the log follow
@@ -68,6 +67,7 @@ pub(super) const POST_EXIT_PIPE_GRACE: Duration = Duration::from_secs(2);
 pub(super) async fn stream_child_log(
     child: &mut Child,
     log_path: &Path,
+    log_file: &File,
     sink: impl FnMut(LogBatch) + Send,
 ) -> io::Result<ExitStatus> {
     let piped = child.stdout.is_some() || child.stderr.is_some();
@@ -78,8 +78,9 @@ pub(super) async fn stream_child_log(
     };
 
     let tail_cancel = CancellationToken::new();
-    let tail = follow(
+    let tail = follow_file(
         log_path.to_path_buf(),
+        log_file,
         TailConfig::default(),
         tail_cancel.clone(),
         sink,
@@ -118,11 +119,16 @@ pub(super) async fn stream_child_log(
 pub(super) async fn stream_session(
     child: Child,
     log_path: &Path,
+    log_file: &File,
     publisher: &EventPublisher,
 ) -> Option<ExitStatus> {
     let mut child = child;
     let publisher = publisher.clone();
-    match stream_child_log(&mut child, log_path, move |batch| publisher.log(batch)).await {
+    match stream_child_log(&mut child, log_path, log_file, move |batch| {
+        publisher.log(batch);
+    })
+    .await
+    {
         Ok(status) => Some(status),
         Err(error) => {
             tracing::warn!(%error, "launch log streaming failed; exit status unknown");

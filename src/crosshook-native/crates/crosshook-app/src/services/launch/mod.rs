@@ -126,7 +126,7 @@ pub struct LaunchService {
     /// must not inherit.
     inherited_env: InheritedEnvSource,
     env: Option<LaunchEnv>,
-    /// Where [`crate::jobs::create_log_path_in`] creates the session log: the
+    /// Where [`crate::jobs::create_log_file_in`] creates the session log: the
     /// private directory resolved at bootstrap. Tests pass a tempdir-backed
     /// one so no test touches the real runtime or state directory.
     log_dir: LogDir,
