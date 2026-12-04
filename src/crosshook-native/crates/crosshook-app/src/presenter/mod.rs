@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crosshook_core::fs_util::{is_path_name_char, redact_home};
+use crosshook_core::platform::home_to_tilde;
 
 /// Renders paths inside the current home directory using the legacy `~/`
 /// form. Lexical path-component matching preserves the health IPC contract.
@@ -10,30 +11,18 @@ pub fn display_path_tilde(path: &str) -> String {
     display_path_tilde_with_home(path, std::env::var("HOME").ok().as_deref())
 }
 
-fn display_path_tilde_with_home(path: &str, home: Option<&str>) -> String {
-    match home {
-        Some(home) => {
-            let path = Path::new(path);
-            match path.strip_prefix(Path::new(home)) {
-                Ok(suffix) if suffix.as_os_str().is_empty() => "~/".to_string(),
-                Ok(suffix) => format!("~/{}", suffix.display()),
-                Err(_) => path.display().to_string(),
-            }
-        }
-        None => path.to_string(),
-    }
+pub(crate) fn display_path_tilde_with_home(path: &str, home: Option<&str>) -> String {
+    home.map_or_else(|| path.to_owned(), |home| home_to_tilde(path, home))
 }
 
-/// Undoes [`display_path_tilde`]: a leading `~/` (or a bare `~`) becomes the
-/// current home directory. Any other path, and every path when `HOME` is
-/// unset or empty, is returned unchanged. Paths a display-sanitized response
-/// carried (for example migration suggestions) go through this before they
-/// are used on disk again.
+/// Expands a leading `~/` (or a bare `~`) using the current home directory.
+/// Any other path, and every path when `HOME` is unset or empty, keeps its
+/// spelling. Paths passed back by migration suggestions are expanded before I/O.
 pub fn expand_display_tilde(path: &str) -> String {
     expand_display_tilde_with_home(path, std::env::var("HOME").ok().as_deref())
 }
 
-fn expand_display_tilde_with_home(path: &str, home: Option<&str>) -> String {
+pub(crate) fn expand_display_tilde_with_home(path: &str, home: Option<&str>) -> String {
     let Some(home) = home.filter(|home| !home.is_empty()) else {
         return path.to_string();
     };
