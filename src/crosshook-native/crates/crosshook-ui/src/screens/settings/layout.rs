@@ -4,12 +4,13 @@
 use crosshook_view_model::settings::{PageIntent, SectionSave, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
+use crosshook_widgets::parts::observed;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, Context, Entity, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window,
+    div, prelude::FluentBuilder as _, AnyElement, App, Context, Div, Entity,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::{nav_focus_id, section_icon, RestartFn, SettingsScreen};
@@ -112,10 +113,14 @@ fn section_build(
         let section = view.vm.section();
         let mut col = div().flex().flex_col().gap(theme.spacing(12.0));
         if let Some(error) = view.vm.load_error().map(ToOwned::to_owned) {
-            col = col.child(banner(
-                theme,
-                Icon::TriangleAlert,
-                format!("Settings could not be loaded: {error}. Showing defaults; the file was not changed."),
+            let message = format!(
+                "Settings could not be loaded: {error}. Showing defaults; the file was not changed."
+            );
+            col = col.child(observed(
+                banner(theme, Icon::TriangleAlert, message.clone())
+                    .id("settings.load-error")
+                    .role(gpui::Role::Alert)
+                    .aria_label(message),
             ));
         }
         if view.vm.restart_needed() {
@@ -132,16 +137,12 @@ fn section_build(
                 view.proton_defaults_section(theme, focus, window, cx)
             }
             SettingsSection::Appearance => view.appearance_section(theme, focus, window, cx),
-            SettingsSection::Accessibility => {
-                view.accessibility_section(theme, focus, window, cx)
-            }
+            SettingsSection::Accessibility => view.accessibility_section(theme, focus, window, cx),
             SettingsSection::PrefixDeps => view.prefix_deps_section(theme, focus, window, cx),
             SettingsSection::Profiles => view.profiles_section(theme, focus, window, cx),
             SettingsSection::SteamGridDb => view.steamgriddb_section(theme, focus, window, cx),
             SettingsSection::Advanced => view.advanced_section(theme, focus, window, cx),
-            SettingsSection::StorageHealth => {
-                view.prefix_storage_section(theme, focus, window, cx)
-            }
+            SettingsSection::StorageHealth => view.prefix_storage_section(theme, focus, window, cx),
             SettingsSection::DiagnosticExport => view.diagnostics_section(theme, focus, window, cx),
             SettingsSection::ManageLaunchers => view.placeholder_section(theme, section),
         };
@@ -157,7 +158,7 @@ fn section_build(
     })
 }
 
-fn banner(theme: &Theme, icon: Icon, text: String) -> AnyElement {
+fn banner(theme: &Theme, icon: Icon, text: String) -> Div {
     div()
         .flex()
         .items_center()
@@ -169,7 +170,6 @@ fn banner(theme: &Theme, icon: Icon, text: String) -> AnyElement {
                 .flex_1()
                 .child(SharedString::from(text)),
         )
-        .into_any_element()
 }
 
 fn restart_banner(

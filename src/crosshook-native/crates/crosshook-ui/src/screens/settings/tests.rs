@@ -49,6 +49,7 @@ pub(super) struct Log {
     pub(super) exports: Vec<DiagnosticsEffect>,
     copied: Vec<String>,
     opened: Vec<PathBuf>,
+    pub(super) links: Vec<String>,
     pub(super) pick: Option<PathBuf>,
     /// When set, the export runner answers with this error instead of a bundle.
     pub(super) export_error: Option<ServiceError>,
@@ -209,11 +210,12 @@ impl FileDialogs for FakeDialogs {
     fn remember(&self, _: RecentList, _: Vec<PathBuf>) {}
 }
 
-struct NoLinks;
+struct FakeLinks(Shared);
 
-impl ExternalLinks for NoLinks {
-    fn open(&self, _: String, _: &mut App) -> LocalFuture<Result<(), LinkOpenError>> {
-        Box::pin(ready(Err(LinkOpenError::NotAllowed)))
+impl ExternalLinks for FakeLinks {
+    fn open(&self, url: String, _: &mut App) -> LocalFuture<Result<(), LinkOpenError>> {
+        self.0.borrow_mut().links.push(url);
+        Box::pin(ready(Ok(())))
     }
 }
 
@@ -256,7 +258,7 @@ fn open_with(
     let settings = SettingsHost {
         runner,
         dialogs: Rc::new(FakeDialogs(log.clone())),
-        links: Rc::new(NoLinks),
+        links: Rc::new(FakeLinks(log.clone())),
         on_section: None,
         setup_wizard,
         restart: None,

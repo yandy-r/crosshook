@@ -3,6 +3,7 @@
 use crosshook_view_model::launch::{DependencyState, RestoreState};
 use crosshook_view_model::prefix_deps::Action;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
+use crosshook_widgets::parts::observed;
 use crosshook_widgets::r#virtual::LogView;
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole};
@@ -74,17 +75,27 @@ impl Panel<'_> {
         let model = &self.panel.read(self.cx).model;
         let status = model.snapshot();
         if no_prefix {
-            root = root.child(
-                self.caption("Set a Wine prefix or Steam compatdata path to manage dependencies."),
-            );
+            const NO_PREFIX: &str =
+                "Set a Wine prefix or Steam compatdata path to manage dependencies.";
+            root = root.child(observed(
+                self.caption(NO_PREFIX)
+                    .id("prefix-deps.no-prefix")
+                    .role(gpui::Role::Note)
+                    .aria_label(NO_PREFIX),
+            ));
         } else if !status.loaded {
             root = root.child(self.caption("Reading prefix status…"));
         } else if status.repair.is_none() {
             root = root.child(self.caption("Windows-version repair status is unavailable. Installation is blocked until it can be verified."));
         }
         if no_packages {
-            root =
-                root.child(self.caption("No prefix dependencies are declared for this profile."));
+            const EMPTY: &str = "No prefix dependencies are declared for this profile.";
+            root = root.child(observed(
+                self.caption(EMPTY)
+                    .id("prefix-deps.empty")
+                    .role(gpui::Role::Note)
+                    .aria_label(EMPTY),
+            ));
             if !no_prefix {
                 root = root.child(div().flex().child(self.refresh_button()));
             }
