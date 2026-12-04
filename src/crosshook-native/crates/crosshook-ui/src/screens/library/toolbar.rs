@@ -4,6 +4,7 @@
 use crosshook_view_model::library::{LibraryFilter, LibraryIntent, LibrarySort, LibraryViewMode};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
+use crosshook_widgets::ime::guard_composition;
 use crosshook_widgets::overlay::{Overlays, Tooltip};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -104,6 +105,7 @@ pub(super) fn build(
                     .aria_label(SEARCH_LABEL),
             ),
         );
+    let field = guard_composition(field, &search);
     #[cfg(test)]
     crosshook_widgets::a11y::snapshot::record_text_input(
         &SEARCH_ID.into(),

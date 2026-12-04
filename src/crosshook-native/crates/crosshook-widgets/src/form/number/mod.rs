@@ -26,6 +26,7 @@ use gpui_component::input::{Input, MoveDown, MoveLeft, MoveRight, MoveUp};
 
 use crate::focus::layer::{FocusDown, FocusUp};
 use crate::focus::{A11y, FocusLayer, Focusable, Role, Zone};
+use crate::ime::guard_composition;
 use crate::theme::styles::{self, TextRole};
 use crate::theme::Theme;
 use state::OnChange;
@@ -127,7 +128,7 @@ impl NumberInput {
             .gap(theme.spacing(4.0))
             .when(self.invalid, |row| row.border_color(style.border_invalid))
             .when(self.disabled, |row| row.opacity(0.5))
-            .child(div().flex_1().child(field))
+            .child(guard_composition(div().flex_1().child(field), &input))
             .child(step_button(&theme, &id, &self.state, -1, enabled))
             .child(step_button(&theme, &id, &self.state, 1, enabled));
         let row = if enabled {

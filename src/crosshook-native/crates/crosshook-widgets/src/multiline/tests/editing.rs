@@ -158,3 +158,15 @@ fn enter_during_composition_commits_the_preedit_without_a_newline(cx: &mut TestA
     keys(cx, "enter");
     assert_eq!(value(&view, cx), "中文\n");
 }
+
+#[gpui::test]
+fn escape_during_composition_drops_the_preedit(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, "", Setup::default());
+    keys(cx, "tab tab");
+    type_text(cx, "note ");
+    let textarea = view.read_with(cx, |v, cx| v.state.read(cx).textarea.clone());
+    crate::form::tests::compose(&textarea, cx, "한");
+    keys(cx, "escape");
+    assert_eq!(shown(&view, cx), "note ");
+    assert_eq!(focused(&view, cx).as_deref(), Some("notes"));
+}

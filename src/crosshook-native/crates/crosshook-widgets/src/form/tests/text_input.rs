@@ -15,6 +15,7 @@ struct View {
     focus: FocusLayer,
     input: Entity<TextInputState>,
     value: String,
+    changes: usize,
     blurs: usize,
     submits: usize,
     /// Escapes that reached the field's surroundings (a dialog would close).
@@ -33,6 +34,7 @@ impl Render for View {
                 .on_change(move |value, _, cx| {
                     a.update(cx, |v, cx| {
                         v.value = value;
+                        v.changes += 1;
                         cx.notify();
                     })
                     .ok();
@@ -66,6 +68,7 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
         focus: FocusLayer::new("t", cx),
         input: cx.new(|cx| TextInputState::new(window, cx)),
         value: "Alpha".to_owned(),
+        changes: 0,
         blurs: 0,
         submits: 0,
         escapes: 0,
@@ -184,9 +187,13 @@ fn enter_during_composition_commits_the_preedit_and_does_not_submit(cx: &mut Tes
 fn escape_during_composition_cancels_the_preedit_and_stays_in_the_field(cx: &mut TestAppContext) {
     let (view, cx) = field(cx);
     keys(cx, "tab end");
+    let changes_before = view.read_with(cx, |v, _| v.changes);
     compose(&kit_input(&view, cx), cx, "にほ");
     keys(cx, "escape");
     assert_eq!(view.read_with(cx, |v, _| v.escapes), 0);
+    // Cancelling reports nothing: the preedit never reached the form.
+    assert_eq!(view.read_with(cx, |v, _| v.changes), changes_before);
+    assert_eq!(view.read_with(cx, |v, _| v.value.clone()), "Alpha");
     let shown = kit_input(&view, cx).read_with(cx, |input, _| input.value().to_string());
     assert_eq!(shown, "Alpha");
     assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("name"));

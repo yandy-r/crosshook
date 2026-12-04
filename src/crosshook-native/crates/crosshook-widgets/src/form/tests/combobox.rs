@@ -217,3 +217,16 @@ fn enter_during_composition_commits_the_preedit_and_picks_nothing(cx: &mut TestA
     assert_eq!(text(&view, cx), "geプ");
     assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("runtime"));
 }
+
+#[gpui::test]
+fn escape_during_composition_cancels_it_without_opening_the_list(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, Some(2));
+    keys(cx, "tab");
+    let input = view.read_with(cx, |v, cx| v.state.read(cx).input.clone());
+    keys(cx, "end");
+    super::compose(&input, cx, "ゲ");
+    keys(cx, "escape");
+    assert!(!is_open(&view, cx));
+    assert_eq!(text(&view, cx), "GE-Proton");
+    assert!(changes(&view, cx).is_empty());
+}
