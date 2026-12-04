@@ -1,6 +1,9 @@
 //! The command palette uses the modal host for dismissal and focus restoration.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Role, Zone};
 use crosshook_widgets::form::{TextInput, TextInputState};
@@ -22,6 +25,7 @@ pub(crate) const CONTEXT: &str = "CommandPalette";
 #[derive(Default)]
 pub(super) struct Palette {
     modal: Option<ModalId>,
+    history: Rc<Cell<(bool, bool)>>,
     recent: Vec<String>,
     save: Option<Rc<dyn Fn(Vec<String>)>>,
 }
@@ -51,7 +55,7 @@ impl Shell {
             return;
         }
         let profile = self.command_profile(cx);
-        let history = (self.can_go_back(), self.can_go_forward());
+        let history = self.palette.history.clone();
         let recent = self.palette.recent.clone();
         let input = cx.new(|cx| TextInputState::new(window, cx));
         let results = Rc::new(RefCell::new(Results {
@@ -73,11 +77,18 @@ impl Shell {
                     &results,
                     profile.as_deref(),
                     &recent,
-                    history,
+                    history.get(),
                 )
             },
             cx,
         );
+    }
+
+    /// Gives the modal builder the latest availability while the shell is rendering.
+    pub(super) fn refresh_palette_history(&self) {
+        self.palette
+            .history
+            .set((self.can_go_back(), self.can_go_forward()));
     }
 
     fn command_profile(&self, cx: &App) -> Option<String> {
@@ -261,7 +272,8 @@ fn draw(
         .iter()
         .map(|&index| modal.focus_id(commands[index].id))
         .collect();
-    let active = focused_result(focus, &enabled_ids).unwrap_or(selected);
+    let active = focused_result(focus, &enabled_ids)
+        .unwrap_or_else(|| selected.min(enabled.len().saturating_sub(1)));
     let highlighted = enabled.get(active).copied();
     let id = modal.id;
     let run = {
@@ -355,7 +367,7 @@ fn draw(
                     let focused = focused_result(&shell.focus, &enabled_ids);
                     let next = {
                         let mut results = results.borrow_mut();
-                        let current = focused.unwrap_or(results.selected);
+                        let current = focused.unwrap_or_else(|| results.selected.min(count - 1));
                         let next = match action {
                             PaletteMove::Up => current.saturating_sub(1),
                             PaletteMove::Down => (current + 1).min(count - 1),

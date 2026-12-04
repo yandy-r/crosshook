@@ -318,6 +318,7 @@ impl Render for Shell {
         // The live regions take no space and no focus.
         root = root.child(self.announcer.view());
         // Overlays last: their controls register after the base UI and paint above it.
+        self.refresh_palette_history();
         let overlays = self.overlays.clone();
         if let Some(layers) = overlays.render(&mut self.focus, window, cx) {
             root = root.child(layers);

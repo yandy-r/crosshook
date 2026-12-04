@@ -128,3 +128,22 @@ fn arrow_navigation_moves_focus_and_activation_after_tabbing_to_a_result(cx: &mu
     cx.simulate_keystrokes("enter");
     assert_eq!(route(&view, cx), Route::Community);
 }
+
+#[gpui::test]
+fn an_open_palette_refreshes_history_after_navigation_completes(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
+    super::tests::navigate(&view, cx, Route::Health);
+    cx.simulate_keystrokes("ctrl-k");
+    cx.simulate_input("go forward");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 1);
+
+    // A deferred history action can complete while the palette is open.
+    view.update_in(cx, |shell, window, cx| shell.go_back(window, cx));
+    assert_eq!(route(&view, cx), Route::Library);
+    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 1);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(route(&view, cx), Route::Health);
+    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 0);
+}

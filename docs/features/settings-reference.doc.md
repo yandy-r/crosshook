@@ -136,13 +136,17 @@ successful import, the Library toggle reads and writes
 
 If the settings file is not writable, `[ui]` changes still apply in memory for
 the rest of the session but are not persisted. A single error notification is
-shown per session when `[ui]` cannot be saved; the first failed write publishes
+shown per session when a Classic `[ui]` write fails; the first failed write publishes
 an event and logs an error, and later failures are only logged.
 Writes are spaced at least one second apart: the first change after an idle
 window is written immediately (leading write), and every change made inside
 the following one-second window coalesces into a single trailing write. A
 burst of rapid changes — for example a window resize — produces one leading
 write plus at most one trailing write.
+
+Native command palette recency uses its own coalesced writer. If that save
+fails, CrossHook logs the error and keeps the recent commands for the rest
+of the session.
 
 ## Runtime-only state
 
