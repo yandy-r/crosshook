@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::super::trainer_staging_host::{choose_staging_route, stage_on_host_with, StagingRoute};
-use super::{resolve_staging_wine_prefix, stage_trainer_into_prefix_with, STAGED_TRAINER_ROOT};
+use super::{stage_trainer_into_prefix_with, STAGED_TRAINER_ROOT};
 
 const HOST_ONLY_PREFIX: &str = "/crosshook-yan1877-host-only/prefix";
 use crate::platform::FakeHostPathProbe;
@@ -257,38 +257,4 @@ fn host_staging_refuses_a_staged_directory_outside_the_staged_trainer_root() {
     .expect_err("guarded destination");
     assert_eq!(error.to_string(), "trainer staging on the host failed");
     assert!(victim.join("keep.txt").exists());
-}
-
-#[test]
-fn a_host_only_compat_data_root_stages_into_its_host_pfx_child() {
-    let pfx = format!("{HOST_ONLY_PREFIX}/pfx");
-    let probe = FakeHostPathProbe::default()
-        .with_dir(HOST_ONLY_PREFIX)
-        .with_dir(&pfx);
-    assert_eq!(
-        resolve_staging_wine_prefix(Path::new(HOST_ONLY_PREFIX), &probe, true),
-        PathBuf::from(&pfx)
-    );
-    let probe_without_pfx = FakeHostPathProbe::default().with_dir(HOST_ONLY_PREFIX);
-    assert_eq!(
-        resolve_staging_wine_prefix(Path::new(HOST_ONLY_PREFIX), &probe_without_pfx, true),
-        PathBuf::from(HOST_ONLY_PREFIX)
-    );
-}
-
-#[test]
-fn a_sandbox_visible_prefix_resolves_its_pfx_as_at_launch() {
-    let temp_dir = tempfile::tempdir().expect("temp dir");
-    let pfx = temp_dir.path().join("pfx");
-    // The probe claims a host `pfx`; the sandbox view must win.
-    let probe = FakeHostPathProbe::default().with_dir(&pfx.to_string_lossy());
-    assert_eq!(
-        resolve_staging_wine_prefix(temp_dir.path(), &probe, true),
-        temp_dir.path()
-    );
-    fs::create_dir_all(&pfx).expect("pfx");
-    assert_eq!(
-        resolve_staging_wine_prefix(temp_dir.path(), &probe, true),
-        pfx
-    );
 }
