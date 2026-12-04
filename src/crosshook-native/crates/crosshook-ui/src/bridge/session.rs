@@ -57,6 +57,8 @@ pub struct Session {
     live: Arc<Mutex<LivePrefs>>,
     /// Latest portal appearance the listener reported.
     portal: Arc<Mutex<PortalAppearance>>,
+    #[cfg(all(test, feature = "test-support"))]
+    wait_for_worker: bool,
 }
 
 impl Session {
@@ -89,6 +91,8 @@ impl Session {
             controller: Arc::default(),
             live: Arc::new(Mutex::new(live)),
             portal: Arc::new(Mutex::new(PortalAppearance::default())),
+            #[cfg(all(test, feature = "test-support"))]
+            wait_for_worker: false,
         }
     }
 
@@ -242,6 +246,13 @@ impl Session {
         &self.handle
     }
 
+    /// Deliver fixture results without passing a GPUI scheduler waker to Tokio.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn with_synchronous_worker_results(mut self) -> Self {
+        self.wait_for_worker = true;
+        self
+    }
+
     /// Runs `work` on the app runtime (`App::spawn`), after
     /// [`runtime::assert_off_ui_thread`], and returns a future that resolves
     /// to its output; await it from [`super::call`]. Build `work` as an
@@ -251,7 +262,25 @@ impl Session {
         &self,
         work: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, ServiceError>> + 'static {
-        run_on(&self.app, work)
+        let result = run_on(&self.app, work);
+        #[cfg(all(test, feature = "test-support"))]
+        let result = {
+            let runtime = self.wait_for_worker.then(|| self.handle.clone());
+            async move {
+                if let Some(runtime) = runtime {
+                    // Pollster owns the waker. App work still runs on the fixture's Tokio runtime.
+                    let _runtime = runtime.enter();
+                    gpui::block_on(async {
+                        tokio::time::timeout(std::time::Duration::from_secs(5), result)
+                            .await
+                            .expect("fixture worker did not return within 5 seconds")
+                    })
+                } else {
+                    result.await
+                }
+            }
+        };
+        result
     }
 
     /// Re-attaches to a job by id: live events from now on, or the retained
