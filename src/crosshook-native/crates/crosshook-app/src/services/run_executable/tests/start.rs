@@ -1,6 +1,7 @@
 //! `start`: unique throwaway prefixes, key held through cleanup, user
 //! prefixes kept, conflicts and validation errors.
 
+use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use crosshook_core::run_executable::RunExecutableValidationError;
@@ -9,13 +10,37 @@ use super::{key_of, open_gate, Fixture, GATED};
 use crate::jobs::{JobSpec, Outcome};
 use crate::services::process::owner::MSG_OWNER_BUSY;
 use crate::services::process::{prefix_job_key_for_path, JobOwner, MSG_PREFIX_BUSY};
-use crate::services::run_executable::{RunCompletion, RunExecutableStartError};
+use crate::services::run_executable::{
+    RunCompletion, RunExecutableService, RunExecutableStartError,
+};
 use crate::AppErrorKind;
 
 const NATURAL_EXIT: RunCompletion = RunCompletion {
     code: Some(0),
     signal: None,
 };
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_throwaway_prefix_under_a_data_directory_alias_is_removed() {
+    let mut fixture = Fixture::new();
+    let data_dir = fixture.adhoc_root.parent().unwrap();
+    std::fs::create_dir(data_dir).unwrap();
+    let alias = fixture.root.join("data-alias");
+    symlink(data_dir, &alias).unwrap();
+    fixture.service = RunExecutableService::with_dirs(
+        fixture.jobs.clone(),
+        fixture.log.clone(),
+        alias.join("_run-adhoc"),
+    );
+    fixture.install_proton("exit 0");
+
+    let (response, mut run) = fixture.start("main", fixture.request()).await;
+    assert_eq!(run.drain().await.1, Some(NATURAL_EXIT));
+    assert!(fixture.throwaway_dirs().is_empty());
+    let prefix = Path::new(&response.result.resolved_prefix_path);
+    assert_eq!(prefix.parent(), Some(fixture.adhoc_root.as_path()));
+    assert!(alias.is_symlink());
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn same_stem_throwaway_runs_get_distinct_dirs_and_both_run() {

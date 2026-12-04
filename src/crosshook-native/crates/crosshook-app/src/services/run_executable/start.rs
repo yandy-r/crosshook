@@ -186,11 +186,22 @@ fn prepare(
     (cleanup, sweep): (CleanupFn, SweepFn),
 ) -> Result<(JobKey, RunPrefix, OwnedRun), RunExecutableStartError> {
     validate_run_executable_request(request)?;
-    let adhoc_root = match adhoc_root {
-        Some(root) => root,
-        None if request.prefix_path.trim().is_empty() => adhoc_prefix_root().map_err(core_error)?,
+    let adhoc_root = if request.prefix_path.trim().is_empty() {
+        let root = adhoc_root
+            .map_or_else(adhoc_prefix_root, Ok)
+            .map_err(core_error)?;
+        // Resolve the trusted namespace once, before provisioning its child.
+        // Launch, sweep and cleanup then use the same path even when the
+        // configured data directory is an alias.
+        std::fs::create_dir_all(&root)
+            .and_then(|()| root.canonicalize())
+            .map_err(|error| {
+                tracing::warn!(kind = ?error.kind(), "failed to prepare the temporary prefix directory");
+                AppError::new(AppErrorKind::Io, "failed to prepare the temporary prefix directory")
+            })?
+    } else {
         // An explicit prefix never touches the throwaway namespace.
-        None => PathBuf::new(),
+        PathBuf::new()
     };
     let PreparedRunExecutable {
         command,
