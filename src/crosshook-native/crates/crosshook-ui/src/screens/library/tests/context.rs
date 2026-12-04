@@ -308,17 +308,28 @@ fn shell_sizes_show_the_selected_rails_and_only_game_exit_refreshes_history(
 /// The controller legend lists Y only where the focused control has a context menu (YAN-813).
 #[gpui::test]
 fn the_controller_legend_offers_y_only_on_a_control_with_a_context_menu(cx: &mut TestAppContext) {
-    use crate::input::gamepad::Gamepad;
+    use crate::input::gamepad::{Gamepad, GamepadDeviceId, PadControl, PadEvent};
     use gpui::AppContext as _;
 
     let (view, cx, _harness) = open(cx, library_backend(), true);
     cx.simulate_resize(size(px(1920.), px(1080.)));
-    let (_tx, rx) = tokio::sync::mpsc::channel(crate::bridge::gamepad::CHANNEL_CAPACITY);
+    let (tx, rx) = tokio::sync::mpsc::channel(crate::bridge::gamepad::CHANNEL_CAPACITY);
     let gamepad = cx.update(|_, cx| cx.new(|cx| Gamepad::from_receiver(rx, cx)));
     view.update_in(cx, |shell, window, cx| {
         shell.attach_gamepad(&gamepad, window, cx);
     });
     cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert!(view
+        .read_with(cx, |shell, _| shell.drawn_legend())
+        .is_none());
+
+    let device = GamepadDeviceId(1);
+    let button = PadControl::DPadDown;
+    tx.try_send(PadEvent::ButtonPressed { device, button })
+        .unwrap();
+    tx.try_send(PadEvent::ButtonReleased { device, button })
+        .unwrap();
     cx.run_until_parked();
     let context_menu = |cx: &mut VisualTestContext| {
         view.read_with(cx, |shell, _| shell.drawn_legend())
