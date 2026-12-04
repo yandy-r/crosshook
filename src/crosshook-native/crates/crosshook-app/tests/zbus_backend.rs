@@ -4,8 +4,9 @@
 //! `crosshook-core`/`crosshook-app` pick is the one every zbus user in the
 //! process gets: native UI toolkits, ashpd and `accesskit_unix` open D-Bus
 //! connections on their own (non-Tokio) threads. With zbus's `tokio` feature
-//! those panic ("there is no reactor running"). The workspace uses `async-io`
-//! instead; `scripts/check-app-deps.sh` guards the feature, and this test
+//! those panic ("there is no reactor running"). The workspace uses zbus 6's
+//! `default-rt` (zruntime) instead, and zbus 5's `async-io` for the crates
+//! still on it; `scripts/check-app-deps.sh` guards the feature, and this test
 //! proves the behaviour on a real session bus.
 //!
 //! Without `DBUS_SESSION_BUS_ADDRESS` the test prints a skip reason and returns.

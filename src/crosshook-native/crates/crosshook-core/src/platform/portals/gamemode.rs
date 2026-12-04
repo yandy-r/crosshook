@@ -25,8 +25,8 @@ const PORTAL_GAMEMODE_INTERFACE: &str = "org.freedesktop.portal.GameMode";
 /// Shared by [`probe_and_register_via_portal`] so introspection is not duplicated.
 async fn probe_portal_interface(connection: &zbus::Connection) -> Result<bool, GameModeError> {
     let proxy = zbus::fdo::IntrospectableProxy::builder(connection)
-        .destination(PORTAL_DESKTOP_BUS)?
-        .path(PORTAL_DESKTOP_PATH)?
+        .destination(PORTAL_DESKTOP_BUS)
+        .path(PORTAL_DESKTOP_PATH)
         .build()
         .await?;
     let xml = proxy.introspect().await?;

@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use tempfile::tempdir;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use super::file::{attempt, open_all};
 use super::*;
@@ -381,17 +381,17 @@ async fn guard_handoff_keeps_the_lock_until_exit() {
     assert_contended(InstanceLock::try_acquire(&paths));
 }
 
-fn owned(value: Value<'_>) -> OwnedValue {
+fn owned(value: Variant<'_>) -> OwnedVariant {
     value.try_to_owned().unwrap()
 }
 
 #[test]
 fn platform_data_extracts_token_and_startup_id() {
     let data = HashMap::from([
-        ("activation-token".to_owned(), owned(Value::from("tok"))),
+        ("activation-token".to_owned(), owned(Variant::from("tok"))),
         (
             "desktop-startup-id".to_owned(),
-            owned(Value::from("id_TIME1")),
+            owned(Variant::from("id_TIME1")),
         ),
     ]);
     let parsed = ActivationRequest::from_platform_data(&data);
@@ -408,12 +408,12 @@ fn platform_data_extracts_token_and_startup_id() {
 #[test]
 fn platform_data_drops_untrusted_values() {
     let data = HashMap::from([
-        ("activation-token".to_owned(), owned(Value::from(42u32))),
+        ("activation-token".to_owned(), owned(Variant::from(42u32))),
         (
             "desktop-startup-id".to_owned(),
-            owned(Value::from("x".repeat(513).as_str())),
+            owned(Variant::from("x".repeat(513).as_str())),
         ),
-        ("unknown".to_owned(), owned(Value::from("tok"))),
+        ("unknown".to_owned(), owned(Variant::from("tok"))),
     ]);
     assert_eq!(
         ActivationRequest::from_platform_data(&data),
@@ -421,7 +421,7 @@ fn platform_data_drops_untrusted_values() {
     );
     let control = HashMap::from([(
         "activation-token".to_owned(),
-        owned(Value::from("tok\ninjected")),
+        owned(Variant::from("tok\ninjected")),
     )]);
     assert_eq!(
         ActivationRequest::from_platform_data(&control),
@@ -429,7 +429,7 @@ fn platform_data_drops_untrusted_values() {
     );
     let max = HashMap::from([(
         "activation-token".to_owned(),
-        owned(Value::from("x".repeat(512).as_str())),
+        owned(Variant::from("x".repeat(512).as_str())),
     )]);
     assert!(ActivationRequest::from_platform_data(&max)
         .activation_token
@@ -442,7 +442,7 @@ fn platform_data_round_trips_through_the_wire_map() {
         activation_token: Some("tok".to_owned()),
         desktop_startup_id: None,
     };
-    let wire: HashMap<String, OwnedValue> = request
+    let wire: HashMap<String, OwnedVariant> = request
         .platform_data()
         .into_iter()
         .map(|(key, value)| (key.to_owned(), owned(value)))

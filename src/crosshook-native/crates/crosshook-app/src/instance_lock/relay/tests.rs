@@ -150,7 +150,7 @@ async fn guard_installs_handler_through_the_relay() {
     assert!(matches!(handoff, Err(HandoffError::NotHeld)));
 }
 
-/// zbus (async-io backend) runs interface methods on its own executor thread,
+/// zbus (`default-rt`, zruntime) runs interface methods on its own helper thread,
 /// which has no Tokio context; the relay must not need one (YAN-2475).
 #[test]
 fn request_without_handler_works_off_the_runtime() {

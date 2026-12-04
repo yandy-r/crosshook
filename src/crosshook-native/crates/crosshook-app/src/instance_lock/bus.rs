@@ -11,7 +11,7 @@ use std::time::Duration;
 use futures_core::Stream;
 use zbus::fdo::DBusProxy;
 use zbus::names::{BusName, WellKnownName};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{DBusError, OwnedVariant, Variant};
 
 use super::relay::{ActivationRelay, RelayOutcome};
 use super::{APP_ID, OBJECT_PATH};
@@ -54,7 +54,7 @@ impl ActivationRequest {
     /// Parses untrusted `Activate` platform data: only the two known keys
     /// with string values of at most 512 bytes and no control characters are
     /// kept; everything else is ignored.
-    pub fn from_platform_data(data: &HashMap<String, OwnedValue>) -> Self {
+    pub fn from_platform_data(data: &HashMap<String, OwnedVariant>) -> Self {
         let read = |key: &str| {
             data.get(key)
                 .and_then(|value| <&str>::try_from(&**value).ok())
@@ -74,13 +74,13 @@ impl ActivationRequest {
             .or(self.desktop_startup_id.as_deref())
     }
 
-    pub(super) fn platform_data(&self) -> HashMap<&'static str, Value<'_>> {
+    pub(super) fn platform_data(&self) -> HashMap<&'static str, Variant<'_>> {
         [
             (ACTIVATION_TOKEN, &self.activation_token),
             (DESKTOP_STARTUP_ID, &self.desktop_startup_id),
         ]
         .into_iter()
-        .filter_map(|(key, value)| value.as_deref().map(|value| (key, Value::from(value))))
+        .filter_map(|(key, value)| value.as_deref().map(|value| (key, Variant::from(value))))
         .collect()
     }
 }
@@ -131,7 +131,7 @@ struct ApplicationIface {
     relay: Arc<ActivationRelay>,
 }
 
-/// Served on zbus's own executor thread (async-io backend), with no Tokio
+/// Served on zbus's own helper thread (zruntime, `default-rt`), with no Tokio
 /// context: use the relay's stored runtime handle, never ambient `tokio::`
 /// context APIs (`tokio::time`, `tokio::spawn`, `Handle::current`).
 #[zbus::interface(name = "org.freedesktop.Application")]
@@ -140,7 +140,7 @@ impl ApplicationIface {
     /// sent only after the UI handled the request (or failed to).
     async fn activate(
         &self,
-        platform_data: HashMap<String, OwnedValue>,
+        platform_data: HashMap<String, OwnedVariant>,
     ) -> Result<(), ActivateReply> {
         let request = ActivationRequest::from_platform_data(&platform_data);
         match self.relay.request(request).await {
@@ -197,9 +197,9 @@ fn sanitized(error: impl std::fmt::Display) -> String {
 
 async fn claim_at(name: &str, relay: Arc<ActivationRelay>) -> ClaimOutcome {
     let build = async {
-        zbus::connection::Builder::session()?
-            .serve_at(OBJECT_PATH, ApplicationIface { relay })?
-            .name(name)?
+        zbus::connection::Builder::session()
+            .serve_at(OBJECT_PATH, ApplicationIface { relay })
+            .name(name)
             .allow_name_replacements(false)
             .replace_existing_names(false)
             .build()
@@ -349,9 +349,7 @@ impl Session<'_> {
     /// Connects and subscribes before any ownership check, so an owner
     /// appearing in between is not missed.
     async fn connect(name: &str) -> Result<Self, ActivationError> {
-        let name = WellKnownName::try_from(name)
-            .map_err(|e| bus(e.into()))?
-            .into_owned();
+        let name = WellKnownName::try_from(name).map_err(bus)?.into_owned();
         let connection = zbus::Connection::session().await.map_err(bus)?;
         let dbus = DBusProxy::new(&connection).await.map_err(bus)?;
         let changes = dbus
@@ -419,11 +417,17 @@ impl Session<'_> {
 
 /// Maps a failed `Activate` call: our own error names first, then "nobody
 /// owns the name" (retried), then anything else as an opaque rejection.
+///
+/// zbus 6 turns an error reply whose name is a standard
+/// `org.freedesktop.DBus.Error.*` into `Error::FDO`, and any other name into
+/// `Error::MethodError`, so both carry the reply's name and detail.
 fn classify(error: zbus::Error) -> CallError {
-    let zbus::Error::MethodError(name, detail, _) = &error else {
-        return CallError::Failed(bus(error));
+    let (name, detail) = match &error {
+        zbus::Error::MethodError(name, detail, _) => (name.to_string(), detail.as_deref()),
+        zbus::Error::FDO(fdo) => (fdo.name().to_string(), fdo.description()),
+        _ => return CallError::Failed(bus(error)),
     };
-    let detail = detail.as_deref().map(sanitized).unwrap_or_default();
+    let detail = detail.map(sanitized).unwrap_or_default();
     CallError::Failed(match name.as_str() {
         ERROR_SHUTTING_DOWN => ActivationError::ShuttingDown,
         ERROR_STARTING => ActivationError::Starting,
@@ -440,3 +444,6 @@ fn classify(error: zbus::Error) -> CallError {
 fn next<S: Stream + Unpin>(stream: &mut S) -> impl Future<Output = Option<S::Item>> + '_ {
     std::future::poll_fn(move |cx| Pin::new(&mut *stream).poll_next(cx))
 }
+
+#[cfg(test)]
+mod tests;

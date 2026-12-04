@@ -39,7 +39,7 @@ struct Foreign;
 impl Foreign {
     fn activate(
         &self,
-        _platform_data: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+        _platform_data: std::collections::HashMap<String, zbus::OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
         Err(zbus::fdo::Error::Failed("not CrossHook".to_owned()))
     }
@@ -147,11 +147,8 @@ async fn activation_round_trip_over_the_session_bus() {
     // reported as a rejection with detail, not as a shutdown.
     let foreign = format!("{name}.foreign");
     let _foreign = zbus::connection::Builder::session()
-        .unwrap()
         .serve_at("/dev/crosshook/CrossHook", Foreign)
-        .unwrap()
         .name(foreign.as_str())
-        .unwrap()
         .build()
         .await
         .expect("foreign owner");

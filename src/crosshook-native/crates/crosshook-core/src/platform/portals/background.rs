@@ -18,9 +18,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
-use zvariant::OwnedObjectPath;
-use zvariant::OwnedValue;
-use zvariant::Value;
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::platform::is_flatpak;
 
@@ -160,9 +158,9 @@ async fn request_background_inner(
     // parent_window is "" because CrossHook's Tauri window is not yet
     // re-parentable via xdp-gtk/xdp-wayland handle at setup time; leaving
     // it blank is the documented default.
-    let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-    options.insert("reason", Value::from(reason));
-    options.insert("autostart", Value::from(autostart));
+    let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+    options.insert("reason", Variant::from(reason));
+    options.insert("autostart", Variant::from(autostart));
     // Do not pass a commandline — the portal infers CrossHook's from its
     // .desktop entry. Do not request dbus-activatable (false default).
 
@@ -199,7 +197,7 @@ async fn request_background_inner(
         // stream closed without a message → portal gone
         .ok_or(BackgroundError::PortalDenied)?;
 
-    let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize()?;
+    let (code, results): (u32, HashMap<String, OwnedVariant>) = msg.body().deserialize()?;
     parse_response_payload(code, &results)?;
 
     tracing::info!(
@@ -289,7 +287,7 @@ impl From<zbus::fdo::Error> for BackgroundError {
 /// [`BackgroundError::DBusProtocol`].
 pub fn parse_response_payload(
     response_code: u32,
-    results: &HashMap<String, OwnedValue>,
+    results: &HashMap<String, OwnedVariant>,
 ) -> Result<(), BackgroundError> {
     if response_code != 0 {
         return Err(BackgroundError::PortalDenied);
@@ -331,21 +329,21 @@ mod tests {
 
     #[test]
     fn parse_response_payload_success_returns_ok() {
-        let mut results: HashMap<String, OwnedValue> = HashMap::new();
+        let mut results: HashMap<String, OwnedVariant> = HashMap::new();
         results.insert(
             "background".to_string(),
-            Value::from(true).try_into().unwrap(),
+            Variant::from(true).try_into().unwrap(),
         );
         results.insert(
             "autostart".to_string(),
-            Value::from(false).try_into().unwrap(),
+            Variant::from(false).try_into().unwrap(),
         );
         parse_response_payload(0, &results).expect("success response must parse to Ok");
     }
 
     #[test]
     fn parse_response_payload_non_zero_code_is_denied() {
-        let results: HashMap<String, OwnedValue> = HashMap::new();
+        let results: HashMap<String, OwnedVariant> = HashMap::new();
         let err =
             parse_response_payload(1, &results).expect_err("non-zero response code must be Denied");
         assert!(matches!(err, BackgroundError::PortalDenied));
@@ -353,10 +351,10 @@ mod tests {
 
     #[test]
     fn parse_response_payload_background_false_is_denied() {
-        let mut results: HashMap<String, OwnedValue> = HashMap::new();
+        let mut results: HashMap<String, OwnedVariant> = HashMap::new();
         results.insert(
             "background".to_string(),
-            Value::from(false).try_into().unwrap(),
+            Variant::from(false).try_into().unwrap(),
         );
         let err = parse_response_payload(0, &results)
             .expect_err("background=false must be treated as Denied");
@@ -368,7 +366,7 @@ mod tests {
         // If the portal omits the `background` key but the response code
         // is 0 we accept the grant — the portal variant documented in
         // `01/01 desktop-portal` spec.
-        let results: HashMap<String, OwnedValue> = HashMap::new();
+        let results: HashMap<String, OwnedVariant> = HashMap::new();
         parse_response_payload(0, &results)
             .expect("missing background key + code 0 must be accepted");
     }

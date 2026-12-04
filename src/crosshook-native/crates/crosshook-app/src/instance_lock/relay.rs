@@ -71,7 +71,7 @@ impl ActivationRelay {
             }
             Err(Ready::Done(outcome)) => return outcome,
         };
-        // zbus (async-io backend) polls this on its own executor thread, which
+        // zbus (`default-rt`, zruntime) polls this on its own helper thread, which
         // has no Tokio context, so the timer runs on the stored runtime and
         // only runtime-agnostic channels are awaited here (YAN-2475).
         let timed = self

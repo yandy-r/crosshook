@@ -1,0 +1,39 @@
+//! `classify` over zbus 6's two error-reply shapes: standard
+//! `org.freedesktop.DBus.Error.*` names arrive as `Error::FDO`, others as
+//! `Error::MethodError` (covered over a real bus by `tests/instance_activation.rs`).
+
+use super::*;
+
+fn fdo(error: zbus::fdo::Error) -> zbus::Error {
+    zbus::Error::FDO(Box::new(error))
+}
+
+#[test]
+fn service_unknown_reply_means_no_owner() {
+    let error = fdo(zbus::fdo::Error::ServiceUnknown("gone".to_owned()));
+    assert!(matches!(classify(error), CallError::NoOwner));
+}
+
+#[test]
+fn name_has_no_owner_reply_means_no_owner() {
+    let error = fdo(zbus::fdo::Error::NameHasNoOwner("gone".to_owned()));
+    assert!(matches!(classify(error), CallError::NoOwner));
+}
+
+#[test]
+fn other_standard_reply_is_a_rejection_with_name_and_detail() {
+    let error = fdo(zbus::fdo::Error::Failed("not CrossHook".to_owned()));
+    let CallError::Failed(ActivationError::Rejected(detail)) = classify(error) else {
+        panic!("expected a rejection");
+    };
+    assert_eq!(detail, "org.freedesktop.DBus.Error.Failed: not CrossHook");
+}
+
+#[test]
+fn non_reply_error_is_a_bus_error() {
+    let error = zbus::Error::Failure("socket closed".to_owned());
+    assert!(matches!(
+        classify(error),
+        CallError::Failed(ActivationError::Bus(_))
+    ));
+}
