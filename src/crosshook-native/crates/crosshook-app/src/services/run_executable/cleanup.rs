@@ -6,10 +6,8 @@
 //! 1. Only a path for which [`is_throwaway_prefix_path_in`] holds against the
 //!    service's `_run-adhoc` root is ever deleted: a direct, non-empty child
 //!    of the root without `..` components. Anything else is refused.
-//! 2. Symlinks are never followed. A symlink (or file) found in place of the
-//!    prefix is removed as an entry with `remove_file`, leaving its target
-//!    alone; a real directory is removed with `std::fs::remove_dir_all`,
-//!    which does not follow symlinks inside the tree either.
+//! 2. Cleanup walks verified directory handles. A symlink found in place of
+//!    the prefix or inside it is unlinked as an entry.
 //! 3. A failed attempt (Wine processes still holding the prefix) is followed
 //!    by a kill sweep of processes using the prefix, a short settle, and a
 //!    retry; at most two retries. There is no shell `rm` fallback.
@@ -18,6 +16,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
+use crosshook_core::fs_util::remove_entry_no_follow;
 use crosshook_core::run_executable::is_throwaway_prefix_path_in;
 
 use crate::jobs::kill_processes_using_prefix;
@@ -95,14 +94,7 @@ pub(super) fn cleanup_with(
 /// One removal attempt without following symlinks; `true` once nothing is
 /// left at the path.
 fn try_remove(prefix_path: &Path) -> bool {
-    let result = match std::fs::symlink_metadata(prefix_path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return true,
-        Err(error) => Err(error),
-        // `symlink_metadata` reports a symlink as a symlink, never as the
-        // directory it points to.
-        Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(prefix_path),
-        Ok(_) => std::fs::remove_file(prefix_path),
-    };
+    let result = remove_entry_no_follow(prefix_path);
     match result {
         Ok(()) => {
             tracing::info!(prefix = %prefix_path.display(), "removed throwaway prefix");
