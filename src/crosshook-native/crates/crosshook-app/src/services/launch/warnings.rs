@@ -2,7 +2,8 @@
 //!
 //! Every collector is advisory and fail-open: an unreadable profile, an
 //! unavailable metadata store or a panicked blocking task yields no warning
-//! rather than failing the launch.
+//! rather than failing the launch. The offline advisory is the exception to
+//! the metadata rule: without the store it is still scored, uncached.
 
 use std::path::PathBuf;
 
@@ -17,6 +18,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::storage::{check_low_disk_warning, DEFAULT_LOW_DISK_WARNING_MB};
 
 use super::run_blocking;
+use crate::services::offline::readiness;
 
 /// All advisories collected for one launch.
 pub(super) struct LaunchWarnings {
@@ -49,7 +51,7 @@ pub(super) async fn collect_launch_warnings(
 }
 
 /// Non-blocking offline readiness advisory when the profile has a trainer configured.
-async fn collect_offline_warnings(
+pub(super) async fn collect_offline_warnings(
     request: &LaunchRequest,
     profiles: &ProfileStore,
     metadata: &MetadataStore,
@@ -61,9 +63,6 @@ async fn collect_offline_warnings(
     else {
         return Vec::new();
     };
-    if !metadata.is_available() {
-        return Vec::new();
-    }
     let ps = profiles.clone();
     let ms = metadata.clone();
     // `run_blocking` maps a join error (panic/cancel) to a logged, sanitized
@@ -76,11 +75,9 @@ async fn collect_offline_warnings(
         if profile.effective_profile().trainer.path.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let profile_id = match ms.lookup_profile_id(&name) {
-            Ok(Some(id)) => id,
-            Ok(None) | Err(_) => return Ok(Vec::new()),
-        };
-        let report = match ms.check_offline_readiness_for_profile(&name, &profile_id, &profile) {
+        // Scored uncached when the metadata store is unavailable, like the
+        // Offline tab, so the advisory and the tab agree.
+        let report = match readiness(&ms, &name, &profile) {
             Ok(r) => r,
             Err(_) => return Ok(Vec::new()),
         };

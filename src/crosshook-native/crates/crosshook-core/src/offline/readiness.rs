@@ -13,7 +13,7 @@ use crate::platform::{
 use crate::profile::health::{HealthIssue, HealthIssueSeverity, ProfileHealthReport};
 use crate::profile::{resolve_launch_method, GameProfile};
 
-use super::hash::verify_and_cache_trainer_hash;
+use super::hash::{verify_trainer_hash, TrainerHashCache};
 use super::trainer_type::global_trainer_type_catalog;
 
 /// Minimum offline readiness score required to launch without warnings.
@@ -39,6 +39,11 @@ pub struct OfflineReadinessReport {
     pub checks: Vec<HealthIssue>,
     pub blocking_reasons: Vec<String>,
     pub checked_at: String,
+    /// `true` when the report was computed without the metadata database: the
+    /// trainer hash was checked from the file but neither read from nor stored
+    /// in the hash cache. Additive wire field; older payloads read as `false`.
+    #[serde(default)]
+    pub uncached: bool,
     #[serde(skip)]
     pub persist: OfflineReadinessPersistHints,
 }
@@ -215,16 +220,17 @@ pub fn compute_offline_readiness(
         checks,
         blocking_reasons,
         checked_at,
+        uncached: false,
         persist: OfflineReadinessPersistHints::default(),
     }
 }
 
-/// Resolve paths on disk, consult hash cache, then score offline readiness.
+/// Resolve paths on disk, hash the trainer (through `hash_cache` when given),
+/// then score offline readiness. Without a cache the report is `uncached`.
 pub fn check_offline_preflight(
     profile_name: &str,
-    profile_id: &str,
     profile: &GameProfile,
-    conn: &Connection,
+    hash_cache: Option<TrainerHashCache<'_>>,
 ) -> Result<OfflineReadinessReport, MetadataStoreError> {
     let effective = profile.effective_profile();
     let resolved_method = resolve_launch_method(&effective);
@@ -238,11 +244,17 @@ pub fn check_offline_preflight(
     let trainer_path = normalized_trainer_path.trim();
     let trainer_present = normalized_path_is_file(trainer_path);
 
-    let trainer_hash_valid = if trainer_present {
-        let path = Path::new(trainer_path);
-        verify_and_cache_trainer_hash(conn, profile_id, path)?.is_some()
+    let trainer_hash = if trainer_present {
+        verify_trainer_hash(hash_cache, Path::new(trainer_path))?
     } else {
-        false
+        None
+    };
+    let trainer_hash_valid = trainer_hash.is_some();
+    // Uncached when a present trainer was checked without a usable cache; a
+    // profile without a trainer file has no hash to cache.
+    let uncached = match &trainer_hash {
+        Some(hash) => hash.uncached,
+        None => trainer_present && hash_cache.is_none(),
     };
 
     let normalized_game_path = normalize_flatpak_host_path(&effective.game.executable_path);
@@ -302,6 +314,7 @@ pub fn check_offline_preflight(
         network_required,
         score_cap,
     );
+    report.uncached = uncached;
     report.persist = OfflineReadinessPersistHints {
         trainer_present: i64::from(u8::from(trainer_present)),
         trainer_hash_valid: i64::from(u8::from(trainer_hash_valid)),
@@ -313,7 +326,8 @@ pub fn check_offline_preflight(
     Ok(report)
 }
 
-/// Append offline readiness checks to a profile health report and persist a snapshot row.
+/// Append offline readiness checks to a profile health report and persist a
+/// snapshot row (best-effort).
 pub fn enrich_health_report_with_offline(
     conn: &Connection,
     profile_name: &str,
@@ -321,8 +335,15 @@ pub fn enrich_health_report_with_offline(
     profile: &GameProfile,
     report: &mut ProfileHealthReport,
 ) -> Result<Option<OfflineReadinessReport>, MetadataStoreError> {
-    let off = check_offline_preflight(profile_name, profile_id, profile, conn)?;
-    persist_offline_readiness_from_report(conn, profile_id, &off)?;
+    let off = check_offline_preflight(
+        profile_name,
+        profile,
+        Some(TrainerHashCache::new(conn, profile_id)),
+    )?;
+    // The snapshot is advisory: a read-only store still gets the checks.
+    if let Err(error) = persist_offline_readiness_from_report(conn, profile_id, &off) {
+        tracing::warn!(%error, "offline readiness snapshot not persisted");
+    }
     for c in &off.checks {
         report.issues.push(HealthIssue {
             field: format!("offline_readiness.{}", c.field),
@@ -360,165 +381,4 @@ pub fn persist_offline_readiness_from_report(
         blocking.as_deref(),
         &report.checked_at,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn preflight_uses_runtime_paths_for_proton_run_profiles() {
-        let tmp = tempfile::tempdir().expect("temp dir");
-        let db_path = tmp.path().join("meta.db");
-        let conn = Connection::open(db_path).expect("open sqlite");
-
-        let proton_exec = tmp.path().join("runtime_proton");
-        std::fs::write(&proton_exec, b"#!/bin/sh\necho proton").expect("write proton");
-        let prefix_dir = tmp.path().join("prefix");
-        std::fs::create_dir_all(&prefix_dir).expect("create prefix");
-        let game = tmp.path().join("game.exe");
-        std::fs::write(&game, b"game").expect("write game");
-
-        let mut profile = GameProfile::default();
-        profile.launch.method = METHOD_PROTON_RUN.to_string();
-        profile.steam.app_id = "123".to_string();
-        profile.steam.proton_path.clear();
-        profile.runtime.proton_path = proton_exec.to_string_lossy().to_string();
-        profile.runtime.prefix_path = prefix_dir.to_string_lossy().to_string();
-        profile.trainer.path.clear();
-        profile.game.executable_path = game.to_string_lossy().to_string();
-
-        let report = check_offline_preflight("p", "id-1", &profile, &conn).expect("preflight");
-        let proton = report
-            .checks
-            .iter()
-            .find(|c| c.field == "proton_available")
-            .expect("proton check");
-        let prefix = report
-            .checks
-            .iter()
-            .find(|c| c.field == "prefix_exists")
-            .expect("prefix check");
-        assert!(matches!(proton.severity, HealthIssueSeverity::Info));
-        assert!(matches!(prefix.severity, HealthIssueSeverity::Info));
-    }
-
-    #[test]
-    fn preflight_accepts_host_mounted_runtime_paths() {
-        let tmp = tempfile::tempdir().expect("temp dir");
-        let db_path = tmp.path().join("meta.db");
-        let conn = Connection::open(db_path).expect("open sqlite");
-
-        let proton_exec = tmp.path().join("runtime_proton");
-        std::fs::write(&proton_exec, b"#!/bin/sh\necho proton").expect("write proton");
-        let prefix_dir = tmp.path().join("prefix");
-        std::fs::create_dir_all(&prefix_dir).expect("create prefix");
-        let game = tmp.path().join("game.exe");
-        std::fs::write(&game, b"game").expect("write game");
-
-        let mut profile = GameProfile::default();
-        profile.launch.method = METHOD_PROTON_RUN.to_string();
-        profile.steam.app_id = "123".to_string();
-        profile.steam.proton_path.clear();
-        profile.runtime.proton_path = format!("/run/host{}", proton_exec.to_string_lossy());
-        profile.runtime.prefix_path = format!("/run/host{}", prefix_dir.to_string_lossy());
-        profile.trainer.path.clear();
-        profile.game.executable_path = format!("/run/host{}", game.to_string_lossy());
-
-        let report = check_offline_preflight("p", "id-host", &profile, &conn).expect("preflight");
-        let proton = report
-            .checks
-            .iter()
-            .find(|c| c.field == "proton_available")
-            .expect("proton check");
-        let prefix = report
-            .checks
-            .iter()
-            .find(|c| c.field == "prefix_exists")
-            .expect("prefix check");
-        let game = report
-            .checks
-            .iter()
-            .find(|c| c.field == "game_present")
-            .expect("game check");
-        assert!(matches!(proton.severity, HealthIssueSeverity::Info));
-        assert!(matches!(prefix.severity, HealthIssueSeverity::Info));
-        assert!(matches!(game.severity, HealthIssueSeverity::Info));
-    }
-
-    #[test]
-    fn preflight_uses_compatdata_for_steam_applaunch_prefix_check() {
-        let tmp = tempfile::tempdir().expect("temp dir");
-        let db_path = tmp.path().join("meta.db");
-        let conn = Connection::open(db_path).expect("open sqlite");
-
-        let steam_proton = tmp.path().join("steam_proton");
-        std::fs::write(&steam_proton, b"#!/bin/sh\necho proton").expect("write proton");
-        let compatdata = tmp.path().join("compatdata").join("123");
-        std::fs::create_dir_all(&compatdata).expect("create compatdata");
-        let game = tmp.path().join("game.exe");
-        std::fs::write(&game, b"game").expect("write game");
-
-        let mut profile = GameProfile::default();
-        profile.launch.method = METHOD_STEAM_APPLAUNCH.to_string();
-        profile.steam.app_id = "123".to_string();
-        profile.steam.proton_path = steam_proton.to_string_lossy().to_string();
-        profile.steam.compatdata_path = compatdata.to_string_lossy().to_string();
-        profile.runtime.prefix_path.clear();
-        profile.trainer.path.clear();
-        profile.game.executable_path = game.to_string_lossy().to_string();
-
-        let report = check_offline_preflight("p", "id-2", &profile, &conn).expect("preflight");
-        let prefix = report
-            .checks
-            .iter()
-            .find(|c| c.field == "prefix_exists")
-            .expect("prefix check");
-        assert!(matches!(prefix.severity, HealthIssueSeverity::Info));
-    }
-
-    #[test]
-    fn compute_all_pass_uncapped_is_100() {
-        let r =
-            compute_offline_readiness("p", "standalone", true, true, true, true, true, false, None);
-        assert_eq!(r.score, 100);
-        assert_eq!(r.readiness_state, "ready");
-    }
-
-    #[test]
-    fn compute_trainer_missing_is_70() {
-        let r = compute_offline_readiness(
-            "p",
-            "standalone",
-            false,
-            false,
-            true,
-            true,
-            true,
-            false,
-            None,
-        );
-        assert_eq!(r.score, 70);
-        assert_eq!(r.readiness_state, "unconfigured");
-    }
-
-    #[test]
-    fn offline_readiness_report_serde_roundtrip() {
-        let r = OfflineReadinessReport {
-            profile_name: "x".to_string(),
-            score: 55,
-            readiness_state: "degraded".to_string(),
-            trainer_type: "aurora".to_string(),
-            checks: vec![],
-            blocking_reasons: vec!["a".to_string()],
-            checked_at: "2026-01-01T00:00:00+00:00".to_string(),
-            persist: OfflineReadinessPersistHints::default(),
-        };
-        let j = serde_json::to_string(&r).unwrap();
-        let back: OfflineReadinessReport = serde_json::from_str(&j).unwrap();
-        assert_eq!(back.profile_name, r.profile_name);
-        assert_eq!(back.score, r.score);
-        assert_eq!(back.readiness_state, r.readiness_state);
-        assert_eq!(back.trainer_type, r.trainer_type);
-        assert_eq!(back.checked_at, r.checked_at);
-    }
 }

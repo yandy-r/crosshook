@@ -17,9 +17,11 @@ mod tests;
 #[cfg(test)]
 mod warnings_tests;
 
+pub use crate::health::offline::UNCACHED_NOTE;
 pub use tab::{
-    OfflineEffect, OfflineIntent, OfflineTabState, HASH_UPDATE_FAILED_HELP,
-    TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
+    OfflineEffect, OfflineIntent, OfflineTabState, HASH_BASELINE_NOT_SAVED,
+    HASH_UPDATE_FAILED_HELP, TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH,
+    TRAINER_HASH_VERIFY_FAILED,
 };
 
 /// Readiness score under which a profile is flagged
@@ -85,6 +87,9 @@ pub struct OfflineReport {
     pub blocking_reasons: Vec<String>,
     /// When the check ran, as the service formats it.
     pub checked_at: String,
+    /// Computed without the metadata database: the trainer hash was not
+    /// cached.
+    pub uncached: bool,
 }
 
 /// A verified trainer hash (`HashVerifyResult`).
@@ -96,6 +101,8 @@ pub struct VerifiedTrainerHash {
     pub from_cache: bool,
     /// Size of the trainer file in bytes.
     pub file_size: u64,
+    /// No hash cache was available: the hash was not stored as a baseline.
+    pub uncached: bool,
 }
 
 /// Which readiness state the badge shows (Classic `classSuffix`).

@@ -60,6 +60,7 @@ impl LaunchOptionsPort for FixedLaunchOptions {
             checks: Vec::new(),
             blocking_reasons: Vec::new(),
             checked_at: "2026-12-01T08:30:00Z".into(),
+            uncached: false,
         }))
     }
 
@@ -71,6 +72,7 @@ impl LaunchOptionsPort for FixedLaunchOptions {
             hash: "0".repeat(64),
             from_cache: true,
             file_size: 4096,
+            uncached: false,
         }))
     }
 

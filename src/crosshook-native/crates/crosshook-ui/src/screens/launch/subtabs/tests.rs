@@ -46,6 +46,7 @@ pub(super) fn report(score: u8, blocking: &[&str]) -> OfflineReport {
         checks: Vec::new(),
         blocking_reasons: blocking.iter().map(|r| (*r).to_owned()).collect(),
         checked_at: "2026-12-02T12:00:00Z".into(),
+        uncached: false,
     }
 }
 

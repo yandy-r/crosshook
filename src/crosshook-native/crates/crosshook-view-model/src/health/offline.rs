@@ -9,6 +9,22 @@ use super::model::{Issue, Report};
 /// Field prefix of the offline checks a health report carries (Classic strips it).
 const CHECK_PREFIX: &str = "offline_readiness.";
 
+/// Shown with a report or hash computed without the metadata database.
+/// Classic mirrors it as `OFFLINE_UNCACHED_NOTE` in `OfflineReadinessPanel.tsx`.
+pub const UNCACHED_NOTE: &str =
+    "Trainer hash not cached: the metadata database is unavailable, so no baseline was stored.";
+
+/// How a [`HashCheck`] result describes the stored baseline.
+pub fn hash_baseline_text(check: &HashCheck) -> &'static str {
+    if check.uncached {
+        "not stored (metadata database unavailable)"
+    } else if check.from_cache {
+        "unchanged since the last check"
+    } else {
+        "recorded now"
+    }
+}
+
 /// One profile's offline readiness.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct OfflineReport {
@@ -26,6 +42,9 @@ pub struct OfflineReport {
     pub checks: Vec<Issue>,
     /// When it was checked (shown raw, like Classic).
     pub checked_at: String,
+    /// Computed without the metadata database: the trainer hash was not
+    /// cached. Snapshots are never uncached.
+    pub uncached: bool,
 }
 
 impl OfflineReport {
@@ -53,6 +72,7 @@ impl OfflineReport {
                 .collect(),
             checks: Vec::new(),
             checked_at: checked_at.to_owned(),
+            uncached: false,
         }
     }
 }
@@ -162,6 +182,7 @@ pub fn merged(report: &Report, scanned: Option<&OfflineReport>) -> Option<Offlin
             blocking_reasons: brief.blocking_reasons.clone(),
             checks,
             checked_at: brief.checked_at.clone(),
+            uncached: brief.uncached,
         });
     }
     if let Some(scanned) = scanned {
@@ -175,6 +196,7 @@ pub fn merged(report: &Report, scanned: Option<&OfflineReport>) -> Option<Offlin
         blocking_reasons: Vec::new(),
         checks,
         checked_at: report.checked_at.clone(),
+        uncached: false,
     })
 }
 
@@ -230,6 +252,9 @@ pub struct HashCheck {
     pub from_cache: bool,
     /// File size in bytes.
     pub file_size: u64,
+    /// No hash cache was available: the hash was neither compared with nor
+    /// stored as a baseline.
+    pub uncached: bool,
 }
 
 #[cfg(test)]
@@ -302,6 +327,13 @@ mod tests {
         });
         let brief = merged(&report, Some(&scanned)).expect("brief");
         assert_eq!((brief.score, brief.checks.len()), (90, 1));
+        assert!(!brief.uncached);
+        report.offline = Some(OfflineBrief {
+            score: 90,
+            uncached: true,
+            ..OfflineBrief::default()
+        });
+        assert!(merged(&report, Some(&scanned)).expect("brief").uncached);
         report.issues.clear();
         report.offline = None;
         assert_eq!(merged(&report, None), None);

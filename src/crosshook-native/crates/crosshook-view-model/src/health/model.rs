@@ -116,6 +116,8 @@ pub struct OfflineBrief {
     pub blocking_reasons: Vec<String>,
     /// When the readiness was checked.
     pub checked_at: String,
+    /// The trainer hash was checked without a usable cache.
+    pub uncached: bool,
 }
 
 /// One profile's enriched health report.

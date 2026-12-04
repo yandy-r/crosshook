@@ -82,6 +82,10 @@ pub struct HealthDashboard {
     offline_live: Option<Vec<OfflineReport>>,
     /// The live offline scan was started (once per page).
     offline_started: bool,
+    /// A live offline scan is in flight.
+    offline_scanning: bool,
+    /// Another scan was asked for while one ran: it starts when that one ends.
+    offline_rescan: bool,
     trainer_catalog: Option<Arc<TrainerCatalog>>,
     trainer_types_requested: bool,
     trainer_catalog_failed: bool,
@@ -461,26 +465,14 @@ impl ViewModel for HealthDashboard {
             HealthIntent::StartupOfflineLoaded(_) | HealthIntent::StartupOfflineFinished => {
                 self.scan_offline()
             }
-            HealthIntent::OfflineScanned(result) => {
-                self.offline_scanned(result);
-                Vec::new()
-            }
+            HealthIntent::OfflineScanned(result) => self.offline_scanned(result),
             HealthIntent::TrainerInfoOpened => self.trainer_info_opened(),
             HealthIntent::TrainerTypesLoaded(result) => {
                 self.trainer_types_loaded(result);
                 Vec::new()
             }
             HealthIntent::VerifyHash(name) => self.verify_hash(name),
-            HealthIntent::HashVerified { name, result } => {
-                let verified = result.is_ok();
-                self.hashes.insert(name.clone(), Some(result));
-                // The readiness score and its blocking reasons count the hash: re-check
-                // the profile so the badge follows.
-                if verified {
-                    return self.reduce(HealthIntent::Recheck(name));
-                }
-                Vec::new()
-            }
+            HealthIntent::HashVerified { name, result } => self.hash_verified(name, result),
             HealthIntent::StartupVersionScanLoaded(result) => {
                 self.startup_versions_loaded(result);
                 Vec::new()

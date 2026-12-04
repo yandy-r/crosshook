@@ -23,6 +23,10 @@ function checkIcon(severity: HealthIssue['severity']): string {
   }
 }
 
+/** Mirrors the native UI's `UNCACHED_NOTE` (crosshook-view-model `health::offline`). */
+export const OFFLINE_UNCACHED_NOTE =
+  'Trainer hash not cached: the metadata database is unavailable, so no baseline was stored.';
+
 type OfflineReadinessPanelProps = {
   report: OfflineReadinessReport | null;
   error?: string | null;
@@ -83,6 +87,11 @@ export function OfflineReadinessPanel({ report, error, loading }: OfflineReadine
         </ul>
       ) : null}
       {report && !loading ? <p className="crosshook-preview-modal__timestamp">Checked {report.checked_at}</p> : null}
+      {report?.uncached ? (
+        <p className="crosshook-launch-panel__feedback-help" role="note">
+          {OFFLINE_UNCACHED_NOTE}
+        </p>
+      ) : null}
     </div>
   );
 }

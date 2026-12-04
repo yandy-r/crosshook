@@ -17,6 +17,7 @@ fn aurora_profile() -> Backend {
         trainer_type: "aurora".into(),
         blocking_reasons: vec!["Trainer hash not verified".into()],
         checked_at: "2026-12-01T00:00:00Z".into(),
+        uncached: false,
     });
     Backend {
         catalog: TrainerCatalog {
@@ -114,6 +115,7 @@ fn verify_copy_and_the_guide_go_through_the_service_and_adapters(cx: &mut TestAp
         hash: "ab12cd".into(),
         from_cache: true,
         file_size: 2048,
+        uncached: false,
     }));
     let o = open(cx, backend);
     let prefix = open_dialog(&o, cx);

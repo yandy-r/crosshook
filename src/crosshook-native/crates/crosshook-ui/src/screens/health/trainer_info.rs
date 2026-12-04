@@ -160,11 +160,7 @@ impl Info {
                 "SHA-256 {} · {} bytes · {}",
                 sanitize(&check.hash, 64, ""),
                 check.file_size,
-                if check.from_cache {
-                    "unchanged since the last check"
-                } else {
-                    "recorded now"
-                }
+                offline::hash_baseline_text(check)
             ),
             HashState::Done(Err(error)) => hash_error(error).to_owned(),
         }
@@ -194,9 +190,6 @@ fn hash_error(error: &ServiceError) -> &'static str {
         ServiceErrorKind::Validation { .. } => "This profile has no trainer path to verify.",
         ServiceErrorKind::NotFound => {
             "The trainer file is missing or unreadable, or the profile no longer exists."
-        }
-        ServiceErrorKind::Unavailable => {
-            "Hash checks need the metadata store, which is unavailable."
         }
         _ => "The trainer hash could not be verified.",
     }
@@ -455,5 +448,27 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("/x"), "errors stay path-free");
+    }
+
+    #[test]
+    fn hash_line_says_when_no_baseline_was_stored() {
+        let mut i = info(None, false);
+        let check = |from_cache, uncached| HashCheck {
+            hash: "ab12".into(),
+            from_cache,
+            file_size: 4,
+            uncached,
+        };
+        i.hash = HashState::Done(Ok(check(false, true)));
+        assert!(
+            i.hash_line()
+                .ends_with("not stored (metadata database unavailable)"),
+            "{}",
+            i.hash_line()
+        );
+        i.hash = HashState::Done(Ok(check(false, false)));
+        assert!(i.hash_line().ends_with("recorded now"));
+        i.hash = HashState::Done(Ok(check(true, false)));
+        assert!(i.hash_line().ends_with("unchanged since the last check"));
     }
 }
