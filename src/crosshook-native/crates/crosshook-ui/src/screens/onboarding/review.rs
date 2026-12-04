@@ -217,7 +217,7 @@ fn required_fields(
         .flex_col()
         .gap(theme.spacing(4.0))
         .children(rows);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
         REQUIRED_LIST_KEY.to_owned(),
         None,

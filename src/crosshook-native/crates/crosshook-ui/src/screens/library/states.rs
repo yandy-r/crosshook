@@ -222,7 +222,7 @@ fn items(
                     .size_full(),
                 );
             }
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             crosshook_widgets::a11y::snapshot::record_element(
                 item_key,
                 Some(id.to_owned()),

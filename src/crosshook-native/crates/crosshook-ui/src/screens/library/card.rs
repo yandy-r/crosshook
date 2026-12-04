@@ -147,9 +147,9 @@ pub(super) fn control(
             cx.stop_propagation();
             on_click(window, cx);
         });
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
         accessibility_id,
         Some(item_key(tile.index)),
@@ -266,7 +266,7 @@ pub(super) fn heart(
     // Without a metadata store the button does nothing; screen readers hear it as unavailable.
     .map(|el| crosshook_widgets::a11y::with_disabled(el, !enabled));
     // Re-record with the toggled and disabled states set above.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element_state(
         format!("{}.favorite", item_key(tile.index)),
         Some(item_key(tile.index)),

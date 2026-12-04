@@ -24,7 +24,7 @@ pub(super) fn list_item(
         )
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn record(
     list: &'static str,
     item: ItemContext,
