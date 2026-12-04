@@ -45,7 +45,8 @@ fn open_assign_by_keyboard(view: &Entity<Shell>, cx: &mut VisualTestContext) {
     assert_eq!(depth(view, cx), 1, "the assign popover is open");
 }
 
-/// `collections.spec.ts` "assign menu … keyboard navigates": arrows rove over the collection
+/// Classic: collections.spec.ts › assign menu opens on library card context menu and keyboard
+/// navigates: arrows rove over the collection
 /// rows and New collection… and wrap; Escape closes and focus returns to the card.
 #[gpui::test]
 fn the_assign_popover_roves_wraps_and_closes_with_escape(cx: &mut TestAppContext) {
@@ -133,4 +134,53 @@ fn the_assign_popover_is_operable_by_controller_only(cx: &mut TestAppContext) {
         Some(FocusId::from(crate::screens::library::grid::GRID_ID))
     );
     assert_eq!(store.0.borrow().writes.len(), 1);
+}
+
+/// Classic: collections.spec.ts › assign menu opens on library card context menu and keyboard
+/// navigates (the accessible half): the popover is a named menu whose stops are one menu item
+/// per collection ("Add to ..." or "Remove from ...") and "New collection...", each named, and
+/// focus walks exactly those stops in order.
+#[gpui::test]
+fn the_assign_popover_stops_are_named_menu_items(cx: &mut TestAppContext) {
+    use crate::screens::a11y_names::{audit, recorded};
+    use crosshook_widgets::a11y::snapshot;
+    use gpui::accesskit::Role;
+
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    let (view, cx, _store) = open_with_collections(cx);
+    open_assign_by_keyboard(&view, cx);
+
+    let nodes = recorded(cx);
+    let menu: Vec<_> = nodes
+        .iter()
+        .filter(|(key, role, _)| key.starts_with("overlay.") && *role == Role::Menu)
+        .collect();
+    assert_eq!(menu.len(), 1, "one named popover: {nodes:?}");
+    assert!(!menu[0].2.trim().is_empty(), "the popover is named");
+
+    let items: Vec<(String, String)> = nodes
+        .iter()
+        .filter(|(_, role, _)| *role == Role::MenuItem)
+        .map(|(key, _, name)| (key.clone(), name.clone()))
+        .collect();
+    let names: Vec<&str> = items.iter().map(|(_, name)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Add to RPGs", "Add to Co-op", "New collection\u{2026}"],
+        "{items:?}"
+    );
+
+    // The keyboard walks these same stops, in this order, and wraps.
+    let mut walked = vec![focused_id(&view, cx)];
+    for _ in 1..items.len() {
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        walked.push(focused_id(&view, cx));
+    }
+    let keys: Vec<String> = items.into_iter().map(|(key, _)| key).collect();
+    assert_eq!(walked, keys, "focus rests on each named item in turn");
+
+    let report = audit(cx, Some("overlay."));
+    assert!(report.interactive >= 3, "{report:?}");
+    report.assert_clean();
 }

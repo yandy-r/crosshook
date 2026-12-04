@@ -117,7 +117,7 @@ impl HistoryPanel {
                     let activate = activate.clone();
                     let row = timeline_row(revision, &profile, selected, item, rows.len(), &theme)
                         .on_a11y_action(AccessibleAction::Click, move |_, _, cx| activate(id, cx));
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "test-support"))]
                     row::record("config-history.timeline", item, &row, _cx);
                     row.into_any_element()
                 }
@@ -293,7 +293,7 @@ impl HistoryPanel {
                 move |item, _, _cx| {
                     let field = &data.fields.as_ref().expect("semantic rows")[item.index];
                     let row = diff::semantic_row(field, item, count, &theme);
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "test-support"))]
                     row::record("config-history.diff", item, &row, _cx);
                     row.into_any_element()
                 },
@@ -347,7 +347,7 @@ impl HistoryPanel {
                                 toggle(item.index, cx);
                             })
                     });
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "test-support"))]
                     row::record("config-history.diff", item, &row, _cx);
                     row.into_any_element()
                 },

@@ -32,6 +32,12 @@ pub struct Recorder(RefCell<Vec<Recorded>>);
 
 impl Global for Recorder {}
 
+/// Whether a [`Recorder`] is set: the one lookup that lets every `record_*` return before it
+/// builds a node.
+fn recording(cx: &App) -> bool {
+    cx.try_global::<Recorder>().is_some()
+}
+
 fn push(
     cx: &App,
     key: String,
@@ -111,6 +117,9 @@ pub(crate) fn record_element_with_flags<E: Element>(
     focused: bool,
     cx: &App,
 ) {
+    if !recording(cx) {
+        return;
+    }
     let Some(role) = element.a11y_role() else {
         return;
     };
@@ -130,6 +139,9 @@ pub fn record_text_input(
     focused: bool,
     cx: &App,
 ) {
+    if !recording(cx) {
+        return;
+    }
     let masked = value.is_none();
     let mut node = accesskit::Node::new(if masked {
         accesskit::Role::PasswordInput
@@ -156,6 +168,9 @@ pub fn record_text_input(
 
 /// Records the announcer's two regions.
 pub(crate) fn record_regions(polite: &RegionNodes, assertive: &RegionNodes, cx: &App) {
+    if !recording(cx) {
+        return;
+    }
     for (key, region) in [("live.polite", polite), ("live.assertive", assertive)] {
         let mut node = accesskit::Node::new(region.role);
         let mut children = Vec::new();
@@ -166,6 +181,9 @@ pub(crate) fn record_regions(polite: &RegionNodes, assertive: &RegionNodes, cx: 
 
 /// Records a log view's node and rows.
 pub fn record_log(key: &str, log: &LogA11y, cx: &App) {
+    if !recording(cx) {
+        return;
+    }
     let element = log.clone().apply(gpui::div().id("recorded-log"));
     let mut node = accesskit::Node::new(element.a11y_role().unwrap_or(accesskit::Role::Log));
     element.write_a11y_info(&mut node);

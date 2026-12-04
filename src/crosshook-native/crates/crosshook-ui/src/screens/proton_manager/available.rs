@@ -95,9 +95,9 @@ pub(super) fn build(
     } else {
         let render = {
             let (screen, theme, rows) = (screen.clone(), theme.clone(), rows.clone());
-            move |ctx: ItemContext, _: &mut Window, _: &mut App| -> AnyElement {
+            move |ctx: ItemContext, _: &mut Window, cx: &mut App| -> AnyElement {
                 match rows.get(ctx.index) {
-                    Some(row) => item(&screen, &theme, &locale, row, &ctx, rows.len()),
+                    Some(row) => item(&screen, &theme, &locale, row, &ctx, rows.len(), cx),
                     None => div().into_any_element(),
                 }
             }
@@ -148,6 +148,7 @@ fn item(
     row: &Row,
     ctx: &ItemContext,
     count: usize,
+    cx: &App,
 ) -> AnyElement {
     let caption = release_caption(
         locale,
@@ -222,7 +223,7 @@ fn item(
                 .apply(div())
                 .child(caption)
         }));
-    div()
+    let element = div()
         .id(gpui::ElementId::NamedInteger(
             "proton-manager.available.item".into(),
             ctx.index as u64,
@@ -254,8 +255,18 @@ fn item(
                 }))
                 .child(info)
                 .child(install),
-        )
-        .into_any_element()
+        );
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(
+        format!("{LIST_ID}.item.{}", ctx.index),
+        Some(LIST_ID.to_owned()),
+        &element,
+        ctx.focused,
+        cx,
+    );
+    element.into_any_element()
 }
 
 fn empty(

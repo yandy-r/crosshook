@@ -256,3 +256,88 @@ fn validation_map_matches_typescript() {
         );
     }
 }
+
+/// Classic: pipeline.spec.ts › launch pipeline visualization › warning-severity validation does
+/// not produce error nodes.
+///
+/// Classic's `derivePipelineNodes` promotes only `fatal` issues, so a preview that carries
+/// warnings (one tied to the prefix by its `runtime_prefix_missing` code, one without a code, so
+/// it belongs to the Launch summary) leaves every node `Configured`.
+#[test]
+fn warning_severity_issues_do_not_produce_error_nodes() {
+    use super::preview::{Severity, ValidationIssue};
+
+    let cases: Vec<PipelineCase> = parse(fixture!("pipeline"));
+    let ready = cases
+        .into_iter()
+        .find(|case| case.name == "trainer attached ready")
+        .expect("the fixture has a fully resolved proton_run preview");
+    let mut preview = ready.preview.expect("a tier-2 preview");
+    assert!(
+        preview.validation.issues.is_empty(),
+        "the base preview is clean"
+    );
+    preview.validation.issues = vec![
+        ValidationIssue {
+            message: "Prefix directory does not exist yet".to_owned(),
+            severity: Severity::Warning,
+            code: Some("runtime_prefix_missing".to_owned()),
+        },
+        ValidationIssue {
+            message: "Something worth a look".to_owned(),
+            severity: Severity::Warning,
+            code: None,
+        },
+    ];
+    assert_eq!(
+        node_for_code(Some("runtime_prefix_missing")),
+        PipelineNodeId::WinePrefix,
+        "the coded warning targets the prefix node"
+    );
+
+    let nodes = derive_pipeline(
+        LaunchMethod::ProtonRun,
+        ready.profile.as_ref(),
+        Some(&preview),
+        LaunchPhase::Idle,
+        &[],
+    );
+    let ids: Vec<_> = nodes.iter().map(|n| n.id).collect();
+    assert_eq!(
+        ids,
+        [
+            PipelineNodeId::Game,
+            PipelineNodeId::WinePrefix,
+            PipelineNodeId::Proton,
+            PipelineNodeId::Trainer,
+            PipelineNodeId::Optimizations,
+            PipelineNodeId::Launch,
+        ]
+    );
+    assert!(
+        nodes
+            .iter()
+            .all(|n| n.status == PipelineNodeStatus::Configured),
+        "warnings never promote a node to Error: {nodes:?}"
+    );
+    // Contrast: the same issues as fatal do block the prefix node and the launch.
+    for issue in &mut preview.validation.issues {
+        issue.severity = Severity::Fatal;
+    }
+    let blocked = derive_pipeline(
+        LaunchMethod::ProtonRun,
+        ready.profile.as_ref(),
+        Some(&preview),
+        LaunchPhase::Idle,
+        &[],
+    );
+    let status = |id| blocked.iter().find(|n| n.id == id).map(|n| n.status);
+    assert_eq!(
+        status(PipelineNodeId::WinePrefix),
+        Some(PipelineNodeStatus::Error)
+    );
+    assert_eq!(
+        status(PipelineNodeId::Launch),
+        Some(PipelineNodeStatus::Error)
+    );
+}

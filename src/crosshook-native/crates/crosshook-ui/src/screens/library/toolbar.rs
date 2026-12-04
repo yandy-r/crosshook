@@ -106,7 +106,7 @@ pub(super) fn build(
             ),
         );
     let field = guard_composition(field, &search);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_text_input(
         &SEARCH_ID.into(),
         SEARCH_LABEL,

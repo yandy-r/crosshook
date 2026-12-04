@@ -41,8 +41,8 @@ use crate::widgets::platform_banner::{
     GAMESCOPE_DISMISS_ID, GAMESCOPE_ID, GAMESCOPE_TEXT, PLATFORM_GAMESCOPE_ID, PLATFORM_STATUS_ID,
 };
 
-const PROFILE: &str = "Synthetic Quest";
-const PREFIX: &str = "/pfx/quest";
+pub(super) const PROFILE: &str = "Synthetic Quest";
+pub(super) const PREFIX: &str = "/pfx/quest";
 const UMU: &str = "nag.umu_run";
 const UMU_COPY: &str = "nag.umu_run.copy";
 const UMU_DISMISS: &str = "nag.umu_run.dismiss";
@@ -51,7 +51,7 @@ const DECK_DISMISS: &str = "nag.steam_deck_caveats.dismiss";
 const GAME: &str = "launch.game";
 
 /// Every call the nag port and the launch runner saw, on one timeline.
-type Log = Rc<RefCell<Vec<String>>>;
+pub(super) type Log = Rc<RefCell<Vec<String>>>;
 
 fn log(log: &Log, call: impl Into<String>) {
     log.borrow_mut().push(call.into());
@@ -82,7 +82,7 @@ impl Render for Host {
 
 /// A launch runner that answers at once and logs every call to the shared timeline.
 #[derive(Clone)]
-struct FakeLaunch(Log);
+pub(super) struct FakeLaunch(pub(super) Log);
 
 impl LaunchPort for FakeLaunch {
     fn load_target(&self, name: String) -> LocalFuture<Result<LaunchTarget, ServiceError>> {

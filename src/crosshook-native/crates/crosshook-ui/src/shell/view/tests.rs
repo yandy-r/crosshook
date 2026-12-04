@@ -33,12 +33,14 @@ const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/shell_layout.txt"
 );
-/// The acceptance sizes.
-const SIZES: [(f32, f32); 4] = [
+/// The acceptance sizes, and the 1024x800 deck window the Classic smoke suite drew
+/// (`console chrome smoke`).
+const SIZES: [(f32, f32); 5] = [
     (1280.0, 800.0),
     (1440.0, 900.0),
     (2560.0, 1440.0),
     (3440.0, 1440.0),
+    (1024.0, 800.0),
 ];
 pub(super) const DEFAULTS: LayoutPrefs = LayoutPrefs {
     sidebar_collapsed: false,
@@ -489,7 +491,7 @@ fn f6_cycles_the_routes_focus_zones(cx: &mut TestAppContext) {
 }
 
 /// Delivers the window's pending next-frame callbacks and returns how many ran.
-fn next_frame(cx: &mut VisualTestContext) -> usize {
+pub(super) fn next_frame(cx: &mut VisualTestContext) -> usize {
     let ran = cx.update(gpui::Window::simulate_next_frame);
     cx.run_until_parked();
     ran

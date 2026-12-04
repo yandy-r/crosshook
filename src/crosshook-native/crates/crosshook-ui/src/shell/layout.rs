@@ -377,6 +377,22 @@ mod tests {
         );
     }
 
+    /// Classic: smoke.spec.ts › "console chrome smoke › renders the compact status bar at deck
+    /// width (1024×800)".
+    #[test]
+    fn deck_width_draws_the_compact_status_bar_with_a_rail_and_no_inspector() {
+        for route in Route::ALL {
+            let deck = layout(1024.0, 800.0, route, false);
+            assert_eq!(deck.key.bucket, Bucket::Deck, "{route:?}");
+            assert_eq!(deck.console, ConsoleMode::StatusBar, "{route:?}");
+            assert_eq!(deck.sidebar, SidebarVariant::Rail, "{route:?}");
+            assert!(!deck.inspector && !deck.context_rail, "{route:?}");
+            let regions = deck.regions((1024.0, 800.0), PREFS, 1.0);
+            assert_eq!(regions.console.h, STATUS_BAR_HEIGHT, "{route:?}");
+            assert!(regions.inspector.is_none(), "{route:?}");
+        }
+    }
+
     #[test]
     fn inspector_and_context_rail_need_the_route_and_the_width() {
         assert!(layout(1280.0, 800.0, Route::Library, false).inspector);

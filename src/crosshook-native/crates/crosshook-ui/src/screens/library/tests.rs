@@ -23,11 +23,13 @@ use crate::shell::{Shell, ShellHost};
 
 mod a11y;
 mod add_game;
+mod audit;
 mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
 mod instance_warning;
+mod motion;
 mod navigation;
 mod scale;
 mod version;

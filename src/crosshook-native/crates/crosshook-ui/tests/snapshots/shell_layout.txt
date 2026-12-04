@@ -23,3 +23,8 @@ body 2556x1108+264+52
 console 2556x280+264+1160
 inspector 320x1440+2820+0
 context-rail 300x1440+3140+0
+## 1024x800 deck sidebar=Rail console=StatusBar
+sidebar 56x800+0+0
+header 968x52+56+0
+body 968x712+56+52
+console 968x36+56+764

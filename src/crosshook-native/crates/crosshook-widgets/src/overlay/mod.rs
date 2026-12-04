@@ -88,6 +88,7 @@ pub use model::{
 };
 pub use model::{
     Severity, ToastAction, ToastCloseReason, ToastId, ToastQueue, ToastSpec, TooltipTrigger,
+    TOOLTIP_DELAY,
 };
 pub use placement::{Align, AnchorTarget, Placement, Side};
 pub use triggers::context_menu::context_menu;

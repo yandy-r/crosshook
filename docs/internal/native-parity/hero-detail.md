@@ -65,13 +65,15 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 
 ## Responsive (Playwright `smoke.spec.ts`)
 
+Every Classic test maps to its native test in the [Classic test map](classic-test-map.md).
+
 | Scenario                                                              | Native                                                                                 | Status | Test / note                                                                    |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------ |
 | "hero detail opens and Back returns to library grid at desktop width" | 1920x1080: desk bucket, inspector rail                                                 | Ported | core_loop Back test; pixel snapshot `hero-detail-1920x1080`                    |
 | "hero detail overview deep-link opens launch options tab"             | the card's Launch button opens the tab                                                 | Ported | `LibraryCard` Launch → `open_detail(LaunchOptions)`                            |
-| "hero detail works at deck width without inspector" (1024x800)        | Deck bucket (below 1100): no inspector, status-bar console                             | Ported | `shell/view/tests.rs` `layout_snapshots_match_at_the_acceptance_sizes`         |
-| "hero detail responsive no-horizontal-overflow"                       | the page scrolls vertically only                                                       | Ported | `hero_layout.txt`; pixel snapshots at 1280, 1920 and 3440                      |
-| "launch pipeline node count is stable on hero detail launch options"  | `launch_pipeline.txt`                                                                  | Ported | `pipeline_snapshots_match_for_every_fixture_state_at_deck_and_desk_widths`     |
+| "hero detail works at deck width without inspector" (1024x800)        | Deck bucket (below 1100): no inspector, status-bar console                             | Ported | `hero/tests/page.rs` `hero_detail_works_at_deck_width_without_the_inspector`   |
+| "hero detail responsive no-horizontal-overflow"                       | the page scrolls vertically only                                                       | Ported | `hero/tests/page.rs` `the_{launch_options,profiles}_tab_does_not_overflow_…`   |
+| "launch pipeline node count is stable on hero detail launch options"  | `launch_pipeline.txt`                                                                  | Ported | core_loop `the_launch_options_tab_draws_the_six_proton_run_pipeline_nodes…`    |
 | Context rail at ultrawide (3440x1440)                                 | drawn next to the inspector from 3300 px (Classic's `CONTEXT_RAIL_MIN_VIEWPORT_WIDTH`) | Ported | pixel snapshot `hero-detail-3440x1440`; `shell_sizes_show_the_selected_rails…` |
 
 ## Snapshots

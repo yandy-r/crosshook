@@ -52,7 +52,7 @@ fn section(view: &Entity<Shell>, cx: &mut VisualTestContext) -> SettingsSection 
     page(view, cx).read_with(cx, |s, _| s.view_model().section())
 }
 
-fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &str) {
+pub(super) fn focus(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &str) {
     let id = crosshook_widgets::focus::FocusId::from(id.to_owned());
     let done = view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx));
     assert!(done, "could not focus {id}");
@@ -73,7 +73,11 @@ fn pad(cx: &mut VisualTestContext, intent: GamepadIntent) {
 }
 
 /// Presses Tab from the focused control `steps` times; every id reached, in order.
-fn tab_walk(view: &Entity<Shell>, cx: &mut VisualTestContext, steps: usize) -> Vec<String> {
+pub(super) fn tab_walk(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    steps: usize,
+) -> Vec<String> {
     let mut reached: Vec<String> = focused(view, cx).into_iter().collect();
     for _ in 0..steps {
         key(cx, "tab");

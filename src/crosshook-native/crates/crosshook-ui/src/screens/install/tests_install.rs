@@ -19,7 +19,7 @@ use gpui::TestAppContext;
 
 use crate::bridge::{InstalledGame, LogUpdate};
 
-fn installed(profile_name: &str) -> InstalledGame {
+pub(super) fn installed(profile_name: &str) -> InstalledGame {
     InstalledGame {
         result: InstallResult {
             succeeded: true,

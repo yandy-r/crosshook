@@ -145,6 +145,7 @@ fn new_collection_checks_the_name_creates_and_adds_the_game(cx: &mut TestAppCont
     );
 }
 
+/// Classic: collections.spec.ts › create collection flow via sidebar CTA.
 #[gpui::test]
 fn sidebar_creates_and_renames_collections(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);
@@ -158,6 +159,18 @@ fn sidebar_creates_and_renames_collections(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(store.0.borrow().created, ["Racing"]);
     assert_eq!(depth(&view, cx), 0);
+    // The new "Racing" row appears in the sidebar beside the existing ones.
+    let names: Vec<String> = view.read_with(cx, |shell, _| {
+        shell
+            .collection_rows()
+            .iter()
+            .map(|row| row.name.clone())
+            .collect()
+    });
+    assert!(
+        names.contains(&"Racing".to_owned()),
+        "sidebar rows: {names:?}"
+    );
 
     // A row opens the view modal; its Edit (focused first) stacks the edit dialog.
     focus(&view, cx, "nav.collection.rpg");

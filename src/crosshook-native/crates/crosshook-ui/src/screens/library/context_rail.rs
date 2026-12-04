@@ -35,7 +35,7 @@ pub(crate) fn build(
         None => readiness.child(muted(theme, "Checking host readiness…")),
     };
     let pins: Vec<_> = view.vm.favorites().map(|card| card.name.clone()).collect();
-    let (activity, sessions) = history_sections(view, theme);
+    let (activity, sessions) = history_sections(view, theme, cx);
     let mut pinned = section(theme, "Pinned profiles");
     if pins.is_empty() {
         pinned = pinned.child(muted(
@@ -68,7 +68,7 @@ pub(crate) fn build(
         .into_any_element()
 }
 
-fn history_sections(view: &LibraryScreen, theme: &Theme) -> (Div, Div) {
+fn history_sections(view: &LibraryScreen, theme: &Theme, cx: &App) -> (Div, Div) {
     let activity = section(theme, "7-day activity");
     let sessions = section(theme, "Recent successful sessions");
     let Some(card) = view.vm.selected() else {
@@ -105,7 +105,7 @@ fn history_sections(view: &LibraryScreen, theme: &Theme) -> (Div, Div) {
             } else {
                 sessions.children(rows.into_iter().map(|row| launch_row(theme, row)))
             };
-            (activity.child(chart(theme, &history.days)), sessions)
+            (activity.child(chart(theme, &history.days, cx)), sessions)
         }
         Some(Err(error)) => (
             activity.child(muted(theme, error.message.clone())),
@@ -118,7 +118,7 @@ fn history_sections(view: &LibraryScreen, theme: &Theme) -> (Div, Div) {
     }
 }
 
-fn chart(theme: &Theme, days: &[ActivityDay; 7]) -> AnyElement {
+fn chart(theme: &Theme, days: &[ActivityDay; 7], cx: &App) -> AnyElement {
     let scale = days
         .iter()
         .map(|day| day.launches)
@@ -159,13 +159,24 @@ fn chart(theme: &Theme, days: &[ActivityDay; 7]) -> AnyElement {
             )
             .child(muted(theme, day.weekday()))
     });
-    div()
+    let element = div()
         .id("library.activity-chart")
         .role(gpui::Role::Image)
         .aria_label(summary)
         .h(theme.scaled(88.0))
         .flex()
         .gap(theme.spacing(4.0))
-        .children(bars)
-        .into_any_element()
+        .children(bars);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    // A plain div is invisible to the recorder: record the chart so tests see its role and name.
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(
+        "library.activity-chart".to_owned(),
+        None,
+        &element,
+        false,
+        cx,
+    );
+    element.into_any_element()
 }

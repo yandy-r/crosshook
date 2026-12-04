@@ -8,6 +8,8 @@ use crosshook_widgets::focus::{FocusId, Zone};
 use crosshook_widgets::overlay::DismissOverlayBack;
 use gpui::{App, AppContext as _, Entity, TestAppContext};
 
+mod a11y;
+
 use super::super::tests::{host, DEFAULTS};
 use super::super::ShellHost;
 use super::Shell;

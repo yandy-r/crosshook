@@ -54,6 +54,12 @@ pub struct Harness {
 /// Opens the shell on the Library, waits for the cards, and keeps everything
 /// alive for the test.
 pub fn open(cx: &mut TestAppContext) -> Harness {
+    open_at_viewport(cx, VIEWPORT)
+}
+
+/// [`open`] at a `(width, height)` logical viewport, for flows whose layout depends on the
+/// breakpoint (the console is a drawer on a wide window, a status bar on the deck).
+pub fn open_at_viewport(cx: &mut TestAppContext, viewport: (f32, f32)) -> Harness {
     cx.executor().allow_parking();
     let fixture = fixture_app().unwrap();
     let session: Session = fixture_session(&fixture);
@@ -67,7 +73,7 @@ pub fn open(cx: &mut TestAppContext) -> Harness {
     if let Some(hero) = host.hero.as_mut() {
         hero.trainer_clipboard = Some(clipboard.clone());
     }
-    let (sim, shell) = open_at(cx, VIEWPORT, |window, cx| {
+    let (sim, shell) = open_at(cx, viewport, |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
     .unwrap();

@@ -215,7 +215,7 @@ fn changing_selection_reuses_the_rendered_neighbor_tiles(cx: &mut TestAppContext
     });
 }
 
-struct FakeSelection(Rc<RefCell<Vec<Effect>>>);
+pub(super) struct FakeSelection(pub(super) Rc<RefCell<Vec<Effect>>>);
 
 impl EffectRunner<Selection> for FakeSelection {
     fn run(&self, effect: Effect) -> LocalFuture<Option<Intent>> {

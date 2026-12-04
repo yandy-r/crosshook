@@ -23,7 +23,7 @@ fn optimization(id: &str) -> OptimizationEntry {
 }
 
 /// The hero shell with the launch options sub-tabs over `fake`.
-fn open_with_options(
+pub(super) fn open_with_options(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, subtab_tests::Fake) {
     let fake = subtab_tests::Fake::default();

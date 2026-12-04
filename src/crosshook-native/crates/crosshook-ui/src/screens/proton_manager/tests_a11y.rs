@@ -1,12 +1,13 @@
 //! Proton Manager accessible names (YAN-905): every focusable control on the page, in the
 //! uninstall confirmation and in the migration review carries the name a screen reader reads.
 
-use crosshook_widgets::a11y::snapshot;
+use crosshook_view_model::proton_manager::{InstallRoot, RootKind};
 use gpui::{accesskit::Role, Entity, TestAppContext, VisualTestContext};
 
-use crate::screens::a11y_names::{assert_all_named, named, recorded as names};
+use crate::a11y_support::record;
+use crate::screens::a11y_names::{assert_all_named, audit, named, recorded as names};
 
-use super::tests::{depth, focus, modal_id, open_with, stale, with_tool};
+use super::tests::{depth, focus, modal_id, open_with, screen, stale, with_tool, Backend};
 use super::{available, header, installed, migration_review, status, FOCUS_PREFIX};
 use crate::shell::Shell;
 
@@ -23,7 +24,7 @@ fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn every_page_control_has_a_meaningful_accessible_name(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let mut backend = with_tool();
     backend.stale = vec![stale("alpha", 0.95), stale("gamma", 0.5)];
     let (view, cx, _) = open_with(cx, backend);
@@ -142,4 +143,120 @@ fn every_page_control_has_a_meaningful_accessible_name(cx: &mut TestAppContext) 
         )
     );
     assert!(assert_all_named(&opened, &scope) >= expected.len() + 3);
+}
+
+/// The names of the available list's rows in a fresh frame: the recorded
+/// `proton-manager.available.item.N` list items.
+fn row_names(cx: &mut VisualTestContext) -> Vec<String> {
+    let prefix = format!("{}.item.", available::LIST_ID);
+    names(cx)
+        .into_iter()
+        .filter(|(key, role, _)| key.starts_with(&prefix) && *role == Role::ListItem)
+        .map(|(_, _, name)| name)
+        .collect()
+}
+
+/// Classic: routes.a11y.test.tsx › ProtonManagerPage accessibility › has no axe violations,
+/// and modals: the uninstall confirmation and the migration review are named modal dialogs
+/// that keep Tab inside.
+#[gpui::test]
+fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppContext) {
+    cx.update(record);
+    let mut backend = with_tool();
+    backend.stale = vec![stale("alpha", 0.95)];
+    let (view, cx, _) = open_with(cx, backend);
+
+    let report = audit(cx, Some(FOCUS_PREFIX));
+    report.assert_clean();
+    assert!(report.interactive >= 8, "{} controls", report.interactive);
+
+    focus(&view, cx, installed::uninstall_id(0));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1);
+    let report = audit(cx, Some("overlay."));
+    report.assert_clean();
+    assert!(report.dialogs >= 1, "the confirmation is a dialog");
+    let dialog = focused(&view, cx).trim_end_matches("cancel").to_owned();
+    for key in ["tab", "tab", "tab", "shift-tab", "shift-tab", "tab"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        let now = focused(&view, cx);
+        assert!(
+            now.starts_with(&dialog),
+            "focus left the dialog after {key}: {now}"
+        );
+    }
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 0);
+
+    focus(&view, cx, header::MIGRATION_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1);
+    let report = audit(cx, Some("overlay."));
+    report.assert_clean();
+    assert!(report.dialogs >= 1, "the review is a dialog");
+    let review = modal_id(&view, cx, "");
+    for key in ["tab", "tab", "tab", "shift-tab", "tab", "tab"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        let now = focused(&view, cx);
+        assert!(
+            now.starts_with(&review),
+            "focus left the review after {key}: {now}"
+        );
+    }
+}
+
+/// Classic: components.a11y.test.tsx › VersionRow accessibility › install button names the
+/// version: an available row's name carries its version tag and the Install action.
+#[gpui::test]
+fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppContext) {
+    cx.update(record);
+    let (_view, cx, _) = open_with(cx, Backend::default());
+    let rows = row_names(cx);
+    assert!(rows.len() > 5, "{rows:?}");
+    for row in &rows {
+        let tag = row.split(", ").next().unwrap_or_default();
+        assert!(
+            tag.starts_with("ge-proton-") || tag.starts_with("proton-cachyos-"),
+            "the row names its version: {row}"
+        );
+        assert!(row.contains(", Install"), "{row}");
+        assert!(!row.contains("unavailable"), "installing works here: {row}");
+    }
+}
+
+/// Classic: components.a11y.test.tsx › VersionRow accessibility › install button names the
+/// version (Classic's disabled button carries the title "No writable install root available"):
+/// with no writable root the row says it is unavailable and the page says why.
+#[gpui::test]
+fn without_a_writable_root_the_row_says_installing_is_unavailable(cx: &mut TestAppContext) {
+    cx.update(record);
+    let backend = Backend {
+        roots: Some(vec![InstallRoot {
+            kind: RootKind::NativeSteam,
+            path: "/home/u/.steam/root/compatibilitytools.d".into(),
+            display: "~/.steam/root/compatibilitytools.d".into(),
+            writable: false,
+        }]),
+        ..Backend::default()
+    };
+    let (view, cx, _) = open_with(cx, backend);
+    let rows = row_names(cx);
+    assert!(rows.len() > 5, "{rows:?}");
+    for row in &rows {
+        assert!(row.contains(", Install"), "{row}");
+        assert!(row.ends_with("Install (unavailable)"), "{row}");
+        assert!(
+            row.starts_with("ge-proton-") || row.starts_with("proton-cachyos-"),
+            "the row still names its version: {row}"
+        );
+    }
+    screen(&view, cx).read_with(cx, |page, _| {
+        assert!(!page.vm.has_writable_root(), "no root can be written");
+        assert!(!page.vm.can_install(), "so installs are off");
+    });
 }
