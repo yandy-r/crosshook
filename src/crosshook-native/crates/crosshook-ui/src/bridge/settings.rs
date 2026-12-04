@@ -219,7 +219,7 @@ fn snapshot_from(
             effective: renderer_from_plan(plan.renderer),
             requested: if matches!(
                 plan.reason,
-                DecisionReason::Requested | DecisionReason::NoWindow
+                DecisionReason::Requested | DecisionReason::NoWindow { auto: false }
             ) {
                 renderer_from_plan(plan.renderer)
             } else {

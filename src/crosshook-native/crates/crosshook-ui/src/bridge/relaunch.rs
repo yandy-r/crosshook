@@ -16,7 +16,8 @@ use crosshook_app::instance_lock::HANDOFF_ENV;
 use super::renderer_policy::{inherited_env_restore, SystemFiles};
 use super::session::{shutdown_app, Session};
 use crate::platform::renderer::{
-    loader, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV,
+    loader, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV, FALLBACK_AUTO_ENV,
+    FALLBACK_REASON_ENV,
 };
 use crosshook_widgets::text::one_line;
 
@@ -129,6 +130,8 @@ pub fn exit_without_display(session: &Session) {
     });
     session.handle().spawn(async move {
         let _ = shutdown.await;
+        // No display is not a renderer crash.
+        let _ = tokio::task::spawn_blocking(super::renderer_breaker::disarm).await;
         eprintln!("CrossHook needs a Wayland or X11 display (WAYLAND_DISPLAY or DISPLAY).");
         std::process::exit(EXIT_NO_RENDERER)
     });
@@ -149,6 +152,14 @@ pub(crate) fn relaunch_command(
         .args(args)
         .env(FALLBACK_ATTEMPT_ENV, renderer.as_str())
         .env(FALLBACK_REASON_ENV, reason)
+        .env(
+            FALLBACK_AUTO_ENV,
+            if plan.reason.crash_breaker_applies() {
+                "1"
+            } else {
+                "0"
+            },
+        )
         .env(HANDOFF_ENV, "1");
     inherited_env_restore(plan).apply_std(&mut command);
     command
@@ -196,6 +207,7 @@ mod tests {
             source,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),
+            notice_shown: None,
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
@@ -227,6 +239,7 @@ mod tests {
     fn relaunch_command_carries_markers_and_restores_the_user_loader_env() {
         use std::ffi::{OsStr, OsString};
         let mut applied = plan(Renderer::Gl, RequestSource::Flag);
+        applied.reason = crate::platform::renderer::DecisionReason::Requested;
         applied.applied = vec![loader::VK_DRIVER_FILES, loader::VK_ICD_FILENAMES];
         applied.originals = vec![
             (loader::VK_DRIVER_FILES, None),
@@ -254,6 +267,8 @@ mod tests {
             Some(Some(OsStr::new("gl: no surface")))
         );
         assert_eq!(value(HANDOFF_ENV), Some(Some(OsStr::new("1"))));
+        // A forced renderer's chain is not automatic: no crash-breaker state.
+        assert_eq!(value(FALLBACK_AUTO_ENV), Some(Some(OsStr::new("0"))));
         assert_eq!(
             value(loader::VK_ICD_FILENAMES),
             Some(Some(OsStr::new("/user.json")))

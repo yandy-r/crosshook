@@ -502,20 +502,23 @@ is missing or does not match the host driver `auto` (another GPU renders) or
 lavapipe (NVIDIA only). Nothing wrong means `auto`, gpui's own adapter order
 (the compositor's GPU first, FIFO presentation).
 
-**Crash-loop breaker.** `bridge/renderer_breaker.rs` writes `renderer-starting`
-(the renderer tried) before gpui creates a surface, in the private runtime
+**Crash-loop breaker.** `bridge/renderer_breaker.rs` reads the markers in
+Phase A and, once bootstrap succeeded, writes `renderer-starting` (the
+renderer tried) before gpui creates a surface, in the private runtime
 directory (`$XDG_RUNTIME_DIR/app/dev.crosshook.CrossHook/crosshook/` under
 Flatpak, `$XDG_RUNTIME_DIR/crosshook/` otherwise). It is removed 10 s after the
 window opened or on a clean exit; a marker found at the next start steps down
 one level, and `renderer-fallback` keeps that level (and the level of a
-no-window relaunch) for the rest of the login session. A forced renderer
-neither reads nor writes them and clears both. Without a usable runtime
+no-window relaunch whose chain started from `auto`) for the rest of the login
+session. A forced renderer, and the no-window relaunch of one, neither read
+nor write them and clear both. The no-display exit removes the marker. Without a usable runtime
 directory the breaker is off with a warning. Debug builds simulate a crash with
 `CROSSHOOK_TEST_RENDERER_CRASH=<renderer>` (abort 3 s after the window opened
 on that renderer).
 
 **Visible reason.** When `auto` left the preferred path, or the opened adapter
-draws on the CPU, a one-time toast says which renderer runs and why (with the
+draws on the CPU, a toast says which renderer runs and why, once per login session for the
+same fallback (`renderer-notice`) (with the
 `flatpak update` / `org.freedesktop.Platform.GL.nvidia-<version>` fix for the
 NVIDIA case) and its "Renderer settings" action opens Settings → Appearance,
 whose "Active renderer" line shows the same reason. `app/renderer.txt` in the

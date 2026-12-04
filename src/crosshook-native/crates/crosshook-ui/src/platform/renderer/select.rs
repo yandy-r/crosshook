@@ -85,7 +85,11 @@ pub enum DecisionReason {
     /// The user asked for this renderer.
     Requested,
     /// The previous attempt opened no window (M1-13 relaunch).
-    NoWindow,
+    NoWindow {
+        /// Whether the chain started from `auto` (not from a renderer the
+        /// user forced), so the crash breaker may treat it as automatic.
+        auto: bool,
+    },
     /// Exported loader variables pick the drivers.
     UserEnvironment {
         /// The variables that are set.
@@ -110,7 +114,7 @@ impl DecisionReason {
     pub fn is_auto_fallback(&self) -> bool {
         matches!(
             self,
-            Self::NoWindow
+            Self::NoWindow { .. }
                 | Self::PreviousCrash { .. }
                 | Self::SessionFallback
                 | Self::NvidiaExtension(_)
@@ -118,9 +122,13 @@ impl DecisionReason {
     }
 
     /// Whether the crash-loop breaker may consult and write its marker:
-    /// never for a renderer the user forced.
+    /// never for a renderer the user forced, nor for the no-window relaunch
+    /// of one.
     pub fn crash_breaker_applies(&self) -> bool {
-        !matches!(self, Self::Requested | Self::UserEnvironment { .. })
+        !matches!(
+            self,
+            Self::Requested | Self::UserEnvironment { .. } | Self::NoWindow { auto: false }
+        )
     }
 
     /// One path-free sentence fragment ("because …") for Settings, logs and
@@ -128,7 +136,7 @@ impl DecisionReason {
     pub fn describe(&self) -> String {
         match self {
             Self::Requested => "you chose it".to_owned(),
-            Self::NoWindow => "the previous renderer could not open a window".to_owned(),
+            Self::NoWindow { .. } => "the previous renderer could not open a window".to_owned(),
             Self::UserEnvironment { vars } => format!(
                 "exported environment variables pick the driver ({})",
                 vars.join(", ")
@@ -155,17 +163,25 @@ pub struct RendererDecision {
 }
 
 /// Decides the renderer for the resolved `request` from `source`.
-/// `available` says whether a CPU renderer's Mesa driver is installed.
+/// `fallback_from_auto` tells a no-window relaunch whose chain started from
+/// `auto` from one of a forced renderer. `available` says whether a CPU
+/// renderer's Mesa driver is installed.
 pub fn select_renderer(
     request: Renderer,
     source: RequestSource,
+    fallback_from_auto: bool,
     gpu: &GpuFacts,
     crash: CrashState,
     available: impl Fn(Renderer) -> bool,
 ) -> RendererDecision {
     let decided = |renderer, reason| RendererDecision { renderer, reason };
     if source == RequestSource::Fallback {
-        return decided(request, DecisionReason::NoWindow);
+        return decided(
+            request,
+            DecisionReason::NoWindow {
+                auto: fallback_from_auto,
+            },
+        );
     }
     if request != Renderer::Auto {
         return decided(request, DecisionReason::Requested);

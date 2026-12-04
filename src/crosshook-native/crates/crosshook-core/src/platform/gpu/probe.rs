@@ -163,13 +163,19 @@ pub struct GpuEnvironment {
 }
 
 impl GpuEnvironment {
-    /// Probes the real system with the process environment.
+    /// Probes the real system with the user's environment: a variable the
+    /// native UI changed on this process reads as the user's own value
+    /// (`inherited_env::user_var_os`). Non-UTF-8 values are read lossily.
     pub fn probe() -> Self {
-        let data_dirs = std::env::var("XDG_DATA_DIRS").ok();
+        let read = |key: &str| {
+            super::super::inherited_env::user_var_os(key)
+                .map(|value| value.to_string_lossy().into_owned())
+        };
+        let data_dirs = read("XDG_DATA_DIRS");
         Self::probe_with(
             &GpuProbeRoots::system(data_dirs.as_deref()),
             super::super::is_flatpak(),
-            |key| std::env::var(key).ok(),
+            read,
         )
     }
 

@@ -88,8 +88,7 @@ impl EnvPolicy for StartupEnvPolicy {
             crash,
         };
         let mut plan = renderer::apply(&inputs, &mut GuardedEnv(env), &SystemFiles);
-        // Before gpui creates any surface: a run that dies early leaves it.
-        breaker_warnings.extend(breaker.record(&plan));
+        // The marker is written by `start` once bootstrap succeeded.
         plan.warnings.extend(breaker_warnings);
         plan.warnings.extend(prefs.warning);
         // Before anything spawns: children get the user's loader variables

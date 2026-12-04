@@ -54,7 +54,7 @@ fn decide(
     gpu: &GpuFacts,
     crash: CrashState,
 ) -> RendererDecision {
-    select_renderer(request, source, gpu, crash, all_installed)
+    select_renderer(request, source, true, gpu, crash, all_installed)
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn decision_table() {
             &nvidia_only_missing,
             crashed(Auto),
             Lavapipe,
-            DecisionReason::NoWindow,
+            DecisionReason::NoWindow { auto: true },
         ),
     ];
     for (i, (request, source, gpu, crash, renderer, reason)) in rows.into_iter().enumerate() {
@@ -295,6 +295,7 @@ fn a_missing_cpu_driver_moves_down_the_chain_then_to_auto() {
     let decision = select_renderer(
         Auto,
         RequestSource::Default,
+        true,
         &nvidia_only,
         CrashState::default(),
         no_lavapipe,
@@ -304,6 +305,7 @@ fn a_missing_cpu_driver_moves_down_the_chain_then_to_auto() {
     let decision = select_renderer(
         Auto,
         RequestSource::Default,
+        true,
         &nvidia_only,
         CrashState::default(),
         nothing,
@@ -318,7 +320,7 @@ fn a_missing_cpu_driver_moves_down_the_chain_then_to_auto() {
 #[test]
 fn reasons_classify_the_toast_and_the_breaker() {
     let fallbacks = [
-        DecisionReason::NoWindow,
+        DecisionReason::NoWindow { auto: true },
         DecisionReason::PreviousCrash { crashed: Auto },
         DecisionReason::SessionFallback,
         DecisionReason::NvidiaExtension(missing().unwrap()),
@@ -331,6 +333,20 @@ fn reasons_classify_the_toast_and_the_breaker() {
     }
     assert!(!DecisionReason::Preferred.is_auto_fallback());
     assert!(DecisionReason::Preferred.crash_breaker_applies());
+    let forced_relaunch = DecisionReason::NoWindow { auto: false };
+    assert!(forced_relaunch.is_auto_fallback() && !forced_relaunch.crash_breaker_applies());
+    assert_eq!(
+        select_renderer(
+            Lavapipe,
+            RequestSource::Fallback,
+            false,
+            &GpuFacts::default(),
+            crashed(Auto),
+            all_installed
+        )
+        .reason,
+        forced_relaunch
+    );
     let user = DecisionReason::UserEnvironment {
         vars: vec!["VK_ICD_FILENAMES".into()],
     };

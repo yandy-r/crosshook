@@ -15,8 +15,8 @@ pub use choice::{Renderer, RequestSource};
 pub use loader::FileProbe;
 pub use notice::{renderer_notice, RendererNotice};
 pub use plan::{
-    apply, EnvAccess, RendererInputs, RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV,
-    RENDERER_ENV,
+    apply, EnvAccess, RendererInputs, RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_AUTO_ENV,
+    FALLBACK_REASON_ENV, RENDERER_ENV,
 };
 pub use select::{
     select_renderer, CrashState, DecisionReason, GpuFacts, NvidiaExtensionIssue, RendererDecision,

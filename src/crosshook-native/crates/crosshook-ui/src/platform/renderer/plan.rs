@@ -30,6 +30,10 @@ pub const RENDERER_ENV: &str = "CROSSHOOK_RENDERER";
 pub const FALLBACK_ATTEMPT_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK";
 /// Internal: why the previous attempt failed. Removed on read.
 pub const FALLBACK_REASON_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK_REASON";
+/// Internal: `1` when the fallback chain started from `auto`, so the crash
+/// breaker may follow it; anything else means a forced renderer. Removed on
+/// read.
+pub const FALLBACK_AUTO_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK_AUTO";
 
 /// Process-environment access the plan needs; `bridge` adapts Phase A's
 /// guarded `PreRuntimeEnv` to it.
@@ -70,6 +74,9 @@ pub struct RendererPlan {
     pub reason: DecisionReason,
     /// The GPU environment probe the decision read.
     pub gpu: GpuFacts,
+    /// The renderer toast already shown in this login session (its key), read
+    /// once bootstrap succeeded.
+    pub notice_shown: Option<String>,
     /// The renderer a fallback relaunch was launched for. It differs from
     /// `renderer` when that driver turned out unavailable (then `auto`).
     pub attempted: Option<Renderer>,
@@ -95,6 +102,7 @@ pub fn apply(
     let mut warnings = Vec::new();
     let attempt = take(env, FALLBACK_ATTEMPT_ENV);
     let fallback_reason = take(env, FALLBACK_REASON_ENV);
+    let fallback_from_auto = take(env, FALLBACK_AUTO_ENV).is_some_and(|v| v == "1");
     let forced = attempt
         .as_deref()
         .and_then(|v| v.to_str())
@@ -111,9 +119,14 @@ pub fn apply(
     let data_dirs = env
         .get("XDG_DATA_DIRS")
         .map(|v| v.to_string_lossy().into_owned());
-    let decision = select_renderer(requested, source, &inputs.gpu, inputs.crash, |cpu| {
-        loader::loader_env(cpu, data_dirs.as_deref(), probe).is_ok()
-    });
+    let decision = select_renderer(
+        requested,
+        source,
+        fallback_from_auto,
+        &inputs.gpu,
+        inputs.crash,
+        |cpu| loader::loader_env(cpu, data_dirs.as_deref(), probe).is_ok(),
+    );
     let mut renderer = decision.renderer;
     let pairs = match loader::loader_env(renderer, data_dirs.as_deref(), probe) {
         Ok(pairs) => pairs,
@@ -162,6 +175,7 @@ pub fn apply(
         source,
         reason: decision.reason,
         gpu: inputs.gpu.clone(),
+        notice_shown: None,
         attempted,
         fallback_reason: fallback_reason
             .map(|r| one_line(&r.to_string_lossy(), FALLBACK_REASON_MAX)),

@@ -146,7 +146,9 @@ pub fn start<T>(
     let (app, _report) = App::bootstrap(pre, bootstrap).map_err(start_error)?;
     trace::mark(BOOTSTRAP_DONE_MARK);
     logging::install();
-    let plan = slot.get().cloned().unwrap_or_else(missing_plan);
+    let mut plan = slot.get().cloned().unwrap_or_else(missing_plan);
+    // Bootstrap succeeded: from here an early end is a renderer problem.
+    super::renderer_breaker::arm(&mut plan);
     log_plan(&plan);
     let ui = ui.get().cloned().unwrap_or_else(|| StartupUi {
         theme: Default::default(),
@@ -183,6 +185,7 @@ pub(super) fn missing_plan() -> RendererPlan {
         source: RequestSource::Default,
         reason: crate::platform::renderer::DecisionReason::Preferred,
         gpu: Default::default(),
+        notice_shown: None,
         attempted: None,
         fallback_reason: None,
         applied: Vec::new(),

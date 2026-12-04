@@ -1,7 +1,9 @@
 //! Renderer crash-loop breaker (M5-03).
 //!
-//! Phase A writes `renderer-starting` (holding the renderer it runs) before
-//! gpui creates any surface. A healthy run removes it 10 s after its window
+//! Phase A reads the markers before deciding; once Phase B succeeded, `start`
+//! writes `renderer-starting` (holding the renderer it runs), before gpui
+//! creates any surface, so a bootstrap failure is never taken for a renderer
+//! crash. A healthy run removes it 10 s after its window
 //! opened, and a clean exit removes it too, so a marker found at the next
 //! start means the previous run ended early: likely a renderer crash such as
 //! a delayed driver SIGSEGV. The `auto` decision then steps down one level
@@ -28,6 +30,10 @@ use crate::platform::renderer::{CrashState, DecisionReason, Renderer, RendererPl
 const STARTING_MARKER: &str = "renderer-starting";
 /// The renderer an earlier start in this login session fell back to.
 const SESSION_FLOOR: &str = "renderer-fallback";
+/// The renderer toast already shown in this login session.
+const NOTICE_SHOWN: &str = "renderer-notice";
+/// Longest notice key read.
+const NOTICE_MAX: u64 = 1024;
 /// Longest marker read; a renderer name is a few bytes.
 const MARKER_MAX: u64 = 64;
 
@@ -63,8 +69,11 @@ impl Breaker {
             return CrashState::default();
         };
         CrashState {
-            crashed: read_renderer(dir, STARTING_MARKER, warnings),
-            session_floor: read_renderer(dir, SESSION_FLOOR, warnings),
+            // The marker's presence is the signal: one emptied by a kill
+            // between truncate and write still means the run ended early.
+            crashed: read_renderer(dir, STARTING_MARKER, warnings)
+                .map(|r| r.unwrap_or(Renderer::Auto)),
+            session_floor: read_renderer(dir, SESSION_FLOOR, warnings).flatten(),
         }
     }
 
@@ -90,7 +99,7 @@ impl Breaker {
             );
             if matches!(
                 plan.reason,
-                DecisionReason::PreviousCrash { .. } | DecisionReason::NoWindow
+                DecisionReason::PreviousCrash { .. } | DecisionReason::NoWindow { auto: true }
             ) {
                 check(
                     "keep the session fallback",
@@ -98,7 +107,7 @@ impl Breaker {
                 );
             }
         } else {
-            for name in [STARTING_MARKER, SESSION_FLOOR] {
+            for name in [STARTING_MARKER, SESSION_FLOOR, NOTICE_SHOWN] {
                 check(
                     "clear a marker",
                     remove_state_file(dir, name)
@@ -109,6 +118,40 @@ impl Breaker {
         }
         warnings
     }
+
+    /// The key of the renderer toast already shown in this login session.
+    pub(super) fn notice_shown(&self) -> Option<String> {
+        let dir = self.dir.as_ref().ok()?;
+        read_state_file(dir, NOTICE_SHOWN, NOTICE_MAX)
+            .ok()
+            .flatten()
+    }
+}
+
+/// Arms the breaker for `plan` once bootstrap succeeded: records the marker
+/// (or clears the files for a forced renderer), and reads which toast this
+/// login session already showed. Blocking file I/O, before the event loop.
+pub(super) fn arm(plan: &mut RendererPlan) {
+    let breaker = if super::bench::enabled() {
+        Breaker::disabled()
+    } else {
+        Breaker::open()
+    };
+    let warnings = breaker.record(plan);
+    plan.warnings.extend(warnings);
+    plan.notice_shown = breaker.notice_shown();
+}
+
+/// Remembers that the renderer toast `key` was shown, so later starts in
+/// this login session stay quiet about the same fallback. Off the UI thread.
+pub fn remember_renderer_notice(session: &Session, key: String) {
+    session.handle().spawn_blocking(move || {
+        if let Ok(dir) = runtime_state_dir() {
+            if let Err(error) = write_state_file(&dir, NOTICE_SHOWN, &key) {
+                tracing::warn!(%error, "the renderer notice could not be remembered");
+            }
+        }
+    });
 }
 
 /// Removes the starting marker: the run is healthy or exiting cleanly.
@@ -162,15 +205,21 @@ pub fn arm_crash_simulation(session: &Session) {
 #[cfg(debug_assertions)]
 const CRASH_TEST_ENV: &str = "CROSSHOOK_TEST_RENDERER_CRASH";
 
-fn read_renderer(dir: &PrivateDir, name: &str, warnings: &mut Vec<String>) -> Option<Renderer> {
+/// `None` when the file does not exist; `Some(None)` when it holds no valid
+/// renderer.
+fn read_renderer(
+    dir: &PrivateDir,
+    name: &str,
+    warnings: &mut Vec<String>,
+) -> Option<Option<Renderer>> {
     match read_state_file(dir, name, MARKER_MAX) {
         Ok(None) => None,
         Ok(Some(text)) => {
             let renderer = Renderer::parse(text.trim());
             if renderer.is_none() {
-                warnings.push(format!("ignoring an invalid renderer marker ({name})"));
+                warnings.push(format!("renderer marker {name} holds no valid renderer"));
             }
-            renderer
+            Some(renderer)
         }
         Err(error) => {
             warnings.push(format!("renderer marker {name} could not be read: {error}"));
@@ -212,6 +261,7 @@ mod tests {
             source: RequestSource::Default,
             reason,
             gpu: Default::default(),
+            notice_shown: None,
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
@@ -252,26 +302,59 @@ mod tests {
                 session_floor: Some(Renderer::Gl),
             }
         );
-        breaker.record(&plan(Renderer::Lavapipe, DecisionReason::NoWindow));
+        breaker.record(&plan(
+            Renderer::Lavapipe,
+            DecisionReason::NoWindow { auto: true },
+        ));
         assert_eq!(state(&breaker).session_floor, Some(Renderer::Lavapipe));
+    }
+
+    #[test]
+    fn a_forced_renderers_no_window_relaunch_keeps_no_session_state() {
+        let (_root, breaker) = breaker();
+        breaker.record(&plan(Renderer::Gl, DecisionReason::NoWindow { auto: true }));
+        breaker.record(&plan(
+            Renderer::Lavapipe,
+            DecisionReason::NoWindow { auto: false },
+        ));
+        assert_eq!(state(&breaker), CrashState::default());
+    }
+
+    #[test]
+    fn notices_are_remembered_and_cleared_with_a_forced_renderer() {
+        let (_root, breaker) = breaker();
+        let dir = breaker.dir.as_ref().unwrap();
+        assert_eq!(breaker.notice_shown(), None);
+        write_state_file(dir, NOTICE_SHOWN, "Using software rendering\nBecause …").unwrap();
+        assert_eq!(
+            breaker.notice_shown().as_deref(),
+            Some("Using software rendering\nBecause …")
+        );
+        breaker.record(&plan(Renderer::Vulkan, DecisionReason::Requested));
+        assert_eq!(breaker.notice_shown(), None);
     }
 
     #[test]
     fn a_forced_renderer_clears_both_markers() {
         let (_root, breaker) = breaker();
-        breaker.record(&plan(Renderer::Gl, DecisionReason::NoWindow));
+        breaker.record(&plan(Renderer::Gl, DecisionReason::NoWindow { auto: true }));
         breaker.record(&plan(Renderer::Vulkan, DecisionReason::Requested));
         assert_eq!(state(&breaker), CrashState::default());
     }
 
     #[test]
-    fn invalid_markers_are_ignored_with_a_warning() {
+    fn an_empty_or_invalid_starting_marker_still_counts_as_a_crash() {
         let (_root, breaker) = breaker();
         let dir = breaker.dir.as_ref().unwrap();
-        write_state_file(dir, STARTING_MARKER, "metal\n").unwrap();
+        for contents in ["", "metal\n"] {
+            write_state_file(dir, STARTING_MARKER, contents).unwrap();
+            let mut warnings = Vec::new();
+            assert_eq!(breaker.read(&mut warnings).crashed, Some(Renderer::Auto));
+            assert_eq!(warnings.len(), 1);
+        }
+        write_state_file(dir, SESSION_FLOOR, "metal\n").unwrap();
         let mut warnings = Vec::new();
-        assert_eq!(breaker.read(&mut warnings), CrashState::default());
-        assert_eq!(warnings.len(), 1);
+        assert_eq!(breaker.read(&mut warnings).session_floor, None);
     }
 
     #[test]

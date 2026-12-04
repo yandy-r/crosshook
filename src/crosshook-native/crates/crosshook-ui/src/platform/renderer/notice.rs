@@ -15,6 +15,14 @@ pub struct RendererNotice {
     pub body: String,
 }
 
+impl RendererNotice {
+    /// What identifies this notice across starts: the same text is shown
+    /// once per login session.
+    pub fn key(&self) -> String {
+        format!("{}\n{}", self.title, self.body)
+    }
+}
+
 /// The toast for `plan`, given whether the adapter gpui opened draws on the
 /// CPU (`None` when unknown).
 pub fn renderer_notice(
@@ -29,8 +37,10 @@ pub fn renderer_notice(
         }
         _ => return None,
     };
+    let nvidia = matches!(plan.reason, DecisionReason::NvidiaExtension(_));
     let title = match plan.renderer {
         _ if software => "Using software rendering",
+        _ if nvidia => "NVIDIA GPU unavailable; using another GPU",
         Renderer::Gl => "Using OpenGL rendering",
         _ => "Using GPU rendering",
     };
@@ -66,6 +76,7 @@ mod tests {
             source: RequestSource::Default,
             reason,
             gpu: Default::default(),
+            notice_shown: None,
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
@@ -126,7 +137,7 @@ mod tests {
             .contains("org.freedesktop.Platform.GL.nvidia-615-78-08"));
         // A hybrid system renders on the other GPU and still gets the fix.
         let notice = renderer_notice(&plan(Renderer::Auto, missing()), Some(false)).unwrap();
-        assert_eq!(notice.title, "Using GPU rendering");
+        assert_eq!(notice.title, "NVIDIA GPU unavailable; using another GPU");
         assert!(notice.body.contains("flatpak update"));
         assert!(!notice.body.contains("slower"));
     }
@@ -139,8 +150,11 @@ mod tests {
         let notice = renderer_notice(&plan(Renderer::Gl, crash), Some(false)).unwrap();
         assert_eq!(notice.title, "Using OpenGL rendering");
         assert!(notice.body.contains("stopped during startup"));
-        let notice =
-            renderer_notice(&plan(Renderer::Lavapipe, DecisionReason::NoWindow), None).unwrap();
+        let notice = renderer_notice(
+            &plan(Renderer::Lavapipe, DecisionReason::NoWindow { auto: true }),
+            None,
+        )
+        .unwrap();
         assert!(notice.body.contains("could not open a window"));
         assert!(notice.body.contains("slower"));
     }

@@ -283,6 +283,7 @@ mod tests {
             source: RequestSource::Default,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),
+            notice_shown: None,
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),

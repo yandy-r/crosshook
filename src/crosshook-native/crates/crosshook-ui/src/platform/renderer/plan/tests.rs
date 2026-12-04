@@ -259,3 +259,15 @@ fn invalid_fallback_marker_is_ignored_and_removed() {
     assert_eq!(plan.warnings.len(), 1);
     assert!(env.value(FALLBACK_ATTEMPT_ENV).is_none());
 }
+
+#[test]
+fn the_fallback_auto_marker_is_read_once_and_reaches_the_reason() {
+    let mut env = Env::with(&[(FALLBACK_ATTEMPT_ENV, "lavapipe"), (FALLBACK_AUTO_ENV, "1")]);
+    let plan = apply(&RendererInputs::default(), &mut env, &mesa());
+    assert_eq!(plan.reason, DecisionReason::NoWindow { auto: true });
+    assert_eq!(env.value(FALLBACK_AUTO_ENV), None);
+
+    let mut env = Env::with(&[(FALLBACK_ATTEMPT_ENV, "lavapipe")]);
+    let plan = apply(&RendererInputs::default(), &mut env, &mesa());
+    assert_eq!(plan.reason, DecisionReason::NoWindow { auto: false });
+}

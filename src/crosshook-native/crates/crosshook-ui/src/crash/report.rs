@@ -160,6 +160,7 @@ mod tests {
             source: RequestSource::Default,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),
+            notice_shown: None,
             attempted: Some(Renderer::Vulkan),
             fallback_reason: Some("window failed".to_owned()),
             applied: vec!["VK_ICD_FILENAMES"],

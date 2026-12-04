@@ -168,7 +168,7 @@ pub use streams::{
 };
 
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
-pub use renderer_breaker::{arm_crash_simulation, arm_health_timer};
+pub use renderer_breaker::{arm_crash_simulation, arm_health_timer, remember_renderer_notice};
 pub use session::Session;
 pub use settings::{restart_app, settings_host, AppSettings, SettingsEffects, SettingsPort};
 pub use signals::quit_on_termination;
