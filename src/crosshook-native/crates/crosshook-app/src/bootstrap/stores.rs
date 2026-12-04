@@ -201,7 +201,11 @@ impl Services {
                 stores.metadata.clone(),
                 jobs.clone(),
             ),
-            mods: ModsService::new(stores.profiles.clone(), stores.metadata.clone()),
+            mods: ModsService::new(
+                stores.profiles.clone(),
+                stores.metadata.clone(),
+                jobs.clone(),
+            ),
             collections: CollectionsService::new(stores.metadata.clone(), stores.profiles.clone()),
             launcher_export: LauncherExportService::new(
                 stores.profiles.clone(),

@@ -33,12 +33,16 @@ mod handoff;
 mod header;
 mod known_good;
 pub mod launch_tab;
+mod mods_panel;
 mod overview;
 mod placeholder;
 mod profile_workspace;
 mod profiles_tab;
 mod tab_routing;
 pub mod trainer_tab;
+mod view;
+
+pub use view::build;
 
 use std::rc::Rc;
 
@@ -48,15 +52,14 @@ use crosshook_view_model::hero::{
 use crosshook_view_model::library::ProfileCard;
 use crosshook_view_model::profile::exchange::{ExchangeNotice, ProfileExchange};
 use crosshook_view_model::ViewModel as _;
-use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crosshook_widgets::form::{Tab, TabStrip};
+use crosshook_widgets::focus::{A11y, FocusId, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    actions, div, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
-    InteractiveElement as _, IntoElement as _, KeyBinding, ParentElement as _, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    actions, div, App, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _,
+    KeyBinding, ParentElement as _, ScrollHandle, SharedString, Styled as _, Subscription, Task,
+    Window,
 };
 
 use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort, UiEvent};
@@ -109,6 +112,8 @@ pub struct HeroHost {
     /// Trainer draft load/save and the type catalog; `None` renders the
     /// Trainer tab read-only.
     pub trainer: Option<Rc<dyn crate::bridge::TrainerPort>>,
+    /// The installed-mods registry and scan service.
+    pub mods: Option<Rc<dyn crate::bridge::hero_mods::ModsPort>>,
     /// Where the tail's copied rows go; `None` uses gpui's clipboard.
     pub trainer_clipboard: Option<Rc<dyn crate::platform::clipboard::Clipboard>>,
     /// Discover's link to the app for the Trainer tab's TrainerDiscovery
@@ -184,6 +189,7 @@ pub struct HeroScreen {
     known_good: Option<Rc<dyn ProfileExchangePort>>,
     exchange: ProfileExchange,
     trainer: Entity<trainer_tab::TrainerTab>,
+    mods: Option<Entity<mods_panel::ModsPanel>>,
     launch_options: Option<Entity<LaunchSubTabs>>,
     tab_router: Option<TabRouter>,
     scroll: ScrollHandle,
@@ -207,11 +213,17 @@ impl HeroScreen {
                 cx,
             )
         });
+        let mods = host
+            .mods
+            .map(|port| cx.new(|_| mods_panel::ModsPanel::new(port)));
         let launch_options = host
             .launch_options
             .map(|options| cx.new(|cx| LaunchSubTabs::new(options, cx)));
         let mut subscriptions = vec![cx.observe(&covers, |_, _, cx| cx.notify())];
         subscriptions.push(cx.observe(&trainer, |_, _, cx| cx.notify()));
+        if let Some(mods) = &mods {
+            subscriptions.push(cx.observe(mods, |_, _, cx| cx.notify()));
+        }
         if let Some(options) = &launch_options {
             subscriptions.push(cx.observe(options, |_, _, cx| cx.notify()));
         }
@@ -228,6 +240,7 @@ impl HeroScreen {
             known_good: host.known_good,
             exchange,
             trainer,
+            mods,
             launch_options,
             tab_router: None,
             scroll: ScrollHandle::new(),
@@ -249,7 +262,11 @@ impl HeroScreen {
         overlays: crosshook_widgets::overlay::Overlays,
         cx: &mut Context<Self>,
     ) {
-        self.trainer.update(cx, |tab, _| tab.set_overlays(overlays));
+        self.trainer
+            .update(cx, |tab, _| tab.set_overlays(overlays.clone()));
+        if let Some(mods) = &self.mods {
+            mods.update(cx, |mods, _| mods.set_overlays(overlays));
+        }
     }
 
     /// The view-model (tests, the shell).
@@ -309,6 +326,9 @@ impl HeroScreen {
             _ => false,
         };
         if refresh_trainer {
+            if let Some(mods) = &self.mods {
+                mods.update(cx, mods_panel::ModsPanel::reload);
+            }
             let method = self
                 .vm
                 .profile()
@@ -354,6 +374,13 @@ impl HeroScreen {
         let effects = stall::time_update(std::any::type_name::<HeroDetailViewModel>(), || {
             self.vm.reduce(intent)
         });
+        if let Some(mods) = &self.mods {
+            let active = self
+                .vm
+                .active_profile()
+                .filter(|_| self.vm.tab() == Some(HeroTab::Trainer));
+            mods.update(cx, |mods, cx| mods.select(active.map(str::to_owned), cx));
+        }
         cx.notify();
         if cycling {
             cx.emit(HeroEvent::TabCycled);
@@ -387,79 +414,6 @@ pub fn selected_tab_focus_id(screen: &HeroScreen) -> Option<FocusId> {
     let tab = screen.vm.tab()?;
     let index = screen.vm.visible_tabs().iter().position(|&t| t == tab)?;
     Some(tab_focus_id(index))
-}
-
-/// Builds the page (header, tab strip, panel) and registers its controls with `focus`, in Tab
-/// order. Empty when no game is open.
-pub fn build(
-    screen: &Entity<HeroScreen>,
-    ctx: &HeroContext,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let theme = Theme::global(cx).clone();
-    let (tab, tabs, scroll) = {
-        let s = screen.read(cx);
-        match s.vm.tab() {
-            Some(tab) => (tab, s.vm.visible_tabs(), s.scroll.clone()),
-            None => return div().into_any_element(),
-        }
-    };
-    let header = header::build(screen, ctx, &theme, focus, window, cx);
-    let select = screen.clone();
-    let strip = TabStrip::new(
-        TABS_PREFIX,
-        tabs.iter().map(|&t| Tab::new(t, t.label())).collect(),
-        tab,
-    )
-    .label(TABS_LABEL)
-    .zone(Zone::Content)
-    .on_select(move |&t, window, cx| {
-        select.update(cx, |s, cx| s.request_tab(t, window, cx));
-    })
-    .build(focus, window, cx);
-    let panel = match tab {
-        HeroTab::Overview => overview::build(screen, ctx, &theme, focus, window, cx),
-        HeroTab::Profiles => profiles_tab::build(screen, ctx, &theme, focus, window, cx),
-        HeroTab::LaunchOptions => launch_tab::build(screen, ctx, &theme, focus, window, cx),
-        HeroTab::Trainer => {
-            let trainer = screen.read(cx).trainer.clone();
-            trainer_tab::build(&trainer, screen, ctx, &theme, focus, window, cx)
-        }
-        other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
-    };
-    let (prev, next) = (screen.clone(), screen.clone());
-    div()
-        .id("hero.page")
-        .size_full()
-        .overflow_y_scroll()
-        .track_scroll(&scroll)
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(16.0))
-        .key_context(HERO_CONTEXT)
-        .on_action(move |_: &PrevHeroTab, window, cx| {
-            prev.update(cx, |s, cx| s.request_cycle(TabStep::Prev, window, cx));
-        })
-        .on_action(move |_: &NextHeroTab, window, cx| {
-            next.update(cx, |s, cx| s.request_cycle(TabStep::Next, window, cx));
-        })
-        .child(header)
-        .child(
-            div()
-                .id("hero.tabs")
-                .debug_selector(|| "hero.tabs".into())
-                .flex_none()
-                .child(strip),
-        )
-        .child(
-            div()
-                .debug_selector(|| "hero.panel".into())
-                .flex_none()
-                .child(panel),
-        )
-        .into_any_element()
 }
 
 /// A titled card section (`.crosshook-hero-detail__section--card`).

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use crosshook_core::mods::{mark_already_registered, scan_game_directory, DetectionScanReport};
 
 use super::ModsService;
-use crate::services::run_blocking;
+use crate::jobs::{JobKey, JobSpec};
+use crate::services::run_job;
 use crate::{AppError, AppErrorKind};
 
 /// Message the Tauri adapter keeps for the frontend's `no_game_path:` prefix.
@@ -37,7 +38,9 @@ impl ModsService {
     pub async fn detect(&self, profile_name: String) -> Result<DetectionScanReport, AppError> {
         let profiles = self.profiles.clone();
         let metadata = self.metadata.clone();
-        run_blocking(move || {
+        let spec = JobSpec::new("mods-detect")
+            .with_key(JobKey::new(format!("mods-detect:{profile_name}")));
+        run_job(&self.jobs, spec, move || {
             let profile = profiles.load(&profile_name)?;
             let root = scan_root(&profile.effective_profile().game.executable_path)?;
             let mut report = scan_game_directory(&root)

@@ -15,12 +15,21 @@ use serde::Serialize;
 pub struct ModsService {
     profiles: ProfileStore,
     metadata: MetadataStore,
+    jobs: crate::jobs::JobRegistry,
 }
 
 impl ModsService {
     /// Builds the service from shared stores.
-    pub fn new(profiles: ProfileStore, metadata: MetadataStore) -> Self {
-        Self { profiles, metadata }
+    pub fn new(
+        profiles: ProfileStore,
+        metadata: MetadataStore,
+        jobs: crate::jobs::JobRegistry,
+    ) -> Self {
+        Self {
+            profiles,
+            metadata,
+            jobs,
+        }
     }
 }
 

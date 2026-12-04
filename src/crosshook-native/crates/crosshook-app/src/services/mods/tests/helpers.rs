@@ -34,7 +34,7 @@ impl Harness {
             Metadata::Enabled => MetadataStore::open_in_memory().unwrap(),
             Metadata::Disabled => MetadataStore::disabled(),
         };
-        let service = ModsService::new(profiles.clone(), metadata.clone());
+        let service = ModsService::new(profiles.clone(), metadata.clone(), Default::default());
         Self {
             root,
             profiles,

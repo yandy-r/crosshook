@@ -170,6 +170,7 @@ pub fn hero_host(session: &Session) -> HeroHost {
         covers: Rc::new(AppCoverArt::new(session.clone())),
         known_good: Some(Rc::new(super::AppProfileExchange::new(session))),
         trainer: Some(Rc::new(super::AppTrainer::new(session))),
+        mods: Some(Rc::new(session.clone())),
         trainer_clipboard: Some(Rc::new(crate::platform::clipboard::SystemClipboard)),
         discover: Some(super::discovery_host(session)),
         // The shell adds its overlays, announcer, nag board and history router.

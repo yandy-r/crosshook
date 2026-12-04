@@ -38,6 +38,8 @@ mod a11y;
 #[cfg(feature = "test-support")]
 mod launch_options;
 #[cfg(feature = "test-support")]
+mod mods;
+#[cfg(feature = "test-support")]
 mod profile_actions;
 #[cfg(feature = "test-support")]
 mod profile_navigation;
@@ -71,6 +73,7 @@ struct Backend {
     profile_cards: Option<Vec<ProfileCard>>,
     favorite_saves: Vec<(String, bool)>,
     profile_loads: Vec<String>,
+    trainer_path: String,
     health_loads: Vec<String>,
     metadata_loads: Vec<String>,
     handoffs: Vec<Option<ClassicTarget>>,
@@ -114,6 +117,7 @@ impl HeroPort for Fake {
             art_app_id: "100".into(),
             method: Some(LaunchMethod::ProtonRun),
             game_path: "/games/alpha/alpha.exe".into(),
+            trainer_path: self.0.borrow().trainer_path.clone(),
             prefix_path: "/pfx/alpha".into(),
             proton_path: "/proton/GE-Proton".into(),
             pre_launch_hooks: 1,
@@ -204,6 +208,7 @@ fn shell_host() -> (ShellHost, Harness) {
         covers: Rc::new(hero_art.clone()),
         known_good: None,
         trainer: None,
+        mods: None,
         trainer_clipboard: None,
         discover: None,
         launch_options: None,
