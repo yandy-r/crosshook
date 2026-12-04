@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::trainer_staging_host::{choose_staging_route, stage_on_host_with, StagingRoute};
-use crate::launch::runtime_helpers::resolve_wine_prefix_path;
+use crate::launch::runtime_helpers::path_resolution::resolve_wine_prefix_path_with;
 use crate::launch::trainer_paths::build_staged_trainer_path;
 use crate::platform::HostPathProbe;
 
@@ -41,7 +41,7 @@ pub(super) fn stage_trainer_into_prefix_with(
         .parent()
         .ok_or_else(|| io_error("trainer host path is missing a parent directory"))?;
 
-    let wine_prefix_path = resolve_staging_wine_prefix(prefix_path, probe, flatpak);
+    let wine_prefix_path = resolve_wine_prefix_path_with(prefix_path, probe, flatpak);
     let staged_root = wine_prefix_path
         .join("drive_c")
         .join(PathBuf::from(STAGED_TRAINER_ROOT));
@@ -69,27 +69,6 @@ pub(super) fn stage_trainer_into_prefix_with(
 
     build_staged_trainer_path(&trainer_host_path.to_string_lossy())
         .ok_or_else(|| io_error("trainer host path cannot be staged"))
-}
-
-/// The Wine prefix the staged copy lands in. A prefix the sandbox can see (or
-/// any prefix outside Flatpak) resolves exactly as at launch, through
-/// [`resolve_wine_prefix_path`]. Under Flatpak, a compat-data root the
-/// sandbox cannot see is checked for its `pfx` child on the host, so the
-/// staged trainer lands where Proton looks for `C:\`.
-fn resolve_staging_wine_prefix(
-    prefix_path: &Path,
-    probe: &dyn HostPathProbe,
-    flatpak: bool,
-) -> PathBuf {
-    if !flatpak || prefix_path.is_dir() || prefix_path.file_name() == Some("pfx".as_ref()) {
-        return resolve_wine_prefix_path(prefix_path);
-    }
-    let pfx_path = prefix_path.join("pfx");
-    if probe.is_dir_on_host(&pfx_path.to_string_lossy()) {
-        pfx_path
-    } else {
-        prefix_path.to_path_buf()
-    }
 }
 
 fn stage_trainer_support_files(
