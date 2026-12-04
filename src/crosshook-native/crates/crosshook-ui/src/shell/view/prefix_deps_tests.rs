@@ -113,11 +113,7 @@ impl LaunchPort for Fake {
     }
 
     fn preview(&self, _: String) -> LocalFuture<Result<crate::bridge::DryRun, ServiceError>> {
-        // Hero opens Overview first, which requests the command summary.
-        Box::pin(ready(Err(ServiceError::new(
-            crosshook_view_model::ServiceErrorKind::Unavailable,
-            "no launch preview in the prefix-dependency fixture",
-        ))))
+        unreachable!("the Profiles tab does not request a launch preview")
     }
 
     fn reset_sessions(&self, _: String) -> LocalFuture<Result<usize, ServiceError>> {
