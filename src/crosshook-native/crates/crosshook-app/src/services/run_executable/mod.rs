@@ -77,10 +77,14 @@ impl RunExecutableService {
     /// prefixes live under `adhoc_root` (test seam).
     #[cfg(test)]
     pub(crate) fn with_dirs(jobs: JobRegistry, log_dir: LogDir, adhoc_root: PathBuf) -> Self {
-        Self {
-            adhoc_root: Some(adhoc_root),
-            ..Self::new(jobs, log_dir)
-        }
+        Self::new(jobs, log_dir).with_adhoc_root(adhoc_root)
+    }
+
+    /// Places throwaway prefixes under the fixture's own data directory.
+    #[cfg(any(test, feature = "test-seams"))]
+    pub(crate) fn with_adhoc_root(mut self, adhoc_root: PathBuf) -> Self {
+        self.adhoc_root = Some(adhoc_root);
+        self
     }
 
     /// Replaces the throwaway-prefix removal (test seam, e.g. to gate it).

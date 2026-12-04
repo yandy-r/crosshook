@@ -126,9 +126,16 @@ type Processor = Arc<
 >;
 
 #[derive(Clone)]
+enum BackdropExecutor {
+    Tokio(tokio::runtime::Handle),
+    #[cfg(all(test, feature = "test-support"))]
+    Gpui(gpui::BackgroundExecutor),
+}
+
+#[derive(Clone)]
 pub struct BackdropCache {
     inner: Arc<Mutex<CacheInner>>,
-    runtime: tokio::runtime::Handle,
+    executor: BackdropExecutor,
     processor: Processor,
 }
 
@@ -138,11 +145,21 @@ impl BackdropCache {
     }
 
     pub fn with_capacity(runtime: tokio::runtime::Handle, capacity: usize) -> Self {
+        Self::with_executor(BackdropExecutor::Tokio(runtime), capacity)
+    }
+
+    fn with_executor(executor: BackdropExecutor, capacity: usize) -> Self {
         Self {
             inner: Arc::new(Mutex::new(CacheInner::new(capacity))),
-            runtime,
+            executor,
             processor: Arc::new(preblur),
         }
+    }
+
+    /// Uses GPUI's deterministic scheduler while exercising real pre-blur.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn for_simulator(executor: gpui::BackgroundExecutor) -> Self {
+        Self::with_executor(BackdropExecutor::Gpui(executor), DEFAULT_BACKDROP_CAPACITY)
     }
 
     #[cfg(test)]
@@ -152,9 +169,8 @@ impl BackdropCache {
         processor: Processor,
     ) -> Self {
         Self {
-            inner: Arc::new(Mutex::new(CacheInner::new(capacity))),
-            runtime,
             processor,
+            ..Self::with_capacity(runtime, capacity)
         }
     }
 
@@ -217,7 +233,7 @@ impl BackdropCache {
         let processor = self.processor.clone();
         let worker_key = key.clone();
         let inner = self.inner.clone();
-        self.runtime.spawn_blocking(move || {
+        let work = move || {
             let result =
                 source().and_then(|source| processor(source, worker_key.width, worker_key.height));
             let mut inner = CacheInner::lock(&inner);
@@ -259,7 +275,14 @@ impl BackdropCache {
                     let _ = in_flight.updates.send(BackdropState::Failed);
                 }
             }
-        });
+        };
+        match &self.executor {
+            BackdropExecutor::Tokio(runtime) => {
+                runtime.spawn_blocking(work);
+            }
+            #[cfg(all(test, feature = "test-support"))]
+            BackdropExecutor::Gpui(executor) => executor.spawn(async move { work() }).detach(),
+        }
         BackdropLookup {
             state: BackdropState::Pending,
             updates: receiver,

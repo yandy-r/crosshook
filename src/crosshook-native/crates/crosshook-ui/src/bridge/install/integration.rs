@@ -85,6 +85,14 @@ fn run_instant(name: &str, code: i32) {
         !std::path::Path::new(&result.resolved_prefix_path).exists(),
         "{name}: the throwaway prefix is removed before Finished"
     );
+    let fixture_root = fixture
+        .root()
+        .canonicalize()
+        .expect("canonical fixture root");
+    assert!(
+        std::path::Path::new(&result.resolved_prefix_path).starts_with(fixture_root),
+        "{name}: the throwaway prefix belongs to the fixture"
+    );
 }
 
 pub(super) struct InstantFiles {
