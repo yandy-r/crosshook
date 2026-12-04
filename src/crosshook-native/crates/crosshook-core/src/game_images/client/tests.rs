@@ -4,7 +4,7 @@ use crate::metadata::MetadataStore;
 use super::cache::{filename_for, parse_expiration, validate_app_id};
 use super::download::{build_download_url, portrait_candidate_urls};
 use super::download_and_cache_image;
-use super::http::is_allowed_redirect_host;
+use super::http::{is_allowed_image_url, is_allowed_redirect_host};
 use super::validation::{safe_image_cache_path, validate_image_bytes, MAX_IMAGE_BYTES};
 
 // -----------------------------------------------------------------------
@@ -462,4 +462,40 @@ mod cached_lookup {
 
 fn download_and_cache_image_guard_app_id(app_id: &str) -> Result<(), String> {
     validate_app_id(app_id)
+}
+
+// -----------------------------------------------------------------------
+// is_allowed_image_url (shared by redirects and API-provided URLs)
+// -----------------------------------------------------------------------
+
+#[test]
+fn image_url_policy_accepts_and_rejects_expected_urls() {
+    let cases = [
+        ("https://cdn2.steamgriddb.com/grid/a.png", true),
+        ("https://CDN2.SteamGridDB.com/grid/a.png", true),
+        ("https://cdn2.steamgriddb.com:443/grid/a.png", true),
+        (
+            "https://cdn.cloudflare.steamstatic.com/steam/apps/440/header.jpg",
+            true,
+        ),
+        ("http://cdn2.steamgriddb.com/grid/a.png", false),
+        ("ftp://cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://evil.example/grid/a.png", false),
+        ("https://cdn2.steamgriddb.com.evil.example/a.png", false),
+        ("https://cdn2.steamgriddb.com./grid/a.png", false),
+        ("https://127.0.0.1/a.png", false),
+        ("https://[::1]/a.png", false),
+        ("https://cdn2.steamgriddb.com:8443/grid/a.png", false),
+        ("https://user:pass@cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://user@cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://cdn2.steamgriddb.com@evil.example/a.png", false),
+    ];
+    for (raw, expected) in cases {
+        let url = reqwest::Url::parse(raw).expect("test URL must parse");
+        assert_eq!(
+            is_allowed_image_url(&url),
+            expected,
+            "policy mismatch for {raw}"
+        );
+    }
 }

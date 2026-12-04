@@ -67,6 +67,9 @@ pub enum GameImageError {
     Store(String),
     /// The upstream API returned HTTP 401 or 403 (bad or expired API key).
     AuthFailure { status: u16, message: String },
+    /// An upstream-provided image URL failed the HTTPS + allowed-host policy.
+    /// Deliberately carries no URL so it cannot leak into logs or the UI.
+    DisallowedUrl,
 }
 
 impl fmt::Display for GameImageError {
@@ -96,6 +99,10 @@ impl fmt::Display for GameImageError {
             Self::AuthFailure { status, message } => {
                 write!(f, "API authentication failed (HTTP {status}): {message}")
             }
+            Self::DisallowedUrl => write!(
+                f,
+                "image URL from the upstream API is not an allowed https host"
+            ),
         }
     }
 }
@@ -117,9 +124,17 @@ impl From<std::io::Error> for GameImageError {
     }
 }
 
+impl GameImageError {
+    /// Wraps a transport error with its request URL stripped, so neither the
+    /// error text nor its logs carry the URL.
+    pub fn network(error: reqwest::Error) -> Self {
+        Self::Network(error.without_url())
+    }
+}
+
 impl From<reqwest::Error> for GameImageError {
     fn from(error: reqwest::Error) -> Self {
-        Self::Network(error)
+        Self::network(error)
     }
 }
 

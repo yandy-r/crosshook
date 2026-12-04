@@ -33,6 +33,19 @@ pub fn is_allowed_redirect_host(host: &str) -> bool {
     ALLOWED_REDIRECT_HOSTS.contains(&host)
 }
 
+/// Returns true if `url` may be requested: `https` on the default port to an
+/// allow-listed host, with no userinfo.
+///
+/// This is the one policy for every image URL the client follows, whether it
+/// is a redirect target or a URL taken from an upstream API response.
+pub fn is_allowed_image_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.host_str().is_some_and(is_allowed_redirect_host)
+}
+
 pub fn http_client() -> Result<&'static reqwest::Client, GameImageError> {
     if let Some(client) = GAME_IMAGES_HTTP_CLIENT.get() {
         return Ok(client);
@@ -42,16 +55,11 @@ pub fn http_client() -> Result<&'static reqwest::Client, GameImageError> {
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::custom(|attempt| {
-            let url = attempt.url();
-            if url.scheme() != "https" {
-                return attempt.stop();
+            if is_allowed_image_url(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
             }
-            if let Some(host) = url.host_str() {
-                if is_allowed_redirect_host(host) {
-                    return attempt.follow();
-                }
-            }
-            attempt.stop()
         }))
         .build()
         .map_err(GameImageError::ClientBuild)?;

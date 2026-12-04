@@ -63,9 +63,9 @@ pub(super) async fn download_image_bytes(url: &str) -> Result<Vec<u8>, GameImage
         .get(url)
         .send()
         .await
-        .map_err(GameImageError::Network)?
+        .map_err(GameImageError::network)?
         .error_for_status()
-        .map_err(GameImageError::Network)?;
+        .map_err(GameImageError::network)?;
 
     read_limited_response(response).await
 }
@@ -80,7 +80,7 @@ pub async fn read_limited_response(
     }
 
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(GameImageError::Network)? {
+    while let Some(chunk) = response.chunk().await.map_err(GameImageError::network)? {
         if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
             return Err(GameImageError::TooLarge);
         }

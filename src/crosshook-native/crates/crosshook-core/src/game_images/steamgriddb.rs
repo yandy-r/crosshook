@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::client::{http_client, read_limited_response};
+use super::client::{http_client, is_allowed_image_url, read_limited_response};
 use super::models::{GameImageError, GameImageType};
 
 // ---------------------------------------------------------------------------
@@ -51,7 +51,7 @@ pub async fn fetch_steamgriddb_image(
         .bearer_auth(api_key)
         .send()
         .await
-        .map_err(GameImageError::Network)?;
+        .map_err(GameImageError::network)?;
 
     let status_code = raw_response.status();
     if status_code == reqwest::StatusCode::UNAUTHORIZED
@@ -65,9 +65,9 @@ pub async fn fetch_steamgriddb_image(
 
     let response = raw_response
         .error_for_status()
-        .map_err(GameImageError::Network)?;
+        .map_err(GameImageError::network)?;
 
-    let body: SteamGridDbResponse = response.json().await.map_err(GameImageError::Network)?;
+    let body: SteamGridDbResponse = response.json().await.map_err(GameImageError::network)?;
 
     if !body.success {
         return Err(GameImageError::Store(
@@ -84,15 +84,21 @@ pub async fn fetch_steamgriddb_image(
             GameImageError::Store("SteamGridDB returned no items for this app".to_string())
         })?;
 
-    tracing::debug!(app_id, image_url = %first_url, "downloading SteamGridDB image");
+    let image_url = validate_response_image_url(&first_url)?;
+
+    tracing::debug!(
+        app_id,
+        image_host = image_url.host_str().unwrap_or_default(),
+        "downloading SteamGridDB image"
+    );
 
     let image_response = client
-        .get(&first_url)
+        .get(image_url)
         .send()
         .await
-        .map_err(GameImageError::Network)?
+        .map_err(GameImageError::network)?
         .error_for_status()
-        .map_err(GameImageError::Network)?;
+        .map_err(GameImageError::network)?;
 
     if image_response
         .content_length()
@@ -107,6 +113,15 @@ pub async fn fetch_steamgriddb_image(
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
+
+/// Parses an image URL taken from a SteamGridDB response and applies the same
+/// HTTPS + allowed-host policy the client uses for redirects.
+fn validate_response_image_url(raw: &str) -> Result<reqwest::Url, GameImageError> {
+    reqwest::Url::parse(raw)
+        .ok()
+        .filter(is_allowed_image_url)
+        .ok_or(GameImageError::DisallowedUrl)
+}
 
 fn build_endpoint(app_id: &str, image_type: &GameImageType) -> String {
     let (path_segment, dimensions) = match image_type {
@@ -172,5 +187,51 @@ mod tests {
     fn build_endpoint_background_uses_heroes() {
         let url = build_endpoint("440", &GameImageType::Background);
         assert_eq!(url, "https://www.steamgriddb.com/api/v2/heroes/steam/440");
+    }
+
+    // -----------------------------------------------------------------------
+    // validate_response_image_url
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn response_image_url_with_http_scheme_is_rejected() {
+        let result = validate_response_image_url("http://cdn2.steamgriddb.com/grid/abc.png");
+        assert!(matches!(result, Err(GameImageError::DisallowedUrl)));
+    }
+
+    #[test]
+    fn response_image_url_with_unlisted_host_is_rejected() {
+        let result = validate_response_image_url("https://evil.example/grid/abc.png");
+        assert!(matches!(result, Err(GameImageError::DisallowedUrl)));
+    }
+
+    #[test]
+    fn response_image_url_with_userinfo_spoofing_is_rejected() {
+        let result = validate_response_image_url("https://cdn2.steamgriddb.com@evil.example/a.png");
+        assert!(matches!(result, Err(GameImageError::DisallowedUrl)));
+    }
+
+    #[test]
+    fn unparseable_response_image_url_is_rejected() {
+        let result = validate_response_image_url("not a url");
+        assert!(matches!(result, Err(GameImageError::DisallowedUrl)));
+    }
+
+    #[test]
+    fn response_image_url_on_allowed_https_host_is_accepted() {
+        let url = validate_response_image_url("https://cdn2.steamgriddb.com/grid/abc.png")
+            .expect("allowed https host must pass");
+        assert_eq!(url.host_str(), Some("cdn2.steamgriddb.com"));
+    }
+
+    #[test]
+    fn disallowed_url_error_does_not_leak_the_url() {
+        let error = validate_response_image_url("http://leak-token.example/leak-path.png")
+            .expect_err("http URL on an unlisted host must be rejected");
+        let message = error.to_string();
+        assert!(
+            !message.contains("leak-token") && !message.contains("leak-path"),
+            "error text must not carry the URL: {message}"
+        );
     }
 }
