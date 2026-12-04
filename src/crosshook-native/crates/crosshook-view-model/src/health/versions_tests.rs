@@ -187,3 +187,111 @@ fn an_unavailable_store_clears_the_cached_snapshots() {
     assert!(vm.degraded());
     assert!(vm.cached().is_empty());
 }
+
+#[test]
+fn the_startup_version_scan_is_read_on_mount_and_again_when_it_finishes() {
+    let mut vm = loaded(&["a"]);
+    assert_eq!(vm.startup_version_scan(), None);
+    let _ = Script::new(vm.clone())
+        .step(
+            HealthIntent::StartupVersionScanLoaded(Ok(StartupVersionScan::Running)),
+            [],
+        )
+        .assert_state(|vm| {
+            assert_eq!(
+                vm.startup_version_scan()
+                    .and_then(StartupVersionScan::caption)
+                    .as_deref(),
+                Some("Startup version scan running…")
+            );
+        })
+        // The finished event re-reads the report and re-validates in the background.
+        .step(
+            HealthIntent::StartupVersionScanFinished,
+            [
+                HealthEffect::LoadStartupVersionScan,
+                HealthEffect::Batch { seq: 2 },
+            ],
+        )
+        .step(
+            HealthIntent::StartupVersionScanLoaded(Ok(StartupVersionScan::Complete {
+                scanned: 4,
+                mismatches: 1,
+            })),
+            [],
+        )
+        .assert_state(|vm| {
+            assert_eq!(
+                vm.startup_version_scan()
+                    .and_then(StartupVersionScan::caption)
+                    .as_deref(),
+                Some("Startup version scan: 4 checked, 1 with a game or trainer change.")
+            );
+        })
+        // A failed read keeps the last result.
+        .step(
+            HealthIntent::StartupVersionScanLoaded(Err(crate::ServiceError::new(
+                crate::ServiceErrorKind::Internal,
+                "gone",
+            ))),
+            [],
+        )
+        .assert_state(|vm| {
+            assert!(matches!(
+                vm.startup_version_scan(),
+                Some(StartupVersionScan::Complete { .. })
+            ));
+        });
+
+    vm.reduce(HealthIntent::StartupVersionScanLoaded(Ok(
+        StartupVersionScan::Complete {
+            scanned: 2,
+            mismatches: 0,
+        },
+    )));
+    assert_eq!(
+        vm.startup_version_scan()
+            .and_then(StartupVersionScan::caption)
+            .as_deref(),
+        Some("Startup version scan: 2 checked, no version changes.")
+    );
+    assert_eq!(
+        StartupVersionScan::Unavailable.caption().as_deref(),
+        Some("Startup version scan did not finish.")
+    );
+    assert_eq!(StartupVersionScan::Skipped.caption(), None);
+}
+
+#[test]
+fn a_refetch_drops_computed_statuses_that_may_predate_an_acknowledge() {
+    let mut vm = loaded(&["a"]);
+    let stored = vm.summary().cloned().expect("summary");
+    vm.reduce(HealthIntent::CheckVersions);
+    vm.reduce(checked("a", Some("game_updated")));
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 2,
+        result: Ok(stored.clone()),
+    });
+    assert_eq!(version(&vm, "a").as_deref(), Some("game_updated"));
+    // The user marked it verified elsewhere, then came back: the batch's stored status wins.
+    vm.reduce(HealthIntent::Mount);
+    vm.reduce(HealthIntent::BatchLoaded {
+        seq: 3,
+        result: Ok(stored),
+    });
+    assert_eq!(version(&vm, "a"), None);
+}
+
+#[test]
+fn a_late_running_answer_never_hides_a_finished_startup_scan() {
+    let mut vm = loaded(&["a"]);
+    let done = StartupVersionScan::Complete {
+        scanned: 1,
+        mismatches: 0,
+    };
+    vm.reduce(HealthIntent::StartupVersionScanLoaded(Ok(done)));
+    vm.reduce(HealthIntent::StartupVersionScanLoaded(Ok(
+        StartupVersionScan::Running,
+    )));
+    assert_eq!(vm.startup_version_scan(), Some(done));
+}

@@ -7,11 +7,12 @@ use crate::testing::Script;
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
 
 /// The first mount's reads.
-const MOUNT: [HealthEffect; 4] = [
+const MOUNT: [HealthEffect; 5] = [
     HealthEffect::LoadCached,
     HealthEffect::LoadStartup,
     HealthEffect::LoadOfflineCached,
     HealthEffect::LoadStartupOffline,
+    HealthEffect::LoadStartupVersionScan,
 ];
 
 fn report(name: &str, status: Status, issues: usize) -> Report {
@@ -487,10 +488,11 @@ fn a_refetch_after_mount_keeps_the_page_and_refreshes_quietly() {
         summary(fixture()),
     ))));
     // The quiet refresh is running: a refetch waits for it, then re-runs once.
-    const REFETCH: [HealthEffect; 3] = [
+    const REFETCH: [HealthEffect; 4] = [
         HealthEffect::LoadCached,
         HealthEffect::LoadOfflineCached,
         HealthEffect::LoadStartupOffline,
+        HealthEffect::LoadStartupVersionScan,
     ];
     assert_eq!(vm.reduce(HealthIntent::Mount), REFETCH);
     assert!(!vm.loading());
@@ -512,6 +514,7 @@ fn a_refetch_after_mount_keeps_the_page_and_refreshes_quietly() {
             HealthEffect::LoadCached,
             HealthEffect::LoadOfflineCached,
             HealthEffect::LoadStartupOffline,
+            HealthEffect::LoadStartupVersionScan,
             HealthEffect::Batch { seq: 3 }
         ]
     );

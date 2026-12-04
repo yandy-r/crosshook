@@ -76,6 +76,7 @@ pub mod startup;
 mod startup_report;
 mod streams;
 mod theme_prefs;
+mod version;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
 
@@ -170,6 +171,7 @@ pub use startup::{
     activate_running_instance, start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK,
     PLATFORM_DONE_MARK,
 };
+pub use version::{AppVersion, VersionEffects, VersionPort};
 
 /// Trace mark recorded as gpui's event loop starts (ordering test).
 pub const EVENT_LOOP_MARK: &str = "ui:event_loop:begin";

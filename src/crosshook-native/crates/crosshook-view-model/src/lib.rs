@@ -32,6 +32,7 @@ pub mod secret;
 pub mod settings;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod version;
 
 pub use error::{ServiceError, ServiceErrorKind};
 pub use form::{Form, FormError, FormModel, SubmitId, SubmitState};

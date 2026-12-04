@@ -194,6 +194,43 @@ pub struct CachedSnapshot {
     pub checked_at: String,
 }
 
+/// Where the startup version-correlation scan is, as the startup report holds it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StartupVersionScan {
+    /// Not started yet.
+    Pending,
+    /// Comparing manifests and trainer hashes.
+    Running,
+    /// Finished.
+    Complete {
+        /// Profiles compared.
+        scanned: u32,
+        /// Profiles whose game or trainer changed since their snapshot.
+        mismatches: u32,
+    },
+    /// Failed.
+    Unavailable,
+    /// Skipped (cancelled at shutdown, or a fixture): nothing to report.
+    Skipped,
+}
+
+impl StartupVersionScan {
+    /// The dashboard's status line; `None` shows nothing (a skipped scan).
+    pub fn caption(self) -> Option<String> {
+        Some(match self {
+            Self::Pending | Self::Running => "Startup version scan running…".to_owned(),
+            Self::Complete { scanned, mismatches: 0 } => {
+                format!("Startup version scan: {scanned} checked, no version changes.")
+            }
+            Self::Complete { scanned, mismatches } => format!(
+                "Startup version scan: {scanned} checked, {mismatches} with a game or trainer change."
+            ),
+            Self::Unavailable => "Startup version scan did not finish.".to_owned(),
+            Self::Skipped => return None,
+        })
+    }
+}
+
 /// Where the startup health batch is, as the startup report holds it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StartupHealth {

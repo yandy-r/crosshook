@@ -15,7 +15,8 @@ use crosshook_view_model::health::offline::{
     HashCheck, OfflineReport, TrainerCatalog, TrainerType,
 };
 use crosshook_view_model::health::{
-    CachedSnapshot, HealthDashboard, HealthEffect, HealthIntent, Report, StartupHealth, Summary,
+    CachedSnapshot, HealthDashboard, HealthEffect, HealthIntent, Report, StartupHealth,
+    StartupVersionScan, Summary,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
@@ -36,6 +37,8 @@ pub trait HealthPort: 'static {
     fn cached(&self) -> LocalFuture<Result<Vec<CachedSnapshot>, ServiceError>>;
     /// The startup health batch, as the startup report holds it.
     fn startup(&self) -> LocalFuture<Result<StartupHealth, ServiceError>>;
+    /// The startup version scan, as the startup report holds it.
+    fn startup_version_scan(&self) -> LocalFuture<Result<StartupVersionScan, ServiceError>>;
     /// The favorite profile names (metadata only).
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
     /// Checks one profile's version status (Classic `check_version_status`) and returns
@@ -129,6 +132,22 @@ impl HealthPort for AppHealth {
         self.run(async move {
             let result = version.check_status(name).await?;
             Ok(result.status.as_str().to_owned())
+        })
+    }
+
+    fn startup_version_scan(&self) -> LocalFuture<Result<StartupVersionScan, ServiceError>> {
+        let app = self.app.clone();
+        self.run(async move {
+            Ok(match &app.startup_report().jobs.version_scan {
+                JobState::Pending => StartupVersionScan::Pending,
+                JobState::Running => StartupVersionScan::Running,
+                JobState::Complete { data } => StartupVersionScan::Complete {
+                    scanned: data.scanned,
+                    mismatches: data.mismatches,
+                },
+                JobState::Failed { .. } => StartupVersionScan::Unavailable,
+                JobState::Skipped { .. } => StartupVersionScan::Skipped,
+            })
         })
     }
 
@@ -238,6 +257,11 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
                 let result = port.verify_hash(name.clone()).await;
                 Some(HealthIntent::HashVerified { name, result })
             }),
+            HealthEffect::LoadStartupVersionScan => Box::pin(async move {
+                Some(HealthIntent::StartupVersionScanLoaded(
+                    port.startup_version_scan().await,
+                ))
+            }),
             HealthEffect::LoadFavorites => {
                 Box::pin(async move { Some(HealthIntent::FavoritesLoaded(port.favorites().await)) })
             }
@@ -255,8 +279,9 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
 
 /// The dashboard intent an app event asks for, if any. A bus lag refetches, the
 /// startup batch's finish re-reads the startup report, and a profile change (never a
-/// favorite-only one, which re-reads the favorites instead), a game exit or the startup version scan's finish (new version
-/// status) re-validates in the background.
+/// favorite-only one, which re-reads the favorites instead) or a game exit re-validates in
+/// the background, and the startup version scan's finish re-reads its result and
+/// re-validates (new version status).
 pub fn health_intent(event: &UiEvent) -> Option<HealthIntent> {
     match event {
         UiEvent::Resync => Some(HealthIntent::Mount),
@@ -268,14 +293,14 @@ pub fn health_intent(event: &UiEvent) -> Option<HealthIntent> {
         UiEvent::StartupJobFinished(StartupJob::OfflineReadiness) => {
             Some(HealthIntent::StartupOfflineFinished)
         }
+        UiEvent::StartupJobFinished(StartupJob::VersionScan) => {
+            Some(HealthIntent::StartupVersionScanFinished)
+        }
         UiEvent::ProfilesChanged {
             favorite_only: false,
             ..
         }
-        | UiEvent::GameExited { .. }
-        | UiEvent::StartupJobFinished(StartupJob::VersionScan) => {
-            Some(HealthIntent::ProfilesChanged)
-        }
+        | UiEvent::GameExited { .. } => Some(HealthIntent::ProfilesChanged),
         _ => None,
     }
 }
@@ -310,7 +335,7 @@ mod tests {
         );
         assert_eq!(
             health_intent(&UiEvent::StartupJobFinished(StartupJob::VersionScan)),
-            Some(HealthIntent::ProfilesChanged)
+            Some(HealthIntent::StartupVersionScanFinished)
         );
         assert_eq!(
             health_intent(&UiEvent::StartupJobFinished(StartupJob::UmuRefresh)),

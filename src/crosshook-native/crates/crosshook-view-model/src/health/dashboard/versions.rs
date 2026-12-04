@@ -3,9 +3,36 @@
 use std::sync::Arc;
 
 use super::{HealthDashboard, HealthEffect, VersionScan};
-use crate::health::model::{Metadata, Report};
+use crate::health::model::{Metadata, Report, StartupVersionScan};
+use crate::ServiceError;
 
 impl HealthDashboard {
+    /// The startup version scan, once read; `None` before (or when the read failed).
+    pub fn startup_version_scan(&self) -> Option<StartupVersionScan> {
+        self.startup_versions
+    }
+
+    /// The startup report's version scan was read. A failed read keeps what is shown.
+    pub(super) fn startup_versions_loaded(
+        &mut self,
+        result: Result<StartupVersionScan, ServiceError>,
+    ) {
+        let Ok(scan) = result else {
+            return;
+        };
+        // Reads can answer out of order: a finished scan never goes back to running.
+        let finished = |scan: &StartupVersionScan| {
+            !matches!(
+                scan,
+                StartupVersionScan::Pending | StartupVersionScan::Running
+            )
+        };
+        if self.startup_versions.as_ref().is_some_and(finished) && !finished(&scan) {
+            return;
+        }
+        self.startup_versions = Some(scan);
+    }
+
     /// The version scan's `(done, total)`, while it runs.
     pub fn version_progress(&self) -> Option<(usize, usize)> {
         self.version_scan

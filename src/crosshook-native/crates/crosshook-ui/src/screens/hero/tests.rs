@@ -43,6 +43,7 @@ mod mods;
 mod profile_actions;
 #[cfg(feature = "test-support")]
 mod profile_navigation;
+mod version;
 
 const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -209,6 +210,7 @@ fn shell_host() -> (ShellHost, Harness) {
         known_good: None,
         trainer: None,
         mods: None,
+        version: None,
         trainer_clipboard: None,
         discover: None,
         launch_options: None,

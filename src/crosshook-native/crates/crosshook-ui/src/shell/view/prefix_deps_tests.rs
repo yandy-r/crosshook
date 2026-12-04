@@ -300,6 +300,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         known_good: None,
         trainer: None,
         mods: None,
+        version: None,
         trainer_clipboard: None,
         discover: None,
         launch_options: None,

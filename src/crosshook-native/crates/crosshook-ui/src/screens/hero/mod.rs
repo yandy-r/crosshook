@@ -114,6 +114,9 @@ pub struct HeroHost {
     pub trainer: Option<Rc<dyn crate::bridge::TrainerPort>>,
     /// The installed-mods registry and scan service.
     pub mods: Option<Rc<dyn crate::bridge::hero_mods::ModsPort>>,
+    /// Version tracking for the Trainer tab's Version section; `None`
+    /// hides the section.
+    pub version: Option<Rc<dyn crate::bridge::VersionPort>>,
     /// Where the tail's copied rows go; `None` uses gpui's clipboard.
     pub trainer_clipboard: Option<Rc<dyn crate::platform::clipboard::Clipboard>>,
     /// Discover's link to the app for the Trainer tab's TrainerDiscovery
@@ -160,6 +163,9 @@ pub enum HeroEvent {
     EnterLaunchOptions,
     /// Mark Known-Good finished: the shell shows `notice` as a toast.
     Notice(ExchangeNotice),
+    /// The Version section stored a trainer version or acknowledged a change for this
+    /// profile: screens that keep version status re-read it.
+    VersionWritten(String),
 }
 
 /// What the Library and the shell own, read each frame.
@@ -210,8 +216,20 @@ impl HeroScreen {
                 host.trainer.clone(),
                 host.trainer_clipboard.clone(),
                 host.discover.clone(),
+                host.version.clone(),
                 cx,
             )
+        });
+        // Version writes publish no app event: the shell refreshes screens that keep
+        // version status (Health).
+        let hero = cx.entity().downgrade();
+        let on_written: Rc<dyn Fn(String, &mut gpui::App)> = Rc::new(move |profile, cx| {
+            hero.update(cx, |_, cx| cx.emit(HeroEvent::VersionWritten(profile)))
+                .ok();
+        });
+        trainer.update(cx, |tab, cx| {
+            tab.version()
+                .update(cx, |version, _| version.set_on_written(on_written));
         });
         let mods = host
             .mods
@@ -263,7 +281,7 @@ impl HeroScreen {
         cx: &mut Context<Self>,
     ) {
         self.trainer
-            .update(cx, |tab, _| tab.set_overlays(overlays.clone()));
+            .update(cx, |tab, cx| tab.set_overlays(overlays.clone(), cx));
         if let Some(mods) = &self.mods {
             mods.update(cx, |mods, _| mods.set_overlays(overlays));
         }
@@ -325,6 +343,31 @@ impl HeroScreen {
                 .is_some_and(|active| names.is_empty() || names.iter().any(|n| n == active)),
             _ => false,
         };
+        // The Version section keeps its own profile while another game's hero shows, so
+        // its refresh is keyed to that profile, not to the hero's active one.
+        let shown = self
+            .trainer
+            .read(cx)
+            .version()
+            .read(cx)
+            .panel()
+            .profile()
+            .map(str::to_owned);
+        let concerns_shown = |name: &str| shown.as_deref() == Some(name);
+        let refresh_version = match &event {
+            UiEvent::Resync
+            | UiEvent::StartupJobFinished(crate::bridge::StartupJob::VersionScan) => true,
+            UiEvent::ProfilesChanged {
+                names,
+                favorite_only: false,
+            } => names.is_empty() || names.iter().any(|n| concerns_shown(n)),
+            // A launch records a new snapshot.
+            UiEvent::GameExited { profile, .. } => concerns_shown(profile),
+            _ => false,
+        };
+        if refresh_version {
+            self.trainer.update(cx, |tab, cx| tab.refresh_version(cx));
+        }
         if refresh_trainer {
             if let Some(mods) = &self.mods {
                 mods.update(cx, mods_panel::ModsPanel::reload);
