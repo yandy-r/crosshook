@@ -108,9 +108,17 @@ pub(crate) async fn launch_profile(
     // History and tags are keyed by profile name, so a profile from another
     // directory must not write to the same-named profile's records.
     let record_profile = if global.config.is_some() {
-        load_settings(&installed_settings_store).is_ok_and(|installed| {
-            is_configured_profiles_dir(&store, &installed, &installed_settings_store)
-        })
+        match load_settings(&installed_settings_store) {
+            Ok(installed) => {
+                is_configured_profiles_dir(&store, &installed, &installed_settings_store)
+            }
+            Err(error) => {
+                eprintln!(
+                    "warning: launch history is disabled because the installed settings could not be loaded ({error})"
+                );
+                false
+            }
+        }
     } else {
         is_configured_profiles_dir(&store, &settings, &installed_settings_store)
     };

@@ -43,11 +43,25 @@ fn launch_reads_settings_from_the_named_file_and_isolates_alternate_profiles() {
     )
     .unwrap();
 
-    let output = run(
-        root,
-        &["--config", "custom.toml", "launch", "--profile", "example"],
-    );
+    let args = ["--config", "custom.toml", "launch", "--profile", "example"];
+    let output = run(root, &args);
     assert!(output.status.success(), "{output:?}");
+
+    let marker = "malformed-settings-test-value";
+    fs::write(
+        root.join("home/.config/crosshook/settings.toml"),
+        format!("profiles_directory = [ '{marker}'"),
+    )
+    .unwrap();
+    let output = run(root, &args);
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("warning: launch history is disabled"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains(marker), "{stderr}");
+
     let store = MetadataStore::with_path(&root.join("home/.local/share/crosshook/metadata.db"))
         .expect("open CLI metadata");
     assert!(store
