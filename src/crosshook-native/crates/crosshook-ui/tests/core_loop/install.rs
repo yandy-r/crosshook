@@ -58,6 +58,7 @@ impl Media {
 #[gpui::test]
 fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAppContext) {
     let fixture_app = fixture_app().unwrap();
+    let prefix = fixture_app.root().join("prefixes").join(PROFILE);
     let session = fixture_session(&fixture_app);
     let port = Rc::new(AppInstall::new(&session));
     let host = InstallHost {
@@ -88,8 +89,12 @@ fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAp
         InstallTab::Install
     );
 
-    // Fill the form; the suggested prefix arrives after the debounce.
+    // Use a private prefix so the fake installer only writes into this fixture.
     for (field, value) in [
+        (
+            InstallField::PrefixPath,
+            prefix.to_str().expect("UTF-8 fixture prefix"),
+        ),
         (InstallField::ProfileName, PROFILE),
         (InstallField::DisplayName, "Installed Game"),
         (
@@ -123,6 +128,10 @@ fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAp
             screen.install_model().stage() == InstallStage::ReviewRequired
         })
     });
+    assert!(
+        prefix.join("drive_c/Games/Installed/Game.exe").is_file(),
+        "the installer writes the game under the fixture prefix"
+    );
     h.settle_window(cx, |h, cx| h.depth(cx) == 1);
     // Enter in the name field saves through ProfileWriter; the Library lists
     // the profile and the shell opens its page once it does.

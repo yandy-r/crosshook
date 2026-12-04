@@ -135,6 +135,19 @@ impl App {
         init_metadata_steps(&stores, &settings, &mut steps);
         let log_dir = stores::open_log_dir(&opts.store_roots);
         let services = Services::new(&stores, app.events().clone(), app.jobs().clone(), log_dir);
+        #[cfg(feature = "test-seams")]
+        let services = if let (true, StoreRoots::Explicit { data_dir, .. }) =
+            (opts.fixture, &opts.store_roots)
+        {
+            Services {
+                run_executable: services
+                    .run_executable
+                    .with_adhoc_root(data_dir.join("prefixes/_run-adhoc")),
+                ..services
+            }
+        } else {
+            services
+        };
         let startup = StartupHandle::new(
             stores.clone(),
             FlatpakStartup { mode, migration },

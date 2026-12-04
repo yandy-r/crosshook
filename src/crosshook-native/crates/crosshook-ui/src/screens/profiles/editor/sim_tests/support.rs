@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::future::ready;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crosshook_view_model::launch::options::CapabilityStatus;
 use crosshook_view_model::launch::preview::CsvCoverage;
@@ -421,12 +421,6 @@ impl ScriptedChooser {
     }
 }
 
-/// One blocking pool for every pre-blur in the process; never shut down.
-fn blocking_runtime() -> &'static tokio::runtime::Runtime {
-    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
-    RUNTIME.get_or_init(|| tokio::runtime::Runtime::new().expect("blocking runtime"))
-}
-
 pub(super) struct Harness {
     pub(super) sim: Simulator,
     pub(super) window: AnyWindowHandle,
@@ -439,14 +433,10 @@ pub(super) struct Harness {
 
 /// Opens the real editor over the scripted port on a Kit Root window.
 pub(super) fn harness(cx: &mut TestAppContext, script: Script) -> Harness {
-    // The pre-blur worker (tokio's blocking pool) wakes the foreground task
-    // from its own thread, exactly as in production; the deterministic test
-    // scheduler cannot model that, as in `tests/profile_editor.rs`.
-    cx.executor().allow_parking();
     let log = Rc::new(RefCell::new(Log::default()));
     let covers = Rc::new(ScriptedCovers::default());
     let chooser = Rc::new(ScriptedChooser::default());
-    let backdrop = BackdropCache::new(blocking_runtime().handle().clone());
+    let backdrop = BackdropCache::for_simulator(cx.background_executor.clone());
     let art = ProfileEditorArtHost::new(covers.clone(), backdrop);
     let install_gate = Rc::new(InstallGate::default());
     let overlays = script.overlays;
@@ -550,24 +540,19 @@ impl Harness {
         self.view.read_with(cx, |view, _| f(view))
     }
 
-    /// Runs queued work and redraws until `done` holds (10 s cap), waiting in
-    /// real time between attempts for the blocking pre-blur worker.
-    #[allow(clippy::disallowed_methods)] // test driver waits for a worker thread, never a UI thread
+    /// Draws to request covers, redraws to start pre-blur with the decoded
+    /// cover, then draws the finished backdrop. Each render drains GPUI's
+    /// scheduler, including the simulator's pre-blur worker.
+    #[track_caller]
     pub(super) fn settle(
         &self,
         cx: &mut TestAppContext,
-        mut done: impl FnMut(&mut TestAppContext) -> bool,
+        done: impl FnOnce(&mut TestAppContext) -> bool,
     ) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            cx.run_until_parked();
+        for _ in 0..3 {
             self.sim.render(cx);
-            if done(cx) {
-                return;
-            }
-            assert!(Instant::now() < deadline, "editor did not settle");
-            std::thread::sleep(Duration::from_millis(5));
         }
+        assert!(done(cx), "editor did not settle");
     }
 
     /// Opens the scripted profile and waits for it to be ready and every
