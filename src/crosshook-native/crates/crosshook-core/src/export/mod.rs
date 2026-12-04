@@ -16,6 +16,6 @@ pub use launcher::{
 };
 pub use launcher_store::{
     check_launcher_exists, check_launcher_exists_for_request, check_launcher_for_profile,
-    delete_launcher_by_slug, delete_launcher_files, delete_launcher_for_profile, list_launchers,
-    LauncherDeleteResult, LauncherInfo, LauncherStoreError,
+    delete_launcher_by_slug, delete_launcher_files, list_launchers, LauncherDeleteResult,
+    LauncherInfo, LauncherStoreError,
 };
