@@ -103,6 +103,19 @@ cap is a version bump plus a green test.
 | ---------- | --------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `blocking` | `>=1.6.2, <1.7` | `crosshook-ui` `[dev-dependencies]` | 1.7.0 keeps idle pool threads alive, each waking every 500 ms (YAN-2836, GitHub #961, upstream smol-rs/blocking#83). Lift once a release with the upstream fix ships. | `crosshook-ui/tests/idle_blocking_pool.rs` |
 
+## Patched crates
+
+A crate that needs a code fix upstream has not shipped is vendored under `third-party/` and
+replaced through `[patch.crates-io]` in `src/crosshook-native/Cargo.toml`. This is for code
+changes only. A version problem gets a cap (above) instead. Each patch keeps the upstream
+release's version and licence. Its `README` names the upstream source, the tracking issue,
+what changed and when to remove the patch.
+
+| Crate                   | Directory                | Why                                                                                                                                                                      |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gilrs`, `gilrs-core`   | `third-party/gilrs/`     | Linux readiness and device reconciliation for the controller reader (GitHub #1066).                                                                                      |
+| `xim-ctext` 0.3.0 (MIT) | `third-party/xim-ctext/` | Decodes all COMPOUND_TEXT an XIM server sends; upstream's error made zed-xim panic on ibus Korean, Chinese and accented-Latin preedit under X11 (YAN-876, GitHub #1073). |
+
 ## Bundled assets
 
 `cargo deny` checks crate licences only. Third-party files embedded in a binary

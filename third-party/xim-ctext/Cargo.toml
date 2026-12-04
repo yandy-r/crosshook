@@ -1,0 +1,21 @@
+# Vendored from the crates.io release xim-ctext 0.3.0 (normalized manifest) with a
+# complete COMPOUND_TEXT decoder; see README.md. The upstream `main.rs` demo binary is not
+# included.
+
+[package]
+edition = "2018"
+name = "xim-ctext"
+version = "0.3.0"
+authors = ["Riey <creeper844@gmail.com>"]
+description = "compound text en/decoder"
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/Riey/xim-rs"
+autobins = false
+
+[dependencies.encoding_rs]
+version = "0.8.28"
+
+[features]
+default = ["std"]
+std = []
