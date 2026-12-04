@@ -1,17 +1,17 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-use crate::launch::request::{path_exists_visible_or_host, path_is_executable_visible_or_host};
 use crate::launch::runtime_helpers::proton_command::build_direct_proton_command_lifecycle_with;
 use crate::launch::runtime_helpers::{
     apply_working_directory, host_environment_map, merge_runtime_proton_into_map,
     resolve_effective_working_directory,
 };
 use crate::platform::{
-    normalize_flatpak_host_path, normalized_path_exists_on_host, normalized_path_is_dir,
-    normalized_path_is_dir_on_host, normalized_path_is_file,
+    ensure_directory_visible_or_host_with, normalize_flatpak_host_path,
+    path_exists_visible_or_host_with, path_is_dir_visible_or_host_with,
+    path_is_executable_visible_or_host_with, path_is_file_visible_or_host_with,
+    EnsureDirectoryError, GatewayHostPathProbe, HostPathProbe,
 };
 use crate::profile::validate_name;
 
@@ -40,16 +40,48 @@ pub fn resolve_default_prefix_path(profile_name: &str) -> Result<PathBuf, Instal
 pub fn validate_install_request(
     request: &InstallGameRequest,
 ) -> Result<(), InstallGameValidationError> {
+    validate_install_request_with(request, &GatewayHostPathProbe)
+}
+
+/// [`validate_install_request`] with the host view injected. Every path is a
+/// host-use pick, so each check looks at the sandbox view and then the host.
+pub(crate) fn validate_install_request_with(
+    request: &InstallGameRequest,
+    probe: &dyn HostPathProbe,
+) -> Result<(), InstallGameValidationError> {
     validate_profile_name(request.resolved_profile_name())?;
-    validate_installer_path(request.installer_path.trim())?;
-    validate_optional_trainer_path(request.trainer_path.trim())?;
-    validate_optional_custom_cover_art_path(request.custom_cover_art_path.trim())?;
-    validate_optional_custom_portrait_art_path(request.custom_portrait_art_path.trim())?;
-    validate_optional_custom_background_art_path(request.custom_background_art_path.trim())?;
-    validate_proton_path(request.proton_path.trim())?;
-    validate_prefix_path(request.prefix_path.trim())?;
-    validate_optional_installed_game_executable_path(
+    validate_installer_path(request.installer_path.trim(), probe)?;
+    validate_optional_file(
+        request.trainer_path.trim(),
+        probe,
+        InstallGameValidationError::TrainerPathMissing,
+        InstallGameValidationError::TrainerPathNotFile,
+    )?;
+    validate_optional_file(
+        request.custom_cover_art_path.trim(),
+        probe,
+        InstallGameValidationError::CustomCoverArtPathMissing,
+        InstallGameValidationError::CustomCoverArtPathNotFile,
+    )?;
+    validate_optional_file(
+        request.custom_portrait_art_path.trim(),
+        probe,
+        InstallGameValidationError::CustomPortraitArtPathMissing,
+        InstallGameValidationError::CustomPortraitArtPathNotFile,
+    )?;
+    validate_optional_file(
+        request.custom_background_art_path.trim(),
+        probe,
+        InstallGameValidationError::CustomBackgroundArtPathMissing,
+        InstallGameValidationError::CustomBackgroundArtPathNotFile,
+    )?;
+    validate_proton_path(request.proton_path.trim(), probe)?;
+    validate_prefix_path(request.prefix_path.trim(), probe)?;
+    validate_optional_file(
         request.installed_game_executable_path.trim(),
+        probe,
+        InstallGameValidationError::InstalledGameExecutablePathMissing,
+        InstallGameValidationError::InstalledGameExecutablePathNotFile,
     )?;
 
     Ok(())
@@ -133,19 +165,34 @@ fn build_install_command(
 }
 
 fn provision_prefix(prefix_path: &Path) -> Result<(), InstallGameError> {
-    if let Ok(metadata) = fs::metadata(prefix_path) {
-        if !metadata.is_dir() {
-            return Err(InstallGameError::PrefixPathExistsAsFile {
-                path: prefix_path.to_path_buf(),
-            });
-        }
-        return Ok(());
-    }
+    provision_prefix_with(
+        prefix_path,
+        &GatewayHostPathProbe,
+        crate::platform::is_flatpak(),
+    )
+}
 
-    fs::create_dir_all(prefix_path).map_err(|error| InstallGameError::PrefixCreationFailed {
-        path: prefix_path.to_path_buf(),
-        message: error.to_string(),
-    })
+/// Makes sure the prefix is a directory where Proton will use it: in the
+/// sandbox view when visible there, otherwise on the host (Flatpak picks
+/// outside the granted filesystems).
+pub(crate) fn provision_prefix_with(
+    prefix_path: &Path,
+    probe: &dyn HostPathProbe,
+    flatpak: bool,
+) -> Result<(), InstallGameError> {
+    ensure_directory_visible_or_host_with(prefix_path, probe, flatpak).map_err(
+        |error| match error {
+            EnsureDirectoryError::ExistsAsFile => InstallGameError::PrefixPathExistsAsFile {
+                path: prefix_path.to_path_buf(),
+            },
+            EnsureDirectoryError::CreationFailed(message) => {
+                InstallGameError::PrefixCreationFailed {
+                    path: prefix_path.to_path_buf(),
+                    message,
+                }
+            }
+        },
+    )
 }
 
 fn resolve_prefix_root() -> Result<PathBuf, InstallGameError> {
@@ -177,7 +224,10 @@ fn validate_profile_name(profile_name: &str) -> Result<(), InstallGameValidation
     validate_name(profile_name).map_err(|_| InstallGameValidationError::ProfileNameInvalid)
 }
 
-fn validate_installer_path(path: &str) -> Result<(), InstallGameValidationError> {
+fn validate_installer_path(
+    path: &str,
+    probe: &dyn HostPathProbe,
+) -> Result<(), InstallGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(InstallGameValidationError::InstallerPathRequired);
@@ -187,8 +237,8 @@ fn validate_installer_path(path: &str) -> Result<(), InstallGameValidationError>
     if !path.is_absolute() {
         return Err(InstallGameValidationError::InstallerPathNotAbsolute);
     }
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
+    if !path_is_file_visible_or_host_with(probe, normalized_path.trim()) {
+        if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
             return Err(InstallGameValidationError::InstallerPathMissing);
         }
         return Err(InstallGameValidationError::InstallerPathNotFile);
@@ -200,79 +250,34 @@ fn validate_installer_path(path: &str) -> Result<(), InstallGameValidationError>
     Ok(())
 }
 
-fn validate_optional_trainer_path(path: &str) -> Result<(), InstallGameValidationError> {
-    let normalized_path = normalize_flatpak_host_path(path);
-    if normalized_path.is_empty() {
-        return Ok(());
-    }
-
-    let path = Path::new(normalized_path.trim());
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
-            return Err(InstallGameValidationError::TrainerPathMissing);
-        }
-        return Err(InstallGameValidationError::TrainerPathNotFile);
-    }
-
-    Ok(())
-}
-
-fn validate_optional_custom_cover_art_path(path: &str) -> Result<(), InstallGameValidationError> {
-    let normalized_path = normalize_flatpak_host_path(path);
-    if normalized_path.is_empty() {
-        return Ok(());
-    }
-
-    let path = Path::new(normalized_path.trim());
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
-            return Err(InstallGameValidationError::CustomCoverArtPathMissing);
-        }
-        return Err(InstallGameValidationError::CustomCoverArtPathNotFile);
-    }
-
-    Ok(())
-}
-
-fn validate_optional_custom_portrait_art_path(
+/// An optional file pick: empty is fine, otherwise it must be a regular file
+/// in the sandbox view or on the host.
+fn validate_optional_file(
     path: &str,
+    probe: &dyn HostPathProbe,
+    missing: InstallGameValidationError,
+    not_file: InstallGameValidationError,
 ) -> Result<(), InstallGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
-    if normalized_path.is_empty() {
+    let trimmed = normalized_path.trim();
+    if trimmed.is_empty() {
         return Ok(());
     }
 
-    let path = Path::new(normalized_path.trim());
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
-            return Err(InstallGameValidationError::CustomPortraitArtPathMissing);
+    if !path_is_file_visible_or_host_with(probe, trimmed) {
+        if !path_exists_visible_or_host_with(probe, trimmed) {
+            return Err(missing);
         }
-        return Err(InstallGameValidationError::CustomPortraitArtPathNotFile);
+        return Err(not_file);
     }
 
     Ok(())
 }
 
-fn validate_optional_custom_background_art_path(
+fn validate_proton_path(
     path: &str,
+    probe: &dyn HostPathProbe,
 ) -> Result<(), InstallGameValidationError> {
-    let normalized_path = normalize_flatpak_host_path(path);
-    if normalized_path.is_empty() {
-        return Ok(());
-    }
-
-    let path = Path::new(normalized_path.trim());
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
-            return Err(InstallGameValidationError::CustomBackgroundArtPathMissing);
-        }
-        return Err(InstallGameValidationError::CustomBackgroundArtPathNotFile);
-    }
-
-    Ok(())
-}
-
-fn validate_proton_path(path: &str) -> Result<(), InstallGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(InstallGameValidationError::ProtonPathRequired);
@@ -281,49 +286,31 @@ fn validate_proton_path(path: &str) -> Result<(), InstallGameValidationError> {
         return Err(InstallGameValidationError::ProtonPathNotAbsolute);
     }
 
-    if path_is_executable_visible_or_host(path) {
+    if path_is_executable_visible_or_host_with(probe, normalized_path.trim()) {
         return Ok(());
     }
 
-    if !path_exists_visible_or_host(path) {
+    if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
         return Err(InstallGameValidationError::ProtonPathMissing);
     }
     Err(InstallGameValidationError::ProtonPathNotExecutable)
 }
 
-fn validate_optional_installed_game_executable_path(
+fn validate_prefix_path(
     path: &str,
+    probe: &dyn HostPathProbe,
 ) -> Result<(), InstallGameValidationError> {
-    let normalized_path = normalize_flatpak_host_path(path);
-    if normalized_path.is_empty() {
-        return Ok(());
-    }
-
-    let path = Path::new(normalized_path.trim());
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
-            return Err(InstallGameValidationError::InstalledGameExecutablePathMissing);
-        }
-        return Err(InstallGameValidationError::InstalledGameExecutablePathNotFile);
-    }
-
-    Ok(())
-}
-
-fn validate_prefix_path(path: &str) -> Result<(), InstallGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(InstallGameValidationError::PrefixPathRequired);
     }
 
     let trimmed = normalized_path.trim();
-    let path = Path::new(trimmed);
-    if !path.is_absolute() {
+    if !Path::new(trimmed).is_absolute() {
         return Err(InstallGameValidationError::PrefixPathNotAbsolute);
     }
-    if !normalized_path_is_dir(trimmed)
-        && !normalized_path_is_dir_on_host(trimmed)
-        && (path.exists() || normalized_path_exists_on_host(trimmed))
+    if !path_is_dir_visible_or_host_with(probe, trimmed)
+        && path_exists_visible_or_host_with(probe, trimmed)
     {
         return Err(InstallGameValidationError::PrefixPathNotDirectory);
     }
@@ -393,3 +380,7 @@ fn is_windows_executable(path: &Path) -> bool {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "host_view_tests.rs"]
+mod host_view_tests;

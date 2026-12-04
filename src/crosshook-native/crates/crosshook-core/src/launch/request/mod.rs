@@ -18,5 +18,3 @@ pub use models::{
     UmuGameIdResolutionSource, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 pub use validation::{validate, validate_all};
-
-pub(crate) use path_probe::{path_exists_visible_or_host, path_is_executable_visible_or_host};

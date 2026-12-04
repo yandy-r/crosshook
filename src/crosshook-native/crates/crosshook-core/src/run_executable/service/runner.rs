@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-use crate::platform::normalize_flatpak_host_path;
+use crate::platform::{normalize_flatpak_host_path, GatewayHostPathProbe, HostPathProbe};
 use crate::run_executable::{RunExecutableError, RunExecutableRequest};
 
-use super::adhoc_prefix::{provision_prefix, resolve_adhoc_prefix_path};
+use super::adhoc_prefix::{provision_prefix_with, resolve_adhoc_prefix_path};
 use super::command_builder::build_run_executable_command;
-use super::validation::validate_run_executable_request;
+use super::validation::validate_run_executable_request_with;
 
 /// A validated run with its prefix provisioned and its command built.
 ///
@@ -33,7 +33,27 @@ pub fn prepare_run_executable(
     adhoc_root: &Path,
     run_suffix: &str,
 ) -> Result<PreparedRunExecutable, RunExecutableError> {
-    validate_run_executable_request(request)?;
+    prepare_run_executable_with(
+        request,
+        adhoc_root,
+        run_suffix,
+        &GatewayHostPathProbe,
+        crate::platform::is_flatpak(),
+    )
+}
+
+/// [`prepare_run_executable`] with the host view and the Flatpak decision
+/// injected. The app-owned throwaway prefix is provisioned in the sandbox
+/// view as before; a picked prefix the sandbox cannot see is checked and
+/// created on the host, where Proton uses it.
+pub(crate) fn prepare_run_executable_with(
+    request: &RunExecutableRequest,
+    adhoc_root: &Path,
+    run_suffix: &str,
+    probe: &dyn HostPathProbe,
+    flatpak: bool,
+) -> Result<PreparedRunExecutable, RunExecutableError> {
+    validate_run_executable_request_with(request, probe)?;
 
     let is_throwaway = request.prefix_path.trim().is_empty();
     let prefix_path = if is_throwaway {
@@ -47,7 +67,7 @@ pub fn prepare_run_executable(
         PathBuf::from(normalize_flatpak_host_path(&request.prefix_path))
     };
 
-    provision_prefix(&prefix_path)?;
+    provision_prefix_with(&prefix_path, probe, flatpak && !is_throwaway)?;
     let command = build_run_executable_command(request, &prefix_path);
 
     Ok(PreparedRunExecutable {

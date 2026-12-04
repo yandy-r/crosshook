@@ -1,6 +1,6 @@
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::platform::{ensure_directory_visible_or_host_with, EnsureDirectoryError, HostPathProbe};
 use crate::run_executable::RunExecutableError;
 
 /// Directory name of the throwaway namespace inside the prefix root.
@@ -90,20 +90,24 @@ pub fn is_throwaway_prefix_path_in(prefix_path: &Path, adhoc_root: &Path) -> boo
     parent == adhoc_root
 }
 
-pub(crate) fn provision_prefix(prefix_path: &Path) -> Result<(), RunExecutableError> {
-    if let Ok(metadata) = fs::metadata(prefix_path) {
-        if !metadata.is_dir() {
-            return Err(RunExecutableError::PrefixCreationFailed {
-                path: prefix_path.to_path_buf(),
-                message: "Path exists but is not a directory.".to_string(),
-            });
+/// Makes sure the run's prefix is a directory where Proton will use it. The
+/// app-owned throwaway prefix is provisioned in the sandbox view (`flatpak`
+/// false); a picked prefix the sandbox cannot see is checked and created on
+/// the host under Flatpak.
+pub(crate) fn provision_prefix_with(
+    prefix_path: &Path,
+    probe: &dyn HostPathProbe,
+    flatpak: bool,
+) -> Result<(), RunExecutableError> {
+    ensure_directory_visible_or_host_with(prefix_path, probe, flatpak).map_err(|error| {
+        let message = match error {
+            EnsureDirectoryError::ExistsAsFile => "Path exists but is not a directory.".to_string(),
+            EnsureDirectoryError::CreationFailed(message) => message,
+        };
+        RunExecutableError::PrefixCreationFailed {
+            path: prefix_path.to_path_buf(),
+            message,
         }
-        return Ok(());
-    }
-
-    fs::create_dir_all(prefix_path).map_err(|error| RunExecutableError::PrefixCreationFailed {
-        path: prefix_path.to_path_buf(),
-        message: error.to_string(),
     })
 }
 

@@ -8,8 +8,9 @@ use crate::launch::runtime_helpers::{
     resolve_effective_working_directory,
 };
 use crate::platform::{
-    normalize_flatpak_host_path, normalized_path_is_dir, normalized_path_is_executable_file,
-    normalized_path_is_file,
+    normalize_flatpak_host_path, path_exists_visible_or_host_with,
+    path_is_dir_visible_or_host_with, path_is_executable_visible_or_host_with,
+    path_is_file_visible_or_host_with, GatewayHostPathProbe, HostPathProbe,
 };
 
 use super::models::{UpdateGameRequest, UpdateGameValidationError};
@@ -17,9 +18,18 @@ use super::models::{UpdateGameRequest, UpdateGameValidationError};
 pub fn validate_update_request(
     request: &UpdateGameRequest,
 ) -> Result<(), UpdateGameValidationError> {
-    validate_updater_path(request.updater_path.trim())?;
-    validate_proton_path(request.proton_path.trim())?;
-    validate_prefix_path(request.prefix_path.trim())?;
+    validate_update_request_with(request, &GatewayHostPathProbe)
+}
+
+/// [`validate_update_request`] with the host view injected: each check looks
+/// at the sandbox view and then the host.
+pub(crate) fn validate_update_request_with(
+    request: &UpdateGameRequest,
+    probe: &dyn HostPathProbe,
+) -> Result<(), UpdateGameValidationError> {
+    validate_updater_path(request.updater_path.trim(), probe)?;
+    validate_proton_path(request.proton_path.trim(), probe)?;
+    validate_prefix_path(request.prefix_path.trim(), probe)?;
 
     Ok(())
 }
@@ -55,7 +65,10 @@ fn build_update_command_with(request: &UpdateGameRequest, flatpak: bool) -> Comm
     command
 }
 
-fn validate_updater_path(path: &str) -> Result<(), UpdateGameValidationError> {
+fn validate_updater_path(
+    path: &str,
+    probe: &dyn HostPathProbe,
+) -> Result<(), UpdateGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(UpdateGameValidationError::UpdaterPathRequired);
@@ -65,8 +78,8 @@ fn validate_updater_path(path: &str) -> Result<(), UpdateGameValidationError> {
     if !path.is_absolute() {
         return Err(UpdateGameValidationError::UpdaterPathNotAbsolute);
     }
-    if !normalized_path_is_file(normalized_path.trim()) {
-        if !path.exists() {
+    if !path_is_file_visible_or_host_with(probe, normalized_path.trim()) {
+        if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
             return Err(UpdateGameValidationError::UpdaterPathMissing);
         }
         return Err(UpdateGameValidationError::UpdaterPathNotFile);
@@ -78,7 +91,10 @@ fn validate_updater_path(path: &str) -> Result<(), UpdateGameValidationError> {
     Ok(())
 }
 
-fn validate_proton_path(path: &str) -> Result<(), UpdateGameValidationError> {
+fn validate_proton_path(
+    path: &str,
+    probe: &dyn HostPathProbe,
+) -> Result<(), UpdateGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(UpdateGameValidationError::ProtonPathRequired);
@@ -88,8 +104,8 @@ fn validate_proton_path(path: &str) -> Result<(), UpdateGameValidationError> {
     if !path.is_absolute() {
         return Err(UpdateGameValidationError::ProtonPathNotAbsolute);
     }
-    if !normalized_path_is_executable_file(normalized_path.trim()) {
-        if !path.exists() {
+    if !path_is_executable_visible_or_host_with(probe, normalized_path.trim()) {
+        if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
             return Err(UpdateGameValidationError::ProtonPathMissing);
         }
         return Err(UpdateGameValidationError::ProtonPathNotExecutable);
@@ -98,7 +114,10 @@ fn validate_proton_path(path: &str) -> Result<(), UpdateGameValidationError> {
     Ok(())
 }
 
-fn validate_prefix_path(path: &str) -> Result<(), UpdateGameValidationError> {
+fn validate_prefix_path(
+    path: &str,
+    probe: &dyn HostPathProbe,
+) -> Result<(), UpdateGameValidationError> {
     let normalized_path = normalize_flatpak_host_path(path);
     if normalized_path.is_empty() {
         return Err(UpdateGameValidationError::PrefixPathRequired);
@@ -108,8 +127,8 @@ fn validate_prefix_path(path: &str) -> Result<(), UpdateGameValidationError> {
     if !path.is_absolute() {
         return Err(UpdateGameValidationError::PrefixPathNotAbsolute);
     }
-    if !normalized_path_is_dir(normalized_path.trim()) {
-        if !path.exists() {
+    if !path_is_dir_visible_or_host_with(probe, normalized_path.trim()) {
+        if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
             return Err(UpdateGameValidationError::PrefixPathMissing);
         }
         return Err(UpdateGameValidationError::PrefixPathNotDirectory);
@@ -123,6 +142,10 @@ fn is_windows_executable(path: &Path) -> bool {
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
 }
+
+#[cfg(test)]
+#[path = "host_view_tests.rs"]
+mod host_view_tests;
 
 #[cfg(test)]
 mod tests {
