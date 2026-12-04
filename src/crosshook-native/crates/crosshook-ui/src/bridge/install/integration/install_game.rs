@@ -1,6 +1,11 @@
 //! Real `InstallService` over the fake Proton: validation, the default
 //! prefix, an instant installer (logs, then the reviewable result with the
 //! generated profile), a failing installer, and a cancelled one.
+//!
+//! Installers run in a [`private_prefix`] under the fixture root, never in the
+//! default prefix root: that root is the user's real data directory, shared by
+//! every test process, and a cancelled run sweeps every process using its
+//! prefix, so concurrent test processes would kill each other's installers.
 
 use std::path::PathBuf;
 
@@ -12,7 +17,7 @@ use crosshook_view_model::ServiceErrorKind;
 use super::InstantFiles;
 use crate::bridge::call::EventSource as _;
 use crate::bridge::{AppInstall, InstallPort, InstallerUpdate};
-use crate::testing::{fixture_app, fixture_session};
+use crate::testing::{fixture_app, fixture_session, FixtureApp};
 
 fn form(files: &InstantFiles, prefix: &std::path::Path) -> InstallGameForm {
     InstallGameForm {
@@ -23,6 +28,12 @@ fn form(files: &InstantFiles, prefix: &std::path::Path) -> InstallGameForm {
         prefix_path: prefix.display().to_string(),
         ..InstallGameForm::default()
     }
+}
+
+/// A prefix for `name` that only this test's fixture uses. It does not exist
+/// yet; the service creates it.
+fn private_prefix(fixture: &FixtureApp, name: &str) -> PathBuf {
+    fixture.root().join("prefixes").join(name)
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -65,10 +76,7 @@ fn an_instant_installer_streams_its_output_then_the_reviewable_result() {
     let port = AppInstall::new(&session);
     let files = InstantFiles::named("Setup.exe", 0);
     let rt = runtime();
-    let prefix = PathBuf::from(
-        rt.block_on(port.resolve_default_prefix("instant-game".to_owned()))
-            .expect("prefix"),
-    );
+    let prefix = private_prefix(&fixture, "instant-game");
     let started = rt
         .block_on(port.start(form(&files, &prefix)))
         .unwrap_or_else(|error| panic!("install starts: {error:?}"));
@@ -125,10 +133,7 @@ fn a_failing_installer_ends_with_its_failure_text_and_a_cancelled_one_with_cance
     let port = AppInstall::new(&session);
     let rt = runtime();
     let files = InstantFiles::named("Setup.exe", 2);
-    let prefix = PathBuf::from(
-        rt.block_on(port.resolve_default_prefix("failing-game".to_owned()))
-            .expect("prefix"),
-    );
+    let prefix = private_prefix(&fixture, "failing-game");
     let started = rt
         .block_on(port.start(form(&files, &prefix)))
         .expect("install starts");
@@ -153,10 +158,7 @@ fn a_failing_installer_ends_with_its_failure_text_and_a_cancelled_one_with_cance
 
     // A blocked installer, cancelled by its owner: the run ends Cancelled.
     let files = InstantFiles::blocking("Setup.exe");
-    let prefix = PathBuf::from(
-        rt.block_on(port.resolve_default_prefix("blocked-game".to_owned()))
-            .expect("prefix"),
-    );
+    let prefix = private_prefix(&fixture, "blocked-game");
     let started = rt
         .block_on(port.start(form(&files, &prefix)))
         .expect("install starts");
@@ -201,10 +203,7 @@ fn a_second_start_of_a_busy_owner_is_the_busy_slot() {
     let port = AppInstall::new(&session);
     let rt = runtime();
     let files = InstantFiles::blocking("Setup.exe");
-    let prefix = PathBuf::from(
-        rt.block_on(port.resolve_default_prefix("busy-game".to_owned()))
-            .expect("prefix"),
-    );
+    let prefix = private_prefix(&fixture, "busy-game");
     let started = rt
         .block_on(port.start(form(&files, &prefix)))
         .expect("install starts");
@@ -216,7 +215,8 @@ fn a_second_start_of_a_busy_owner_is_the_busy_slot() {
     let second = rt.block_on(port.start(form(&files, &prefix)));
     assert!(
         matches!(second, Err(InstallStartError::Busy)),
-        "the owner's second start is its busy slot"
+        "the owner's second start is its busy slot: {:?}",
+        second.as_ref().err()
     );
     let _ = port_cancel(&port, &rt);
     rt.block_on(async { while feed.next().await.is_some() {} });
