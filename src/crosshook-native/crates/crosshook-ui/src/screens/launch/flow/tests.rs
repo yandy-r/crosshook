@@ -403,6 +403,7 @@ fn a_game_launch_runs_gate_validation_and_start_through_the_service(cx: &mut Tes
         o.fake.calls(),
         [
             format!("target {PROFILE}"),
+            format!("preview {PROFILE}"),
             format!("repair-status {PREFIX}"),
             format!("deps {PROFILE} {PREFIX}"),
             format!("validate {PROFILE} Game"),
@@ -691,3 +692,4 @@ fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContex
 mod gate_restore;
 mod reports;
 mod settle;
+mod summary;

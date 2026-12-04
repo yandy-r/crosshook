@@ -14,6 +14,8 @@ use gpui::{
     Styled as _, Window,
 };
 
+use crate::screens::launch::flow::CommandSummary;
+
 use super::header::{chip, display_name, health_tone, method_id};
 use super::{button, kv, muted, safe, section, HeroContext, HeroScreen};
 
@@ -133,12 +135,11 @@ pub(super) fn build(
                 let selector = format!("hero.overview.optimizations:{summary}");
                 kv(theme, "Optimizations", summary, false).debug_selector(move || selector)
             })
-            .child(kv(
-                theme,
-                "Command",
-                "Not available in the native preview yet",
-                true,
-            )),
+            .child({
+                let line = command_line(ctx, cx);
+                let selector = format!("hero.overview.command:{line}");
+                kv(theme, "Command", line, true).debug_selector(move || selector)
+            }),
         )
         .child(
             action_card(
@@ -179,6 +180,29 @@ fn optimizations_summary(enabled: Option<&[String]>) -> String {
         Some(0) => "None enabled".to_owned(),
         Some(1) => "1 enabled".to_owned(),
         Some(n) => format!("{n} enabled"),
+    }
+}
+
+/// The longest command the launch summary shows; the preview modal has the full text.
+const MAX_COMMAND: usize = 600;
+
+/// The launch summary's command line: the launch flow's dry-run of the active profile
+/// (Classic's `previewLoading ? 'Building preview…' : effective_command ?? error`).
+fn command_line(ctx: &HeroContext, cx: &App) -> String {
+    command_text(
+        ctx.launch
+            .as_ref()
+            .map(|flow| flow.read(cx).command_summary()),
+    )
+}
+
+/// The command line's text for `summary` (`None` without a launch host).
+pub(super) fn command_text(summary: Option<&CommandSummary>) -> String {
+    match summary {
+        None | Some(CommandSummary::Unavailable) => "Not available".to_owned(),
+        Some(CommandSummary::Loading) => "Building preview…".to_owned(),
+        Some(CommandSummary::Ready(command)) => safe(command, MAX_COMMAND),
+        Some(CommandSummary::Failed(error)) => (*error).to_owned(),
     }
 }
 

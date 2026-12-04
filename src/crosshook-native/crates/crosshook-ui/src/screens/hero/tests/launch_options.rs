@@ -340,3 +340,31 @@ fn closing_the_window_writes_pending_launch_option_edits_first(cx: &mut TestAppC
         "the edit was written before the window closed"
     );
 }
+
+#[test]
+fn the_overview_command_line_follows_the_launch_summary() {
+    use crate::screens::launch::flow::{CommandSummary, PREVIEW_FAILED};
+
+    use crate::screens::hero::overview::command_text;
+
+    assert_eq!(command_text(None), "Not available");
+    assert_eq!(
+        command_text(Some(&CommandSummary::Unavailable)),
+        "Not available"
+    );
+    assert_eq!(
+        command_text(Some(&CommandSummary::Loading)),
+        "Building preview…"
+    );
+    assert_eq!(
+        command_text(Some(&CommandSummary::Failed(PREVIEW_FAILED))),
+        PREVIEW_FAILED
+    );
+    assert_eq!(
+        command_text(Some(&CommandSummary::Ready("proton run game.exe".into()))),
+        "proton run game.exe"
+    );
+    // Control characters never reach the line, and it stays one line.
+    let shown = command_text(Some(&CommandSummary::Ready("a\nb\u{1b}[31m".into())));
+    assert!(!shown.contains(['\n', '\u{1b}']), "{shown:?}");
+}

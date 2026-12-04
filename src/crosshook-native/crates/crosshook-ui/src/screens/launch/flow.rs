@@ -49,8 +49,10 @@ mod gate;
 mod reports;
 mod sessions;
 mod settle;
+mod summary;
 
 pub use settle::BeforeLaunch;
+pub use summary::CommandSummary;
 
 pub use gate::install_error_text;
 pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
@@ -114,6 +116,10 @@ pub struct LaunchFlow {
     preview_generation: u64,
     /// A dry-run is being built.
     preview_loading: bool,
+    /// The Overview's effective-command line, rebuilt whenever the target loads.
+    summary: CommandSummary,
+    /// Bumped per summary request and profile switch; an older summary is ignored.
+    summary_generation: u64,
     announced: String,
     /// Last phase seen by the announcement gate; idle profile/config loads stay quiet.
     pipeline_phase: LaunchPhase,
@@ -197,6 +203,8 @@ impl LaunchFlow {
             diagnostic: None,
             preview_generation: 0,
             preview_loading: false,
+            summary: CommandSummary::Unavailable,
+            summary_generation: 0,
             announced: String::new(),
             pipeline_phase: LaunchPhase::Idle,
             trainer_sink: None,
@@ -330,6 +338,7 @@ impl LaunchFlow {
         self.warnings.reduce(WarningsIntent::Clear);
         self.diagnostic = None;
         let _ = self.cancel_preview();
+        self.clear_summary();
         self.target_generation += 1;
         let generation = self.target_generation;
         let scope = GateScope {
@@ -369,6 +378,7 @@ impl LaunchFlow {
                     Err(error) => {
                         tracing::warn!(kind = ?error.kind, "launch target could not be loaded");
                         flow.target = None;
+                        flow.clear_summary();
                         if flow.pending_launch.take().is_some() {
                             flow.toast_info(TARGET_FAILED, cx);
                         }
@@ -395,6 +405,7 @@ impl LaunchFlow {
         self.sync_prefix_scope(&target.gate, cx);
         self.gate_intent(GateIntent::ScopeChanged(target.gate.clone()), cx);
         self.target = Some(target);
+        self.refresh_summary(cx);
         if let Some(action) = self.pending_launch.take() {
             self.request_launch(action, cx);
         }
