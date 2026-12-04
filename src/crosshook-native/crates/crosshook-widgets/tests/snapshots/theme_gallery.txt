@@ -22,6 +22,7 @@
 --crosshook-color-accent-glow #6ba3d938
 --crosshook-color-accent-fill #4370a3ff
 --crosshook-color-accent-fill-deep #3a618dff
+--crosshook-color-on-accent-fill #ffffffff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff
@@ -179,6 +180,7 @@ focus ring 2px
 --crosshook-color-accent-glow #6ba3d938
 --crosshook-color-accent-fill #4370a3ff
 --crosshook-color-accent-fill-deep #3a618dff
+--crosshook-color-on-accent-fill #ffffffff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff
@@ -336,6 +338,7 @@ focus ring 2px
 --crosshook-color-accent-glow #6ba3d938
 --crosshook-color-accent-fill #facc15ff
 --crosshook-color-accent-fill-deep #facc15ff
+--crosshook-color-on-accent-fill #0b0c12ff
 --crosshook-focus-ring-inner #facc1566
 --crosshook-color-success #22d3eeff
 --crosshook-color-warning #facc15ff
@@ -493,6 +496,7 @@ focus ring 2px
 --crosshook-color-accent-glow #6ba3d938
 --crosshook-color-accent-fill #4370a3ff
 --crosshook-color-accent-fill-deep #3a618dff
+--crosshook-color-on-accent-fill #ffffffff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff

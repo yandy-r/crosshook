@@ -29,6 +29,7 @@
      accent, dark enough for white text to pass WCAG AA: fill 5.1:1, fill-deep 6.4:1. */
   --crosshook-color-accent-fill: #4370a3;
   --crosshook-color-accent-fill-deep: #3a618d;
+  --crosshook-color-on-accent-fill: #ffffff;
   --crosshook-focus-ring-inner: rgba(255, 255, 255, 0.06);
   --crosshook-color-success: #28c76f;
   --crosshook-color-warning: #f5c542;
@@ -191,6 +192,8 @@
   --crosshook-color-accent-soft: rgba(250, 204, 21, 0.35);
   --crosshook-color-accent-fill: var(--crosshook-color-accent);
   --crosshook-color-accent-fill-deep: var(--crosshook-color-accent);
+  /* White on the yellow fill is 1.5:1; the near-black background reads at 12.7:1. */
+  --crosshook-color-on-accent-fill: var(--crosshook-color-bg);
   --crosshook-focus-ring-inner: rgba(250, 204, 21, 0.4);
   --crosshook-color-success: #22d3ee;
   --crosshook-color-warning: #facc15;
@@ -279,5 +282,6 @@
     --crosshook-color-accent-soft: Highlight;
     --crosshook-color-accent-fill: Highlight;
     --crosshook-color-accent-fill-deep: Highlight;
+    --crosshook-color-on-accent-fill: HighlightText;
   }
 }

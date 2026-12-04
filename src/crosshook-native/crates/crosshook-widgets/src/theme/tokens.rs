@@ -60,6 +60,8 @@ pub enum ColorToken {
     AccentFill,
     /// `--crosshook-color-accent-fill-deep`
     AccentFillDeep,
+    /// `--crosshook-color-on-accent-fill`
+    OnAccentFill,
     /// `--crosshook-focus-ring-inner`
     FocusRingInner,
     /// `--crosshook-color-success`
@@ -186,7 +188,7 @@ pub enum ColorToken {
 
 impl ColorToken {
     /// Every ColorToken, in declaration order.
-    pub const ALL: [ColorToken; 84] = [
+    pub const ALL: [ColorToken; 85] = [
         ColorToken::Bg,
         ColorToken::BgElevated,
         ColorToken::Surface,
@@ -210,6 +212,7 @@ impl ColorToken {
         ColorToken::AccentGlow,
         ColorToken::AccentFill,
         ColorToken::AccentFillDeep,
+        ColorToken::OnAccentFill,
         ColorToken::FocusRingInner,
         ColorToken::Success,
         ColorToken::Warning,
@@ -299,6 +302,7 @@ impl ColorToken {
             ColorToken::AccentGlow => "--crosshook-color-accent-glow",
             ColorToken::AccentFill => "--crosshook-color-accent-fill",
             ColorToken::AccentFillDeep => "--crosshook-color-accent-fill-deep",
+            ColorToken::OnAccentFill => "--crosshook-color-on-accent-fill",
             ColorToken::FocusRingInner => "--crosshook-focus-ring-inner",
             ColorToken::Success => "--crosshook-color-success",
             ColorToken::Warning => "--crosshook-color-warning",
@@ -626,6 +630,7 @@ pub(super) const BLOCKS: &[Block] = &[
             (ColorToken::AccentGlow, ColorExpr::Lit(rgba8(0x6b, 0xa3, 0xd9, 0.22))),
             (ColorToken::AccentFill, ColorExpr::Lit(rgba8(0x43, 0x70, 0xa3, 1.0))),
             (ColorToken::AccentFillDeep, ColorExpr::Lit(rgba8(0x3a, 0x61, 0x8d, 1.0))),
+            (ColorToken::OnAccentFill, ColorExpr::Lit(rgba8(0xff, 0xff, 0xff, 1.0))),
             (ColorToken::FocusRingInner, ColorExpr::Lit(rgba8(0xff, 0xff, 0xff, 0.06))),
             (ColorToken::Success, ColorExpr::Lit(rgba8(0x28, 0xc7, 0x6f, 1.0))),
             (ColorToken::Warning, ColorExpr::Lit(rgba8(0xf5, 0xc5, 0x42, 1.0))),
@@ -790,6 +795,7 @@ pub(super) const BLOCKS: &[Block] = &[
             (ColorToken::AccentSoft, ColorExpr::Lit(rgba8(0xfa, 0xcc, 0x15, 0.35))),
             (ColorToken::AccentFill, ColorExpr::Var(ColorToken::Accent)),
             (ColorToken::AccentFillDeep, ColorExpr::Var(ColorToken::Accent)),
+            (ColorToken::OnAccentFill, ColorExpr::Var(ColorToken::Bg)),
             (ColorToken::FocusRingInner, ColorExpr::Lit(rgba8(0xfa, 0xcc, 0x15, 0.4))),
             (ColorToken::Success, ColorExpr::Lit(rgba8(0x22, 0xd3, 0xee, 1.0))),
             (ColorToken::Warning, ColorExpr::Lit(rgba8(0xfa, 0xcc, 0x15, 1.0))),

@@ -23,31 +23,34 @@ fn kit_colors(options: ThemeOptions) -> ThemeColor {
 /// Every root attribute combination, so the check covers each theme variant.
 const CONDITIONS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
-/// The acceptance check for YAN-2626. Under high contrast the accent is yellow and its hover
-/// shade orange, both light enough for the dark text `readable_on` picks to read on every
-/// state, which matters because Kit has one primary foreground for all of them.
-///
-/// Under standard contrast the same mapping gives the native primary button's text (white, the
-/// better of its two candidates at 4.3:1); `kit_buttons_mirror_the_native_buttons` pins that
-/// value, and a Kit button can do no better than the tokens it reads.
+/// The acceptance checks for YAN-2626 and YAN-2625: Kit has one primary foreground for every
+/// state, so it must read on the resting, hover and pressed fills in both contrast modes. Under
+/// high contrast the fill is yellow and the hover orange, under dark text; by default the fill
+/// is `AccentFill` under white, and the hover darkens to `AccentFillDeep` because white on the
+/// lighter `AccentStrong` the native hover uses is only 2.7:1.
 #[test]
-fn high_contrast_primary_text_reads_on_every_state() {
-    let colors = kit_colors(ThemeOptions {
-        contrast: Contrast::High,
-        ..ThemeOptions::default()
-    });
-    let (text, button_text) = (colors.primary_foreground, colors.button_primary_foreground);
-    assert_eq!(button_text, text);
-    for state in [
-        colors.primary,
-        colors.primary_hover,
-        colors.primary_active,
-        colors.button_primary,
-        colors.button_primary_hover,
-        colors.button_primary_active,
-    ] {
-        let ratio = contrast_ratio(text, state);
-        assert!(ratio >= READABLE, "primary text on {state:?} is {ratio}:1");
+fn primary_text_reads_on_every_state() {
+    for contrast in [Contrast::Standard, Contrast::High] {
+        let colors = kit_colors(ThemeOptions {
+            contrast,
+            ..ThemeOptions::default()
+        });
+        let (text, button_text) = (colors.primary_foreground, colors.button_primary_foreground);
+        assert_eq!(button_text, text);
+        for state in [
+            colors.primary,
+            colors.primary_hover,
+            colors.primary_active,
+            colors.button_primary,
+            colors.button_primary_hover,
+            colors.button_primary_active,
+        ] {
+            let ratio = contrast_ratio(text, state);
+            assert!(
+                ratio >= READABLE,
+                "{contrast:?}: primary text on {state:?} is {ratio}:1"
+            );
+        }
     }
 }
 
@@ -140,18 +143,30 @@ fn status_text_reads_on_every_status_state() {
 }
 
 /// The primary and secondary Kit buttons are the native ones (`styles::button`): same
-/// backgrounds, same text. Kit's one text per button is the native resting text.
+/// backgrounds, same text. Kit's one text per button is the native resting text, so the default
+/// primary hover is the darker `AccentFillDeep` where the native one lightens and swaps its text.
 #[test]
 fn kit_primary_and_secondary_buttons_mirror_the_native_ones() {
     let theme = Theme::new(ThemeOptions::default());
     let colors = kit_colors(ThemeOptions::default());
     let native = button(&theme, ButtonVariant::Primary, ButtonSize::Regular);
+    let hover = theme.color(ColorToken::AccentFillDeep);
     assert_eq!(colors.button_primary, native.background);
-    assert_eq!(colors.button_primary_hover, native.background_hover);
+    assert_eq!(colors.button_primary_hover, hover);
     assert_eq!(colors.button_primary_foreground, native.foreground);
     assert_eq!(colors.primary, native.background);
-    assert_eq!(colors.primary_hover, native.background_hover);
+    assert_eq!(colors.primary_hover, hover);
     assert_eq!(colors.primary_foreground, native.foreground);
+    let high = ThemeOptions {
+        contrast: Contrast::High,
+        ..ThemeOptions::default()
+    };
+    let native_high = button(
+        &Theme::new(high),
+        ButtonVariant::Primary,
+        ButtonSize::Regular,
+    );
+    assert_eq!(kit_colors(high).primary_hover, native_high.background_hover);
 
     let native = button(&theme, ButtonVariant::Secondary, ButtonSize::Regular);
     for (background, hover, text) in [

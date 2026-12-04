@@ -88,7 +88,7 @@ fn tinted(base: Hsla) -> (Hsla, Hsla, Hsla, Hsla) {
 
 pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> ButtonStyle {
     let c = |t| theme.color(t);
-    let primary_text = [c(ColorToken::OnAccentStrong), c(ColorToken::Bg)];
+    let primary_text = [c(ColorToken::OnAccentFill), c(ColorToken::Bg)];
     let (background, background_hover, border, foreground) = match variant {
         ButtonVariant::Primary => (
             // The fill, not the accent: white on the accent is 4.3:1, under WCAG AA.
