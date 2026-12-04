@@ -21,7 +21,7 @@ Classic results reproduced on the parity fixture:
 - **Summary cards** with their trends against the session's previous snapshots.
 - **Status cell**: "(cached Nd ago)" for snapshots over 7 days old.
 - **Panels**: issue breakdown, recent failures, launcher drift and community import health.
-- **Version scan**: Check All Versions with `done/total` progress.
+- **Version scan**: Check All Versions with `done/total` progress, and the startup version scan's line (running, then scanned and mismatch counts) from the startup report and its finished event (YAN-777, see [Version tracking](version-tracking.md)).
 - **States**: the cached first paint, the degraded (metadata unavailable) banner, and the failure alert with Retry.
 
 Approved differences vs Classic (decided in https://github.com/yandy-r/crosshook/pull/1025, #1034 and the offline PR):
@@ -41,19 +41,20 @@ Approved differences vs Classic (decided in https://github.com/yandy-r/crosshook
 
 ## IPC and application services
 
-| Classic command or event                              | Payload or observable result       | Native service, effect or event                                                                         | Test                                     |
-| ----------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `batch_validate_profiles`                             | `EnrichedHealthSummary`            | `HealthService` batch (`health-batch` job) via `HealthPort::batch` (`Effect::Batch`)                    | Re-check All and newest-batch tests      |
-| `get_profile_health`                                  | `EnrichedProfileHealthReport`      | `HealthService::profile_health` via `HealthPort::single` (`Effect::Single`)                             | row re-check and superseded-result tests |
-| `get_cached_health_snapshots`                         | `CachedHealthSnapshot[]`           | `HealthService::session_snapshots` via `HealthPort::cached`                                             | cached first paint, baseline test        |
-| startup report `jobs.health` / `startup-job-finished` | startup batch                      | `StartupHealth` via `HealthPort::startup`; `UiEvent::StartupJobFinished(Health)`                        | first paint and startup tests            |
-| `get_cached_offline_readiness_snapshots`              | `CachedOfflineReadinessSnapshot[]` | `HealthService` via `HealthPort::offline_cached`                                                        | `offline_tests`                          |
-| `batch_offline_readiness`                             | `OfflineReadinessReport[]`         | `OfflineService::batch_readiness` via `HealthPort::offline_scan`, once per page after the readiness job | `offline_tests`                          |
-| `get_trainer_type_catalog`                            | `TrainerTypeEntry[]`               | `OfflineService::trainer_type_catalog` plus `is_steam_deck` via `HealthPort::trainer_types`             | dialog tests                             |
-| `verify_trainer_hash`                                 | `HashVerifyResult`                 | `OfflineService::verify_trainer_hash` via `HealthPort::verify_hash`                                     | verify test                              |
-| `check_version_status`                                | version status in metadata         | `HealthPort::check_version` (`Effect::CheckVersion`)                                                    | `versions_tests`                         |
-| `profiles-changed`                                    | favorites, renames, edits          | `UiEvent::ProfilesChanged` → background batch; favorites only → `FavoritesChanged`                      | favorites tests                          |
-| clipboard / shell `open(url)`                         | copy, browser                      | `Clipboard` adapter; `platform::links::open_link` allow-list                                            | dialog Copy and guide test               |
+| Classic command or event                              | Payload or observable result       | Native service, effect or event                                                                               | Test                                     |
+| ----------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `batch_validate_profiles`                             | `EnrichedHealthSummary`            | `HealthService` batch (`health-batch` job) via `HealthPort::batch` (`Effect::Batch`)                          | Re-check All and newest-batch tests      |
+| `get_profile_health`                                  | `EnrichedProfileHealthReport`      | `HealthService::profile_health` via `HealthPort::single` (`Effect::Single`)                                   | row re-check and superseded-result tests |
+| `get_cached_health_snapshots`                         | `CachedHealthSnapshot[]`           | `HealthService::session_snapshots` via `HealthPort::cached`                                                   | cached first paint, baseline test        |
+| startup report `jobs.health` / `startup-job-finished` | startup batch                      | `StartupHealth` via `HealthPort::startup`; `UiEvent::StartupJobFinished(Health)`                              | first paint and startup tests            |
+| `get_cached_offline_readiness_snapshots`              | `CachedOfflineReadinessSnapshot[]` | `HealthService` via `HealthPort::offline_cached`                                                              | `offline_tests`                          |
+| `batch_offline_readiness`                             | `OfflineReadinessReport[]`         | `OfflineService::batch_readiness` via `HealthPort::offline_scan`, once per page after the readiness job       | `offline_tests`                          |
+| `get_trainer_type_catalog`                            | `TrainerTypeEntry[]`               | `OfflineService::trainer_type_catalog` plus `is_steam_deck` via `HealthPort::trainer_types`                   | dialog tests                             |
+| `verify_trainer_hash`                                 | `HashVerifyResult`                 | `OfflineService::verify_trainer_hash` via `HealthPort::verify_hash`                                           | verify test                              |
+| `check_version_status`                                | version status in metadata         | `HealthPort::check_version` (`Effect::CheckVersion`)                                                          | `versions_tests`                         |
+| `version-scan-complete`                               | startup scan counts, re-validate   | `HealthPort::startup_version_scan`; `UiEvent::StartupJobFinished(VersionScan)` → `StartupVersionScanFinished` | `versions_tests`, health screen tests    |
+| `profiles-changed`                                    | favorites, renames, edits          | `UiEvent::ProfilesChanged` → background batch; favorites only → `FavoritesChanged`                            | favorites tests                          |
+| clipboard / shell `open(url)`                         | copy, browser                      | `Clipboard` adapter; `platform::links::open_link` allow-list                                                  | dialog Copy and guide test               |
 
 - [x] Compare success, failure, cancellation and event ordering where applicable.
 - [x] Verify writes through the application service and reload the result from the fixture store.
