@@ -37,6 +37,9 @@ const ENTER_RISE: f32 = 8.0;
 /// The widest a modal gets, as a share of the window.
 const MAX_WIDTH_SHARE: f32 = 0.92;
 
+/// Debug selector of the topmost modal's surface: headless tests read its drawn bounds.
+pub const MODAL_SURFACE: &str = "overlay.modal";
+
 /// Runs when an overlay closes, with its id and the reason.
 pub type DismissFn = Rc<dyn Fn(OverlayId, DismissReason, &mut Window, &mut App)>;
 
@@ -272,6 +275,7 @@ pub(crate) fn render_modal(
     let dialog = style
         .apply(div())
         .id(("overlay-modal", ids.id.get()))
+        .debug_selector(|| MODAL_SURFACE.to_owned())
         .role(dialog_role(spec.role))
         .aria_label(spec.label.clone())
         .when_some(spec.description.clone(), |dialog, text| {

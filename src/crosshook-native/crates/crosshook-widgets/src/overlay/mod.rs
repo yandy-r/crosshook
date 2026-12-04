@@ -98,4 +98,5 @@ pub use view::menu::SelectFn;
 pub use view::menu_item::{MenuItem, MAX_MENU_ITEMS};
 pub use view::modal::{
     ContentFn, DismissFn, DismissRequestFn, ModalCx, ModalSpec, BACKDROP, DEFAULT_MODAL_LABEL,
+    MODAL_SURFACE,
 };

@@ -29,6 +29,7 @@ pub(super) mod context;
 mod gamepad;
 mod instance_warning;
 mod navigation;
+mod scale;
 mod version;
 
 /// What the fake services saw and answer.
