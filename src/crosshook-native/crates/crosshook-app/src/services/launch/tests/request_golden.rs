@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use crosshook_core::launch::{LaunchRequest, LaunchRequestError};
 use crosshook_core::profile::{GameProfile, GamescopeConfig, MangoHudConfig};
 use crosshook_core::settings::UmuPreference;
 use serde::Deserialize;
@@ -76,9 +77,8 @@ fn classic_wire_json(mut request: Value) -> Value {
     request
 }
 
-#[tokio::test]
-async fn classic_requests_match_captured_typescript_wire_json() {
-    let harness = Harness::new(Metadata::Disabled);
+#[test]
+fn classic_requests_match_captured_typescript_wire_json() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/classic_launch_requests");
     let fixtures = fs::read_dir(dir)
         .unwrap()
@@ -96,17 +96,18 @@ async fn classic_requests_match_captured_typescript_wire_json() {
             request,
         } = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
 
-        let actual = harness
-            .service
-            .build_launch_request(
-                Some(profile_name),
-                Some(profile),
-                None,
-                Some(steam_client_path),
-                Some(umu_default),
-            )
-            .await
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let method = crosshook_core::profile::resolve_launch_method(&profile);
+        let actual = match LaunchRequest::from_profile(
+            &profile,
+            method,
+            &steam_client_path,
+            &profile_name,
+            umu_default,
+        ) {
+            Ok(request) => Some(request),
+            Err(LaunchRequestError::MissingGamePath) => None,
+            Err(error) => panic!("{}: {error}", path.display()),
+        };
         assert_eq!(
             serde_json::to_value(actual).unwrap(),
             classic_wire_json(request),
@@ -122,6 +123,13 @@ async fn saved_name_and_draft_override_use_the_same_builder() {
     let mut profile = GameProfile::default();
     profile.game.executable_path = "/game.exe".into();
     profile.launch.method = "proton_run".into();
+    let steam_root = harness.root.path().join("steam-client");
+    fs::create_dir_all(steam_root.join("steamapps/compatdata/12345")).unwrap();
+    fs::create_dir_all(steam_root.join("config")).unwrap();
+    profile.steam.compatdata_path = steam_root
+        .join("steamapps/compatdata/12345")
+        .to_string_lossy()
+        .into_owned();
     harness.profiles.save("fixture", &profile).unwrap();
 
     let saved = harness
@@ -133,15 +141,22 @@ async fn saved_name_and_draft_override_use_the_same_builder() {
     assert_eq!(saved.profile_name.as_deref(), Some("fixture"));
     assert_eq!(saved.game_path, "/game.exe");
     assert_eq!(saved.method, "proton_run");
+    assert_eq!(
+        saved.steam.steam_client_install_path,
+        steam_root.to_string_lossy()
+    );
 
     profile.game.executable_path = "/unsaved.exe".into();
+    let configured_root = harness.root.path().join("configured-steam-client");
+    fs::create_dir_all(configured_root.join("steamapps")).unwrap();
+    fs::create_dir_all(configured_root.join("config")).unwrap();
     let draft = harness
         .service
         .build_launch_request(
             Some("fixture".into()),
             Some(profile.clone()),
             Some(" steam_applaunch ".into()),
-            None,
+            Some(configured_root.to_string_lossy().into_owned()),
             None,
         )
         .await
@@ -150,7 +165,18 @@ async fn saved_name_and_draft_override_use_the_same_builder() {
     assert_eq!(draft.profile_name, saved.profile_name);
     assert_eq!(draft.game_path, "/unsaved.exe");
     assert_eq!(draft.method, "steam_applaunch");
+    assert_eq!(
+        draft.steam.steam_client_install_path,
+        configured_root.to_string_lossy()
+    );
     assert!(!draft.launch_game_only && !draft.launch_trainer_only);
+
+    let incomplete = harness
+        .service
+        .build_launch_request(None, Some(GameProfile::default()), None, None, None)
+        .await
+        .unwrap();
+    assert!(incomplete.is_none());
 
     let error = harness
         .service

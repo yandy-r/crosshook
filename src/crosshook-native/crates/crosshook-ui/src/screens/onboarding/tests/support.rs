@@ -178,7 +178,8 @@ impl ProfileEditorPort for EditorPort {
         self.0.context_loads.set(self.0.context_loads.get() + 1);
         let names = self.0.names.borrow().clone();
         Box::pin(ready(Ok(EditorContext {
-            default_steam_client_install_path: String::new(),
+            configured_steam_client_install_path: String::new(),
+            discovered_steam_client_path: String::new(),
             trainer_types: Vec::new(),
             trainer_types_error: None,
             global_umu_preference: UmuPreference::Auto,
@@ -197,7 +198,7 @@ impl ProfileEditorPort for EditorPort {
 
     fn list_proton_installs(
         &self,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         Box::pin(ready(Ok(Vec::new())))
     }
@@ -205,7 +206,7 @@ impl ProfileEditorPort for EditorPort {
     fn auto_populate(
         &self,
         _: String,
-        _: String,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         Box::pin(ready(Err(unused())))
     }
@@ -275,7 +276,7 @@ impl ProfileEditorPort for EditorPort {
     fn proton_suggestion(
         &self,
         _: String,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
         Box::pin(ready(Ok(ProtonSuggestion {
             status: ProtonMatchStatus::Unknown,

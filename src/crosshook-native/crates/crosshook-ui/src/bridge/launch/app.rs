@@ -1,10 +1,6 @@
 //! [`AppLaunch`]: the production [`LaunchPort`] and [`DepGatePort`] over `crosshook-app`.
 //!
-//! Requests are built the way Classic's `LaunchStateContext` builds them: the stored profile,
-//! its resolved method, the default Steam client path (else the one derived from the profile's
-//! compatdata), the global umu preference, and the game-only or trainer-only phase flag. The
-//! builder is core's `LaunchRequest::from_profile`, which the golden test pins to Classic's
-//! `buildProfileLaunchRequest`.
+//! LaunchService builds the profile request; the bridge applies the phase flag.
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::ipc::process::prefix_deps::complete_payload;
@@ -12,7 +8,6 @@ use crosshook_app::services::RunEvent;
 use crosshook_app::AppError;
 use crosshook_core::launch::{highlight_launch_preview, CommandHighlightRole, LaunchRequest};
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
-use crosshook_core::steam::steam_client_install_path_from_compatdata;
 use crosshook_view_model::launch::preview::ValidationIssue;
 use crosshook_view_model::launch::{
     CommandToken, DependencyStatus, GateScope, InstallCompletion, LaunchAction, LaunchContext,
@@ -77,29 +72,21 @@ async fn build_request(
     let services = app.services();
     let profile = services.profiles.load(name.clone()).await?;
     let settings = services.settings.load().await?;
-    let steam_client = steam_client_path(app, &profile).await;
-    let mut request = LaunchRequest::from_profile(
-        &profile,
-        resolve_launch_method(&profile),
-        &steam_client,
-        &name,
-        settings.data.umu_preference,
-    )
-    .map_err(|error| AppError::validation("profile", error.to_string()))?;
+    let mut request = services
+        .launch
+        .build_launch_request(
+            Some(name),
+            Some(profile),
+            None,
+            None,
+            Some(settings.data.umu_preference),
+        )
+        .await?
+        .ok_or_else(|| AppError::validation("profile", "profile has no game executable path"))?;
     if let Some(action) = action {
         apply_phase(&mut request, action);
     }
     Ok(request)
-}
-
-/// Classic's `defaultSteamClientInstallPath || deriveSteamClientInstallPath(compatdata)`.
-async fn steam_client_path(app: &BootstrappedApp, profile: &GameProfile) -> String {
-    let default = app.services().steam.default_client_install_path().await;
-    if default.trim().is_empty() {
-        steam_client_install_path_from_compatdata(&profile.steam.compatdata_path)
-    } else {
-        default
-    }
 }
 
 /// Sets the phase flag of a game-only or trainer-only request (Classic `applyLaunchPhase`).

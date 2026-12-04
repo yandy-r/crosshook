@@ -186,7 +186,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
     setValidating(true);
     setValidationError(null);
     try {
-      const request = await requestProfileLaunch({ draft: profile, steamClientInstallPath });
+      const request = await requestProfileLaunch({ draft: profile });
       if (!request) {
         setValidationIssues([MISSING_GAME_PATH_ISSUE]);
         return [MISSING_GAME_PATH_ISSUE];
@@ -202,7 +202,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
     } finally {
       setValidating(false);
     }
-  }, [profile, steamClientInstallPath]);
+  }, [profile]);
 
   useEffect(() => {
     if (!open || step !== 3 || !profile) {
@@ -347,7 +347,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
               setValidationError(null);
               setValidating(true);
               try {
-                const request = await requestProfileLaunch({ draft: profile, steamClientInstallPath });
+                const request = await requestProfileLaunch({ draft: profile });
                 if (!request) {
                   setValidationIssues([MISSING_GAME_PATH_ISSUE]);
                   setStep(3);

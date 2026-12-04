@@ -187,15 +187,3 @@ impl RuntimeDraft {
         }
     }
 }
-
-/// The Steam client root inside a compatdata path (Classic
-/// `deriveSteamClientInstallPath`): the part before `/steamapps/compatdata/`
-/// after trimming and turning `\` into `/`; empty when absent.
-pub fn steam_client_install_path(compatdata_path: &str) -> String {
-    const MARKER: &str = "/steamapps/compatdata/";
-    let normalized = compatdata_path.trim().replace('\\', "/");
-    normalized
-        .find(MARKER)
-        .map(|index| normalized[..index].to_owned())
-        .unwrap_or_default()
-}

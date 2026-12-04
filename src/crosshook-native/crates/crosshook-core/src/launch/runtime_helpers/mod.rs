@@ -29,8 +29,7 @@ pub use environment::{
 
 pub use path_resolution::{
     apply_working_directory, attach_log_stdio, resolve_effective_working_directory,
-    resolve_proton_paths, resolve_steam_client_install_path, resolve_wine_prefix_path,
-    ResolvedProtonPaths,
+    resolve_proton_paths, resolve_wine_prefix_path, ResolvedProtonPaths,
 };
 
 pub use platform::{is_unshare_net_available, resolve_umu_run_path};

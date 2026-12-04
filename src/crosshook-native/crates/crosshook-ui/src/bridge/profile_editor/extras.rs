@@ -107,15 +107,15 @@ pub(super) fn fetch_game_metadata(
     Box::pin(async move { Ok(work.await??) })
 }
 
-/// The community Proton suggestion for `game_name` under `root` (`None`:
-/// the backend's default Steam root).
+/// The community Proton suggestion for `game_name` under the resolved Steam root.
 pub(super) fn proton_suggestion(
     editor: &AppProfileEditor,
     game_name: String,
-    steam_client_install_path: Option<String>,
+    steam_client_path: crosshook_view_model::profile::editor::SteamClientPathInput,
 ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
     let app = editor.app.clone();
     let work = editor.run(async move {
+        let steam_client_install_path = super::resolve_steam_client_path(steam_client_path).await?;
         let suggestion = app
             .services()
             .protonup
@@ -294,7 +294,10 @@ mod tests {
         // No community row for the game: nothing to recommend, no discovery.
         let suggestion = block_on_local(port.proton_suggestion(
             "Bench Game 0000".to_owned(),
-            Some("/fixture/steam".to_owned()),
+            crosshook_view_model::profile::editor::SteamClientPathInput {
+                configured_default: "/fixture/steam".to_owned(),
+                ..Default::default()
+            },
         ))
         .expect("suggestion");
         assert_eq!(suggestion, ProtonSuggestion::default());

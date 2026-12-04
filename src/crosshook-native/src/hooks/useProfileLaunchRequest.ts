@@ -4,15 +4,10 @@ import type { GameProfile } from '../types/profile';
 import type { UmuPreference } from '../types/settings';
 import { type LaunchRequestInput, requestProfileLaunch } from '../utils/launch';
 
-export function useProfileLaunchRequest(
-  draft: GameProfile | null,
-  steamClientInstallPath: string,
-  profileName: string,
-  umuDefault: UmuPreference
-) {
+export function useProfileLaunchRequest(draft: GameProfile | null, profileName: string, umuDefault: UmuPreference) {
   const input = useMemo<LaunchRequestInput | null>(
-    () => (draft?.game.executable_path.trim() ? { draft, steamClientInstallPath, profileName, umuDefault } : null),
-    [draft, steamClientInstallPath, profileName, umuDefault]
+    () => (draft?.game.executable_path.trim() ? { draft, profileName, umuDefault } : null),
+    [draft, profileName, umuDefault]
   );
   const [result, setResult] = useState<{
     input: LaunchRequestInput;

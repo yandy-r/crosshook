@@ -66,6 +66,7 @@ fn make_ctx(
         profile_name,
         steam_app_id,
         steam_client_path,
+        steam_compatdata_path: String::new(),
         trainer_host_path,
         log_path: harness.root.path().join("launch.log"),
         operation_id: None,
@@ -180,23 +181,30 @@ async fn second_success_with_changed_trainer_hash_records_trainer_changed() {
 }
 
 #[tokio::test]
-async fn update_in_progress_skips_snapshot_but_still_tags_known_good() {
+async fn update_in_the_profile_library_skips_snapshot_but_still_tags_known_good() {
     let harness = Harness::new(Metadata::Enabled);
     let profile_id = seed_profile(&harness.metadata, PROFILE);
     let revision_id = seed_revision(&harness.metadata, &profile_id, PROFILE, "hash-1");
 
-    // Steam root with steamapps/ so discovery accepts it, plus a manifest
-    // whose StateFlags != 4 (update in progress).
+    // Both libraries contain the same app. The client library is ready,
+    // while the profile's unlisted library has an update in progress.
     let steam_root = harness.root.path().join("steam");
-    write_manifest(&steam_root, "12345", 6);
+    write_manifest(&steam_root, "12345", 4);
+    fs::create_dir_all(steam_root.join("config")).unwrap();
+    let library = harness.root.path().join("library");
+    write_manifest(&library, "12345", 6);
 
-    let ctx = make_ctx(
+    let mut ctx = make_ctx(
         &harness,
         Some(PROFILE.to_string()),
         "12345".to_string(),
         steam_root.to_string_lossy().into_owned(),
         None,
     );
+    ctx.steam_compatdata_path = library
+        .join("steamapps/compatdata/12345")
+        .to_string_lossy()
+        .into_owned();
     record_success_effects(&ctx).await;
 
     assert!(

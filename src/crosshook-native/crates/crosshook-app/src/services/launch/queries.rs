@@ -18,6 +18,7 @@ use crosshook_core::launch::{
 use crosshook_core::metadata::{LaunchHistoryEntry, MetadataStore, MAX_HISTORY_LIST_LIMIT};
 use crosshook_core::profile::{resolve_launch_method, GameProfile, GamescopeConfig};
 use crosshook_core::settings::{AppSettingsData, SettingsStore, UmuPreference};
+use crosshook_core::steam::resolve_steam_client_install_path;
 use crosshook_core::umu_database;
 
 use super::warnings::collect_mod_coexistence_warnings;
@@ -120,17 +121,26 @@ impl LaunchService {
         let method = method_override
             .as_deref()
             .unwrap_or_else(|| resolve_launch_method(&profile));
-        match LaunchRequest::from_profile(
+        let mut request = match LaunchRequest::from_profile(
             &profile,
             method,
-            steam_client_install_path.as_deref().unwrap_or_default(),
+            "",
             name,
             umu_default.unwrap_or_default(),
         ) {
-            Ok(request) => Ok(Some(request)),
-            Err(LaunchRequestError::MissingGamePath) => Ok(None),
-            Err(error) => Err(AppError::validation("method_override", error.to_string())),
-        }
+            Ok(request) => request,
+            Err(LaunchRequestError::MissingGamePath) => return Ok(None),
+            Err(error) => return Err(AppError::validation("method_override", error.to_string())),
+        };
+        run_blocking(move || {
+            let path = resolve_steam_client_install_path(
+                &request.steam.compatdata_path,
+                steam_client_install_path.as_deref().unwrap_or_default(),
+            );
+            request.steam.steam_client_install_path = path.to_string_lossy().into_owned();
+            Ok(Some(request))
+        })
+        .await
     }
 
     /// Validates a launch request on Tokio's blocking pool (validation probes

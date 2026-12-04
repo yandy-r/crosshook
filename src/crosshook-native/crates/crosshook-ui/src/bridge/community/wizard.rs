@@ -207,7 +207,6 @@ async fn request(
     name: String,
 ) -> Result<LaunchRequest, ServiceError> {
     let services = app.services();
-    let steam_root = services.steam.default_client_install_path().await;
     let settings = services.settings.load().await?;
     services
         .launch
@@ -215,7 +214,7 @@ async fn request(
             Some(name),
             Some(profile),
             None,
-            Some(steam_root),
+            None,
             Some(settings.data.umu_preference),
         )
         .await?

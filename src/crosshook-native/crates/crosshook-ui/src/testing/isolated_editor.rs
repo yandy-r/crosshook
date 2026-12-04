@@ -32,7 +32,8 @@ struct Isolated(AppProfileEditor);
 impl ProfileEditorPort for Isolated {
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
         Box::pin(ready(Ok(EditorContext {
-            default_steam_client_install_path: "/fixture/steam".to_owned(),
+            configured_steam_client_install_path: String::new(),
+            discovered_steam_client_path: "/fixture/steam".to_owned(),
             trainer_types: Vec::new(),
             trainer_types_error: None,
             global_umu_preference: UmuPreference::Auto,
@@ -48,7 +49,7 @@ impl ProfileEditorPort for Isolated {
 
     fn list_proton_installs(
         &self,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         Box::pin(ready(Ok(Vec::new())))
     }
@@ -56,7 +57,7 @@ impl ProfileEditorPort for Isolated {
     fn auto_populate(
         &self,
         game_path: String,
-        root: String,
+        root: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         self.0.auto_populate(game_path, root)
     }
@@ -98,7 +99,7 @@ impl ProfileEditorPort for Isolated {
     fn proton_suggestion(
         &self,
         _: String,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
         Box::pin(ready(Ok(ProtonSuggestion {
             status: ProtonMatchStatus::Unknown,

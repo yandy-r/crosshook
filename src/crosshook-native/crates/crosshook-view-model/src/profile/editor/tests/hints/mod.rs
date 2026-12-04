@@ -22,11 +22,11 @@ fn umu_context() -> EditorContext {
     context
 }
 
-/// A context without a default Steam root, so the effective root is the one
-/// derived from the Steam prefix path, or none.
+/// A context without an explicit or discovered default Steam root.
 fn derived_root_context() -> EditorContext {
     let mut context = context();
-    context.default_steam_client_install_path.clear();
+    context.configured_steam_client_install_path.clear();
+    context.discovered_steam_client_path.clear();
     context
 }
 
@@ -67,7 +67,7 @@ fn installs_loaded(request: u64) -> Intent {
 fn installs_effect(request: u64, root: Option<&str>) -> Effect {
     Effect::ListProtonInstalls {
         request: rid(request),
-        steam_client_install_path: root.map(str::to_owned),
+        steam_client_path: root_input(root),
     }
 }
 

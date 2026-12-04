@@ -43,10 +43,9 @@ describe('useProfileLaunchRequest', () => {
       .mockResolvedValueOnce(requestFor('/first.exe'))
       .mockReturnValueOnce(stale.promise)
       .mockReturnValueOnce(latest.promise);
-    const { result, rerender } = renderHook(
-      ({ draft }) => useProfileLaunchRequest(draft, '/steam', 'profile', 'auto'),
-      { initialProps: { draft: draftWithPath('/first.exe') } }
-    );
+    const { result, rerender } = renderHook(({ draft }) => useProfileLaunchRequest(draft, 'profile', 'auto'), {
+      initialProps: { draft: draftWithPath('/first.exe') },
+    });
     await waitFor(() => expect(result.current.request?.game_path).toBe('/first.exe'));
 
     rerender({ draft: draftWithPath('/second.exe') });
@@ -63,10 +62,9 @@ describe('useProfileLaunchRequest', () => {
 
   it('surfaces a builder failure and clears it for an incomplete draft', async () => {
     vi.mocked(requestProfileLaunch).mockRejectedValueOnce('Profile request failed');
-    const { result, rerender } = renderHook(
-      ({ draft }) => useProfileLaunchRequest(draft, '/steam', 'profile', 'auto'),
-      { initialProps: { draft: draftWithPath('/game.exe') } }
-    );
+    const { result, rerender } = renderHook(({ draft }) => useProfileLaunchRequest(draft, 'profile', 'auto'), {
+      initialProps: { draft: draftWithPath('/game.exe') },
+    });
     await waitFor(() =>
       expect(result.current).toEqual({
         request: null,

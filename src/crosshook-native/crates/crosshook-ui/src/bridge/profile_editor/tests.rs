@@ -70,14 +70,14 @@ impl ProfileEditorPort for Rc<FakePort> {
     }
     fn list_proton_installs(
         &self,
-        _: Option<String>,
+        _: SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         unused()
     }
     fn auto_populate(
         &self,
         _: String,
-        _: String,
+        _: SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         unused()
     }
@@ -125,14 +125,11 @@ impl ProfileEditorPort for Rc<FakePort> {
     fn proton_suggestion(
         &self,
         game_name: String,
-        steam_client_install_path: Option<String>,
+        steam_client_path: SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
         self.hints.borrow_mut().push((
             "suggestion",
-            format!(
-                "{game_name}@{}",
-                steam_client_install_path.unwrap_or_default()
-            ),
+            format!("{game_name}@{}", steam_client_path.configured_default),
         ));
         Box::pin(ready(
             self.suggestion
@@ -365,7 +362,8 @@ fn opened_with_hints(port: &Rc<FakePort>) -> (ProfileEditorModel, Vec<EditorEffe
         [EditorEffect::LoadContext]
     );
     let context = EditorContext {
-        default_steam_client_install_path: "/steam".to_owned(),
+        configured_steam_client_install_path: "/steam".to_owned(),
+        discovered_steam_client_path: "/steam-default".to_owned(),
         trainer_types: Vec::<TrainerTypeOption>::new(),
         trainer_types_error: None,
         global_umu_preference: UmuPreference::Umu,
@@ -456,10 +454,10 @@ fn hint_effects_carry_the_view_models_payloads_and_echo_their_request_ids() {
         EditorEffect::LoadProtonSuggestion {
             request,
             game_name,
-            steam_client_install_path,
+            steam_client_path,
         } => {
             assert_eq!(game_name, "Alpha Quest");
-            assert_eq!(steam_client_install_path.as_deref(), Some("/steam"));
+            assert_eq!(steam_client_path.configured_default, "/steam");
             *request
         }
         _ => unreachable!(),

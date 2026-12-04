@@ -75,8 +75,8 @@ pub struct ProfileEditor<B> {
     pub(super) context_requested: bool,
     pub(super) proton: ProtonInstalls,
     pub(super) proton_request: Option<RequestId>,
-    /// Steam client root the current install list was detected under.
-    pub(super) proton_root: Option<Option<String>>,
+    /// Raw Steam path input the current install list was detected under.
+    pub(super) proton_root: Option<super::state::SteamClientPathInput>,
     pub(super) autopopulate: AutoPopulateState,
     pub(super) autopopulate_request: Option<RequestId>,
     pub(super) dependency_input: String,

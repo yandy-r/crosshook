@@ -159,6 +159,7 @@ impl LaunchService {
             profile_name: request.profile_name.clone(),
             steam_app_id: request.steam.app_id.clone(),
             steam_client_path: request.steam.steam_client_install_path.clone(),
+            steam_compatdata_path: request.steam.compatdata_path.clone(),
             trainer_host_path: non_empty_trimmed(&request.trainer_host_path),
             log_path: log_path.clone(),
             operation_id,

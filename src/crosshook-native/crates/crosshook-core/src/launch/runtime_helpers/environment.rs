@@ -2,11 +2,9 @@ use std::collections::BTreeMap;
 use std::env;
 
 use crate::platform::{self, normalize_flatpak_host_path, HostX11Display};
+use crate::steam::resolve_steam_client_install_path;
 
-use super::{
-    path_resolution::{resolve_proton_paths, resolve_steam_client_install_path},
-    DEFAULT_HOST_PATH, DEFAULT_SHELL,
-};
+use super::{path_resolution::resolve_proton_paths, DEFAULT_HOST_PATH, DEFAULT_SHELL};
 
 pub(crate) fn env_value(key: &str, default: &str) -> String {
     env::var(key).unwrap_or_else(|_| default.to_string())
@@ -161,12 +159,12 @@ pub fn merge_runtime_proton_into_map(
             .to_string_lossy()
             .into_owned(),
     );
-    if let Some(steam_client_install_path) =
-        resolve_steam_client_install_path(steam_client_install_path)
-    {
+    let steam_client_install_path =
+        resolve_steam_client_install_path(prefix_path, steam_client_install_path);
+    if !steam_client_install_path.as_os_str().is_empty() {
         map.insert(
             "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
-            steam_client_install_path,
+            steam_client_install_path.to_string_lossy().into_owned(),
         );
     }
 }

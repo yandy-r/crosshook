@@ -48,7 +48,7 @@ export function GameDetail({
   const [activeTab, setActiveTab] = useState<HeroDetailTabId>(HERO_DETAIL_DEFAULT_TAB);
   const [profilesScrollTarget, setProfilesScrollTarget] = useState<HeroDetailProfilesScrollTarget | null>(null);
   const fallbackDetailsProfile = useGameDetailsProfile(summary.name, true);
-  const { settings, defaultSteamClientInstallPath } = usePreferencesContext();
+  const { settings } = usePreferencesContext();
   const ctx = useProfileContext();
   const { summaries } = useProfileSummaries(ctx.profiles);
 
@@ -152,7 +152,7 @@ export function GameDetail({
     request: launchRequest,
     error: requestError,
     loading: requestLoading,
-  } = useProfileLaunchRequest(readyProfile, defaultSteamClientInstallPath || '', summary.name, settings.umu_preference);
+  } = useProfileLaunchRequest(readyProfile, summary.name, settings.umu_preference);
 
   const { loading: previewing, preview, error: previewFailure, requestPreview, clearPreview } = usePreviewState();
 

@@ -392,6 +392,7 @@ pub(super) struct SessionContext {
     pub profile_name: Option<String>,
     pub steam_app_id: String,
     pub steam_client_path: String,
+    pub steam_compatdata_path: String,
     pub trainer_host_path: Option<String>,
     pub log_path: PathBuf,
     pub operation_id: Option<String>,

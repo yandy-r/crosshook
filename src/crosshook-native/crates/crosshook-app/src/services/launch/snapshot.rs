@@ -1,7 +1,6 @@
 //! Post-exit version snapshot and known-good tag effects.
 //!
-//! Moved verbatim from the Tauri stream finalizer: on a clean or
-//! indeterminate exit the service records a version snapshot correlating the
+//! On a clean or indeterminate exit the service records a version snapshot correlating the
 //! installed Steam build with the trainer file, then independently tags the
 //! latest config revision as known-good. Both effects are fail-open: every
 //! error is traced and swallowed, and a disabled metadata store makes them
@@ -16,11 +15,10 @@ use std::path::Path;
 use crosshook_core::metadata::{
     compute_correlation_status, hash_trainer_file, MetadataStore, VersionCorrelationStatus,
 };
-use crosshook_core::steam::discover_steam_root_candidates;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
 
-use super::super::run_blocking;
+use super::super::{run_blocking, steam::steam_roots_for_profile};
 use super::types::SessionContext;
 
 /// Records the version snapshot, then the known-good tag, for the session's
@@ -33,6 +31,7 @@ pub(super) async fn record_success_effects(ctx: &SessionContext) {
     let metadata = ctx.metadata.clone();
     let steam_app_id = ctx.steam_app_id.clone();
     let steam_client_path = ctx.steam_client_path.clone();
+    let steam_compatdata_path = ctx.steam_compatdata_path.clone();
     let trainer_host_path = ctx.trainer_host_path.clone();
 
     let result = run_blocking(move || {
@@ -42,6 +41,7 @@ pub(super) async fn record_success_effects(ctx: &SessionContext) {
             &steam_app_id,
             trainer_host_path.as_deref(),
             &steam_client_path,
+            &steam_compatdata_path,
         );
         record_known_good(&metadata, &profile_name);
         Ok(())
@@ -52,7 +52,7 @@ pub(super) async fn record_success_effects(ctx: &SessionContext) {
     }
 }
 
-/// Version snapshot, moved verbatim. An `UpdateInProgress` correlation
+/// An `UpdateInProgress` correlation
 /// skips the snapshot; the known-good tag is a separate step and still runs.
 fn record_version_snapshot(
     metadata: &MetadataStore,
@@ -60,6 +60,7 @@ fn record_version_snapshot(
     steam_app_id: &str,
     trainer_host_path: Option<&str>,
     steam_client_path: &str,
+    steam_compatdata_path: &str,
 ) {
     let profile_id = match metadata.lookup_profile_id(profile_name) {
         Ok(Some(id)) => id,
@@ -78,7 +79,7 @@ fn record_version_snapshot(
 
     let manifest_data = if !steam_app_id.trim().is_empty() {
         let mut diag = Vec::new();
-        let roots = discover_steam_root_candidates(steam_client_path, &mut diag);
+        let roots = steam_roots_for_profile(steam_compatdata_path, steam_client_path, &mut diag);
         let libraries = discover_steam_libraries(&roots, &mut diag);
         libraries.iter().find_map(|lib| {
             let path = lib

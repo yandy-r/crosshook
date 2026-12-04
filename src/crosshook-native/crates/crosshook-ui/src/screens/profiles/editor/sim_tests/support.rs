@@ -132,7 +132,8 @@ impl Script {
     pub(super) fn new(profile: ProfileEditorTestProfile) -> Self {
         Self {
             context: EditorContext {
-                default_steam_client_install_path: "/steam".to_owned(),
+                configured_steam_client_install_path: "/steam".to_owned(),
+                discovered_steam_client_path: "/steam-default".to_owned(),
                 trainer_types: Vec::new(),
                 trainer_types_error: None,
                 global_umu_preference: UmuPreference::Auto,
@@ -205,7 +206,8 @@ impl Script {
     /// No default Steam root in the context (none derived either, since the
     /// profile has no Steam prefix path).
     pub(super) fn no_steam_root(mut self) -> Self {
-        self.context.default_steam_client_install_path.clear();
+        self.context.configured_steam_client_install_path.clear();
+        self.context.discovered_steam_client_path.clear();
         self
     }
 
@@ -280,7 +282,7 @@ impl ProfileEditorPort for FakePort {
 
     fn list_proton_installs(
         &self,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         self.log.borrow_mut().proton_lists += 1;
         Box::pin(ready(Ok(self.script.hints.installs.clone())))
@@ -289,7 +291,7 @@ impl ProfileEditorPort for FakePort {
     fn auto_populate(
         &self,
         _: String,
-        _: String,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         Box::pin(ready(Err(ServiceError::new(
             ServiceErrorKind::Internal,
@@ -340,12 +342,13 @@ impl ProfileEditorPort for FakePort {
     fn proton_suggestion(
         &self,
         game_name: String,
-        steam_client_install_path: Option<String>,
+        steam_client_path: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
-        self.log
-            .borrow_mut()
-            .suggestions
-            .push((game_name, steam_client_install_path));
+        self.log.borrow_mut().suggestions.push((
+            game_name,
+            (!steam_client_path.configured_default.is_empty())
+                .then_some(steam_client_path.configured_default),
+        ));
         Box::pin(ready(self.script.hints.suggestion.clone().ok_or_else(
             || ServiceError::new(ServiceErrorKind::Unavailable, "no suggestion scripted"),
         )))

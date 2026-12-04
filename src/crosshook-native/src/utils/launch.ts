@@ -6,7 +6,7 @@ import type { UmuPreference } from '../types/settings';
 
 export interface LaunchRequestInput {
   draft: GameProfile;
-  steamClientInstallPath: string;
+  steamClientInstallPath?: string;
   profileName?: string;
   umuDefault?: UmuPreference;
   methodOverride?: ResolvedLaunchMethod;

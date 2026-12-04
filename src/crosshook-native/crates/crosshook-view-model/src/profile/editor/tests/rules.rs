@@ -3,7 +3,6 @@
 use super::*;
 use crate::form::FormModel as _;
 use crate::profile::editor::sections::identity::{derived_working_directory, parent_directory};
-use crate::profile::editor::sections::runtime::steam_client_install_path;
 use crate::profile::editor::state::{proton_install_labels, sort_proton_installs};
 use crate::profile::editor::validation::{check_prefix_dependency, is_valid_steam_app_id};
 
@@ -295,11 +294,6 @@ fn paths_derive_like_classic_helpers() {
         derived_working_directory("/a/x.exe", "/b/y.exe", "/c"),
         "/c"
     );
-    assert_eq!(
-        steam_client_install_path(" /home/u/.steam/root/steamapps/compatdata/570 "),
-        "/home/u/.steam/root"
-    );
-    assert_eq!(steam_client_install_path("/pfx"), "");
 }
 
 #[test]

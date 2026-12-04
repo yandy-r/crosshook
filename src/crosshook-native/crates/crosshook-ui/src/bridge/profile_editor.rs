@@ -40,14 +40,17 @@ pub use art::{ProfileEditorArtHost, ProfileEditorRuntime};
 use std::rc::Rc;
 
 use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
-use crosshook_core::steam::SteamAutoPopulateRequest;
+use crosshook_core::steam::{
+    resolve_steam_client_install_path, steam_library_root_from_compatdata, SteamAutoPopulateRequest,
+};
 use crosshook_view_model::launch::options::CapabilityStatus;
 use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::onboarding::duplicate_name_message;
 use crosshook_view_model::profile::editor::{
     apply_draft, empty_profile, ArtKind, AutoPopulateResult, EditorContext, EditorEffect,
     EditorIntent, LoadedProfile, ProfileDraft, ProfileEditor, ProtonInstallOption,
-    ProtonSuggestion, SteamMetadataLookupResult, TrainerGamescopeDisplay, TrainerTypeOption,
+    ProtonSuggestion, SteamClientPathInput, SteamMetadataLookupResult, TrainerGamescopeDisplay,
+    TrainerTypeOption,
 };
 use crosshook_view_model::ServiceError;
 
@@ -57,12 +60,23 @@ use super::session::run_on;
 use super::{external_links, FileChooser, Session};
 use crate::platform::links::ExternalLinks;
 use crosshook_app::bootstrap::BootstrappedApp;
-use crosshook_app::{AppErrorKind, AppEvent};
+use crosshook_app::{AppError, AppErrorKind, AppEvent};
 
 /// The loaded backend profile the editor carries from load to save. Opaque
 /// to views.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileBase(pub(super) GameProfile);
+
+async fn resolve_steam_client_path(
+    input: SteamClientPathInput,
+) -> Result<Option<String>, AppError> {
+    let path = tokio::task::spawn_blocking(move || {
+        resolve_steam_client_install_path(&input.compatdata_path, &input.configured_default)
+    })
+    .await
+    .map_err(AppError::from)?;
+    Ok((!path.as_os_str().is_empty()).then(|| path.to_string_lossy().into_owned()))
+}
 
 impl ProfileBase {
     /// Creates the opaque backend carrier for an editor fixture.
@@ -94,20 +108,20 @@ pub type ProfileEditorIntent = EditorIntent<ProfileBase>;
 /// The service calls the editor needs. Every future resolves off the
 /// foreground thread's critical path.
 pub trait ProfileEditorPort: 'static {
-    /// Default Steam client root, trainer catalog and global umu default.
+    /// Steam client availability, trainer catalog and global umu default.
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>>;
     /// `name` as Classic's editor loads it.
     fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>>;
-    /// Detected Proton installs under `root` (`None`: backend default).
+    /// Detected Proton installs under the backend-resolved Steam client path.
     fn list_proton_installs(
         &self,
-        root: Option<String>,
+        path: SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>>;
     /// Steam auto-populate scan.
     fn auto_populate(
         &self,
         game_path: String,
-        steam_client_install_path: String,
+        steam_client_path: SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>>;
     /// Imports one picked image into the managed media directory.
     fn import_art(
@@ -138,12 +152,11 @@ pub trait ProfileEditorPort: 'static {
         &self,
         app_id: String,
     ) -> LocalFuture<Result<SteamMetadataLookupResult, ServiceError>>;
-    /// The community Proton suggestion for `game_name` under `root`
-    /// (`None`: backend default).
+    /// The community Proton suggestion for `game_name` under the resolved path.
     fn proton_suggestion(
         &self,
         game_name: String,
-        steam_client_install_path: Option<String>,
+        steam_client_path: SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>>;
     /// Installs Proton `version` into the backend's trusted install root
     /// through the legacy supervised install (waits for it to finish).
@@ -257,9 +270,9 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             }))),
             E::ListProtonInstalls {
                 request,
-                steam_client_install_path,
+                steam_client_path,
             } => {
-                let list = self.port.list_proton_installs(steam_client_install_path);
+                let list = self.port.list_proton_installs(steam_client_path);
                 Box::pin(async move {
                     Some(I::ProtonInstallsLoaded {
                         request,
@@ -270,11 +283,9 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             E::AutoPopulate {
                 request,
                 game_path,
-                steam_client_install_path,
+                steam_client_path,
             } => {
-                let scan = self
-                    .port
-                    .auto_populate(game_path, steam_client_install_path);
+                let scan = self.port.auto_populate(game_path, steam_client_path);
                 Box::pin(async move {
                     Some(I::AutoPopulated {
                         request,
@@ -370,11 +381,9 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             E::LoadProtonSuggestion {
                 request,
                 game_name,
-                steam_client_install_path,
+                steam_client_path,
             } => {
-                let lookup = self
-                    .port
-                    .proton_suggestion(game_name, steam_client_install_path);
+                let lookup = self.port.proton_suggestion(game_name, steam_client_path);
                 Box::pin(async move {
                     Some(I::ProtonSuggestionLoaded {
                         request,
@@ -478,8 +487,7 @@ impl ProfileEditorPort for AppProfileEditor {
         let app = self.app.clone();
         let work = self.run(async move {
             let services = app.services();
-            let default_steam_client_install_path =
-                services.steam.default_client_install_path().await;
+            let discovered_steam_client_path = services.steam.default_client_install_path().await;
             let trainer_types: Vec<TrainerTypeOption> = services
                 .offline
                 .trainer_type_catalog()
@@ -511,7 +519,8 @@ impl ProfileEditorPort for AppProfileEditor {
                 };
             let profile_names = extras::profile_names(services).await;
             EditorContext {
-                default_steam_client_install_path,
+                configured_steam_client_install_path: String::new(),
+                discovered_steam_client_path,
                 trainer_types_error: None,
                 trainer_types,
                 global_umu_preference,
@@ -531,10 +540,11 @@ impl ProfileEditorPort for AppProfileEditor {
 
     fn list_proton_installs(
         &self,
-        root: Option<String>,
+        path: SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         let app = self.app.clone();
         let work = self.run(async move {
+            let root = resolve_steam_client_path(path).await?;
             let installs = app.services().steam.list_proton_installs(root).await?;
             Ok::<_, crosshook_app::AppError>(installs.iter().map(Into::into).collect())
         });
@@ -544,10 +554,20 @@ impl ProfileEditorPort for AppProfileEditor {
     fn auto_populate(
         &self,
         game_path: String,
-        steam_client_install_path: String,
+        steam_client_path: SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         let app = self.app.clone();
         let work = self.run(async move {
+            // Auto-populate scans the profile's library even when it has no Steam client.
+            let library_root =
+                steam_library_root_from_compatdata(&steam_client_path.compatdata_path);
+            let steam_client_install_path = if library_root.is_empty() {
+                resolve_steam_client_path(steam_client_path)
+                    .await?
+                    .unwrap_or_default()
+            } else {
+                library_root
+            };
             let request = SteamAutoPopulateRequest {
                 game_path: game_path.into(),
                 steam_client_install_path: steam_client_install_path.into(),
@@ -658,9 +678,9 @@ impl ProfileEditorPort for AppProfileEditor {
     fn proton_suggestion(
         &self,
         game_name: String,
-        steam_client_install_path: Option<String>,
+        steam_client_path: SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
-        extras::proton_suggestion(self, game_name, steam_client_install_path)
+        extras::proton_suggestion(self, game_name, steam_client_path)
     }
 
     fn install_proton_version(&self, version: String) -> LocalFuture<Result<(), ServiceError>> {

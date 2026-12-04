@@ -18,16 +18,10 @@ const LaunchStateContext = createContext<LaunchStateContextValue | null>(null);
 
 export function LaunchStateProvider({ children }: { children: ReactNode }) {
   const profileState = useProfileContext();
-  const { defaultSteamClientInstallPath, settings } = usePreferencesContext();
+  const { settings } = usePreferencesContext();
   const selectedName = profileState.selectedProfile || '';
   const profileId = profileState.profileName.trim() || selectedName || 'new-profile';
-  const effectiveSteamClientInstallPath = defaultSteamClientInstallPath || profileState.steamClientInstallPath;
-  const { request, error } = useProfileLaunchRequest(
-    profileState.profile,
-    effectiveSteamClientInstallPath,
-    selectedName,
-    settings.umu_preference
-  );
+  const { request, error } = useProfileLaunchRequest(profileState.profile, selectedName, settings.umu_preference);
 
   const launchState = useLaunchState({
     profileId,

@@ -52,7 +52,8 @@ struct FixedPort;
 impl ProfileEditorPort for FixedPort {
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>> {
         Box::pin(ready(Ok(EditorContext {
-            default_steam_client_install_path: "/home/gamer/.local/share/Steam".to_owned(),
+            configured_steam_client_install_path: String::new(),
+            discovered_steam_client_path: "/home/gamer/.local/share/Steam".to_owned(),
             trainer_types: vec![TrainerTypeOption {
                 id: "fling".to_owned(),
                 display_name: "FLiNG Trainer".to_owned(),
@@ -79,7 +80,7 @@ impl ProfileEditorPort for FixedPort {
 
     fn list_proton_installs(
         &self,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         Box::pin(ready(Ok(Vec::new())))
     }
@@ -87,7 +88,7 @@ impl ProfileEditorPort for FixedPort {
     fn auto_populate(
         &self,
         _: String,
-        _: String,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
         Box::pin(ready(Err(unused())))
     }
@@ -130,7 +131,7 @@ impl ProfileEditorPort for FixedPort {
     fn proton_suggestion(
         &self,
         _: String,
-        _: Option<String>,
+        _: crosshook_view_model::profile::editor::SteamClientPathInput,
     ) -> LocalFuture<Result<ProtonSuggestion, ServiceError>> {
         Box::pin(ready(Ok(ProtonSuggestion {
             status: ProtonMatchStatus::Unknown,

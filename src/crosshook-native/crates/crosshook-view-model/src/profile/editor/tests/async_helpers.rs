@@ -24,7 +24,7 @@ fn proton_install_choice_fills_the_active_methods_field() {
             Intent::ReloadProtonInstalls,
             [Effect::ListProtonInstalls {
                 request: rid(4),
-                steam_client_install_path: Some("/steam".to_owned()),
+                steam_client_path: root_input(Some("/steam")),
             }],
         )
         .step(
@@ -54,7 +54,7 @@ fn proton_discovery_failure_keeps_the_path_editable() {
             Intent::ReloadProtonInstalls,
             [Effect::ListProtonInstalls {
                 request: rid(4),
-                steam_client_install_path: Some("/steam".to_owned()),
+                steam_client_path: root_input(Some("/steam")),
             }],
         )
         // A stale answer is dropped.
@@ -81,7 +81,8 @@ fn proton_discovery_failure_keeps_the_path_editable() {
 #[test]
 fn derived_steam_root_refetches_on_blur_not_per_keystroke() {
     let mut no_default = context();
-    no_default.default_steam_client_install_path.clear();
+    no_default.configured_steam_client_install_path.clear();
+    no_default.discovered_steam_client_path.clear();
     let _ = Script::new(Editor::default())
         .step(Intent::ContextLoaded(Ok(no_default)), [])
         .step(
@@ -95,7 +96,7 @@ fn derived_steam_root_refetches_on_blur_not_per_keystroke() {
             },
             [Effect::ListProtonInstalls {
                 request: rid(2),
-                steam_client_install_path: None,
+                steam_client_path: root_input(None),
             }],
         )
         .step(
@@ -109,7 +110,7 @@ fn derived_steam_root_refetches_on_blur_not_per_keystroke() {
             Intent::Blur(ProfileField::SteamCompatdataPath),
             [Effect::ListProtonInstalls {
                 request: rid(3),
-                steam_client_install_path: Some("/h/.steam/root".to_owned()),
+                steam_client_path: compatdata_input("/h/.steam/root/steamapps/compatdata/5"),
             }],
         )
         // Same root again: nothing to refetch.
@@ -162,7 +163,10 @@ fn auto_populate_scans_and_applies_found_values() {
             [Effect::AutoPopulate {
                 request: rid(4),
                 game_path: "/games/alpha/alpha.exe".to_owned(),
-                steam_client_install_path: "/st".to_owned(),
+                steam_client_path: SteamClientPathInput {
+                    compatdata_path: "/st/steamapps/compatdata/1".to_owned(),
+                    configured_default: "/steam".to_owned(),
+                },
             }],
         )
         .assert_state(|e| assert!(!e.can_autopopulate()))
@@ -220,7 +224,10 @@ fn auto_populate_needs_steam_and_a_game_path_and_reports_errors() {
             [Effect::AutoPopulate {
                 request: rid(4),
                 game_path: "/g.exe".to_owned(),
-                steam_client_install_path: "/st".to_owned(),
+                steam_client_path: SteamClientPathInput {
+                    compatdata_path: "/st/steamapps/compatdata/1".to_owned(),
+                    configured_default: "/steam".to_owned(),
+                },
             }],
         )
         .step(
@@ -323,7 +330,8 @@ fn a_pick_for_the_previous_profile_is_dropped() {
 #[test]
 fn picking_a_steam_prefix_refreshes_the_proton_list() {
     let mut no_default = context();
-    no_default.default_steam_client_install_path.clear();
+    no_default.configured_steam_client_install_path.clear();
+    no_default.discovered_steam_client_path.clear();
     let mut editor = Editor::default();
     editor.reduce(Intent::ContextLoaded(Ok(no_default)));
     editor.reduce(Intent::Open(OpenTarget::New));
@@ -342,7 +350,7 @@ fn picking_a_steam_prefix_refreshes_the_proton_list() {
         effects,
         [Effect::ListProtonInstalls {
             request: rid(4),
-            steam_client_install_path: Some("/s".to_owned()),
+            steam_client_path: compatdata_input("/s/steamapps/compatdata/9"),
         }]
     );
 }

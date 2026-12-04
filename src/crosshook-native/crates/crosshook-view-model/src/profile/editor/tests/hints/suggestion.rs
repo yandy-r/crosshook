@@ -185,7 +185,7 @@ fn install_needs_a_recommended_version_and_a_steam_root() {
     );
     editor.reduce(installs_loaded(2));
     editor.reduce(suggestion_loaded(3, Ok(missing("GE-9"))));
-    assert_eq!(editor.effective_steam_client_install_path(), None);
+    assert!(!editor.steam_client_path_input().has_path_hint());
     let banner = editor.runtime_suggestion_banner().unwrap();
     assert_eq!(banner.install_label, RUNTIME_SUGGESTION_INSTALL);
     assert!(!banner.can_install);
@@ -356,9 +356,29 @@ fn edits_reset_without_asking_and_a_commit_asks_again() {
 }
 
 #[test]
+fn changing_the_discovered_default_refreshes_lookups_without_a_profile_hint() {
+    let mut old = derived_root_context();
+    old.discovered_steam_client_path = "/steam-old".to_owned();
+    let mut editor = opening(old.clone(), OpenTarget::Existing("Alpha".to_owned()));
+    editor.reduce(loaded_as(Some("Alpha"), saved_draft()));
+    editor.reduce(installs_loaded(2));
+    editor.reduce(suggestion_loaded(3, Ok(missing("GE-9"))));
+
+    assert_eq!(editor.reduce(Intent::RefreshContext), [Effect::LoadContext]);
+    old.discovered_steam_client_path = "/steam-new".to_owned();
+    assert_eq!(
+        editor.reduce(Intent::ContextLoaded(Ok(old))),
+        [
+            installs_effect(4, None),
+            suggestion_effect(5, "Alpha Game", None),
+        ],
+    );
+    assert!(editor.runtime_suggestion_banner().is_none());
+}
+
+#[test]
 fn an_effective_root_edit_resets_and_a_pick_asks_under_the_new_root() {
-    // Without a default root the effective root is derived from the Steam
-    // prefix path.
+    // Without a default root the raw prefix path goes to the backend resolver.
     let mut editor = opening(
         derived_root_context(),
         OpenTarget::Existing("Alpha".to_owned()),
@@ -373,56 +393,82 @@ fn an_effective_root_edit_resets_and_a_pick_asks_under_the_new_root() {
     editor.reduce(installs_loaded(2));
     editor.reduce(suggestion_loaded(3, Ok(missing("GE-9"))));
     // Typing a prefix path: no call per keystroke, but the reset at once.
-    let root = "/home/u/.steam/root";
     assert!(editor
         .reduce(text(PREFIX, "/home/u/.steam/root/steamapps/compatdata/570"))
         .is_empty());
     assert_eq!(editor.proton_suggestion(), None);
     assert!(!editor.hints_in_flight());
-    // Blur asks under the derived root; Install is enabled now.
+    // Blur asks with the committed prefix; Install is enabled now.
     assert_eq!(
         editor.reduce(Intent::Blur(PREFIX)),
         [
-            installs_effect(4, Some(root)),
-            suggestion_effect(5, "Alpha Game", Some(root)),
+            Effect::ListProtonInstalls {
+                request: rid(4),
+                steam_client_path: compatdata_input("/home/u/.steam/root/steamapps/compatdata/570"),
+            },
+            Effect::LoadProtonSuggestion {
+                request: rid(5),
+                game_name: "Alpha Game".to_owned(),
+                steam_client_path: compatdata_input("/home/u/.steam/root/steamapps/compatdata/570"),
+            },
         ]
     );
     editor.reduce(installs_loaded(4));
     editor.reduce(suggestion_loaded(5, Ok(missing("GE-9"))));
     assert_eq!(
-        editor.effective_steam_client_install_path().as_deref(),
-        Some(root)
+        editor.steam_client_path_input().compatdata_path,
+        "/home/u/.steam/root/steamapps/compatdata/570"
     );
     assert!(editor.runtime_suggestion_banner().unwrap().can_install);
-    // Another prefix path under the same root changes nothing.
+    // A different prefix invalidates the suggestion. The blur starts the new lookup.
     assert!(editor
         .reduce(text(PREFIX, "/home/u/.steam/root/steamapps/compatdata/571"))
         .is_empty());
-    assert!(editor.runtime_suggestion_banner().is_some());
-    assert_eq!(editor.reduce(Intent::Blur(PREFIX)), []);
+    assert!(editor.runtime_suggestion_banner().is_none());
+    assert_eq!(
+        editor.reduce(Intent::Blur(PREFIX)),
+        [
+            Effect::ListProtonInstalls {
+                request: rid(6),
+                steam_client_path: compatdata_input("/home/u/.steam/root/steamapps/compatdata/571"),
+            },
+            Effect::LoadProtonSuggestion {
+                request: rid(7),
+                game_name: "Alpha Game".to_owned(),
+                steam_client_path: compatdata_input("/home/u/.steam/root/steamapps/compatdata/571"),
+            },
+        ]
+    );
     // A picked prefix path is a commit too.
     let spec = PREFIX.picker(LaunchMethod::ProtonRun).unwrap();
     assert_eq!(
         editor.reduce(Intent::Browse(PREFIX)),
         [Effect::PickPath {
-            request: rid(6),
+            request: rid(8),
             field: PREFIX,
             spec,
         }]
     );
     assert_eq!(
         editor.reduce(Intent::PathPicked {
-            request: rid(6),
+            request: rid(8),
             field: PREFIX,
             result: Ok(Some("/other/steam/steamapps/compatdata/9".to_owned())),
         }),
         [
-            installs_effect(7, Some("/other/steam")),
-            suggestion_effect(8, "Alpha Game", Some("/other/steam")),
+            Effect::ListProtonInstalls {
+                request: rid(9),
+                steam_client_path: compatdata_input("/other/steam/steamapps/compatdata/9"),
+            },
+            Effect::LoadProtonSuggestion {
+                request: rid(10),
+                game_name: "Alpha Game".to_owned(),
+                steam_client_path: compatdata_input("/other/steam/steamapps/compatdata/9"),
+            },
         ]
     );
     assert_eq!(editor.proton_suggestion(), None, "reset until answered");
-    // The context's default root wins over the derived one once loaded.
+    // An explicit configured root wins once the context loads it.
     let mut editor = opening(
         derived_root_context(),
         OpenTarget::Existing("Alpha".to_owned()),
@@ -431,7 +477,7 @@ fn an_effective_root_edit_resets_and_a_pick_asks_under_the_new_root() {
     editor.reduce(installs_loaded(2));
     editor.reduce(suggestion_loaded(3, Ok(missing("GE-9"))));
     let default_only = EditorContext {
-        default_steam_client_install_path: "/steam".to_owned(),
+        configured_steam_client_install_path: "/steam".to_owned(),
         ..context()
     };
     assert_eq!(

@@ -5,6 +5,8 @@ mod client;
 mod metadata;
 mod proton;
 
+pub(crate) use client::{library_roots_for_profile, steam_roots_for_profile};
+
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::settings::SettingsStore;
 

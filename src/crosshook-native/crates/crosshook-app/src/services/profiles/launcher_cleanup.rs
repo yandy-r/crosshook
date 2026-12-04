@@ -6,7 +6,7 @@ use crosshook_core::export::{
     delete_launcher_for_profile, LauncherDeleteResult, LauncherStoreError,
 };
 use crosshook_core::profile::GameProfile;
-use crosshook_core::steam::steam_client_install_path_from_compatdata;
+use crosshook_core::steam::steam_library_root_from_compatdata;
 
 const STEAM_ROOT_SUFFIXES: [&str; 2] = ["/.local/share/Steam", "/.steam/root"];
 
@@ -45,9 +45,8 @@ pub(super) fn cleanup_launchers_for_profile_delete(
         return Ok(None);
     }
 
-    let steam_client_install_path =
-        steam_client_install_path_from_compatdata(&profile.steam.compatdata_path);
-    let target_home_path = derive_target_home_path(&steam_client_install_path);
+    let library_root = steam_library_root_from_compatdata(&profile.steam.compatdata_path);
+    let target_home_path = derive_target_home_path(&library_root);
 
-    delete_launcher_for_profile(profile, &target_home_path, &steam_client_install_path).map(Some)
+    delete_launcher_for_profile(profile, &target_home_path, &library_root).map(Some)
 }
