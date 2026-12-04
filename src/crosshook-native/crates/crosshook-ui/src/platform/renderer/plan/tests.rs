@@ -118,7 +118,8 @@ fn explicit_loader_variables_win_over_the_mapping() {
     assert_eq!(env.value(VK_ICD_FILENAMES), Some("/custom.json"));
     assert_eq!(env.value(VK_DRIVER_FILES), None);
     assert_eq!(plan.kept_explicit, [VK_ICD_FILENAMES]);
-    assert!(plan.applied.is_empty());
+    // Only the software-GL half of the lavapipe mapping applies.
+    assert_eq!(plan.applied, [EGL_VENDOR_FILES, LIBGL_ALWAYS_SOFTWARE]);
 
     let mut env = Env::with(&[(LIBGL_ALWAYS_SOFTWARE, "0")]);
     let plan = apply(&inputs(Some("llvmpipe-gl"), None), &mut env, &mesa());

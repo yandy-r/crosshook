@@ -12,9 +12,10 @@
 //! 1. A renderer the user asked for (`--renderer`, `CROSSHOOK_RENDERER`, a
 //!    non-`auto` `[ui].renderer`) is used as is, and so is the M1-13
 //!    no-window relaunch. Neither is ever overridden here.
-//! 2. When the user exported a loader or adapter variable (`VK_ICD_FILENAMES`,
-//!    `ZED_DEVICE_ID`, `DRI_PRIME`, …), `auto` stays out of the way: those
-//!    variables already pick the driver.
+//! 2. When the user exported a loader variable (`VK_ICD_FILENAMES`,
+//!    `__EGL_VENDOR_LIBRARY_FILENAMES`, …), `auto` stays out of the way: those
+//!    variables already pick the driver. Adapter pickers such as `DRI_PRIME`
+//!    or `ZED_DEVICE_ID` are honoured as exported and do not stop `auto`.
 //! 3. Otherwise the lowest of these wins (the one furthest down the ladder):
 //!    * the previous start crashed on renderer *R* before it was healthy:
 //!      one level below *R*;
@@ -31,19 +32,16 @@
 
 use super::{Renderer, RequestSource};
 
-/// Exported variables that already pick a driver or an adapter. gpui reads
-/// the loader ones and `ZED_DEVICE_ID`; Mesa reads `DRI_PRIME` and
-/// `MESA_VK_DEVICE_SELECT`; NVIDIA PRIME offload reads the last two.
-pub const STEERING_VARS: [&str; 9] = [
+/// Exported loader variables that already pick the driver set. The plan
+/// keeps a user's exported value over its own mapping, so a step-down could
+/// not take effect while one is set. Adapter pickers (`ZED_DEVICE_ID`,
+/// `DRI_PRIME`, `MESA_VK_DEVICE_SELECT`, NVIDIA PRIME offload) are not here:
+/// they choose a GPU, not a renderer, and keep working on every level.
+pub const STEERING_VARS: [&str; 4] = [
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
     "__EGL_VENDOR_LIBRARY_FILENAMES",
     "LIBGL_ALWAYS_SOFTWARE",
-    "ZED_DEVICE_ID",
-    "DRI_PRIME",
-    "MESA_VK_DEVICE_SELECT",
-    "__NV_PRIME_RENDER_OFFLOAD",
-    "__GLX_VENDOR_LIBRARY_NAME",
 ];
 
 /// What the decision needs from the GPU environment probe
@@ -88,7 +86,7 @@ pub enum DecisionReason {
     Requested,
     /// The previous attempt opened no window (M1-13 relaunch).
     NoWindow,
-    /// Exported loader or adapter variables steer the drivers.
+    /// Exported loader variables pick the drivers.
     UserEnvironment {
         /// The variables that are set.
         vars: Vec<String>,

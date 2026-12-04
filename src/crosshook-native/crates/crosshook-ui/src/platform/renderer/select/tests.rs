@@ -269,11 +269,18 @@ fn exported_steering_variables_keep_auto_out_of_the_way() {
 }
 
 #[test]
-fn variables_gpui_ignores_do_not_count_as_steering() {
+fn adapter_pickers_and_variables_gpui_ignores_do_not_count_as_steering() {
     let env = gpu(
         &[AMD],
         None,
-        &[("WGPU_BACKEND", "gl"), ("ICED_BACKEND", "tiny-skia")],
+        &[
+            ("WGPU_BACKEND", "gl"),
+            ("ICED_BACKEND", "tiny-skia"),
+            ("DRI_PRIME", "1"),
+            ("ZED_DEVICE_ID", "0x7550"),
+            ("MESA_VK_DEVICE_SELECT", "1002:7550"),
+            ("__GLX_VENDOR_LIBRARY_NAME", "mesa"),
+        ],
     );
     assert_eq!(
         decide(Auto, RequestSource::Default, &env, CrashState::default()).reason,
@@ -325,7 +332,7 @@ fn reasons_classify_the_toast_and_the_breaker() {
     assert!(!DecisionReason::Preferred.is_auto_fallback());
     assert!(DecisionReason::Preferred.crash_breaker_applies());
     let user = DecisionReason::UserEnvironment {
-        vars: vec!["DRI_PRIME".into()],
+        vars: vec!["VK_ICD_FILENAMES".into()],
     };
     for reason in [DecisionReason::Requested, user] {
         assert!(!reason.is_auto_fallback() && !reason.crash_breaker_applies());

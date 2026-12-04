@@ -473,14 +473,55 @@ exported wins over the mapping, except on a fallback relaunch.
 | `auto`        | none                                                                                                   |
 | `vulkan`      | none                                                                                                   |
 | `gl`          | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = `/dev/null`                                                    |
-| `lavapipe`    | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = the `lvp_icd` manifest                                         |
+| `lavapipe`    | `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` = the `lvp_icd` manifest; GL forced to Mesa software (below)    |
 | `llvmpipe-gl` | Vulkan hidden, `__EGL_VENDOR_LIBRARY_FILENAMES` = Mesa's `50_mesa.json`, `LIBGL_ALWAYS_SOFTWARE` = `1` |
+
+`software` is accepted as an alias for `lavapipe`. gpui also enumerates GL
+adapters and ranks a hardware GL adapter above any CPU one, so `lavapipe` also
+sets `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's manifest (when present) and
+`LIBGL_ALWAYS_SOFTWARE=1`; otherwise the GPU's GL driver would win over it.
 
 `[ui].gpu_device` (`0x` + four hex digits) sets `ZED_DEVICE_ID` for GPU
 renderers. Mesa manifests are looked up under `$XDG_DATA_DIRS`, `/etc` and the
 Flatpak GL extension root. An invalid or unavailable value logs a warning and
 means `auto`. The chosen renderer, its source, the variables set and the
 adapter are logged (`renderer selected`, `window opened`).
+
+**Automatic choice (M5-03).** Phase A probes the GPU environment
+(`crosshook_core::platform::GpuEnvironment`: NVIDIA host driver version,
+Flatpak GL extensions, Vulkan manifests, adapter variables; file reads only)
+before any variable changes, then `platform/renderer/select.rs` decides `auto`.
+A renderer the user asked for, or an exported loader variable
+(`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `__EGL_VENDOR_LIBRARY_FILENAMES`,
+`LIBGL_ALWAYS_SOFTWARE`), is never overridden; adapter pickers (`DRI_PRIME`,
+`ZED_DEVICE_ID`, `MESA_VK_DEVICE_SELECT`) are honoured and do not stop `auto`.
+Otherwise the lowest of these wins on the ladder GPU Vulkan → GPU GL →
+lavapipe → llvmpipe-GL: one level below a renderer the previous start crashed
+on, the session's earlier fallback, and for a Flatpak NVIDIA GL extension that
+is missing or does not match the host driver `auto` (another GPU renders) or
+lavapipe (NVIDIA only). Nothing wrong means `auto`, gpui's own adapter order
+(the compositor's GPU first, FIFO presentation).
+
+**Crash-loop breaker.** `bridge/renderer_breaker.rs` writes `renderer-starting`
+(the renderer tried) before gpui creates a surface, in the private runtime
+directory (`$XDG_RUNTIME_DIR/app/dev.crosshook.CrossHook/crosshook/` under
+Flatpak, `$XDG_RUNTIME_DIR/crosshook/` otherwise). It is removed 10 s after the
+window opened or on a clean exit; a marker found at the next start steps down
+one level, and `renderer-fallback` keeps that level (and the level of a
+no-window relaunch) for the rest of the login session. A forced renderer
+neither reads nor writes them and clears both. Without a usable runtime
+directory the breaker is off with a warning. Debug builds simulate a crash with
+`CROSSHOOK_TEST_RENDERER_CRASH=<renderer>` (abort 3 s after the window opened
+on that renderer).
+
+**Visible reason.** When `auto` left the preferred path, or the opened adapter
+draws on the CPU, a one-time toast says which renderer runs and why (with the
+`flatpak update` / `org.freedesktop.Platform.GL.nvidia-<version>` fix for the
+NVIDIA case) and its "Renderer settings" action opens Settings → Appearance,
+whose "Active renderer" line shows the same reason. `app/renderer.txt` in the
+diagnostics export adds the reason, whether a crash marker triggered the
+fallback, gpui's adapter enumeration and the probe; core's `system-info.txt`
+has the probe too.
 
 **CPU fallback (ADR-0006 C3).** If `open_window` fails, the app shuts down on
 tokio and re-execs itself (same PID) on the next renderer: lavapipe, then

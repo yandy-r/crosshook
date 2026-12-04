@@ -62,9 +62,16 @@ pub fn loader_env(
                 renderer,
                 reason: "Mesa lavapipe Vulkan driver (lvp_icd) not found",
             })?;
+            // gpui also enumerates GL adapters and ranks a hardware GL one
+            // above any CPU adapter, so GL must be software too, or lavapipe
+            // would lose to the GPU's GL driver (YAN-866).
+            let software_gl = find(&roots, &[MESA_EGL_VENDOR.to_owned()], probe)
+                .map(|vendor| (EGL_VENDOR_FILES, vendor));
             [VK_DRIVER_FILES, VK_ICD_FILENAMES]
                 .into_iter()
                 .map(|key| (key, icd.clone()))
+                .chain(software_gl)
+                .chain([(LIBGL_ALWAYS_SOFTWARE, "1".to_owned())])
                 .collect()
         }
         Renderer::LlvmpipeGl => {
@@ -155,8 +162,28 @@ mod tests {
         let early = "/opt/share/vulkan/icd.d/lvp_icd.json".to_owned();
         let probe = files(&[late.as_str(), early.as_str()]);
         let pairs = loader_env(Renderer::Lavapipe, Some("/opt/share:/usr/share"), &probe).unwrap();
-        assert_eq!(keys(&pairs), [VK_DRIVER_FILES, VK_ICD_FILENAMES]);
-        assert!(pairs.iter().all(|(_, v)| *v == early));
+        assert_eq!(
+            keys(&pairs),
+            [VK_DRIVER_FILES, VK_ICD_FILENAMES, LIBGL_ALWAYS_SOFTWARE]
+        );
+        assert!(pairs[..2].iter().all(|(_, v)| *v == early));
+    }
+
+    #[test]
+    fn lavapipe_forces_software_gl_so_a_hardware_gl_adapter_cannot_win() {
+        let arch = std::env::consts::ARCH;
+        let icd = format!("/usr/share/vulkan/icd.d/lvp_icd.{arch}.json");
+        let vendor = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+        let pairs = loader_env(Renderer::Lavapipe, None, &files(&[icd.as_str(), vendor])).unwrap();
+        assert_eq!(
+            pairs,
+            vec![
+                (VK_DRIVER_FILES, icd.clone()),
+                (VK_ICD_FILENAMES, icd),
+                (EGL_VENDOR_FILES, vendor.to_owned()),
+                (LIBGL_ALWAYS_SOFTWARE, "1".to_owned()),
+            ]
+        );
     }
 
     #[test]

@@ -100,7 +100,7 @@ mod tests {
             None
         );
         let user = DecisionReason::UserEnvironment {
-            vars: vec!["DRI_PRIME".to_owned()],
+            vars: vec!["VK_ICD_FILENAMES".to_owned()],
         };
         assert_eq!(
             renderer_notice(&plan(Renderer::Auto, user), Some(true)),
