@@ -181,14 +181,15 @@ async fn second_success_with_changed_trainer_hash_records_trainer_changed() {
 }
 
 #[tokio::test]
-async fn update_in_progress_skips_snapshot_but_still_tags_known_good() {
+async fn update_in_the_profile_library_skips_snapshot_but_still_tags_known_good() {
     let harness = Harness::new(Metadata::Enabled);
     let profile_id = seed_profile(&harness.metadata, PROFILE);
     let revision_id = seed_revision(&harness.metadata, &profile_id, PROFILE, "hash-1");
 
-    // The profile's secondary library is absent from the client's library list.
+    // Both libraries contain the same app. The client library is ready,
+    // while the profile's unlisted library has an update in progress.
     let steam_root = harness.root.path().join("steam");
-    fs::create_dir_all(steam_root.join("steamapps")).unwrap();
+    write_manifest(&steam_root, "12345", 4);
     fs::create_dir_all(steam_root.join("config")).unwrap();
     let library = harness.root.path().join("library");
     write_manifest(&library, "12345", 6);

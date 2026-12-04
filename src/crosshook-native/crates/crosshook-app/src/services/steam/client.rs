@@ -38,9 +38,8 @@ impl SteamService {
     }
 }
 
-/// Resolves the client root for a profile and retains its lexical compatdata
-/// owner as a secondary Steam library root. The latter may be a library-only
-/// directory rather than a complete client installation.
+/// Finds manifest search roots for a profile, starting with its compatdata
+/// library and supplementing it with roots from the resolved Steam client.
 pub(crate) fn steam_roots_for_profile(
     compatdata_path: &str,
     configured_default: &str,
@@ -63,14 +62,26 @@ pub(crate) fn library_roots_for_profile(
     } else {
         resolved
     };
-    let mut roots = discover_steam_root_candidates(primary, diagnostics);
-
+    let client_roots = discover_steam_root_candidates(primary, diagnostics);
     let library_root = steam_library_root_from_compatdata(compatdata_path);
-    if Path::new(&library_root) != primary {
-        for root in discover_steam_root_candidates(library_root, diagnostics) {
-            if !roots.contains(&root) {
-                roots.push(root);
-            }
+    let library_root = Path::new(&library_root);
+    if library_root == primary {
+        return client_roots;
+    }
+
+    let has_profile_library =
+        !library_root.as_os_str().is_empty() && library_root.join("steamapps").is_dir();
+    let profile_roots = discover_steam_root_candidates(library_root, diagnostics);
+    let (mut roots, fallback) = if has_profile_library {
+        (profile_roots, client_roots)
+    } else {
+        // Profile discovery fell back to standard roots. Keep the selected
+        // client ahead of those when the profile's library is unavailable.
+        (client_roots, profile_roots)
+    };
+    for root in fallback {
+        if !roots.contains(&root) {
+            roots.push(root);
         }
     }
     roots
