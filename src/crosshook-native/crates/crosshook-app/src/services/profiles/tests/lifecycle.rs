@@ -91,6 +91,28 @@ fn cleanup_launchers_for_profile_delete_uses_the_export_launcher_name() {
     );
 }
 
+/// Re-export by slug keeps the raw (empty) launcher name, so core names the
+/// launcher after the trainer file stem; cleanup must remove that one too.
+#[test]
+fn cleanup_launchers_for_profile_delete_removes_the_trainer_stem_launcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().to_string_lossy().into_owned();
+    let mut profile = steam_profile(&home);
+    profile.steam.launcher.display_name.clear();
+    let info = export_launcher(&home, &profile);
+    assert_eq!(info.launcher_slug, "test");
+
+    let result = cleanup_launchers_for_profile_delete("test-profile", &profile)
+        .unwrap()
+        .unwrap();
+
+    assert!(result.script_deleted && result.desktop_entry_deleted);
+    assert!(
+        launcher_removed(&info),
+        "launcher exported as {info:?} was left on disk"
+    );
+}
+
 #[test]
 fn cleanup_launchers_for_profile_delete_skips_native_profiles() {
     let profile = GameProfile {
