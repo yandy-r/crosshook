@@ -28,6 +28,7 @@ pub(super) fn factory(session: Session) -> CrudFactory {
                 cx,
             );
             view.attach_exchange(exchange, dialogs, cx);
+            view.attach_history(bridge::profile_history::AppProfileHistory(session.clone()));
             view
         })
     })
