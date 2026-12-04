@@ -134,10 +134,9 @@ fn hero_detail_works_at_deck_width_without_the_inspector(cx: &mut TestAppContext
     assert_eq!(focused(&view, cx).as_deref(), Some("library.grid"));
 }
 
-/// Every selector in `selectors` is drawn inside the window horizontally, and the page has no
-/// sideways scroll.
+/// The hero panel and every selector in `selectors` are drawn inside the window horizontally,
+/// and no selector ends past the panel.
 fn assert_no_horizontal_overflow(
-    view: &Entity<Shell>,
     cx: &mut VisualTestContext,
     (width, height): (f32, f32),
     tab: &str,
@@ -146,7 +145,14 @@ fn assert_no_horizontal_overflow(
     // Edge snapping, as the HiDPI layout tests allow.
     const EPSILON: f32 = 0.5;
     let panel = cx.debug_bounds("hero.panel").expect("hero.panel drawn");
-    let panel_right = f32::from(panel.origin.x + panel.size.width);
+    let (panel_left, panel_right) = (
+        f32::from(panel.origin.x),
+        f32::from(panel.origin.x + panel.size.width),
+    );
+    assert!(
+        panel_left >= -EPSILON && panel_right <= width + EPSILON,
+        "[{width}x{height}] {tab}: hero.panel {panel_left}..{panel_right} must sit inside the window"
+    );
     for selector in selectors {
         let bounds = cx
             .debug_bounds(selector)
@@ -164,8 +170,6 @@ fn assert_no_horizontal_overflow(
             "[{width}x{height}] {tab}: {selector} ends at {right}, past the panel ({panel_right})"
         );
     }
-    let x = hero(view, cx).read_with(cx, |s, _| f32::from(s.scroll_handle().offset().x));
-    assert_eq!(x, 0.0, "[{width}x{height}] {tab}: no horizontal scroll");
 }
 
 /// Classic: smoke.spec.ts › hero detail responsive no-horizontal-overflow › launch-options tab
@@ -185,7 +189,6 @@ fn the_launch_options_tab_does_not_overflow_horizontally(cx: &mut TestAppContext
         settle(cx);
         assert_eq!(tab(&view, cx), Some(HeroTab::LaunchOptions));
         assert_no_horizontal_overflow(
-            &view,
             cx,
             viewport,
             "launch-options",
@@ -211,7 +214,6 @@ fn the_profiles_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
         settle(cx);
         assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
         assert_no_horizontal_overflow(
-            &view,
             cx,
             viewport,
             "profiles",

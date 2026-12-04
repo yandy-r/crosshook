@@ -256,9 +256,9 @@ fn item(
                 .child(info)
                 .child(install),
         );
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
         format!("{LIST_ID}.item.{}", ctx.index),
         Some(LIST_ID.to_owned()),

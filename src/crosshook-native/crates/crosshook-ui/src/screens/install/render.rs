@@ -178,7 +178,7 @@ fn pipeline_section(
         )
     };
     let pulse = pipeline::motion::pulse(theme, launching, cx);
-    let diagram = pipeline::pipeline(theme, &nodes, pulse, Some(&overlays), None);
+    let diagram = pipeline::pipeline_recorded(theme, &nodes, pulse, Some(&overlays), None, cx);
     let weak = screen.downgrade();
     let toggle = detail::toggle(theme, preview.as_ref(), detail_open, |face, enabled| {
         Focusable::new(

@@ -1,22 +1,18 @@
 //! The Discover page's accessibility tree (YAN-797): an axe-like audit of the page and of the
 //! trainer picker, which is a named modal dialog that traps focus.
 
-use crosshook_widgets::a11y::snapshot;
 use crosshook_widgets::focus::Zone;
 use gpui::{accesskit::Role, TestAppContext};
 
 use super::tests::{open, screen};
 use super::FOCUS_PREFIX;
+use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded};
-
-fn recording(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
-}
 
 /// Classic: routes.a11y.test.tsx › DiscoverPage accessibility › has no axe violations.
 #[gpui::test]
 fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let (_view, cx, _backend) = open(cx);
     let report = audit(cx, Some(FOCUS_PREFIX));
     report.assert_clean();
@@ -34,7 +30,7 @@ fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
 /// modal dialog; Tab and Shift+Tab never leave it).
 #[gpui::test]
 fn the_trainer_modal_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let (view, cx, _backend) = open(cx);
     let page = screen(&view, cx);
     page.update_in(cx, |s, _, cx| s.open_trainer_modal(cx));

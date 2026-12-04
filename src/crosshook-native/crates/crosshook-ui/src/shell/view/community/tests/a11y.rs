@@ -1,23 +1,19 @@
 //! The Community route's accessibility tree (YAN-797): an axe-like audit of the browse list and
 //! the tap panel, and the import wizard as a named modal dialog that traps focus.
 
-use crosshook_widgets::a11y::snapshot;
 use crosshook_widgets::focus::Zone;
 use gpui::{accesskit::Role, TestAppContext, VisualTestContext};
 
 use super::{activate, await_element, open, wizard_modal};
+use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded};
 use crate::testing;
-
-fn recording(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
-}
 
 /// Classic: routes.a11y.test.tsx › CommunityPage accessibility › has no axe violations (the
 /// browse list, its search and the tap panel).
 #[gpui::test]
 fn the_browse_list_and_the_tap_panel_have_no_accessibility_violations(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let app = testing::fixture_app().unwrap();
     let (sim, _shell) = open(cx, &app);
     let mut vcx = VisualTestContext::from_window(sim.window(), cx);
@@ -40,7 +36,7 @@ fn the_browse_list_and_the_tap_panel_have_no_accessibility_violations(cx: &mut T
 /// modal dialog, and Tab and Shift+Tab never leave it).
 #[gpui::test]
 fn the_import_wizard_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let app = testing::fixture_app().unwrap();
     let manifest = app.community_manifest().unwrap();
     let (sim, shell) = open(cx, &app);

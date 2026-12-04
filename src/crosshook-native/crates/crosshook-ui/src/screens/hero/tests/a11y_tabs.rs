@@ -1,36 +1,20 @@
 //! Accessibility audits of Hero Detail's Profiles and Launch options tab content (YAN-797): the
 //! native replacement for Classic's `HeroDetailTabs` axe cases.
 
-use accesskit_consumer::Tree;
-use crosshook_widgets::a11y::snapshot;
 use gpui::accesskit::Role;
 
 use super::launch_options::open_with_options;
 use super::profile_navigation::open_editor_with;
 use super::*;
+use crate::a11y_support::{fresh_tree, node, record};
 use crate::screens::a11y_names::{audit, named, recorded};
 
 /// Whether the control recorded as `key` states a selection, and whether it is selected.
 fn selection(cx: &mut VisualTestContext, key: &str) -> Option<bool> {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    let id = keys
-        .iter()
-        .find(|(k, _)| k == key)
-        .map(|(_, id)| id.0)
-        .unwrap_or_else(|| panic!("{key} is not drawn"));
-    let tree = Tree::new(update, true);
-    fn find(node: accesskit_consumer::Node<'_>, local: u64) -> Option<Option<bool>> {
-        if (u128::from(node.id()) >> 64) as u64 == local {
-            return Some(node.is_selected());
-        }
-        node.children().find_map(|child| find(child, local))
-    }
-    find(tree.state().root(), id).unwrap_or_else(|| panic!("{key} is in the tree"))
+    let (update, keys) = fresh_tree(cx);
+    node(&update, &keys, key)
+        .unwrap_or_else(|| panic!("{key} is not drawn"))
+        .is_selected()
 }
 
 /// Classic: components.a11y.test.tsx › HeroDetailTabs accessibility › renders profiles tab
@@ -41,7 +25,7 @@ fn selection(cx: &mut VisualTestContext, key: &str) -> Option<bool> {
 fn the_profiles_tab_passes_the_audit_with_selectable_cards_and_named_actions(
     cx: &mut TestAppContext,
 ) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (_view, _editor, _backend, cx) = open_editor_with(cx, |_, _| {}, |_| {});
 
     let nodes = recorded(cx);
@@ -75,7 +59,7 @@ fn the_profiles_tab_passes_the_audit_with_selectable_cards_and_named_actions(
 /// the shown sub-tab are named.
 #[gpui::test]
 fn the_launch_options_tab_passes_the_audit(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (view, cx, _fake) = open_with_options(cx);
     enter_alpha(&view, cx);
     hero(&view, cx).update(cx, |s, cx| {

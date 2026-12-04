@@ -1,6 +1,6 @@
 # Frontend smoke tests
 
-> These Classic tests are replaced by headless gpui tests on the native UI. Each test here maps to its native test, or to the reason it was dropped, in [`docs/internal/native-parity/classic-test-map.md`](../../../docs/internal/native-parity/classic-test-map.md) (YAN-797). Keep that map in step when you change a test here.
+> These Classic tests are replaced by headless gpui tests on the native UI. Each test in `smoke`, `pipeline`, `collections` and `startup-report` maps to its native test, or to the reason it was dropped, in [`docs/internal/native-parity/classic-test-map.md`](../../../docs/internal/native-parity/classic-test-map.md) (YAN-797). Keep that map in step when you change a test here.
 
 CrossHook has two frontend layers:
 

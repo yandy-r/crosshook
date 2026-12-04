@@ -1,11 +1,10 @@
 //! Proton Manager accessible names (YAN-905): every focusable control on the page, in the
 //! uninstall confirmation and in the migration review carries the name a screen reader reads.
 
-use accesskit_consumer::Tree;
 use crosshook_view_model::proton_manager::{InstallRoot, RootKind};
-use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, Entity, TestAppContext, VisualTestContext};
 
+use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded as names};
 
 use super::tests::{depth, focus, modal_id, open_with, screen, stale, with_tool, Backend};
@@ -25,7 +24,7 @@ fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 
 #[gpui::test]
 fn every_page_control_has_a_meaningful_accessible_name(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let mut backend = with_tool();
     backend.stale = vec![stale("alpha", 0.95), stale("gamma", 0.5)];
     let (view, cx, _) = open_with(cx, backend);
@@ -146,27 +145,14 @@ fn every_page_control_has_a_meaningful_accessible_name(cx: &mut TestAppContext) 
     assert!(assert_all_named(&opened, &scope) >= expected.len() + 3);
 }
 
-/// The names of the available list's rows in a fresh frame.
+/// The names of the available list's rows in a fresh frame: the recorded
+/// `proton-manager.available.item.N` list items.
 fn row_names(cx: &mut VisualTestContext) -> Vec<String> {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, _) = cx.update(|_, cx| snapshot::tree(cx));
-    let tree = Tree::new(update, true);
-    let state = tree.state();
-    let list = state
-        .root()
-        .children()
-        .find(|node| {
-            node.role() == Role::List
-                && node.label().as_deref() == Some("Available Proton versions")
-        })
-        .expect("the available list is drawn");
-    list.children()
-        .filter(|node| node.role() == Role::ListItem)
-        .map(|node| node.label().unwrap_or_default())
+    let prefix = format!("{}.item.", available::LIST_ID);
+    names(cx)
+        .into_iter()
+        .filter(|(key, role, _)| key.starts_with(&prefix) && *role == Role::ListItem)
+        .map(|(_, _, name)| name)
         .collect()
 }
 
@@ -175,7 +161,7 @@ fn row_names(cx: &mut VisualTestContext) -> Vec<String> {
 /// that keep Tab inside.
 #[gpui::test]
 fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let mut backend = with_tool();
     backend.stale = vec![stale("alpha", 0.95)];
     let (view, cx, _) = open_with(cx, backend);
@@ -228,7 +214,7 @@ fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppCon
 /// version: an available row's name carries its version tag and the Install action.
 #[gpui::test]
 fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (_view, cx, _) = open_with(cx, Backend::default());
     let rows = row_names(cx);
     assert!(rows.len() > 5, "{rows:?}");
@@ -248,7 +234,7 @@ fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppCon
 /// with no writable root the row says it is unavailable and the page says why.
 #[gpui::test]
 fn without_a_writable_root_the_row_says_installing_is_unavailable(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let backend = Backend {
         roots: Some(vec![InstallRoot {
             kind: RootKind::NativeSteam,

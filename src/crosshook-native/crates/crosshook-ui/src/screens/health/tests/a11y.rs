@@ -1,17 +1,14 @@
 //! The Health dashboard's accessibility tree (YAN-797): an axe-like audit of the empty and the
 //! populated page, the degraded banner and the offline badge's authored name.
 
-use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, VisualTestContext};
 
 use super::offline::{aurora_catalog, aurora_report, depth, open_dialog};
 use super::*;
+use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded};
 use crate::screens::health::offline::BADGE_ID;
-
-fn recording(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
-}
+use crosshook_view_model::health::dashboard::SCAN_FAILED;
 
 fn visual(o: &Opened, cx: &mut TestAppContext) -> VisualTestContext {
     VisualTestContext::from_window(o.sim.window(), cx)
@@ -45,7 +42,7 @@ fn select_first(o: &Opened, cx: &mut TestAppContext) {
 /// (the empty page).
 #[gpui::test]
 fn the_empty_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let o = open(cx, Backend::default());
     let mut vcx = visual(&o, cx);
     let report = audit(&mut vcx, Some("health."));
@@ -63,7 +60,7 @@ fn the_empty_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) 
 /// populated health data has no axe violations (rows, sort headers, Fix, badge).
 #[gpui::test]
 fn the_populated_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let o = open(cx, populated());
     select_first(&o, cx);
     let mut vcx = visual(&o, cx);
@@ -98,7 +95,7 @@ fn the_populated_dashboard_has_no_accessibility_violations(cx: &mut TestAppConte
 /// is a named status the screen reader announces, not an anonymous box).
 #[gpui::test]
 fn the_degraded_banner_is_a_named_status(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let o = open(
         cx,
         Backend {
@@ -118,12 +115,42 @@ fn the_degraded_banner_is_a_named_status(cx: &mut TestAppContext) {
     audit(&mut vcx, Some("health.")).assert_clean();
 }
 
+/// Classic: routes.a11y.test.tsx › HealthDashboardPage accessibility (the scan-failed banner is
+/// an alert the screen reader announces, named by its text, with a named Retry beside it).
+#[gpui::test]
+fn the_scan_failed_alert_is_a_named_alert(cx: &mut TestAppContext) {
+    cx.update(record);
+    let o = open(
+        cx,
+        Backend {
+            startup: Some(StartupHealth::Unavailable),
+            cached: Some(Err(ServiceError::new(
+                ServiceErrorKind::Unavailable,
+                "metadata store unavailable",
+            ))),
+            ..Backend::default()
+        },
+    );
+    let tx = o.backend.borrow_mut().batches.pop_front().expect("batch");
+    tx.send(Err(ServiceError::new(ServiceErrorKind::Internal, "boom")))
+        .unwrap();
+    cx.run_until_parked();
+    let mut vcx = visual(&o, cx);
+    let nodes = recorded(&mut vcx);
+    assert_eq!(
+        named(&nodes, "health.error"),
+        (Role::Alert, SCAN_FAILED.to_owned())
+    );
+    assert_eq!(named(&nodes, "health.retry").0, Role::Button);
+    audit(&mut vcx, Some("health.")).assert_clean();
+}
+
 /// Classic: components.a11y.test.tsx › HealthBadge accessibility › interactive badge passes axe
 /// and has authored name. The native badge is the offline readiness button: its name states the
 /// readiness and score and that it opens the trainer info, which is a named modal dialog.
 #[gpui::test]
 fn the_offline_badge_has_an_authored_name_and_opens_a_named_dialog(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let o = open(cx, super::offline::aurora_profile());
     select_first(&o, cx);
     assert!(o.sim.drawn(cx, "health.offline").is_some());

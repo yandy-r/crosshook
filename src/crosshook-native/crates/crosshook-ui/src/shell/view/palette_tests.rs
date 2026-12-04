@@ -188,55 +188,91 @@ fn the_open_palette_is_a_named_modal_dialog_with_named_controls(cx: &mut TestApp
     report.assert_clean();
 }
 
-/// Frames requested over the three frame drains after opening the palette with reduced motion
-/// `reduce`, and the palette depth.
-fn frames_after_opening_the_palette(cx: &mut TestAppContext, reduce: bool) -> (usize, usize) {
+/// Runs frame drains until one finds nothing to do and returns the callbacks they ran in
+/// total. Bounded, so an endless animation fails the test instead of hanging it.
+fn drain_frames(cx: &mut gpui::VisualTestContext) -> usize {
+    use super::tests::next_frame;
+
+    let mut total = 0;
+    for _ in 0..32 {
+        let ran = next_frame(cx);
+        if ran == 0 {
+            return total;
+        }
+        total += ran;
+    }
+    panic!("the window was still requesting frames after 32 drains ({total} callbacks)");
+}
+
+/// Opens the shell with reduced motion `reduce`, optionally opens the palette first (`ctrl-k`,
+/// then four fixed drains: with motion on the open never idles), sends `keystrokes`, and
+/// returns the callbacks each of the next three drains ran plus the palette depth. With reduced
+/// motion it also proves the window then idles (a bounded drain that finds nothing).
+fn frames_after(
+    cx: &mut TestAppContext,
+    reduce: bool,
+    keystrokes: &str,
+    open_first: bool,
+) -> ([usize; 3], usize) {
     use super::tests::next_frame;
 
     let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
     cx.update(|_, cx| cx.set_reduce_motion(reduce));
     focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
-    while next_frame(cx) > 0 {}
-    cx.simulate_keystrokes("ctrl-k");
+    assert_eq!(drain_frames(cx), 0, "the idle shell must stay idle");
+    if open_first {
+        cx.simulate_keystrokes("ctrl-k");
+        for _ in 0..4 {
+            next_frame(cx);
+        }
+    }
+    cx.simulate_keystrokes(keystrokes);
     let depth = view.read_with(cx, |shell, cx| shell.overlays.depth(cx));
-    let frames = next_frame(cx) + next_frame(cx) + next_frame(cx);
+    let frames = [next_frame(cx), next_frame(cx), next_frame(cx)];
+    if reduce {
+        assert_eq!(
+            drain_frames(cx),
+            0,
+            "reduced motion left an animation running"
+        );
+    }
     (frames, depth)
 }
 
 /// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation".
 ///
-/// With reduced motion the palette opens at once and the window then idles: at most the one
-/// settling frame every first draw schedules, and no animation loop. The same open with motion
-/// on keeps requesting frames, so the bound is not vacuous.
+/// With reduced motion the palette is open at once and exactly one settling frame (the first
+/// draw of the new overlay) runs, then the window idles. The same open with motion on keeps
+/// requesting frames (the exact counts are deterministic under gpui's test drains), so the
+/// reduced bound is not vacuous.
 #[gpui::test]
 fn with_reduced_motion_the_palette_opens_without_an_animation(cx: &mut TestAppContext) {
-    let (reduced, depth) = frames_after_opening_the_palette(cx, true);
+    let (reduced, depth) = frames_after(cx, true, "ctrl-k", false);
     assert_eq!(depth, 1, "the palette is open immediately");
-    assert!(
-        reduced <= 1,
-        "{reduced} frames requested with reduced motion"
-    );
+    assert_eq!(reduced, [1, 0, 0], "reduced motion: one settling frame");
 
-    let (animated, _) = frames_after_opening_the_palette(cx, false);
-    assert!(
-        animated > reduced,
-        "motion on requested {animated} frames, reduced {reduced}"
-    );
+    let (animated, depth) = frames_after(cx, false, "ctrl-k", false);
+    assert_eq!(depth, 1);
+    assert_eq!(animated, [3, 1, 1], "motion on: the open animates");
 }
 
 /// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation"
-/// (the dismiss half: Escape closes it at once and leaves the window idle).
+/// (the dismiss half).
+///
+/// With reduced motion Escape closes the palette at once and not a single frame is requested
+/// afterwards. With motion on the same Escape still requests a frame (the exit), so the zero is
+/// not vacuous.
 #[gpui::test]
 fn with_reduced_motion_escape_closes_the_palette_and_the_window_idles(cx: &mut TestAppContext) {
-    use super::tests::next_frame;
+    let (reduced, depth) = frames_after(cx, true, "escape", true);
+    assert_eq!(depth, 0, "the palette is closed immediately");
+    assert_eq!(
+        reduced,
+        [0, 0, 0],
+        "reduced motion: closing requests no frame"
+    );
 
-    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
-    cx.update(|_, cx| cx.set_reduce_motion(true));
-    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
-    cx.simulate_keystrokes("ctrl-k");
-    while next_frame(cx) > 0 {}
-    cx.simulate_keystrokes("escape");
-    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 0);
-    assert!(next_frame(cx) <= 1);
-    assert_eq!(next_frame(cx), 0, "closing left an animation running");
+    let (animated, depth) = frames_after(cx, false, "escape", true);
+    assert_eq!(depth, 0);
+    assert_eq!(animated, [1, 0, 0], "motion on: closing requests a frame");
 }

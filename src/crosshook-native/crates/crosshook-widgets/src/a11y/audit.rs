@@ -10,10 +10,13 @@
 //! - a list box, tab list or grid without a name.
 //!
 //! A Kit text input records its real node as `<id>.kit` next to the focus layer's `<id>`
-//! wrapper; the pair counts as one control, named by whichever carries the name. The announcer's
-//! live regions (`live.*`) are unnamed by design and skipped. Nodes drawn as plain `div`s with a
-//! role but never recorded are invisible to the audit, so a screen that needs them checked must
-//! record them (`snapshot::record_element`).
+//! wrapper; the pair counts as one control. Kit owns the real node, so when `<id>.kit` is
+//! recorded it must itself be named; the wrapper's name only counts when no `.kit` is recorded.
+//! The announcer's live regions (`live.*`) are unnamed by design and skipped.
+//!
+//! The audit sees only what is recorded. A node drawn as a plain `div` with a role, or a
+//! clickable `div` with no role at all, is invisible to it unless the screen records it
+//! (`snapshot::record_element`), so a clean report says nothing about unrecorded nodes.
 
 use gpui::accesskit::{Action, Node, NodeId, Role, TreeUpdate};
 
@@ -114,6 +117,7 @@ fn interactive(node: &Node) -> bool {
 /// `scope`, only recorded keys starting with it, and their synthetic children, are checked.
 pub fn audit(update: &TreeUpdate, keys: &[(String, NodeId)], scope: Option<&str>) -> Report {
     let key_of = |id: NodeId| keys.iter().find(|(_, k)| *k == id).map(|(key, _)| key);
+    let recorded = |key: &str| keys.iter().any(|(k, _)| k == key);
     let named_key = |key: &str| {
         keys.iter().any(|(k, id)| {
             k == key
@@ -167,7 +171,7 @@ pub fn audit(update: &TreeUpdate, keys: &[(String, NodeId)], scope: Option<&str>
         } else if interactive(node) {
             // `<id>` wrapper and `<id>.kit` input: one control, counted at the wrapper.
             if let Some(wrapper) = key.strip_suffix(".kit") {
-                if keys.iter().any(|(k, _)| k == wrapper) {
+                if recorded(wrapper) {
                     continue;
                 }
             }
@@ -175,7 +179,14 @@ pub fn audit(update: &TreeUpdate, keys: &[(String, NodeId)], scope: Option<&str>
             if matches!(node.role(), Role::Unknown | Role::GenericContainer) {
                 fail(Problem::GenericRole);
             }
-            if name(node).is_none() && !named_key(&format!("{key}.kit")) {
+            // Kit owns the real node: its name decides when it exists, else the wrapper's.
+            let kit = format!("{key}.kit");
+            let named = if recorded(&kit) {
+                named_key(&kit)
+            } else {
+                name(node).is_some()
+            };
+            if !named {
                 fail(Problem::Unnamed);
             }
         }
@@ -270,18 +281,32 @@ mod tests {
     }
 
     #[test]
-    fn a_kit_input_counts_once_and_takes_its_name_from_either_node() {
+    fn a_kit_input_counts_once_and_its_kit_node_must_be_named() {
         let (update, keys) = update(vec![
             ("search", node(Role::TextInput, None, &[Action::Focus])),
             (
                 "search.kit",
                 node(Role::TextInput, Some("Search"), &[Action::Focus]),
             ),
+            // A named wrapper does not make up for an unnamed Kit node.
+            (
+                "filter",
+                node(Role::TextInput, Some("Filter"), &[Action::Focus]),
+            ),
+            ("filter.kit", node(Role::TextInput, None, &[Action::Focus])),
+            // Without a Kit node, the wrapper's own name counts.
+            (
+                "plain",
+                node(Role::TextInput, Some("Plain"), &[Action::Focus]),
+            ),
             ("bare", node(Role::TextInput, None, &[Action::Focus])),
         ]);
         let report = audit(&update, &keys, None);
-        assert_eq!(report.interactive, 2);
-        assert_eq!(problems(&report), [("bare", Problem::Unnamed)]);
+        assert_eq!(report.interactive, 4);
+        assert_eq!(
+            problems(&report),
+            [("filter", Problem::Unnamed), ("bare", Problem::Unnamed)]
+        );
     }
 
     #[test]

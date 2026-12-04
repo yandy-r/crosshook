@@ -16,7 +16,7 @@ use crate::bridge::{app_events, call, Session, StartupJob, StartupNotices, UiEve
 use crate::platform::renderer::RendererNotice;
 
 /// Recorder key of the newer-schema banner (test builds record it for the a11y tree).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) const METADATA_BANNER_KEY: &str = "shell.metadata-banner";
 
 static MIGRATION_SHOWN: AtomicBool = AtomicBool::new(false);
@@ -116,9 +116,9 @@ impl Shell {
             .p(theme.spacing(8.0))
             .text_color(theme.color(ColorToken::Warning))
             .child(text);
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "test-support")))]
         let _ = cx;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         crosshook_widgets::a11y::snapshot::record_element(
             METADATA_BANNER_KEY.to_owned(),
             None,

@@ -152,7 +152,12 @@ fn a_settings_appearance_change_sets_the_global_theme_and_survives_os_snapshots(
 }
 
 /// Classic: preferences.a11y › "useHighContrastTheme auto follows forced-colors", "auto flips
-/// on live change event" and "useMotionAttributeSync writes resolved attribute".
+/// on live change event", "useMotionAttributeSync writes resolved attribute" and "matchMedia
+/// absent degrades to contrast off and motion full".
+///
+/// Portal unavailable: a fresh session whose portal never answered (or could not be reached, so
+/// nothing was published) has the default appearance, and `auto` resolves to standard contrast
+/// and full motion. (The D-Bus read failure itself needs a real session bus and is not provoked.)
 #[gpui::test]
 fn auto_preferences_follow_each_portal_snapshot_live(cx: &mut TestAppContext) {
     let (_fixture, session) = start(
@@ -161,6 +166,17 @@ fn auto_preferences_follow_each_portal_snapshot_live(cx: &mut TestAppContext) {
         ReducedMotionPreference::Auto,
     );
     assert_eq!(live(cx), OFF, "no OS preference before the portal answers");
+    assert_eq!(
+        session.current_portal(),
+        PortalAppearance::default(),
+        "no snapshot yet: the default appearance"
+    );
+
+    // The default snapshot (what the listener publishes when the portal cannot be read) keeps
+    // the default appearance.
+    cx.update(|cx| apply_portal_snapshot(&session, Appearance::default(), cx));
+    assert_eq!(live(cx), OFF, "the default snapshot");
+    assert_eq!(session.current_portal(), PortalAppearance::default());
 
     portal(cx, &session, true, true);
     assert_eq!(live(cx), ON);
@@ -215,29 +231,5 @@ fn explicit_preferences_ignore_portal_snapshots(cx: &mut TestAppContext) {
         Default::default(),
     );
     portal(cx, &session, false, false);
-    assert_eq!(live(cx), ON);
-}
-
-/// Classic: preferences.a11y › "matchMedia absent degrades to contrast off and motion full".
-///
-/// The listener publishes the default appearance when the portal cannot be read
-/// (`run_portal`), and publishes nothing when it cannot be reached: both leave `auto`
-/// at contrast off and motion full. (The D-Bus failure itself is not provoked here.)
-#[gpui::test]
-fn an_unreadable_portal_leaves_the_default_appearance(cx: &mut TestAppContext) {
-    let (_fixture, session) = start(
-        cx,
-        HighContrastPreference::Auto,
-        ReducedMotionPreference::Auto,
-    );
-    assert_eq!(session.current_portal(), PortalAppearance::default());
-    assert_eq!(live(cx), OFF, "never reached: nothing was published");
-
-    cx.update(|cx| apply_portal_snapshot(&session, Appearance::default(), cx));
-    assert_eq!(live(cx), OFF, "read failed: the default snapshot");
-    assert_eq!(session.current_portal(), PortalAppearance::default());
-
-    // A later good read still applies, so the failure was not sticky.
-    portal(cx, &session, true, true);
     assert_eq!(live(cx), ON);
 }

@@ -167,10 +167,10 @@ fn chart(theme: &Theme, days: &[ActivityDay; 7], cx: &App) -> AnyElement {
         .flex()
         .gap(theme.spacing(4.0))
         .children(bars);
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
     // A plain div is invisible to the recorder: record the chart so tests see its role and name.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
         "library.activity-chart".to_owned(),
         None,

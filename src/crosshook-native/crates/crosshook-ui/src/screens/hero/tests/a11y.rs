@@ -1,37 +1,25 @@
 //! AccessKit-tree regressions for Hero Detail (M2-14 Orca follow-ups).
 
-use accesskit_consumer::{Node, Tree};
-use crosshook_widgets::a11y::snapshot;
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::{enter_alpha, focus, open, settle, tab_focus_id, BACK_ID, EDIT_ID, LAUNCH_ID};
+use crate::a11y_support::{fresh_tree, node, record};
 use crate::screens::a11y_names::{audit, named, recorded};
 
 /// Hero's tab list is named (M2-14, YAN-2807), as the editor's "Profile sections" is, and so is
 /// the console's beside it.
 #[gpui::test]
 fn the_hero_tab_list_is_named(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (view, cx, _) = open(cx);
     enter_alpha(&view, cx);
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, _) = cx.update(|_, cx| snapshot::tree(cx));
-    let tree = Tree::new(update, true);
-    let state = tree.state();
-    fn tab_lists(node: Node<'_>, out: &mut Vec<Option<String>>) {
-        if node.role() == gpui::accesskit::Role::TabList {
-            out.push(node.label());
-        }
-        for child in node.children() {
-            tab_lists(child, out);
-        }
-    }
-    let mut names = Vec::new();
-    tab_lists(state.root(), &mut names);
+    let (update, _) = fresh_tree(cx);
+    let names: Vec<Option<String>> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == gpui::accesskit::Role::TabList)
+        .map(|(_, node)| node.label().map(str::to_owned))
+        .collect();
     assert!(
         names.contains(&Some(super::super::TABS_LABEL.to_owned())),
         "{names:?}"
@@ -49,7 +37,7 @@ fn the_hero_tab_list_is_named(cx: &mut TestAppContext) {
 /// are the buttons Classic's `HeroDetailHeader` names: Back, Launch, Favorite, Edit profile.
 #[gpui::test]
 fn hero_detail_passes_the_audit_and_names_the_header_actions(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (view, cx, _) = open(cx);
     enter_alpha(&view, cx);
 
@@ -72,36 +60,24 @@ fn hero_detail_passes_the_audit_and_names_the_header_actions(cx: &mut TestAppCon
     report.assert_clean();
 }
 
-/// The `(name, selected)` of every tab of Hero's strip (the `hero.tab.N` controls).
+/// The `(name, selected)` of every tab of Hero's strip (the `hero.tab.N` controls), read from
+/// the recorded nodes.
 fn strip_tabs(cx: &mut VisualTestContext) -> Vec<(String, Option<bool>)> {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    let tree = Tree::new(update, true);
-    let state = tree.state();
-    fn collect(
-        node: Node<'_>,
-        keys: &[(String, gpui::accesskit::NodeId)],
-        out: &mut Vec<(String, (String, Option<bool>))>,
-    ) {
-        // The consumer packs the tree's local id into the high half.
-        let local = (u128::from(node.id()) >> 64) as u64;
-        let key = keys.iter().find(|(_, id)| id.0 == local);
-        if let Some((key, _)) = key.filter(|(key, _)| key.starts_with("hero.tab.")) {
-            out.push((
+    let (update, keys) = fresh_tree(cx);
+    let mut tabs: Vec<_> = keys
+        .iter()
+        .filter(|(key, _)| key.starts_with("hero.tab."))
+        .filter_map(|(key, _)| {
+            let node = node(&update, &keys, key)?;
+            Some((
                 key.clone(),
-                (node.label().unwrap_or_default(), node.is_selected()),
-            ));
-        }
-        for child in node.children() {
-            collect(child, keys, out);
-        }
-    }
-    let mut tabs = Vec::new();
-    collect(state.root(), &keys, &mut tabs);
+                (
+                    node.label().unwrap_or_default().to_owned(),
+                    node.is_selected(),
+                ),
+            ))
+        })
+        .collect();
     tabs.sort_by(|a, b| a.0.cmp(&b.0));
     tabs.into_iter().map(|(_, tab)| tab).collect()
 }
@@ -110,7 +86,7 @@ fn strip_tabs(cx: &mut VisualTestContext) -> Vec<(String, Option<bool>)> {
 /// named and exactly one is selected, and selecting another moves the selection.
 #[gpui::test]
 fn every_hero_tab_is_named_and_exactly_one_is_selected(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let (view, cx, _) = open(cx);
     enter_alpha(&view, cx);
 

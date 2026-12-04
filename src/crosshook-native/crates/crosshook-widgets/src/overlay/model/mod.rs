@@ -16,7 +16,7 @@ pub use stack::{
     OverlayKind, OverlayStack, MAX_DEPTH,
 };
 pub use toasts::{Severity, ToastAction, ToastCloseReason, ToastId, ToastQueue, ToastSpec};
-pub use tooltip::{TooltipModel, TooltipTrigger};
+pub use tooltip::{TooltipModel, TooltipTrigger, TOOLTIP_DELAY};
 
 #[cfg(test)]
 mod tests;

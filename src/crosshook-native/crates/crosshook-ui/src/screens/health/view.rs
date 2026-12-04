@@ -68,7 +68,7 @@ pub fn build(
 
     let mut page = div().flex().flex_col().gap(theme.spacing(12.0));
     if let Some(retry) = retry {
-        page = page.child(alert(&theme, "health.error", SCAN_FAILED).child(retry));
+        page = page.child(alert(&theme, "health.error", SCAN_FAILED, cx).child(retry));
     }
     if let Some(name) = fix_failed {
         page = page.child(alert_text(
@@ -78,10 +78,11 @@ pub fn build(
                 "Could not open {}. The profile may have been removed from the library.",
                 sanitize(&name, 80, "the profile")
             ),
+            cx,
         ));
     }
     if unknown {
-        page = page.child(alert(&theme, "health.unknown", UNKNOWN_PROFILE_ALERT));
+        page = page.child(alert(&theme, "health.unknown", UNKNOWN_PROFILE_ALERT, cx));
     }
     if degraded {
         page = page.child(banner(
@@ -194,24 +195,38 @@ pub(super) fn action(
         })
 }
 
-fn alert(theme: &Theme, id: &'static str, text: &'static str) -> gpui::Stateful<Div> {
-    alert_text(theme, id, text)
+fn alert(theme: &Theme, id: &'static str, text: &'static str, cx: &App) -> gpui::Stateful<Div> {
+    alert_text(theme, id, text, cx)
 }
 
+/// A danger alert named by its text and recorded for the accessibility tree; callers add
+/// children (a Retry button) to the returned element.
 fn alert_text(
     theme: &Theme,
     id: &'static str,
     text: impl Into<gpui::SharedString>,
+    cx: &App,
 ) -> gpui::Stateful<Div> {
-    styles::tone(theme, Tone::Danger)
-        .apply(div().id(id).role(gpui::Role::Alert))
+    let text = text.into();
+    let element = styles::tone(theme, Tone::Danger)
+        .apply(
+            div()
+                .id(id)
+                .role(gpui::Role::Alert)
+                .aria_label(text.clone()),
+        )
         .debug_selector(move || id.to_owned())
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
-        .child(text.into())
+        .child(text);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
+    element
 }
 
 fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str, cx: &App) -> AnyElement {
@@ -221,9 +236,9 @@ fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str, cx: &
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
         .child(text);
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
     element.into_any_element()
 }

@@ -12,6 +12,7 @@ use crosshook_view_model::launch::{
 };
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::{Overlays, Tooltip};
+use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
@@ -126,10 +127,21 @@ pub const PIPELINE_LABEL: &str = "Launch pipeline";
 /// The accessible key of the diagram's list; each node's key ([`node_key`]) sits under it.
 pub const PIPELINE_KEY: &str = "launch.pipeline";
 
-/// A node's accessible name (Classic's `li` `aria-label`): `Label: status text`.
+/// Longest status line a node draws or names itself with, in characters.
+const MAX_STATUS_CHARS: usize = 200;
+
+/// The status line as drawn: a node's detail carries preview text (executable, prefix and
+/// Proton names, issue messages), so it is flattened to one bounded line.
+#[must_use]
+pub fn drawn_status_text(node: &PipelineNode) -> String {
+    one_line(node_status_text(node), MAX_STATUS_CHARS)
+}
+
+/// A node's accessible name (Classic's `li` `aria-label`): `Label: status text`, the status
+/// text sanitized as drawn.
 #[must_use]
 pub fn node_name(node: &PipelineNode) -> String {
-    format!("{}: {}", node.id.label(), node_status_text(node))
+    format!("{}: {}", node.id.label(), drawn_status_text(node))
 }
 
 /// Focus/tooltip key of a node.
@@ -156,7 +168,7 @@ pub fn pipeline(
 }
 
 /// [`pipeline`] that also records its accessibility nodes for the tests' audit (the
-/// recorder is only read under `cfg(test)`).
+/// recorder is only set by tests).
 pub fn pipeline_recorded(
     theme: &Theme,
     nodes: &[PipelineNode],
@@ -187,7 +199,7 @@ fn build(
         .items_start()
         .gap(theme.spacing(4.0))
         .w_full();
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(cx) = cx {
         crosshook_widgets::a11y::snapshot::record_element(
             PIPELINE_KEY.to_owned(),
@@ -280,7 +292,7 @@ fn node_element(
         .text_color(color)
         .truncate()
         .max_w_full()
-        .child(node_status_text(node).to_owned());
+        .child(drawn_status_text(node));
     let mut element = div()
         .id(SharedString::from(node_key(node.id)))
         .role(Role::ListItem)
@@ -297,9 +309,9 @@ fn node_element(
         .child(indicator)
         .child(label)
         .child(status);
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = cx;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(cx) = cx {
         crosshook_widgets::a11y::snapshot::record_element(
             node_key(node.id),

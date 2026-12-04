@@ -4,9 +4,9 @@
 use crosshook_view_model::install::{
     InstallField, InstallTab, RunField, UpdateField, UpdateIntent,
 };
-use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, TestAppContext};
 
+use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded as names, Recorded};
 
 use super::tests_install::installed;
@@ -29,13 +29,9 @@ fn assert_text_field(nodes: &[Recorded], id: &str, label: &str, browse: bool) {
     }
 }
 
-fn recording(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
-}
-
 #[gpui::test]
 fn every_install_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let mut o = open(
         cx,
         InstallFake::default(),
@@ -97,7 +93,7 @@ fn every_install_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn every_update_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let update = UpdateFake::default();
     update.0.borrow_mut().list = vec!["alpha".to_owned()];
     let mut o = open(cx, InstallFake::default(), update, ReviewFake::default());
@@ -153,7 +149,7 @@ fn every_update_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn every_run_executable_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let mut o = open(
         cx,
         InstallFake::default(),
@@ -204,7 +200,7 @@ fn every_run_executable_form_control_has_an_accessible_name(cx: &mut TestAppCont
 /// tab of the page.
 #[gpui::test]
 fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let update = UpdateFake::default();
     update.0.borrow_mut().list = vec!["alpha".to_owned()];
     let mut o = open(cx, InstallFake::default(), update, ReviewFake::default());
@@ -229,7 +225,7 @@ fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
 /// Shift+Tab never leave it.
 #[gpui::test]
 fn the_install_review_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
-    recording(cx);
+    cx.update(record);
     let mut o = open(
         cx,
         InstallFake::default(),

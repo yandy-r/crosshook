@@ -11,7 +11,7 @@ use crosshook_view_model::launch::{
 };
 use crosshook_widgets::a11y::snapshot;
 use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::overlay::Overlays;
+use crosshook_widgets::overlay::{Overlays, TOOLTIP_DELAY};
 use crosshook_widgets::theme::Theme;
 use gpui::accesskit::Role;
 use gpui::{
@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use super::banners::{FakeLaunch, Log, PROFILE};
+use crate::a11y_support::{node, record};
 use crate::platform::clipboard::{Clipboard, MemoryClipboard};
 use crate::screens::a11y_names::{audit, named, recorded};
 use crate::screens::console::Console;
@@ -27,6 +28,9 @@ use crate::screens::launch::actions;
 use crate::screens::launch::flow::{LaunchFlow, LaunchHost};
 use crate::screens::launch::pipeline::{self, NodeProbe, PIPELINE_KEY, PIPELINE_LABEL};
 use crate::testing::{self, Simulator};
+
+/// One millisecond, the margin around [`TOOLTIP_DELAY`] in the hover tests.
+const ONE_MS: Duration = Duration::from_millis(1);
 
 /// The ids of a `proton_run` pipeline, in drawn order.
 const PROTON_RUN: [PipelineNodeId; 6] = [
@@ -158,7 +162,7 @@ impl Opened {
 /// aria-labels (a `nav` named "Launch pipeline" whose `li`s read "Label: status text").
 #[gpui::test]
 fn the_pipeline_is_a_named_list_of_named_items(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let o = open(cx);
     let mut vcx = o.visual(cx);
     let nodes = recorded(&mut vcx);
@@ -199,12 +203,12 @@ fn the_pipeline_is_a_named_list_of_named_items(cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: routes.a11y.test.tsx › launch surfaces have no axe violations (the launch pipeline
-/// and the Launch Game / Launch Trainer / Dry-run controls beside it): every interactive node
-/// of the launch section is named.
+/// Classic: pipeline.spec.ts › launch pipeline visualization › nodes have accessible
+/// aria-labels (the launch pipeline and the Launch Game / Launch Trainer / Dry-run controls
+/// beside it): every interactive node of the launch section is named.
 #[gpui::test]
 fn the_launch_section_passes_the_accessibility_audit(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let o = open(cx);
     let mut vcx = o.visual(cx);
     let report = audit(&mut vcx, Some("launch."));
@@ -220,7 +224,7 @@ fn the_launch_section_passes_the_accessibility_audit(cx: &mut TestAppContext) {
 ///
 /// Classic launches the game to reach the two-step waiting state, which gives the trainer node
 /// the detail "Waiting"; only nodes with a detail are wrapped in a tooltip, which opens after
-/// the 500 ms hover delay and closes when the pointer leaves.
+/// the hover delay ([`TOOLTIP_DELAY`]) and closes when the pointer leaves.
 #[gpui::test]
 fn a_detail_bearing_node_shows_its_tooltip_after_the_hover_delay(cx: &mut TestAppContext) {
     let o = open(cx);
@@ -241,9 +245,12 @@ fn a_detail_bearing_node_shows_its_tooltip_after_the_hover_delay(cx: &mut TestAp
     );
     assert!(!o.layer_drawn.get(), "nothing is open before the hover");
 
-    o.hover(cx, PipelineNodeId::Trainer, Duration::from_millis(499));
-    assert!(!o.layer_drawn.get(), "499 ms is one short of the delay");
-    o.hover(cx, PipelineNodeId::Trainer, Duration::from_millis(2));
+    o.hover(cx, PipelineNodeId::Trainer, TOOLTIP_DELAY - ONE_MS);
+    assert!(
+        !o.layer_drawn.get(),
+        "1 ms short of the delay shows nothing"
+    );
+    o.hover(cx, PipelineNodeId::Trainer, ONE_MS * 2);
     assert!(o.layer_drawn.get(), "the tooltip bubble is drawn");
     let bubble = o
         .visual(cx)
@@ -279,9 +286,59 @@ fn a_node_without_detail_has_no_tooltip(cx: &mut TestAppContext) {
     assert_eq!(game.status, PipelineNodeStatus::Complete);
     assert_eq!(pipeline::tooltip_text(game), None);
 
-    o.hover(cx, PipelineNodeId::Game, Duration::from_millis(2000));
+    o.hover(cx, PipelineNodeId::Game, TOOLTIP_DELAY * 4);
     assert!(
         !o.layer_drawn.get(),
         "a node without detail never opens one"
     );
+}
+
+/// Classic: pipeline.spec.ts › launch pipeline visualization › nodes have accessible
+/// aria-labels (the untrusted-text half: a node's detail carries preview text, such as an
+/// executable or Proton name, so the name and the drawn line are flattened to one bounded
+/// line without line breaks or bidirectional overrides).
+#[gpui::test]
+fn a_hostile_node_detail_cannot_break_the_accessible_name(cx: &mut TestAppContext) {
+    let hostile = |id, detail: String| PipelineNode {
+        id,
+        status: PipelineNodeStatus::Error,
+        detail: Some(detail),
+        tone: None,
+    };
+    let nodes = [
+        hostile(
+            PipelineNodeId::Game,
+            "evil\nProton: Done\u{202e}exe.".to_owned(),
+        ),
+        hostile(PipelineNodeId::WinePrefix, "x".repeat(1_000)),
+    ];
+    let (update, keys) = cx.update(|cx| {
+        testing::initialize(cx);
+        record(cx);
+        let theme = Theme::global(cx).clone();
+        _ = pipeline::pipeline_recorded(&theme, &nodes, None, None, None, cx);
+        snapshot::tree(cx)
+    });
+    let name_of = |id| {
+        node(&update, &keys, &pipeline::node_key(id))
+            .and_then(|node| node.label())
+            .unwrap_or_else(|| panic!("{id:?} is recorded and named"))
+            .to_owned()
+    };
+
+    let game = name_of(PipelineNodeId::Game);
+    assert_eq!(game, "Game: evil Proton: Done exe.");
+    assert!(!game.contains(['\n', '\u{202e}']), "{game:?}");
+    assert_eq!(game, pipeline::node_name(&nodes[0]));
+    assert_eq!(
+        format!("Game: {}", pipeline::drawn_status_text(&nodes[0])),
+        game,
+        "the drawn line and the name agree"
+    );
+
+    let long = name_of(PipelineNodeId::WinePrefix);
+    let status = long.strip_prefix("Wine Prefix: ").expect("`Label: status`");
+    // The 200-character bound, plus the ellipsis that marks the cut.
+    assert_eq!(status.chars().count(), 201, "bounded: {status:?}");
+    assert!(long.ends_with('…'), "cut with an ellipsis");
 }

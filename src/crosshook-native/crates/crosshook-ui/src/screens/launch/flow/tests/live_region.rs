@@ -3,39 +3,29 @@
 //! summary once a launch changes the status.
 
 use crosshook_view_model::launch::LaunchAction;
-use crosshook_widgets::a11y::snapshot;
+use crosshook_widgets::a11y::LiveConfig;
 use gpui::accesskit::{Live, Role};
 use gpui::VisualTestContext;
 
 use super::open;
+use crate::a11y_support::{fresh_tree, node, record};
 
 /// The polite region's role, live setting and the values of its message children, from a fresh
 /// frame.
 fn polite_region(cx: &mut VisualTestContext) -> (Role, Option<Live>, Vec<String>) {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    let id = keys
-        .iter()
-        .find(|(key, _)| key == "live.polite")
-        .map(|(_, id)| *id)
-        .expect("the polite region is recorded");
-    let node = |id| {
-        update
-            .nodes
-            .iter()
-            .find(|(node_id, _)| *node_id == id)
-            .map(|(_, node)| node)
-            .expect("node in the tree")
-    };
-    let region = node(id);
+    let (update, keys) = fresh_tree(cx);
+    let region = node(&update, &keys, "live.polite").expect("the polite region is recorded");
     let messages = region
         .children()
         .iter()
-        .map(|child| node(*child).value().unwrap_or_default().to_owned())
+        .map(|child| {
+            let (_, child) = update
+                .nodes
+                .iter()
+                .find(|(id, _)| id == child)
+                .expect("node in the tree");
+            child.value().unwrap_or_default().to_owned()
+        })
         .collect();
     (region.role(), region.live(), messages)
 }
@@ -50,7 +40,7 @@ fn polite_region(cx: &mut VisualTestContext) -> (Role, Option<Live>, Vec<String>
 fn the_polite_live_region_carries_the_pipeline_summary_after_a_launch(
     cx: &mut gpui::TestAppContext,
 ) {
-    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    cx.update(record);
     let mut o = open(cx);
     let (role, live, messages) = polite_region(o.cx);
     assert_eq!(role, Role::Status);
@@ -61,8 +51,9 @@ fn the_polite_live_region_carries_the_pipeline_summary_after_a_launch(
     );
 
     o.launch(LaunchAction::Game);
+    // The announcer shows a region's first message after its minimum interval.
     o.cx.executor()
-        .advance_clock(std::time::Duration::from_millis(500));
+        .advance_clock(LiveConfig::default().min_interval);
     o.cx.run_until_parked();
     let expected = o.expected_pipeline_announcement();
     let (role, live, messages) = polite_region(o.cx);

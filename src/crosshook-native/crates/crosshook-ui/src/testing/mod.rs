@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crosshook_widgets::a11y::{audit, snapshot};
+use crosshook_widgets::a11y::audit;
 use crosshook_widgets::{focus, overlay, theme::ThemeOptions};
 use gpui::{
     accesskit, point, px, size, AnyWindowHandle, App, AppContext as _, Bounds, Entity, Global,
@@ -155,7 +155,7 @@ pub fn open_root_at<V: Render>(
 
 /// Starts recording the accessibility tree; call before the first frame that should be read.
 pub fn record_accessibility(cx: &mut App) {
-    cx.set_global(snapshot::Recorder::default());
+    crate::a11y_support::record(cx);
 }
 
 /// The accessibility tree of a fresh frame and each recorded node's key. Needs
@@ -163,12 +163,7 @@ pub fn record_accessibility(cx: &mut App) {
 pub fn fresh_a11y_tree(
     cx: &mut VisualTestContext,
 ) -> (accesskit::TreeUpdate, Vec<(String, accesskit::NodeId)>) {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    cx.update(|_, cx| snapshot::tree(cx))
+    crate::a11y_support::fresh_tree(cx)
 }
 
 /// Audits a fresh frame's accessibility tree, the native replacement for Classic's jest-axe
@@ -176,6 +171,5 @@ pub fn fresh_a11y_tree(
 /// modal, and every list box, tab list and grid is named. `scope` limits it to recorded keys
 /// with that prefix. Needs [`record_accessibility`] first.
 pub fn a11y_audit(cx: &mut VisualTestContext, scope: Option<&str>) -> audit::Report {
-    let (update, keys) = fresh_a11y_tree(cx);
-    audit::audit(&update, &keys, scope)
+    crate::a11y_support::audit(cx, scope)
 }

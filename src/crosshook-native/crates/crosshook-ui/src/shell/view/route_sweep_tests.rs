@@ -9,6 +9,7 @@ use gpui::{accesskit::Role, px, size, AppContext as _, TestAppContext, VisualTes
 use super::chrome::nav_id;
 use super::{RegionProbe, Shell, OPEN_CLASSIC_ID};
 use crate::screens::a11y_names::{audit, named, recorded};
+use crate::shell::layout::LayoutKey;
 use crate::shell::route::Route;
 use crate::testing;
 
@@ -63,8 +64,17 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
     for (w, h) in VIEWPORTS {
         cx.simulate_resize(size(px(w), px(h)));
         cx.run_until_parked();
+        // The resize really happened: the window is (w, h) and the shell laid out for it.
+        let viewport = cx.update(|window, _| window.viewport_size());
+        assert_eq!(
+            (f32::from(viewport.width), f32::from(viewport.height)),
+            (w, h),
+            "the window is {w}x{h}"
+        );
         for route in Route::ALL {
             let at = format!("{route:?} at {w}x{h}");
+            // A region that stops being drawn for this route must not linger from the last one.
+            probe.borrow_mut().clear();
             shell.update_in(cx, |shell, window, cx| shell.navigate(route, window, cx));
             cx.run_until_parked();
             assert_eq!(shell.read_with(cx, |shell, _| shell.route()), route, "{at}");
@@ -110,9 +120,17 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             cx.run_until_parked();
             assert!(reached, "{at}: could not focus {default}");
 
-            // No horizontal overflow: every region and the focused control stay in the window.
-            let drawn = shell.read_with(cx, |shell, _| shell.drawn_body()).unwrap();
-            assert!(drawn.x + drawn.w <= w + 0.5, "{at}: body {drawn}");
+            // The shell's layout bucket is the one this viewport maps to.
+            let layout = shell.read_with(cx, |shell, _| shell.layout());
+            let expected = LayoutKey::from_viewport(w, h);
+            assert_eq!(
+                layout.map(|layout| layout.key.bucket),
+                Some(expected.bucket),
+                "{at}: layout bucket"
+            );
+
+            // No horizontal overflow: every painted region and the focused control stay in the
+            // window.
             assert!(probe.borrow().len() >= 4, "{at}: regions were not measured");
             for (name, bounds) in probe.borrow().iter() {
                 let right = f32::from(bounds.origin.x + bounds.size.width);

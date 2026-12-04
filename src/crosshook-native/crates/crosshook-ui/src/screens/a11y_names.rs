@@ -1,7 +1,6 @@
 //! Accessible-name helpers shared by the screen tests (YAN-905): read the AccessKit tree of a
 //! fresh frame and look controls up by their recorded key (the focus id).
 
-use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, VisualTestContext};
 
 /// One recorded control: its key (the focus id), role and accessible name.
@@ -9,12 +8,7 @@ pub(crate) type Recorded = (String, Role, String);
 
 /// Each recorded control's key, role and name, from a fresh frame.
 pub(crate) fn recorded(cx: &mut VisualTestContext) -> Vec<Recorded> {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
+    let (update, keys) = crate::a11y_support::fresh_tree(cx);
     keys.into_iter()
         .filter_map(|(key, id)| {
             let (_, node) = update.nodes.iter().find(|(node_id, _)| *node_id == id)?;
@@ -54,11 +48,5 @@ pub(crate) fn audit(
     cx: &mut VisualTestContext,
     scope: Option<&str>,
 ) -> crosshook_widgets::a11y::audit::Report {
-    cx.update(|window, cx| {
-        snapshot::clear(cx);
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
-    crosshook_widgets::a11y::audit::audit(&update, &keys, scope)
+    crate::a11y_support::audit(cx, scope)
 }

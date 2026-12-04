@@ -377,7 +377,7 @@ fn draw(
             (commands.is_empty()).then(|| dialogs::paragraph(&theme, "No matching commands.")),
         );
     // A plain `div` role is invisible to the recorded accessibility tree: record the list.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
         modal.focus_id("results").as_str().to_owned(),
         None,

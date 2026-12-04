@@ -9,6 +9,9 @@
 //!
 //! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
 
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod a11y_support;
 pub mod app;
 mod bench;
 pub mod bridge;
