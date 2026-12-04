@@ -13,14 +13,10 @@ pub struct RendererNotice {
     pub title: String,
     /// "Because …", plus the fix when there is one.
     pub body: String,
-}
-
-impl RendererNotice {
-    /// What identifies this notice across starts: the same text is shown
-    /// once per login session.
-    pub fn key(&self) -> String {
-        format!("{}\n{}", self.title, self.body)
-    }
+    /// What identifies the fallback across starts (renderer and kind of
+    /// reason), so the same fallback is announced once per login session
+    /// even when its wording changes (a crash, then the session floor).
+    pub key: String,
 }
 
 /// The toast for `plan`, given whether the adapter gpui opened draws on the
@@ -38,6 +34,11 @@ pub fn renderer_notice(
         _ => return None,
     };
     let nvidia = matches!(plan.reason, DecisionReason::NvidiaExtension(_));
+    let kind = match &plan.reason {
+        DecisionReason::NvidiaExtension(_) => "nvidia-extension",
+        DecisionReason::Preferred => "no-hardware-adapter",
+        _ => "fallback",
+    };
     let title = match plan.renderer {
         _ if software => "Using software rendering",
         _ if nvidia => "NVIDIA GPU unavailable; using another GPU",
@@ -55,6 +56,7 @@ pub fn renderer_notice(
     Some(RendererNotice {
         title: title.to_owned(),
         body,
+        key: format!("{}:{kind}", plan.renderer),
     })
 }
 
@@ -150,6 +152,12 @@ mod tests {
         let notice = renderer_notice(&plan(Renderer::Gl, crash), Some(false)).unwrap();
         assert_eq!(notice.title, "Using OpenGL rendering");
         assert!(notice.body.contains("stopped during startup"));
+        let floor = renderer_notice(
+            &plan(Renderer::Gl, DecisionReason::SessionFallback),
+            Some(false),
+        )
+        .unwrap();
+        assert_eq!(notice.key, floor.key, "one announcement per fallback");
         let notice = renderer_notice(
             &plan(Renderer::Lavapipe, DecisionReason::NoWindow { auto: true }),
             None,

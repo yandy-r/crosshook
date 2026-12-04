@@ -225,9 +225,9 @@ fn open_main_window(
             // Once per login session for the same fallback (M5-03).
             if let Some(renderer) =
                 crate::platform::renderer::renderer_notice(&plan, software_adapter.get())
-                    .filter(|notice| plan.notice_shown.as_deref() != Some(&notice.key()))
+                    .filter(|notice| plan.notice_shown.as_deref() != Some(notice.key.as_str()))
             {
-                bridge::remember_renderer_notice(session, renderer.key());
+                bridge::remember_renderer_notice(session, renderer.key.clone());
                 shell.update(cx, |shell, cx| shell.show_renderer_notice(renderer, cx));
             }
             if let Some(notice) = notice {
