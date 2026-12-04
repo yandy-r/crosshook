@@ -95,3 +95,12 @@ No native confirm. Listed for completeness.
 Headless verification covers filtering, route history, recency, modal layering,
 synthetic controller input and notification timing. Real display, Orca,
 Flatpak and controller verification are tracked in [YAN-3073](https://linear.app/itcn/issue/YAN-3073/manually-verify-the-native-command-palette-and-notifications-on).
+
+### Posting a notice from a native screen
+
+Use the window's shared `Overlays` on the GPUI thread. For a version mismatch,
+call `overlays.toast(ToastSpec::warning(title).body(summary), cx)`. The screen
+decides when to emit the notice, such as when a new mismatch is detected. The
+overlay host owns queuing, announcements and dismissal. The shell already
+reports the aggregate startup version scan, so screen notifications cover
+mismatches found after startup.
