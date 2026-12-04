@@ -20,6 +20,8 @@
 --crosshook-color-accent-strong #6ba3d9ff
 --crosshook-color-accent-soft #4a7db529
 --crosshook-color-accent-glow #6ba3d938
+--crosshook-color-accent-fill #4370a3ff
+--crosshook-color-accent-fill-deep #3a618dff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff
@@ -127,7 +129,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 48px
+button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 48px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 48px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 48px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 48px
@@ -175,6 +177,8 @@ focus ring 2px
 --crosshook-color-accent-strong #6ba3d9ff
 --crosshook-color-accent-soft #4a7db529
 --crosshook-color-accent-glow #6ba3d938
+--crosshook-color-accent-fill #4370a3ff
+--crosshook-color-accent-fill-deep #3a618dff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff
@@ -282,7 +286,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 44px
+button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 44px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 44px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 44px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 44px
@@ -330,6 +334,8 @@ focus ring 2px
 --crosshook-color-accent-strong #f97316ff
 --crosshook-color-accent-soft #facc1559
 --crosshook-color-accent-glow #6ba3d938
+--crosshook-color-accent-fill #facc15ff
+--crosshook-color-accent-fill-deep #facc15ff
 --crosshook-focus-ring-inner #facc1566
 --crosshook-color-success #22d3eeff
 --crosshook-color-warning #facc15ff
@@ -485,6 +491,8 @@ focus ring 2px
 --crosshook-color-accent-strong #6ba3d9ff
 --crosshook-color-accent-soft #4a7db529
 --crosshook-color-accent-glow #6ba3d938
+--crosshook-color-accent-fill #4370a3ff
+--crosshook-color-accent-fill-deep #3a618dff
 --crosshook-focus-ring-inner #ffffff0f
 --crosshook-color-success #28c76fff
 --crosshook-color-warning #f5c542ff
@@ -592,7 +600,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4a7db5ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 56px
+button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 56px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 56px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 56px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 56px

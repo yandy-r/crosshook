@@ -701,7 +701,11 @@ textarea {
   min-height: var(--crosshook-touch-target-min);
   border-radius: var(--crosshook-radius-md);
   border: 1px solid rgba(74, 125, 181, 0.45);
-  background: linear-gradient(135deg, var(--crosshook-color-accent) 0%, var(--crosshook-color-accent-strong) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--crosshook-color-accent-fill-deep) 0%,
+    var(--crosshook-color-accent-fill) 100%
+  );
   color: #ffffff;
   padding: 0 18px;
   cursor: pointer;

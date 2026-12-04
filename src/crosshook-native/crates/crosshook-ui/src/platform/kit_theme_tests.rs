@@ -270,7 +270,7 @@ fn apply_reaches_kits_reconciled_tokens(cx: &mut TestAppContext) {
         apply(&theme, cx);
 
         let kit = gpui_component::Theme::global(cx);
-        let accent = theme.color(ColorToken::Accent);
+        let accent = theme.color(ColorToken::AccentFill);
         assert_eq!(kit.colors.primary, accent);
         assert_eq!(kit.tokens.primary.color, kit.colors.primary);
         assert_eq!(kit.tokens.button_primary.color, accent);

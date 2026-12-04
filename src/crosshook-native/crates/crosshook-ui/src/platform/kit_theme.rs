@@ -16,6 +16,7 @@ mod tests;
 /// stale; `kit_theme_tests` resolves this list at every breakpoint to prove none does.
 const COLORS: &[ColorToken] = &[
     ColorToken::Accent,
+    ColorToken::AccentFill,
     ColorToken::AccentSoft,
     ColorToken::AccentStrong,
     ColorToken::Bg,
@@ -89,12 +90,12 @@ fn map_colors(theme: &Theme, colors: &mut ThemeColor) {
     colors.window_border = c(ColorToken::Border);
 
     // The primary and secondary buttons mirror `crosshook_widgets::theme::styles::controls::
-    // button`: a primary action is the solid accent under the text that reads best on it, and a
-    // secondary one is a surface that lifts on hover under `Text`. Kit has one foreground per
+    // button`: a primary action is the solid accent fill under the text that reads best on it,
+    // and a secondary one is a surface that lifts on hover under `Text`. Kit has one foreground per
     // button, so it applies to every state. The status buttons below are solid where the
     // native ones are tinted: Kit's slots have no text colour that would read on a tint.
     let (primary, primary_text) =
-        solid_with_text(theme, ColorToken::Accent, ColorToken::OnAccentStrong);
+        solid_with_text(theme, ColorToken::AccentFill, ColorToken::OnAccentStrong);
     let primary_hover = c(ColorToken::AccentStrong);
     colors.primary = primary;
     colors.primary_hover = primary_hover;

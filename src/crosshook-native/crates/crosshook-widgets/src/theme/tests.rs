@@ -253,6 +253,9 @@ fn primary_button_text_is_readable() {
         base.foreground,
         Theme::default().color(ColorToken::OnAccentStrong)
     );
+    // WCAG AA (4.5:1) for the default resting state too, not only hover and high contrast.
+    let resting = styles::contrast_ratio(base.foreground, base.background);
+    assert!(resting >= 4.5, "default: {resting}");
 }
 
 /// Every token and style output for one variant, one value per line.

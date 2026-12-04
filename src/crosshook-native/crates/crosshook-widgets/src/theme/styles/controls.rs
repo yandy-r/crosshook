@@ -91,11 +91,12 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
     let primary_text = [c(ColorToken::OnAccentStrong), c(ColorToken::Bg)];
     let (background, background_hover, border, foreground) = match variant {
         ButtonVariant::Primary => (
-            c(ColorToken::Accent),
+            // The fill, not the accent: white on the accent is 4.3:1, under WCAG AA.
+            c(ColorToken::AccentFill),
             c(ColorToken::AccentStrong),
             fade(c(ColorToken::Accent), PRIMARY_BORDER),
             // Classic keeps white text, which fails contrast on the high-contrast yellow.
-            readable_on(c(ColorToken::Accent), primary_text),
+            readable_on(c(ColorToken::AccentFill), primary_text),
         ),
         ButtonVariant::Secondary => (
             c(ColorToken::Surface1),
