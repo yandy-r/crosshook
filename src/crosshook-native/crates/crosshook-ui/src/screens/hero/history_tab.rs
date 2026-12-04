@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crosshook_view_model::{hero::HeroTab, library::SessionEvent, ServiceError};
+use crosshook_view_model::{hero::HeroTab, library::SessionEvent, ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::r#virtual::{Layout, VirtualList, VirtualListState};
 use crosshook_widgets::theme::Theme;
@@ -180,6 +180,14 @@ pub(super) fn build(
         let panel = state.config.clone();
         let recent = match &state.rows {
             None => muted(theme, "Loading recent launches…").into_any_element(),
+            Some(Err(error)) if error.kind == ServiceErrorKind::Unavailable => div()
+                .id("hero.history.launch-unavailable")
+                .debug_selector(|| "hero.history.launch-unavailable".into())
+                .role(gpui::Role::Status)
+                .child(
+                    "Recent launches are unavailable because the metadata store is inaccessible.",
+                )
+                .into_any_element(),
             Some(Err(_)) => div()
                 .id("hero.history.launch-error")
                 .role(gpui::Role::Alert)

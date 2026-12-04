@@ -99,16 +99,37 @@ fn hero_history_shows_profile_launches_and_refreshes_after_restore(cx: &mut Test
 }
 
 #[gpui::test]
-fn hero_history_shows_empty_states_without_history_for_the_profile(cx: &mut TestAppContext) {
+fn hero_history_distinguishes_empty_and_unavailable_launch_data(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let fixture = fixture_app().unwrap();
     let session = fixture_session(&fixture).with_synchronous_worker_results();
-    let (mut host, _) = shell_host();
-    host.hero.as_mut().unwrap().history = crate::bridge::hero_host(&session).history;
+    let (mut host, harness) = shell_host();
+    let mut history = crate::bridge::hero_host(&session).history.unwrap();
+    let available = Rc::new(Cell::new(true));
+    let available_to_port = available.clone();
+    let launches = history.launches;
+    history.launches = Rc::new(move |profile| {
+        if available_to_port.get() {
+            launches(profile)
+        } else {
+            Box::pin(ready(Err(ServiceError::new(
+                crosshook_view_model::ServiceErrorKind::Unavailable,
+                "Fixture metadata store unavailable",
+            ))))
+        }
+    });
+    host.hero.as_mut().unwrap().history = Some(history);
     let (shell, cx) = open_with_host(cx, host);
     enter_alpha(&shell, cx);
     open_history(&shell, cx);
     assert!(cx.debug_bounds("hero.history.launch-empty").is_some());
+    assert!(cx.debug_bounds("config-history.empty").is_some());
+
+    available.set(false);
+    harness.hero_events.send(UiEvent::Resync).unwrap();
+    settle(cx);
+    assert!(cx.debug_bounds("hero.history.launch-unavailable").is_some());
+    assert!(cx.debug_bounds("hero.history.launch-empty").is_none());
     assert!(cx.debug_bounds("config-history.empty").is_some());
 }
 

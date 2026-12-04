@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use chrono::{DateTime, Local};
 use crosshook_core::metadata::LaunchHistoryEntry;
-use crosshook_view_model::ServiceError;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::text::one_line;
 
 use crate::bridge::{LocalFuture, Session};
@@ -75,19 +75,27 @@ pub(super) fn recent_launches(session: Session) -> RecentLaunches {
     Rc::new(move |profile| {
         let app = session.app().clone();
         let work = session.run(async move {
+            // Keep the launch service's Classic-compatible empty response for
+            // its other callers. This tab can explain the unavailable store.
+            if !app.stores().metadata.is_available() {
+                return Err(ServiceError::new(
+                    ServiceErrorKind::Unavailable,
+                    "The metadata store is inaccessible.",
+                ));
+            }
             let rows = app
                 .services()
                 .launch
                 .launch_history(profile, Some(RECENT_LAUNCH_LIMIT))
                 .await?;
             let locale = FormatLocale::from_environment();
-            Ok::<_, crosshook_app::AppError>(
+            Ok::<_, ServiceError>(
                 rows.into_iter()
                     .map(|row| LaunchRow::new(row, &locale))
                     .collect(),
             )
         });
-        Box::pin(async move { Ok(work.await??) })
+        Box::pin(async move { work.await? })
     })
 }
 
