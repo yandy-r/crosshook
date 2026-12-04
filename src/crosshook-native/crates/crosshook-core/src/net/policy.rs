@@ -7,8 +7,9 @@ use reqwest::Url;
 /// Rejects single-label names, `localhost` and LAN-only suffixes
 /// ([`LAN_SUFFIXES`]), and IP literals that are loopback, private,
 /// link-local, shared (CGNAT), unspecified, broadcast, multicast, reserved,
-/// benchmarking or documentation addresses, including IPv6 forms that embed
-/// an IPv4 address (mapped, compatible, NAT64 and 6to4). This is the rule for URLs
+/// benchmarking, documentation, Teredo or discard addresses, including IPv6
+/// forms that embed an IPv4 address (mapped, compatible, translated, NAT64
+/// and 6to4). This is the rule for URLs
 /// that come from user-editable settings, such as discovery sources. It
 /// checks the URL only: a public name that resolves to a private address is
 /// not caught here.
@@ -57,7 +58,8 @@ fn is_public_ip(ip: IpAddr) -> bool {
 }
 
 /// The IPv4 address an IPv6 literal carries: IPv4-mapped (`::ffff:a.b.c.d`),
-/// IPv4-compatible (`::a.b.c.d`), NAT64 (`64:ff9b::/96`) or 6to4
+/// IPv4-compatible (`::a.b.c.d`), IPv4-translated (`::ffff:0:a.b.c.d`),
+/// NAT64 (`64:ff9b::/96` and local-use `64:ff9b:1::/48`) or 6to4
 /// (`2002::/16`). `::` and `::1` are left to the IPv6 rule.
 fn embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     let segments = ip.segments();
@@ -66,7 +68,9 @@ fn embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     if let Some(mapped) = ip.to_ipv4_mapped() {
         Some(mapped)
     } else if (segments[..6] == [0; 6] && !ip.is_loopback() && !ip.is_unspecified())
+        || segments[..6] == [0, 0, 0, 0, 0xffff, 0]
         || segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+        || segments[..3] == [0x64, 0xff9b, 1]
     {
         Some(low)
     } else if segments[0] == 0x2002 {
@@ -97,11 +101,18 @@ fn is_public_ipv4(ip: Ipv4Addr) -> bool {
 }
 
 fn is_public_ipv6(ip: Ipv6Addr) -> bool {
-    let site_local = (ip.segments()[0] & 0xffc0) == 0xfec0;
+    let segments = ip.segments();
+    let site_local = (segments[0] & 0xffc0) == 0xfec0;
+    let documentation = segments[0] == 0x2001 && segments[1] == 0x0db8;
+    let teredo = segments[0] == 0x2001 && segments[1] == 0;
+    let discard = segments[..4] == [0x100, 0, 0, 0];
     !(ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_unique_local()
         || ip.is_unicast_link_local()
         || ip.is_multicast()
-        || site_local)
+        || site_local
+        || documentation
+        || teredo
+        || discard)
 }

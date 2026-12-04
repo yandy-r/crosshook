@@ -50,6 +50,9 @@ pub(crate) fn build_client(timeout: Duration, rule: UrlRule) -> reqwest::Result<
     reqwest::Client::builder()
         .timeout(timeout)
         .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
+        // A redirect must not hand the previous URL (search terms included)
+        // to the next host.
+        .referer(false)
         .redirect(Policy::custom(move |attempt| {
             // `previous()` holds every URL already requested, the first one
             // included, so it reaches `MAX_REDIRECTS` on the last allowed hop.

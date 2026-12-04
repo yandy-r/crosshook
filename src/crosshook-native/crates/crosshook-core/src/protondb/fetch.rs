@@ -284,6 +284,8 @@ async fn fetch_recommendations(
 ) -> Result<Vec<super::models::ProtonDbRecommendationGroup>, ProtonDbError> {
     let counts = fetch_counts_json(fetcher, endpoints).await?;
 
+    // Defensive: `normalize_app_id` already limits ids to 12 ASCII digits,
+    // which always parse.
     let app_id_i64 = app_id
         .parse::<i64>()
         .map_err(|_| ProtonDbError::InvalidAppId(app_id.to_string()))?;
