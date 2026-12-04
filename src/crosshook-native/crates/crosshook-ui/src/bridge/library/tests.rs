@@ -98,6 +98,7 @@ fn card(name: &str) -> ProfileCard {
         steam_app_id: String::new(),
         custom_cover_art_path: None,
         is_favorite: false,
+        version: None,
     }
 }
 
@@ -269,6 +270,18 @@ fn app_events_map_to_library_intents() {
     assert!(
         library_intents(UiEvent::GameArtChanged).is_empty(),
         "art invalidation does not re-read profile TOML"
+    );
+    let exited = SessionEvent::Exited {
+        session_id: crosshook_view_model::library::SessionId::new("s1".to_owned()),
+        seq: 2,
+    };
+    assert_eq!(
+        library_intents(UiEvent::GameExited {
+            event: exited.clone(),
+            profile: "alpha".into(),
+        }),
+        [LibraryIntent::Session(exited), LibraryIntent::Refresh],
+        "a game exit records a version snapshot: the badges reload"
     );
 }
 

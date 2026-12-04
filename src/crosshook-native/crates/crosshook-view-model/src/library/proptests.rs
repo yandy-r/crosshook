@@ -34,6 +34,7 @@ fn arb_cards() -> impl Strategy<Value = Vec<ProfileCard>> {
                     steam_app_id,
                     custom_cover_art_path: None,
                     is_favorite,
+                    version: None,
                 },
             )
             .collect()

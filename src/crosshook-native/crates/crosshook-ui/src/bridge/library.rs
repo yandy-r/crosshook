@@ -23,6 +23,7 @@ use crosshook_view_model::library::{
     running_snapshot, LibraryEffect, LibraryIntent, LibraryViewMode, LibraryViewModel, ProfileCard,
     RunningSession, SessionEvent,
 };
+use crosshook_view_model::version::VersionStatus;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::call::LocalFuture;
@@ -206,8 +207,10 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
             ..
         } => vec![LibraryIntent::RefreshFavorites],
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
-        UiEvent::Session(event) | UiEvent::GameExited { event, .. } => {
-            vec![LibraryIntent::Session(event)]
+        UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
+        // A game's exit records a version snapshot: reload for the cards' badges.
+        UiEvent::GameExited { event, .. } => {
+            vec![LibraryIntent::Session(event), LibraryIntent::Refresh]
         }
         UiEvent::GameArtChanged
         | UiEvent::StartupJobFinished(_)
@@ -249,11 +252,22 @@ impl LibraryPort for AppLibrary {
                 .list_summaries(move || collections.resolve_defaults_sync(None))
                 .await?;
             let favorites = services.profiles.list_favorites().await?;
+            // Version badges are advisory: without the metadata store (or on a failed
+            // read) the cards show none.
+            let names = summaries.iter().map(|s| s.name.clone()).collect();
+            let versions = match services.version.stored_statuses(names).await {
+                Ok(versions) => versions,
+                Err(error) => {
+                    tracing::debug!(%error, "library version statuses unavailable");
+                    Default::default()
+                }
+            };
             Ok::<_, crosshook_app::AppError>(
                 summaries
                     .iter()
-                    .map(|summary| {
-                        ProfileCard::from_summary(summary, favorites.contains(&summary.name))
+                    .map(|summary| ProfileCard {
+                        version: versions.get(&summary.name).map(VersionStatus::from),
+                        ..ProfileCard::from_summary(summary, favorites.contains(&summary.name))
                     })
                     .collect(),
             )

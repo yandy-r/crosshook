@@ -342,3 +342,30 @@ pub(super) fn selection_border(el: Div, theme: &Theme, selected: bool) -> Div {
         gpui::transparent_black()
     })
 }
+
+/// The version badge (M4-15): the status stored with the profile's latest version
+/// snapshot, toned by kind. `None` without a snapshot or a metadata store.
+pub(super) fn version_badge(theme: &Theme, tile: &Tile) -> Option<Div> {
+    use crosshook_view_model::version::VersionBadge;
+    use crosshook_widgets::theme::styles::Tone;
+
+    let status = tile.card.version?;
+    let tone = match status.badge() {
+        VersionBadge::Match => Tone::Success,
+        VersionBadge::Mismatch => Tone::Warning,
+        VersionBadge::Unknown => Tone::Neutral,
+    };
+    let index = tile.index;
+    Some(
+        styles::tone(theme, tone)
+            .apply(div())
+            .flex_none()
+            .px(theme.spacing(8.0))
+            .py(theme.spacing(2.0))
+            .rounded(theme.length(LengthToken::RadiusMd))
+            .border(theme.scaled(1.0))
+            .text_size(theme.scaled(11.0))
+            .debug_selector(move || format!("library.version.{index}:{}", status.label()))
+            .child(status.label()),
+    )
+}

@@ -374,6 +374,10 @@ impl Shell {
                 self.overlays.toast(spec, cx);
             }
             HeroEvent::VersionWritten(_) => {
+                // The Library's cards carry the stored status as their badge.
+                if let Some(library) = &self.library {
+                    library.update(cx, |screen, cx| screen.send(LibraryIntent::Refresh, cx));
+                }
                 // The retained Health dashboard re-validates (and drops Check All
                 // Versions results that predate the write).
                 if let Some(health) = &self.health {

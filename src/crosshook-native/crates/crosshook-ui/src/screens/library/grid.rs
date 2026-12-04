@@ -1,5 +1,5 @@
-//! Grid cards (Classic `LibraryCard.tsx`): cover art, the favorite heart, and a footer with the
-//! title (when there is no art) and the details, Launch and edit buttons.
+//! Grid cards (Classic `LibraryCard.tsx`): cover art, the favorite heart, the version badge,
+//! and a footer with the title (when there is no art) and the details, Launch and edit buttons.
 
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
@@ -80,6 +80,10 @@ pub(super) fn card(
                 .top(pad)
                 .right(pad)
                 .child(card::heart(theme, screen, tile, cx)),
+        )
+        .children(
+            card::version_badge(theme, tile)
+                .map(|badge| div().absolute().top(pad).left(pad).child(badge)),
         )
         .child(footer);
     let body = card::selection_border(body, theme, tile.selected);

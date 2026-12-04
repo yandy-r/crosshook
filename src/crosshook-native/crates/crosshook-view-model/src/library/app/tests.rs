@@ -30,6 +30,7 @@ fn summary_maps_card_fields_and_takes_favorite_separately() {
             steam_app_id: "123".into(),
             custom_cover_art_path: Some("/art.png".into()),
             is_favorite: true,
+            version: None,
         }
     );
 }

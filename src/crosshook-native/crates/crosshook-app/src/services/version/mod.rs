@@ -2,6 +2,7 @@
 
 mod ops;
 mod status;
+mod stored;
 
 pub use ops::{validate_trainer_version, MAX_TRAINER_VERSION_CHARS};
 

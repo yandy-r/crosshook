@@ -131,6 +131,7 @@ impl EffectRunner<LibraryViewModel> for Fixture {
                 steam_app_id: String::new(),
                 custom_cover_art_path: None,
                 is_favorite,
+                version: None,
             })
             .collect()))),
             LibraryEffect::RequestRunningSessions { token } => {

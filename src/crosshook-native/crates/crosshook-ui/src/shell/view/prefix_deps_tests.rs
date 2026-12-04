@@ -213,6 +213,7 @@ impl LibraryPort for Fake {
             steam_app_id: String::new(),
             custom_cover_art_path: None,
             is_favorite: false,
+            version: None,
         }])))
     }
 
