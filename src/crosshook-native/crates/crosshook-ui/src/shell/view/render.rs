@@ -51,7 +51,10 @@ impl Render for Shell {
         });
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
-        let layout = self.ensure_layout(viewport);
+        // The breakpoints are in UI units: the `[ui] scale` override leaves less room, as a
+        // smaller window would.
+        let ui_scale = f32::from(Theme::global(cx).scaled(1.0));
+        let layout = self.ensure_layout((viewport.0 / ui_scale, viewport.1 / ui_scale));
         if let Some(settings) = self.settings_page().cloned() {
             let settings = settings.read(cx);
             if let Some(choice) = settings.controller_choice() {
