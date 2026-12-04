@@ -124,6 +124,12 @@ impl FixtureApp {
         Ok(games)
     }
 
+    /// Checks that a file created by the Mods fixture remains after a registry edit.
+    #[cfg(test)]
+    pub(crate) fn mod_fixture_file_exists(&self, name: &str) -> bool {
+        self.root().join("mods-fixture").join(name).is_file()
+    }
+
     /// Loads the executable field of a saved fixture profile.
     #[cfg(test)]
     pub(crate) fn saved_import_values(&self, name: &str) -> Result<(String, String)> {

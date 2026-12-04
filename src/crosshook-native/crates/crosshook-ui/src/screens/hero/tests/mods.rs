@@ -42,9 +42,13 @@ fn mods_are_edited_detected_reviewed_and_removed(cx: &mut TestAppContext) {
     focus(&view, cx, "hero.mods.form.name");
     cx.simulate_input("My mod");
     settle(cx);
+    focus(&view, cx, "hero.mods.form.path.0");
+    cx.simulate_input("game.exe");
+    settle(cx);
     activate(&view, cx, "hero.mods.form.save");
     let entries = registry(&app);
     assert_eq!(entries[0].name, "My mod");
+    assert_eq!(entries[0].paths, ["game.exe"]);
     let id = entries[0].mod_id.clone();
 
     activate(&view, cx, &format!("hero.mods.{id}.edit"));
@@ -96,5 +100,5 @@ fn mods_are_edited_detected_reviewed_and_removed(cx: &mut TestAppContext) {
     settle(cx);
     activate(&view, cx, &format!("{overlay}.confirm"));
     assert!(registry(&app).iter().all(|entry| entry.mod_id != id));
-    assert!(games.join("dxgi.dll").is_file()); // Files remain after registry removal.
+    assert!(app.mod_fixture_file_exists("game.exe"));
 }
