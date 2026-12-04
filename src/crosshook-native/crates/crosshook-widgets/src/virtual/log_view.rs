@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, ElementId, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    div, prelude::FluentBuilder as _, px, AnyElement, App, ClipboardItem, Div, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -17,7 +17,7 @@ use super::ring::{cut_line, LevelFilter, LineKind, LogChunk, LogLevel, LogLine, 
 use crate::a11y::MAX_ROW_CHARS;
 use crate::focus::{FocusId, FocusLayer, Zone};
 use crate::text::one_line;
-use crate::theme::styles::{text, TextRole};
+use crate::theme::styles::{text, TextRole, TextStyle};
 use crate::theme::{ColorToken, Theme};
 
 mod toolbar;
@@ -336,8 +336,7 @@ impl LogView {
                 .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&line.seq));
             let seq = line.seq;
             let total = inner.ring.shown_len();
-            let row = mono
-                .apply(div())
+            let row = line_box(&mono, line_height)
                 .id(ElementId::NamedInteger("log-line".into(), seq))
                 .debug_selector(move || format!("log-row:{seq}"))
                 .role(gpui::Role::ListItem)
@@ -352,10 +351,6 @@ impl LogView {
                     ctx.focused,
                     gpui::StatefulInteractiveElement::aria_active_descendant,
                 )
-                .size_full()
-                .px(px(6.))
-                .whitespace_nowrap()
-                .overflow_hidden()
                 .text_color(colors.of(line))
                 .when(selected, |el| el.bg(selected_bg))
                 .child(line.text.clone());
@@ -427,6 +422,45 @@ impl LevelColors {
             LogLevel::Warn => self.warn,
             LogLevel::Info => self.info,
             LogLevel::Debug | LogLevel::Trace => self.quiet,
+        }
+    }
+}
+
+/// The box of one log line: the mono style with its line height equal to the row height.
+/// Without it the text keeps gpui's default line height (1.618 em), taller than the 1.5 em
+/// row, and the row's clip cuts descenders and the bottom of CJK glyphs.
+fn line_box(mono: &TextStyle, line_height: Pixels) -> Div {
+    mono.apply(div())
+        .line_height(line_height)
+        .size_full()
+        .px(px(6.))
+        .whitespace_nowrap()
+        .overflow_hidden()
+}
+
+#[cfg(test)]
+mod line_box_tests {
+    use gpui::{DefiniteLength, Styled as _};
+
+    use super::{line_box, LINE_HEIGHT};
+    use crate::theme::styles::{text, TextRole};
+    use crate::theme::{Theme, ThemeOptions};
+
+    #[test]
+    fn a_log_line_is_as_tall_as_its_row_at_every_ui_scale() {
+        for ui_scale in [0.85, 1.0, 1.25, 1.5] {
+            let theme = Theme::new(ThemeOptions {
+                ui_scale,
+                ..ThemeOptions::default()
+            });
+            let mono = text(&theme, TextRole::Mono);
+            let row_height = (mono.size * LINE_HEIGHT).round();
+            let mut line = line_box(&mono, row_height);
+            assert_eq!(
+                line.style().text.line_height,
+                Some(DefiniteLength::from(row_height)),
+                "ui scale {ui_scale}"
+            );
         }
     }
 }
