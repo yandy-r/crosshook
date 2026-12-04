@@ -1,7 +1,9 @@
 //! YAN-2836 / GitHub #961: no `blocking-*` pool thread wakes `crosshook-ui` while idle.
 //!
-//! gpui's platform crates, `smol`, `async-fs`, `oo7` and `zbus` all run work on the one
-//! process-wide `blocking` thread pool. `blocking` 1.7.0 (smol-rs/blocking#75) stopped idle
+//! gpui's platform crates, `smol`, `async-fs`, `oo7` and the zbus 5 crates (`ashpd`,
+//! `accesskit_unix`) all run work on the one process-wide `blocking` thread pool. The zbus 6 that
+//! `crosshook-core`/`crosshook-app` use runs on zruntime instead, whose helper thread sleeps in its
+//! reactor while idle. `blocking` 1.7.0 (smol-rs/blocking#75) stopped idle
 //! threads from exiting below the thread limit, so each pool thread woke every 500 ms for the rest
 //! of the process (smol-rs/blocking#83). The workspace holds `blocking` below 1.7 through this
 //! crate's dev-dependency; this test fails on any release with that regression.

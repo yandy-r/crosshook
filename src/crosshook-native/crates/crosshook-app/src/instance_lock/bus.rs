@@ -444,14 +444,25 @@ fn classify(error: zbus::Error) -> CallError {
 const MAX_PEER_DETAIL_CHARS: usize = 256;
 
 /// Renders an error detail sent by whoever owns the bus name (possibly not
-/// CrossHook): home paths redacted, control characters dropped so it stays
-/// one log line, and cut to [`MAX_PEER_DETAIL_CHARS`].
+/// CrossHook): control, bidi-override and line-separator characters dropped
+/// so it stays one plain log line, then home paths redacted (after the drop,
+/// so a control byte cannot split a path past the redaction), then cut to
+/// [`MAX_PEER_DETAIL_CHARS`] (last, so a cut cannot leave half a user name).
 fn peer_detail(detail: &str) -> String {
-    sanitized(detail)
+    let plain: String = detail.chars().filter(|&c| !is_unsafe_text(c)).collect();
+    sanitized(plain)
         .chars()
-        .filter(|c| !c.is_control())
         .take(MAX_PEER_DETAIL_CHARS)
         .collect()
+}
+
+/// Characters that can break a log line or reorder how it is shown.
+fn is_unsafe_text(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
 }
 
 /// `StreamExt::next` without a `futures-util` dependency.

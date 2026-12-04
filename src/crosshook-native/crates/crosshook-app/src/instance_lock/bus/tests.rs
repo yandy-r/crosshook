@@ -54,3 +54,15 @@ fn peer_detail_drops_control_characters_and_is_bounded() {
     assert!(detail.starts_with("line oneline two[31m"));
     assert_eq!(detail.chars().count(), MAX_PEER_DETAIL_CHARS);
 }
+
+#[test]
+fn peer_detail_drops_bidi_and_line_separators() {
+    let detail = peer_detail("safe\u{202E}txt\u{2028}more\u{2067}end");
+    assert_eq!(detail, "safetxtmoreend");
+}
+
+#[test]
+fn peer_detail_redacts_home_paths_even_when_split_by_a_control_byte() {
+    let detail = peer_detail("failed at /ho\u{0}me/someone/secret/file");
+    assert!(!detail.contains("someone"), "{detail}");
+}
