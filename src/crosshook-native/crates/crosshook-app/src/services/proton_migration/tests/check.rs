@@ -8,16 +8,6 @@ use crosshook_core::profile::migration::{MigrationScanResult, ProtonPathField};
 
 use super::{proton_file, Harness};
 
-/// Deterministic stand-in for the home presenter: rewrites a `home` prefix to
-/// `~` without reading or touching the process environment.
-fn tilde_under(home: &Path) -> impl Fn(&str) -> String + Send + 'static {
-    let home = home.to_string_lossy().into_owned();
-    move |path| match path.strip_prefix(&home) {
-        Some(rest) => format!("~{rest}"),
-        None => path.to_string(),
-    }
-}
-
 /// `<root>/steamapps` plus an installed `<root>/compatibilitytools.d/<name>/proton`.
 fn steam_root_with_tool(root: &Path, tool: &str) -> String {
     fs::create_dir_all(root.join("steamapps")).unwrap();
@@ -47,7 +37,7 @@ async fn check(
     let fallback = path_string(fallback);
     harness
         .service
-        .check_with(supplied, async move { fallback }, tilde_under(home))
+        .check_with(supplied, async move { fallback }, Some(path_string(home)))
         .await
         .unwrap()
 }
@@ -57,7 +47,7 @@ async fn supplied_steam_root_with_steamapps_is_scanned() {
     let harness = Harness::new();
     let steam = tempfile::tempdir().unwrap();
     let fallback = tempfile::tempdir().unwrap();
-    let tool = steam_root_with_tool(steam.path(), "Supplied-Proton1-1");
+    steam_root_with_tool(steam.path(), "Supplied-Proton1-1");
     steam_root_with_tool(fallback.path(), "Fallback-Proton1-1");
 
     let result = check(
@@ -69,7 +59,8 @@ async fn supplied_steam_root_with_steamapps_is_scanned() {
     .await;
 
     assert!(result.installed_proton_versions.iter().any(|install| {
-        install.name == "Supplied-Proton1-1" && install.path == tilde_under(steam.path())(&tool)
+        install.name == "Supplied-Proton1-1"
+            && install.path == "~/compatibilitytools.d/Supplied-Proton1-1/proton"
     }));
     assert!(!has_tool(&result, "Fallback-Proton1-1"));
     assert_eq!(result.profiles_scanned, 0);
@@ -174,6 +165,22 @@ async fn stale_profiles_get_suggestions_and_unmatched_with_sanitized_paths() {
     assert!(!tool.is_empty() && tool.starts_with(&home));
     assert!(!suggestion.new_path.contains(&home));
     assert!(!suggestion.old_path.contains(&home));
+}
+
+#[tokio::test]
+async fn aliased_migration_target_keeps_the_path_used_to_apply_it() {
+    let harness = Harness::new();
+    let steam = tempfile::tempdir().unwrap();
+    let target = steam_root_with_tool(steam.path(), "GE-Proton9-21");
+    let old = steam.path().join("old/GE-Proton9-20/proton");
+    harness.seed_proton_run("Alpha", &path_string(&old));
+    let home = format!("/run/host{}", steam.path().display());
+
+    let result = check(&harness, None, steam.path(), Path::new(&home)).await;
+
+    let suggestion = &result.suggestions[0];
+    assert_eq!(suggestion.old_path, "~/old/GE-Proton9-20/proton");
+    assert_eq!(suggestion.new_path, target);
 }
 
 #[tokio::test]
