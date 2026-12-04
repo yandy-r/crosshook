@@ -12,50 +12,63 @@ pub struct ResolvedProtonPaths {
     pub compat_data_path: PathBuf,
 }
 
-/// The Wine prefix for a configured prefix path: the path itself when it is a
-/// `pfx` directory, its `pfx` child when that exists (a Steam compat-data
-/// root), and the path itself otherwise.
+/// The Wine prefix for a configured prefix path, from the sandbox view: the
+/// path itself when it is a `pfx` directory, its `pfx` child when that exists
+/// (a Steam compat-data root), and the path itself otherwise.
 ///
-/// Under Flatpak, a prefix the sandbox cannot see (a pick outside the granted
-/// filesystems) is checked for its `pfx` child on the host instead.
+/// This never asks the host, so callers that only read the prefix through
+/// `std::fs` (health, disk usage, discovery, dependency checks) pay no host
+/// round trip. Launch environments use [`resolve_proton_paths`], which also
+/// sees a host-only `pfx` child under Flatpak.
 pub fn resolve_wine_prefix_path(prefix_path: &Path) -> PathBuf {
-    resolve_wine_prefix_path_with(prefix_path, &GatewayHostPathProbe, is_flatpak())
-}
-
-/// [`resolve_wine_prefix_path`] with an explicit host view and sandbox flag.
-///
-/// The host view is consulted only under Flatpak and only when the sandbox
-/// cannot see `prefix_path` itself, so a sandbox-visible prefix (or any
-/// prefix outside Flatpak) resolves from the sandbox view alone.
-pub(crate) fn resolve_wine_prefix_path_with(
-    prefix_path: &Path,
-    probe: &dyn HostPathProbe,
-    flatpak: bool,
-) -> PathBuf {
-    if prefix_path.file_name().and_then(|value| value.to_str()) == Some("pfx") {
+    if is_pfx_directory_name(prefix_path) {
         return prefix_path.to_path_buf();
     }
 
     let pfx_path = prefix_path.join("pfx");
-    if pfx_path.is_dir() || host_only_pfx_exists(prefix_path, &pfx_path, probe, flatpak) {
+    if pfx_path.is_dir() {
         pfx_path
     } else {
         prefix_path.to_path_buf()
     }
 }
 
-fn host_only_pfx_exists(
+/// [`resolve_wine_prefix_path`], plus the host view under Flatpak.
+///
+/// The host is asked for the `pfx` child only under Flatpak and only when the
+/// sandbox cannot see an absolute `prefix_path` itself (a pick outside the
+/// granted filesystems), so a sandbox-visible prefix, or any prefix outside
+/// Flatpak, resolves exactly as [`resolve_wine_prefix_path`].
+pub(crate) fn resolve_wine_prefix_path_with(
     prefix_path: &Path,
-    pfx_path: &Path,
     probe: &dyn HostPathProbe,
     flatpak: bool,
-) -> bool {
-    flatpak
-        && prefix_path.is_absolute()
-        && !prefix_path.is_dir()
-        && probe.is_dir_on_host(&pfx_path.to_string_lossy())
+) -> PathBuf {
+    let sandbox_resolved = resolve_wine_prefix_path(prefix_path);
+    if sandbox_resolved != prefix_path
+        || is_pfx_directory_name(prefix_path)
+        || !flatpak
+        || !prefix_path.is_absolute()
+        || prefix_path.is_dir()
+    {
+        return sandbox_resolved;
+    }
+
+    let pfx_path = prefix_path.join("pfx");
+    if probe.is_dir_on_host(&pfx_path.to_string_lossy()) {
+        pfx_path
+    } else {
+        sandbox_resolved
+    }
 }
 
+fn is_pfx_directory_name(path: &Path) -> bool {
+    path.file_name().and_then(|value| value.to_str()) == Some("pfx")
+}
+
+/// The `WINEPREFIX` and `STEAM_COMPAT_DATA_PATH` for a configured prefix path.
+/// Under Flatpak, a compat-data root the sandbox cannot see is checked for its
+/// `pfx` child on the host (see [`resolve_wine_prefix_path_with`]).
 pub fn resolve_proton_paths(prefix_path: &Path) -> ResolvedProtonPaths {
     resolve_proton_paths_with(prefix_path, &GatewayHostPathProbe, is_flatpak())
 }
