@@ -16,7 +16,7 @@
 //! game removes no inherited variable; only the trainer builder does
 //! (YAN-2864). Only the temporary root and D4's two timestamp
 //! representations are masked. Every started launch writes one history row.
-//! Replay, invalid UTF-8, CRLF and unterminated lines are intentionally excluded.
+//! Repeat launches and Gamescope teardown are checked separately below.
 
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -262,6 +262,76 @@ fn launch_output_matches_frozen_baseline() {
             );
         }
     }
+}
+
+#[test]
+fn repeat_steam_launch_does_not_replay_or_diagnose_the_previous_log() {
+    if Path::new("/.flatpak-info").exists() {
+        return;
+    }
+    let root = tempfile::tempdir().expect("isolated case root");
+    let root = root.path();
+    prepare(root, "s1");
+
+    let first = command(root, "s1").output().expect("run first launch");
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(first.stdout, b"[steam-helper] Steam is not running\n");
+    assert!(String::from_utf8_lossy(&first.stderr).contains("Steam was not available"));
+
+    executable(
+        &root.join("scripts/steam-launch-helper.sh"),
+        "#!/bin/sh\nexit 0\n",
+    );
+    let second = command(root, "s1").output().expect("run second launch");
+    assert!(second.status.success(), "{second:?}");
+    assert!(second.stdout.is_empty(), "{second:?}");
+    assert!(!String::from_utf8_lossy(&second.stderr).contains("Steam was not available"));
+
+    let logs = fs::read_dir(root.join("run/crosshook/logs")).expect("launch logs");
+    assert_eq!(logs.count(), 2, "each launch has its own log");
+}
+
+#[test]
+fn gamescope_watchdog_releases_the_cli_after_the_game_exits() {
+    if Path::new("/.flatpak-info").exists() {
+        return;
+    }
+    let root = tempfile::tempdir().expect("isolated case root");
+    let root = root.path();
+    prepare(root, "p1");
+    let profile = root.join("profiles/p1.toml");
+    let contents = fs::read_to_string(&profile).unwrap();
+    fs::write(profile, contents + "\n[launch.gamescope]\nenabled = true\n").unwrap();
+    // Use a real process named Game.exe so the watchdog observes it. Let it
+    // live across a watchdog poll, then exit while the fake compositor stays.
+    fs::copy("/bin/sleep", root.join("Game.exe")).expect("install fake game");
+    executable(
+        &root.join("proton"),
+        "#!/bin/sh\nprintf 'fake proton started\n'\nexec \"$2\" 4\n",
+    );
+    executable(
+        &root.join("bin/gamescope"),
+        r#"#!/bin/sh
+while [ "$1" != -- ]; do
+    [ "$#" -gt 0 ] || exit 87
+    shift
+done
+shift
+printf 'fake gamescope started\n'
+"$@" || exit 88
+# Bound the test if the watchdog is absent, without simulating a clean exit.
+sleep 20 &
+wait
+exit 86
+"#,
+    );
+
+    let output = command(root, "p1").output().expect("run Gamescope launch");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        b"fake gamescope started\nfake proton started\n"
+    );
 }
 
 /// Registers `case` with one config revision in the metadata database, as the

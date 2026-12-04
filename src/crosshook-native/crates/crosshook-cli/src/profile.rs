@@ -2,16 +2,20 @@ use std::path::PathBuf;
 
 use crate::args::{GlobalOptions, ProfileArgs, ProfileCommand};
 use crate::cli_error::CliError;
-use crate::store::profile_store;
+use crate::store::{load_settings, profile_store, settings_store};
 use crosshook_core::profile::{export_community_profile, resolve_launch_method};
 
 pub(crate) async fn handle_profile_command(
     command: ProfileArgs,
     global: &GlobalOptions,
 ) -> Result<(), CliError> {
+    let open_profiles = || {
+        let store = settings_store(global.config.as_deref())?;
+        profile_store(&load_settings(&store)?, &store)
+    };
     match command.command {
         ProfileCommand::List => {
-            let store = profile_store(global.config.clone())?;
+            let store = open_profiles()?;
             let profiles = store
                 .list()
                 .map_err(|e| format!("failed to list profiles: {e}"))?;
@@ -52,7 +56,7 @@ pub(crate) async fn handle_profile_command(
                 );
             }
 
-            let store = profile_store(global.config.clone())?;
+            let store = open_profiles()?;
             let profile = store
                 .import_legacy(&command.legacy_path)
                 .map_err(|e| format!("failed to import profile: {e}"))?;
@@ -110,7 +114,7 @@ pub(crate) async fn handle_profile_command(
                 }
             }
 
-            let store = profile_store(global.config.clone())?;
+            let store = open_profiles()?;
             export_community_profile(store.base_path.as_path(), &profile_name, &output_path)
                 .map_err(|e| format!("failed to export profile: {e}"))?;
 

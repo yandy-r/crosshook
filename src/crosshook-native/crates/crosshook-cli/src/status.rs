@@ -1,7 +1,6 @@
 use crate::args::GlobalOptions;
 use crate::cli_error::CliError;
-use crate::store::profile_store;
-use crosshook_core::settings::SettingsStore;
+use crate::store::{load_settings, profile_store, settings_store};
 use crosshook_core::steam::discovery::discover_steam_root_candidates;
 use crosshook_core::steam::proton::discover_compat_tools;
 use serde::Serialize;
@@ -9,36 +8,32 @@ use serde::Serialize;
 pub(crate) async fn handle_status_command(global: &GlobalOptions) -> Result<(), CliError> {
     let mut diagnostics: Vec<String> = Vec::new();
 
-    let (profile_names, profiles_dir) = match profile_store(None) {
+    let settings = settings_store(global.config.as_deref()).and_then(|store| {
+        let data = load_settings(&store)?;
+        Ok((store, data))
+    });
+    let (profile_names, profiles_dir, settings_data) = match settings {
+        Err(error) if global.config.is_some() => return Err(error),
         Err(error) => {
-            diagnostics.push(format!("profile store: {error}"));
-            (Vec::new(), None)
+            diagnostics.push(error.to_string());
+            (Vec::new(), None, None)
         }
-        Ok(store) => {
-            let dir = Some(store.base_path.to_string_lossy().into_owned());
-            let names = match store.list() {
-                Ok(names) => names,
+        Ok((settings_store, data)) => {
+            let (names, dir) = match profile_store(&data, &settings_store) {
+                Ok(store) => {
+                    let names = store.list().unwrap_or_else(|error| {
+                        diagnostics.push(format!("profile list: {error}"));
+                        Vec::new()
+                    });
+                    (names, Some(store.base_path.to_string_lossy().into_owned()))
+                }
                 Err(error) => {
-                    diagnostics.push(format!("profile list: {error}"));
-                    Vec::new()
+                    diagnostics.push(format!("profile store: {error}"));
+                    (Vec::new(), None)
                 }
             };
-            (names, dir)
+            (names, dir, Some(data))
         }
-    };
-
-    let settings_data = match SettingsStore::try_new() {
-        Err(error) => {
-            diagnostics.push(format!("settings store: {error}"));
-            None
-        }
-        Ok(store) => match store.load() {
-            Ok(data) => Some(data),
-            Err(error) => {
-                diagnostics.push(format!("settings load: {error}"));
-                None
-            }
-        },
     };
 
     let steam_roots = discover_steam_root_candidates("", &mut diagnostics);
