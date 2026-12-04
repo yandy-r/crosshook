@@ -64,6 +64,9 @@ pub(super) struct Store {
     /// What `preview_import` answers, and every path it was asked to read.
     pub(super) import_review: Option<ImportReview>,
     pub(super) previews: Vec<PathBuf>,
+    /// While true, `preview_import` answers only when its sender in `held_previews` fires.
+    pub(super) hold_previews: bool,
+    pub(super) held_previews: Vec<tokio::sync::oneshot::Sender<()>>,
     /// Every `apply_import` call; an error message makes it fail.
     pub(super) applied: Vec<(String, Option<String>, Vec<Option<String>>)>,
     pub(super) fail_apply: Option<String>,
@@ -336,6 +339,14 @@ impl CollectionsPort for FakeCollections {
                 "unsupported schema version",
             )
         });
+        if store.hold_previews {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            store.held_previews.push(sender);
+            return Box::pin(async move {
+                let _ = receiver.await;
+                answer
+            });
+        }
         Box::pin(ready(answer))
     }
 

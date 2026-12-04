@@ -1,7 +1,8 @@
 //! Import Preset and the import review (Classic `CollectionImportReviewModal`) through the
 //! portal adapter fake: the ported `collections.spec.ts` "import preset flow" (open, Escape),
 //! cancel writing nothing, ambiguous entries gating Import, every launch default drawn, a
-//! taken name, and failures.
+//! taken name (also one created while the review is open), a second import while a preview
+//! is still being read, and failures.
 
 use std::rc::Rc;
 
@@ -217,4 +218,99 @@ fn a_cancelled_chooser_previews_nothing(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(store.0.borrow().previews.is_empty());
     assert_eq!(depth(&view, cx), 0);
+}
+
+/// A second Import Preset while the first file is still being read is ignored, so the
+/// review that opens always applies its own preview.
+#[gpui::test]
+fn a_second_import_waits_for_the_first_preview(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    store.0.borrow_mut().hold_previews = true;
+    start_import(&view, cx, &store);
+    assert_eq!(store.0.borrow().previews.len(), 1);
+    assert_eq!(depth(&view, cx), 0, "the preview is still being read");
+
+    store.0.borrow_mut().dialogs = Some(Rc::new(ScriptedChooser::picking("/home/user/b.toml")));
+    redraw(&view, cx);
+    focus(&view, cx, IMPORT_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        store.0.borrow().previews.len(),
+        1,
+        "no second preview can replace the first"
+    );
+
+    let held = std::mem::take(&mut store.0.borrow_mut().held_previews);
+    for sender in held {
+        let _ = sender.send(());
+    }
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1, "the review opens");
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    store.0.borrow_mut().hold_previews = false;
+    let importing = view.read_with(cx, |shell, _| shell.import_draft_for_test().is_some());
+    assert!(!importing, "the review is closed");
+    store.0.borrow_mut().dialogs = Some(Rc::new(ScriptedChooser::picking("/home/user/q.toml")));
+    redraw(&view, cx);
+    focus(&view, cx, IMPORT_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        store.0.borrow().previews.len(),
+        2,
+        "import works again after"
+    );
+}
+
+/// A launch default longer than any line cap is still stored whole, so the review shows it
+/// whole: nothing past an ellipsis can hide a library path.
+#[gpui::test]
+fn a_long_launch_default_is_drawn_whole(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    let tail = "/opt/hidden/last.so";
+    let long = format!(
+        "custom_env_vars.LD_PRELOAD = \"{}{tail}\"",
+        "/usr/lib/a.so:".repeat(40)
+    );
+    let mut long_review = review();
+    long_review.defaults = vec![long];
+    store.0.borrow_mut().dialogs = Some(Rc::new(ScriptedChooser::picking("/home/user/p.toml")));
+    store.0.borrow_mut().import_review = Some(long_review);
+    redraw(&view, cx);
+    focus(&view, cx, IMPORT_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(depth(&view, cx), 1);
+    let drawn = view.read_with(cx, |shell, _| shell.import_default_lines_for_test());
+    assert!(
+        drawn
+            .first()
+            .is_some_and(|line| line.ends_with(&format!("{tail}\""))),
+        "the whole value is drawn: {drawn:?}"
+    );
+}
+
+/// A collection created while the review is open blocks its name too.
+#[gpui::test]
+fn a_name_taken_after_the_review_opened_blocks_import(cx: &mut TestAppContext) {
+    let (view, cx, store) = open_with_collections(cx);
+    start_import(&view, cx, &store);
+    tab_to(&view, cx, "entry.0.0");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    store.0.borrow_mut().all.push(CollectionSummary {
+        id: "imported".into(),
+        name: "Imported".into(),
+    });
+    view.update(cx, Shell::reload_collections);
+    cx.run_until_parked();
+    let taken = view.read_with(cx, |shell, _| shell.import_name_error_for_test());
+    assert!(taken.is_some(), "the review now marks the name as taken");
+    tab_to(&view, cx, "name");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(store.0.borrow().applied.is_empty());
 }

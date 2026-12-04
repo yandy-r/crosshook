@@ -144,6 +144,7 @@ impl Shell {
                     shell.collections.rows = rows;
                     shell.collections.error = None;
                     shell.sync_collection_view(cx);
+                    shell.sync_import_taken();
                 }
                 Err(error) => {
                     shell.collections.error = Some(one_line(&error.message, 200));

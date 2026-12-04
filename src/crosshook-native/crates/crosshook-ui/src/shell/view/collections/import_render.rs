@@ -32,19 +32,19 @@ pub(super) fn draw(
     state: &Rc<RefCell<Option<ImportModal>>>,
     shell: &WeakEntity<Shell>,
     inputs: &Inputs,
-    taken: &[String],
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let Some((review, draft, busy, error)) = state.borrow().as_ref().map(|open| {
+    let Some((review, draft, busy, error, taken)) = state.borrow().as_ref().map(|open| {
         (
             open.review.clone(),
             open.draft.clone(),
             open.busy,
             open.error.clone(),
+            open.taken.clone(),
         )
     }) else {
         return div().into_any_element();
@@ -82,7 +82,7 @@ pub(super) fn draw(
             .into_any_element()
     };
 
-    let name_error = name_taken(&draft.name, taken);
+    let name_error = name_taken(&draft.name, &taken);
     let mut body = vec![dialogs::paragraph(
         &theme,
         "Review matches before creating a new collection. Unmatched descriptors are skipped.",
@@ -203,7 +203,7 @@ pub(super) fn draw(
                         "collections.import.default.{index}"
                     )))
                     .debug_selector(move || format!("collections.import.default.{index}"))
-                    .child(text(line))
+                    .child(dialogs::paragraph(&theme, default_line(line)))
                     .into_any_element(),
             );
         }
@@ -239,6 +239,11 @@ pub(super) fn draw(
         ),
     ];
     dialogs::frame(&theme, TITLE, body, buttons)
+}
+
+/// A launch default as drawn: sanitized, never cut (the whole value is what gets stored).
+pub(super) fn default_line(line: &str) -> String {
+    one_line(line, usize::MAX)
 }
 
 /// A text field of the review; `error` marks it invalid with that message.

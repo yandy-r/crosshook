@@ -8,6 +8,9 @@ use crosshook_view_model::library::collection_import::{
 };
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec, ToastSpec};
 use crosshook_widgets::text::one_line;
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::Context;
 
 use super::super::Shell;
@@ -24,6 +27,8 @@ pub(super) struct ImportModal {
     pub(super) draft: ImportDraft,
     pub(super) busy: bool,
     pub(super) error: Option<String>,
+    /// Names already used, refreshed when the sidebar reloads (the render reads it).
+    pub(super) taken: Vec<String>,
 }
 
 /// One edit from the review's controls.
@@ -50,6 +55,10 @@ impl Shell {
         let request = FileDialogRequest::open_file(TITLE)
             .filter(FileFilter::new("CrossHook collection preset", &["toml"]));
         let weak = cx.weak_entity();
+        // Once a file is picked, the guard stays up until its preview settles, so a
+        // second import cannot replace the preview the open review will apply.
+        let dispatched = Rc::new(Cell::new(false));
+        let picked = dispatched.clone();
         let flow = dialogs::choose(
             chooser,
             &self.overlays,
@@ -58,17 +67,22 @@ impl Shell {
                 let Some(path) = paths.into_iter().next() else {
                     return;
                 };
+                picked.set(true);
                 _ = weak.update(cx, |_, cx| {
                     let read = port.preview_import(path);
-                    call(cx, read, |shell: &mut Shell, result, cx| match result {
-                        Ok(review) => shell.open_import_review(review, cx),
-                        Err(error) => {
-                            shell.overlays.toast(
-                                ToastSpec::error("Could not read the collection preset")
-                                    .body(one_line(&error.message, 300)),
-                                cx,
-                            );
+                    call(cx, read, |shell: &mut Shell, result, cx| {
+                        shell.collections.importing = false;
+                        match result {
+                            Ok(review) => shell.open_import_review(review, cx),
+                            Err(error) => {
+                                shell.overlays.toast(
+                                    ToastSpec::error("Could not read the collection preset")
+                                        .body(one_line(&error.message, 300)),
+                                    cx,
+                                );
+                            }
                         }
+                        cx.notify();
                     })
                     .detach();
                 });
@@ -77,10 +91,13 @@ impl Shell {
         );
         cx.spawn(async move |shell, cx| {
             flow.await;
-            _ = shell.update(cx, |shell, cx| {
-                shell.collections.importing = false;
-                cx.notify();
-            });
+            if !dispatched.get() {
+                // Cancelled or no usable path: nothing is being previewed.
+                _ = shell.update(cx, |shell, cx| {
+                    shell.collections.importing = false;
+                    cx.notify();
+                });
+            }
         })
         .detach();
     }
@@ -90,12 +107,14 @@ impl Shell {
             return;
         }
         let draft = ImportDraft::from_review(&review);
+        let taken = self.collection_names();
         *self.collections.import.borrow_mut() = Some(ImportModal {
             modal: None,
             review,
             draft,
             busy: false,
             error: None,
+            taken,
         });
         let state = self.collections.import.clone();
         let request_state = state.clone();
@@ -125,16 +144,10 @@ impl Shell {
             self.collections.import_name_input.clone(),
             self.collections.import_desc_input.clone(),
         );
-        let taken: Vec<String> = self
-            .collections
-            .rows
-            .iter()
-            .map(|row| row.name.clone())
-            .collect();
         let modal = self.overlays.open_modal(
             spec,
             move |mcx, focus, window, cx| {
-                super::import_render::draw(&state, &weak, &inputs, &taken, mcx, focus, window, cx)
+                super::import_render::draw(&state, &weak, &inputs, mcx, focus, window, cx)
             },
             cx,
         );
@@ -150,6 +163,22 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    fn collection_names(&self) -> Vec<String> {
+        self.collections
+            .rows
+            .iter()
+            .map(|row| row.name.clone())
+            .collect()
+    }
+
+    /// The sidebar reloaded: the open review checks names against the new rows.
+    pub(super) fn sync_import_taken(&mut self) {
+        let taken = self.collection_names();
+        if let Some(open) = self.collections.import.borrow_mut().as_mut() {
+            open.taken = taken;
+        }
     }
 
     /// Cancel, Close and Escape: close the review and forget the preview; nothing is written.
@@ -203,12 +232,7 @@ impl Shell {
         let Some(port) = self.host.collections.clone() else {
             return;
         };
-        let taken: Vec<String> = self
-            .collections
-            .rows
-            .iter()
-            .map(|row| row.name.clone())
-            .collect();
+        let taken = self.collection_names();
         let request = {
             let mut open = self.collections.import.borrow_mut();
             let Some(open) = open.as_mut() else {
@@ -269,5 +293,33 @@ impl Shell {
             .borrow()
             .as_ref()
             .map(|open| open.draft.clone())
+    }
+
+    /// The open review's launch defaults as drawn (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn import_default_lines_for_test(&self) -> Vec<String> {
+        self.collections
+            .import
+            .borrow()
+            .as_ref()
+            .map(|open| {
+                open.review
+                    .defaults
+                    .iter()
+                    .map(String::as_str)
+                    .map(super::import_render::default_line)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The name error the open review shows (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn import_name_error_for_test(&self) -> Option<String> {
+        self.collections
+            .import
+            .borrow()
+            .as_ref()
+            .and_then(|open| name_taken(&open.draft.name, &open.taken))
     }
 }
