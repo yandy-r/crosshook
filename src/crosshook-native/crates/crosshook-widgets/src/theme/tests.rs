@@ -371,3 +371,29 @@ fn gallery_snapshot_matches() {
         "theme snapshot changed; review the diff and rerun with UPDATE_THEME_SNAPSHOTS=1"
     );
 }
+
+/// The token breakpoints are in UI units, like the shell layout's: a larger UI scale crosses
+/// them in a wider window, as Classic's page zoom does.
+#[test]
+fn the_ui_scale_moves_the_token_breakpoints() {
+    let at = |ui_scale| {
+        Theme::new(ThemeOptions {
+            ui_scale,
+            ..ThemeOptions::default()
+        })
+        .with_viewport(size(px(1125.0), px(1025.0)))
+    };
+    // 1125x1025 at 1.25 is 900x820 in UI units: the `max-height: 820px` block holds.
+    assert_eq!(at(1.25).tokens().length(LengthToken::PagePadding), 14.0);
+    assert_ne!(at(1.0).tokens().length(LengthToken::PagePadding), 14.0);
+    assert_eq!(
+        at(1.25).ui_viewport(size(px(1125.0), px(1025.0))),
+        (900.0, 820.0)
+    );
+    // Rebuilding for another scale re-resolves the breakpoints from the same window.
+    let rescaled = at(1.0).with_options(ThemeOptions {
+        ui_scale: 1.25,
+        ..ThemeOptions::default()
+    });
+    assert_eq!(rescaled.tokens(), at(1.25).tokens());
+}
