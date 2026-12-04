@@ -302,12 +302,12 @@ fn gamescope_watchdog_releases_the_cli_after_the_game_exits() {
     let profile = root.join("profiles/p1.toml");
     let contents = fs::read_to_string(&profile).unwrap();
     fs::write(profile, contents + "\n[launch.gamescope]\nenabled = true\n").unwrap();
-    // Use a real process named Game.exe so the watchdog observes it. Let it
-    // live across a watchdog poll, then exit while the fake compositor stays.
-    fs::copy("/bin/sleep", root.join("Game.exe")).expect("install fake game");
+    // Linux exposes the script name as the process name the watchdog sees.
+    // Keep the script alive across a poll, then exit before the compositor.
+    executable(&root.join("Game.exe"), "#!/bin/sh\nsleep 4\nexit 0\n");
     executable(
         &root.join("proton"),
-        "#!/bin/sh\nprintf 'fake proton started\n'\nexec \"$2\" 4\n",
+        "#!/bin/sh\nprintf 'fake proton started\n'\nexec \"$2\"\n",
     );
     executable(
         &root.join("bin/gamescope"),
