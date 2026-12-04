@@ -104,7 +104,7 @@ fn version_tuple_ordering_cross_major() {
 
 // --- find_best_replacement ---
 
-fn make_install(name: &str, path: &str, is_official: bool) -> ProtonInstall {
+pub(super) fn make_install(name: &str, path: &str, is_official: bool) -> ProtonInstall {
     let mut normalized_aliases = BTreeSet::new();
     if let Some(n) = normalize_alias(name) {
         normalized_aliases.insert(n);

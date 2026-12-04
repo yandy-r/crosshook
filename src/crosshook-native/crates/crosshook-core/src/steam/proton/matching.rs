@@ -57,6 +57,16 @@ pub(super) fn push_alias(
     }
 }
 
+/// `name` without a trailing `-x86_64` (any case), or `None` when absent.
+///
+/// GE-Proton 11-5+ and Proton-CachyOS unpack to `<release tag>-x86_64`.
+pub(crate) fn strip_x86_64_suffix(name: &str) -> Option<&str> {
+    const SUFFIX: &str = "-x86_64";
+    let split = name.len().checked_sub(SUFFIX.len())?;
+    let (tag, suffix) = (name.get(..split)?, name.get(split..)?);
+    (suffix.eq_ignore_ascii_case(SUFFIX) && !tag.is_empty()).then_some(tag)
+}
+
 pub(crate) fn normalize_alias(alias: &str) -> Option<String> {
     let normalized = alias
         .chars()
