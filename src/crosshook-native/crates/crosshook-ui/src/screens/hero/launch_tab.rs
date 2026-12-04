@@ -46,6 +46,7 @@ pub fn launch_profile(vm: &HeroDetailViewModel) -> Option<LaunchProfile> {
             .unwrap_or(crosshook_view_model::launch::LaunchMethod::ProtonRun),
         trainer_host_path: profile.trainer_path.clone(),
         steam_app_id: profile.art_app_id.clone(),
+        has_steam_app_id: profile.has_steam_app_id,
         trainer_version: None,
     })
 }

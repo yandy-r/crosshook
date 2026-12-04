@@ -163,6 +163,14 @@ describe('HeroDetailLaunchTab', () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
+  it('shows the Steam advisory for the displayed profile while another profile is selected', () => {
+    const unrelatedProfile = makeProfile();
+    const displayProfile = { ...unrelatedProfile, runtime: { ...unrelatedProfile.runtime, steam_app_id: '12345' } };
+    renderLaunchTab({ displayProfileName: 'Another game', displayProfile });
+
+    expect(screen.getByText(/Use Steam App Launch/)).toHaveTextContent('steam_applaunch');
+  });
+
   it('disables dry-run when launch request is unavailable', () => {
     renderLaunchTab({ launchRequest: null, preview: null });
 

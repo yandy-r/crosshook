@@ -20,6 +20,7 @@ use gpui::{
 
 use super::super::{LaunchSubTabs, TABS_LABEL};
 use super::{edit_rows, profile, record, report, tabs_with, Fake};
+use crate::platform::clipboard::Clipboard as _;
 use crate::testing::Simulator;
 
 /// Draws the sub-tabs as Hero Detail will: inside a focus layer.
@@ -290,6 +291,14 @@ fn the_argument_and_steam_bodies_draw_their_controls(cx: &mut TestAppContext) {
     cx.run_until_parked();
     sim.render(cx);
     assert!(sim.drawn(cx, "steam:%command% -dx12").is_some());
+    for step in [
+        "1. Open Steam and find the game in your Library.",
+        "2. Open the game’s Properties.",
+        "3. Select General.",
+        "4. Paste the line into Launch Options.",
+    ] {
+        assert!(sim.drawn(cx, step).is_some(), "missing {step}");
+    }
     let preview = sim.find(cx, "launch.options.steam.preview");
     assert_eq!(preview.role(), Some(gpui::Role::Code));
     let steam_nodes = nodes(&sim, cx);
@@ -297,6 +306,50 @@ fn the_argument_and_steam_bodies_draw_their_controls(cx: &mut TestAppContext) {
         has(&steam_nodes, gpui::accesskit::Role::Button, "Copy"),
         "{steam_nodes:?}"
     );
+    sim.click(cx, "launch.options.steam.copy");
+    let clipboard = fake.0.borrow().clipboard.clone();
+    assert_eq!(
+        cx.update(|cx| clipboard.read_text(cx)).as_deref(),
+        Some("%command% -dx12")
+    );
+
+    // A new draft that the builder rejects must clear the previous Copy action.
+    let error = "Invalid environment variable name";
+    fake.0.borrow_mut().steam_preview_error = Some(error.into());
+    args_tab.update(cx, |tab, cx| tab.toggle("dx12", false, cx));
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(super::super::steam_options_tab::PREVIEW_DEBOUNCE);
+    cx.run_until_parked();
+    sim.render(cx);
+
+    assert!(sim
+        .drawn(cx, "banner:Invalid environment variable name")
+        .is_some());
+    let alert = sim.find(cx, "launch.options.steam.error");
+    assert_eq!(alert.role(), Some(gpui::Role::Alert));
+    assert!(sim.try_find(cx, "launch.options.steam.copy").is_none());
+}
+
+#[gpui::test]
+fn the_steam_app_launch_warning_follows_the_active_runner_and_app_id(cx: &mut TestAppContext) {
+    let (sim, tabs) = open(&Fake::default(), cx);
+    for (method, app_id, expected) in [
+        (LaunchMethod::ProtonRun, "12345", true),
+        (LaunchMethod::ProtonRun, " ", false),
+        (LaunchMethod::SteamApplaunch, "12345", false),
+    ] {
+        let mut active = profile("alpha", method, "").unwrap();
+        active.has_steam_app_id = !app_id.trim().is_empty();
+        tabs.update(cx, |t, cx| t.sync_profile(Some(active), cx));
+        cx.run_until_parked();
+        sim.render(cx);
+        assert_eq!(
+            sim.drawn(cx, "banner:This profile has a Steam App ID. Use Steam App Launch (steam_applaunch) so Steam starts the game.")
+                .is_some(),
+            expected
+        );
+    }
 }
 
 #[gpui::test]

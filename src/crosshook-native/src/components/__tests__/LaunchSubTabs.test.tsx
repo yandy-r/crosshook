@@ -1,5 +1,5 @@
 import { TooltipProvider } from '@radix-ui/react-tooltip';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -244,6 +244,59 @@ describe('LaunchSubTabs', () => {
     });
 
     expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows where to paste the exact Steam line and copies it verbatim', async () => {
+    const user = userEvent.setup();
+    const line = 'SteamDeck=1 %command% "--name=two words"';
+    renderSubTabs(makeSubTabsProps({ launchMethod: 'steam_applaunch' }), {
+      handlerOverrides: {
+        ...baseHandlerOverrides,
+        build_steam_launch_options_command: async () => line,
+      },
+    });
+
+    await user.click(screen.getByRole('tab', { name: 'Steam Options' }));
+    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    expect(
+      within(panel)
+        .getAllByRole('listitem')
+        .map((step) => step.textContent)
+    ).toEqual([
+      'Open Steam and find the game in your Library.',
+      'Open the game’s Properties.',
+      'Select General.',
+      'Paste the line into Launch Options.',
+    ]);
+    expect(await within(panel).findByText(line)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Copy' }));
+    expect(await navigator.clipboard.readText()).toBe(line);
+    expect(within(panel).getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('shows the builder error without a Copy action', async () => {
+    const user = userEvent.setup();
+    renderSubTabs(makeSubTabsProps({ launchMethod: 'steam_applaunch' }), {
+      handlerOverrides: {
+        ...baseHandlerOverrides,
+        build_steam_launch_options_command: async () => {
+          throw new Error('Invalid environment variable name');
+        },
+      },
+    });
+
+    await user.click(screen.getByRole('tab', { name: 'Steam Options' }));
+    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('Invalid environment variable name');
+    expect(within(panel).queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+  });
+
+  it('recommends Steam App Launch for direct Proton with a Steam App ID', () => {
+    renderSubTabs(makeSubTabsProps({ launchMethod: 'proton_run', steamAppId: '12345' }), {
+      handlerOverrides: baseHandlerOverrides,
+    });
+
+    expect(screen.getByText(/Use Steam App Launch/)).toHaveTextContent('steam_applaunch');
   });
 
   it('threads command arguments into the Steam launch options preview', async () => {

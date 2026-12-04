@@ -52,6 +52,7 @@ pub(super) fn with_app(name: &str, method: LaunchMethod, app_id: &str) -> Option
         method,
         trainer_host_path: String::new(),
         steam_app_id: app_id.into(),
+        has_steam_app_id: !app_id.trim().is_empty(),
         trainer_version: Some("1.0".into()),
     })
 }

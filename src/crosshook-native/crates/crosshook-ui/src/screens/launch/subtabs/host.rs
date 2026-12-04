@@ -57,6 +57,8 @@ pub struct LaunchProfile {
     pub trainer_host_path: String,
     /// Its Steam App ID; blank without one (no ProtonDB guidance).
     pub steam_app_id: String,
+    /// Whether the profile has a Steam App ID, including one outside the active method.
+    pub has_steam_app_id: bool,
     /// The trainer version the health metadata records, if any.
     pub trainer_version: Option<String>,
 }

@@ -271,6 +271,7 @@ export function HeroDetailPanels({
       return (
         <HeroDetailLaunchTab
           summary={summary}
+          displayProfile={loadState === 'ready' ? profile : null}
           launchRequest={launchRequest}
           previewLoading={previewLoading}
           preview={preview}
