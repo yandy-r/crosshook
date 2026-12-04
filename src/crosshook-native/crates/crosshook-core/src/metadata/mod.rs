@@ -35,6 +35,7 @@ mod migrations;
 mod models;
 mod mods_ops;
 mod mods_store;
+pub use mods_store::validate_mod_input;
 mod offline_ops;
 pub(crate) mod offline_store;
 mod optimization_catalog_store;

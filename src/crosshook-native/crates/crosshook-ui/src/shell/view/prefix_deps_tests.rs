@@ -299,6 +299,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         covers: Rc::new(NoArt),
         known_good: None,
         trainer: None,
+        mods: None,
         trainer_clipboard: None,
         discover: None,
         launch_options: None,

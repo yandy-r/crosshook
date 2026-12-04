@@ -169,6 +169,45 @@ impl FolderOpener for AshpdPortals {
     }
 }
 
+/// Opens a mod directory directly, or reveals a regular mod file in its folder.
+pub(super) async fn open_mod_location(
+    path: PathBuf,
+    parent: Option<&ParentWindow>,
+) -> Result<(), crate::platform::links::LinkOpenError> {
+    use crate::platform::links::LinkOpenError;
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let candidate = path.clone();
+    // The descriptor is opened on Tokio's blocking pool.
+    #[allow(clippy::disallowed_methods)]
+    let directory = tokio::task::spawn_blocking(move || {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(candidate)
+    })
+    .await
+    .map_err(|_| LinkOpenError::Failed)?;
+    let result = if let Ok(directory) = directory {
+        let response = OpenFileRequest::default()
+            .identifier(parent.and_then(ParentWindow::identifier))
+            .ask(false)
+            .send_file(&directory)
+            .await
+            .and_then(|request| request.response());
+        match response {
+            Ok(()) | Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(()),
+            Err(error) => Err(classify("OpenURI", &error)),
+        }
+    } else {
+        AshpdPortals.open_folder(&path, parent).await
+    };
+    result.map_err(|error| match error {
+        PortalError::Missing => LinkOpenError::PortalUnavailable,
+        PortalError::Failed => LinkOpenError::Failed,
+    })
+}
+
 /// Sends the request and waits for the answer.
 async fn send_file_chooser(
     request: &FileDialogRequest,

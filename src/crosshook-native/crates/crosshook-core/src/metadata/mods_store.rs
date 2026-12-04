@@ -18,9 +18,7 @@ const MOD_COLUMNS: &str = "mod_id, profile_id, name, category, paths_json, enabl
 
 /// Validates and normalizes a create/update payload: name trimmed, empty path
 /// rows dropped, `source_url` trimmed with empty → `None`.
-pub(super) fn validate_mod_input(
-    input: &ProfileModInput,
-) -> Result<ProfileModInput, MetadataStoreError> {
+pub fn validate_mod_input(input: &ProfileModInput) -> Result<ProfileModInput, MetadataStoreError> {
     let name = input.name.trim().to_string();
     if name.is_empty() {
         return Err(MetadataStoreError::Validation(

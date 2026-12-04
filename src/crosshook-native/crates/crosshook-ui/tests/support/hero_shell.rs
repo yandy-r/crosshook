@@ -118,6 +118,7 @@ fn host() -> ShellHost {
             covers: Rc::new(Fixture),
             known_good: None,
             trainer: None,
+            mods: None,
             trainer_clipboard: None,
             discover: None,
             launch_options: Some(super::fixed_launch_options::host()),

@@ -106,6 +106,24 @@ impl FixtureApp {
         }
     }
 
+    /// Seeds an alpha profile and game-directory detection fixtures.
+    #[cfg(test)]
+    pub(crate) fn seed_mod_fixture(&self) -> Result<std::path::PathBuf> {
+        let games = self.root().join("mods-fixture");
+        fs::create_dir(&games)?;
+        for artifact in ["game.exe", "dxgi.dll", "ReShade.ini", "skse64_loader.exe"] {
+            fs::write(games.join(artifact), "")?;
+        }
+        let mut profile = crosshook_core::profile::GameProfile::default();
+        profile.game.executable_path = games.join("game.exe").to_string_lossy().into_owned();
+        profile.trainer.path = games.join("trainer.exe").to_string_lossy().into_owned();
+        profile.trainer.loading_mode = crosshook_core::profile::TrainerLoadingMode::CopyToPrefix;
+        let profiles = self.app().services().profiles.clone();
+        self.runtime
+            .block_on(profiles.save("alpha".into(), profile))?;
+        Ok(games)
+    }
+
     /// Loads the executable field of a saved fixture profile.
     #[cfg(test)]
     pub(crate) fn saved_import_values(&self, name: &str) -> Result<(String, String)> {

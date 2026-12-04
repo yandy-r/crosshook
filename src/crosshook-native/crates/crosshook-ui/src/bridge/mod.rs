@@ -43,6 +43,7 @@ mod gpui_tokio;
 pub mod handoff;
 mod health;
 mod hero;
+pub mod hero_mods;
 mod hero_trainer;
 pub mod host_tools;
 mod install;
