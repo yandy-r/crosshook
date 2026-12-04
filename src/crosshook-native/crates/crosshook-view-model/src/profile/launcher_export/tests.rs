@@ -23,16 +23,17 @@ fn context(can_export: bool, status: LauncherStatus) -> ExportContext {
     }
 }
 
-fn load(name: Option<&str>) -> E {
+fn load(load: u64, name: Option<&str>) -> E {
     E::Load {
+        load,
         profile: "Game".into(),
         name: name.map(Into::into),
     }
 }
 
-fn loaded(name: Option<&str>, context: ExportContext) -> I {
+fn loaded(load: u64, name: Option<&str>, context: ExportContext) -> I {
     I::Loaded {
-        profile: "Game".into(),
+        load,
         name: name.map(Into::into),
         result: Ok(Some(context)),
     }
@@ -40,9 +41,9 @@ fn loaded(name: Option<&str>, context: ExportContext) -> I {
 
 fn opened(status: LauncherStatus) -> Script<LauncherExportModel> {
     Script::new(LauncherExportModel::new())
-        .step(I::Open("Game".into()), [load(None)])
+        .step(I::Open("Game".into()), [load(1, None)])
         .assert_state(|vm| assert!(vm.is_loading()))
-        .step(loaded(None, context(true, status)), [])
+        .step(loaded(1, None, context(true, status)), [])
 }
 
 fn preview() -> Preview {
@@ -71,40 +72,40 @@ fn open_takes_the_default_name_and_edits_reload_only_their_own_answer() {
             assert!(vm.can_export());
             assert!(!vm.can_delete());
         })
-        .step(I::NameChanged("Elden".into()), [load(Some("Elden"))])
-        .step(I::NameChanged("Elden R".into()), [load(Some("Elden R"))])
+        .step(I::NameChanged("Elden".into()), [load(2, Some("Elden"))])
+        .step(I::NameChanged("Elden R".into()), [load(3, Some("Elden R"))])
         // The older answer is dropped.
         .step(
-            loaded(Some("Elden"), context(true, status(true, true, false))),
+            loaded(2, Some("Elden"), context(true, status(true, true, false))),
             [],
         )
         .assert_state(|vm| assert!(!vm.can_delete()))
         .step(
-            loaded(Some("Elden R"), context(true, status(true, true, false))),
+            loaded(3, Some("Elden R"), context(true, status(true, true, false))),
             [],
         )
         .assert_state(|vm| assert!(vm.can_delete()))
-        // Another profile's answer is dropped too.
+        // A repeated answer of an older load is dropped too.
         .step(
             I::Loaded {
-                profile: "Other".into(),
+                load: 2,
                 name: Some("Elden R".into()),
                 result: Ok(None),
             },
             [],
         )
         .assert_state(|vm| assert!(!vm.unsupported()))
-        .step(I::Reset, [load(Some("Elden Ring"))])
+        .step(I::Reset, [load(4, Some("Elden Ring"))])
         .assert_state(|vm| assert_eq!(vm.name(), "Elden Ring"));
 }
 
 #[test]
 fn native_profiles_are_unsupported_and_missing_inputs_block_export() {
     let _ = Script::new(LauncherExportModel::new())
-        .step(I::Open("Game".into()), [load(None)])
+        .step(I::Open("Game".into()), [load(1, None)])
         .step(
             I::Loaded {
-                profile: "Game".into(),
+                load: 1,
                 name: None,
                 result: Ok(None),
             },
@@ -112,14 +113,14 @@ fn native_profiles_are_unsupported_and_missing_inputs_block_export() {
         )
         .assert_state(|vm| assert!(vm.unsupported() && !vm.can_export()))
         .step(I::Export, [])
-        .step(I::Open("Game".into()), [load(None)])
+        .step(I::Open("Game".into()), [load(2, None)])
         .step(
-            loaded(None, context(false, status(false, false, false))),
+            loaded(2, None, context(false, status(false, false, false))),
             [],
         )
         .step(I::Export, [])
         .step(I::Preview, [])
-        .step(I::NameChanged("  ".into()), [load(Some("  "))])
+        .step(I::NameChanged("  ".into()), [load(3, Some("  "))])
         .assert_state(|vm| assert!(!vm.can_export()));
 }
 
@@ -142,7 +143,7 @@ fn export_reports_and_refreshes_the_status() {
         .step(I::Export, [])
         .step(
             I::Exported(Ok(exported.clone())),
-            [load(Some("Elden Ring"))],
+            [load(2, Some("Elden Ring"))],
         )
         .assert_state(|vm| {
             assert_eq!(vm.message(), Some("Launcher export completed."));
@@ -161,7 +162,7 @@ fn export_reports_and_refreshes_the_status() {
                 "request",
                 "External launcher export requires a trainer path.",
             ))),
-            [load(Some("Elden Ring"))],
+            [load(3, Some("Elden Ring"))],
         )
         .assert_state(|vm| {
             assert_eq!(
@@ -245,7 +246,7 @@ fn delete_needs_the_confirm_and_reports_kept_files() {
         .step(
             I::AnswerDelete(true),
             [E::Delete {
-                profile: "Game".into(),
+                slug: "elden-ring".into(),
             }],
         )
         .step(
@@ -253,7 +254,7 @@ fn delete_needs_the_confirm_and_reports_kept_files() {
                 deleted_any: true,
                 kept: 1,
             })),
-            [load(Some("Elden Ring"))],
+            [load(2, Some("Elden Ring"))],
         )
         .assert_state(|vm| {
             assert_eq!(
@@ -263,6 +264,7 @@ fn delete_needs_the_confirm_and_reports_kept_files() {
         })
         .step(
             loaded(
+                2,
                 Some("Elden Ring"),
                 context(true, status(false, false, false)),
             ),
@@ -279,7 +281,7 @@ fn delete_that_removed_nothing_is_an_error_when_files_were_kept() {
         .step(
             I::AnswerDelete(true),
             [E::Delete {
-                profile: "Game".into(),
+                slug: "elden-ring".into(),
             }],
         )
         .step(
@@ -287,12 +289,56 @@ fn delete_that_removed_nothing_is_an_error_when_files_were_kept() {
                 deleted_any: false,
                 kept: 2,
             })),
-            [load(Some("Elden Ring"))],
+            [load(2, Some("Elden Ring"))],
         )
         .assert_state(|vm| {
             assert_eq!(
                 vm.error(),
                 Some("Launcher was not deleted. 2 files were kept because CrossHook did not write them.")
+            );
+        });
+}
+
+#[test]
+fn delete_targets_the_launcher_shown_for_the_typed_name() {
+    let mut typed = status(true, true, false);
+    typed.slug = "typed-name".into();
+    let _ = opened(status(false, false, false))
+        .step(
+            I::NameChanged("Typed Name".into()),
+            [load(2, Some("Typed Name"))],
+        )
+        .step(loaded(2, Some("Typed Name"), context(true, typed)), [])
+        .step(I::RequestDelete, [])
+        .step(
+            I::AnswerDelete(true),
+            [E::Delete {
+                slug: "typed-name".into(),
+            }],
+        );
+}
+
+#[test]
+fn a_failed_load_drops_the_status_of_the_previous_name() {
+    let _ = opened(status(true, true, false))
+        .step(I::NameChanged("Other".into()), [load(2, Some("Other"))])
+        .step(
+            I::Loaded {
+                load: 2,
+                name: Some("Other".into()),
+                result: Err(ServiceError::new(
+                    ServiceErrorKind::Io,
+                    "Could not read the launcher files.",
+                )),
+            },
+            [],
+        )
+        .assert_state(|vm| {
+            assert!(vm.context().is_none());
+            assert!(!vm.can_export() && !vm.can_delete());
+            assert_eq!(
+                vm.error(),
+                Some("Failed to check launcher status: Could not read the launcher files.")
             );
         });
 }

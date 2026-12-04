@@ -1,6 +1,6 @@
 //! Launcher export from a saved profile (Classic `LauncherExport` panel):
 //! the default launcher name, the export request and the read-only facts the
-//! panel shows, plus the profile-derived delete and the preview save.
+//! panel shows, plus the preview save.
 //!
 //! The request mirrors Classic `buildLauncherExportRequest` field by field
 //! (every text trimmed, the prefix and Proton paths picked by method), so a
@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use crosshook_core::export::{LauncherDeleteResult, SteamExternalLauncherExportRequest};
+use crosshook_core::export::SteamExternalLauncherExportRequest;
 use crosshook_core::profile::{resolve_launch_method, GameProfile, TrainerLoadingMode};
 use crosshook_core::settings::UmuPreference;
 
@@ -195,7 +195,8 @@ pub fn profile_facts(profile: &GameProfile, method: &str) -> Vec<(&'static str, 
     );
     let gamescope = (
         "Trainer Gamescope",
-        enabled(profile.launch.trainer_gamescope.enabled),
+        // The configuration the launcher runs with (see the module docs).
+        enabled(profile.launch.resolved_trainer_gamescope().enabled),
     );
     if method == "steam_applaunch" {
         vec![
@@ -266,26 +267,6 @@ impl LauncherExportService {
                 request,
             }))
         })
-        .await
-    }
-
-    /// Deletes the launcher of saved profile `name` (Classic panel Delete:
-    /// the profile's own launcher name, Steam App ID and trainer path).
-    pub async fn delete_for_profile(
-        &self,
-        name: String,
-        target_home_path: String,
-        steam_client_install_path: String,
-    ) -> Result<LauncherDeleteResult, AppError> {
-        let profiles = self.profiles.clone();
-        let profile = run_blocking(move || Ok(profiles.load(&name)?)).await?;
-        self.delete(
-            profile.steam.launcher.display_name,
-            profile.steam.app_id,
-            profile.trainer.path,
-            target_home_path,
-            steam_client_install_path,
-        )
         .await
     }
 

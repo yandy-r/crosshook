@@ -24,12 +24,12 @@ use crosshook_view_model::profile::launcher_export::{
     Deleted, ExportContext, Exported, LauncherExportEffect, LauncherExportIntent,
     LauncherExportModel, LauncherStatus, Preview, PreviewFile,
 };
-use crosshook_view_model::ServiceError;
+use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
 use super::session::run_on;
-use super::settings::{kept_files, page_error};
+use super::settings::kept_files;
 use super::Session;
 
 /// The production runner of [`LauncherExportModel`] service effects.
@@ -101,11 +101,23 @@ fn service(app: &BootstrappedApp) -> LauncherExportService {
     app.services().launcher_export.clone()
 }
 
+/// A path-free error: validation and conflict texts are fixed sentences
+/// already; anything else is `fallback`, logged in full.
 fn flatten<T>(
     result: Result<Result<T, AppError>, ServiceError>,
     fallback: &'static str,
 ) -> Result<T, ServiceError> {
-    result?.map_err(|error| page_error(ServiceError::from(&error), fallback))
+    result?.map_err(|error| shown_error(ServiceError::from(&error), fallback))
+}
+
+fn shown_error(error: ServiceError, fallback: &'static str) -> ServiceError {
+    match error.kind {
+        ServiceErrorKind::Validation { .. } | ServiceErrorKind::Conflict => error,
+        kind => {
+            tracing::warn!(%error, "launcher export failed");
+            ServiceError::new(kind, fallback)
+        }
+    }
 }
 
 /// A launcher request that needs a profile that exports.
@@ -126,8 +138,12 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
         let home = self.home.clone();
         let paths = self.paths.clone();
         match effect {
-            E::Load { profile, name } => {
-                let (asked_profile, asked_name) = (profile.clone(), name.clone());
+            E::Load {
+                load,
+                profile,
+                name,
+            } => {
+                let asked_name = name.clone();
                 let work = self.run(async move {
                     let Some(launcher) = profile_launcher(&app, paths, profile, name).await? else {
                         return Ok(None);
@@ -137,7 +153,7 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
                 });
                 Box::pin(async move {
                     Some(I::Loaded {
-                        profile: asked_profile,
+                        load,
                         name: asked_name,
                         result: flatten(work.await, "Could not read the launcher files."),
                     })
@@ -187,10 +203,10 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
                     Some(I::Previewed(result))
                 })
             }
-            E::Delete { profile } => {
+            E::Delete { slug } => {
                 let work = self.run(async move {
                     let (steam, home) = host_paths(&app, paths).await;
-                    service(&app).delete_for_profile(profile, home, steam).await
+                    service(&app).delete_by_slug(slug, home, steam).await
                 });
                 Box::pin(async move {
                     let result =
@@ -261,7 +277,6 @@ fn context(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crosshook_view_model::ServiceErrorKind;
 
     #[test]
     fn preview_files_map_one_to_one() {
@@ -294,6 +309,15 @@ mod tests {
             error.message,
             "External launcher export requires a trainer path."
         );
+        // A missing folder or profile is this flow's fixed sentence.
+        let missing = shown_error(
+            ServiceError::new(
+                ServiceErrorKind::NotFound,
+                "could not find the folder for the file",
+            ),
+            "Could not write the file.",
+        );
+        assert_eq!(missing.message, "Could not write the file.");
         let refused = exporting(None).unwrap_err();
         assert_eq!(
             refused.kind(),

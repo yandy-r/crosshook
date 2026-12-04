@@ -41,8 +41,9 @@ pub enum LauncherExportIntent {
     Open(String),
     /// The context for `profile` and `name` (`None`: the default name).
     Loaded {
-        /// Profile asked for.
-        profile: String,
+        /// The load's id ([`LauncherExportEffect::Load`]); only the latest
+        /// load's answer counts.
+        load: u64,
         /// Launcher name asked for.
         name: Option<String>,
         /// `Ok(None)`: the profile's method has no launcher export.
@@ -84,6 +85,8 @@ pub enum LauncherExportIntent {
 pub enum LauncherExportEffect {
     /// Loads the context for `profile` and `name` (`None`: the default).
     Load {
+        /// Id echoed by the answer.
+        load: u64,
         /// Saved profile.
         profile: String,
         /// Launcher name.
@@ -104,9 +107,11 @@ pub enum LauncherExportEffect {
         name: String,
     },
     /// Deletes the profile's launcher files.
+    /// Deletes the launcher the dialog shows (its slug), never one the
+    /// saved profile's own name would point at.
     Delete {
-        /// Saved profile.
-        profile: String,
+        /// File-name slug of the shown launcher.
+        slug: String,
     },
     /// Puts `text` on the clipboard.
     Copy {
@@ -151,6 +156,8 @@ pub struct LauncherExportModel {
     confirm_seq: Option<u64>,
     notice: Option<Notice>,
     seq: u64,
+    /// The latest load's id.
+    loads: u64,
 }
 
 impl LauncherExportModel {
@@ -252,7 +259,9 @@ impl LauncherExportModel {
             return Vec::new();
         };
         self.loading = true;
+        self.loads += 1;
         vec![LauncherExportEffect::Load {
+            load: self.loads,
             profile,
             name: Some(self.name.clone()),
         }]
@@ -290,32 +299,26 @@ impl ViewModel for LauncherExportModel {
         use LauncherExportIntent as I;
         match intent {
             I::Open(profile) => {
-                let seq = self.seq;
+                // The dialog cannot close while an action runs, so nothing
+                // is in flight here; ids keep counting so older answers
+                // never match.
+                let (seq, loads) = (self.seq, self.loads + 1);
                 *self = Self {
                     profile: Some(profile.clone()),
                     loading: true,
                     seq,
+                    loads,
                     ..Self::default()
                 };
                 vec![E::Load {
+                    load: loads,
                     profile,
                     name: None,
                 }]
             }
-            I::Loaded {
-                profile,
-                name,
-                result,
-            } => {
-                if self.profile.as_deref() != Some(profile.as_str()) {
-                    return Vec::new();
-                }
-                // Only the answer for the name shown counts.
-                if let Some(name) = &name {
-                    if *name != self.name {
-                        return Vec::new();
-                    }
-                } else if self.context.is_some() {
+            I::Loaded { load, name, result } => {
+                // Only the latest load's answer counts.
+                if load != self.loads {
                     return Vec::new();
                 }
                 self.loading = false;
@@ -335,6 +338,9 @@ impl ViewModel for LauncherExportModel {
                     }
                     Err(error) if error.kind == ServiceErrorKind::Cancelled => {}
                     Err(error) => {
+                        // Classic drops the status: nothing shown may
+                        // describe another name.
+                        self.context = None;
                         self.error = Some(format!(
                             "Failed to check launcher status: {}",
                             error.message
@@ -434,13 +440,18 @@ impl ViewModel for LauncherExportModel {
                 if self.confirm_seq.take().is_none() || !confirmed {
                     return Vec::new();
                 }
-                let Some(profile) = self.profile.clone() else {
+                let Some(slug) = self
+                    .context
+                    .as_ref()
+                    .map(|c| c.status.slug.clone())
+                    .filter(|slug| !slug.is_empty())
+                else {
                     return Vec::new();
                 };
                 self.busy = Some(Busy::Deleting);
                 self.message = None;
                 self.error = None;
-                vec![E::Delete { profile }]
+                vec![E::Delete { slug }]
             }
             I::Deleted(result) => {
                 if self.busy != Some(Busy::Deleting) {

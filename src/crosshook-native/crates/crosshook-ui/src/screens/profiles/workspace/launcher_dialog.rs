@@ -11,7 +11,7 @@ use crosshook_view_model::profile::launcher_export::{
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::overlay::{
-    DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Overlays,
+    DialogRole, DismissPolicy, DismissReason, ModalCx, ModalId, ModalSpec, Overlays,
 };
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
@@ -68,6 +68,26 @@ fn close(overlays: &Overlays, id: Rc<RefCell<Option<ModalId>>>) -> impl Fn(&mut 
     }
 }
 
+/// Escape, B or an outside click close the dialog only while nothing runs,
+/// so an answer can never land after the dialog was reopened.
+fn close_when_idle(
+    overlays: &Overlays,
+    state: &Rc<RefCell<LauncherState>>,
+    id: &Rc<RefCell<Option<ModalId>>>,
+) -> impl Fn(DismissReason, &mut Window, &mut App) + 'static {
+    let overlays = overlays.downgrade();
+    let state = Rc::downgrade(state);
+    let id = id.clone();
+    move |_, _, cx| {
+        let idle = state
+            .upgrade()
+            .is_some_and(|state| state.borrow().model.busy().is_none());
+        if let (true, Some(overlays), Some(id)) = (idle, overlays.upgrade(), *id.borrow()) {
+            overlays.close(id, cx);
+        }
+    }
+}
+
 /// Opens the export dialog; `None` when the overlay stack is full.
 pub(super) fn open_main(
     overlays: &Overlays,
@@ -82,6 +102,7 @@ pub(super) fn open_main(
         .dismiss(DismissPolicy::DIALOG)
         .width(640.0)
         .initial_focus(NAME_FIELD)
+        .on_dismiss_request(close_when_idle(overlays, &state, &id_slot))
         .on_dismiss(move |_, _, _, cx| {
             on_close
                 .update(cx, ProfileWorkspaceView::launcher_dialog_closed)
@@ -276,7 +297,7 @@ fn main_buttons(
         CLOSE,
         "Close",
         ButtonVariant::Ghost,
-        true,
+        busy.is_none(),
         on_close,
         window,
         cx,
@@ -409,6 +430,7 @@ pub(super) fn open_preview(
         .dismiss(DismissPolicy::DIALOG)
         .width(760.0)
         .initial_focus(CLOSE)
+        .on_dismiss_request(close_when_idle(overlays, &state, &id_slot))
         .on_dismiss(move |_, _, _, cx| {
             on_close
                 .update(cx, ProfileWorkspaceView::launcher_preview_closed)
