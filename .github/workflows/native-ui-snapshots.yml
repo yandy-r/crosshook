@@ -2,16 +2,8 @@ name: Native UI snapshots
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/native-ui-snapshots.yml"
-      - "src/crosshook-native/Cargo.*"
-      - "src/crosshook-native/crates/**"
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/native-ui-snapshots.yml"
-      - "src/crosshook-native/Cargo.*"
-      - "src/crosshook-native/crates/**"
 
 permissions:
   contents: read
