@@ -151,9 +151,16 @@ pub fn export_diagnostics(
         crash::recorded_adapter().as_deref(),
         &recent_lines(),
     );
+    let gamepads = super::gamepad::diagnostic_attachment();
     let scale_factor = crash::recorded_scale_factor();
     let handle = session.handle().clone();
     async move {
+        attachments.push(gamepads.map_err(|_| {
+            ServiceError::new(
+                ServiceErrorKind::Internal,
+                "could not serialize gamepad diagnostics",
+            )
+        })?);
         let export = handle.spawn(async move {
             let host = tokio::task::spawn_blocking(move || host_summary(scale_factor))
                 .await

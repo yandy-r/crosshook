@@ -27,6 +27,7 @@ fn no_legend_without_controller_mode(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_legend_follows_the_dialog_context(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
+    h.tap(PadControl::South, cx);
     assert_eq!(
         legend(&h, cx),
         Some(PromptContext {
@@ -47,6 +48,7 @@ fn the_legend_follows_the_dialog_context(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_sectioned_dialog_keeps_the_bumpers_in_the_legend(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
+    h.tap(PadControl::South, cx);
     let (opened, ..) = open_sectioned_dialog(&h, cx);
     assert!(opened);
     assert_eq!(
@@ -66,6 +68,7 @@ fn a_sectioned_dialog_keeps_the_bumpers_in_the_legend(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_legend_strip_comes_off_the_page_body(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
+    h.tap(PadControl::South, cx);
     let (regions, body) = h.view.read_with(cx, |shell, _| {
         let layout = shell.layout().expect("laid out");
         (layout.regions(DESK, shell.prefs(), 1.0), shell.drawn_body())
@@ -82,6 +85,11 @@ fn controller_mode_from_the_first_frame_draws_before_any_rendered_tree(cx: &mut 
     let (_tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
     let (view, cx, _) = tests::open_with(cx, DEFAULTS, DESK, move |shell, window, cx| {
         let gamepad = cx.new(|cx| Gamepad::from_receiver(rx, cx));
+        shell.apply_controller_choice(
+            crosshook_view_model::settings::ControllerChoice::On,
+            true,
+            cx,
+        );
         shell.attach_gamepad(&gamepad, window, cx);
     });
     cx.run_until_parked();

@@ -6,8 +6,11 @@
 //! layer's back dismissal and the triggers are the shell's route actions. The source itself
 //! knows nothing about routes or overlays (see `crate::input::gamepad`).
 
+use crosshook_view_model::settings::ControllerChoice;
 use crosshook_widgets::focus::{Dir, Zone};
+use crosshook_widgets::icons::PadLayout;
 use crosshook_widgets::overlay::DismissOverlayBack;
+use crosshook_widgets::theme::Theme;
 use gpui::{Action, App, Context, Entity, Keystroke, Subscription, Window};
 
 use super::Shell;
@@ -19,7 +22,8 @@ use crate::shell::route::{GamepadBackBehavior, Route};
 /// subscription and the window-activation tracking. Dropping it stops delivery.
 pub(super) struct GamepadLink {
     /// Held only so the source lives as long as the shell.
-    _entity: Entity<Gamepad>,
+    entity: Entity<Gamepad>,
+    _inventory: Subscription,
     _subscription: Subscription,
     _activation: Subscription,
 }
@@ -33,10 +37,16 @@ impl Shell {
     /// Starts the controller reader and attaches it to the shell. Only a reader that cannot be
     /// spawned fails here: keyboard navigation is unaffected either way, and the log carries
     /// the fixed `SpawnError` text and no cause.
-    pub(super) fn start_gamepad(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start_gamepad(
+        &mut self,
+        choice: ControllerChoice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.controller_choice = choice;
         match Gamepad::start(cx) {
             Ok(gamepad) => self.attach_gamepad(&gamepad, window, cx),
-            Err(error) => tracing::warn!("gamepad input unavailable: {error}"),
+            Err(error) => tracing::info!("gamepad input unavailable: {error}"),
         }
     }
 
@@ -53,12 +63,39 @@ impl Shell {
     ) {
         let subscription = cx.subscribe_in(gamepad, window, Self::on_gamepad_intent);
         let activation = Gamepad::track_window_activation(gamepad, window, cx);
-        self.gamepad_on = true;
+        let inventory = cx.observe(gamepad, |_, _, cx| cx.notify());
+        gamepad.update(cx, |gamepad, _| {
+            gamepad.set_enabled(self.controller_choice != ControllerChoice::Off);
+        });
         self.gamepad = Some(GamepadLink {
-            _entity: gamepad.clone(),
+            entity: gamepad.clone(),
+            _inventory: inventory,
             _subscription: subscription,
             _activation: activation,
         });
+    }
+
+    pub(super) fn apply_controller_choice(
+        &mut self,
+        choice: ControllerChoice,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.gamepad_on = enabled;
+        if self.controller_choice != choice {
+            self.controller_choice = choice;
+            if let Some(link) = &self.gamepad {
+                link.entity.update(cx, |gamepad, _| {
+                    gamepad.set_enabled(choice != ControllerChoice::Off);
+                });
+            }
+        }
+    }
+
+    pub(super) fn controller_layout(&self, cx: &App) -> PadLayout {
+        self.gamepad.as_ref().map_or(self.host.pad_layout, |link| {
+            link.entity.read(cx).layout(self.host.pad_layout)
+        })
     }
 
     /// Whether a controller source is attached (the reader started in controller mode, or a
@@ -76,6 +113,27 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let choice = self
+            .settings_page()
+            .and_then(|settings| settings.read(cx).controller_choice())
+            .unwrap_or(self.controller_choice);
+        if choice == ControllerChoice::Off {
+            return;
+        }
+        if choice == ControllerChoice::Auto {
+            crate::input::gamepad::engage_auto(cx);
+        }
+        if !self.gamepad_on {
+            self.gamepad_on = true;
+            let mut options = *Theme::global(cx).options();
+            options.controller_mode = true;
+            if cx.try_global::<gpui_component::Theme>().is_some() {
+                crate::app::apply_theme(options, cx);
+            } else {
+                Theme::set_global(Theme::global(cx).with_options(options), cx);
+            }
+            cx.refresh_windows();
+        }
         let intent = *intent;
         if matches!(
             intent,

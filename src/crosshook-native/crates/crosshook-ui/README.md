@@ -393,86 +393,49 @@ board, shell, Settings, launch-banner and widget tests (`nag` matches `nags`,
 `platform_banner`); `--test nags_gamescope` sets `GAMESCOPE_WAYLAND_DISPLAY` in its
 own process.
 
-## Controller input (YAN-839)
+## Controller input (YAN-839, YAN-845)
 
-Controller navigation reuses the shell's focus zones, spatial navigation, overlays
-and history: the gamepad only produces intents, and the shell turns them into real
-keystrokes. The device side lives in `bridge/` (the only place blocking I/O runs)
-and the gpui side in `input/`:
+The shell maps controller intents to its existing keyboard and overlay actions.
+LB/RB cycle focus zones like Shift+F6/F6, and LT/RT cycle routes while the main
+surface has focus. Modal scopes and the command palette keep their focus rules.
 
-- **Reader (`bridge/gamepad.rs`).** The only `gilrs` context lives on one
-  process-lifetime thread (`crosshook-gamepad`), started after bootstrap and only
-  when the resolved controller mode is on (see _Theme_). gilrs is built with its
-  default mappings and filters (so the embedded database and
-  `SDL_GAMECONTROLLERCONFIG` still apply) and only force feedback disabled, then
-  blocks in `next_event_blocking(None)`: no polling, timeout or idle wake-up while
-  nothing happens. Every supported button and left-stick axis becomes an owned,
-  device-tagged `PadEvent`; the right stick, value changes, repeats and unknown
-  variants are dropped. The channel is bounded (64 entries, `blocking_send`), so a
-  release always follows its press and queued work never grows.
-- **Entity (`input/gamepad.rs`).** `Gamepad` is an `EventEmitter<GamepadIntent>`
-  (`Move`, `Confirm`, `Back`, `ZonePrevious`/`ZoneNext` for LB/RB,
-  `RoutePrevious`/`RouteNext` for LT/RT). The shell subscribes with `subscribe_in`
-  and keeps both the entity and the `Subscription`. Intents become real keystrokes
-  (`up`/`down`/`left`/`right`, `enter`, `f6`/`shift-f6`) and B the overlay layer's
-  `DismissOverlayBack`, so widget-specific bindings and the virtual lists see them
-  exactly as a keyboard would; LT/RT cycle `Route::ALL` with wrap and do nothing
-  under a modal scope.
-- **Repeat model (`input/gamepad/state.rs`, pure).** The left stick engages a
-  direction at 0.50 and releases it at 0.40 (the dominant axis only); a held
-  direction moves at once, then 400 ms later and every 120 ms, on a
-  generation-guarded one-shot timer that exists only while the direction is held.
-  D-pad buttons follow the same hold; every other button is a press edge with no
-  repeat.
-- **The window decides.** Input is rejected while the window is not active, and
-  losing it clears the hold and the timer (`Gamepad::track_window_activation`); a
-  disconnect of the device and an unavailable reader do the same.
-- **No join.** gilrs has no public wake or join counterpart, so nothing waits for
-  the reader: dropping the entity closes the channel and the reader exits on its
-  next send, while an idle reader lives until the process exits. A reader that
-  cannot start, or that keeps waking with no event (a spin), sends `Unavailable`
-  once and stops. No retry and no dialog in any of these cases: keyboard
-  navigation simply stays the only input, including under Flatpak without
-  `--device=input`.
-- **Logging.** gilrs and `gilrs_core` never reach CrossHook's log: their lines
-  carry device UUIDs and paths, mapping text (which `SDL_GAMECONTROLLERCONFIG` can
-  fill with user text) and raw errors. `platform/logging.rs` drops every `gilrs*`
-  target in `enabled`, before the arguments are formatted, at every level. Only
-  fixed CrossHook-owned lines are logged: `gamepad input unavailable` and
-  `gamepad input stopped`.
+- **Reader (`bridge/gamepad/`).** One thread owns gilrs and blocks on device readiness
+  and the control socket. gilrs keeps its embedded and `SDL_GAMECONTROLLERCONFIG`
+  mappings. Its inotify backend watches `/dev/input` in Flatpak, and udev handles native
+  Linux. Connection changes refresh the inventory. Window activation and logind's
+  `PrepareForSleep(false)` signal request an in-place rescan on the same thread.
+  Dropping the control socket wakes and stops the reader.
+- **Ownership (`input/gamepad/devices.rs` and `dedupe.rs`).** Each device is
+  classified from vendor/product IDs and its OS name. While Steam's virtual pad
+  is present, Valve physical pads and physical pads observed mirroring a virtual
+  action are suppressed. Identical actions from different pads within 40 ms
+  coalesce. A deliberate press or stick movement can take ownership after 300 ms
+  of idle time. Removing the active pad releases ownership and the hold while
+  preserving the shell's focused control and zone.
+- **Repeat (`input/gamepad/state.rs`).** The left stick engages at 0.50 and
+  releases at 0.40. A held direction moves immediately, then after 400 ms and
+  every 120 ms on generation-guarded one-shot timers. Blur, disconnect and wake
+  clear the hold. The input channel holds at most 64 events to preserve press and
+  release order under backpressure.
+- **Fallback.** The reader logs an info line when there are no accessible
+  devices. Keyboard navigation remains available, including in older Flatpaks
+  without `--device=input`. The reader waits for events without a timer.
+  Backend failure ends the reader. The application filters raw gilrs logs,
+  which can include device paths and names.
+- **Diagnostics.** The settings export includes `app/gamepads.json` with
+  classification, hexadecimal vendor/product IDs, and active/suppressed flags.
+  This inventory and controller ownership are runtime-only.
 
-`[ui].controller_mode` is startup-read and resolved once per session (see _Theme_);
-there is no live reload, no host command for input and no new persisted datum. The
-tests are synthetic: `cargo test -p crosshook-ui input` drives `normalize` and
-`PadState` with synthetic `EventType`s and the entity over an injected channel; no
-test starts gilrs or reads a host device.
+The pinned gilrs 0.11.2 and gilrs-core 0.6.8 sources carry the Linux readiness
+and rescan extension documented in [third-party/gilrs/README](../../../../third-party/gilrs/README).
+Force feedback stays disabled. The SDL_GameControllerDB notice ships in
+`packaging/licenses/SDL_GameControllerDB-Zlib.txt`.
 
-**Dependency.** `gilrs = "=0.11.2"` (its default Cargo features stay enabled; the
-`serde-serialize` and `xinput` features are not, and force feedback — not a Cargo
-feature — is disabled through `GilrsBuilder::with_force_feedback(false)`) is a
-dependency of `crosshook-ui` only and links `libudev` on Linux (CI
-installs `libudev-dev`). gilrs embeds SDL_GameControllerDB at revision
-`cbdb3678270cf5bf14a127934fd7ab332ecd3cbc` (Zlib), filtered per platform by its
-build script; the unmodified upstream notice ships as
-`packaging/licenses/SDL_GameControllerDB-Zlib.txt` and the Flatpak installs it with
-the other notices. Nothing is downloaded at run time.
-
-**Known limitation.** With `auto` on a Steam Deck or in gamescope, a physical pad
-that Steam mirrors as a virtual pad can produce duplicate actions until YAN-845
-implements Steam Input classification and de-duplication. This branch neither claims
-nor implements that policy.
-
-**Not validated here.** No physical controller (Xbox/DualSense), Steam Input
-configuration, real display, Steam Deck or Flatpak `--device=input` run was
-performed for this change; those are hardware follow-ups. The gamescope/Steam Deck
-runs must also confirm that GPUI window activation reaches the `Gamepad` entity
-(`Gamepad::track_window_activation`), because an inactive window intentionally
-drops controller input. Device de-duplication, hot-plug and resume policy are
-YAN-845, and controller glyphs are YAN-813. The exact production reader was run
-headlessly for 60 s: the `perf` counters read `<not counted>` (not a numeric zero),
-while the `/proc` voluntary and non-voluntary context-switch deltas were both zero.
-Numeric perf validation is tracked in YAN-2697 along with the physical-pad, display
-and Steam Input checks.
+`cargo test -p crosshook-ui --lib --features test-support gamepad` covers the
+classification and ownership tables and exercises the real shell using
+synthetic events. The physical device matrix is tracked in
+[YAN-3079](https://linear.app/itcn/issue/YAN-3079/needs-yandy-verify-steam-input-deduplication-and-hotplug-on-hardware)
+with the M5-01 checklist.
 
 ## Startup order
 
@@ -580,8 +543,8 @@ stderr; the hook never panics. The file handling lives in
 
 The diagnostics export includes every kept crash log (`app/crash-*.log`,
 also from Classic, empty when there are none); `bridge::export_diagnostics`
-adds the native UI's `app/renderer.txt` and `app/ui.log` (recent lines) for
-the settings screen (M3-09).
+adds `app/renderer.txt`, `app/ui.log` and `app/gamepads.json` for the Settings
+screen (M3-09).
 
 Debug builds accept `--crash-test`, which panics right after the hook is
 installed: `cargo run -p crosshook-ui -- --crash-test`.
@@ -622,23 +585,14 @@ a gpui global, and points GPUI Kit's theme at the same tokens and fonts (`platfo
 follows `SettingChanged`: `high_contrast = "auto"` follows the portal's contrast live, while
 explicit `on`/`off` remains authoritative. Portal absence or invalid values mean normal contrast
 and debug-only logging. Automatic reduced motion is still off until its detector lands.
-`[ui].controller_mode` (`auto`, the default, `on` or `off`) resolves in Phase A
-(`bridge/renderer_policy.rs`, through `theme_prefs::controller_enabled`): `on` and `off` are
-explicit, and `auto` follows core's Deck detection (`platform::HandheldEnv::detect` and
-`classify_handheld`, YAN-813): the `SteamDeck`/`SteamOS` env flags or a SteamOS os-release
-(Game Mode and Desktop Mode), else a gamescope session (`GAMESCOPE_WAYLAND_DISPLAY`). The
-detection runs after the settings read, so a missing or unreadable `settings.toml` still gets it
-(its mode is `auto`). Once the event loop runs, `app.rs` calls `Session::resolve_controller` with
-the primary display's logical size before installing the theme, which fixes the result for the
-session (`bridge/controller_session.rs`): only there does the fallback apply, a Steam-launched
-session (`SteamEnv=1`, `SteamGameId` or `SteamAppId`) on a display no larger than 1280x800. With
-nothing conclusive the desktop defaults stay. The one resolved Boolean is
-`ThemeOptions.controller_mode` (Classic's larger hit targets, paddings and focus rings) and the
-same value, read back through `Session::controller`, decides whether the gamepad reader starts
-and the prompt legend shows (see _Controller input_): theme and input never disagree. A Deck
-session also picks the Deck's glyphs for the legend (`ShellHost::pad_layout`; Xbox otherwise). The root view
-calls `Theme::sync_viewport` so Classic's window-size breakpoints apply. Settings-file changes
-take effect at the next start until the Settings page (M3-06) applies them live.
+`[ui].controller_mode` defaults to `auto`, which enables the controller layout and
+prompt legend on the first deliberate controller input. The layout remains active
+for the session after unplugging a controller. Explicit `on` enables it at
+startup. Explicit `off` disables controller navigation and the legend.
+Settings applies the choice live. The active device selects Xbox, PlayStation
+or Steam Deck prompts. Before a device takes ownership, the host and primary
+display select the Deck or Xbox fallback. The root view calls `Theme::sync_viewport`
+to apply the shared window-size breakpoints.
 
 `theme/backdrop.rs` records every historical Classic blur occurrence and its native substitute;
 art-backed fills use M1-21's byte-weighted LRU populated by `spawn_blocking`, never a live blur

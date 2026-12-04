@@ -9,8 +9,8 @@
 //!   and D-pad are remembered. Another device's events are ignored unless they *start* a
 //!   direction, in which case that device takes over, whatever the tracked device held (it
 //!   starts with a neutral stick except for the axis that triggered it). A release or
-//!   disconnect from any other device can never cancel a hold. An active-pad or Steam Input
-//!   policy is YAN-845's, not this model's.
+//!   disconnect from any other device can never cancel a hold. Device arbitration occurs in
+//!   the caller.
 //! - **Stick hysteresis.** A direction starts when the dominant axis (the larger absolute
 //!   value; ties go to the horizontal axis) reaches [`ACTIVATE`]. It is kept while that axis
 //!   stays at least [`RELEASE`] in the same sign, so a value between the two thresholds never
@@ -187,6 +187,13 @@ impl PadState {
         self.deadline
     }
 
+    /// Keep the former owner's repeat deadline when both devices hold the same direction.
+    pub(super) fn keep_repeat_cadence(&mut self, former: Self) {
+        if self.held() == former.held() {
+            self.deadline = former.deadline;
+        }
+    }
+
     /// The device whose stick and D-pad are tracked.
     pub fn tracked_device(&self) -> Option<GamepadDeviceId> {
         self.tracked
@@ -236,7 +243,8 @@ impl PadState {
                 self.tracked = None;
                 transition
             }
-            PadEvent::Unavailable => self.reset(),
+            PadEvent::Resumed | PadEvent::Unavailable => self.reset(),
+            PadEvent::Devices(_) => Transition::Unchanged,
         }
     }
 

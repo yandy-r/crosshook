@@ -52,6 +52,13 @@ impl Render for Shell {
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let layout = self.ensure_layout(viewport);
+        if let Some(settings) = self.settings_page().cloned() {
+            let settings = settings.read(cx);
+            if let Some(choice) = settings.controller_choice() {
+                let enabled = settings.resolved_controller(cx);
+                self.apply_controller_choice(choice, enabled, cx);
+            }
+        }
         let theme = Theme::global(cx).clone();
         let scale = f32::from(theme.scaled(1.0));
         let console_mode = self.console_mode(layout, cx);
@@ -221,22 +228,6 @@ impl Render for Shell {
                 id.starts_with("settings.") && !id.starts_with("settings.nav.")
             });
         }
-        // Live controller choice from Settings: start or stop the reader
-        // once the user picks a mode (startup resolution otherwise).
-        if let Some(settings) = self.settings_page().cloned() {
-            if let Some(want) = settings
-                .read(cx)
-                .controller_choice()
-                .filter(|want| *want != self.gamepad_on)
-            {
-                self.gamepad_on = want;
-                if want {
-                    self.start_gamepad(window, cx);
-                } else {
-                    self.gamepad = None;
-                }
-            }
-        }
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
         let inspector = regions.inspector.map(|_| match &library {
             Some(library) => crate::screens::library::inspector::build(
@@ -327,7 +318,7 @@ impl Render for Shell {
         if let Some(((_, strip), context)) = legend {
             root = root.child(assist::legend_strip(
                 &theme,
-                self.host.pad_layout,
+                self.controller_layout(cx),
                 context,
                 strip,
             ));

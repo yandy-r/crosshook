@@ -3,11 +3,9 @@
 //! `settings.toml` and applies the renderer override before CrossHook starts
 //! any thread (`EnvPolicy`, run inside `pre_runtime` after both migrations
 //! and the Flatpak gate, so settings resolve to the right directory). The
-//! event loop starts from the same read. This is also where the host's handheld
-//! signals are read once (`HandheldEnv::detect`: env flags, then the host
-//! os-release); the session resolves `[ui].controller_mode` against them and the
-//! primary display (`controller_session`, YAN-813), and that one Boolean both
-//! shapes the theme and decides whether the gamepad reader starts (YAN-839).
+//! event loop starts from the same read. The host's handheld signals
+//! (`HandheldEnv::detect`) and primary display select a fallback glyph set.
+//! The explicit controller preference determines the initial theme (YAN-845).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -66,8 +64,7 @@ impl StartupEnvPolicy {
 impl EnvPolicy for StartupEnvPolicy {
     fn apply(&self, env: &mut PreRuntimeEnv<'_>) {
         let prefs = read_startup_prefs();
-        // After the read, so loaded, missing and unreadable settings all get here; the session
-        // resolves `[ui].controller_mode` against it (`controller_session`).
+        // The glyph fallback also applies when the settings file is absent or unreadable.
         let handheld = HandheldEnv::detect();
         let inputs = RendererInputs {
             flag: self.flag.clone(),
@@ -297,7 +294,7 @@ mod tests {
     // answer as input, and `HandheldEnv::detect` has the one production call (in `apply`).
 
     /// The controller mode `prefs` resolves to on a Deck (`deck`) or a desktop.
-    fn resolved(prefs: &StartupPrefs, deck: bool) -> bool {
+    fn resolved(prefs: &StartupPrefs, deck: bool) -> controller_session::ControllerSession {
         let env = HandheldEnv {
             steam_deck: deck,
             ..HandheldEnv::default()
@@ -306,7 +303,7 @@ mod tests {
             preference: prefs.controller_mode,
             env,
         };
-        controller_session::resolve(startup, None).enabled
+        controller_session::resolve(startup, None)
     }
 
     #[test]
@@ -317,11 +314,13 @@ mod tests {
     }
 
     #[test]
-    fn missing_settings_still_detect_auto() {
+    fn missing_settings_keep_deck_glyphs_and_wait_for_input() {
         let (_dir, store) = temp_store();
         let prefs = read_startup_prefs_from(&store);
         assert_eq!(prefs.controller_mode, ControllerMode::Auto);
-        assert!(resolved(&prefs, true));
+        let controller = resolved(&prefs, true);
+        assert!(controller.steam_deck);
+        assert!(!controller.enabled);
     }
 
     #[test]
@@ -333,24 +332,26 @@ mod tests {
         let off = read_startup_prefs_from(&store);
         assert_eq!(off.controller_mode, ControllerMode::Off);
         // An explicit `off` wins on a Deck.
-        assert!(!resolved(&off, true));
+        assert!(!resolved(&off, true).enabled);
 
         settings.ui.controller_mode = ControllerMode::On;
         store.save(&settings).expect("settings save");
         let on = read_startup_prefs_from(&store);
         assert_eq!(on.controller_mode, ControllerMode::On);
         // An explicit `on` wins off it.
-        assert!(resolved(&on, false));
+        assert!(resolved(&on, false).enabled);
     }
 
     #[test]
     #[allow(clippy::disallowed_methods)] // writes a fixture; never runs on a UI thread
-    fn unreadable_settings_still_detect_auto() {
+    fn unreadable_settings_keep_deck_glyphs_and_wait_for_input() {
         let (_dir, store) = temp_store();
         std::fs::write(store.settings_path(), b"[ui controller_mode = ").expect("settings");
         let prefs = read_startup_prefs_from(&store);
         assert!(prefs.warning.is_some());
         assert_eq!(prefs.controller_mode, ControllerMode::Auto);
-        assert!(resolved(&prefs, true));
+        let controller = resolved(&prefs, true);
+        assert!(controller.steam_deck);
+        assert!(!controller.enabled);
     }
 }

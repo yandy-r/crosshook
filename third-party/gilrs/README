@@ -1,0 +1,23 @@
+GilRs Linux readiness and rescan extension
+==========================================
+
+These are the crates.io releases gilrs 0.11.2 and gilrs-core 0.6.8,
+licensed MIT or Apache-2.0. The bundled controller database retains its
+own license in gilrs/SDL_GameControllerDB/LICENSE.
+
+Upstream: https://gitlab.com/gilrs-project/gilrs
+Tracking issue: https://github.com/yandy-r/crosshook/issues/1066
+
+CrossHook's Linux reader waits indefinitely on both the gilrs epoll
+descriptor and a separate focus/resume socket. The added Linux methods
+expose that borrowed descriptor and reconcile devices in the same
+context. The Linux backend also acknowledges hotplug eventfd writes
+and retires epoll error/hangup handles. The udev monitor exits on a
+terminal poll error. Changes are limited to
+gilrs/src/gamepad.rs, gilrs-core/src/lib.rs and the Linux gamepad
+backend and udev monitor. Registry manifests omit example targets because the examples
+aren't included here. The upstream sources, versions and mappings
+otherwise stay pinned.
+
+Remove these workspace patches once upstream exposes readiness and
+device reconciliation with equivalent lifecycle behavior.

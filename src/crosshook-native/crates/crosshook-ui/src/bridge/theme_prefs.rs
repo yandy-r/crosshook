@@ -1,9 +1,7 @@
 //! Maps the persisted display preferences to the widgets theme's options.
 //!
 //! OS high contrast and reduced motion are supplied by the portal listener; only `auto`
-//! preferences follow them. The controller mode's `auto` resolves once, in Phase A:
-//! [`controller_enabled`] is the one mapping both the theme and the gamepad input source use
-//! (`renderer_policy` runs it against the host's gamescope/Steam Deck detection).
+//! preferences follow them. Auto controller mode is idle until controller input.
 
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference, UiDensity,
@@ -19,8 +17,7 @@ pub struct PortalAppearance {
 }
 
 /// Whether controller navigation is on. An explicit `on` or `off` wins over any detection;
-/// only `auto` follows `auto_active`, whether a controller-first session (a gamescope
-/// session or a Steam Deck) was detected.
+/// only `auto` follows `auto_active`, which indicates deliberate controller input.
 pub(super) fn controller_enabled(mode: ControllerMode, auto_active: bool) -> bool {
     match mode {
         ControllerMode::On => true,
@@ -31,9 +28,7 @@ pub(super) fn controller_enabled(mode: ControllerMode, auto_active: bool) -> boo
 
 /// The theme options `settings` asks for before the portal's initial value arrives.
 ///
-/// `controller_mode` is only the explicit `on` here: `auto` is off until Phase A resolves it
-/// against the host (`renderer_policy::resolve_controller_mode`), which runs for loaded, missing
-/// and unreadable settings alike.
+/// `controller_mode` is enabled here when the preference is explicitly `on`.
 pub(super) fn theme_options(settings: &AppSettingsData) -> ThemeOptions {
     theme_options_with_portal(settings, PortalAppearance::default())
 }

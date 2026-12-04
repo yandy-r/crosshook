@@ -42,6 +42,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crosshook_view_model::navigation::prompts::PromptContext;
+use crosshook_view_model::settings::ControllerChoice;
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
 use crosshook_widgets::icons::PadLayout;
@@ -126,10 +127,8 @@ pub struct ShellHost {
     pub nags: Option<NagBoardHost>,
     /// Collections for the sidebar (YAN-800). `None` hides user collections.
     pub collections: Option<Rc<dyn crate::bridge::CollectionsPort>>,
-    /// The resolved controller mode (On, or Auto on a Deck or in gamescope): the one Boolean
-    /// the theme and the input source share. `true` starts the controller reader with the
-    /// shell; tests leave it `false` and attach a synthetic source with
-    /// [`Shell::attach_gamepad`] instead.
+    /// The initial layout mode, shared with the theme. The application attaches the reader
+    /// after construction; tests can attach a synthetic input source.
     pub controller_mode: bool,
     /// Whose button glyphs the controller prompt legend shows (the Deck's on a Steam Deck).
     pub pad_layout: PadLayout,
@@ -233,6 +232,7 @@ pub struct Shell {
     /// Whether the controller reader should run (startup resolution,
     /// then the Settings page's live choice).
     gamepad_on: bool,
+    controller_choice: ControllerChoice,
     /// The controller source, when one was started or attached.
     gamepad: Option<GamepadLink>,
     /// The prompt legend's context in the last frame; `None` when no legend was drawn.
@@ -246,9 +246,7 @@ pub struct Shell {
 impl Shell {
     /// The shell on the home route with `host`'s layout (clamped to its limits).
     ///
-    /// Every route's gamepad contract is registered before the first draw, and in controller
-    /// mode (`ShellHost::controller_mode`) the controller reader is started and attached. The
-    /// shell is only ever built from `open_main_window`, after the app's no-display guard.
+    /// Every route's gamepad contract is registered before the first draw.
     pub fn new(host: ShellHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let controller_mode = host.controller_mode;
         let prefs = host.limits.clamp(host.prefs);
@@ -414,15 +412,13 @@ impl Shell {
             onboarding,
             nags,
             gamepad_on: controller_mode,
+            controller_choice: ControllerChoice::Auto,
             gamepad: None,
             legend: None,
             collections: collections::State::new(window, cx),
             library_collections_seen: 0,
         };
         shell.reload_collections(cx);
-        if controller_mode {
-            shell.start_gamepad(window, cx);
-        }
         shell.start_first_run(window, cx);
         if shell.hero.is_some() {
             shell.install_close_guard(window, cx);

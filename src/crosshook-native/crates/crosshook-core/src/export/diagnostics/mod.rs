@@ -12,6 +12,9 @@ mod steam_diagnostics;
 mod system_info;
 mod url_credentials;
 
+mod gamepads;
+pub use gamepads::{gamepads_json, GamepadClass, GamepadDiagnostic};
+
 use std::env;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};

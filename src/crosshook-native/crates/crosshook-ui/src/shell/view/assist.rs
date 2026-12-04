@@ -132,11 +132,8 @@ pub(super) fn split_legend(body: Rect, scale: f32) -> (Rect, Rect) {
 }
 
 impl Shell {
-    /// Whether controller mode is active: the resolved setting, or a controller source
-    /// attached (tests attach a synthetic one instead of starting the reader).
+    /// Whether the current preference and input history enable controller layout.
     pub fn controller_mode(&self) -> bool {
-        // Live Settings choices win over the startup flag: switching to
-        // Off clears the reader (gamepad_on) and must hide the legend.
         self.gamepad_on
     }
 
