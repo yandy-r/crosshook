@@ -1,4 +1,4 @@
-use crosshook_core::protondb::{lookup_protondb, ProtonDbLookupResult};
+use crosshook_core::protondb::{lookup_protondb_with_endpoints, ProtonDbLookupResult};
 
 use super::ProtonDbService;
 use crate::services::run_blocking;
@@ -12,9 +12,15 @@ impl ProtonDbService {
         force_refresh: bool,
     ) -> Result<ProtonDbLookupResult, AppError> {
         let metadata = self.metadata.clone();
+        let endpoints = self.endpoints.clone();
         let runtime = tokio::runtime::Handle::current();
         run_blocking(move || {
-            Ok(runtime.block_on(lookup_protondb(&metadata, &app_id, force_refresh)))
+            Ok(runtime.block_on(lookup_protondb_with_endpoints(
+                &metadata,
+                &app_id,
+                force_refresh,
+                &endpoints,
+            )))
         })
         .await
     }

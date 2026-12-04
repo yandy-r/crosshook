@@ -10,6 +10,7 @@ pub mod launch;
 pub mod logging;
 pub mod metadata;
 pub mod mods;
+pub(crate) mod net;
 pub mod offline;
 pub mod onboarding;
 pub mod platform;

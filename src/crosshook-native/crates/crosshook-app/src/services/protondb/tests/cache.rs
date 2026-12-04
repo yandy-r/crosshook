@@ -1,6 +1,6 @@
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::protondb::{
-    ProtonDbEnvVarSuggestion, ProtonDbLookupResult, ProtonDbLookupState,
+    ProtonDbEndpoints, ProtonDbEnvVarSuggestion, ProtonDbLookupResult, ProtonDbLookupState,
     ProtonDbRecommendationGroup, ProtonDbTier, SuggestionStatus,
 };
 
@@ -48,15 +48,28 @@ async fn disabled_metadata_keeps_empty_lookup_and_suggestions_usable() {
 
 #[tokio::test]
 async fn stale_cache_falls_back_when_live_lookup_fails() {
-    let harness = Harness::new(MetadataStore::open_in_memory().unwrap());
-    // Matches core's existing stale regression: this is not a valid Steam id.
-    let app_id = "invalid app id";
+    let mut harness = Harness::new(MetadataStore::open_in_memory().unwrap());
+    // Core's URL rule refuses a loopback origin, so the live lookup fails
+    // before any request.
+    harness.service = harness
+        .service
+        .with_endpoints(ProtonDbEndpoints::with_base("http://127.0.0.1:9"));
+    let app_id = "123";
     harness.seed_cache(app_id, true);
     let result = harness.service.lookup(app_id.into(), false).await.unwrap();
     assert_eq!(result.state, ProtonDbLookupState::Stale);
     let cache = result.cache.unwrap();
     assert!(cache.from_cache && cache.is_stale && cache.is_offline);
     assert_eq!(result.snapshot.unwrap().tier, ProtonDbTier::Gold);
+}
+
+#[tokio::test]
+async fn non_decimal_app_id_is_rejected_before_cache_or_network() {
+    let harness = Harness::new(MetadataStore::open_in_memory().unwrap());
+    let app_id = "invalid app id";
+    harness.seed_cache(app_id, true);
+    let result = harness.service.lookup(app_id.into(), false).await.unwrap();
+    assert_eq!(result, ProtonDbLookupResult::default());
 }
 
 #[tokio::test]

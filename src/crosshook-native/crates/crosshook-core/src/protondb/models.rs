@@ -4,15 +4,17 @@ use std::fmt;
 use serde::de::{Error as DeError, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::launch::runtime_helpers::is_usable_steam_app_id;
+
 pub const PROTONDB_CACHE_NAMESPACE: &str = "protondb";
 
+/// The trimmed `app_id` when it is a canonical Steam app id: 1–12 ASCII
+/// digits with no leading zero ([`is_usable_steam_app_id`] rejects empty and
+/// all-zero ids). It is checked before any ProtonDB URL or cache key is built
+/// from it, so one app has one cache key.
 pub fn normalize_app_id(app_id: &str) -> Option<String> {
     let trimmed = app_id.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
+    (is_usable_steam_app_id(trimmed) && !trimmed.starts_with('0')).then(|| trimmed.to_string())
 }
 
 pub fn cache_key_for_app_id(app_id: &str) -> String {
