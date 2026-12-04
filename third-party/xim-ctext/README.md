@@ -1,5 +1,4 @@
-xim-ctext COMPOUND_TEXT decoder
-===============================
+# xim-ctext COMPOUND_TEXT decoder
 
 This is the crates.io release xim-ctext 0.3.0, licensed MIT (`LICENSE`, from
 upstream). gpui's X11 backend uses it through zed-xim to decode the
