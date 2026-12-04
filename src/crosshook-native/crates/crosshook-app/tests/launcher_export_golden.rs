@@ -12,6 +12,10 @@
 //! and `STEAM_COMPAT_APP_ID`, and the umu branch exports
 //! `WINEPREFIX="$STEAM_COMPAT_DATA_PATH"` and `GAMEID='umu-<app id>'`.
 //!
+//! Every case runs twice: with the request as written, and rebuilt from a
+//! saved profile through `build_profile_request` (the native export panel's
+//! path, YAN-816), which must produce the same request and the same bytes.
+//!
 //! The tempdir `$HOME` is substituted with the fixed `@HOME@` placeholder on
 //! the produced side before comparison so the fixtures are machine-independent.
 //! The frozen fixtures were captured with the same substitution.
@@ -46,13 +50,16 @@ use std::fs;
 use std::future::Future;
 use std::os::unix::fs::PermissionsExt;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
+use crosshook_app::services::launcher_export::{
+    build_profile_request, derive_launcher_name, export_method,
+};
 use crosshook_app::LauncherExportService;
 use crosshook_core::export::SteamExternalLauncherExportRequest;
 use crosshook_core::metadata::MetadataStore;
-use crosshook_core::profile::{GamescopeConfig, ProfileStore, TrainerLoadingMode};
+use crosshook_core::profile::{GameProfile, GamescopeConfig, ProfileStore, TrainerLoadingMode};
 use crosshook_core::settings::{SettingsStore, UmuPreference};
 
 const HOME_PLACEHOLDER: &str = "@HOME@";
@@ -229,18 +236,77 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &[u8]) {
     );
 }
 
+/// The native export panel's path (YAN-816): a saved profile holding the
+/// request's inputs, turned back into a request by
+/// `build_profile_request`. It must rebuild the same request, so the panel
+/// writes the frozen Classic bytes.
+fn through_profile(
+    request: SteamExternalLauncherExportRequest,
+) -> SteamExternalLauncherExportRequest {
+    let mut profile = GameProfile::default();
+    profile.launch.method = request.method.clone();
+    profile.steam.launcher.display_name = request.launcher_name.clone();
+    profile.steam.launcher.icon_path = request.launcher_icon_path.clone();
+    profile.trainer.path = request.trainer_path.clone();
+    profile.trainer.loading_mode = request.trainer_loading_mode;
+    if request.method == "steam_applaunch" {
+        profile.steam.compatdata_path = request.prefix_path.clone();
+        profile.steam.proton_path = request.proton_path.clone();
+    } else {
+        profile.runtime.prefix_path = request.prefix_path.clone();
+        profile.runtime.proton_path = request.proton_path.clone();
+    }
+    profile.steam.app_id = request.steam_app_id.clone();
+    profile.runtime.steam_app_id = request.runtime_steam_app_id.clone();
+    profile.runtime.umu_game_id = request.umu_game_id.clone();
+    profile.runtime.umu_preference = Some(request.umu_preference);
+    profile.launch.network_isolation = request.network_isolation;
+    profile.launch.trainer_gamescope = request.gamescope.clone();
+    profile.launch.custom_env_vars = request.custom_env_vars.clone();
+    let method = export_method(&profile).expect("an exportable method");
+    let rebuilt = build_profile_request(
+        &profile,
+        "",
+        method,
+        &derive_launcher_name(&profile),
+        &request.steam_client_install_path,
+        &request.target_home_path,
+        UmuPreference::Auto,
+    );
+    assert_eq!(rebuilt, request, "the profile path rebuilds the request");
+    rebuilt
+}
+
 async fn check_case(
     service: &LauncherExportService,
     case: &str,
     request: fn(&Path) -> SteamExternalLauncherExportRequest,
     expected: &Expected,
 ) {
-    // Each case exports into its own subdirectory of the pinned `$HOME` tempdir
-    // so cases cannot observe each other's launcher files.
-    let case_home =
+    check_case_as(service, case, request(&case_home(case)), expected).await;
+    // The same case through the native panel's profile path, in a home of
+    // its own.
+    let profile_case = format!("{case}-from-profile");
+    let rebuilt = through_profile(request(&case_home(&profile_case)));
+    check_case_as(service, &profile_case, rebuilt, expected).await;
+}
+
+/// Each case exports into its own subdirectory of the pinned `$HOME` tempdir
+/// so cases cannot observe each other's launcher files.
+fn case_home(case: &str) -> std::path::PathBuf {
+    let home =
         std::path::PathBuf::from(std::env::var_os("HOME").expect("HOME pinned by main")).join(case);
-    fs::create_dir_all(&case_home).expect("case home");
-    let request = request(&case_home);
+    fs::create_dir_all(&home).expect("case home");
+    home
+}
+
+async fn check_case_as(
+    service: &LauncherExportService,
+    case: &str,
+    request: SteamExternalLauncherExportRequest,
+    expected: &Expected,
+) {
+    let case_home = PathBuf::from(&request.target_home_path);
     let with_previews = expected.preview_script.is_some();
     let produced = produce(service, &case_home, &request, with_previews).await;
     assert_bytes(

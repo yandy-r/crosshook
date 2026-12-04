@@ -17,6 +17,7 @@ pub(super) fn factory(session: Session) -> CrudFactory {
         );
         let exchange = bridge::AppProfileExchange::new(&session);
         let dialogs = bridge::file_dialogs(&session);
+        let launchers = bridge::AppLauncherExport::new(&session);
         gpui::AppContext::new(cx, |cx| {
             let mut view = ProfileWorkspaceView::new(
                 runner,
@@ -27,8 +28,15 @@ pub(super) fn factory(session: Session) -> CrudFactory {
                 window,
                 cx,
             );
-            view.attach_exchange(exchange, dialogs, cx);
+            view.attach_exchange(exchange, dialogs.clone(), cx);
             view.attach_history(bridge::profile_history::AppProfileHistory(session.clone()));
+            view.attach_launcher_export(
+                Rc::new(launchers),
+                Rc::new(crate::platform::clipboard::SystemClipboard),
+                dialogs,
+                window,
+                cx,
+            );
             view
         })
     })

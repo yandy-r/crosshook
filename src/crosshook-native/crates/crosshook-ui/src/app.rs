@@ -361,12 +361,20 @@ fn open_profile_editor(
     let actions = bridge::AppProfileActions::new(session);
     let exchange = bridge::AppProfileExchange::new(session);
     let dialogs = bridge::file_dialogs(session);
+    let launchers = bridge::AppLauncherExport::new(session);
     gpui_kit::open_window(options, cx, move |window, cx| {
         describe_window(window, &plan);
         cx.new(|cx| {
             let mut view =
                 ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx);
-            view.attach_exchange(exchange, dialogs, cx);
+            view.attach_exchange(exchange, dialogs.clone(), cx);
+            view.attach_launcher_export(
+                Rc::new(launchers),
+                Rc::new(crate::platform::clipboard::SystemClipboard),
+                dialogs,
+                window,
+                cx,
+            );
             view.guard_window_close(window, cx);
             view.open(profile.map_or(OpenTarget::New, OpenTarget::Existing), cx);
             view

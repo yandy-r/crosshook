@@ -110,6 +110,10 @@ name = "profile_workspace"
 required-features = ["test-support"]
 
 [[test]]
+name = "launcher_export"
+required-features = ["test-support"]
+
+[[test]]
 name = "profile_exchange"
 required-features = ["test-support"]
 

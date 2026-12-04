@@ -364,6 +364,21 @@ fn actions_bar(
             cx,
         )
     });
+    let has_launcher = view
+        .upgrade()
+        .is_some_and(|entity| entity.read(cx).has_launcher_export());
+    let launcher = if has_launcher {
+        Some(button(
+            super::LAUNCHER_ACTION,
+            "Export Launcher…",
+            ButtonVariant::Secondary,
+            ProfileWorkspaceView::request_launcher_export,
+            focus,
+            cx,
+        ))
+    } else {
+        None
+    };
     let exchange = super::exchange_bar::exchange_buttons(view, enabled, focus, window, cx);
     div()
         .id(format!("{ID_PREFIX}.actions"))
@@ -377,6 +392,7 @@ fn actions_bar(
         .child(rename)
         .children(history)
         .children(exchange)
+        .children(launcher)
         .child(div().flex_1())
         .child(delete)
         .into_any_element()

@@ -10,6 +10,7 @@ pub mod autosave;
 pub mod backdrop;
 pub mod editor;
 pub mod exchange;
+pub mod launcher_export;
 
 #[cfg(feature = "app")]
 pub use autosave::external_changes_from_app_event;
