@@ -125,7 +125,7 @@ Set in Settings → Appearance on top of the 125 % system scale:
 - **1.25 and 0.85:** applied live and written to `settings.toml` as `[ui] ui_scale`. A restart kept them.
 - **1.5:** set in TOML, then restarted. The value applied, but the layout was wrong. On a 1280x800 window, 1.5 leaves only about 853x533 UI units, yet the shell kept the narrow layout with the inspector. The Library content column was left without room for its card grid (the fourth frame above).
 
-**Fixed in [#1075]:** the shell now picks its breakpoint from the window size in UI units. The regression test `shell::view::ui_scale_tests` checks the layout at 1280x800 for each scale: narrow at 1.0, deck without the inspector at 1.5, desk at 0.85.
+**Fixed in [#1075]:** the shell now picks its breakpoint from the window size in UI units, and so do the theme's `max-width`/`max-height` token blocks, as Classic's page zoom does. The regression test `shell::view::ui_scale_tests` checks the layout at 1280x800 for each scale: narrow at 1.0, deck without the inspector at 1.5, desk at 0.85. `theme::tests::the_ui_scale_moves_the_token_breakpoints` checks the token blocks.
 
 ### Breakpoints and thumbnails
 
