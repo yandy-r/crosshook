@@ -3,8 +3,8 @@
 use gpui::{FontWeight, Hsla, Pixels, Styled};
 
 use super::{
-    fade, readable_on, BORDER, BUTTON_COMPACT_PADDING_X, BUTTON_PADDING_X, INPUT_PADDING_X,
-    PRIMARY_BORDER, TINT_BACKGROUND, TINT_BORDER, TINT_HOVER,
+    fade, BORDER, BUTTON_COMPACT_PADDING_X, BUTTON_PADDING_X, INPUT_PADDING_X, PRIMARY_BORDER,
+    TINT_BACKGROUND, TINT_BORDER, TINT_HOVER,
 };
 use crate::theme::{ColorToken, LengthToken, TextSize, Theme};
 
@@ -46,7 +46,7 @@ pub struct ButtonStyle {
     pub background_hover: Hsla,
     pub border: Hsla,
     pub foreground: Hsla,
-    /// Text colour over `background_hover` (they differ for primary buttons).
+    /// Text colour over `background_hover`.
     pub foreground_hover: Hsla,
     pub radius: Pixels,
     pub min_height: Pixels,
@@ -88,15 +88,12 @@ fn tinted(base: Hsla) -> (Hsla, Hsla, Hsla, Hsla) {
 
 pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> ButtonStyle {
     let c = |t| theme.color(t);
-    let primary_text = [c(ColorToken::OnAccentFill), c(ColorToken::Bg)];
     let (background, background_hover, border, foreground) = match variant {
         ButtonVariant::Primary => (
-            // The fill, not the accent: white on the accent is 4.3:1, under WCAG AA.
             c(ColorToken::AccentFill),
-            c(ColorToken::AccentStrong),
+            c(ColorToken::AccentFillDeep),
             fade(c(ColorToken::Accent), PRIMARY_BORDER),
-            // Classic keeps white text, which fails contrast on the high-contrast yellow.
-            readable_on(c(ColorToken::AccentFill), primary_text),
+            c(ColorToken::OnAccentFill),
         ),
         ButtonVariant::Secondary => (
             c(ColorToken::Surface1),
@@ -112,12 +109,6 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
         ),
         ButtonVariant::Warning => tinted(c(ColorToken::Warning)),
         ButtonVariant::Danger => tinted(c(ColorToken::Danger)),
-    };
-    // White on Classic's lighter hover accent is 2.7:1; pick the readable text for it too.
-    let foreground_hover = if variant == ButtonVariant::Primary {
-        readable_on(background_hover, primary_text)
-    } else {
-        foreground
     };
     let (min_height, padding_x, text) = match size {
         ButtonSize::Regular => (
@@ -136,7 +127,7 @@ pub fn button(theme: &Theme, variant: ButtonVariant, size: ButtonSize) -> Button
         background_hover,
         border,
         foreground,
-        foreground_hover,
+        foreground_hover: foreground,
         radius: theme.length(LengthToken::RadiusMd),
         min_height,
         padding_x: theme.spacing(padding_x),

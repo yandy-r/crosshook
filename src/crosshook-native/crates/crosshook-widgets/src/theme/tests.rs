@@ -224,39 +224,43 @@ fn only_containers_get_shadows() {
     }
 }
 
-/// Primary button text passes WCAG AA (4.5:1) at rest and on hover in both contrast modes. The
-/// default rests on `AccentFill` (white 5.1:1; white on the accent is only 4.3:1), and high
-/// contrast picks dark text on the yellow (Classic's white-on-yellow did not pass).
 #[test]
 fn primary_button_text_is_readable() {
-    let hc = Theme::new(ThemeOptions {
-        contrast: Contrast::High,
-        ..ThemeOptions::default()
-    });
-    let b = styles::button(&hc, ButtonVariant::Primary, ButtonSize::Regular);
-    let ratio = styles::contrast_ratio(b.foreground, b.background);
-    assert!(ratio >= 4.5, "high contrast: {ratio}");
-    for theme in [Theme::default(), hc] {
+    for contrast in [Contrast::Standard, Contrast::High] {
+        let theme = Theme::new(ThemeOptions {
+            contrast,
+            ..ThemeOptions::default()
+        });
         let b = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Regular);
-        let hover = styles::contrast_ratio(b.foreground_hover, b.background_hover);
-        assert!(
-            hover >= 4.5,
-            "{:?} hover: {hover}",
-            theme.options().contrast
-        );
+        assert_eq!(b.background, theme.color(ColorToken::AccentFill));
+        assert_eq!(b.background_hover, theme.color(ColorToken::AccentFillDeep));
+        assert_eq!(b.foreground, theme.color(ColorToken::OnAccentFill));
+        assert_eq!(b.foreground_hover, b.foreground);
+
+        // These two fills are also the stops of Classic's active navigation gradient.
+        for (state, fill) in [("rest", b.background), ("hover", b.background_hover)] {
+            let ratio = styles::contrast_ratio(b.foreground, fill);
+            assert!(ratio >= 4.5, "{contrast:?} primary {state}: {ratio:.2}:1");
+        }
     }
-    let base = styles::button(
-        &Theme::default(),
-        ButtonVariant::Primary,
-        ButtonSize::Regular,
-    );
-    assert_eq!(
-        base.foreground,
-        Theme::default().color(ColorToken::OnAccentFill)
-    );
-    // WCAG AA (4.5:1) for the default resting state too, not only hover and high contrast.
-    let resting = styles::contrast_ratio(base.foreground, base.background);
-    assert!(resting >= 4.5, "default: {resting}");
+}
+
+#[test]
+fn strong_accent_text_is_readable() {
+    for contrast in [Contrast::Standard, Contrast::High] {
+        let theme = Theme::new(ThemeOptions {
+            contrast,
+            ..ThemeOptions::default()
+        });
+        let text = theme.color(ColorToken::AccentStrong);
+        for background in [ColorToken::Bg, ColorToken::BgElevated, ColorToken::Surface] {
+            let ratio = styles::contrast_ratio(text, theme.color(background));
+            assert!(
+                ratio >= 4.5,
+                "{contrast:?} accent on {background:?}: {ratio:.2}:1"
+            );
+        }
+    }
 }
 
 /// Every token and style output for one variant, one value per line.

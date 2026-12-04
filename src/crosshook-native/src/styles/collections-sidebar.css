@@ -64,7 +64,7 @@
   padding: 8px 12px;
   background: transparent;
   border: 1px dashed rgba(255, 255, 255, 0.15);
-  color: var(--crosshook-color-accent);
+  color: var(--crosshook-color-accent-strong);
   cursor: pointer;
   border-radius: var(--crosshook-radius-sm);
   margin-top: 4px;

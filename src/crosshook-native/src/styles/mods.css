@@ -77,7 +77,7 @@
 
 .crosshook-mods-list__badge[data-provenance='detected'] {
   border-color: var(--crosshook-color-accent);
-  color: var(--crosshook-color-accent);
+  color: var(--crosshook-color-accent-strong);
 }
 
 .crosshook-mods-list__toggle {

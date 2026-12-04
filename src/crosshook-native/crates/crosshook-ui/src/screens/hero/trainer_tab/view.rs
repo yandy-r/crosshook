@@ -340,7 +340,7 @@ pub(super) fn toggle(
         .gap(theme.spacing(8.0))
         .child(
             div()
-                .text_color(theme.color(ColorToken::Accent))
+                .text_color(theme.color(ColorToken::AccentStrong))
                 .child(mark),
         )
         .child(label.to_owned());

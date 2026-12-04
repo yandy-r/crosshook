@@ -62,7 +62,7 @@ pub(super) fn fade(color: Hsla, alpha: f32) -> Hsla {
 fn luminance(color: Hsla) -> f32 {
     let rgb = color.to_rgb();
     let lin = |c: f32| {
-        if c <= 0.039_28 {
+        if c <= 0.040_45 {
             c / 12.92
         } else {
             ((c + 0.055) / 1.055).powf(2.4)
@@ -78,8 +78,7 @@ pub fn contrast_ratio(a: Hsla, b: Hsla) -> f32 {
 }
 
 /// Whichever of `candidates` reads best on `background`: the one with the higher WCAG contrast
-/// ratio. Used for text on a theme-driven background (the primary button, and the foregrounds
-/// the shell maps onto GPUI Kit).
+/// ratio. Used for status text on the backgrounds the shell maps onto GPUI Kit.
 pub fn readable_on(background: Hsla, candidates: [Hsla; 2]) -> Hsla {
     if contrast_ratio(candidates[0], background) >= contrast_ratio(candidates[1], background) {
         candidates[0]
