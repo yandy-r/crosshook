@@ -41,7 +41,10 @@ fn version_ignores_arch_suffix() {
         extract_version_segments("GE-Proton11-15-x86_64"),
         vec![11u32, 15]
     );
-    assert_eq!(extract_version_segments("GE-Proton9-7-arm64"), vec![9u32, 7]);
+    assert_eq!(
+        extract_version_segments("GE-Proton9-7-arm64"),
+        vec![9u32, 7]
+    );
 }
 
 #[test]

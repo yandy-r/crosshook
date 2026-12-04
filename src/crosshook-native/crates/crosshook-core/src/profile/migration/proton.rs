@@ -16,7 +16,7 @@ use crate::steam::ProtonInstall;
 /// - `"Proton Experimental"`  → `Some("protonexperimental")`
 /// - `"Proton-9.23-GE-2"`    → `Some("protonge")` (legacy GE)
 pub fn extract_proton_family(name: &str) -> Option<String> {
-    let normalized = normalize_alias(name)?;
+    let normalized = normalize_alias(strip_arch_suffix(name))?;
 
     // TKG embeds git hashes — version ranking is not possible.
     if normalized.starts_with("protontkg") {
@@ -29,6 +29,33 @@ pub fn extract_proton_family(name: &str) -> Option<String> {
     } else {
         Some(family.to_string())
     }
+}
+
+/// Architecture suffixes some Proton builds append to their directory name,
+/// such as current GE-Proton releases (`GE-Proton11-15-x86_64`).
+const ARCH_SUFFIXES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
+
+/// Removes one trailing architecture suffix (`-x86_64`, `_amd64`, …) so it
+/// does not leak into the family key or the version segments.
+fn strip_arch_suffix(name: &str) -> &str {
+    let trimmed = name.trim_end();
+    for suffix in ARCH_SUFFIXES {
+        let Some(split) = trimmed.len().checked_sub(suffix.len()) else {
+            continue;
+        };
+        let Some((head, tail)) = trimmed.split_at_checked(split) else {
+            continue;
+        };
+        if !tail.eq_ignore_ascii_case(suffix) {
+            continue;
+        }
+        if let Some(stem) = head.strip_suffix(['-', '_', '.', ' ']) {
+            if !stem.is_empty() {
+                return stem;
+            }
+        }
+    }
+    trimmed
 }
 
 /// Returns `true` for families that cannot be ranked by version (TKG).
@@ -46,7 +73,8 @@ fn is_non_rankable_family(family: &str) -> bool {
 /// - `"Proton 9.0-1"`        → `[9, 0, 1]`
 /// - `"Proton Experimental"` → `[]`
 pub fn extract_version_segments(name: &str) -> Vec<u32> {
-    name.split(|c: char| !c.is_ascii_digit())
+    strip_arch_suffix(name)
+        .split(|c: char| !c.is_ascii_digit())
         .filter(|s| !s.is_empty())
         .filter_map(|s| s.parse::<u32>().ok())
         .collect()
