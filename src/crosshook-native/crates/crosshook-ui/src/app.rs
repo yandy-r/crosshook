@@ -10,7 +10,7 @@ use std::rc::Rc;
 use crate::bridge::{self, Session, Started};
 use crate::crash::{self, CrashNotice};
 use crate::crash_notice;
-use crate::platform::{kit_focus, kit_theme, logging};
+use crate::platform::{kit_focus, kit_fonts, kit_theme, logging};
 use crate::screens::nag_board::NagBoardHost;
 use crate::screens::onboarding::FirstRunFn;
 use crate::shell::{self, Shell, ShellHost};
@@ -79,7 +79,7 @@ fn run_event_loop(
         bridge::mark_event_loop_begin();
         session.attach(cx);
         bridge::quit_on_termination(cx);
-        gpui_kit::init(cx);
+        kit_fonts::start_kit(cx);
         // Before the theme: the Deck fallback reads the primary display's size.
         session.resolve_controller(primary_display_size(cx));
         install_theme(&session, cx);
@@ -135,16 +135,13 @@ fn primary_display_size(cx: &gpui::App) -> Option<(u32, u32)> {
     Some((dim(size.width), dim(size.height)))
 }
 
-/// Embedded fonts, the CrossHook theme from the startup settings, and GPUI
-/// Kit's theme pointed at it.
+/// The CrossHook theme from the startup settings, and GPUI Kit's theme
+/// pointed at it.
 fn install_theme(session: &Session, cx: &mut gpui::App) {
-    if let Err(error) = theme::fonts::register(cx) {
-        tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
-    }
     apply_theme(session.theme_options(), cx);
 }
 
-pub(crate) fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
+pub fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
     // Live contrast changes keep the current viewport and its breakpoint owner.
     let theme = cx.try_global::<Theme>().map_or_else(
         || Theme::new(options),

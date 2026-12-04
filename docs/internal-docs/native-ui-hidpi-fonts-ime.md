@@ -21,24 +21,24 @@ Screenshots are in [`native-ui-hidpi-fonts-ime/`](native-ui-hidpi-fonts-ime/).
 
 ## Summary
 
-| Area                                                            | Result                                                                                                                                                                                                |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Wayland scales 100, 125, 150, 175, 200 % (Hyprland)             | Pass. The logical layout is identical at every scale, and text and icons are crisp.                                                                                                                   |
-| Dialogs at 175 %, 1280x800 logical                              | Pass. Nothing is clipped in the Rename, New Collection, Add Game or command palette dialogs, or in the card menu.                                                                                     |
-| Live scale change without restart                               | Pass on Hyprland. The KDE per-monitor move is Needs Yandy.                                                                                                                                            |
-| X11 `Xft.dpi` 96, 120, 144 and `GPUI_X11_SCALE_FACTOR`          | Pass.                                                                                                                                                                                                 |
-| gamescope 1280x800                                              | Pass. Docked 4K Game Mode is Needs Yandy.                                                                                                                                                             |
-| `[ui] ui_scale` 0.85, 1.25, 1.5: live and persisted             | Pass for live and persisted. **Fixed:** the breakpoint ignored the UI scale ([#1075]).                                                                                                                |
-| Embedded Inter and JetBrains Mono                               | Pass, native and Flatpak.                                                                                                                                                                             |
-| CJK and emoji in profile names, cards and the console           | Pass, native and Flatpak (names). **Fixed:** console lines were clipped at 100 % ([#1077]). **Follow-up:** CJK at weight 600 picks a serif face ([YAN-3085]). The Flatpak console row is Needs Yandy. |
-| No CJK fonts on the host                                        | Pass: blank glyphs, no crash, layout intact. **Follow-up:** with no common system UI font at all, startup panics ([YAN-3086]).                                                                        |
-| fcitx5 on Wayland (`text_input_v3`)                             | Pass on 10 inputs (Japanese, Chinese, Korean); see the table for the gaps. **Fixed:** Enter and Escape during a composition ([#1074]).                                                                |
-| fcitx5 on X11 (XIM)                                             | Pass. Inline preedit needs fcitx5's XIM "on the spot" style.                                                                                                                                          |
-| ibus on X11 (XIM)                                               | **Fixed:** Chinese and Korean compositions crashed the app ([#1076]). After the fix, commit and cancel pass. Preedit and panel placement are Needs Yandy.                                             |
-| ibus on Wayland                                                 | Needs Yandy. Hyprland offers only input-method-v2, which ibus does not support.                                                                                                                       |
-| KDE Plasma 6, GNOME, Steam Deck rows                            | Needs Yandy ([YAN-3084]).                                                                                                                                                                             |
-| Automated: scale tests of the Library and a dialog at 1, 1.5, 2 | Added in `crosshook-ui/src/screens/library/tests/scale.rs` (this PR).                                                                                                                                 |
-| Automated: preedit, then Enter, does not emit Submit            | Added in `crosshook-widgets` form and multi-line tests ([#1074]).                                                                                                                                     |
+| Area                                                            | Result                                                                                                                                                                                             |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wayland scales 100, 125, 150, 175, 200 % (Hyprland)             | Pass. The logical layout is identical at every scale, and text and icons are crisp.                                                                                                                |
+| Dialogs at 175 %, 1280x800 logical                              | Pass. Nothing is clipped in the Rename, New Collection, Add Game or command palette dialogs, or in the card menu.                                                                                  |
+| Live scale change without restart                               | Pass on Hyprland. The KDE per-monitor move is Needs Yandy.                                                                                                                                         |
+| X11 `Xft.dpi` 96, 120, 144 and `GPUI_X11_SCALE_FACTOR`          | Pass.                                                                                                                                                                                              |
+| gamescope 1280x800                                              | Pass. Docked 4K Game Mode is Needs Yandy.                                                                                                                                                          |
+| `[ui] ui_scale` 0.85, 1.25, 1.5: live and persisted             | Pass for live and persisted. **Fixed:** the breakpoint ignored the UI scale ([#1075]).                                                                                                             |
+| Embedded Inter and JetBrains Mono                               | Pass, native and Flatpak.                                                                                                                                                                          |
+| CJK and emoji in profile names, cards and the console           | Pass, native and Flatpak (names). **Fixed:** console lines were clipped at 100 % ([#1077]). **Fixed:** CJK at weight 600 picked a serif face ([YAN-3085]). The Flatpak console row is Needs Yandy. |
+| No CJK fonts on the host                                        | Pass: blank glyphs, no crash, layout intact. **Fixed:** with no common system UI font at all, startup panicked ([YAN-3086]).                                                                       |
+| fcitx5 on Wayland (`text_input_v3`)                             | Pass on 10 inputs (Japanese, Chinese, Korean); see the table for the gaps. **Fixed:** Enter and Escape during a composition ([#1074]).                                                             |
+| fcitx5 on X11 (XIM)                                             | Pass. Inline preedit needs fcitx5's XIM "on the spot" style.                                                                                                                                       |
+| ibus on X11 (XIM)                                               | **Fixed:** Chinese and Korean compositions crashed the app ([#1076]). After the fix, commit and cancel pass. Preedit and panel placement are Needs Yandy.                                          |
+| ibus on Wayland                                                 | Needs Yandy. Hyprland offers only input-method-v2, which ibus does not support.                                                                                                                    |
+| KDE Plasma 6, GNOME, Steam Deck rows                            | Needs Yandy ([YAN-3084]).                                                                                                                                                                          |
+| Automated: scale tests of the Library and a dialog at 1, 1.5, 2 | Added in `crosshook-ui/src/screens/library/tests/scale.rs` (this PR).                                                                                                                              |
+| Automated: preedit, then Enter, does not emit Submit            | Added in `crosshook-widgets` form and multi-line tests ([#1074]).                                                                                                                                  |
 
 ## Environment
 
@@ -140,7 +140,9 @@ Set in Settings → Appearance on top of the 125 % system scale:
 
 - **Embedded fonts.** Inter and JetBrains Mono are used for all Latin text, natively and in the Flatpak. They are identical in both, and independent of the runtime.
 - **Profile names and cards.** Japanese, Chinese, Korean and emoji render in the Library cards, the inspector, the sidebar collection name (`游戏`), the Rename dialog and the profile header, natively and in the Flatpak. Flatpak picks them up from host fonts under `/run/host/fonts`.
-- **Follow-up [YAN-3085]: serif CJK at weight 600.** Card titles use Inter SemiBold (600), and their CJK glyphs come from **Noto Serif CJK**; the bold initials above them use Noto Sans CJK. The cause is in cosmic-text: its script fallback accepts only an exact weight, and Noto Sans CJK has no 600. The text is legible, so this does not block M5-05.
+- **Fixed [YAN-3085]: serif CJK at weight 600.** Card titles use Inter SemiBold (600), and their CJK glyphs came from **Noto Serif CJK** (screenshot above); the bold initials above them used Noto Sans CJK. The cause was in cosmic-text: its script fallback accepted only an exact weight, and Noto Sans CJK has no 600. The vendored cosmic-text (`third-party/cosmic-text`) now takes the nearest weight of the script family first, so the titles draw in Noto Sans CJK Medium (500):
+
+  ![Library names after the fix: CJK at weight 600 in Noto Sans CJK](native-ui-hidpi-fonts-ime/cjk-weight-600-sans-after-fix.png)
 
 ### Console
 
@@ -158,7 +160,9 @@ The same check in the Flatpak could not run: the launch failed with `failed to l
 
 With `FONTCONFIG_FILE` limited to Liberation, Noto (Latin and emoji) and Nerd Fonts, CJK glyphs are left blank. The app does not crash, and the card layout and text baselines are unchanged.
 
-**Follow-up [YAN-3086]:** with a fontconfig that leaves out every font on gpui's fallback list (Noto Sans, DejaVu, Cantarell, Ubuntu, …), startup panics inside `gpui_kit::init` (`failed to resolve font '.SystemUIFont'`). Every supported runtime ships one of those fonts.
+**Fixed [YAN-3086]:** with a fontconfig that leaves out every font on gpui's fallback list (Noto Sans, DejaVu, Cantarell, Ubuntu, …), startup panicked inside `gpui_kit::init` (`failed to resolve font '.SystemUIFont'`). The embedded faces are now registered and named as GPUI Kit's fonts before Kit starts (`platform::kit_fonts`). With `FONTCONFIG_FILE` limited to Liberation, the app starts and draws in Inter; CJK is blank, as above:
+
+![Only Liberation installed: the app starts in Inter](native-ui-hidpi-fonts-ime/no-system-ui-font-starts-in-inter.png)
 
 ## IME
 
@@ -256,6 +260,8 @@ Needs Yandy ([YAN-3084]). Hyprland implements input-method-v2 only, so ibus cann
 - **`crosshook-widgets` IME tests** ([#1074]): preedit followed by Enter does not emit Submit, and a second Enter does. Escape cancels without a change event and without reaching the dialog. The combobox picks nothing, the multi-line field inserts no newline, and the secret field reports nothing until the commit.
 - **`shell::view::ui_scale_tests`** ([#1075]) checks the breakpoint under the UI scale.
 - **`r#virtual::log_view::line_box_tests`** ([#1077]) checks that the console line height matches the row height.
+- **`crosshook-ui/tests/kit_fonts.rs`** ([YAN-3086]) starts GPUI Kit and the theme on Linux's real text system with one host font that gpui does not fall back to, and checks that Kit draws in Inter and JetBrains Mono.
+- **`crosshook-widgets/tests/script_fallback_weight.rs`** ([YAN-3085]) drives cosmic-text's fallback order: a 600 request takes the script family's nearest weight (500) over another family's exact 600.
 - **`third-party/xim-ctext`** ([#1076]) tests decoding with byte vectors produced by libX11 on this host.
 
 ## Persistence

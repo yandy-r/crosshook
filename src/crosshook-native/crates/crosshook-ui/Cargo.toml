@@ -80,6 +80,9 @@ gpui = { workspace = true, features = ["test-support"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 sha2 = "0.10"
+# The `kit_fonts` tests start GPUI Kit on Linux's real text system with no system fonts
+# (YAN-3086); already in the tree through `gpui_platform`, at the workspace pin.
+gpui_wgpu.workspace = true
 # Raw settings and profile TOML in the Classic round-trip tests (YAN-905); already in the
 # graph through crosshook-core at the same version.
 toml = "1.1.0"

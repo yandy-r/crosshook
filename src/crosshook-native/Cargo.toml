@@ -24,6 +24,7 @@ rust-version = "1.95"
 gpui = { package = "gpui-pre", version = "=0.3.14" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["wayland", "x11", "font-kit"] }
 gpui_util = { package = "gpui-pre-util", version = "=0.3.14" }
+gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.14" }
 gpui-kit = "=0.11.0"
 gpui-base = "=0.11.0"
 gpui-component = "=0.11.0"
@@ -60,6 +61,7 @@ codegen-units = 1
 strip = true
 
 [patch.crates-io]
+cosmic-text = { path = "../../third-party/cosmic-text" }
 gilrs = { path = "../../third-party/gilrs/gilrs" }
 gilrs-core = { path = "../../third-party/gilrs/gilrs-core" }
 xim-ctext = { path = "../../third-party/xim-ctext" }

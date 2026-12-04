@@ -117,10 +117,11 @@ changes only. A version problem gets a cap (above) instead. Each patch keeps the
 release's version and licence. Its `README` names the upstream source, the tracking issue,
 what changed and when to remove the patch.
 
-| Crate                   | Directory                | Why                                                                                                                                                                      |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gilrs`, `gilrs-core`   | `third-party/gilrs/`     | Linux readiness and device reconciliation for the controller reader (GitHub #1066).                                                                                      |
-| `xim-ctext` 0.3.0 (MIT) | `third-party/xim-ctext/` | Decodes all COMPOUND_TEXT an XIM server sends; upstream's error made zed-xim panic on ibus Korean, Chinese and accented-Latin preedit under X11 (YAN-876, GitHub #1073). |
+| Crate                                    | Directory                  | Why                                                                                                                                                                      |
+| ---------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cosmic-text` 0.19.0 (MIT or Apache-2.0) | `third-party/cosmic-text/` | Takes the nearest weight of a script-fallback family before any other family, so SemiBold CJK draws in Noto Sans CJK, not Noto Serif CJK (YAN-3085, GitHub #1120).       |
+| `gilrs`, `gilrs-core`                    | `third-party/gilrs/`       | Linux readiness and device reconciliation for the controller reader (GitHub #1066).                                                                                      |
+| `xim-ctext` 0.3.0 (MIT)                  | `third-party/xim-ctext/`   | Decodes all COMPOUND_TEXT an XIM server sends; upstream's error made zed-xim panic on ibus Korean, Chinese and accented-Latin preedit under X11 (YAN-876, GitHub #1073). |
 
 ## Bundled assets
 
