@@ -33,6 +33,8 @@ fn the_hero_launch_button_gates_validates_and_streams_logs_into_the_console_unti
         h.fake.calls(),
         [
             format!("target {PROFILE}"),
+            // The Overview's launch summary dry-runs the loaded target.
+            format!("preview {PROFILE}"),
             format!("repair-status {PREFIX}"),
             format!("deps {PROFILE} {PREFIX}"),
             format!("validate {PROFILE} Game"),

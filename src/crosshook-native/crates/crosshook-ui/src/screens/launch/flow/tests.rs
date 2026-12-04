@@ -56,6 +56,8 @@ struct Backend {
     repair_reply: Option<RepairStatus>,
     /// The dry-run result; `None` fails it.
     preview: Option<crate::bridge::DryRun>,
+    /// The next target loads fail.
+    fail_target: bool,
 }
 
 #[derive(Clone, Default)]
@@ -94,6 +96,12 @@ fn target() -> LaunchTarget {
 impl LaunchPort for Fake {
     fn load_target(&self, name: String) -> LocalFuture<Result<LaunchTarget, ServiceError>> {
         self.log(format!("target {name}"));
+        if self.0.borrow().fail_target {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Validation { field: "profile" },
+                "unreadable",
+            ))));
+        }
         Box::pin(ready(Ok(target())))
     }
     fn offline_readiness(&self, name: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {
@@ -403,6 +411,7 @@ fn a_game_launch_runs_gate_validation_and_start_through_the_service(cx: &mut Tes
         o.fake.calls(),
         [
             format!("target {PROFILE}"),
+            format!("preview {PROFILE}"),
             format!("repair-status {PREFIX}"),
             format!("deps {PROFILE} {PREFIX}"),
             format!("validate {PROFILE} Game"),
@@ -691,3 +700,4 @@ fn a_reset_during_the_gate_check_drops_the_pending_launch(cx: &mut TestAppContex
 mod gate_restore;
 mod reports;
 mod settle;
+mod summary;

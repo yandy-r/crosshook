@@ -49,8 +49,10 @@ mod gate;
 mod reports;
 mod sessions;
 mod settle;
+mod summary;
 
 pub use settle::BeforeLaunch;
+pub use summary::CommandSummary;
 
 pub use gate::install_error_text;
 pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
@@ -95,6 +97,11 @@ pub struct LaunchFlow {
     target_generation: u64,
     /// A launch requested before the target loaded; it runs once the target arrives.
     pending_launch: Option<LaunchAction>,
+    /// A target load is in flight; only then may a launch wait for the target.
+    target_loading: bool,
+    /// Bumped per reset and profile switch; a launch still waiting on option writes
+    /// starts only while its generation is current.
+    launch_generation: u64,
     gate: DepGate,
     prefix_deps: Option<Entity<PrefixDepsPanel>>,
     gate_modal: Option<ModalId>,
@@ -111,6 +118,10 @@ pub struct LaunchFlow {
     preview_generation: u64,
     /// A dry-run is being built.
     preview_loading: bool,
+    /// The Overview's effective-command line, rebuilt whenever the target loads.
+    summary: CommandSummary,
+    /// Bumped per summary request and profile switch; an older summary is ignored.
+    summary_generation: u64,
     announced: String,
     /// Last phase seen by the announcement gate; idle profile/config loads stay quiet.
     pipeline_phase: LaunchPhase,
@@ -182,6 +193,8 @@ impl LaunchFlow {
             target: None,
             target_generation: 0,
             pending_launch: None,
+            target_loading: false,
+            launch_generation: 0,
             before_launch: None,
             gate: DepGate::default(),
             prefix_deps,
@@ -193,6 +206,8 @@ impl LaunchFlow {
             diagnostic: None,
             preview_generation: 0,
             preview_loading: false,
+            summary: CommandSummary::Unavailable,
+            summary_generation: 0,
             announced: String::new(),
             pipeline_phase: LaunchPhase::Idle,
             trainer_sink: None,
@@ -321,10 +336,13 @@ impl LaunchFlow {
         }
         self.profile = name.clone();
         self.target = None;
+        self.target_loading = false;
         self.pending_launch = None;
+        self.launch_generation += 1;
         self.warnings.reduce(WarningsIntent::Clear);
         self.diagnostic = None;
         let _ = self.cancel_preview();
+        self.clear_summary();
         self.target_generation += 1;
         let generation = self.target_generation;
         let scope = GateScope {
@@ -352,6 +370,7 @@ impl LaunchFlow {
     }
 
     fn load_target(&mut self, name: String, generation: u64, cx: &mut Context<Self>) {
+        self.target_loading = true;
         call(
             cx,
             self.host.launch.load_target(name),
@@ -359,11 +378,13 @@ impl LaunchFlow {
                 if flow.target_generation != generation {
                     return;
                 }
+                flow.target_loading = false;
                 match result {
                     Ok(target) => flow.apply_target(target, cx),
                     Err(error) => {
                         tracing::warn!(kind = ?error.kind, "launch target could not be loaded");
                         flow.target = None;
+                        flow.clear_summary();
                         if flow.pending_launch.take().is_some() {
                             flow.toast_info(TARGET_FAILED, cx);
                         }
@@ -390,8 +411,10 @@ impl LaunchFlow {
         self.sync_prefix_scope(&target.gate, cx);
         self.gate_intent(GateIntent::ScopeChanged(target.gate.clone()), cx);
         self.target = Some(target);
+        self.refresh_summary(cx);
         if let Some(action) = self.pending_launch.take() {
-            self.request_launch(action, cx);
+            // The writes already settled before the launch queued for the target.
+            self.launch_now(action, cx);
         }
         cx.notify();
     }
@@ -437,8 +460,14 @@ impl LaunchFlow {
     fn launch_now(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
         self.refresh_platform(cx);
         if self.target.is_none() && self.profile.is_some() {
-            // The target is still loading (a profile switch): launch once it arrives.
-            self.pending_launch = Some(action);
+            if self.target_loading {
+                // The target is still loading (a profile switch): launch once it arrives.
+                self.pending_launch = Some(action);
+            } else {
+                // The last load failed and none is in flight: never queue a launch that a
+                // much later reload would start.
+                self.toast_info(TARGET_FAILED, cx);
+            }
             return;
         }
         let allowed = match action {
@@ -485,6 +514,8 @@ impl LaunchFlow {
         // A gate check still in flight must not launch after the reset: Cancel drops its
         // operation, so a late reply is ignored. (A running install keeps its modal.)
         self.pending_launch = None;
+        // A launch still waiting on option writes must not start after the reset either.
+        self.launch_generation += 1;
         self.gate_intent(GateIntent::Cancel, cx);
         self.panel
             .update(cx, |panel, cx| panel.apply(LaunchIntent::ResetSession, cx));
