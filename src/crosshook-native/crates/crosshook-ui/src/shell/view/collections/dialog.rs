@@ -28,7 +28,6 @@ pub(super) struct Dialog {
     description: String,
     refused: Option<(String, String)>,
     busy: bool,
-    confirm_delete: bool,
 }
 
 impl Dialog {
@@ -92,7 +91,6 @@ impl Shell {
             description,
             refused: None,
             busy: false,
-            confirm_delete: false,
         });
         let state = self.collections.dialog.clone();
         let name_input = self.collections.name_input.clone();
@@ -141,14 +139,13 @@ impl Shell {
                             && dialog.error(&rows).is_none()
                             && !dialog.busy,
                         dialog.busy,
-                        dialog.confirm_delete,
                         dialog.name.clone(),
                         dialog.description.clone(),
                     )
                 }) else {
                     return gpui::div().into_any_element();
                 };
-                let (is_edit, error, can_save, busy, confirm_delete, name, description) = snapshot;
+                let (is_edit, error, can_save, busy, name, description) = snapshot;
                 let mut field =
                     |focus: &mut crosshook_widgets::focus::FocusLayer,
                      suffix: &'static str,
@@ -256,30 +253,7 @@ impl Shell {
                     window,
                     cx,
                 );
-                let mut buttons = vec![cancel, save];
-                if is_edit {
-                    let delete_shell = weak.clone();
-                    let delete = dialogs::button(
-                        mcx,
-                        focus,
-                        "delete",
-                        if confirm_delete {
-                            "Confirm delete"
-                        } else {
-                            "Delete collection"
-                        },
-                        ButtonVariant::Secondary,
-                        !busy,
-                        move |_, cx| {
-                            delete_shell
-                                .update(cx, super::Shell::delete_collection_dialog)
-                                .ok();
-                        },
-                        window,
-                        cx,
-                    );
-                    buttons.insert(0, delete);
-                }
+                let buttons = vec![cancel, save];
                 dialogs::frame(&theme, title, vec![name_field, desc_field], buttons)
             },
             cx,
@@ -403,46 +377,6 @@ impl Shell {
             dialog.refused = Some((dialog.name.clone(), one_line(message, 200)));
         }
         cx.notify();
-    }
-
-    /// First press arms the confirm; second deletes and closes.
-    fn delete_collection_dialog(&mut self, cx: &mut Context<Self>) {
-        let armed = {
-            let mut dialog = self.collections.dialog.borrow_mut();
-            let Some(dialog) = dialog.as_mut() else {
-                return;
-            };
-            if !dialog.confirm_delete {
-                dialog.confirm_delete = true;
-                false
-            } else {
-                dialog.busy = true;
-                true
-            }
-        };
-        cx.notify();
-        if !armed {
-            return;
-        }
-        let (Some(port), Some(id)) = (
-            self.host.collections.clone(),
-            self.collections
-                .dialog
-                .borrow()
-                .as_ref()
-                .and_then(|dialog| dialog.editing.clone()),
-        ) else {
-            return;
-        };
-        let delete = port.delete(id);
-        call(cx, delete, |shell: &mut Shell, result, cx| match result {
-            Ok(()) => {
-                shell.close_collection_dialog(cx);
-                shell.reload_collections(cx);
-            }
-            Err(error) => shell.collection_dialog_failed(&error.message, cx),
-        })
-        .detach();
     }
 
     /// Classic's description-retry toast: name saved, description not.

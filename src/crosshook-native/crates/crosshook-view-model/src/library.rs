@@ -36,6 +36,7 @@ pub mod activity;
 #[cfg(feature = "app")]
 mod app;
 pub mod collection_defaults;
+pub mod collection_import;
 pub mod collection_view;
 pub mod collections;
 mod reduce;

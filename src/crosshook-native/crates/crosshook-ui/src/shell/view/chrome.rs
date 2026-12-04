@@ -414,15 +414,25 @@ pub(super) fn collection_row(
         )
 }
 
-/// The New Collection row's face.
-pub(super) fn collection_new_row(theme: &Theme, variant: SidebarVariant) -> Div {
+/// The face of a sidebar collection action (New Collection, Import Preset): its glyph, and
+/// its label when the sidebar shows labels.
+pub(super) fn collection_action_row(
+    theme: &Theme,
+    variant: SidebarVariant,
+    glyph: &'static str,
+    label: &'static str,
+) -> Div {
     let base = div()
         .flex()
         .items_center()
         .gap(theme.spacing(12.0))
         .min_h(theme.length(crosshook_widgets::theme::LengthToken::TouchTargetCompact))
         .rounded(theme.scaled(8.0))
-        .child(styles::text(theme, TextRole::Body).apply(div()).child("+"));
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .child(glyph),
+        );
     if !variant.shows_labels() {
         return base
             .w(theme.scaled(variant.width() - 16.0))
@@ -432,7 +442,7 @@ pub(super) fn collection_new_row(theme: &Theme, variant: SidebarVariant) -> Div 
         styles::text(theme, TextRole::Body)
             .apply(div())
             .text_color(theme.color(ColorToken::TextMuted))
-            .child("New Collection"),
+            .child(label),
     )
 }
 

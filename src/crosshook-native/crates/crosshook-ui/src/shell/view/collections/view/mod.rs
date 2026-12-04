@@ -12,7 +12,7 @@ use crosshook_view_model::library::collection_view::{
 use crosshook_view_model::library::collections::CollectionRow;
 use crosshook_widgets::focus::{A11y, Role, Zone};
 use crosshook_widgets::form::{Field, TextInput};
-use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec};
+use crosshook_widgets::overlay::{ConfirmSpec, DialogRole, DismissPolicy, ModalId, ModalSpec};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -45,7 +45,6 @@ pub(super) struct ViewModal {
     /// Why the last member read failed; cleared by a successful read.
     members_error: Option<String>,
     query: String,
-    confirm_delete: bool,
     /// An export is between its chooser and its write.
     exporting: bool,
     defaults: defaults::DefaultsEditor,
@@ -76,7 +75,6 @@ impl Shell {
             members: None,
             members_error: None,
             query: String::new(),
-            confirm_delete: false,
             exporting: false,
             defaults: defaults::DefaultsEditor::default(),
             busy: false,
@@ -136,7 +134,6 @@ impl Shell {
                         view.members.as_ref().map(Vec::len),
                         shown,
                         view.query.clone(),
-                        view.confirm_delete,
                         view.busy || view.exporting || view.defaults.saving,
                         view.error.clone(),
                         view.members_error.clone(),
@@ -144,8 +141,7 @@ impl Shell {
                 }) else {
                     return div().into_any_element();
                 };
-                let (row, total, shown, query, confirm_delete, busy, error, members_error) =
-                    snapshot;
+                let (row, total, shown, query, busy, error, members_error) = snapshot;
                 let action =
                     |suffix: &str,
                      label: &str,
@@ -302,34 +298,13 @@ impl Shell {
                         cx,
                     ));
                 }
-                if confirm_delete {
-                    buttons.push(action(
-                        "cancel-delete",
-                        "Cancel",
-                        "Cancel delete".to_owned(),
-                        ButtonVariant::Secondary,
-                        !busy,
-                        Box::new(|shell, _, cx| shell.disarm_collection_view_delete(cx)),
-                        focus,
-                        window,
-                        cx,
-                    ));
-                }
                 buttons.push(action(
                     "delete",
-                    if confirm_delete {
-                        "Confirm delete"
-                    } else {
-                        "Delete collection"
-                    },
-                    if confirm_delete {
-                        "Confirm delete".to_owned()
-                    } else {
-                        "Delete collection".to_owned()
-                    },
+                    "Delete collection",
+                    "Delete collection".to_owned(),
                     ButtonVariant::Danger,
                     !busy,
-                    Box::new(|shell, _, cx| shell.delete_from_collection_view(cx)),
+                    Box::new(|shell, _, cx| shell.ask_delete_from_collection_view(cx)),
                     focus,
                     window,
                     cx,
@@ -429,14 +404,38 @@ impl Shell {
         }
     }
 
-    fn disarm_collection_view_delete(&mut self, cx: &mut Context<Self>) {
-        if let Some(view) = self.collections.view.borrow_mut().as_mut() {
-            view.confirm_delete = false;
+    /// Delete collection asks in a destructive confirm stacked on the view (dialog map); only
+    /// Confirm deletes.
+    fn ask_delete_from_collection_view(&mut self, cx: &mut Context<Self>) {
+        let name = {
+            let view = self.collections.view.borrow();
+            let Some(view) = view.as_ref() else {
+                return;
+            };
+            if view.busy {
+                return;
+            }
+            one_line(&view.row.name, 120)
+        };
+        let spec = ConfirmSpec::destructive(
+            &format!("Delete {name}?"),
+            "The collection, its memberships and its launch defaults are removed. Its profiles stay.",
+            "Delete collection",
+        );
+        let weak = cx.weak_entity();
+        let opened = self
+            .overlays
+            .confirm_then(spec, cx, move |confirmed, _, cx| {
+                if confirmed {
+                    weak.update(cx, Shell::delete_from_collection_view).ok();
+                }
+            });
+        if opened.is_none() {
+            tracing::warn!("the delete confirmation did not open: the overlay stack is full");
         }
-        cx.notify();
     }
 
-    /// First press arms; the second deletes the collection and closes.
+    /// Deletes the open collection, then closes the view.
     fn delete_from_collection_view(&mut self, cx: &mut Context<Self>) {
         let id = {
             let mut view = self.collections.view.borrow_mut();
@@ -446,17 +445,12 @@ impl Shell {
             if view.busy {
                 return;
             }
-            if !view.confirm_delete {
-                view.confirm_delete = true;
-                None
-            } else {
-                view.busy = true;
-                view.error = None;
-                Some(view.row.id.clone())
-            }
+            view.busy = true;
+            view.error = None;
+            view.row.id.clone()
         };
         cx.notify();
-        let (Some(id), Some(port)) = (id, self.host.collections.clone()) else {
+        let Some(port) = self.host.collections.clone() else {
             return;
         };
         let delete = port.delete(id);
@@ -472,7 +466,6 @@ impl Shell {
                 Err(error) => {
                     if let Some(view) = shell.collections.view.borrow_mut().as_mut() {
                         view.busy = false;
-                        view.confirm_delete = false;
                         view.error = Some(one_line(&error.message, 200));
                     }
                 }
