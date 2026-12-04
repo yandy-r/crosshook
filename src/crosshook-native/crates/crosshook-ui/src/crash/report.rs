@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::panic::PanicHookInfo;
 
-use crate::platform::renderer::RendererPlan;
+use crate::platform::renderer::{DecisionReason, RendererPlan};
 
 /// Longest panic message kept (an `assert_eq!` on a large value can be huge).
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
@@ -123,6 +123,16 @@ pub fn renderer_summary(plan: &RendererPlan) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "renderer: {}", plan.renderer);
     let _ = writeln!(out, "source: {}", plan.source.as_str());
+    let _ = writeln!(out, "reason: {}", plan.reason.describe());
+    let _ = writeln!(
+        out,
+        "crash marker triggered the fallback: {}",
+        if matches!(plan.reason, DecisionReason::PreviousCrash { .. }) {
+            "yes"
+        } else {
+            "no"
+        }
+    );
     if let Some(attempted) = plan.attempted {
         let _ = writeln!(out, "fallback attempted: {attempted}");
     }
@@ -148,6 +158,8 @@ mod tests {
         RendererPlan {
             renderer: Renderer::Auto,
             source: RequestSource::Default,
+            reason: crate::platform::renderer::DecisionReason::Preferred,
+            gpu: Default::default(),
             attempted: Some(Renderer::Vulkan),
             fallback_reason: Some("window failed".to_owned()),
             applied: vec!["VK_ICD_FILENAMES"],
@@ -168,6 +180,8 @@ mod tests {
         let summary = renderer_summary(&plan());
         for expected in [
             "renderer: auto",
+            "reason: it is the preferred GPU path",
+            "crash marker triggered the fallback: no",
             "fallback attempted: vulkan",
             "fallback reason: window failed",
             "loader variables set: VK_ICD_FILENAMES",

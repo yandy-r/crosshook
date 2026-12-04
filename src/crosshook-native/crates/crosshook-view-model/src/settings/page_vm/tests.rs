@@ -143,7 +143,9 @@ fn renderer_restart_tracks_draft_against_effective_and_override() {
     snap.renderer = RendererInfo {
         persisted: RendererChoice::Auto,
         effective: RendererChoice::Auto,
+        requested: RendererChoice::Auto,
         source: RendererSource::Settings,
+        reason: String::new(),
     };
     let mut vm = SettingsPageModel::new();
     vm.reduce(PageIntent::Loaded(snap));
@@ -157,10 +159,29 @@ fn renderer_restart_tracks_draft_against_effective_and_override() {
     snap.renderer = RendererInfo {
         persisted: RendererChoice::Gl,
         effective: RendererChoice::Vulkan,
+        requested: RendererChoice::Vulkan,
         source: RendererSource::Flag,
+        reason: String::new(),
     };
     let mut vm = SettingsPageModel::new();
     vm.reduce(PageIntent::Loaded(snap));
+    assert!(vm.renderer_restart_needed());
+
+    // `auto` running a fallback renderer: the `auto` draft needs no restart.
+    let mut snap = snapshot();
+    snap.renderer = RendererInfo {
+        persisted: RendererChoice::Auto,
+        effective: RendererChoice::Lavapipe,
+        requested: RendererChoice::Auto,
+        source: RendererSource::Settings,
+        reason: "the previous renderer could not open a window".to_owned(),
+    };
+    let mut vm = SettingsPageModel::new();
+    vm.reduce(PageIntent::Loaded(snap));
+    assert!(!vm.renderer_restart_needed());
+    vm.reduce(PageIntent::Edit(SettingsEdit::Renderer(
+        RendererChoice::Lavapipe,
+    )));
     assert!(vm.renderer_restart_needed());
 }
 

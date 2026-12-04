@@ -194,6 +194,8 @@ mod tests {
         RendererPlan {
             renderer,
             source,
+            reason: crate::platform::renderer::DecisionReason::Preferred,
+            gpu: Default::default(),
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),

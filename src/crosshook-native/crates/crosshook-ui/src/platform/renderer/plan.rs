@@ -14,6 +14,7 @@
 use std::ffi::OsString;
 
 use super::loader::{self, FileProbe, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID};
+use super::select::{select_renderer, CrashState, DecisionReason, GpuFacts};
 use super::{Renderer, RequestSource};
 use crosshook_widgets::text::one_line;
 
@@ -51,6 +52,10 @@ pub struct RendererInputs {
     pub settings: Option<String>,
     /// `[ui].gpu_device`, normalized (`0x` + four hex digits).
     pub gpu_device: Option<String>,
+    /// The GPU environment probe, taken before any loader variable changed.
+    pub gpu: GpuFacts,
+    /// What the crash-loop breaker found.
+    pub crash: CrashState,
 }
 
 /// What Phase A decided and did. Logged once logging exists and kept for
@@ -61,6 +66,10 @@ pub struct RendererPlan {
     pub renderer: Renderer,
     /// Where the request came from.
     pub source: RequestSource,
+    /// Why `renderer` was chosen (M5-03's `auto` decision).
+    pub reason: DecisionReason,
+    /// The GPU environment probe the decision read.
+    pub gpu: GpuFacts,
     /// The renderer a fallback relaunch was launched for. It differs from
     /// `renderer` when that driver turned out unavailable (then `auto`).
     pub attempted: Option<Renderer>,
@@ -94,7 +103,7 @@ pub fn apply(
         warnings.push("ignoring an invalid internal renderer fallback marker".to_owned());
     }
     let attempted = forced;
-    let (mut renderer, source) = match forced {
+    let (requested, source) = match forced {
         Some(renderer) => (renderer, RequestSource::Fallback),
         None => resolve_request(inputs, env, &mut warnings),
     };
@@ -102,6 +111,10 @@ pub fn apply(
     let data_dirs = env
         .get("XDG_DATA_DIRS")
         .map(|v| v.to_string_lossy().into_owned());
+    let decision = select_renderer(requested, source, &inputs.gpu, inputs.crash, |cpu| {
+        loader::loader_env(cpu, data_dirs.as_deref(), probe).is_ok()
+    });
+    let mut renderer = decision.renderer;
     let pairs = match loader::loader_env(renderer, data_dirs.as_deref(), probe) {
         Ok(pairs) => pairs,
         Err(unavailable) => {
@@ -147,6 +160,8 @@ pub fn apply(
     RendererPlan {
         renderer,
         source,
+        reason: decision.reason,
+        gpu: inputs.gpu.clone(),
         attempted,
         fallback_reason: fallback_reason
             .map(|r| one_line(&r.to_string_lossy(), FALLBACK_REASON_MAX)),

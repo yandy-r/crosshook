@@ -69,11 +69,7 @@ impl SettingsScreen {
             Self::readonly_row(
                 theme,
                 "Active renderer",
-                format!(
-                    "{} (from {})",
-                    snapshot.renderer.effective.label(),
-                    snapshot.renderer.source.as_str()
-                ),
+                snapshot.renderer.active_text(),
             ),
             self.select_row(
                 "settings.appearance.log-filter",

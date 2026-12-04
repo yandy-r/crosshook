@@ -1,0 +1,147 @@
+//! The one-time renderer toast (M5-03): when `auto` ended up anywhere but the
+//! preferred hardware path, say which renderer runs and why.
+//!
+//! Pure: the shell shows the text through the central toast system with a
+//! "Renderer settings" action. A renderer the user forced gets no toast.
+
+use super::{DecisionReason, NvidiaExtensionIssue, Renderer, RendererPlan};
+
+/// Toast text, path-free.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RendererNotice {
+    /// "Using … rendering".
+    pub title: String,
+    /// "Because …", plus the fix when there is one.
+    pub body: String,
+}
+
+/// The toast for `plan`, given whether the adapter gpui opened draws on the
+/// CPU (`None` when unknown).
+pub fn renderer_notice(
+    plan: &RendererPlan,
+    software_adapter: Option<bool>,
+) -> Option<RendererNotice> {
+    let software = software_adapter.unwrap_or(plan.renderer.is_cpu());
+    let reason = match &plan.reason {
+        reason if reason.is_auto_fallback() => reason.describe(),
+        DecisionReason::Preferred if software => {
+            "no hardware GPU adapter could draw the window".to_owned()
+        }
+        _ => return None,
+    };
+    let title = match plan.renderer {
+        _ if software => "Using software rendering",
+        Renderer::Gl => "Using OpenGL rendering",
+        _ => "Using GPU rendering",
+    };
+    let mut body = format!("Because {reason}.");
+    if let DecisionReason::NvidiaExtension(issue) = &plan.reason {
+        body.push(' ');
+        body.push_str(&nvidia_fix(issue));
+    }
+    if software {
+        body.push_str(" The interface may feel slower.");
+    }
+    Some(RendererNotice {
+        title: title.to_owned(),
+        body,
+    })
+}
+
+fn nvidia_fix(issue: &NvidiaExtensionIssue) -> String {
+    format!(
+        "Fix: run flatpak update, or install {} from Flathub.",
+        issue.wanted_extension
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::renderer::RequestSource;
+
+    fn plan(renderer: Renderer, reason: DecisionReason) -> RendererPlan {
+        RendererPlan {
+            renderer,
+            source: RequestSource::Default,
+            reason,
+            gpu: Default::default(),
+            attempted: None,
+            fallback_reason: None,
+            applied: Vec::new(),
+            originals: Vec::new(),
+            kept_explicit: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    fn missing() -> DecisionReason {
+        DecisionReason::NvidiaExtension(NvidiaExtensionIssue {
+            description: "the Flatpak NVIDIA GL extension for driver 615.78.08 is not installed"
+                .to_owned(),
+            wanted_extension: "org.freedesktop.Platform.GL.nvidia-615-78-08".to_owned(),
+        })
+    }
+
+    #[test]
+    fn the_preferred_hardware_path_and_forced_renderers_stay_quiet() {
+        assert_eq!(
+            renderer_notice(
+                &plan(Renderer::Auto, DecisionReason::Preferred),
+                Some(false)
+            ),
+            None
+        );
+        assert_eq!(
+            renderer_notice(
+                &plan(Renderer::Lavapipe, DecisionReason::Requested),
+                Some(true)
+            ),
+            None
+        );
+        let user = DecisionReason::UserEnvironment {
+            vars: vec!["DRI_PRIME".to_owned()],
+        };
+        assert_eq!(
+            renderer_notice(&plan(Renderer::Auto, user), Some(true)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_cpu_only_system_explains_software_rendering() {
+        let notice =
+            renderer_notice(&plan(Renderer::Auto, DecisionReason::Preferred), Some(true)).unwrap();
+        assert_eq!(notice.title, "Using software rendering");
+        assert!(notice.body.starts_with("Because no hardware GPU adapter"));
+    }
+
+    #[test]
+    fn the_nvidia_mismatch_names_the_fix() {
+        let notice = renderer_notice(&plan(Renderer::Lavapipe, missing()), None).unwrap();
+        assert_eq!(notice.title, "Using software rendering");
+        assert!(notice.body.contains("flatpak update"));
+        assert!(notice
+            .body
+            .contains("org.freedesktop.Platform.GL.nvidia-615-78-08"));
+        // A hybrid system renders on the other GPU and still gets the fix.
+        let notice = renderer_notice(&plan(Renderer::Auto, missing()), Some(false)).unwrap();
+        assert_eq!(notice.title, "Using GPU rendering");
+        assert!(notice.body.contains("flatpak update"));
+        assert!(!notice.body.contains("slower"));
+    }
+
+    #[test]
+    fn crash_step_downs_say_what_stopped() {
+        let crash = DecisionReason::PreviousCrash {
+            crashed: Renderer::Auto,
+        };
+        let notice = renderer_notice(&plan(Renderer::Gl, crash), Some(false)).unwrap();
+        assert_eq!(notice.title, "Using OpenGL rendering");
+        assert!(notice.body.contains("stopped during startup"));
+        let notice =
+            renderer_notice(&plan(Renderer::Lavapipe, DecisionReason::NoWindow), None).unwrap();
+        assert!(notice.body.contains("could not open a window"));
+        assert!(notice.body.contains("slower"));
+    }
+}

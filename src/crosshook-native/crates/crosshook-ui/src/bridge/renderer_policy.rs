@@ -1,4 +1,5 @@
-//! Phase A hook: reads the renderer and the display/accessibility preferences
+//! Phase A hook: probes the GPU environment, reads the renderer crash markers
+//! (`renderer_breaker`) and the renderer and display/accessibility preferences
 //! (the theme options, the shell layout and the saved panes) from
 //! `settings.toml` and applies the renderer override before CrossHook starts
 //! any thread (`EnvPolicy`, run inside `pre_runtime` after both migrations
@@ -14,7 +15,7 @@ use std::sync::{Arc, OnceLock};
 
 use crosshook_app::bootstrap::{EnvPolicy, PreRuntimeEnv};
 use crosshook_core::platform::inherited_env::{self, InheritedEnvRestore};
-use crosshook_core::platform::HandheldEnv;
+use crosshook_core::platform::{GpuEnvironment, HandheldEnv};
 use crosshook_core::settings::{
     AppSettingsData, ControllerMode, HighContrastPreference, ReducedMotionPreference,
     SettingsStore, UiRenderer,
@@ -24,8 +25,11 @@ use crosshook_widgets::theme::ThemeOptions;
 use super::controller_session::ControllerStartup;
 use super::layout_prefs::layout_prefs;
 use super::pane_prefs::{pane_prefs, PaneState};
+use super::renderer_breaker::Breaker;
 use super::theme_prefs::theme_options;
-use crate::platform::renderer::{self, EnvAccess, FileProbe, RendererInputs, RendererPlan};
+use crate::platform::renderer::{
+    self, EnvAccess, FileProbe, GpuFacts, NvidiaExtensionIssue, RendererInputs, RendererPlan,
+};
 use crate::shell::LayoutPrefs;
 
 /// The display preferences the event loop starts with.
@@ -66,12 +70,27 @@ impl EnvPolicy for StartupEnvPolicy {
         let prefs = read_startup_prefs();
         // The glyph fallback also applies when the settings file is absent or unreadable.
         let handheld = HandheldEnv::detect();
+        // Probed before the plan changes any loader variable, so the
+        // overrides it reports are the user's own (M5-03).
+        let gpu = gpu_facts(&GpuEnvironment::probe());
+        let breaker = if super::bench::enabled() {
+            Breaker::disabled()
+        } else {
+            Breaker::open()
+        };
+        let mut breaker_warnings = Vec::new();
+        let crash = breaker.read(&mut breaker_warnings);
         let inputs = RendererInputs {
             flag: self.flag.clone(),
             settings: prefs.renderer,
             gpu_device: prefs.gpu_device,
+            gpu,
+            crash,
         };
         let mut plan = renderer::apply(&inputs, &mut GuardedEnv(env), &SystemFiles);
+        // Before gpui creates any surface: a run that dies early leaves it.
+        breaker_warnings.extend(breaker.record(&plan));
+        plan.warnings.extend(breaker_warnings);
         plan.warnings.extend(prefs.warning);
         // Before anything spawns: children get the user's loader variables
         // back, not this process's renderer selection (YAN-2521).
@@ -92,6 +111,23 @@ impl EnvPolicy for StartupEnvPolicy {
                 env: handheld,
             },
         });
+    }
+}
+
+/// The probe as the renderer decision's plain inputs (M5-03).
+pub(super) fn gpu_facts(gpu: &GpuEnvironment) -> GpuFacts {
+    GpuFacts {
+        non_nvidia_gpu: gpu.has_non_nvidia_gpu(),
+        nvidia_extension: gpu.nvidia_issue().map(|issue| NvidiaExtensionIssue {
+            description: issue.describe(),
+            wanted_extension: issue.wanted_extension(),
+        }),
+        env_overrides: gpu
+            .env_overrides
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect(),
+        report: gpu.report(),
     }
 }
 
@@ -288,6 +324,30 @@ mod tests {
         assert_eq!(prefs.renderer.as_deref(), Some("gl"));
         assert_eq!(prefs.theme.contrast, Contrast::High);
         assert_eq!(prefs.high_contrast, HighContrastPreference::On);
+    }
+
+    #[test]
+    fn the_probe_maps_to_the_decision_inputs() {
+        use crosshook_core::platform::GpuEnvironmentIssue;
+        let gpu = GpuEnvironment {
+            flatpak: true,
+            pci_vendors: vec!["0x10de".to_owned()],
+            env_overrides: vec![("DRI_PRIME".to_owned(), "1".to_owned())],
+            issues: vec![GpuEnvironmentIssue::NvidiaGlExtensionMissing {
+                host_version: "615.78.08".to_owned(),
+            }],
+            ..GpuEnvironment::default()
+        };
+        let facts = gpu_facts(&gpu);
+        assert!(!facts.non_nvidia_gpu);
+        assert_eq!(facts.env_overrides, ["DRI_PRIME"]);
+        let issue = facts.nvidia_extension.expect("issue");
+        assert_eq!(
+            issue.wanted_extension,
+            "org.freedesktop.Platform.GL.nvidia-615-78-08"
+        );
+        assert!(issue.description.contains("615.78.08"));
+        assert_eq!(facts.report, gpu.report());
     }
 
     // No test here calls the host detectors: `controller_session::resolve` takes their

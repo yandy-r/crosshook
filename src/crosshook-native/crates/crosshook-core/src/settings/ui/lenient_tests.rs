@@ -374,3 +374,9 @@ palette_recent = ["/home/secret/x"]
         "logs: {output}"
     );
 }
+
+#[test]
+fn software_renderer_alias_reads_as_lavapipe() {
+    let settings = parse_ui("renderer = \"software\"");
+    assert_eq!(settings.ui.renderer, UiRenderer::Lavapipe);
+}

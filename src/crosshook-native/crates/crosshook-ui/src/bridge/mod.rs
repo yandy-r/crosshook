@@ -67,6 +67,7 @@ pub(crate) mod profile_history;
 mod profile_write;
 mod proton_manager;
 mod relaunch;
+mod renderer_breaker;
 mod renderer_policy;
 pub mod runtime;
 pub(crate) mod runtime_services;
@@ -167,6 +168,7 @@ pub use streams::{
 };
 
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
+pub use renderer_breaker::{arm_crash_simulation, arm_health_timer};
 pub use session::Session;
 pub use settings::{restart_app, settings_host, AppSettings, SettingsEffects, SettingsPort};
 pub use signals::quit_on_termination;

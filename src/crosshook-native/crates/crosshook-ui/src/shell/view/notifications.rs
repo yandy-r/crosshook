@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
+use crosshook_view_model::settings::SettingsSection;
 use crosshook_widgets::overlay::ToastSpec;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -12,9 +13,11 @@ use gpui::{
 
 use super::Shell;
 use crate::bridge::{app_events, call, Session, StartupJob, StartupNotices, UiEvent};
+use crate::platform::renderer::RendererNotice;
 
 static MIGRATION_SHOWN: AtomicBool = AtomicBool::new(false);
 static VERSION_SCAN_SHOWN: AtomicBool = AtomicBool::new(false);
+static RENDERER_SHOWN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub(super) struct Notifications {
@@ -73,6 +76,28 @@ impl Shell {
             );
         }
         cx.notify();
+    }
+
+    /// The one-time renderer toast (M5-03): why `auto` left the preferred GPU
+    /// path, with an action to the renderer setting.
+    pub(crate) fn show_renderer_notice(&mut self, notice: RendererNotice, cx: &mut Context<Self>) {
+        if !claim(&RENDERER_SHOWN) {
+            return;
+        }
+        let shell = cx.weak_entity();
+        self.overlays.toast_with_action(
+            ToastSpec::warning(notice.title).body(notice.body),
+            "renderer.settings",
+            "Renderer settings",
+            move |_, _, window, cx| {
+                if let Some(shell) = shell.upgrade() {
+                    shell.update(cx, |shell, cx| {
+                        shell.navigate_to_settings_section(SettingsSection::Appearance, window, cx);
+                    });
+                }
+            },
+            cx,
+        );
     }
 
     pub(super) fn metadata_banner(&self, theme: &Theme) -> Option<AnyElement> {

@@ -244,6 +244,8 @@ fn debug_reports_counts_without_palette_ids_or_unknown_keys_and_values() {
 fn legacy_renderer_spellings_read_as_their_adr_0006_equivalents() {
     assert_eq!(UiRenderer::parse("wgpu"), Some(UiRenderer::Vulkan));
     assert_eq!(UiRenderer::parse("tiny-skia"), Some(UiRenderer::LlvmpipeGl));
+    assert_eq!(UiRenderer::parse("software"), Some(UiRenderer::Lavapipe));
+    assert_eq!(UiRenderer::Lavapipe.as_str(), "lavapipe");
     assert_eq!(UiRenderer::Vulkan.as_str(), "vulkan");
     assert_eq!(UiRenderer::LlvmpipeGl.as_str(), "llvmpipe-gl");
 }

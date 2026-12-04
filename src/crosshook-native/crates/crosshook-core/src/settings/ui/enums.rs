@@ -103,13 +103,14 @@ impl UiRenderer {
     /// Parse an exact persisted value, without trimming or case folding.
     ///
     /// The pre-ADR-0006 spellings `wgpu` and `tiny-skia` (never written by a
-    /// shipped UI) are read as [`Self::Vulkan`] and [`Self::LlvmpipeGl`].
+    /// shipped UI) are read as [`Self::Vulkan`] and [`Self::LlvmpipeGl`], and
+    /// `software` (M5-03's documented alias) as [`Self::Lavapipe`].
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "auto" => Some(Self::Auto),
             "vulkan" | "wgpu" => Some(Self::Vulkan),
             "gl" => Some(Self::Gl),
-            "lavapipe" => Some(Self::Lavapipe),
+            "lavapipe" | "software" => Some(Self::Lavapipe),
             "llvmpipe-gl" | "tiny-skia" => Some(Self::LlvmpipeGl),
             _ => None,
         }

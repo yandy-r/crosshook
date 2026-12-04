@@ -56,6 +56,7 @@ fn inputs(flag: Option<&str>, settings: Option<&str>) -> RendererInputs {
         flag: flag.map(str::to_owned),
         settings: settings.map(str::to_owned),
         gpu_device: None,
+        ..RendererInputs::default()
     }
 }
 

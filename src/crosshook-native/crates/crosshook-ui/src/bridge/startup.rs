@@ -101,6 +101,8 @@ impl Started {
             .block_on(runtime.spawn(async move {
                 let (_, finished) =
                     tokio::join!(settings_writer.flush_palette(), shutdown_app(&app));
+                // A clean exit is not a renderer crash (M5-03).
+                let _ = tokio::task::spawn_blocking(super::renderer_breaker::disarm).await;
                 finished
             }))
             .unwrap_or(false);
@@ -179,6 +181,8 @@ pub(super) fn missing_plan() -> RendererPlan {
     RendererPlan {
         renderer: Renderer::Auto,
         source: RequestSource::Default,
+        reason: crate::platform::renderer::DecisionReason::Preferred,
+        gpu: Default::default(),
         attempted: None,
         fallback_reason: None,
         applied: Vec::new(),
@@ -195,9 +199,11 @@ fn log_plan(plan: &RendererPlan) {
     tracing::info!(
         renderer = %plan.renderer,
         source = plan.source.as_str(),
+        reason = %plan.reason.describe(),
         applied = ?plan.applied,
         kept_explicit = ?plan.kept_explicit,
         fallback_reason = plan.fallback_reason.as_deref().unwrap_or(""),
         "renderer selected"
     );
+    tracing::info!(gpu = %plan.gpu.report.trim_end().replace('\n', "; "), "gpu environment");
 }

@@ -33,14 +33,34 @@ pub struct RecentFiles {
 
 /// Renderer state the Appearance section shows: what is persisted, what
 /// this process actually runs, and where the request came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RendererInfo {
     /// `[ui].renderer` as stored.
     pub persisted: RendererChoice,
     /// Renderer this process runs with (the bridge plan).
     pub effective: RendererChoice,
+    /// The request `effective` came from: `Auto` when the automatic decision
+    /// picked it (M5-03), so a draft of `auto` needs no restart even while
+    /// `auto` runs a fallback renderer.
+    pub requested: RendererChoice,
     /// Where the effective request came from.
     pub source: RendererSource,
+    /// Why the effective renderer was chosen, as a path-free clause
+    /// ("it is the preferred GPU path"); empty when unknown.
+    pub reason: String,
+}
+
+impl RendererInfo {
+    /// The Appearance section's "Active renderer" line: the renderer, where
+    /// the request came from and, when known, why (M5-03).
+    pub fn active_text(&self) -> String {
+        let base = format!("{} (from {})", self.effective.label(), self.source.as_str());
+        if self.reason.is_empty() {
+            base
+        } else {
+            format!("{base}, because {}", self.reason)
+        }
+    }
 }
 
 impl Default for RendererInfo {
@@ -48,7 +68,9 @@ impl Default for RendererInfo {
         Self {
             persisted: RendererChoice::Auto,
             effective: RendererChoice::Auto,
+            requested: RendererChoice::Auto,
             source: RendererSource::Default,
+            reason: String::new(),
         }
     }
 }

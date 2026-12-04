@@ -117,11 +117,11 @@ impl SettingsPageModel {
         self.steam_key_notice
     }
 
-    /// Whether the renderer draft differs from the running renderer, so
+    /// Whether the renderer draft differs from the running request, so
     /// a restart is needed. An active flag/env override also needs the
     /// banner: the persisted value cannot apply while it wins.
     pub fn renderer_restart_needed(&self) -> bool {
-        self.draft.renderer != self.snapshot.renderer.effective
+        self.draft.renderer != self.snapshot.renderer.requested
             || self.snapshot.renderer.source.overrides_settings()
                 && self.draft.renderer != self.snapshot.renderer.persisted
     }
