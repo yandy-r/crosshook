@@ -292,4 +292,20 @@ mod tests {
         assert!(crate::compound_text_to_utf8(&[27, 99]).is_err());
         assert!(crate::compound_text_to_utf8(&[27]).is_err());
     }
+
+    #[test]
+    fn every_truncation_decodes_or_fails_without_a_panic() {
+        const COMP: &[u8] = &[
+            97, 27, 37, 71, 240, 159, 142, 174, 27, 37, 64, 27, 45, 76, 224, 27, 36, 40, 67, 71,
+            81, 27, 40, 66, 32, 27, 36, 41, 65, 0xD6, 0xD0, 27, 36, 66, 70, 59,
+        ];
+        for end in 0..=COMP.len() {
+            let _ = crate::compound_text_to_utf8(&COMP[..end]);
+        }
+        // A UTF-8 segment cut before its terminator keeps what arrived.
+        assert_eq!(
+            crate::compound_text_to_utf8(&[27, 37, 71, 65]).unwrap(),
+            "A"
+        );
+    }
 }
