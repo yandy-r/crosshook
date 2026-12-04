@@ -7,11 +7,13 @@
 //! `ProfileWriter` through the editor) are real; only the readiness probe is silenced and the
 //! editor's host lookups are answered locally (`isolated_editor_runner`).
 //!
+//! - `auto_load`: the startup report's auto-load profile selected in the Library (YAN-3103).
 //! - `rig`: the shell over a fixture app, the gateable first-run read and the wizard walkers.
 //! - `tests`: first run, Library Add game, Settings, the command palette.
 //! - `startup_notice`: the wizard with a startup notice, and an entry opening it before the
 //!   first-run answer.
 
+mod auto_load;
 mod rig;
 mod startup_notice;
 mod tests;

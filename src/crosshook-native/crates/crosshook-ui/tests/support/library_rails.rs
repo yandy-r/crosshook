@@ -105,6 +105,7 @@ pub(super) fn library_host() -> LibraryHost {
         crud: None,
         selection: Some(Rc::new(Fixture)),
         collections: None,
+        auto_load: None,
     }
 }
 

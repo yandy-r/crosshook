@@ -22,8 +22,11 @@
 //!   [`LibraryHost::add_game`], which the shell fills; a profile it creates becomes the selection
 //!   ([`LibraryScreen::select_created`], Classic `handleAddGameComplete`). Steam import (and
 //!   the command palette, M4-10) are later issues: their controls are disabled with a tooltip.
+//! - The startup report's auto-load profile is selected once the list has loaded
+//!   ([`auto_load`], Classic `ProfileContext.tsx`).
 
 mod actions;
+mod auto_load;
 mod card;
 mod collections;
 pub(crate) use card::display_name;
@@ -58,6 +61,7 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 
 pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
+pub use auto_load::AutoLoadFn;
 pub use toolbar::SEARCH_ID;
 
 use crate::bridge::{self, CollectionsPort, EffectRunner, UiEvent};
@@ -110,6 +114,8 @@ pub struct LibraryHost {
     pub selection: Option<Rc<dyn EffectRunner<Selection>>>,
     /// Collection membership for the card menu's Add to collection. `None` disables it.
     pub collections: Option<Rc<dyn CollectionsPort>>,
+    /// Reads the startup report's auto-load profile once, at mount. `None` selects nothing.
+    pub auto_load: Option<AutoLoadFn>,
 }
 
 /// The Library page's state: the view-model, the search field, the two virtual lists and the
@@ -137,6 +143,8 @@ pub struct LibraryScreen {
     rows: VirtualListState,
     /// Notices already shown as toasts.
     notices_seen: u64,
+    /// The startup auto-load selection, until it is applied or skipped.
+    auto_load: auto_load::AutoLoad,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -184,6 +192,7 @@ impl LibraryScreen {
                 0,
             ),
             notices_seen: 0,
+            auto_load: auto_load::AutoLoad::Done,
             _events: events,
             _subscriptions: subscriptions,
         };
@@ -195,6 +204,7 @@ impl LibraryScreen {
         ] {
             screen.send(intent, cx);
         }
+        screen.start_auto_load(host.auto_load.as_ref(), cx);
         screen
     }
 
@@ -222,10 +232,16 @@ impl LibraryScreen {
             self,
             intent,
             |screen| &mut screen.vm,
-            Self::sync_inspector,
+            Self::after_reduce,
             &runner,
             cx,
         );
+    }
+
+    /// Runs after every view-model change: the pending startup auto-load, then the inspector.
+    fn after_reduce(&mut self, cx: &mut Context<Self>) {
+        self.apply_auto_load(cx);
+        self.sync_inspector(cx);
     }
 
     /// Selects the profile the wizard just created (Classic `handleAddGameComplete`) and reloads

@@ -24,6 +24,7 @@ use crate::shell::{Shell, ShellHost};
 mod a11y;
 mod add_game;
 mod audit;
+mod auto_load;
 mod collections;
 pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
@@ -215,6 +216,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         crud: None,
         selection: None,
         collections: None,
+        auto_load: None,
     };
     let host = ShellHost {
         prefs: LayoutPrefs {

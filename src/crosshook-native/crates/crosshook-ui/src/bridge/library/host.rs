@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::screens::library::{LibraryHost, LibraryScreen};
+use crate::screens::library::{AutoLoadFn, LibraryHost, LibraryScreen};
 
 use super::{crud, selection, AppLibrary, LibraryEffects};
 use crate::bridge::{app_events, AppCollections, AppCoverArt, Session};
@@ -29,5 +29,24 @@ pub fn library_host(session: &Session) -> LibraryHost {
         crud: Some(crud::factory(session.clone())),
         selection: Some(Rc::new(selection::SelectionEffects(session.clone()))),
         collections: Some(Rc::new(AppCollections::new(session))),
+        auto_load: Some(auto_load(session)),
     }
+}
+
+/// Reads the startup report's auto-load profile (recomputed from the settings and the profile
+/// list on each read). A failed read selects nothing, so it never blocks the Library.
+fn auto_load(session: &Session) -> AutoLoadFn {
+    let session = session.clone();
+    Rc::new(move || {
+        let snapshot = session.startup_snapshot();
+        Box::pin(async move {
+            match snapshot.await {
+                Ok(snapshot) => snapshot.auto_load_profile,
+                Err(error) => {
+                    tracing::warn!(%error, "the startup report could not be read; no profile is auto-loaded");
+                    None
+                }
+            }
+        })
+    })
 }
