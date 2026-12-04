@@ -2,6 +2,7 @@
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
+use crosshook_core::protondb::ProtonDbEndpoints;
 
 mod lookup;
 mod suggestions;
@@ -16,12 +17,25 @@ const SUGGESTION_DISMISSAL_RETENTION_DAYS: u32 = 30;
 pub struct ProtonDbService {
     metadata: MetadataStore,
     profiles: ProfileStore,
+    endpoints: ProtonDbEndpoints,
 }
 
 impl ProtonDbService {
     /// Creates a service using the application's existing stores.
     pub fn new(metadata: MetadataStore, profiles: ProfileStore) -> Self {
-        Self { metadata, profiles }
+        Self {
+            metadata,
+            profiles,
+            endpoints: ProtonDbEndpoints::default(),
+        }
+    }
+
+    /// Points live lookups at `endpoints`; they still pass core's ProtonDB
+    /// URL rule, so tests use a loopback origin to force a failed lookup.
+    #[cfg(test)]
+    pub(crate) fn with_endpoints(mut self, endpoints: ProtonDbEndpoints) -> Self {
+        self.endpoints = endpoints;
+        self
     }
 }
 

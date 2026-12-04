@@ -1,8 +1,11 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{Duration as ChronoDuration, Utc};
+use reqwest::Url;
 
 use crate::metadata::MetadataStore;
+use crate::net::{build_client, is_public_https_url, read_body_limited, send_checked};
 
 use super::parse::parse_rss_items;
 use super::{
@@ -16,7 +19,7 @@ pub(super) fn wordpress_rss_search_url(
     game_name: &str,
 ) -> Result<String, DiscoveryError> {
     let mut url = reqwest::Url::parse(base_url)
-        .map_err(|e| DiscoveryError::ParseError(format!("invalid base_url {base_url:?}: {e}")))?;
+        .map_err(|e| DiscoveryError::ParseError(format!("invalid base_url: {e}")))?;
     url.query_pairs_mut()
         .append_pair("s", game_name.trim())
         .append_pair("feed", "rss2");
@@ -36,18 +39,36 @@ pub(super) fn build_fetch_url(
     }
 }
 
+/// Fetches `url` under the public-HTTPS rule and caches the parsed items.
+///
+/// The source URL comes from user-editable settings, so it is re-checked
+/// here, at the network boundary, and every redirect target is checked by
+/// the same rule.
 pub(super) async fn fetch_and_cache_search(
     metadata_store: &MetadataStore,
     url: &str,
     cache_key: &str,
 ) -> Result<Vec<RssItem>, DiscoveryError> {
-    let client = http_client()?;
+    fetch_and_cache_search_with(
+        metadata_store,
+        http_client()?,
+        &is_public_https_url,
+        url,
+        cache_key,
+    )
+    .await
+}
 
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(DiscoveryError::Network)?;
+/// [`fetch_and_cache_search`] with an explicit client and URL rule. The
+/// client must have been built with the same rule.
+pub(super) async fn fetch_and_cache_search_with(
+    metadata_store: &MetadataStore,
+    client: &reqwest::Client,
+    rule: &(dyn Fn(&Url) -> bool + Send + Sync),
+    url: &str,
+    cache_key: &str,
+) -> Result<Vec<RssItem>, DiscoveryError> {
+    let response = send_checked(client, url, rule).await?;
 
     // Content-Type validation: reject non-XML responses (captive portal mitigation).
     if let Some(content_type) = response.headers().get(reqwest::header::CONTENT_TYPE) {
@@ -59,28 +80,11 @@ pub(super) async fn fetch_and_cache_search(
         }
     }
 
-    // Response size guard.
-    if let Some(len) = response.content_length() {
-        if len as usize > MAX_RESPONSE_BYTES {
-            return Err(DiscoveryError::ParseError(format!(
-                "response body exceeds {MAX_RESPONSE_BYTES} byte limit ({len} bytes)"
-            )));
-        }
-    }
-
-    let body = response
+    let response = response
         .error_for_status()
-        .map_err(DiscoveryError::Network)?
-        .text()
-        .await
-        .map_err(DiscoveryError::Network)?;
-
-    if body.len() > MAX_RESPONSE_BYTES {
-        return Err(DiscoveryError::ParseError(format!(
-            "response body exceeds {MAX_RESPONSE_BYTES} byte limit ({} bytes)",
-            body.len()
-        )));
-    }
+        .map_err(|error| DiscoveryError::Network(error.without_url()))?;
+    let bytes = read_body_limited(response, MAX_RESPONSE_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
 
     let mut items = parse_rss_items(&body)?;
     items.truncate(MAX_CACHED_ITEMS);
@@ -108,11 +112,11 @@ fn http_client() -> Result<&'static reqwest::Client, DiscoveryError> {
         return Ok(client);
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(DiscoveryError::Network)?;
+    let client = build_client(
+        Duration::from_secs(REQUEST_TIMEOUT_SECS),
+        Arc::new(is_public_https_url),
+    )
+    .map_err(|error| DiscoveryError::Network(error.without_url()))?;
 
     let _ = HTTP_CLIENT.set(client);
     Ok(HTTP_CLIENT

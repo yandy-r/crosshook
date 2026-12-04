@@ -44,7 +44,7 @@ fn empty_app_id_short_circuits_to_default_result() {
 
 #[test]
 fn stale_cache_is_returned_when_live_lookup_fails() {
-    let app_id = "invalid app id";
+    let app_id = "1245620";
     let store = MetadataStore::open_in_memory().expect("open metadata store");
     let stale_payload = ProtonDbLookupResult {
         app_id: String::new(),
@@ -70,7 +70,13 @@ fn stale_cache_is_returned_when_live_lookup_fails() {
         )
         .expect("seed expired cache entry");
 
-    let result = runtime().block_on(super::lookup_protondb(&store, app_id, false));
+    // A closed loopback endpoint fails the live lookup without real network.
+    let result = runtime().block_on(super::lookup_protondb_with_endpoints(
+        &store,
+        app_id,
+        false,
+        &super::ProtonDbEndpoints::with_base("http://127.0.0.1:9"),
+    ));
 
     let cache = result.cache.as_ref().expect("cache metadata");
     let snapshot = result.snapshot.as_ref().expect("cached snapshot");

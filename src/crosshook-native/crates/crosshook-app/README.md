@@ -538,10 +538,21 @@ import is already running`) and writes, spawns and publishes nothing. The
 - **Errors.** Mappers for `CommunityTapError`, `LutrisImportError` and
   `WorkspacePathError` return sanitized messages (no paths, git stderr or
   SQL); user-entered validation text is kept verbatim.
+- **Fetch policy.** Core checks every request URL at the network boundary
+  and every redirect target (at most 5 hops) with the same rule. External
+  search sources must be `https` with a public host and no userinfo:
+  `localhost` names and loopback, private, link-local, CGNAT, unspecified and
+  broadcast IP literals are refused (the rule checks the URL, not the address
+  a name resolves to). ProtonDB requests go only to `https://www.protondb.com`
+  on the default port. Response bodies are read through a streamed byte cap
+  (external search 1 MiB; ProtonDB summary and counts 64 KiB, report feed
+  8 MiB), so an oversized or undeclared body stops at the cap. ProtonDB app
+  ids must be non-zero 1–12 digit ASCII decimals before any URL or cache key
+  is built; any other id returns the empty result without a cache read or
+  request. A refused URL, oversized body or network failure takes the usual
+  stale-cache fallback, and errors carry no URL.
 - **Unchanged.** External search keeps its 1 h cache TTL, ProtonDB its 6 h TTL
-  and stale fallback, dismissals their 30-day retention. Private-host and
-  redirect policy, strict numeric ProtonDB app ids and revalidating external
-  sources at fetch time remain tracked follow-ups.
+  and stale fallback, dismissals their 30-day retention.
 
 ### Steam library import
 

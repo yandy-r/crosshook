@@ -31,8 +31,23 @@ static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 #[derive(Debug)]
 pub(crate) enum DiscoveryError {
+    /// A transport or HTTP status error. Built with its URL stripped.
     Network(reqwest::Error),
     ParseError(String),
+    /// The source URL, or a redirect target, failed the public-HTTPS rule.
+    DisallowedUrl,
+    /// The response body exceeded [`MAX_RESPONSE_BYTES`].
+    TooLarge,
+}
+
+impl From<crate::net::FetchError> for DiscoveryError {
+    fn from(error: crate::net::FetchError) -> Self {
+        match error {
+            crate::net::FetchError::DisallowedUrl => Self::DisallowedUrl,
+            crate::net::FetchError::TooLarge => Self::TooLarge,
+            crate::net::FetchError::Network(error) => Self::Network(error),
+        }
+    }
 }
 
 impl fmt::Display for DiscoveryError {
@@ -40,6 +55,8 @@ impl fmt::Display for DiscoveryError {
         match self {
             Self::Network(error) => write!(f, "network error: {error}"),
             Self::ParseError(message) => write!(f, "parse error: {message}"),
+            Self::DisallowedUrl => write!(f, "source URL is not allowed"),
+            Self::TooLarge => write!(f, "response body exceeds {MAX_RESPONSE_BYTES} byte limit"),
         }
     }
 }
