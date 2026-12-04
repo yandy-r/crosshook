@@ -4,6 +4,8 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 
+use tokio::process::Command;
+
 /// One git process to run. Core owns argv and env; the runner only executes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitInvocation {
@@ -15,6 +17,20 @@ pub struct GitInvocation {
     pub env: BTreeMap<String, String>,
     /// Working directory (`None` for clone).
     pub directory: Option<PathBuf>,
+}
+
+impl GitInvocation {
+    /// Keep only the explicit Git environment. Native SSH still uses inherited
+    /// non-Git variables such as HOME, PATH and SSH_AUTH_SOCK.
+    pub fn strip_inherited_git_env(&self, command: &mut Command) {
+        for (key, _) in std::env::vars_os() {
+            if key.as_encoded_bytes().starts_with(b"GIT_")
+                && !key.to_str().is_some_and(|key| self.env.contains_key(key))
+            {
+                command.env_remove(key);
+            }
+        }
+    }
 }
 
 /// Captured result of a finished git process. A non-zero exit is `success == false`, not an error.

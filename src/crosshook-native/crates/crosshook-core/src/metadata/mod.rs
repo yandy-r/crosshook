@@ -90,7 +90,7 @@ mod trainer_hash_tests;
 #[cfg(test)]
 mod version_store_tests;
 
-pub use community_index::degraded_catalog_from_taps;
+pub use community_index::{degraded_catalog_from_taps, degraded_catalog_from_workspaces};
 pub use config_history_hmac::KEY_FILE_NAME as CONFIG_HISTORY_KEY_FILE_NAME;
 pub use game_image_store::GameImageCacheRow;
 pub use health_store::HealthSnapshotRow;

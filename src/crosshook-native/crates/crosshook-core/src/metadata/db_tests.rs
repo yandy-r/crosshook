@@ -3,9 +3,15 @@ use crate::metadata::MetadataStore;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use tempfile::tempdir;
 
+const FUTURE_VERSION: u32 = SUPPORTED_MAX_VERSION + 1;
+
 fn seed(path: &Path, version: u32) -> Connection {
     let conn = Connection::open(path).unwrap();
-    migrations::run_migrations(&conn).unwrap();
+    if version < SUPPORTED_MAX_VERSION {
+        migrations::run_migrations_through_29(&conn, 0).unwrap();
+    } else {
+        migrations::run_migrations(&conn).unwrap();
+    }
     if version < 27 {
         conn.execute_batch("DROP TABLE prefix_version_restore_journal;")
             .unwrap();
@@ -26,13 +32,16 @@ fn schema(path: &Path) -> u32 {
 fn newer_is_readable_typed_readonly_and_byte_identical() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("metadata.db");
-    drop(seed(&path, 30));
+    drop(seed(&path, FUTURE_VERSION));
     fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
     let before = fs::read(&path).unwrap();
     let store = MetadataStore::with_path(&path).unwrap();
-    assert_eq!(store.status(), newer_status(30));
+    assert_eq!(store.status(), newer_status(FUTURE_VERSION));
     assert!(store.is_available());
-    assert_eq!(store.with_sqlite_conn("read", version).unwrap(), 30);
+    assert_eq!(
+        store.with_sqlite_conn("read", version).unwrap(),
+        FUTURE_VERSION
+    );
     assert!(matches!(
         store.with_sqlite_conn("write", |conn| {
             conn.execute("CREATE TABLE forbidden(id)", [])?;
@@ -66,7 +75,7 @@ fn newer_is_readable_typed_readonly_and_byte_identical() {
 fn newer_live_wal_reads_uncheckpointed_data() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("metadata.db");
-    let writer = seed(&path, 30);
+    let writer = seed(&path, FUTURE_VERSION);
     writer.pragma_update(None, "journal_mode", "WAL").unwrap();
     writer.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
     writer
@@ -81,13 +90,13 @@ fn newer_live_wal_reads_uncheckpointed_data() {
         .unwrap();
     assert_eq!(text, "live");
     assert_eq!(before, fs::read(&path).unwrap());
-    assert_eq!(store.status(), newer_status(30));
+    assert_eq!(store.status(), newer_status(FUTURE_VERSION));
     assert!(backup::files(&path).is_empty());
 }
 
 #[test]
 fn equal_and_fresh_no_backup_older_has_durable_private_snapshot() {
-    for from in [0, 27, 28, 29] {
+    for from in [0, 27, 28, 29, SUPPORTED_MAX_VERSION] {
         let dir = tempdir().unwrap();
         let path = dir.path().join("metadata.db");
         if from != 0 {
@@ -95,9 +104,12 @@ fn equal_and_fresh_no_backup_older_has_durable_private_snapshot() {
         }
         let store = MetadataStore::with_path(&path).unwrap();
         assert_eq!(store.status(), MetadataStatus::Ok);
-        assert_eq!(schema(&path), 29);
+        assert_eq!(schema(&path), SUPPORTED_MAX_VERSION);
         let files = store.backup_files();
-        assert_eq!(files.len(), usize::from(from == 27 || from == 28));
+        assert_eq!(
+            files.len(),
+            usize::from(from > 0 && from < SUPPORTED_MAX_VERSION)
+        );
         if let Some(backup) = files.first() {
             assert_eq!(schema(backup), from);
             assert!(fs::metadata(backup).unwrap().len() > 0);
@@ -176,8 +188,8 @@ fn schema_status_exact_json_and_extended_readonly_mapping() {
     for (status, json) in [
         (MetadataStatus::Ok, serde_json::json!({"state":"ok"})),
         (
-            newer_status(30),
-            serde_json::json!({"state":"newer_schema","found":30,"supported":29}),
+            newer_status(FUTURE_VERSION),
+            serde_json::json!({"state":"newer_schema","found":FUTURE_VERSION,"supported":SUPPORTED_MAX_VERSION}),
         ),
         (
             MetadataStatus::Disabled {
@@ -204,7 +216,7 @@ fn concurrent_upgrade_after_backup_never_mutates_header() {
         &path,
         |_, _| {
             let other = Connection::open(&path)?;
-            other.pragma_update(None, "user_version", 30)?;
+            other.pragma_update(None, "user_version", FUTURE_VERSION)?;
             other.pragma_update(None, "application_id", 123)?;
             drop(other);
             upgraded = fs::read(&path).unwrap();
@@ -213,7 +225,7 @@ fn concurrent_upgrade_after_backup_never_mutates_header() {
         |_| Ok(()),
     )
     .unwrap();
-    assert_eq!(opened.status, newer_status(30));
+    assert_eq!(opened.status, newer_status(FUTURE_VERSION));
     assert_eq!(upgraded, fs::read(&path).unwrap());
     assert!(backup::files(&path).is_empty());
 }
@@ -276,7 +288,9 @@ fn live_writable_handle_rejects_upgrade_for_all_helper_kinds() {
     let path = dir.path().join("metadata.db");
     let store = MetadataStore::with_path(&path).unwrap();
     let other = Connection::open(&path).unwrap();
-    other.pragma_update(None, "user_version", 30).unwrap();
+    other
+        .pragma_update(None, "user_version", FUTURE_VERSION)
+        .unwrap();
     assert!(matches!(
         store.dismiss_readiness_nag("test", 1),
         Err(MetadataStoreError::ReadOnlyNewerSchema)
@@ -292,7 +306,7 @@ fn live_writable_handle_rejects_upgrade_for_all_helper_kinds() {
         }),
         Err(MetadataStoreError::ReadOnlyNewerSchema)
     ));
-    assert_eq!(store.status(), newer_status(30));
+    assert_eq!(store.status(), newer_status(FUTURE_VERSION));
     assert!(store.get_dismissed_readiness_nags().unwrap().is_empty());
 }
 
@@ -323,7 +337,7 @@ fn clearing_readiness_nag_dismissals_removes_every_row() {
 fn symlink_database_is_rejected() {
     let dir = tempdir().unwrap();
     let real = dir.path().join("real.db");
-    drop(seed(&real, 30));
+    drop(seed(&real, FUTURE_VERSION));
     let link = dir.path().join("metadata.db");
     symlink(&real, &link).unwrap();
     assert!(matches!(
@@ -398,7 +412,7 @@ fn older_live_wal_migrates_with_wal_and_backup_has_live_rows() {
         })
         .unwrap();
     assert_eq!(mode, "wal");
-    assert_eq!(schema(&path), 29);
+    assert_eq!(schema(&path), SUPPORTED_MAX_VERSION);
     let backup = raw_open(&store.backup_files()[0], true).unwrap();
     let value: String = backup
         .query_row("SELECT value FROM live_data", [], |row| row.get(0))

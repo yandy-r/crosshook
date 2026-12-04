@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 use crate::metadata::db;
 
-use super::super::run_migrations;
+use super::super::{run_migrations, run_migrations_through_29, SUPPORTED_MAX_VERSION};
 
 fn migrated_conn() -> Connection {
     let conn = db::open_in_memory().unwrap();
@@ -23,12 +23,12 @@ fn index_exists(conn: &Connection, name: &str) -> bool {
 }
 
 #[test]
-fn fresh_db_reaches_user_version_29_without_unused_indexes() {
+fn fresh_db_reaches_current_version_without_unused_indexes() {
     let conn = migrated_conn();
     assert_eq!(
         user_version(&conn),
-        29,
-        "fresh DB should migrate to schema v29"
+        SUPPORTED_MAX_VERSION,
+        "fresh DB should reach the current schema"
     );
     assert!(!index_exists(&conn, "idx_trainer_sources_app_id"));
     assert!(!index_exists(&conn, "idx_game_image_cache_expires"));
@@ -36,7 +36,8 @@ fn fresh_db_reaches_user_version_29_without_unused_indexes() {
 
 #[test]
 fn migration_28_to_29_drops_unused_indexes_and_preserves_rows() {
-    let conn = migrated_conn();
+    let conn = Connection::open_in_memory().unwrap();
+    run_migrations_through_29(&conn, 0).unwrap();
     // Rebuild the v28 steady state: both indexes present, with one row in each affected table.
     conn.execute_batch(
         "CREATE INDEX idx_trainer_sources_app_id ON trainer_sources(steam_app_id);
@@ -55,7 +56,7 @@ fn migration_28_to_29_drops_unused_indexes_and_preserves_rows() {
 
     run_migrations(&conn).unwrap();
 
-    assert_eq!(user_version(&conn), 29);
+    assert_eq!(user_version(&conn), SUPPORTED_MAX_VERSION);
     assert!(!index_exists(&conn, "idx_trainer_sources_app_id"));
     assert!(!index_exists(&conn, "idx_game_image_cache_expires"));
     let file_path: String = conn

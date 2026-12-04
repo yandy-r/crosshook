@@ -27,7 +27,11 @@ fn invocation(action: &'static str, args: &[&str], directory: Option<&Path>) -> 
         .collect();
     GitInvocation {
         action,
-        args: args.iter().map(OsString::from).collect(),
+        args: ["-c", "core.hooksPath=/dev/null"]
+            .iter()
+            .chain(args)
+            .map(OsString::from)
+            .collect(),
         env,
         directory: directory.map(Path::to_path_buf),
     }

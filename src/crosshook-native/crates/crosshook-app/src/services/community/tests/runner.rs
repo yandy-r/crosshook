@@ -240,3 +240,47 @@ async fn cancel_after_leader_exit_resolves_while_a_descendant_holds_the_pipes() 
 
     assert!(matches!(result, Err(GitRunError::Cancelled)), "{result:?}");
 }
+
+#[tokio::test]
+async fn managed_git_environment_keeps_only_explicit_git_settings() {
+    const CHILD: &str = "CROSSHOOK_TEST_GIT_ENV_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let test = format!("{module}::managed_git_environment_keeps_only_explicit_git_settings");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test])
+            .env(CHILD, "1")
+            .env("GIT_DIR", "/unused/test-dir")
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_SSH_COMMAND", "unused-test-command")
+            .env("GIT_CONFIG_GLOBAL", "/unused/test-config")
+            .env("SSH_AUTH_SOCK", "/unused/test-agent")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+        return;
+    }
+
+    let mut invocation = invocation(&[]);
+    invocation
+        .env
+        .insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
+    let output = run_test_program(&CancellationToken::new(), "env", invocation, None)
+        .await
+        .unwrap();
+    assert!(output.success);
+    let git_variables: Vec<_> = output
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with("GIT_"))
+        .collect();
+    assert_eq!(git_variables, ["GIT_CONFIG_GLOBAL=/dev/null"]);
+    assert!(output
+        .stdout
+        .lines()
+        .any(|line| line == "SSH_AUTH_SOCK=/unused/test-agent"));
+}

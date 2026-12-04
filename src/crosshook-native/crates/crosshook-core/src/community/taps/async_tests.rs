@@ -140,7 +140,7 @@ async fn clone_uses_separator_env_and_no_directory() {
     let clone = &calls[0];
     let local = store.workspace_path(&subscription(None));
     assert_eq!(
-        clone.args,
+        clone.args[2..],
         vec![
             OsString::from("clone"),
             OsString::from("--branch"),
@@ -184,7 +184,7 @@ async fn existing_clone_updates_with_reset_and_clean() {
     );
     let calls = runner.calls.lock().unwrap();
     assert_eq!(
-        args(&calls[0]),
+        args(&calls[0])[2..],
         ["fetch", "--prune", "origin", "--", "main"]
     );
 }
@@ -211,7 +211,7 @@ async fn pinned_tap_fetches_checks_out_and_cleans() {
         ]
     );
     assert_eq!(
-        args(&runner.calls.lock().unwrap()[1]),
+        args(&runner.calls.lock().unwrap()[1])[2..],
         ["checkout", "--detach", PIN]
     );
 }
@@ -493,4 +493,32 @@ async fn sync_many_aborts_on_first_hard_error() {
 
     assert!(matches!(err, CommunityTapError::Git { .. }));
     assert_eq!(runner.actions(), ["clone community tap"]);
+}
+
+#[tokio::test]
+async fn managed_git_invocations_disable_hooks() {
+    let temp = tempdir().unwrap();
+    let store = CommunityTapStore::with_base_path(temp.path().join("store"));
+    let runner = FakeRunner::new(vec![]);
+    let pinned = subscription(Some(PIN));
+    for tap in [subscription(None), pinned] {
+        store
+            .sync_tap_with_runner(&tap, runner.clone())
+            .await
+            .unwrap();
+        std::fs::create_dir_all(store.workspace_path(&tap)).unwrap();
+        store
+            .sync_tap_with_runner(&tap, runner.clone())
+            .await
+            .unwrap();
+    }
+
+    for call in runner.calls.lock().unwrap().iter() {
+        assert_eq!(
+            &args(call)[..2],
+            ["-c", "core.hooksPath=/dev/null"],
+            "{}",
+            call.action
+        );
+    }
 }

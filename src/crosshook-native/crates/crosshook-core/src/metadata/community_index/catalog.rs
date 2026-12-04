@@ -2,19 +2,20 @@
 //! from the filesystem tap index for the degraded path. Both feed the same
 //! pure [`build_catalog_page`] pass.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 
-use super::helpers::{check_a6_bounds, compatibility_rating_str, nullable_text};
+use super::helpers::{check_a6_bounds, compatibility_rating_str, nullable_text, tap_identity};
 use super::trainer_sources::{trainer_manifest_rejected, trainer_source_rejection};
 use super::MetadataStoreError;
 use crate::community::index::CommunityProfileIndex;
+use crate::community::taps::pin_matches_head;
 use crate::community::{CommunityTapStore, CommunityTapSubscription, CommunityTapWorkspace};
 use crate::discovery::catalog::{
     build_catalog_page, CatalogEntry, CatalogPage, CatalogQuery, CatalogRowInput, CatalogSource,
     CatalogSourceInput,
 };
 use crate::discovery::models::TrainerSourcesManifest;
-use rusqlite::Connection;
+use rusqlite::{params, Connection, OptionalExtension};
 
 /// Run the aggregated cross-tap catalog query against the metadata DB.
 pub fn query_community_catalog(
@@ -29,71 +30,56 @@ pub(crate) fn query_subscribed_catalog(
     query: &CatalogQuery,
     workspaces: &[CommunityTapWorkspace],
 ) -> Result<CatalogPage, MetadataStoreError> {
-    let mut subscriptions = HashMap::new();
+    let action = "resolve subscribed community tap IDs";
+    let mut ids = HashSet::new();
+    let mut query_tap = conn
+        .prepare(
+            "SELECT tap_id, last_head_commit FROM community_taps
+             WHERE tap_url = ?1 AND tap_branch = ?2 AND local_path = ?4
+               AND (pinned_commit = ?3 OR pinned_commit IS NULL)
+             ORDER BY pinned_commit IS NULL LIMIT 1",
+        )
+        .map_err(|source| MetadataStoreError::Database { action, source })?;
     for workspace in workspaces {
-        let tap = &workspace.subscription;
-        subscriptions
-            .entry((
-                tap.url.as_str(),
-                tap.branch.as_deref().unwrap_or_default(),
-                workspace.local_path.to_string_lossy(),
-            ))
-            .or_insert_with(Vec::new)
-            .push(tap.pinned_commit.as_deref());
+        let [url, branch, pin] = tap_identity(&workspace.subscription);
+        let path = workspace.local_path.to_string_lossy();
+        let found = query_tap
+            .query_row(params![url, branch, pin, path.as_ref()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .optional()
+            .map_err(|source| MetadataStoreError::Database { action, source })?;
+        if let Some((id, head)) = found {
+            // Prefer the known identity at this path over its legacy row, and
+            // only show pinned content when the indexed commit matches it.
+            if pin.is_empty() || head.is_some_and(|head| pin_matches_head(pin, &head)) {
+                ids.insert(id);
+            }
+        }
     }
-    query_catalog(conn, query, Some(&subscriptions))
+    query_catalog(conn, query, Some(&ids))
 }
-
-type Subscriptions<'a> =
-    HashMap<(&'a str, &'a str, std::borrow::Cow<'a, str>), Vec<Option<&'a str>>>;
 
 fn query_catalog(
     conn: &Connection,
     query: &CatalogQuery,
-    subscriptions: Option<&Subscriptions<'_>>,
+    subscriptions: Option<&HashSet<String>>,
 ) -> Result<CatalogPage, MetadataStoreError> {
     let rows = fetch_catalog_rows(conn, subscriptions)?;
     let sources = fetch_source_groups(conn, subscriptions)?;
     Ok(build_catalog_page(rows, sources, query, false))
 }
 
-fn in_scope(
-    subscriptions: Option<&Subscriptions<'_>>,
-    row: &rusqlite::Row<'_>,
-    url: &str,
-    path: &str,
-    branch_column: usize,
-) -> rusqlite::Result<bool> {
-    let Some(subscriptions) = subscriptions else {
-        return Ok(true);
-    };
-    let branch: String = row.get(branch_column)?;
-    let head: Option<String> = row.get(branch_column + 1)?;
-    Ok(subscriptions
-        .get(&(url, &branch, std::borrow::Cow::Borrowed(path)))
-        .is_some_and(|pins| {
-            pins.iter().any(|pin| {
-                pin.is_none_or(|pin| {
-                    head.as_deref().is_some_and(|head| {
-                        head.get(..pin.len())
-                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(pin))
-                    })
-                })
-            })
-        }))
-}
-
 fn fetch_catalog_rows(
     conn: &Connection,
-    subscriptions: Option<&Subscriptions<'_>>,
+    subscriptions: Option<&HashSet<String>>,
 ) -> Result<Vec<CatalogRowInput>, MetadataStoreError> {
     let mut stmt = conn
         .prepare(
             "SELECT cp.id, cp.tap_id, ct.tap_url, ct.local_path, cp.relative_path, cp.manifest_path,
                     cp.game_name, cp.game_version, cp.trainer_name, cp.trainer_version,
                     cp.proton_version, cp.compatibility_rating, cp.author, cp.description,
-                    cp.platform_tags, cp.trainer_loading_mode, cp.schema_version,
-                    ct.tap_branch, ct.last_head_commit
+                    cp.platform_tags, cp.trainer_loading_mode, cp.schema_version
              FROM community_profiles cp
              JOIN community_taps ct ON cp.tap_id = ct.tap_id
              ORDER BY cp.game_name COLLATE NOCASE, cp.manifest_path",
@@ -105,17 +91,16 @@ fn fetch_catalog_rows(
 
     let rows = stmt
         .query_map([], |row| {
-            let tap_url: String = row.get(2)?;
-            let tap_local_path: String = row.get(3)?;
-            if !in_scope(subscriptions, row, &tap_url, &tap_local_path, 17)? {
+            let tap_id: String = row.get(1)?;
+            if subscriptions.is_some_and(|ids| !ids.contains(&tap_id)) {
                 return Ok(None);
             }
             Ok(Some(CatalogRowInput {
-                tap_id: row.get(1)?,
+                tap_id,
                 entry: CatalogEntry {
                     id: Some(row.get(0)?),
-                    tap_url,
-                    tap_local_path,
+                    tap_url: row.get(2)?,
+                    tap_local_path: row.get(3)?,
                     relative_path: row.get(4)?,
                     manifest_path: row.get(5)?,
                     game_name: row.get(6)?,
@@ -149,13 +134,12 @@ fn fetch_catalog_rows(
 
 fn fetch_source_groups(
     conn: &Connection,
-    subscriptions: Option<&Subscriptions<'_>>,
+    subscriptions: Option<&HashSet<String>>,
 ) -> Result<Vec<CatalogSourceInput>, MetadataStoreError> {
     let mut stmt = conn
         .prepare(
             "SELECT ts.tap_id, ts.game_name, ts.source_name, ts.source_url, ts.sha256,
-                    ts.trainer_version, ts.game_version, ts.notes, ct.tap_url, ct.local_path,
-                    ct.tap_branch, ct.last_head_commit
+                    ts.trainer_version, ts.game_version, ts.notes, ct.tap_url, ct.local_path
              FROM trainer_sources ts
              JOIN community_taps ct ON ts.tap_id = ct.tap_id
              ORDER BY ts.tap_id, ts.game_name COLLATE NOCASE, ts.source_name COLLATE NOCASE",
@@ -167,15 +151,14 @@ fn fetch_source_groups(
 
     let sources = stmt
         .query_map([], |row| {
-            let tap_url: String = row.get(8)?;
-            let tap_local_path: String = row.get(9)?;
-            if !in_scope(subscriptions, row, &tap_url, &tap_local_path, 10)? {
+            let tap_id: String = row.get(0)?;
+            if subscriptions.is_some_and(|ids| !ids.contains(&tap_id)) {
                 return Ok(None);
             }
             Ok(Some(CatalogSourceInput {
-                tap_id: row.get(0)?,
-                tap_url,
-                tap_local_path,
+                tap_id,
+                tap_url: row.get(8)?,
+                tap_local_path: row.get(9)?,
                 game_name: row.get(1)?,
                 source: CatalogSource {
                     source_name: row.get(2)?,
@@ -221,7 +204,7 @@ pub fn rows_from_index(index: &CommunityProfileIndex) -> Vec<CatalogRowInput> {
             };
             let metadata = &entry.manifest.metadata;
             Some(CatalogRowInput {
-                tap_id: entry.tap_url.clone(),
+                tap_id: entry.tap_path.to_string_lossy().into_owned(),
                 entry: CatalogEntry {
                     id: None,
                     tap_url: entry.tap_url.clone(),
@@ -256,7 +239,7 @@ pub fn rows_from_index(index: &CommunityProfileIndex) -> Vec<CatalogRowInput> {
 
 /// Degraded-mode conversion: parsed trainer-source manifests for one tap →
 /// catalog source inputs, applying the same HTTPS-only + byte-cap filters the
-/// indexer applies. `tap_url` doubles as the degraded-mode join key.
+/// indexer applies. The workspace path is the degraded-mode join key.
 pub fn sources_from_index(
     tap_url: &str,
     tap_local_path: &str,
@@ -272,7 +255,7 @@ pub fn sources_from_index(
                 continue;
             }
             inputs.push(CatalogSourceInput {
-                tap_id: tap_url.to_string(),
+                tap_id: tap_local_path.to_string(),
                 tap_url: tap_url.to_string(),
                 tap_local_path: tap_local_path.to_string(),
                 game_name: manifest.game_name.clone(),
@@ -299,25 +282,31 @@ pub fn degraded_catalog_from_taps(
     taps: &[CommunityTapSubscription],
     query: &CatalogQuery,
 ) -> CatalogPage {
+    let workspaces = tap_store
+        .resolve_workspaces(taps)
+        .into_iter()
+        .filter_map(|result| {
+            result.map_err(|error| {
+            tracing::warn!(%error, "skipping tap in degraded catalog: workspace resolution failed");
+        }).ok()
+        });
+    degraded_catalog_from_workspaces(tap_store, workspaces, query)
+}
+
+/// Build a local catalog using a previously resolved subscription snapshot.
+pub fn degraded_catalog_from_workspaces(
+    tap_store: &CommunityTapStore,
+    workspaces: impl IntoIterator<Item = CommunityTapWorkspace>,
+    query: &CatalogQuery,
+) -> CatalogPage {
     let mut rows = Vec::new();
     let mut sources = Vec::new();
-    for tap in taps {
-        let workspace = match tap_store.resolve_workspace(tap) {
-            Ok(workspace) => workspace,
-            Err(error) => {
-                tracing::warn!(
-                    tap_url = %tap.url,
-                    %error,
-                    "skipping tap in degraded catalog: workspace resolution failed"
-                );
-                continue;
-            }
-        };
+    for workspace in workspaces {
         let index = match tap_store.index_workspaces(std::slice::from_ref(&workspace)) {
             Ok(index) => index,
             Err(error) => {
                 tracing::warn!(
-                    tap_url = %tap.url,
+                    tap_url = %workspace.subscription.url,
                     %error,
                     "skipping tap in degraded catalog: workspace indexing failed"
                 );
@@ -784,7 +773,7 @@ mod tests {
             "http and oversized-name sources are dropped"
         );
         assert_eq!(inputs[0].source.source_name, "Valid");
-        assert_eq!(inputs[0].tap_id, TAP_URL);
+        assert_eq!(inputs[0].tap_id, TAP_LOCAL_PATH);
         assert_eq!(inputs[0].tap_url, TAP_URL);
         assert_eq!(inputs[0].tap_local_path, TAP_LOCAL_PATH);
         assert_eq!(inputs[0].game_name, "Elden Ring");

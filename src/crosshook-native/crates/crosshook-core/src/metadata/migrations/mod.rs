@@ -1,4 +1,4 @@
-//! Schema migrations. Current: v29. Tier files: [`v1_v10`], [`v11_v20`], [`v21_v23`], [`v24_v25`], [`v25_v26`], [`v26_v27`], [`v27_v28`], [`v28_v29`].
+//! Schema migrations. Current: v30. Tier files: [`v1_v10`], [`v11_v20`], [`v21_v23`], [`v24_v25`], [`v25_v26`], [`v26_v27`], [`v27_v28`], [`v28_v29`], [`v29_v30`].
 //! See [`super`] for the metadata facade.
 
 mod v11_v20;
@@ -9,6 +9,7 @@ mod v25_v26;
 mod v26_v27;
 mod v27_v28;
 mod v28_v29;
+mod v29_v30;
 
 #[cfg(test)]
 mod tests;
@@ -18,7 +19,7 @@ use rusqlite::Connection;
 
 /// Highest schema version this binary understands. Must equal the last rung of the
 /// ladder in [`run_migrations`]; `scripts/check-schema-version.sh` parses this line.
-pub const SUPPORTED_MAX_VERSION: u32 = 29;
+pub const SUPPORTED_MAX_VERSION: u32 = 30;
 
 pub fn run_migrations(conn: &Connection) -> Result<(), MetadataStoreError> {
     let version = conn
@@ -35,6 +36,22 @@ pub fn run_migrations(conn: &Connection) -> Result<(), MetadataStoreError> {
         });
     }
 
+    run_migrations_through_29(conn, version)?;
+    if version < 30 {
+        v29_v30::migrate_29_to_30(conn)?;
+        conn.pragma_update(None, "user_version", 30_u32)
+            .map_err(|source| MetadataStoreError::Database {
+                action: "update metadata schema version to 30",
+                source,
+            })?;
+    }
+    Ok(())
+}
+
+pub(super) fn run_migrations_through_29(
+    conn: &Connection,
+    version: u32,
+) -> Result<(), MetadataStoreError> {
     if version < 1 {
         v1_v10::migrate_0_to_1(conn)?;
         conn.pragma_update(None, "user_version", 1_u32)

@@ -102,9 +102,9 @@ pub(super) fn current_workspaces(
     taps: &CommunityTapStore,
     subscriptions: &[CommunityTapSubscription],
 ) -> Result<Vec<CommunityTapWorkspace>, AppError> {
-    subscriptions
-        .iter()
-        .map(|tap| taps.resolve_workspace(tap).map_err(AppError::from))
+    taps.resolve_workspaces(subscriptions)
+        .into_iter()
+        .map(|workspace| workspace.map_err(AppError::from))
         .collect()
 }
 

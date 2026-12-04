@@ -25,10 +25,7 @@ pub(super) fn finalize_sync_results(
     for result in &mut results {
         check_cancelled(ctx)?;
         let subscription = &result.workspace.subscription;
-        match metadata.lookup_community_tap_id(
-            &subscription.url,
-            subscription.branch.as_deref().unwrap_or(""),
-        ) {
+        match metadata.lookup_community_tap_id(subscription) {
             Ok(Some(id)) => {
                 check_cancelled(ctx)?;
                 match metadata.lookup_community_tap_offline_state_row(&id) {

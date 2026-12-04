@@ -76,6 +76,7 @@ fn spawn_command(
         .kill_on_drop(true);
     // Git may start a GUI askpass or credential helper (YAN-2521).
     platform::inherited_env::restore_inherited_env(&mut command);
+    invocation.strip_inherited_git_env(&mut command);
     command.spawn().map_err(GitRunError::Failed)
 }
 
