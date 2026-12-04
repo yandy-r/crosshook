@@ -6,6 +6,7 @@ This directory contains the committed Flatpak packaging assets for CrossHook:
 - `dev.crosshook.CrossHook.desktop`
 - `dev.crosshook.CrossHook.NativePreview.desktop`
 - `dev.crosshook.CrossHook.metainfo.xml`
+- `crosshook-native-shim.sh` (installed as `/app/bin/crosshook-native`; see [Binary layout](#binary-layout))
 
 The manifest also consumes generated icon inputs staged by
 [`scripts/build-flatpak.sh`](../../scripts/build-flatpak.sh):
@@ -23,7 +24,8 @@ The current runtime target is GNOME `50` (`org.gnome.Platform//50` and `org.gnom
 Releases publish a Flatpak bundle to GitHub Releases. Once the owner enables it, they also go
 to CrossHook's signed Flatpak repository, which gives automatic updates and a beta channel (see
 [Flatpak repository](#flatpak-repository-stable-and-beta)). The local Flatpak helper builds the
-production Tauri release binary and the GNOME SDK-built native binary, stages the Flatpak inputs,
+production Tauri release binary (staged as `crosshook-classic`) and the GNOME SDK-built native
+binary, stages the Flatpak inputs and the `crosshook-native` shim,
 and produces an installable bundle.
 
 ```bash
@@ -39,19 +41,63 @@ For a one-command local update flow, use:
 flatpak run dev.crosshook.CrossHook
 ```
 
-## Desktop identity during the native preview
+## Binary layout
 
-The native UI uses `dev.crosshook.CrossHook` as its Wayland app ID and X11
-window class. On Wayland, during coexistence the native and Classic Flatpak
-windows are expected to group under the main `dev.crosshook.CrossHook.desktop`
-launcher and share its icon. The shared instance lock permits one CrossHook
-interface at a time.
+The manifest's `command:` is the native UI. `/app/bin` holds:
 
-`dev.crosshook.CrossHook.desktop` launches Classic, the default.
-`dev.crosshook.CrossHook.NativePreview.desktop` launches CrossHook (Native Preview).
-`dev.crosshook.CrossHook.Classic.desktop` is reserved for the future default switch.
-On X11, their `StartupWMClass` values match the respective window classes
-`dev.crosshook.CrossHook` and `CrossHook`.
+| Binary              | What it is                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `crosshook-ui`      | The native UI, built in the GNOME SDK. `flatpak run dev.crosshook.CrossHook` starts it.                |
+| `crosshook-classic` | Classic (Tauri). The cargo target is still `crosshook-native`; staging renames it.                     |
+| `crosshook-native`  | [`crosshook-native-shim.sh`](crosshook-native-shim.sh), a POSIX `sh` shim that `exec`s `crosshook-ui`. |
+| `crosshook`         | The CLI: `flatpak run --command=crosshook dev.crosshook.CrossHook --help`.                             |
+
+`crosshook-native` was the command before the native UI became the default. Flatpak writes
+`--command=crosshook-native` into the exported desktop entry's `Exec`, and from there it reaches
+Steam non-Steam shortcuts, pinned launchers and user scripts. The shim keeps all of them working
+with no user action: it forwards argv unchanged (none, or whatever Steam or a launcher appends)
+and, because it `exec`s, the exit status and signals too. `crosshook-ui` accepts every argument
+Classic accepted and ignores (and logs) the ones it does not use, so appended arguments never
+stop it from starting. `scripts/tests/crosshook-native-shim/test.sh` checks the shim in CI.
+
+The game launchers CrossHook exports are standalone scripts that start Proton or umu directly,
+never a CrossHook binary, so the layout does not affect them.
+
+### Starting Classic
+
+If the native UI does not start on a system, Classic is still installed:
+
+```bash
+flatpak run --command=crosshook-classic dev.crosshook.CrossHook
+```
+
+To make the existing launchers and Steam shortcuts (everything that runs `crosshook-native`)
+start Classic, set the shim's escape hatch; any other value, or none, starts the native UI:
+
+```bash
+flatpak override --user --env=CROSSHOOK_SHIM_TARGET=classic dev.crosshook.CrossHook
+# Back to the native UI
+flatpak override --user --unset-env=CROSSHOOK_SHIM_TARGET dev.crosshook.CrossHook
+```
+
+`flatpak run dev.crosshook.CrossHook` and `--command=crosshook-ui` always start the native UI.
+"Open in Classic UI" in the native UI starts `crosshook-classic`, never the shim.
+
+## Desktop identity
+
+The native UI uses `dev.crosshook.CrossHook` as its Wayland app ID and as both parts of its X11
+`WM_CLASS` (gpui sets both from the app ID). Classic's X11 window class is `CrossHook`. The
+shared instance lock permits one CrossHook interface at a time.
+
+| Desktop entry                                   | Starts                                  | `StartupWMClass`          |
+| ----------------------------------------------- | --------------------------------------- | ------------------------- |
+| `dev.crosshook.CrossHook.desktop`               | `crosshook-native`, the shim (native)   | `dev.crosshook.CrossHook` |
+| `dev.crosshook.CrossHook.NativePreview.desktop` | `crosshook-ui`                          | `dev.crosshook.CrossHook` |
+| `dev.crosshook.CrossHook.Classic.desktop`       | `crosshook-classic` (not installed yet) | `CrossHook`               |
+
+The main entry keeps `Exec=crosshook-native` so its menu launches honour
+`CROSSHOOK_SHIM_TARGET`. On Wayland every CrossHook window groups under the main entry's icon
+through the shared app ID; on X11 the native window matches through `StartupWMClass`.
 
 Validate the launcher templates locally with
 `desktop-file-validate packaging/flatpak/*.desktop`. Pull request CI checks
@@ -69,7 +115,7 @@ flatpak run --command=crosshook-ui dev.crosshook.CrossHook
 flatpak run --command=crosshook dev.crosshook.CrossHook --help
 ```
 
-Every bundle includes Native Preview alongside Classic. The preview uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. The SDK build optimizes for size, packs ELF relocations on x86_64, and retains the workspace's LTO and stripping settings.
+Every bundle includes the native UI alongside Classic. The preview uses the manifest's GNOME branch, the native GNU target, and the SDK's Rust compiler. Cargo uses a separate SDK cache and can download locked dependencies on the first build. The SDK build optimizes for size, packs ELF relocations on x86_64, and retains the workspace's LTO and stripping settings.
 
 Run `./scripts/build-native-preview-binary.sh` to build and stage `DIST_DIR/crosshook-ui-gnome-sdk` and the CLI, `DIST_DIR/crosshook-gnome-sdk`. The distinct filenames keep them separate from the host-built `DIST_DIR/crosshook-ui` and `crosshook`. The bundle installs the SDK artifacts as `/app/bin/crosshook-ui` and `/app/bin/crosshook`. The script runs `crosshook --version` inside the SDK, then compares each staged ELF's imported glibc symbol versions with the Platform's reported glibc version. A failed check aborts staging and leaves both earlier artifacts in place. `./scripts/build-flatpak.sh` also runs `crosshook --version` in the finished build, before it writes the bundle.
 

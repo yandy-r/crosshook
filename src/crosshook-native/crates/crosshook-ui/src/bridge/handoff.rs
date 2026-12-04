@@ -1,7 +1,10 @@
 //! "Open in Classic UI": hands the single instance to the Classic binary and exits.
 //!
-//! Classic (`crosshook-native`) is started from the directory this binary runs from (`/app/bin`
-//! in the Flatpak, the cargo target directory in development), never looked up on `PATH`. It is
+//! Classic is started from the directory this binary runs from (`/app/bin` in the Flatpak, the
+//! cargo target directory or `DIST_DIR` in development), never looked up on `PATH`: there it is
+//! `crosshook-classic` in the Flatpak (M5-06) and the cargo target name `crosshook-native`
+//! elsewhere. In the Flatpak `crosshook-native` is the shim that starts this binary, so that
+//! name counts only when it is an ELF executable, never a script. It is
 //! an in-sandbox subprocess, so the ADR-0001 host gateway does not apply. The loader variables
 //! this process changed for its own renderer get the user's values back (or are removed), so
 //! Classic's WebKitGTK picks its GPU the usual way. A [`ClassicTarget`] becomes the one
@@ -23,8 +26,12 @@ use crate::platform::renderer::{
     RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_AUTO_ENV, FALLBACK_REASON_ENV,
 };
 
-/// File name of the Classic binary.
-pub const CLASSIC_BINARY: &str = "crosshook-native";
+/// File name of the Classic binary in the Flatpak (`/app/bin`).
+pub const CLASSIC_BINARY: &str = "crosshook-classic";
+/// Cargo target name of the Classic binary, which the Flatpak reuses for its shim.
+pub const CLASSIC_TARGET_BINARY: &str = "crosshook-native";
+/// First bytes of an ELF file.
+const ELF_MAGIC: &[u8; 4] = b"\x7fELF";
 
 /// The Hero Detail page Classic opens at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,12 +64,29 @@ fn start_tab(tab: HeroTab) -> StartTab {
     }
 }
 
-/// The Classic binary next to `exe`, if it exists. Blocking stat: called only from the tokio
-/// task in [`open_classic`].
+/// The Classic binary next to `exe`, if it exists: [`CLASSIC_BINARY`], else an ELF
+/// [`CLASSIC_TARGET_BINARY`] (never the Flatpak shim, which would start the native UI again).
+/// Blocking file reads: called only from the tokio task in [`open_classic`].
 #[allow(clippy::disallowed_methods)]
 fn classic_binary(exe: &Path) -> Option<PathBuf> {
-    let path = exe.with_file_name(CLASSIC_BINARY);
-    path.is_file().then_some(path)
+    let classic = exe.with_file_name(CLASSIC_BINARY);
+    if classic.is_file() {
+        return Some(classic);
+    }
+    let target = exe.with_file_name(CLASSIC_TARGET_BINARY);
+    is_elf(&target).then_some(target)
+}
+
+/// Whether `path` is a regular file that starts with the ELF magic.
+#[allow(clippy::disallowed_methods)]
+fn is_elf(path: &Path) -> bool {
+    use std::io::Read as _;
+    let mut magic = [0_u8; 4];
+    path.is_file()
+        && std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut magic))
+            .is_ok()
+        && &magic == ELF_MAGIC
 }
 
 /// Starts the handoff; Classic opens at `target`, or on its Library without one. On success gpui
@@ -184,7 +208,7 @@ mod tests {
         );
         let plan = apply(&inputs, &mut env, &AllFiles);
         assert_eq!(env.0[loader::VK_ICD_FILENAMES], "/dev/null");
-        let command = classic_command(PathBuf::from("/app/bin/crosshook-native"), &plan, None);
+        let command = classic_command(PathBuf::from("/app/bin/crosshook-classic"), &plan, None);
         let envs: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
         let value = |key: &str| {
             envs.iter()
@@ -213,7 +237,7 @@ mod tests {
         });
         let mut env = Env(Default::default());
         let plan = apply(&RendererInputs::default(), &mut env, &AllFiles);
-        classic_command("/app/bin/crosshook-native".into(), &plan, target.as_ref())
+        classic_command("/app/bin/crosshook-classic".into(), &plan, target.as_ref())
             .get_args()
             .map(OsStr::to_owned)
             .collect()
@@ -240,5 +264,26 @@ mod tests {
         assert_eq!(classic_binary(&exe), None);
         std::fs::write(dir.path().join(CLASSIC_BINARY), b"").expect("write");
         assert_eq!(classic_binary(&exe), Some(dir.path().join(CLASSIC_BINARY)));
+    }
+
+    #[test]
+    fn the_flatpak_shim_is_never_taken_for_classic() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe = dir.path().join("crosshook-ui");
+        let target = dir.path().join(CLASSIC_TARGET_BINARY);
+        std::fs::write(&target, b"#!/bin/sh\nexec /app/bin/crosshook-ui \"$@\"\n").expect("write");
+        assert_eq!(classic_binary(&exe), None, "the shim is a script");
+        std::fs::write(&target, b"\x7fELF\x02\x01").expect("write");
+        assert_eq!(
+            classic_binary(&exe),
+            Some(target.clone()),
+            "a development build"
+        );
+        std::fs::write(dir.path().join(CLASSIC_BINARY), b"").expect("write");
+        assert_eq!(
+            classic_binary(&exe),
+            Some(dir.path().join(CLASSIC_BINARY)),
+            "the Flatpak name wins"
+        );
     }
 }

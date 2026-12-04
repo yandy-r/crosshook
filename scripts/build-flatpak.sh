@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a CrossHook Flatpak bundle with Classic, Native Preview and the CLI.
+# Build a CrossHook Flatpak bundle with the native UI, Classic and the CLI.
 #
 # Stages the pre-built binaries, runtime helper scripts, Flatpak icon inputs,
 # desktop entries, and AppStream metadata into a temporary directory alongside a
@@ -25,12 +25,14 @@ MANIFEST_NAME="${APP_ID}.yml"
 DESKTOP_NAME="${APP_ID}.desktop"
 PREVIEW_DESKTOP_NAME="${APP_ID}.NativePreview.desktop"
 METAINFO_NAME="${APP_ID}.metainfo.xml"
+SHIM_NAME="crosshook-native-shim.sh"
 
 FLATPAK_DIR="$ROOT_DIR/packaging/flatpak"
 MANIFEST_SRC="$FLATPAK_DIR/$MANIFEST_NAME"
 DESKTOP_SRC="$FLATPAK_DIR/$DESKTOP_NAME"
 PREVIEW_DESKTOP_SRC="$FLATPAK_DIR/$PREVIEW_DESKTOP_NAME"
 METAINFO_SRC="$FLATPAK_DIR/$METAINFO_NAME"
+SHIM_SRC="$FLATPAK_DIR/$SHIM_NAME"
 
 NATIVE_DIR="$ROOT_DIR/src/crosshook-native"
 HELPERS_DIR="$NATIVE_DIR/runtime-helpers"
@@ -180,6 +182,7 @@ command -v flatpak >/dev/null 2>&1 \
 [[ -f "$DESKTOP_SRC"   ]] || die "desktop entry not found: $DESKTOP_SRC"
 [[ -f "$PREVIEW_DESKTOP_SRC" ]] || die "desktop entry not found: $PREVIEW_DESKTOP_SRC"
 [[ -f "$METAINFO_SRC"  ]] || die "metainfo not found: $METAINFO_SRC"
+[[ -f "$SHIM_SRC"      ]] || die "crosshook-native shim not found: $SHIM_SRC"
 
 if command -v desktop-file-validate >/dev/null 2>&1; then
   if ! desktop-file-validate "$DESKTOP_SRC" "$PREVIEW_DESKTOP_SRC"; then
@@ -252,7 +255,9 @@ cleanup() {
 trap cleanup EXIT
 
 log "staging -> $STAGE_DIR"
-install -Dm755 "$BINARY_PATH"             "$STAGE_DIR/crosshook-native"
+# Classic ships as /app/bin/crosshook-classic; /app/bin/crosshook-native is the shim (M5-06).
+install -Dm755 "$BINARY_PATH"             "$STAGE_DIR/crosshook-classic"
+install -Dm755 "$SHIM_SRC"                "$STAGE_DIR/$SHIM_NAME"
 install -Dm755 "$HELPERS_DIR/steam-launch-helper.sh"        "$STAGE_DIR/runtime-helpers/steam-launch-helper.sh"
 install -Dm755 "$HELPERS_DIR/steam-host-trainer-runner.sh"  "$STAGE_DIR/runtime-helpers/steam-host-trainer-runner.sh"
 install -Dm644 "$ASSETS_DIR/icon-128.png" "$STAGE_DIR/icon-128.png"
@@ -310,6 +315,7 @@ bundle_size="$(du -h "$BUNDLE_PATH" | cut -f1)"
 log "bundle ready: $BUNDLE_PATH ($bundle_size)"
 log "install with: flatpak install --user --reinstall $BUNDLE_PATH"
 log "run with:     flatpak run $APP_ID"
+log "Classic:      flatpak run --command=crosshook-classic $APP_ID"
 log "CLI:          flatpak run --command=crosshook $APP_ID --help"
 
 if (( INSTALL_BUNDLE )); then

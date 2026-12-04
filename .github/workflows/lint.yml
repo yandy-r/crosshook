@@ -233,6 +233,9 @@ jobs:
       - name: Flatpak glibc guard test
         run: scripts/tests/check-flatpak-glibc/test.sh
 
+      - name: Flatpak crosshook-native shim test
+        run: scripts/tests/crosshook-native-shim/test.sh
+
       - name: Bench harness tests
         run: python3 -m unittest discover -s scripts/bench -p 'test_*.py'
 
