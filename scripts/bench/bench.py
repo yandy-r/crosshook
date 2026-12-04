@@ -61,6 +61,22 @@ def _abort(signum, _frame):
     raise BenchAborted(signal.Signals(signum).name)
 
 
+FLATPAK_CLASSIC_COMMAND = "crosshook-classic"
+
+
+def flatpak_classic_command(branch: str) -> list[str]:
+    """`--command=crosshook-classic` when the installed bundle on `branch` ships it (M5-06), else
+    nothing: older bundles start Classic by default, newer ones start the native UI."""
+    try:
+        location = subprocess.run(["flatpak", "info", "--show-location", f"{FLATPAK_APP_ID}//{branch}"],
+                                  capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if location and (Path(location) / "files/bin" / FLATPAK_CLASSIC_COMMAND).is_file():
+        return [f"--command={FLATPAK_CLASSIC_COMMAND}"]
+    return []
+
+
 def launch_command(args, env: dict[str, str]) -> list[str]:
     if not args.flatpak:
         if not args.binary:
@@ -70,7 +86,8 @@ def launch_command(args, env: dict[str, str]) -> list[str]:
     if not home.name == "home" or not home.parent.name.startswith("crosshook-bench-"):
         raise GuardError("Flatpak requires fresh owned launcher HOME")
     command = ["flatpak", "run", f"--branch={args.branch}", "--nofilesystem=host:reset",
-               f"--filesystem={home.parent}", "--env=CROSSHOOK_FLATPAK_HOST_XDG=0", "--env=CROSSHOOK_BENCH=1"]
+               f"--filesystem={home.parent}", "--env=CROSSHOOK_FLATPAK_HOST_XDG=0", "--env=CROSSHOOK_BENCH=1",
+               *flatpak_classic_command(args.branch)]
     for key in ("CROSSHOOK_BENCH_ROOT", "CROSSHOOK_BENCH_LOG", "CROSSHOOK_BENCH_LOG_RATE",
                 "LD_PRELOAD", "CROSSHOOK_BENCH_PRESENT_DIR", ENV_SCENARIO):
         if key in env:

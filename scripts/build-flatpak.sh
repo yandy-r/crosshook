@@ -302,6 +302,14 @@ log "checking the bundled CLI: crosshook --version"
     crosshook --version
 ) || die "the bundled crosshook CLI did not run"
 
+# Every target of the crosshook-native shim (M5-06) must be installed and executable.
+log "checking the bundled UI binaries and the crosshook-native shim"
+(
+  cd "$STAGE_DIR"
+  flatpak-builder --run --state-dir="$STATE_DIR" "$BUILD_DIR" "$MANIFEST_NAME" \
+    sh -c 'for bin in crosshook-ui crosshook-classic crosshook-native; do test -x "/app/bin/$bin" || { echo "/app/bin/$bin missing" >&2; exit 1; }; done; head -n 1 /app/bin/crosshook-native | grep -qx "#!/bin/sh"'
+) || die "the bundle lacks crosshook-ui, crosshook-classic or the crosshook-native shim"
+
 log "flatpak build-bundle -> $BUNDLE_PATH"
 flatpak build-bundle \
   --arch="$FLATPAK_ARCH" \

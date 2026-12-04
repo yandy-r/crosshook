@@ -136,8 +136,9 @@ handoff, which `app.rs` fills from the bridge.
   page's main control.
 - **Overlays.** The shell owns the window's `crosshook_widgets::overlay::Overlays`
   (`Shell::overlays`), attaches it to the focus layer and draws it last.
-- **Open in Classic UI.** `bridge::open_classic` runs `crosshook-native` from
-  this binary's directory (never `PATH`) through
+- **Open in Classic UI.** `bridge::open_classic` runs `crosshook-classic`
+  (the Flatpak name) or else an ELF `crosshook-native` (development builds; never
+  the Flatpak's `crosshook-native` shim) from this binary's directory (never `PATH`) through
   `InstanceGuard::release_and_handoff`, without the loader variables this
   process set, then quits. From a Hero Detail placeholder it passes
   `--route=hero:<profile>:<tab>` (`crosshook_app::start_route`), so Classic

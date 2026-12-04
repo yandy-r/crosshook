@@ -207,8 +207,9 @@ for regenerating icons from `assets/*.svg` before bundling.
 Builds the production Classic binary (`crosshook-native`, with the frontend embedded) and the
 native UI binary (`crosshook-ui`) into `DIST_DIR` (`~/.local/share/crosshook/artifacts` by
 default; `./scripts/build-release-binary.sh --print-paths` shows the paths) and prints their
-stripped sizes. `--only-tauri` or `--only-native` builds and checks one of them; the Flatpak
-release packages Classic. The opt-in Native Preview bundle builds its own GNOME SDK artifact.
+stripped sizes. `--only-tauri` or `--only-native` builds and checks one of them. The Flatpak packages this
+Classic binary as `crosshook-classic`; its default command, the native UI, is a separate GNOME
+SDK build (see [`packaging/flatpak/README.md`](packaging/flatpak/README.md#binary-layout)).
 
 ### Build the Flatpak Bundle
 

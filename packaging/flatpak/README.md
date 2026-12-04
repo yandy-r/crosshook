@@ -56,9 +56,10 @@ The manifest's `command:` is the native UI. `/app/bin` holds:
 `--command=crosshook-native` into the exported desktop entry's `Exec`, and from there it reaches
 Steam non-Steam shortcuts, pinned launchers and user scripts. The shim keeps all of them working
 with no user action: it forwards argv unchanged (none, or whatever Steam or a launcher appends)
-and, because it `exec`s, the exit status and signals too. `crosshook-ui` accepts every argument
-Classic accepted and ignores (and logs) the ones it does not use, so appended arguments never
-stop it from starting. `scripts/tests/crosshook-native-shim/test.sh` checks the shim in CI.
+and, because it `exec`s, the exit status and signals too. `crosshook-ui` logs and ignores every
+argument it does not use, Classic's `--route` included, so appended arguments never stop it
+from starting. Only its own flags act: `-h`/`--help` prints usage, and `--renderer` without a
+value is a usage error. `scripts/tests/crosshook-native-shim/test.sh` checks the shim in CI.
 
 The game launchers CrossHook exports are standalone scripts that start Proton or umu directly,
 never a CrossHook binary, so the layout does not affect them.

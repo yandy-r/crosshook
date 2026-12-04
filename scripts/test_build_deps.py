@@ -427,6 +427,7 @@ esac''')
         packaging.mkdir(parents=True)
         for suffix in ("yml", "desktop", "NativePreview.desktop", "metainfo.xml"):
             (packaging / f"dev.crosshook.CrossHook.{suffix}").touch()
+        (packaging / "crosshook-native-shim.sh").touch()
         self.stub("flatpak", 'printf "flatpak %s\\n" "$*" >> "$DEPS_TEST_LOG"')
         command = json.loads((ROOT / "package.json").read_text())["scripts"]["flatpak:setup"].split()
         result = subprocess.run([str(repo / command[0]), *command[1:], "--yes"],
