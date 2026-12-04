@@ -140,7 +140,7 @@ fn an_open_palette_refreshes_history_after_navigation_completes(cx: &mut TestApp
     assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 1);
 
     // A deferred history action can complete while the palette is open.
-    view.update_in(cx, |shell, window, cx| shell.go_back(window, cx));
+    view.update_in(cx, super::Shell::go_back);
     assert_eq!(route(&view, cx), Route::Library);
     assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 1);
     cx.simulate_keystrokes("enter");
