@@ -47,7 +47,26 @@ fn mount_lists_once_and_refresh_lists_again() {
         })
         // An answer nobody waits for is ignored.
         .step(LaunchersIntent::Listed(Ok(Vec::new())), [])
-        .assert_state(|vm| assert_eq!(vm.rows().len(), 3));
+        .assert_state(|vm| assert_eq!(vm.rows().len(), 3))
+        // A good listing clears the listing error (Classic).
+        .step(LaunchersIntent::Refresh, [LaunchersEffect::List])
+        .step(LaunchersIntent::Listed(Ok(vec![row("a", true)])), [])
+        .assert_state(|vm| assert_eq!(vm.error(), None));
+}
+
+#[test]
+fn nothing_starts_while_a_listing_is_in_flight() {
+    // A listing taken before a change must not land after it.
+    let _ = listed()
+        .step(LaunchersIntent::Refresh, [LaunchersEffect::List])
+        .step(LaunchersIntent::Reexport("a".into()), [])
+        .step(LaunchersIntent::ReexportStale, [])
+        .step(LaunchersIntent::RequestDelete("b".into()), [])
+        .step(LaunchersIntent::RequestDeleteAll, [])
+        .assert_state(|vm| {
+            assert!(!vm.idle());
+            assert!(vm.confirm().is_none());
+        });
 }
 
 #[test]
@@ -99,6 +118,11 @@ fn re_export_stale_sends_every_stale_slug_and_reports_failures() {
             }),
             [LaunchersEffect::List],
         )
+        .assert_state(|vm| {
+            assert_eq!(vm.error(), Some("c: No profile owns it."));
+        })
+        // The batch failure survives the relisting that follows it.
+        .step(LaunchersIntent::Listed(Ok(vec![row("c", true)])), [])
         .assert_state(|vm| {
             assert_eq!(vm.error(), Some("c: No profile owns it."));
             let notice = vm.notice().expect("notice");

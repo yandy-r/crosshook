@@ -158,7 +158,7 @@ impl SettingsScreen {
         let vm = &self.launchers_vm;
         let count = vm.rows().len();
         let stale = vm.stale_count();
-        let idle = vm.busy().is_none() && vm.confirm().is_none();
+        let idle = vm.idle();
         let listing = vm.is_listing();
         let summary = format!(
             "{count} launcher{} on disk",
@@ -193,7 +193,7 @@ impl SettingsScreen {
                 REFRESH_ID.to_owned(),
                 refresh_label.to_owned(),
                 ButtonVariant::Ghost,
-                !listing && vm_busy_free(&self.launchers_vm),
+                !listing && self.launchers_vm.busy().is_none(),
                 |view, cx| view.launchers_send(LaunchersIntent::Refresh, cx),
                 focus,
                 window,
@@ -231,7 +231,7 @@ impl SettingsScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let vm = &self.launchers_vm;
-        let idle = vm.busy().is_none() && vm.confirm().is_none();
+        let idle = vm.idle();
         let running = vm.busy_on(&launcher.slug);
         let mut label = div()
             .flex()
@@ -316,10 +316,6 @@ impl SettingsScreen {
             .child(actions)
             .into_any_element()
     }
-}
-
-fn vm_busy_free(vm: &LaunchersModel) -> bool {
-    vm.busy().is_none()
 }
 
 fn stale_chip(theme: &Theme, slug: &str) -> AnyElement {

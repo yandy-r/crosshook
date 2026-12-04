@@ -120,7 +120,10 @@ pub enum ListPhase {
 pub struct LaunchersModel {
     rows: Vec<LauncherRow>,
     phase: ListPhase,
-    error: Option<String>,
+    /// The last batch's failure; stays until the next batch.
+    batch_error: Option<String>,
+    /// The last listing's failure; cleared by the next good listing.
+    list_error: Option<String>,
     busy: Option<(OpKind, Vec<String>)>,
     confirm: Option<DeleteConfirm>,
     notice: Option<Notice>,
@@ -148,9 +151,10 @@ impl LaunchersModel {
         self.phase == ListPhase::Loading
     }
 
-    /// The last error, already sanitized.
+    /// The last error, already sanitized: a batch failure first, then a
+    /// listing failure.
     pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+        self.batch_error.as_deref().or(self.list_error.as_deref())
     }
 
     /// The running operation and its slugs.
@@ -183,8 +187,11 @@ impl LaunchersModel {
         self.rows.iter().filter(|row| row.is_stale).count()
     }
 
-    fn idle(&self) -> bool {
-        self.busy.is_none() && self.confirm.is_none()
+    /// Whether a batch or delete request may start: nothing runs, no
+    /// dialog is open and no listing is in flight (a listing taken before a
+    /// change must not land after it).
+    pub fn idle(&self) -> bool {
+        self.busy.is_none() && self.confirm.is_none() && self.phase != ListPhase::Loading
     }
 
     fn next_seq(&mut self) -> u64 {
@@ -196,7 +203,7 @@ impl LaunchersModel {
         if slugs.is_empty() {
             return Vec::new();
         }
-        self.error = None;
+        self.batch_error = None;
         self.busy = Some((kind, slugs.clone()));
         vec![match kind {
             OpKind::Reexport => LaunchersEffect::Reexport(slugs),
@@ -227,7 +234,7 @@ impl LaunchersModel {
         };
         let done = report.done.len();
         let failed = report.failed.len();
-        self.error = report.failed.first().map(|(slug, error)| {
+        self.batch_error = report.failed.first().map(|(slug, error)| {
             let more = if failed > 1 {
                 format!(" ({} more failed.)", failed - 1)
             } else {
@@ -259,9 +266,7 @@ fn notice(kind: OpKind, done: usize, failed: usize, kept: usize, seq: u64) -> No
     let title = if done == 0 && failed > 0 {
         format!("{failed_title} {}", plural(failed, "launcher", "launchers"))
     } else {
-        let mut title = format!("{} {verb}", plural(done, "launcher", "launchers"));
-        title[..1].make_ascii_uppercase();
-        title
+        format!("{} {verb}", plural(done, "launcher", "launchers"))
     };
     let mut body = Vec::new();
     if done > 0 && failed > 0 {
@@ -313,11 +318,10 @@ impl ViewModel for LaunchersModel {
                 match result {
                     Ok(rows) => {
                         self.rows = rows;
-                        // A finished batch's failure stays visible until
-                        // the next action; a listing error replaces it.
+                        self.list_error = None;
                     }
                     Err(error) if error.kind == ServiceErrorKind::Cancelled => {}
-                    Err(error) => self.error = Some(error.message),
+                    Err(error) => self.list_error = Some(error.message),
                 }
                 Vec::new()
             }

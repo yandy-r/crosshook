@@ -5,6 +5,9 @@
 //! Every call targets the host home and Steam client the way Classic's
 //! Settings page does: the detected Steam client install path, and the home
 //! derived from it (`derive_target_home_path`; core falls back to `$HOME`).
+//! Classic falls back to the open profile's Steam path when none is
+//! detected; Settings has no open profile in the native UI, so core's
+//! `$HOME` fallback applies instead.
 //! A batch runs its slugs one after another and reports each.
 //!
 //! Errors reaching the page are path-free: validation and "no owning
@@ -65,6 +68,7 @@ impl EffectRunner<LaunchersModel> for LauncherEffects {
                 })
             }
             LaunchersEffect::Reexport(slugs) => {
+                let all = slugs.clone();
                 let work = self.session.run(async move {
                     let services = app.services();
                     let steam = services.steam.default_client_install_path().await;
@@ -88,11 +92,12 @@ impl EffectRunner<LaunchersModel> for LauncherEffects {
                     }
                     report
                 });
-                Box::pin(
-                    async move { Some(LaunchersIntent::Finished(report_or_cancel(work.await))) },
-                )
+                Box::pin(async move {
+                    Some(LaunchersIntent::Finished(report_or_cancel(work.await, all)))
+                })
             }
             LaunchersEffect::Delete(slugs) => {
+                let all = slugs.clone();
                 let work = self.session.run(async move {
                     let services = app.services();
                     let steam = services.steam.default_client_install_path().await;
@@ -119,19 +124,32 @@ impl EffectRunner<LaunchersModel> for LauncherEffects {
                     }
                     report
                 });
-                Box::pin(
-                    async move { Some(LaunchersIntent::Finished(report_or_cancel(work.await))) },
-                )
+                Box::pin(async move {
+                    Some(LaunchersIntent::Finished(report_or_cancel(work.await, all)))
+                })
             }
         }
     }
 }
 
-/// The batch's report; a batch cut short by shutdown reports nothing done.
-fn report_or_cancel(result: Result<BatchReport, ServiceError>) -> BatchReport {
+/// The batch's report. A batch cut short (app shutdown) reports every slug
+/// as not finished, never as a success: which ones ran before the cut is
+/// unknown, and the relisting that follows shows the files as they are.
+pub(crate) fn report_or_cancel(
+    result: Result<BatchReport, ServiceError>,
+    slugs: Vec<String>,
+) -> BatchReport {
     result.unwrap_or_else(|error| {
         tracing::warn!(%error, "launcher batch did not finish");
-        BatchReport::default()
+        let stopped =
+            ServiceError::new(error.kind, "The operation was stopped before it finished.");
+        BatchReport {
+            failed: slugs
+                .into_iter()
+                .map(|slug| (slug, stopped.clone()))
+                .collect(),
+            ..BatchReport::default()
+        }
     })
 }
 
@@ -213,6 +231,18 @@ mod tests {
             ..LauncherDeleteResult::default()
         };
         assert_eq!(kept_files(&result), 1);
+    }
+
+    #[test]
+    fn a_batch_cut_short_reports_every_slug_as_not_finished() {
+        let cut = ServiceError::new(ServiceErrorKind::Cancelled, "shutdown");
+        let report = report_or_cancel(Err(cut), vec!["a".into(), "b".into()]);
+        assert!(report.done.is_empty());
+        assert_eq!(report.failed.len(), 2);
+        assert_eq!(
+            report.failed[0].1.message,
+            "The operation was stopped before it finished."
+        );
     }
 
     #[test]
