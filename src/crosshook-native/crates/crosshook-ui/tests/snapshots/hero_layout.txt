@@ -36,23 +36,25 @@ hero.section:Health and offline readiness 1534x248+325+775
 hero.header 1154x244+91+87
 hero.portrait 120x180+91+151
 hero.tabs 1154x42+91+347
-hero.panel 1154x245+91+405
+hero.panel 1154x200+91+405
 tab:hero.tab.0 94x38+93+349
 tab:hero.tab.1 94x38+195+349
 tab:hero.tab.2 146x38+297+349
 tab:hero.tab.3 85x38+451+349
 tab:hero.tab.4 85x38+544+349
 tab:hero.tab.5 138x38+637+349
-hero.placeholder 1154x245+91+405
+hero.section:Recent launches 1154x94+91+405
+hero.section:Configuration history 1154x94+91+511
 ## history @ 1920x1080
 hero.header 1534x244+325+113
 hero.portrait 120x180+325+177
 hero.tabs 1534x42+325+373
-hero.panel 1534x221+325+431
+hero.panel 1534x200+325+431
 tab:hero.tab.0 94x38+327+375
 tab:hero.tab.1 94x38+429+375
 tab:hero.tab.2 146x38+531+375
 tab:hero.tab.3 85x38+685+375
 tab:hero.tab.4 85x38+778+375
 tab:hero.tab.5 138x38+871+375
-hero.placeholder 1534x221+325+431
+hero.section:Recent launches 1534x94+325+431
+hero.section:Configuration history 1534x94+325+537

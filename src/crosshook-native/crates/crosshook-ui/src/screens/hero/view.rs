@@ -10,8 +10,8 @@ use gpui::{
 };
 
 use super::{
-    header, launch_tab, mods_panel, overview, placeholder, profiles_tab, trainer_tab, HeroContext,
-    HeroScreen, NextHeroTab, PrevHeroTab, HERO_CONTEXT, TABS_LABEL, TABS_PREFIX,
+    header, history_tab, launch_tab, mods_panel, overview, placeholder, profiles_tab, trainer_tab,
+    HeroContext, HeroScreen, NextHeroTab, PrevHeroTab, HERO_CONTEXT, TABS_LABEL, TABS_PREFIX,
 };
 
 /// Builds the page (header, tab strip, panel) and registers its controls with `focus`, in Tab
@@ -70,6 +70,10 @@ pub fn build(
                 .child(trainer)
                 .children(mods)
                 .into_any_element()
+        }
+        HeroTab::History => {
+            let history = screen.read(cx).history.clone();
+            history_tab::build(history, &theme, focus, window, cx)
         }
         other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
     };

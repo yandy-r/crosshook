@@ -271,7 +271,7 @@ impl Shell {
                     hero_launch::wire_host(hero_host, &overlays, &announcer, nags.as_ref(), cx);
                 let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
                 screen.update(cx, |hero, cx| {
-                    hero.set_trainer_overlays(overlays.clone(), cx);
+                    hero.set_overlays(overlays.clone(), cx);
                 });
                 hero_launch::route_tabs(&screen, cx);
                 let factory = library.crud.clone();

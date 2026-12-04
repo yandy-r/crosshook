@@ -140,6 +140,12 @@ impl Shell {
         cx: &mut Context<Self>,
         resume: impl FnOnce(&mut App) + 'static,
     ) -> bool {
+        if self
+            .hero_page(cx)
+            .is_some_and(|hero| hero.read(cx).history_writing(cx))
+        {
+            return true;
+        }
         let Some(workspace) = self.active_profile_workspace(cx) else {
             return false;
         };
