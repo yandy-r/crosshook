@@ -130,7 +130,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 48px
+button Primary bg #4370a3ff hover #3a618dff border #4a7db573 fg #ffffffff fg-hover #ffffffff h 48px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 48px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 48px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 48px
@@ -288,7 +288,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 44px
+button Primary bg #4370a3ff hover #3a618dff border #4a7db573 fg #ffffffff fg-hover #ffffffff h 44px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 44px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 44px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 44px
@@ -604,7 +604,7 @@ text-size Base 14.5px
 text-size Lg 16px
 text-size Xl 20px
 text-size Xxl 26px
-button Primary bg #4370a3ff hover #6ba3d9ff border #4a7db573 fg #ffffffff fg-hover #181a24ff h 56px
+button Primary bg #4370a3ff hover #3a618dff border #4a7db573 fg #ffffffff fg-hover #ffffffff h 56px
 button Secondary bg #1a1d28ff hover #1f2233ff border #e0e0e038 fg #e0e0e0ff fg-hover #e0e0e0ff h 56px
 button Ghost bg #e0e0e000 hover #4a7db529 border #ffffff1a fg #e0e0e0c2 fg-hover #e0e0e0c2 h 56px
 button Warning bg #f5c54229 hover #f5c54242 border #f5c54247 fg #f5c542ff fg-hover #f5c542ff h 56px

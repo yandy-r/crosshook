@@ -236,17 +236,7 @@ fn nav_row(
                     .child(label),
             );
         match badge {
-            Some((id, count)) => row.child(
-                div()
-                    .id(gpui::SharedString::from(format!("{id}.badge")))
-                    .ml_auto()
-                    .px(theme.spacing(6.0))
-                    .rounded_full()
-                    .bg(theme.color(ColorToken::Accent))
-                    .text_color(theme.color(ColorToken::OnAccentStrong))
-                    .text_size(theme.scaled(11.0))
-                    .child(count.to_string()),
-            ),
+            Some((id, count)) => row.child(crate::widgets::count_badge(theme, id, count).ml_auto()),
             None => row,
         }
     } else {

@@ -236,7 +236,7 @@ impl Panel<'_> {
                     .flex()
                     .items_center()
                     .gap(self.theme.spacing(8.0))
-                    .text_color(self.theme.color(ColorToken::Accent))
+                    .text_color(self.theme.color(ColorToken::AccentStrong))
                     .when(self.theme.animates(), |row| {
                         row.child(
                             gpui_component::spinner::Spinner::new()

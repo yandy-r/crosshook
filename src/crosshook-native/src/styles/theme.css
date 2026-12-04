@@ -110,8 +110,8 @@ textarea {
 .crosshook-subtab--active,
 .crosshook-subtab[data-state='active'] {
   border-color: rgba(74, 125, 181, 0.45);
-  background: linear-gradient(135deg, var(--crosshook-color-accent) 0%, var(--crosshook-color-accent-strong) 100%);
-  color: #fff;
+  background: linear-gradient(135deg, var(--crosshook-color-accent-fill-deep), var(--crosshook-color-accent-fill));
+  color: var(--crosshook-color-on-accent-fill);
 }
 
 .crosshook-subtab-content {
@@ -722,6 +722,20 @@ textarea {
   transform: translateY(-1px);
 }
 
+.crosshook-button:hover:where(
+  :not(
+    :disabled,
+    .crosshook-button--secondary,
+    .crosshook-button--outline,
+    .crosshook-button--ghost,
+    .crosshook-button--warning,
+    .crosshook-button--danger
+  )
+) {
+  background: var(--crosshook-color-accent-fill-deep);
+  filter: none;
+}
+
 .crosshook-button--secondary {
   border-color: var(--crosshook-color-border-strong);
   background: rgba(255, 255, 255, 0.04);
@@ -760,7 +774,7 @@ textarea {
 
 .crosshook-button--ghost:hover:not(:disabled) {
   border-color: var(--crosshook-color-accent);
-  color: var(--crosshook-color-accent);
+  color: var(--crosshook-color-accent-strong);
 }
 
 .crosshook-button--ghost:disabled {
@@ -4911,12 +4925,6 @@ textarea {
 .crosshook-subtab-row--themed .crosshook-subtab--active,
 .crosshook-subtab-row--themed .crosshook-subtab[data-state='active'] {
   border-color: rgba(var(--_tab-game-r), var(--_tab-game-g), var(--_tab-game-b), 0.6);
-  background: linear-gradient(
-    135deg,
-    rgba(var(--_tab-game-r), var(--_tab-game-g), var(--_tab-game-b), 0.75) 0%,
-    rgba(var(--_tab-game-r), var(--_tab-game-g), var(--_tab-game-b), 0.45) 100%
-  );
-  color: #fff;
 }
 
 /* ── Controller mode overrides ── */
@@ -5536,7 +5544,7 @@ textarea {
 .crosshook-collection-assign-menu__create {
   background: transparent;
   border: none;
-  color: var(--crosshook-color-accent);
+  color: var(--crosshook-color-accent-strong);
   text-align: left;
   padding: 6px 8px;
   cursor: pointer;

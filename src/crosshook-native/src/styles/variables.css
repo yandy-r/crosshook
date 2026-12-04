@@ -25,8 +25,8 @@
   --crosshook-color-accent-strong: #6ba3d9;
   --crosshook-color-accent-soft: rgba(74, 125, 181, 0.16);
   --crosshook-color-accent-glow: rgba(107, 163, 217, 0.22);
-  /* Solid accent fills behind on-accent text (primary buttons). Same steel-blue hue as the
-     accent, dark enough for white text to pass WCAG AA: fill 5.1:1, fill-deep 6.4:1. */
+  /* Fills behind on-accent text: primary buttons, active navigation, and count badges.
+     The steel-blue fills meet WCAG AA with white text: fill 5.1:1, fill-deep 6.4:1. */
   --crosshook-color-accent-fill: #4370a3;
   --crosshook-color-accent-fill-deep: #3a618d;
   --crosshook-color-on-accent-fill: #ffffff;

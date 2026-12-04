@@ -9,9 +9,9 @@ use crosshook_widgets::overlay::{Overlays, Tooltip};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, Entity, Focusable as _,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Window,
+    div, prelude::FluentBuilder as _, AnyElement, App, Entity, Focusable as _, IntoElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
+    Window,
 };
 use gpui_component::input::Input;
 
@@ -297,16 +297,7 @@ fn chip(
         .text_size(text.size)
         .child(label.clone())
         .when_some(badge, |el, count| {
-            el.child(
-                div()
-                    .id(SharedString::from(format!("{id}.badge")))
-                    .px(theme.spacing(6.0))
-                    .rounded_full()
-                    .bg(theme.color(ColorToken::Accent))
-                    .text_color(theme.color(ColorToken::OnAccentStrong))
-                    .text_size(theme.scaled(11.0))
-                    .child(count.to_string()),
-            )
+            el.child(crate::widgets::count_badge(theme, id, count))
         });
     let name = match badge {
         Some(count) => format!("{label} ({count} running)"),

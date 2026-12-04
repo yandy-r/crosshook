@@ -159,8 +159,8 @@
 
 .crosshook-sidebar__item[data-state='active'] {
   border-color: rgba(74, 125, 181, 0.45);
-  background: linear-gradient(135deg, var(--crosshook-color-accent) 0%, var(--crosshook-color-accent-strong) 100%);
-  color: #ffffff;
+  background: linear-gradient(135deg, var(--crosshook-color-accent-fill-deep), var(--crosshook-color-accent-fill));
+  color: var(--crosshook-color-on-accent-fill);
   box-shadow: 0 14px 24px rgba(74, 125, 181, 0.2);
 }
 
