@@ -1,6 +1,8 @@
 //! The startup auto-load end to end (YAN-3103): the settings name the last-used profile, the
 //! real startup report resolves it, and the production Library selects it. A last-used profile
-//! the store no longer holds selects nothing.
+//! the store no longer holds selects nothing: the report already leaves it out
+//! (`resolve_auto_load_profile`); the Library's own guard for a profile deleted after the report
+//! was read is covered by `screens::library::tests::auto_load`.
 
 use super::rig::{open, Options, Rig, DEFAULT, PROFILES};
 use crosshook_ui::testing::FixtureApp;
