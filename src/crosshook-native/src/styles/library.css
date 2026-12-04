@@ -217,8 +217,8 @@
   padding: 6px 10px;
   border: none;
   border-radius: 6px;
-  background: var(--crosshook-color-accent);
-  color: #fff;
+  background: var(--crosshook-color-accent-fill);
+  color: var(--crosshook-color-on-accent-fill);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
@@ -226,7 +226,7 @@
 }
 
 .crosshook-library-card__btn--launch:hover {
-  background: var(--crosshook-color-accent-strong);
+  background: var(--crosshook-color-accent-fill-deep);
 }
 
 .crosshook-library-card__btn--launch:disabled {
@@ -574,8 +574,8 @@
   padding: 6px 16px;
   border: none;
   border-radius: var(--crosshook-radius-sm);
-  background: var(--crosshook-color-accent);
-  color: #fff;
+  background: var(--crosshook-color-accent-fill);
+  color: var(--crosshook-color-on-accent-fill);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
@@ -584,7 +584,7 @@
 }
 
 .crosshook-library-list-row__btn--launch:hover {
-  background: var(--crosshook-color-accent-strong);
+  background: var(--crosshook-color-accent-fill-deep);
 }
 
 .crosshook-library-list-row__btn--launch:disabled {

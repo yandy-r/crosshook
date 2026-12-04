@@ -39,12 +39,18 @@ All tokens live in the default `:root { … }` block of `variables.css`. The `:r
 
 ### Accent
 
-| Token                             | Value                       | Purpose                                     |
-| --------------------------------- | --------------------------- | ------------------------------------------- |
-| `--crosshook-color-accent`        | `#4a7db5`                   | Primary steel-blue accent                   |
-| `--crosshook-color-accent-strong` | `#6ba3d9`                   | Brighter accent (hover, focus rings)        |
-| `--crosshook-color-accent-soft`   | `rgba(74, 125, 181, 0.16)`  | Soft accent fills (selected row, chip bg)   |
-| `--crosshook-color-accent-glow`   | `rgba(107, 163, 217, 0.22)` | Ambient accent glow (hero gradients, focus) |
+| Token                                | Value                       | Purpose                                                        |
+| ------------------------------------ | --------------------------- | -------------------------------------------------------------- |
+| `--crosshook-color-accent`           | `#4a7db5`                   | Primary steel-blue accent                                      |
+| `--crosshook-color-accent-strong`    | `#6ba3d9`                   | Brighter accent (hover, focus rings)                           |
+| `--crosshook-color-accent-soft`      | `rgba(74, 125, 181, 0.16)`  | Soft accent fills (selected row, chip bg)                      |
+| `--crosshook-color-accent-glow`      | `rgba(107, 163, 217, 0.22)` | Ambient accent glow (hero gradients, focus)                    |
+| `--crosshook-color-accent-fill`      | `#4370a3`                   | Solid fill under on-accent text (primary buttons; white 5.1:1) |
+| `--crosshook-color-accent-fill-deep` | `#3a618d`                   | Deeper fill: Classic gradient start, hover (white 6.4:1)       |
+| `--crosshook-color-on-accent-fill`   | `#ffffff`                   | Text on the accent fills                                       |
+
+White on `--crosshook-color-accent` is 4.3:1, under WCAG AA, so text on a solid accent
+surface uses the fill tokens, not the accent itself.
 
 ## Adding a new token
 
@@ -291,6 +297,8 @@ Key overrides:
 
 - Accent pair swaps from steel-blue to amber: `--crosshook-color-accent → #facc15`,
   `--crosshook-color-accent-strong → #f97316`
+- The accent fills alias the amber pair (`fill` → accent, `fill-deep` → accent-strong), and `--crosshook-color-on-accent-fill` becomes
+  `--crosshook-color-bg` (dark text on yellow)
 - Background and surface tokens shift to near-black for maximum contrast
 - Border tokens increase opacity for higher contrast
 - Status tokens shift to saturated values for unambiguous state communication

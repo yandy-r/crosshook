@@ -25,6 +25,11 @@
   --crosshook-color-accent-strong: #6ba3d9;
   --crosshook-color-accent-soft: rgba(74, 125, 181, 0.16);
   --crosshook-color-accent-glow: rgba(107, 163, 217, 0.22);
+  /* Solid accent fills behind on-accent text (primary buttons). Same steel-blue hue as the
+     accent, dark enough for white text to pass WCAG AA: fill 5.1:1, fill-deep 6.4:1. */
+  --crosshook-color-accent-fill: #4370a3;
+  --crosshook-color-accent-fill-deep: #3a618d;
+  --crosshook-color-on-accent-fill: #ffffff;
   --crosshook-focus-ring-inner: rgba(255, 255, 255, 0.06);
   --crosshook-color-success: #28c76f;
   --crosshook-color-warning: #f5c542;
@@ -185,6 +190,10 @@
   --crosshook-color-accent: #facc15;
   --crosshook-color-accent-strong: #f97316;
   --crosshook-color-accent-soft: rgba(250, 204, 21, 0.35);
+  --crosshook-color-accent-fill: var(--crosshook-color-accent);
+  --crosshook-color-accent-fill-deep: var(--crosshook-color-accent-strong);
+  /* White on the yellow fill is 1.5:1; the near-black background reads at 12.7:1. */
+  --crosshook-color-on-accent-fill: var(--crosshook-color-bg);
   --crosshook-focus-ring-inner: rgba(250, 204, 21, 0.4);
   --crosshook-color-success: #22d3ee;
   --crosshook-color-warning: #facc15;
@@ -257,7 +266,10 @@
    WebKitGTK support is partial — the matchMedia side (useHighContrastTheme auto
    resolution) is the primary mechanism; this layer is progressive enhancement. */
 @media (forced-colors: active) {
-  :root {
+  /* Also match the high-contrast theme so these system colours win over it (same specificity,
+     later in the file) when both are active. */
+  :root,
+  :root[data-crosshook-theme='high-contrast'] {
     --crosshook-color-bg: Canvas;
     --crosshook-color-bg-elevated: Canvas;
     --crosshook-color-surface: Canvas;
@@ -271,5 +283,8 @@
     --crosshook-color-accent: Highlight;
     --crosshook-color-accent-strong: Highlight;
     --crosshook-color-accent-soft: Highlight;
+    --crosshook-color-accent-fill: Highlight;
+    --crosshook-color-accent-fill-deep: Highlight;
+    --crosshook-color-on-accent-fill: HighlightText;
   }
 }

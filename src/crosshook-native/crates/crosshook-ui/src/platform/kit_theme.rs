@@ -2,7 +2,7 @@
 //! scrollbars) draw with the same tokens and fonts as CrossHook's own widgets.
 
 use crosshook_widgets::theme::fonts::{MONO_FAMILY, UI_FAMILY};
-use crosshook_widgets::theme::styles::readable_on;
+use crosshook_widgets::theme::styles::{contrast_ratio, readable_on};
 use crosshook_widgets::theme::{ColorToken, LengthToken, TextSize, Theme};
 use gpui::{App, Hsla, Pixels};
 use gpui_component::{Colorize as _, ThemeColor};
@@ -16,6 +16,8 @@ mod tests;
 /// stale; `kit_theme_tests` resolves this list at every breakpoint to prove none does.
 const COLORS: &[ColorToken] = &[
     ColorToken::Accent,
+    ColorToken::AccentFill,
+    ColorToken::AccentFillDeep,
     ColorToken::AccentSoft,
     ColorToken::AccentStrong,
     ColorToken::Bg,
@@ -24,6 +26,7 @@ const COLORS: &[ColorToken] = &[
     ColorToken::BorderStrong,
     ColorToken::Danger,
     ColorToken::Info,
+    ColorToken::OnAccentFill,
     ColorToken::OnAccentStrong,
     ColorToken::OnError,
     ColorToken::OnSuccess,
@@ -34,6 +37,9 @@ const COLORS: &[ColorToken] = &[
     ColorToken::TextMuted,
     ColorToken::Warning,
 ];
+
+/// WCAG AA contrast for body text.
+const WCAG_AA_TEXT: f32 = 4.5;
 
 /// Every length token `apply` reads; the same invariant as [`COLORS`].
 const LENGTHS: &[LengthToken] = &[LengthToken::RadiusSm, LengthToken::RadiusLg];
@@ -89,13 +95,14 @@ fn map_colors(theme: &Theme, colors: &mut ThemeColor) {
     colors.window_border = c(ColorToken::Border);
 
     // The primary and secondary buttons mirror `crosshook_widgets::theme::styles::controls::
-    // button`: a primary action is the solid accent under the text that reads best on it, and a
-    // secondary one is a surface that lifts on hover under `Text`. Kit has one foreground per
-    // button, so it applies to every state. The status buttons below are solid where the
-    // native ones are tinted: Kit's slots have no text colour that would read on a tint.
+    // button`: a primary action is the solid accent fill under the text that reads best on it,
+    // and a secondary one is a surface that lifts on hover under `Text`. Kit has one foreground
+    // per button, so it applies to every state, and the primary hover is chosen to keep it
+    // readable (see `primary_hover`). The status buttons below are solid where the native ones
+    // are tinted: Kit's slots have no text colour that would read on a tint.
     let (primary, primary_text) =
-        solid_with_text(theme, ColorToken::Accent, ColorToken::OnAccentStrong);
-    let primary_hover = c(ColorToken::AccentStrong);
+        solid_with_text(theme, ColorToken::AccentFill, ColorToken::OnAccentFill);
+    let primary_hover = primary_hover(theme, primary_text);
     colors.primary = primary;
     colors.primary_hover = primary_hover;
     colors.primary_active = primary_hover;
@@ -206,6 +213,18 @@ fn status(theme: &Theme, base: ColorToken, on: ColorToken) -> StatusColors {
         hover: base.lighten(STATUS_HOVER_LIGHTEN),
         active: base.lighten(STATUS_ACTIVE_LIGHTEN),
         text,
+    }
+}
+
+/// Kit's primary hover and pressed fill. Kit keeps one primary text colour for every state, so
+/// the hover is the native one (`AccentStrong`) only when that text still reads on it; white on
+/// the default `AccentStrong` is 2.7:1, so the default theme darkens to `AccentFillDeep`.
+fn primary_hover(theme: &Theme, text: Hsla) -> Hsla {
+    let strong = color(theme, ColorToken::AccentStrong);
+    if contrast_ratio(text, strong) >= WCAG_AA_TEXT {
+        strong
+    } else {
+        color(theme, ColorToken::AccentFillDeep)
     }
 }
 

@@ -3,7 +3,7 @@
 
 use crosshook_view_model::library::{LibraryIntent, ProfileCard};
 use crosshook_widgets::icons::Icon;
-use crosshook_widgets::theme::styles::{self, IconSize};
+use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Div, ElementId, Entity,
@@ -194,6 +194,8 @@ pub(super) fn launch_button(
 ) -> Stateful<Div> {
     let name = display_name(&tile.card).to_owned();
     let on_click = open(screen, &tile.card.name, DetailTab::LaunchOptions);
+    // The primary button's colours: white on the accent fails WCAG AA (4.3:1, 2.7:1 on hover).
+    let primary = styles::button(theme, ButtonVariant::Primary, ButtonSize::Compact);
     control(
         ElementId::NamedInteger("library.launch".into(), tile.index as u64),
         tile,
@@ -207,9 +209,12 @@ pub(super) fn launch_button(
     .flex()
     .items_center()
     .rounded(theme.length(LengthToken::RadiusMd))
-    .bg(theme.color(ColorToken::Accent))
-    .hover(|el| el.bg(theme.color(ColorToken::AccentStrong)))
-    .text_color(theme.color(ColorToken::OnAccentStrong))
+    .bg(primary.background)
+    .hover(|el| {
+        el.bg(primary.background_hover)
+            .text_color(primary.foreground_hover)
+    })
+    .text_color(primary.foreground)
     .text_size(theme.scaled(13.0))
     .font_weight(gpui::FontWeight::SEMIBOLD)
     .child("Launch")

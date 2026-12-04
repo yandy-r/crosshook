@@ -224,8 +224,9 @@ fn only_containers_get_shadows() {
     }
 }
 
-/// High contrast must pass WCAG AA (Classic's white-on-yellow did not). The standard palette
-/// keeps Classic's white on accent (4.3:1) for parity; the accessibility pass (M6-02) owns it.
+/// Primary button text passes WCAG AA (4.5:1) at rest and on hover in both contrast modes. The
+/// default rests on `AccentFill` (white 5.1:1; white on the accent is only 4.3:1), and high
+/// contrast picks dark text on the yellow (Classic's white-on-yellow did not pass).
 #[test]
 fn primary_button_text_is_readable() {
     let hc = Theme::new(ThemeOptions {
@@ -251,8 +252,11 @@ fn primary_button_text_is_readable() {
     );
     assert_eq!(
         base.foreground,
-        Theme::default().color(ColorToken::OnAccentStrong)
+        Theme::default().color(ColorToken::OnAccentFill)
     );
+    // WCAG AA (4.5:1) for the default resting state too, not only hover and high contrast.
+    let resting = styles::contrast_ratio(base.foreground, base.background);
+    assert!(resting >= 4.5, "default: {resting}");
 }
 
 /// Every token and style output for one variant, one value per line.
