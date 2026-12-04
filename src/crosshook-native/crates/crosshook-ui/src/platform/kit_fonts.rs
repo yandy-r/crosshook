@@ -9,13 +9,14 @@
 
 use crosshook_widgets::theme::fonts::{self, MONO_FAMILY, UI_FAMILY};
 use gpui::App;
-use gpui_component::{Theme, ThemeRegistry};
+use gpui_component::{Theme, ThemeMode, ThemeRegistry};
 
 /// Registers the embedded faces and starts GPUI Kit with them as its theme fonts. Call once,
 /// before the CrossHook theme is applied (`kit_theme::apply` names the same families).
 pub fn start_kit(cx: &mut App) {
     if let Err(error) = fonts::register(cx) {
-        tracing::warn!(%error, "embedded fonts could not be loaded; using system fonts");
+        // gpui then draws the families below with its own fallback fonts.
+        tracing::warn!(%error, "embedded fonts could not be loaded");
     }
     // Kit builds its global theme only when none exists, so this one, with the embedded
     // families, is the theme Kit starts on. Its theme files name no font, so loading one keeps
@@ -26,7 +27,8 @@ pub fn start_kit(cx: &mut App) {
     cx.set_global(theme);
     gpui_kit::init(cx);
     // Kit takes its light and dark themes from its registry only when it builds the global
-    // itself; point the pre-set theme at them, so a mode change loads Kit's own themes.
+    // itself; point the pre-set theme at them and load the light one again, which leaves Kit
+    // where its own start would (`gpui_component::theme::init`), with the embedded fonts.
     let registry = ThemeRegistry::global(cx);
     let (light, dark) = (
         registry.default_light_theme().clone(),
@@ -36,4 +38,5 @@ pub fn start_kit(cx: &mut App) {
         theme.light_theme = light;
         theme.dark_theme = dark;
     });
+    Theme::change(ThemeMode::Light, None, cx);
 }

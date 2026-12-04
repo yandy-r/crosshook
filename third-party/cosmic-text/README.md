@@ -14,7 +14,8 @@ SemiBold.
 
 `FontFallbackIter` now takes the nearest weight of a script-fallback family
 before moving on to the next family (`nearest_weight_in_family`). An exact
-weight still wins, and ties go to the lighter face. Only
+weight still wins, a face in the requested style beats a nearer weight in
+another style, and ties go to the lighter face. Only
 `src/font/fallback/mod.rs` changes. The manifest omits the upstream tests,
 benches and their dev-dependencies, which are not vendored.
 

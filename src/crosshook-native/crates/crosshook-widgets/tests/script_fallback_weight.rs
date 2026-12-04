@@ -47,13 +47,17 @@ impl Fallback for CjkFallback {
 }
 
 fn face(family: &str, weight: u16) -> FaceInfo {
+    styled_face(family, weight, Style::Normal)
+}
+
+fn styled_face(family: &str, weight: u16, style: Style) -> FaceInfo {
     FaceInfo {
         id: fontdb::ID::dummy(),
         source: Source::Binary(Arc::new(FACE_DATA)),
         index: 0,
         families: vec![(family.to_string(), Language::English_UnitedStates)],
-        post_script_name: format!("{}-{weight}", family.replace(' ', "")),
-        style: Style::Normal,
+        post_script_name: format!("{}-{weight}-{style:?}", family.replace(' ', "")),
+        style,
         weight: fontdb::Weight(weight),
         stretch: Stretch::Normal,
         monospaced: false,
@@ -125,6 +129,22 @@ fn a_single_weight_script_family_is_used_at_any_weight() {
     let mut fs = font_system(600, &[400]);
     assert_eq!(
         first_cjk_fallback(&mut fs, 600),
+        (SANS_CJK.to_string(), 400)
+    );
+}
+
+/// The requested style beats a nearer weight in the other style: upright text never draws in
+/// an italic fallback face because that face's weight is closer.
+#[test]
+fn the_requested_style_beats_a_nearer_weight() {
+    let mut db = Database::new();
+    db.push_face_info(face(UI, 700));
+    db.push_face_info(face(SANS_CJK, 400));
+    db.push_face_info(styled_face(SANS_CJK, 600, Style::Italic));
+    db.push_face_info(face(SERIF_CJK, 700));
+    let mut fs = FontSystem::new_with_locale_and_db_and_fallback("en-US".into(), db, CjkFallback);
+    assert_eq!(
+        first_cjk_fallback(&mut fs, 700),
         (SANS_CJK.to_string(), 400)
     );
 }

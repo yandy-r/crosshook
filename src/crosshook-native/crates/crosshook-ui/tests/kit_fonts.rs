@@ -53,6 +53,14 @@ fn startup_needs_no_system_ui_font() {
         let kit = gpui_component::Theme::global(cx);
         assert!(Rc::ptr_eq(&kit.light_theme, &light));
         assert!(Rc::ptr_eq(&kit.dark_theme, &dark));
+        // Kit starts on the embedded families, before the CrossHook theme names them too.
+        assert_eq!(kit.font_family.as_ref(), UI_FAMILY);
+        assert_eq!(kit.mono_font_family.as_ref(), MONO_FAMILY);
+        // ...on Kit's own light theme, as its own start leaves it.
+        assert_eq!(kit.mode, gpui_component::ThemeMode::Light);
+        let mut expected = gpui_component::Theme::default();
+        expected.apply_config(&light);
+        assert_eq!(kit.colors, expected.colors);
 
         apply_theme(ThemeOptions::default(), cx);
 

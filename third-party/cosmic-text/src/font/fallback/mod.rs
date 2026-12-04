@@ -277,13 +277,22 @@ impl<'a> FontFallbackIter<'a> {
     }
 
     /// The face of `family_name` whose weight is nearest the requested one, when the family is
-    /// installed. Only called once no face of the family matched the weight exactly.
+    /// installed, preferring a face in the requested style. Only called once no face of the
+    /// family matched the weight exactly.
     fn nearest_weight_in_family(&mut self, family_name: &str) -> Option<Arc<Font>> {
-        let id = self
+        let mut family_keys = self
             .font_match_keys
             .iter()
-            .find(|m_key| self.face_contains_family(m_key.id, family_name))?
-            .id;
+            .filter(|m_key| self.face_contains_family(m_key.id, family_name));
+        let first = family_keys.next()?;
+        let id = if first.font_style_diff == 0 {
+            first.id
+        } else {
+            family_keys
+                .find(|m_key| m_key.font_style_diff == 0)
+                .unwrap_or(first)
+                .id
+        };
         self.font_system.get_font(id, self.ideal_weight)
     }
 
