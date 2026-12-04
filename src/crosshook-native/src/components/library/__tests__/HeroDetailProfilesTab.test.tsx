@@ -173,6 +173,7 @@ vi.mock('@/components/library/profiles/useProfilesPageProton', () => ({
     suggestionInstallError: null,
     protonUp: { installing: false },
     handleInstallSuggestedVersion: vi.fn(),
+    hasWritableInstallRoot: true,
     setSuggestionDismissed: vi.fn(),
     protonInstalls: [],
     protonInstallsError: null,

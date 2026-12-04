@@ -79,7 +79,8 @@ interface HeroProfileEditorSectionsProps {
   suggestionDismissed?: boolean;
   suggestionInstallError?: string | null;
   protonUpInstalling?: boolean;
-  effectiveSteamClientInstallPath?: string;
+  /** Whether the backend reports a writable trusted install root. */
+  hasWritableInstallRoot?: boolean;
   onInstallSuggestedVersion?: () => void;
   onDismissSuggestion?: () => void;
 
@@ -118,7 +119,7 @@ export function HeroProfileEditorSections({
   suggestionDismissed = false,
   suggestionInstallError = null,
   protonUpInstalling = false,
-  effectiveSteamClientInstallPath = '',
+  hasWritableInstallRoot = false,
   onInstallSuggestedVersion,
   onDismissSuggestion,
   launcherExportSlot,
@@ -224,7 +225,7 @@ export function HeroProfileEditorSections({
         suggestionDismissed={suggestionDismissed}
         suggestionInstallError={suggestionInstallError}
         protonUpInstalling={protonUpInstalling}
-        hasEffectiveSteamClientInstallPath={effectiveSteamClientInstallPath.trim().length > 0}
+        hasWritableInstallRoot={hasWritableInstallRoot}
         onInstallSuggestedVersion={onInstallSuggestedVersion ?? (() => {})}
         onDismissSuggestion={onDismissSuggestion ?? (() => {})}
       />

@@ -219,7 +219,7 @@ fn generic_scrub_handles_var_home() {
 }
 
 #[test]
-fn tilde_display_preserves_legacy_component_matching() {
+fn tilde_display_matches_home_components_and_aliases() {
     for (path, home, expected) in [
         ("/home/user", Some("/home/user"), "~/"),
         (
@@ -228,15 +228,59 @@ fn tilde_display_preserves_legacy_component_matching() {
             "~/games/trainer.exe",
         ),
         ("/home/user2/file", Some("/home/user"), "/home/user2/file"),
+        ("/var/home/user/file", Some("/home/user"), "~/file"),
+        ("/home/user/file", Some("/var/home/user"), "~/file"),
+        ("/run/host/home/user", Some("/home/user"), "~/"),
         (
-            "/var/home/user/file",
-            Some("/home/user"),
-            "/var/home/user/file",
+            "/run/host/var/home/user/file/",
+            Some("/home/user/"),
+            "~/file",
         ),
+        (
+            "/var/run/host/home/user/file",
+            Some("/var/home/user"),
+            "~/file",
+        ),
+        ("/home/user/", Some("/home/user/"), "~/"),
+        (
+            "/var/home/user2/file",
+            Some("/home/user"),
+            "/var/home/user2/file",
+        ),
+        (
+            "/run/host/home/user2/file",
+            Some("/home/user"),
+            "/run/host/home/user2/file",
+        ),
+        (
+            "/run/hostile/home/user/file",
+            Some("/home/user"),
+            "/run/hostile/home/user/file",
+        ),
+        (
+            "/run/host/usr/bin/proton",
+            Some("/home/user"),
+            "/run/host/usr/bin/proton",
+        ),
+        (
+            "/run/user/1000/doc/id/file",
+            Some("/home/user"),
+            "/run/user/1000/doc/id/file",
+        ),
+        (
+            "/run/flatpak/doc/id/file",
+            Some("/home/user"),
+            "/run/flatpak/doc/id/file",
+        ),
+        ("relative/file", Some(""), "relative/file"),
         ("relative/file", None, "relative/file"),
         ("/tmp/file", Some("/home/user"), "/tmp/file"),
     ] {
-        assert_eq!(super::display_path_tilde_with_home(path, home), expected);
+        assert_eq!(
+            display_path_tilde_with_home(path, home),
+            expected,
+            "{path:?}, {home:?}"
+        );
     }
 }
 

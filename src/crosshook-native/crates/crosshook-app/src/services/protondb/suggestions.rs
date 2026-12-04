@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
 use crosshook_core::launch::catalog::global_catalog;
-use crosshook_core::protondb::{derive_suggestions, lookup_protondb, ProtonDbSuggestionSet};
+use crosshook_core::protondb::{
+    derive_suggestions, lookup_protondb_with_endpoints, ProtonDbSuggestionSet,
+};
 
 use super::{ProtonDbService, SUGGESTION_DISMISSAL_RETENTION_DAYS};
 use crate::services::run_blocking;
@@ -18,8 +20,12 @@ impl ProtonDbService {
         let service = self.clone();
         let runtime = tokio::runtime::Handle::current();
         run_blocking(move || {
-            let lookup =
-                runtime.block_on(lookup_protondb(&service.metadata, &app_id, force_refresh));
+            let lookup = runtime.block_on(lookup_protondb_with_endpoints(
+                &service.metadata,
+                &app_id,
+                force_refresh,
+                &service.endpoints,
+            ));
             let profile = service.profiles.load(&profile_name)?;
             let catalog = global_catalog();
             let dismissed = if service.metadata.is_available() {

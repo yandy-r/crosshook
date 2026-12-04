@@ -10,6 +10,7 @@
 mod cleaned_path;
 mod detect;
 mod dirs;
+mod display_path;
 mod document_portal_path;
 mod env;
 mod gateway;
@@ -26,6 +27,7 @@ mod xdg;
 
 pub use detect::{is_flatpak, normalize_flatpak_host_path};
 pub use dirs::base_dirs;
+pub use display_path::home_to_tilde;
 pub use gateway::{
     host_command_exists, host_command_with_env, host_command_with_env_and_directory,
     host_command_with_env_and_directory_lifecycle, host_std_command, host_std_command_lifecycle,

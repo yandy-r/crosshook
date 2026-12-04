@@ -6,16 +6,11 @@ import { CollapsibleSection } from '../ui/CollapsibleSection';
 
 interface ProtonManagerDefaultsSectionProps {
   settings: AppSettingsData;
-  steamClientInstallPath: string;
   onPersistSettings: (patch: Partial<AppSettingsData>) => Promise<void>;
 }
 
 /** Collapsible section for configuring the native Proton download manager defaults. */
-export function ProtonManagerDefaultsSection({
-  settings,
-  steamClientInstallPath,
-  onPersistSettings,
-}: ProtonManagerDefaultsSectionProps) {
+export function ProtonManagerDefaultsSection({ settings, onPersistSettings }: ProtonManagerDefaultsSectionProps) {
   const [providers, setProviders] = useState<ProtonUpProviderDescriptor[]>([]);
   const [roots, setRoots] = useState<InstallRootDescriptor[]>([]);
   const [providersDisabled, setProvidersDisabled] = useState(false);
@@ -59,9 +54,8 @@ export function ProtonManagerDefaultsSection({
         setProvidersDisabled(true);
       });
 
-    void callCommand<InstallRootDescriptor[]>('protonup_resolve_install_roots', {
-      steamClientInstallPath: steamClientInstallPath.length > 0 ? steamClientInstallPath : undefined,
-    })
+    // The backend lists only its trusted roots; root listing takes no Steam path.
+    void callCommand<InstallRootDescriptor[]>('protonup_resolve_install_roots')
       .then((result) => {
         if (!active) return;
         if (result.length === 0 && settings.protonup_default_install_root) {
@@ -99,7 +93,7 @@ export function ProtonManagerDefaultsSection({
     return () => {
       active = false;
     };
-  }, [steamClientInstallPath, settings.protonup_default_provider, settings.protonup_default_install_root]);
+  }, [settings.protonup_default_provider, settings.protonup_default_install_root]);
 
   const installableProviders = useMemo(() => providers.filter((p) => p.supports_install), [providers]);
 

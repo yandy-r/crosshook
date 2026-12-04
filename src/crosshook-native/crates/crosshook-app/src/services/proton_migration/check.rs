@@ -7,7 +7,7 @@ use crosshook_core::profile::migration::{scan_proton_migrations, MigrationScanRe
 use crosshook_core::steam::discover_steam_root_candidates;
 
 use super::ProtonMigrationService;
-use crate::presenter::display_path_tilde;
+use crate::presenter::{display_path_tilde_with_home, expand_display_tilde_with_home};
 use crate::services::run_blocking;
 use crate::AppError;
 
@@ -17,8 +17,8 @@ impl ProtonMigrationService {
     ///
     /// `steam_client_install_path` is advisory (A-5): when it is blank or has
     /// no `steamapps` subdirectory, the default client install path is used
-    /// instead. Every path string in the result is display-sanitized with
-    /// [`display_path_tilde`] (A-4).
+    /// instead. Paths are shortened for display. A suggested replacement can
+    /// be passed back for application, so it must expand to its original path.
     ///
     /// # Errors
     /// `Internal` when a blocking task panics or is cancelled.
@@ -29,20 +29,20 @@ impl ProtonMigrationService {
         self.check_with(
             steam_client_install_path,
             self.steam.default_client_install_path(),
-            display_path_tilde,
+            std::env::var("HOME").ok(),
         )
         .await
     }
 
-    /// [`Self::check`] with the fallback Steam path and the path display
-    /// function injected, so tests neither scan the host's Steam install nor
+    /// [`Self::check`] with the fallback Steam path and home directory
+    /// injected, so tests neither scan the host's Steam install nor
     /// depend on `$HOME`. `fallback` is only polled when the supplied path is
     /// rejected by the A-5 filter.
     pub(super) async fn check_with(
         &self,
         steam_client_install_path: Option<String>,
         fallback: impl Future<Output = String>,
-        display: impl Fn(&str) -> String + Send + 'static,
+        home: Option<String>,
     ) -> Result<MigrationScanResult, AppError> {
         // A-5: validate the caller-supplied steam path; fall back to the default if invalid.
         let supplied_path = run_blocking(move || {
@@ -65,10 +65,15 @@ impl ProtonMigrationService {
             let mut result =
                 scan_proton_migrations(&profiles, &steam_root_candidates, &mut diagnostics);
 
-            // A-4: sanitize all IPC-bound path strings before returning.
+            let home = home.as_deref();
+            let display = |path: &str| display_path_tilde_with_home(path, home);
             for suggestion in &mut result.suggestions {
                 suggestion.old_path = display(&suggestion.old_path);
-                suggestion.new_path = display(&suggestion.new_path);
+                let shown = display(&suggestion.new_path);
+                let expanded = expand_display_tilde_with_home(&shown, home);
+                if expanded == suggestion.new_path {
+                    suggestion.new_path = shown;
+                }
             }
             for unmatched in &mut result.unmatched {
                 unmatched.stale_path = display(&unmatched.stale_path);

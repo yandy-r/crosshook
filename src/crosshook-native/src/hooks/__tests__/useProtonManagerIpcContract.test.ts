@@ -4,7 +4,8 @@ import { useProtonManager } from '../useProtonManager';
 
 // Tauri v2 maps Rust `force_refresh` / `steam_client_install_path` params to the
 // top-level invoke keys `forceRefresh` / `steamClientInstallPath`. Snake_case
-// keys are dropped, so the Option params are always None.
+// keys are dropped, so the Option params are always None. Install-root listing
+// takes no Steam path: the backend lists its trusted roots only.
 const callCommandMock = vi.fn();
 vi.mock('@/lib/ipc', () => ({
   callCommand: (name: string, args?: unknown) => callCommandMock(name, args),
@@ -35,13 +36,11 @@ describe('useProtonManager IPC contract', () => {
     });
   });
 
-  it('resolves install roots with a camelCase steamClientInstallPath key', async () => {
+  it('resolves install roots without a Steam path (the backend lists trusted roots only)', async () => {
     renderHook(() => useProtonManager({ steamClientInstallPath: STEAM_PATH }));
 
     await waitFor(() => expect(callsFor('protonup_resolve_install_roots')).toHaveLength(1));
-    const args = callsFor('protonup_resolve_install_roots')[0];
-    expect(args).toHaveProperty('steamClientInstallPath', STEAM_PATH);
-    expect(args).not.toHaveProperty('steam_client_install_path');
+    expect(callsFor('protonup_resolve_install_roots')[0]).toBeUndefined();
   });
 
   it('fans out catalog fetches with a camelCase forceRefresh key', async () => {
