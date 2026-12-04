@@ -22,6 +22,7 @@
 //!     steam_app_id: String::new(),
 //!     custom_cover_art_path: None,
 //!     is_favorite: false,
+//!     version: None,
 //! };
 //! vm.reduce(LibraryIntent::ProfilesLoaded(Ok(vec![card("alpha"), card("beta")])));
 //! vm.reduce(LibraryIntent::SetQuery("  BE ".into()));

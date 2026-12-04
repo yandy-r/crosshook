@@ -256,6 +256,7 @@ let card = |name: &str, game: &str| ProfileCard {
     steam_app_id: String::new(),
     custom_cover_art_path: None,
     is_favorite: false,
+    version: None,
 };
 let mut vm = LibraryViewModel::default();
 assert_eq!(vm.reduce(LibraryIntent::Refresh), [LibraryEffect::LoadProfiles]);
