@@ -168,7 +168,7 @@ pub async fn request_background(
 /// closes the `zbus::Connection` and releases the request; Flatpak's
 /// desktop-portal-backend keeps the grant active for the session.
 pub struct BackgroundGrant {
-    /* holds zbus::Connection + zvariant::OwnedObjectPath for the request */
+    /* holds zbus::Connection + zbus::OwnedObjectPath for the request */
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -284,8 +284,13 @@ when the real desktop portal already owns its name, so tests never replace a des
 
 ### Negative
 
-- **New dependency.** `zbus 5` (default features off) adds a proc-macro-heavy crate graph. Documented in the ground-truth doc §3.3; build-time cost measured and acceptable for `crosshook-core`.
-- **One zbus backend per process: `async-io` (amended for YAN-2475).** The original choice was zbus's `tokio` feature. Cargo unifies zbus features across a binary, so that choice is imposed on every zbus user linked into it, and native UI toolkits, `ashpd` and `accesskit_unix` open connections on their own non-Tokio threads, where a `tokio`-backed zbus panics at startup (found in the gpui spike, `docs/internal/spikes/gpui.md` F1). `crosshook-core` and `crosshook-app` therefore use `async-io`: zbus drives its socket on its own executor thread, so it works from any thread or executor, Tokio included. Interface methods served by CrossHook (`org.freedesktop.Application.Activate` in `crosshook-app/src/instance_lock/bus.rs`) then run on that zbus thread, with no Tokio context: they must use a stored `tokio::runtime::Handle` for timers and spawning, never ambient `tokio::` context APIs (the activation relay does this, tested off-runtime). The cost is one zbus executor thread per open connection plus the shared `async-io` reactor thread, and the small `async-io`/`async-executor` crate family. `scripts/check-app-deps.sh` fails if any zbus in the workspace enables `tokio` or lacks `async-io`, and `crosshook-app/tests/zbus_backend.rs` makes a session-bus call from a thread without a Tokio runtime.
+- **New dependency.** `zbus` 6 (default features off; originally zbus 5) adds a proc-macro-heavy crate graph. Documented in the ground-truth doc §3.3; build-time cost measured and acceptable for `crosshook-core`.
+- **No Tokio-backed zbus in the process (amended for YAN-2475 and YAN-2049).**
+  - _Why._ The original choice was zbus's `tokio` feature. Cargo unifies zbus features across a binary, so that choice is imposed on every user of that zbus version linked into it, and native UI toolkits, `ashpd` and `accesskit_unix` open connections on their own non-Tokio threads, where a `tokio`-backed zbus 5 panics at startup (found in the gpui spike, `docs/internal/spikes/gpui.md` F1).
+  - _Backend._ `crosshook-core` and `crosshook-app` use zbus 6 with its `default-rt` backend (zruntime; zbus 6 replaced the `async-io` feature with it and merged `zvariant` into `zbus`). zbus 5 stays in the graph through `ashpd`, `accesskit_unix`, `atspi`, `notify-rust` and `oo7`, on `async-io`.
+  - _Threading rule._ A zbus 6 connection built outside a zruntime `block_on` (from a Tokio task, for example) is driven by zruntime's helper thread, so it works from any thread or executor. Interface methods served by CrossHook (`org.freedesktop.Application.Activate` in `crosshook-app/src/instance_lock/bus.rs`) then run on that thread, with no Tokio context: they must use a stored `tokio::runtime::Handle` for timers and spawning, never ambient `tokio::` context APIs (the activation relay does this, tested off-runtime).
+  - _Cost._ All such zbus 6 connections share one process-wide zruntime runtime: one reactor (an epoll and a wake fd) and one helper thread, which sleeps in the reactor while idle and exits when nothing is left. The zbus 5 crates add their `async-io` executor and reactor threads.
+  - _Enforcement._ `scripts/check-app-deps.sh` fails if any zbus in the workspace enables `tokio` or lacks its non-Tokio backend (`default-rt` for zbus 6, `async-io` for zbus 5), and `crosshook-app/tests/zbus_backend.rs` makes a zbus 6 session-bus call from a thread without a Tokio runtime.
 - **Runtime dependency on portal presence.** CrossHook now relies on `xdg-desktop-portal-*` being installed on the host. Every modern distro that ships Flatpak already has it. SteamOS ships one; Fedora Atomic variants ship one. Graceful degradation is the mitigation.
 - **Two surfaces to document.** The host tool dashboard gains a `background_protection` row; the GameMode row gains a "portal / host wrapper" hint. Both are copy changes within the host tool dashboard and do not require new UI components.
 

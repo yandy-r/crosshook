@@ -46,11 +46,17 @@ it without gtk3 while Tauri does. Native file dialogs go through
 xdg-desktop-portal (`ashpd`). When `src-tauri` is removed, drop the `wrappers`
 entries and turn the bans into plain denies.
 
-zbus must use its `async-io` backend workspace-wide and never enable `tokio`:
-Cargo unifies zbus features per binary, and a `tokio`-backed zbus panics in
-every zbus user that runs on a non-Tokio thread (native UI toolkits, `ashpd`,
-`accesskit_unix`). `scripts/check-app-deps.sh` enforces it with all workspace
-features enabled (YAN-2475, ADR-0002 § Negative).
+Every zbus in the workspace must use its non-Tokio backend and never enable
+`tokio`: `default-rt` (zruntime) for zbus 6, which `crosshook-core` and
+`crosshook-app` use, and `async-io` for zbus 5, still pulled by `ashpd`,
+`accesskit_unix`, `atspi`, `notify-rust` and `oo7`. Cargo unifies zbus features
+per binary, and a `tokio`-backed zbus 5 panics in every zbus user that runs on
+a non-Tokio thread (native UI toolkits, `ashpd`, `accesskit_unix`).
+`scripts/check-app-deps.sh` enforces it per zbus version with all workspace
+features enabled (YAN-2475, ADR-0002 § Negative). zbus 6 replaced `zvariant`
+(`zbus::Variant`, `zbus::OwnedObjectPath`, ...); no workspace crate depends on
+`zvariant` directly, so its unmaintained advisory (RUSTSEC-2026-0370) needs no
+`deny.toml` ignore while it is only transitive (`unmaintained = "workspace"`).
 
 ## MSRV
 

@@ -39,7 +39,7 @@ struct Foreign;
 impl Foreign {
     fn activate(
         &self,
-        _platform_data: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+        _platform_data: std::collections::HashMap<String, zbus::OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
         Err(zbus::fdo::Error::Failed("not CrossHook".to_owned()))
     }
@@ -147,11 +147,8 @@ async fn activation_round_trip_over_the_session_bus() {
     // reported as a rejection with detail, not as a shutdown.
     let foreign = format!("{name}.foreign");
     let _foreign = zbus::connection::Builder::session()
-        .unwrap()
         .serve_at("/dev/crosshook/CrossHook", Foreign)
-        .unwrap()
         .name(foreign.as_str())
-        .unwrap()
         .build()
         .await
         .expect("foreign owner");
@@ -188,7 +185,7 @@ async fn activation_round_trip_over_the_session_bus() {
         .expect("successor handler called");
 
     // 6d. Owned before the UI installed a handler (bootstrap order): the
-    // buffered request runs on zbus's own executor thread, with no Tokio
+    // buffered request runs on zbus's own helper thread (zruntime), with no Tokio
     // context, and is answered "still starting" after the pending wait
     // instead of panicking and timing out (YAN-2475).
     let starting = format!("{name}.starting");

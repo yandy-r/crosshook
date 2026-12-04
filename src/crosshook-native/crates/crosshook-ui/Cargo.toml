@@ -83,7 +83,7 @@ sha2 = "0.10"
 # Raw settings and profile TOML in the Classic round-trip tests (YAN-905); already in the
 # graph through crosshook-core at the same version.
 toml = "1.1.0"
-# Holds the one workspace-wide `blocking` pool (gpui, smol, async-fs, oo7, zbus) below 1.7:
+# Holds the one workspace-wide `blocking` pool (gpui, smol, async-fs, oo7, zbus 5) below 1.7:
 # 1.7.0 keeps idle pool threads alive, each waking every 500 ms (YAN-2836, GitHub #961,
 # smol-rs/blocking#83). Lift the cap only to a release that passes `tests/idle_blocking_pool.rs`.
 blocking = ">=1.6.2, <1.7"

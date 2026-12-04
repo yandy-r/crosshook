@@ -1,6 +1,6 @@
 //! The xdg-desktop-portal clients for file dialogs (FileChooser) and links
-//! (OpenURI), on `ashpd` with its `async-io` backend (the zbus rule in
-//! `crosshook-core/Cargo.toml`). gpui already links the same `ashpd`, so this
+//! (OpenURI), on `ashpd` with its `async-io` backend (zbus 5; no Tokio-backed
+//! zbus in the process, see ADR-0002 § Negative). gpui already links the same `ashpd`, so this
 //! adds no crate; it is used directly because gpui's file prompts take no
 //! filters and its `open_url` runs `xdg-open`/`gio` before the portal.
 //!

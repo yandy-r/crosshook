@@ -173,7 +173,7 @@ stack in the evidence:
 
 **Executor and core boundary.** gpui owns the main thread (foreground executor; smol workers). `crosshook-core` and
 `crosshook-app` run only on the tokio runtime, through the vendored `gpui_tokio` handle, from `crosshook-ui/src/bridge/`
-(the native UI rule in `AGENTS.md`). The process uses one zbus backend, `async-io` (done in #655, YAN-2475).
+(the native UI rule in `AGENTS.md`). The process uses no Tokio-backed zbus: `async-io` for zbus 5 (done in #655, YAN-2475) and `default-rt` for the zbus 6 that `crosshook-core`/`crosshook-app` use (YAN-2049).
 
 **Widget kit and custom widgets.**
 

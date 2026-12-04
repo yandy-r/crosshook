@@ -55,13 +55,14 @@ tempfile = "3"
 ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl", "uuid-impl", "serde-compat"] }
 
 # Flatpak desktop-portal clients (ADR-0002). `zbus` pulls a pure-Rust D-Bus
-# client. The whole process uses zbus's `async-io` backend, never `tokio`:
-# Cargo unifies zbus features across the binary, and with `tokio` every zbus
-# user (native UI toolkits, ashpd, accesskit_unix) panics on threads that have
-# no Tokio runtime. zbus then drives each connection on its own thread, so
-# the Tokio callers here still work. `scripts/check-app-deps.sh` enforces this.
-zbus = { version = "5", default-features = false, features = ["async-io"] }
-zvariant = { version = "5", default-features = false }
+# client; zbus 6 carries the wire types itself (`zbus::Variant`, ...), so there
+# is no `zvariant` dependency. Its backend is `default-rt` (zruntime), never
+# `tokio`: Cargo unifies zbus features across the binary, and the other zbus
+# users (native UI toolkits, ashpd, accesskit_unix, on zbus 5 with `async-io`)
+# run on threads that have no Tokio runtime. A connection built from a Tokio
+# task is driven by zruntime's helper thread, so the Tokio callers here still
+# work. `scripts/check-app-deps.sh` enforces this for every zbus version.
+zbus = { version = "6.5", default-features = false, features = ["default-rt", "proxy", "service", "tracing"] }
 zeroize = "1"
 
 [[example]]

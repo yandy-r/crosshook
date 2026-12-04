@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 const PORTAL_DESKTOP_BUS: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_DESKTOP_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -92,7 +92,7 @@ impl SettingsPortal {
 
     /// Reads every appearance key in one version-stable round trip.
     pub async fn read_appearance(&self) -> Result<Appearance, SettingsPortalError> {
-        let values: HashMap<String, HashMap<String, OwnedValue>> = self
+        let values: HashMap<String, HashMap<String, OwnedVariant>> = self
             .proxy()
             .await?
             .call("ReadAll", &(vec![APPEARANCE_NAMESPACE],))
@@ -109,7 +109,7 @@ impl SettingsPortal {
 }
 
 /// Parses a `ReadAll` response. Missing keys and wrong types are normal/no-preference.
-pub fn parse_appearance(values: &HashMap<String, HashMap<String, OwnedValue>>) -> Appearance {
+pub fn parse_appearance(values: &HashMap<String, HashMap<String, OwnedVariant>>) -> Appearance {
     let Some(appearance) = values.get(APPEARANCE_NAMESPACE) else {
         return Appearance::default();
     };
@@ -136,14 +136,14 @@ pub fn parse_appearance(values: &HashMap<String, HashMap<String, OwnedValue>>) -
 pub fn parse_setting_changed_message(
     message: &zbus::Message,
 ) -> Result<Option<AppearanceChange>, zbus::Error> {
-    let (namespace, key, value): (String, String, OwnedValue) = message.body().deserialize()?;
+    let (namespace, key, value): (String, String, OwnedVariant) = message.body().deserialize()?;
     Ok(parse_setting_changed(&namespace, &key, &value))
 }
 
 pub fn parse_setting_changed(
     namespace: &str,
     key: &str,
-    value: &OwnedValue,
+    value: &OwnedVariant,
 ) -> Option<AppearanceChange> {
     if namespace != APPEARANCE_NAMESPACE {
         return None;
@@ -161,7 +161,7 @@ pub fn parse_setting_changed(
     }
 }
 
-fn unsigned(value: &OwnedValue) -> Option<u32> {
+fn unsigned(value: &OwnedVariant) -> Option<u32> {
     u32::try_from(value.clone()).ok()
 }
 
@@ -216,7 +216,7 @@ impl From<zbus::Error> for SettingsPortalError {
 
 impl From<zbus::fdo::Error> for SettingsPortalError {
     fn from(value: zbus::fdo::Error) -> Self {
-        Self::DBusProtocol(zbus::Error::FDO(Box::new(value)))
+        Self::DBusProtocol(value.into())
     }
 }
 
@@ -225,17 +225,17 @@ mod tests {
     use super::*;
     use futures_util::StreamExt as _;
     use std::time::Duration;
-    use zbus::zvariant::Value;
+    use zbus::Variant;
 
-    fn owned(value: u32) -> OwnedValue {
-        Value::from(value).try_into().unwrap()
+    fn owned(value: u32) -> OwnedVariant {
+        Variant::from(value).try_into().unwrap()
     }
 
     fn appearance_map(
         contrast: u32,
         reduced_motion: u32,
         color_scheme: u32,
-    ) -> HashMap<String, HashMap<String, OwnedValue>> {
+    ) -> HashMap<String, HashMap<String, OwnedVariant>> {
         HashMap::from([(
             APPEARANCE_NAMESPACE.to_owned(),
             HashMap::from([
@@ -274,7 +274,7 @@ mod tests {
             APPEARANCE_NAMESPACE.to_owned(),
             HashMap::from([(
                 CONTRAST_KEY.to_owned(),
-                Value::from("high").try_into().unwrap(),
+                Variant::from("high").try_into().unwrap(),
             )]),
         )]);
         assert_eq!(parse_appearance(&wrong), Appearance::default());
@@ -283,7 +283,7 @@ mod tests {
             APPEARANCE_NAMESPACE.to_owned(),
             HashMap::from([(
                 REDUCED_MOTION_KEY.to_owned(),
-                Value::from("reduced").try_into().unwrap(),
+                Variant::from("reduced").try_into().unwrap(),
             )]),
         )]);
         assert_eq!(parse_appearance(&wrong_motion), Appearance::default());
@@ -351,7 +351,10 @@ mod tests {
 
     #[zbus::interface(name = "org.freedesktop.portal.Settings")]
     impl MockSettings {
-        fn read_all(&self, _namespaces: Vec<&str>) -> HashMap<String, HashMap<String, OwnedValue>> {
+        fn read_all(
+            &self,
+            _namespaces: Vec<&str>,
+        ) -> HashMap<String, HashMap<String, OwnedVariant>> {
             appearance_map(0, 1, 1)
         }
     }
@@ -426,7 +429,7 @@ mod tests {
                 PORTAL_DESKTOP_PATH,
                 SETTINGS_INTERFACE,
                 "SettingChanged",
-                &(APPEARANCE_NAMESPACE, CONTRAST_KEY, Value::from(1u32)),
+                &(APPEARANCE_NAMESPACE, CONTRAST_KEY, Variant::from(1u32)),
             )
             .await
             .expect("emit mock SettingChanged");

@@ -31,8 +31,8 @@ tracing = "0.1"
 # Parses and normalizes external links (`external_links`); already in the tree via reqwest.
 url = "2"
 uuid = { version = "1", features = ["v4"] }
-# `async-io`, never `tokio`: see the zbus note in crosshook-core/Cargo.toml.
-zbus = { version = "5", default-features = false, features = ["async-io"] }
+# `default-rt`, never `tokio`: see the zbus note in crosshook-core/Cargo.toml.
+zbus = { version = "6.5", default-features = false, features = ["default-rt", "proxy", "service", "tracing"] }
 
 [dev-dependencies]
 crosshook-app = { path = ".", features = ["test-seams"] }
