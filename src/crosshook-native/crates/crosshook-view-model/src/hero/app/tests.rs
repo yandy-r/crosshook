@@ -100,6 +100,7 @@ fn health_keeps_the_first_five_issues_and_offline_readiness() {
             trainer_type: "unknown".into(),
             blocking_reasons: vec!["Trainer needs network".into()],
             checked_at: "2026-12-01T00:00:00Z".into(),
+            uncached: false,
         }),
     };
     let health = HeroHealth::from(&report);

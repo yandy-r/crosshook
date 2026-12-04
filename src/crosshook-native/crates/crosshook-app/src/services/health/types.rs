@@ -49,6 +49,10 @@ pub struct OfflineReadinessBrief {
     pub blocking_reasons: Vec<String>,
     /// Timestamp of the check that produced this brief.
     pub checked_at: String,
+    /// The trainer hash was checked without a usable cache (additive wire
+    /// field; older payloads read as `false`).
+    #[serde(default)]
+    pub uncached: bool,
 }
 
 impl From<&OfflineReadinessReport> for OfflineReadinessBrief {
@@ -60,6 +64,7 @@ impl From<&OfflineReadinessReport> for OfflineReadinessBrief {
             trainer_type: r.trainer_type.clone(),
             blocking_reasons: r.blocking_reasons.clone(),
             checked_at: r.checked_at.clone(),
+            uncached: r.uncached,
         }
     }
 }

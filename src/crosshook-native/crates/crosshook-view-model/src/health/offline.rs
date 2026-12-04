@@ -182,7 +182,7 @@ pub fn merged(report: &Report, scanned: Option<&OfflineReport>) -> Option<Offlin
             blocking_reasons: brief.blocking_reasons.clone(),
             checks,
             checked_at: brief.checked_at.clone(),
-            uncached: false,
+            uncached: brief.uncached,
         });
     }
     if let Some(scanned) = scanned {
@@ -327,6 +327,13 @@ mod tests {
         });
         let brief = merged(&report, Some(&scanned)).expect("brief");
         assert_eq!((brief.score, brief.checks.len()), (90, 1));
+        assert!(!brief.uncached);
+        report.offline = Some(OfflineBrief {
+            score: 90,
+            uncached: true,
+            ..OfflineBrief::default()
+        });
+        assert!(merged(&report, Some(&scanned)).expect("brief").uncached);
         report.issues.clear();
         report.offline = None;
         assert_eq!(merged(&report, None), None);

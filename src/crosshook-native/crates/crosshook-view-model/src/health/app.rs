@@ -61,6 +61,7 @@ impl From<&EnrichedProfileHealthReport> for Report {
                 trainer_type: b.trainer_type.clone(),
                 blocking_reasons: b.blocking_reasons.clone(),
                 checked_at: b.checked_at.clone(),
+                uncached: b.uncached,
             }),
         }
     }

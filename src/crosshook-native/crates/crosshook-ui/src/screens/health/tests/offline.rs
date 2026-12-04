@@ -17,6 +17,7 @@ fn aurora_profile() -> Backend {
         trainer_type: "aurora".into(),
         blocking_reasons: vec!["Trainer hash not verified".into()],
         checked_at: "2026-12-01T00:00:00Z".into(),
+        uncached: false,
     });
     Backend {
         catalog: TrainerCatalog {

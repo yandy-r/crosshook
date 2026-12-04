@@ -25,6 +25,8 @@ export interface OfflineReadinessBrief {
   trainer_type: string;
   blocking_reasons: string[];
   checked_at: string;
+  /** The trainer hash was checked without a usable cache. Absent from older backends. */
+  uncached?: boolean;
 }
 
 export interface OfflineReadinessReport {

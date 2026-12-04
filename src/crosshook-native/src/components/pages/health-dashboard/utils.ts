@@ -63,6 +63,7 @@ export function mergeOfflineReadinessForRow(
       blocking_reasons: [...brief.blocking_reasons],
       checked_at: brief.checked_at,
       checks,
+      uncached: brief.uncached,
     };
   }
   if (hookReport) {
