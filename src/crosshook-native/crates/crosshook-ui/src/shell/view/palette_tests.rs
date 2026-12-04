@@ -95,3 +95,36 @@ fn history_commands_are_enabled_independently(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     assert_eq!(route(&view, cx), Route::Health);
 }
+
+#[gpui::test]
+fn arrow_navigation_moves_focus_and_activation_after_tabbing_to_a_result(cx: &mut TestAppContext) {
+    use crosshook_widgets::a11y::snapshot;
+
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
+    cx.simulate_keystrokes("ctrl-k tab tab");
+    let installed = focused(&view, cx).unwrap();
+    assert!(installed.ends_with(".route:install"));
+
+    let selected = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            let (tree, keys) = snapshot::tree(cx);
+            let (id, _) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.is_selected() == Some(true) && node.role() == gpui::Role::ListBoxOption
+                })
+                .expect("selected result");
+            keys.into_iter().find(|(_, key_id)| key_id == id).unwrap().0
+        })
+    };
+    assert_eq!(selected(cx), installed);
+    cx.simulate_keystrokes("down");
+    let browse = focused(&view, cx).unwrap();
+    assert!(browse.ends_with(".route:community"));
+    assert_eq!(selected(cx), browse);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(route(&view, cx), Route::Community);
+}

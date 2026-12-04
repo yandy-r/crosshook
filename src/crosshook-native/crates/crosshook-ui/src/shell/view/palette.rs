@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use crosshook_widgets::focus::{A11y, FocusLayer, Role, Zone};
+use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Role, Zone};
 use crosshook_widgets::form::{TextInput, TextInputState};
 use crosshook_widgets::overlay::{ModalCx, ModalId, ModalSpec, ToastSpec};
 use crosshook_widgets::theme::{styles::ButtonVariant, ColorToken, Theme};
@@ -224,6 +224,11 @@ impl Shell {
     }
 }
 
+fn focused_result(focus: &FocusLayer, rows: &[FocusId]) -> Option<usize> {
+    let focused = focus.zones().focused()?;
+    rows.iter().position(|row| row == focused)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw(
     modal: &ModalCx,
@@ -252,7 +257,12 @@ fn draw(
         .enumerate()
         .filter_map(|(index, command)| command.enabled(history).then_some(index))
         .collect();
-    let highlighted = enabled.get(selected).copied();
+    let enabled_ids: Vec<_> = enabled
+        .iter()
+        .map(|&index| modal.focus_id(commands[index].id))
+        .collect();
+    let active = focused_result(focus, &enabled_ids).unwrap_or(selected);
+    let highlighted = enabled.get(active).copied();
     let id = modal.id;
     let run = {
         let shell = shell.clone();
@@ -336,22 +346,30 @@ fn draw(
     let shell = shell.clone();
     div()
         .key_context(CONTEXT)
-        .on_action(move |action: &PaletteMove, _, cx| {
+        .on_action(move |action: &PaletteMove, window, cx| {
             if count == 0 {
                 return;
             }
-            let mut results = results.borrow_mut();
-            results.selected = match action {
-                PaletteMove::Up => results.selected.saturating_sub(1),
-                PaletteMove::Down => (results.selected + 1).min(count - 1),
-                PaletteMove::First => 0,
-                PaletteMove::Last => count - 1,
-            };
-            results.scroll.scroll_to_item(enabled[results.selected]);
-            let title = &enabled_titles[results.selected];
             shell
                 .update(cx, |shell, cx| {
-                    shell.announcer.polite(title, cx);
+                    let focused = focused_result(&shell.focus, &enabled_ids);
+                    let next = {
+                        let mut results = results.borrow_mut();
+                        let current = focused.unwrap_or(results.selected);
+                        let next = match action {
+                            PaletteMove::Up => current.saturating_sub(1),
+                            PaletteMove::Down => (current + 1).min(count - 1),
+                            PaletteMove::First => 0,
+                            PaletteMove::Last => count - 1,
+                        };
+                        results.selected = next;
+                        results.scroll.scroll_to_item(enabled[next]);
+                        next
+                    };
+                    if focused.is_some() {
+                        shell.focus.focus(&enabled_ids[next], window, cx);
+                    }
+                    shell.announcer.polite(&enabled_titles[next], cx);
                     cx.notify();
                 })
                 .ok();

@@ -57,7 +57,7 @@ pub const SHELL_CONTEXT: &str = "CrosshookShell";
 pub fn bind_keys(cx: &mut App) {
     let shell = Some(SHELL_CONTEXT);
     // Match at the Kit input's depth as well as on a focused result row.
-    let palette = Some("CommandPalette > Input || CommandPalette");
+    let palette = Some("(CommandPalette > (Input || CrosshookFocusable)) || CommandPalette");
     cx.bind_keys([
         KeyBinding::new("alt-left", NavigateBack, shell),
         KeyBinding::new("alt-right", NavigateForward, shell),
