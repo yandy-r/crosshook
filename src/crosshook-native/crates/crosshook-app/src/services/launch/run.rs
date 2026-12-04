@@ -16,10 +16,11 @@ use crosshook_core::metadata::MetadataStore;
 use tokio::process::{Child, Command};
 use tokio::sync::{broadcast, oneshot};
 
-use super::finalizer::{catch_registry, SessionGuard};
+use super::finalizer::{catch_registry, CascadeOnce, SessionGuard};
 use super::gamescope::{choose_cancel_consumer, spawn_cancel_consumer};
 use super::portal::try_register_gamemode_portal_for_launch;
 use super::prepare::Prepared;
+use super::proton_watch::{proton_game_exe, watch_proton_game, ProtonWatch};
 use super::steam_watch::{steam_game_exe, watch_steam_game, SteamWatch};
 use super::streaming::stream_session;
 use super::trainer::execution_request;
@@ -154,6 +155,23 @@ impl LaunchService {
             None => (None, None),
         };
 
+        // A `proton_run` game can exit while Proton's wrapper child lingers
+        // (a trainer keeps it alive): a watch beside the child ends the
+        // session when the game itself is gone.
+        // A gamescope game session is left out: its watchdog already tears
+        // the compositor (the child) down when the game exits, and treats
+        // the closed cancel channel of a deregistered session as a cancel.
+        let consumer = choose_cancel_consumer(&gamescope, &request, kind, child_pid);
+        let proton_exe = proton_game_exe(&request, kind, execution_method, &consumer);
+        let cascade_once = CascadeOnce::default();
+        let (game_watch_stop, game_watch_stopped) = match proton_exe {
+            Some(_) => {
+                let (tx, rx) = oneshot::channel();
+                (Some(tx), Some(rx))
+            }
+            None => (None, None),
+        };
+
         let ctx = SessionContext {
             session_id,
             kind,
@@ -174,12 +192,24 @@ impl LaunchService {
             registry: self.registry.clone(),
             deregister_handoff,
             pending_cancels: Some(pending_cancels),
+            cascade_once: cascade_once.clone(),
+            game_watch_stop,
         };
 
         // Stream first, then the cancel consumer. Neither path kills.
         // The session task's guard owns deregistration from here on.
         registration.disarm();
         drop(spawn_session_task(ctx, child, log_file, publisher));
+        if let (Some(exe_name), Some(stop)) = (proton_exe, game_watch_stopped) {
+            let watch = ProtonWatch {
+                session_id,
+                exe_name,
+                registry: self.registry.clone(),
+                probe: self.probe.clone(),
+                cascade: cascade_once,
+            };
+            tokio::spawn(watch_proton_game(watch, stop));
+        }
         match (steam_exe, handoff_rx) {
             (Some(exe_name), Some(handoff)) => {
                 let watch = SteamWatch {
@@ -192,7 +222,6 @@ impl LaunchService {
                 tokio::spawn(watch_steam_game(watch, cancel_rx, handoff));
             }
             _ => {
-                let consumer = choose_cancel_consumer(&gamescope, &request, kind, child_pid);
                 events.cancel_consumer = Some(spawn_cancel_consumer(
                     consumer,
                     session_id,

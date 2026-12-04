@@ -30,6 +30,7 @@ use crosshook_core::settings::{SettingsStore, UmuPreference};
 use tempfile::TempDir;
 use tokio::process::{Child, Command};
 
+use super::super::finalizer::CascadeOnce;
 use super::super::types::SessionContext;
 use super::super::{
     HelperSource, InheritedEnvSource, LaunchEnv, LaunchEvent, LaunchEvents, LaunchService,
@@ -444,6 +445,8 @@ pub(super) fn session_context(
         registry,
         deregister_handoff: None,
         pending_cancels: None,
+        cascade_once: CascadeOnce::default(),
+        game_watch_stop: None,
     }
 }
 

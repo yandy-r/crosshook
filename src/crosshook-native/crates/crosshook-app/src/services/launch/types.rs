@@ -25,6 +25,7 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
 
+use super::finalizer::CascadeOnce;
 use crate::log_tail::LogBatch;
 use crate::AppError;
 
@@ -412,4 +413,10 @@ pub(super) struct SessionContext {
     /// a cancel the cancel consumer has not processed yet still sets the
     /// teardown reason.
     pub pending_cancels: Option<broadcast::Receiver<TeardownReason>>,
+    /// The game's one linked-trainer cascade, shared with the `proton_run`
+    /// game watch.
+    pub cascade_once: CascadeOnce,
+    /// Set for `proton_run` game sessions: dropping it stops the game watch
+    /// once the child exited and the finalizer ends the session itself.
+    pub game_watch_stop: Option<oneshot::Sender<()>>,
 }
