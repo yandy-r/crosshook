@@ -16,6 +16,7 @@ E1 hardware: AMD Radeon RX 9070 XT (radv, Mesa 26.2.5) driving the displays, plu
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AMD/Mesa desktop, `auto` (native)                                    | Pass. `reason=it is the preferred GPU path`; radv Vulkan, FIFO (gpui default); marker cleared after 10 s; no toast.                                                                                                                     |
 | NVIDIA on Wayland, `auto` with `ZED_DEVICE_ID=0x2d18` (native)       | Pass. RTX 5070 Vulkan window with no `WEBKIT_*` or `GDK_BACKEND`; the adapter picker did not stop `auto`; marker cleared.                                                                                                               |
+| NVIDIA EGL on Wayland, explicit `gl` (native, [YAN-2445](https://linear.app/itcn/issue/YAN-2445)) | Pass. The baseline panicked in EGL before a window opened. The fix logged the failed GL attempt and opened a Wayland window on lavapipe (Vulkan), or llvmpipe-GL when the lavapipe manifest was absent. Both adapters reported `software=true`. |
 | Flatpak, extension present                                           | Pass. Probe: `flatpak gl extensions: default, nvidia-615-78-08`, `issues: none`; radv Vulkan; no toast.                                                                                                                                 |
 | Flatpak, NVIDIA extension removed (`FLATPAK_GL_DRIVERS=default`)     | Pass. Probe: `issues: the Flatpak NVIDIA GL extension for driver 615.78.08 is not installed`; hybrid system, so `auto` stays on the AMD GPU; toast with the fix (below).                                                                |
 | Simulated crash loop (`CROSSHOOK_TEST_RENDERER_CRASH=auto`, debug)   | Pass. Run 1 aborted 3 s after its window (`renderer-starting=auto` left). Run 2 stepped down to `gl` (radeonsi) and was healthy. Run 3 stayed on `gl` (session floor); the toast showed once (`renderer-notice=gl:fallback`). No loop.  |
@@ -33,6 +34,23 @@ E1 hardware: AMD Radeon RX 9070 XT (radv, Mesa 26.2.5) driving the displays, plu
 ## Finding
 
 `lavapipe` hid only the Vulkan drivers. gpui also enumerates GL adapters and ranks a hardware GL adapter (`type=Other`) above any CPU one, so `--renderer lavapipe` ran on radeonsi GL. The mapping now also selects Mesa's EGL vendor and sets `LIBGL_ALWAYS_SOFTWARE=1`; the rerun selected lavapipe.
+
+For YAN-2445, the E1 retest used Hyprland 0.56.2, NVIDIA 615.78.08,
+`ZED_DEVICE_ID=0x2d18`, and `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json`.
+The vendor manifest is needed for this test because the compositor runs on
+AMD and GPUI's adapter preference alone selected radeonsi GL. The baseline
+panicked at `khronos-egl-6.0.0/src/lib.rs:1779` with exit 101. It failed earlier
+than the original [KWin surface-format failure](../../spikes/gpui.md#renderer-override).
+The fixed build logged the NVIDIA EGL initialization failure and performed
+the existing CPU re-exec. Hyprland reported a mapped native Wayland window
+for both CPU attempts, and the renderer notice was recorded for each. With
+both software driver manifests hidden from the app, it logged each skipped
+renderer and exited with status 3.
+
+The retest used a temporary extraction of Arch's signed `vulkan-swrast`
+26.2.5-1 package for lavapipe with no system installation. The upstream
+report covers the original surface error and the Hyprland reproduction.
+[GPUI upstream issue #67846](https://github.com/zed-industries/zed/issues/67846).
 
 ## Not covered here
 
