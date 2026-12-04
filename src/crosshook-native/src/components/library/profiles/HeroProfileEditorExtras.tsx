@@ -263,7 +263,7 @@ export function HeroProfileEditorSuggestionBanner({
           className="crosshook-button crosshook-button--small crosshook-button--primary"
           onClick={onInstallSuggestedVersion}
           disabled={protonUpInstalling || !suggestion.recommended_version || !hasWritableInstallRoot}
-          title={hasWritableInstallRoot ? undefined : 'No writable Proton install root found'}
+          title={hasWritableInstallRoot ? undefined : 'No writable Proton install root available'}
         >
           {protonUpInstalling ? 'Installing…' : 'Install recommended'}
         </button>

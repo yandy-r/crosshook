@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configureMockHandlers, mockCallCommand } from '@/test/render';
-import type { InstallRootDescriptor, ProtonUpCatalogResponse, ProtonUpSuggestion } from '../../../types/protonup';
+import type { InstallRootDescriptor, ProtonUpCatalogResponse, ProtonUpSuggestion } from '@/types/protonup';
 
 // Tauri 2 reads camelCase top-level invoke keys only and silently drops
 // snake_case ones. The protonup mocks reject snake_case keys so that drift

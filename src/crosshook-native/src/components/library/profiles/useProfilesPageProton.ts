@@ -117,9 +117,10 @@ export function useProfilesPageProton({
 
   // The suggestion install goes to the backend's default trusted root, so the
   // button only needs a writable one; no Steam path is involved. Roots are
-  // listed only for an installable suggestion, and again for each new one.
+  // listed only while a suggestion is installable, once per recommended version.
+  const installableVersion = suggestion?.status === 'missing' ? suggestion.recommended_version : undefined;
   useEffect(() => {
-    if (suggestion?.status !== 'missing' || !suggestion.recommended_version) {
+    if (!installableVersion) {
       setHasWritableInstallRoot(false);
       return;
     }
@@ -141,7 +142,7 @@ export function useProfilesPageProton({
     return () => {
       active = false;
     };
-  }, [suggestion]);
+  }, [installableVersion]);
 
   const handleInstallSuggestedVersion = useCallback(async () => {
     if (!suggestion?.recommended_version) {
