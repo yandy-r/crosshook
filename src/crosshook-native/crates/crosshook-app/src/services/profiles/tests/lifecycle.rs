@@ -11,6 +11,7 @@ use crosshook_core::profile::{GameProfile, LaunchSection};
 use crosshook_core::settings::AppSettingsData;
 
 use super::helpers::{steam_profile, Harness, Metadata};
+use crate::services::launcher_export::derive_launcher_name;
 use crate::services::profiles::launcher_cleanup::cleanup_launchers_for_profile_delete;
 use crate::{AppEvent, ProfileChangeReason};
 
@@ -67,6 +68,49 @@ fn cleanup_launchers_for_profile_delete_uses_derived_steam_paths() {
 
     assert!(result.is_some());
     assert!(launcher_removed(&info));
+}
+
+/// Regression (YAN-1684): a profile without a launcher display name exports
+/// under its game name, so delete and rename cleanup must target that name
+/// rather than the trainer file stem.
+#[test]
+fn cleanup_launchers_for_profile_delete_uses_the_export_launcher_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().to_string_lossy().into_owned();
+    let mut profile = steam_profile(&home);
+    profile.steam.launcher.display_name.clear();
+    let mut exported = profile.clone();
+    exported.steam.launcher.display_name = derive_launcher_name(&profile);
+    let info = export_launcher(&home, &exported);
+
+    cleanup_launchers_for_profile_delete("test-profile", &profile).unwrap();
+
+    assert!(
+        launcher_removed(&info),
+        "launcher exported as {info:?} was left on disk"
+    );
+}
+
+/// Re-export by slug keeps the raw (empty) launcher name, so core names the
+/// launcher after the trainer file stem; cleanup must remove that one too.
+#[test]
+fn cleanup_launchers_for_profile_delete_removes_the_trainer_stem_launcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().to_string_lossy().into_owned();
+    let mut profile = steam_profile(&home);
+    profile.steam.launcher.display_name.clear();
+    let info = export_launcher(&home, &profile);
+    assert_eq!(info.launcher_slug, "test");
+
+    let result = cleanup_launchers_for_profile_delete("test-profile", &profile)
+        .unwrap()
+        .unwrap();
+
+    assert!(result.script_deleted && result.desktop_entry_deleted);
+    assert!(
+        launcher_removed(&info),
+        "launcher exported as {info:?} was left on disk"
+    );
 }
 
 #[test]

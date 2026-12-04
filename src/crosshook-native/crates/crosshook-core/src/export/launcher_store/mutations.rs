@@ -1,7 +1,5 @@
 //! Mutating launcher operations: delete.
 
-use crate::profile::GameProfile;
-
 use super::fs_ops::{remove_file_if_exists, verify_crosshook_file};
 use super::paths::{derive_launcher_paths, derive_launcher_paths_from_slug};
 use super::types::{LauncherDeleteResult, LauncherStoreError};
@@ -64,22 +62,4 @@ pub fn delete_launcher_by_slug(
     let (script_path, desktop_entry_path) =
         derive_launcher_paths_from_slug(launcher_slug, target_home_path, steam_client_install_path);
     delete_launcher_at_paths(script_path, desktop_entry_path)
-}
-
-pub fn delete_launcher_for_profile(
-    profile: &GameProfile,
-    target_home_path: &str,
-    steam_client_install_path: &str,
-) -> Result<LauncherDeleteResult, LauncherStoreError> {
-    let display_name = &profile.steam.launcher.display_name;
-    let steam_app_id = &profile.steam.app_id;
-    let trainer_path = &profile.trainer.path;
-
-    delete_launcher_files(
-        display_name,
-        steam_app_id,
-        trainer_path,
-        target_home_path,
-        steam_client_install_path,
-    )
 }

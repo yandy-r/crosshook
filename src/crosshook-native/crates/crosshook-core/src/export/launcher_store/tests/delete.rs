@@ -1,21 +1,13 @@
-//! Tests for `delete_launcher_files`, `delete_launcher_by_slug`,
-//! `delete_launcher_for_profile`, and watermark/symlink verification behaviour.
+//! Tests for `delete_launcher_files`, `delete_launcher_by_slug`, and
+//! watermark/symlink verification behaviour.
 
 use std::fs;
 use std::path::Path;
 
 use tempfile::tempdir;
 
-use crate::profile::{
-    GameProfile, GameSection, LaunchSection, LauncherSection, SteamSection, TrainerLoadingMode,
-    TrainerSection,
-};
-
-use super::super::mutations::{
-    delete_launcher_by_slug, delete_launcher_files, delete_launcher_for_profile,
-};
+use super::super::mutations::{delete_launcher_by_slug, delete_launcher_files};
 use super::super::paths::derive_launcher_paths_from_slug;
-use super::super::queries::check_launcher_exists;
 use super::{
     create_file_at, create_watermarked_desktop, create_watermarked_script, derive_test_paths,
 };
@@ -84,67 +76,6 @@ fn delete_when_only_script_exists() {
         !Path::new(&result.script_path).exists(),
         "script file should be gone"
     );
-}
-
-#[test]
-fn delete_launcher_for_profile_delegates_correctly() {
-    let temp = tempdir().expect("temp dir");
-    let home = temp.path().to_string_lossy().into_owned();
-
-    let profile = GameProfile {
-        game: GameSection {
-            extra: toml::Table::new(),
-            name: "Test Game".to_string(),
-            executable_path: String::new(),
-            custom_cover_art_path: String::new(),
-            custom_portrait_art_path: String::new(),
-            custom_background_art_path: String::new(),
-        },
-        trainer: TrainerSection {
-            extra: toml::Table::new(),
-            path: "/mnt/trainers/test.exe".to_string(),
-            kind: String::new(),
-            loading_mode: TrainerLoadingMode::SourceDirectory,
-            trainer_type: "unknown".to_string(),
-            required_protontricks: Vec::new(),
-            community_trainer_sha256: String::new(),
-        },
-        steam: SteamSection {
-            app_id: "12345".to_string(),
-            launcher: LauncherSection {
-                extra: toml::Table::new(),
-                display_name: "Test Game".to_string(),
-                icon_path: String::new(),
-            },
-            ..Default::default()
-        },
-        launch: LaunchSection {
-            method: "steam_applaunch".to_string(),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-
-    // Derive paths using the same inputs the profile facade will use
-    let info = check_launcher_exists(
-        &profile.steam.launcher.display_name,
-        &profile.steam.app_id,
-        &profile.trainer.path,
-        &home,
-        "",
-    )
-    .expect("derive launcher paths");
-
-    create_watermarked_script(&info.script_path);
-    create_watermarked_desktop(&info.desktop_entry_path);
-
-    let result = delete_launcher_for_profile(&profile, &home, "")
-        .expect("delete for profile should succeed");
-
-    assert!(result.script_deleted);
-    assert!(result.desktop_entry_deleted);
-    assert!(!Path::new(&result.script_path).exists());
-    assert!(!Path::new(&result.desktop_entry_path).exists());
 }
 
 #[test]
