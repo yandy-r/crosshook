@@ -145,3 +145,16 @@ fn edits_never_cut_an_outside_value_over_the_limit(cx: &mut TestAppContext) {
     type_text(cx, "XY");
     assert_eq!(value(&view, cx), "aXef");
 }
+
+#[gpui::test]
+fn enter_during_composition_commits_the_preedit_without_a_newline(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, "", Setup::default());
+    keys(cx, "tab tab");
+    let textarea = view.read_with(cx, |v, cx| v.state.read(cx).textarea.clone());
+    crate::form::tests::compose(&textarea, cx, "中文");
+    keys(cx, "enter");
+    assert_eq!(value(&view, cx), "中文");
+    // Committed: the next Enter is a newline again.
+    keys(cx, "enter");
+    assert_eq!(value(&view, cx), "中文\n");
+}

@@ -18,6 +18,7 @@ pub mod collapsible;
 pub mod focus;
 pub mod form;
 pub mod icons;
+pub mod ime;
 pub mod motion;
 pub mod multiline;
 pub mod overlay;

@@ -224,3 +224,22 @@ fn the_accessibility_tree_never_carries_the_value(cx: &mut TestAppContext) {
     assert!(tree.contains("SteamGridDB API key"), "{tree}");
     assert!(!tree.contains("0123456789abcdef"), "{tree}");
 }
+
+#[gpui::test]
+fn a_composition_is_reported_only_once_committed(cx: &mut TestAppContext) {
+    let (view, cx) = secret_field(cx);
+    keys(cx, "tab");
+    let input = view.read_with(cx, |v, cx| v.key.read(cx).input.clone());
+    super::compose(&input, cx, "ㅎㅏ");
+    // The preedit never reaches `on_change`, so nothing downstream (a save, a log) sees it.
+    assert_eq!(
+        view.read_with(cx, |v, _| v.value.clone()),
+        Secret::default()
+    );
+    keys(cx, "enter");
+    assert_eq!(
+        view.read_with(cx, |v, _| v.value.clone()),
+        Secret::new("ㅎㅏ")
+    );
+    assert!(masked(&view, cx));
+}

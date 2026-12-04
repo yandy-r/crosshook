@@ -14,12 +14,13 @@ use super::select::{
     SelectOption,
 };
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
+use crate::ime::guard_composition;
 
 /// A [`Combobox`]'s UI state: the GPUI Kit text field, whether the list is open and its
 /// highlight. Create it once per combobox with `cx.new(|cx| ComboboxState::new(window, cx))` and
 /// keep it.
 pub struct ComboboxState {
-    input: Entity<InputState>,
+    pub(in crate::form) input: Entity<InputState>,
     popup: Popup,
     /// Whether the field holds a query the user typed (the list is filtered by it) rather than
     /// the selected option's label.
@@ -262,9 +263,9 @@ impl<V: Clone + PartialEq + 'static> Combobox<V> {
         });
 
         let (down, up, enter, escape) = (ctl.clone(), ctl.clone(), ctl.clone(), ctl);
-        div()
-            .flex()
-            .flex_col()
+        // The composition guard comes first: Enter and Escape belong to an IME composition
+        // before they pick an option or close the list.
+        guard_composition(div().flex().flex_col(), &input)
             .capture_action(move |_: &MoveDown, window, cx| down.down(window, cx))
             .capture_action(move |_: &MoveUp, _, cx| up.up(cx))
             .capture_action(move |_: &Enter, window, cx| enter.enter(window, cx))

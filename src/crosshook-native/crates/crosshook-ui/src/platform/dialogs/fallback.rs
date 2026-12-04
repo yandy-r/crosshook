@@ -15,6 +15,7 @@ use crosshook_view_model::file_dialog::{
 };
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{A11y, Role};
+use crosshook_widgets::ime::guard_composition;
 use crosshook_widgets::overlay::{
     ConfirmSpec, ModalId, ModalSpec, Overlays, ToastSpec, WeakOverlays,
 };
@@ -243,12 +244,15 @@ fn open_fallback(
                 .focusable(
                     PATH,
                     A11y::new(Role::TextInput, "Path"),
-                    style
-                        .apply(div())
-                        .border_color(border)
-                        .flex()
-                        .items_center()
-                        .child(Input::new(&input).appearance(false).aria_label("Path")),
+                    guard_composition(
+                        style
+                            .apply(div())
+                            .border_color(border)
+                            .flex()
+                            .items_center()
+                            .child(Input::new(&input).appearance(false).aria_label("Path")),
+                        &input,
+                    ),
                 )
                 .handle(handle)
                 .build(focus, window, cx);
