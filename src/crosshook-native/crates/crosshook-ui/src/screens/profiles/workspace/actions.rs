@@ -35,13 +35,13 @@ impl ProfileWorkspaceView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> Toolbar {
         let weak = cx.weak_entity();
         Rc::new(move |actionable, focus, window, cx| {
-            let (busy, exchanging) = weak.upgrade().map_or((None, false), |view| {
+            let (busy, exchanging, history) = weak.upgrade().map_or((None, false, false), |view| {
                 let view = view.read(cx);
                 let exchanging = view.exchange().is_some_and(|m| m.busy().is_some());
-                (view.busy, exchanging)
+                (view.busy, exchanging, view.history.is_some())
             });
             let enabled = actionable && busy.is_none() && !exchanging;
-            actions_bar(&weak, enabled, busy, focus, window, cx)
+            actions_bar(&weak, enabled, busy, history, focus, window, cx)
         })
     }
 
@@ -291,6 +291,7 @@ fn actions_bar(
     view: &WeakEntity<ProfileWorkspaceView>,
     enabled: bool,
     busy: Option<Busy>,
+    history: bool,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
@@ -353,6 +354,16 @@ fn actions_bar(
         focus,
         cx,
     );
+    let history = history.then(|| {
+        button(
+            "config-history",
+            "Config History",
+            ButtonVariant::Secondary,
+            ProfileWorkspaceView::request_history,
+            focus,
+            cx,
+        )
+    });
     let exchange = super::exchange_bar::exchange_buttons(view, enabled, focus, window, cx);
     div()
         .id(format!("{ID_PREFIX}.actions"))
@@ -364,6 +375,7 @@ fn actions_bar(
         .gap(theme.spacing(8.0))
         .child(duplicate)
         .child(rename)
+        .children(history)
         .children(exchange)
         .child(div().flex_1())
         .child(delete)

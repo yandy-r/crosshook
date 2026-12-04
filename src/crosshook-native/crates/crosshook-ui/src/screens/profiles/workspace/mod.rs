@@ -27,6 +27,7 @@ mod library_actions;
 pub use library_actions::ProfileAction;
 mod exchange;
 mod exchange_bar;
+mod history;
 mod rename;
 pub mod rules;
 
@@ -93,6 +94,8 @@ pub enum Busy {
     Duplicating,
     /// Deleting.
     Deleting,
+    /// Restoring a configuration snapshot.
+    Restoring,
 }
 
 /// The profile workspace view. See the module docs.
@@ -115,6 +118,7 @@ pub struct ProfileWorkspaceView {
     exchange: Option<exchange::ExchangeHost>,
     /// The favorite toggle's state, when the host supplies it.
     favorite: Option<FavoriteState>,
+    history: Option<Rc<dyn crate::bridge::profile_history::ProfileHistoryPort>>,
 }
 
 impl EventEmitter<WorkspaceEvent> for ProfileWorkspaceView {}
@@ -166,6 +170,7 @@ impl ProfileWorkspaceView {
             echoes,
             exchange: None,
             favorite: None,
+            history: None,
         };
         view.install_hooks(cx);
         view

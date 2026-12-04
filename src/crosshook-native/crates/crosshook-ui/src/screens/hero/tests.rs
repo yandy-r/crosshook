@@ -36,6 +36,8 @@ use crate::shell::{Shell, ShellHost};
 
 mod a11y;
 #[cfg(feature = "test-support")]
+mod config_history;
+#[cfg(feature = "test-support")]
 mod launch_options;
 #[cfg(feature = "test-support")]
 mod mods;

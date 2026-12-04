@@ -62,6 +62,7 @@ mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
 mod profile_exchange;
+pub(crate) mod profile_history;
 mod profile_write;
 mod proton_manager;
 mod relaunch;
