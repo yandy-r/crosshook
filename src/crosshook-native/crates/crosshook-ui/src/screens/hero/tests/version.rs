@@ -268,3 +268,23 @@ fn a_profile_change_refreshes_only_the_shown_profile(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(fake.0.borrow().checks, ["alpha", "alpha"]);
 }
+
+#[gpui::test]
+fn a_session_exit_re_checks_the_shown_profile(cx: &mut TestAppContext) {
+    use crosshook_view_model::library::{SessionEvent, SessionId};
+
+    let fake = FakeVersion::default();
+    fake.0.borrow_mut().stored = Some(VersionStatus::Matched);
+    let (_view, cx, harness) = open_trainer(cx, &fake);
+    assert_eq!(fake.0.borrow().checks.len(), 1);
+    // A trainer's exit records a snapshot; its event names no profile.
+    harness
+        .hero_events
+        .send(UiEvent::Session(SessionEvent::Exited {
+            session_id: SessionId::new("trainer-1".to_owned()),
+            seq: 2,
+        }))
+        .expect("event channel");
+    settle(cx);
+    assert_eq!(fake.0.borrow().checks.len(), 2);
+}

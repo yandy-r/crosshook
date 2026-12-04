@@ -280,8 +280,27 @@ fn app_events_map_to_library_intents() {
             event: exited.clone(),
             profile: "alpha".into(),
         }),
-        [LibraryIntent::Session(exited), LibraryIntent::Refresh],
+        [
+            LibraryIntent::Session(exited.clone()),
+            LibraryIntent::Refresh
+        ],
         "a game exit records a version snapshot: the badges reload"
+    );
+    assert_eq!(
+        library_intents(UiEvent::Session(exited.clone())),
+        [LibraryIntent::Session(exited), LibraryIntent::Refresh],
+        "so does a trainer exit"
+    );
+    let started = SessionEvent::Started {
+        session_id: crosshook_view_model::library::SessionId::new("s2".to_owned()),
+        profile_name: Some("alpha".into()),
+        kind: crosshook_view_model::library::SessionKind::Trainer,
+        seq: 3,
+    };
+    assert_eq!(
+        library_intents(UiEvent::Session(started.clone())),
+        [LibraryIntent::Session(started)],
+        "a start records nothing"
     );
 }
 

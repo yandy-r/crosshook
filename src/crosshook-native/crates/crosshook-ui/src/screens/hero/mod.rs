@@ -363,6 +363,8 @@ impl HeroScreen {
             } => names.is_empty() || names.iter().any(|n| concerns_shown(n)),
             // A launch records a new snapshot.
             UiEvent::GameExited { profile, .. } => concerns_shown(profile),
+            // So does a trainer's exit; its event names no profile, so re-check.
+            UiEvent::Session(crosshook_view_model::library::SessionEvent::Exited { .. }) => true,
             _ => false,
         };
         if refresh_version {

@@ -207,6 +207,11 @@ pub fn library_intents(event: UiEvent) -> Vec<LibraryIntent> {
             ..
         } => vec![LibraryIntent::RefreshFavorites],
         UiEvent::ProfilesChanged { .. } => vec![LibraryIntent::Refresh],
+        // A trainer's exit records a version snapshot too (game exits arrive as
+        // `GameExited`): reload for the cards' badges.
+        UiEvent::Session(event @ SessionEvent::Exited { .. }) => {
+            vec![LibraryIntent::Session(event), LibraryIntent::Refresh]
+        }
         UiEvent::Session(event) => vec![LibraryIntent::Session(event)],
         // A game's exit records a version snapshot: reload for the cards' badges.
         UiEvent::GameExited { event, .. } => {
