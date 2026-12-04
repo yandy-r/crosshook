@@ -37,3 +37,20 @@ fn non_reply_error_is_a_bus_error() {
         CallError::Failed(ActivationError::Bus(_))
     ));
 }
+
+#[test]
+fn peer_detail_drops_control_characters_and_is_bounded() {
+    let error = fdo(zbus::fdo::Error::Failed(format!(
+        "line one\nline two\u{1b}[31m{}",
+        "x".repeat(1000)
+    )));
+    let CallError::Failed(ActivationError::Rejected(detail)) = classify(error) else {
+        panic!("expected a rejection");
+    };
+    let detail = detail
+        .strip_prefix("org.freedesktop.DBus.Error.Failed: ")
+        .expect("name prefix");
+    assert!(!detail.chars().any(char::is_control));
+    assert!(detail.starts_with("line oneline two[31m"));
+    assert_eq!(detail.chars().count(), MAX_PEER_DETAIL_CHARS);
+}

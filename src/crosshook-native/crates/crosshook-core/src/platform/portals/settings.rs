@@ -216,7 +216,7 @@ impl From<zbus::Error> for SettingsPortalError {
 
 impl From<zbus::fdo::Error> for SettingsPortalError {
     fn from(value: zbus::fdo::Error) -> Self {
-        Self::DBusProtocol(zbus::Error::FDO(Box::new(value)))
+        Self::DBusProtocol(value.into())
     }
 }
 

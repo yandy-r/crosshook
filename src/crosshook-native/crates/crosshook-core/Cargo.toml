@@ -62,7 +62,7 @@ ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl", "uuid-
 # run on threads that have no Tokio runtime. A connection built from a Tokio
 # task is driven by zruntime's helper thread, so the Tokio callers here still
 # work. `scripts/check-app-deps.sh` enforces this for every zbus version.
-zbus = { version = "6.5", default-features = false, features = ["default-rt", "proxy", "service"] }
+zbus = { version = "6.5", default-features = false, features = ["default-rt", "proxy", "service", "tracing"] }
 zeroize = "1"
 
 [[example]]

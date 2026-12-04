@@ -185,7 +185,7 @@ async fn activation_round_trip_over_the_session_bus() {
         .expect("successor handler called");
 
     // 6d. Owned before the UI installed a handler (bootstrap order): the
-    // buffered request runs on zbus's own executor thread, with no Tokio
+    // buffered request runs on zbus's own helper thread (zruntime), with no Tokio
     // context, and is answered "still starting" after the pending wait
     // instead of panicking and timing out (YAN-2475).
     let starting = format!("{name}.starting");

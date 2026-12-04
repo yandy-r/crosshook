@@ -270,7 +270,7 @@ impl From<zbus::Error> for BackgroundError {
 
 impl From<zbus::fdo::Error> for BackgroundError {
     fn from(value: zbus::fdo::Error) -> Self {
-        Self::DBusProtocol(zbus::Error::FDO(Box::new(value)))
+        Self::DBusProtocol(value.into())
     }
 }
 

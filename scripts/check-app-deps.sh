@@ -130,7 +130,12 @@ check_zbus_backend() {
     feats=",${line#*|},"
     major="${pkg#zbus v}"
     major="${major%%.*}"
-    if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 6 )); then
+    if [[ ! "$major" =~ ^[0-9]+$ ]]; then
+      echo "zbus backend: cannot parse the zbus version from '$pkg'" >&2
+      bad=1
+      continue
+    fi
+    if (( major >= 6 )); then
       backend="default-rt"
     else
       backend="async-io"
@@ -165,6 +170,7 @@ zbus_selftest_cases() {
 1|zbus 6 async-io is not its backend|zbus v6.5.0|async-io,comms
 1|zbus 6 with tokio|zbus v6.5.0|comms,default-rt,tokio
 1|zbus 6 tokio-multithread unifies tokio|zbus v6.5.0|comms,default-rt,tokio,tokio-multithread
+1|unparsable zbus version|zbus vX.1.0|default-rt
 EOF
 }
 

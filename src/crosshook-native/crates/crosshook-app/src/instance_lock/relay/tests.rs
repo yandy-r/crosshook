@@ -175,7 +175,7 @@ fn request_without_handler_works_off_the_runtime() {
     assert!(outcome.1 >= PENDING_WAIT);
 }
 
-/// zbus's executor thread: buffered, then the handler arrives from the UI.
+/// zbus's helper thread (zruntime): buffered, then the handler arrives from the UI.
 #[test]
 fn buffered_request_off_the_runtime_is_answered_by_the_handler() {
     let runtime = tokio::runtime::Builder::new_multi_thread()

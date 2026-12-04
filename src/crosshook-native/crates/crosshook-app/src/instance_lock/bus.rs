@@ -427,7 +427,7 @@ fn classify(error: zbus::Error) -> CallError {
         zbus::Error::FDO(fdo) => (fdo.name().to_string(), fdo.description()),
         _ => return CallError::Failed(bus(error)),
     };
-    let detail = detail.map(sanitized).unwrap_or_default();
+    let detail = detail.map(peer_detail).unwrap_or_default();
     CallError::Failed(match name.as_str() {
         ERROR_SHUTTING_DOWN => ActivationError::ShuttingDown,
         ERROR_STARTING => ActivationError::Starting,
@@ -438,6 +438,20 @@ fn classify(error: zbus::Error) -> CallError {
         }
         other => ActivationError::Rejected(format!("{other}: {detail}")),
     })
+}
+
+/// Longest peer-supplied error detail kept in a rejection, in characters.
+const MAX_PEER_DETAIL_CHARS: usize = 256;
+
+/// Renders an error detail sent by whoever owns the bus name (possibly not
+/// CrossHook): home paths redacted, control characters dropped so it stays
+/// one log line, and cut to [`MAX_PEER_DETAIL_CHARS`].
+fn peer_detail(detail: &str) -> String {
+    sanitized(detail)
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_PEER_DETAIL_CHARS)
+        .collect()
 }
 
 /// `StreamExt::next` without a `futures-util` dependency.
