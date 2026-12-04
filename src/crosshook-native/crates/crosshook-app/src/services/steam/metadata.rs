@@ -6,6 +6,7 @@ use crosshook_core::game_images::{
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::settings::SettingsStore;
 use crosshook_core::steam_metadata::{lookup_steam_metadata, SteamMetadataLookupResult};
+use tokio_util::sync::CancellationToken;
 
 use super::SteamService;
 use crate::services::run_blocking;
@@ -43,7 +44,24 @@ impl SteamService {
         app_id: String,
         image_type: Option<String>,
     ) -> Result<Option<String>, AppError> {
-        self.fetch_art(app_id, image_type, KeyPolicy::CdnWithoutKey)
+        self.fetch_cover_art_cancellable(app_id, image_type, CancellationToken::new())
+            .await
+    }
+
+    /// [`Self::fetch_cover_art`] that stops when `cancel` fires: before the
+    /// lookup starts nothing is read or downloaded, and during a download
+    /// the download is dropped. Either way it returns `Cancelled`. A
+    /// download whose bytes are already being written to the cache may
+    /// leave that file without its cache row; the next download for the same
+    /// art overwrites it.
+    #[tracing::instrument(skip_all)]
+    pub async fn fetch_cover_art_cancellable(
+        &self,
+        app_id: String,
+        image_type: Option<String>,
+        cancel: CancellationToken,
+    ) -> Result<Option<String>, AppError> {
+        self.fetch_art(app_id, image_type, KeyPolicy::CdnWithoutKey, cancel)
             .await
     }
 
@@ -57,8 +75,13 @@ impl SteamService {
         app_id: String,
         image_type: Option<String>,
     ) -> Result<Option<String>, AppError> {
-        self.fetch_art(app_id, image_type, KeyPolicy::CacheOnlyWithoutKey)
-            .await
+        self.fetch_art(
+            app_id,
+            image_type,
+            KeyPolicy::CacheOnlyWithoutKey,
+            CancellationToken::new(),
+        )
+        .await
     }
 
     async fn fetch_art(
@@ -66,6 +89,7 @@ impl SteamService {
         app_id: String,
         image_type: Option<String>,
         policy: KeyPolicy,
+        cancel: CancellationToken,
     ) -> Result<Option<String>, AppError> {
         let image_type = parse_image_type(image_type.as_deref(), false)?;
         fetch_art_with(
@@ -74,6 +98,7 @@ impl SteamService {
             app_id,
             image_type,
             policy,
+            cancel,
             |store, app_id, image_type, api_key| async move {
                 download_and_cache_image(&store, &app_id, image_type, api_key.as_deref()).await
             },
@@ -196,13 +221,15 @@ fn art_result(result: Result<Option<String>, String>) -> Result<Option<String>, 
 
 // The injected download lets offline and key-handling tests remain deterministic
 // without changing URLs, environment variables or the public service contract.
-// It is invoked only when settings allow the network.
+// It is invoked only when settings allow the network and `cancel` has not
+// fired; once `cancel` fires the download future is dropped at its next await.
 pub(super) async fn fetch_art_with<F, Fut>(
     store: MetadataStore,
     settings: SettingsStore,
     app_id: String,
     image_type: GameImageType,
     policy: KeyPolicy,
+    cancel: CancellationToken,
     fetch: F,
 ) -> Result<Option<String>, AppError>
 where
@@ -211,6 +238,9 @@ where
 {
     let runtime = tokio::runtime::Handle::current();
     run_blocking(move || {
+        if cancel.is_cancelled() {
+            return Err(cancelled());
+        }
         let api_key = match ArtAccess::from_settings(&settings, policy) {
             // Offline, keyless where a key is required, or unreadable settings:
             // the cache only, so `fetch` is never invoked.
@@ -219,7 +249,19 @@ where
             }
             ArtAccess::Online(api_key) => api_key,
         };
-        art_result(runtime.block_on(fetch(store, app_id, image_type, api_key)))
+        runtime.block_on(async move {
+            // Biased towards the download: a result that is ready in the same
+            // poll as the cancellation wins, so its cache write is reported.
+            tokio::select! {
+                biased;
+                result = fetch(store, app_id, image_type, api_key) => art_result(result),
+                () = cancel.cancelled() => Err(cancelled()),
+            }
+        })
     })
     .await
+}
+
+fn cancelled() -> AppError {
+    AppError::new(AppErrorKind::Cancelled, "game image lookup was cancelled")
 }

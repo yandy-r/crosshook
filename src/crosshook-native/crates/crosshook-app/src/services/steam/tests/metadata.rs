@@ -5,10 +5,12 @@
 //!   download's contract per policy, including key redaction.
 //! - [`art_cache`]: the public `fetch_cover_art`/`fetch_profile_art` over real
 //!   cache rows.
+//! - [`art_cancel`]: cancelling a lookup before or during its download.
 //! - [`imports`]: custom-art import validation and the public error contracts.
 //! - [`lookup`]: the Steam game-metadata lookup and the `image_type` parser.
 
 mod art_cache;
+mod art_cancel;
 mod art_policy;
 mod imports;
 mod lookup;

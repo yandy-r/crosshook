@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crosshook_core::game_images::GameImageType;
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::settings::{AppSettingsData, SettingsStore};
+use tokio_util::sync::CancellationToken;
 
 use super::super::super::metadata::{fetch_art_with, ArtAccess, KeyPolicy};
 use super::super::helpers::TraceCapture;
@@ -33,6 +34,7 @@ async fn shared_lookup_keeps_the_keyless_cdn_chain_and_gates_only_offline() {
         "220".into(),
         GameImageType::Cover,
         policy,
+        CancellationToken::new(),
         move |_, _, _, key| {
             counting.fetch_add(1, Ordering::SeqCst);
             *captured.lock().unwrap() = key;
@@ -65,6 +67,7 @@ async fn shared_lookup_keeps_the_keyless_cdn_chain_and_gates_only_offline() {
             "220".into(),
             GameImageType::Cover,
             policy,
+            CancellationToken::new(),
             move |_, _, _, key| {
                 *captured.lock().unwrap() = key;
                 std::future::ready(match outcome {
@@ -114,6 +117,7 @@ async fn shared_lookup_keeps_the_keyless_cdn_chain_and_gates_only_offline() {
             "220".into(),
             GameImageType::Cover,
             policy,
+            CancellationToken::new(),
             counting_download(&calls),
         )
         .await
@@ -173,6 +177,7 @@ async fn profile_fetch_is_cache_only_when_offline_or_keyless() {
                 "220".into(),
                 GameImageType::Cover,
                 policy,
+                CancellationToken::new(),
                 counting_download(&calls),
             )
             .await;
@@ -208,6 +213,7 @@ async fn profile_fetch_is_cache_only_when_offline_or_keyless() {
         "220".into(),
         GameImageType::Cover,
         policy,
+        CancellationToken::new(),
         move |_, _, _, key| {
             *captured.lock().unwrap() = key;
             std::future::ready(Ok(Some("steamgriddb.png".into())))
@@ -227,6 +233,7 @@ async fn profile_fetch_is_cache_only_when_offline_or_keyless() {
         "../bad".into(),
         GameImageType::Cover,
         policy,
+        CancellationToken::new(),
         counting_download(&Arc::new(AtomicUsize::new(0))),
     )
     .await
@@ -260,6 +267,7 @@ async fn api_key_never_reaches_traces_and_unreadable_settings_are_cache_only() {
             "220".into(),
             GameImageType::Cover,
             KeyPolicy::CdnWithoutKey,
+            CancellationToken::new(),
             move |_, _, _, key| async move {
                 assert_eq!(key.as_deref(), Some(expected.as_str()));
                 tracing::dispatcher::with_default(&dispatch, || {
@@ -292,6 +300,7 @@ async fn api_key_never_reaches_traces_and_unreadable_settings_are_cache_only() {
         "220".into(),
         GameImageType::Cover,
         KeyPolicy::CdnWithoutKey,
+        CancellationToken::new(),
         counting_download(&calls),
     )
     .await;
@@ -309,6 +318,7 @@ async fn api_key_never_reaches_traces_and_unreadable_settings_are_cache_only() {
             "220".into(),
             GameImageType::Cover,
             policy,
+            CancellationToken::new(),
             counting_download(&calls),
         )
         .await

@@ -56,6 +56,9 @@ raw-window-handle = "0.6"
 # crosshook-core and crosshook-app.
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }
+# Cancels a cover download whose tile went away (YAN-2685); already in the tree via
+# crosshook-app.
+tokio-util = "0.7"
 tracing = "0.1"
 # Turns the portal's `file://` URIs into paths; already in the tree via reqwest.
 url = "2"
