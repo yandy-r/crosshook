@@ -672,6 +672,8 @@ class LifecycleIntegrationTests(unittest.TestCase):
                 with self.subTest(outcome=outcome), \
                         patch.object(bench.Originals, "capture", return_value=original), \
                         patch.object(bench.FlatpakSandboxScope, "capture_before_launch", return_value=RunScope()) as cap, \
+                        patch.object(bench, "flatpak_classic_command",
+                                     return_value=["--command=crosshook-classic"]) as probe, \
                         patch.object(bench, "capture", side_effect=fake_capture):
                     code = bench.main([
                         "--variant", "B", "--env", "E1", "--flatpak", "--metric", "G2",
@@ -679,6 +681,7 @@ class LifecycleIntegrationTests(unittest.TestCase):
                     ])
                 self.assertEqual(code, expect_code)
                 cap.assert_called_once()
+                probe.assert_called_once()
                 self.assertEqual(calls, ["cleanup"])
 
             # --dry-run never touches FlatpakSandboxScope.

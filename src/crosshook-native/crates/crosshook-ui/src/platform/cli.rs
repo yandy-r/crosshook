@@ -23,6 +23,11 @@ pub struct CliArgs {
     /// `--crash-test`: panic on purpose after the crash hook is installed
     /// (debug builds only).
     pub crash_test: bool,
+    /// Arguments this build does not use, in order. They are logged and otherwise
+    /// ignored, never a usage error: the Flatpak's `crosshook-native` shim forwards
+    /// whatever Steam shortcuts, desktop launchers and scripts written for Classic
+    /// pass (M5-06), and Classic ignored everything except `--route`.
+    pub ignored: Vec<String>,
 }
 
 /// The `--gallery` entries in the options list; only builds that accept the flags (the
@@ -50,7 +55,9 @@ Native CrossHook UI (preview).
 Options:
   --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
                       [ui].renderer in settings.toml.{gallery_options}{crash_test_option}
-  -h, --help          Show this help.",
+  -h, --help          Show this help.
+
+Other arguments are logged and ignored.",
         gallery_flag = if gallery {
             " [--gallery[=profile-editor[:<profile>]]]"
         } else {
@@ -65,16 +72,32 @@ Options:
     )
 }
 
+/// Classic's start-route flag. The native UI has no start routes yet, so it is ignored with
+/// its value (`--route <value>` or `--route=<value>`).
+const CLASSIC_ROUTE_FLAG: &str = "--route";
+
 impl CliArgs {
     /// Parses `args` (including the program name, as `std::env::args_os`).
+    ///
+    /// Only a malformed `--renderer` is an error; anything unknown, non-UTF-8 included, lands
+    /// in [`Self::ignored`].
     pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
         let mut parsed = Self::default();
         let mut args = args.into_iter().skip(1);
         while let Some(arg) = args.next() {
-            let arg = arg
-                .into_string()
-                .map_err(|_| "arguments must be valid UTF-8".to_owned())?;
-            if let Some(value) = arg.strip_prefix("--renderer=") {
+            let arg = match arg.into_string() {
+                Ok(arg) => arg,
+                Err(arg) => {
+                    parsed.ignored.push(arg.to_string_lossy().into_owned());
+                    continue;
+                }
+            };
+            if arg == CLASSIC_ROUTE_FLAG {
+                let value = args
+                    .next()
+                    .map(|value| value.to_string_lossy().into_owned());
+                parsed.ignored.extend(std::iter::once(arg).chain(value));
+            } else if let Some(value) = arg.strip_prefix("--renderer=") {
                 if value.is_empty() {
                     return Err("--renderer needs a value".to_owned());
                 }
@@ -102,7 +125,7 @@ impl CliArgs {
             } else if arg == "--help" || arg == "-h" {
                 parsed.help = true;
             } else {
-                return Err(format!("unknown argument {arg:?}; see --help"));
+                parsed.ignored.push(arg);
             }
         }
         Ok(parsed)
@@ -136,34 +159,86 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_values_and_unknown_arguments() {
+    fn rejects_only_a_renderer_flag_without_a_value() {
         assert!(parse(&["--renderer"]).is_err());
         assert!(parse(&["--renderer="]).is_err());
-        assert!(parse(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn ignores_unknown_arguments_in_order() {
+        let parsed = parse(&["--bogus", "-x", "file with spaces", "@@u", "%U", "@@", ""]).unwrap();
+        assert_eq!(
+            parsed.ignored,
+            ["--bogus", "-x", "file with spaces", "@@u", "%U", "@@", ""]
+        );
+        assert_eq!(
+            parsed,
+            CliArgs {
+                ignored: parsed.ignored.clone(),
+                ..CliArgs::default()
+            }
+        );
+    }
+
+    #[test]
+    fn known_flags_still_apply_between_ignored_arguments() {
+        let parsed = parse(&["-bigpicture", "--renderer", "gl", "steam://x", "-h"]).unwrap();
+        assert_eq!(parsed.renderer.as_deref(), Some("gl"));
+        assert!(parsed.help);
+        assert_eq!(parsed.ignored, ["-bigpicture", "steam://x"]);
+    }
+
+    #[test]
+    fn ignores_non_utf8_arguments() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let parsed = CliArgs::parse([
+            OsString::from("crosshook-ui"),
+            OsString::from_vec(b"caf\xe9".to_vec()),
+        ])
+        .unwrap();
+        assert_eq!(parsed.ignored, ["caf\u{fffd}"]);
+    }
+
+    /// argv parity with Classic (M5-06): every command line Classic (`crosshook-native`)
+    /// started with also starts the native UI, through the Flatpak shim.
+    #[test]
+    fn accepts_every_classic_command_line() {
+        for args in [
+            &[][..],
+            &["--route=hero:Ori & Will; $(id):trainer"][..],
+            &["--route", "hero:Alpha:overview"][..],
+            &["--route"][..],
+            &["--route=bogus", "--route=again"][..],
+        ] {
+            let parsed = parse(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+            assert_eq!(parsed.ignored, args, "{args:?}");
+            assert_eq!(parsed.renderer, None, "{args:?}");
+            assert!(!parsed.help, "{args:?}");
+        }
+        // The route value is consumed with its flag, never read as a native flag.
+        assert!(!parse(&["--route", "--help"]).unwrap().help);
     }
 
     #[test]
     fn crash_test_flag_is_debug_only() {
-        assert_eq!(parse(&["--crash-test"]).is_ok(), cfg!(debug_assertions));
-        if cfg!(debug_assertions) {
-            assert!(parse(&["--crash-test"]).unwrap().crash_test);
-        }
+        let parsed = parse(&["--crash-test"]).unwrap();
+        assert_eq!(parsed.crash_test, cfg!(debug_assertions));
+        assert_eq!(parsed.ignored.is_empty(), cfg!(debug_assertions));
     }
 
     #[test]
     fn profile_editor_page_needs_the_gallery_feature() {
-        let parsed = parse(&["--gallery=profile-editor:Alpha"]);
-        assert_eq!(parsed.is_ok(), cfg!(feature = "gallery"));
+        let parsed = parse(&["--gallery=profile-editor:Alpha"]).unwrap();
+        assert_eq!(parsed.ignored.is_empty(), cfg!(feature = "gallery"));
         if cfg!(feature = "gallery") {
-            assert_eq!(
-                parsed.unwrap().profile_editor,
-                Some(Some("Alpha".to_owned()))
-            );
+            assert_eq!(parsed.profile_editor, Some(Some("Alpha".to_owned())));
             assert_eq!(
                 parse(&["--gallery=profile-editor"]).unwrap().profile_editor,
                 Some(None)
             );
             assert!(parse(&["--gallery=profile-editor:"]).is_err());
+        } else {
+            assert_eq!(parsed.profile_editor, None);
         }
     }
 
@@ -177,14 +252,14 @@ mod tests {
         // Every option starts on its own line, whichever build prints the text.
         assert!(text.starts_with("Usage: crosshook-ui [--renderer <"));
         assert!(text.contains("\n  --renderer <value>  "));
-        assert!(text.ends_with("\n  -h, --help          Show this help."));
+        assert!(text.contains("\n  -h, --help          Show this help.\n"));
+        assert!(text.ends_with("\nOther arguments are logged and ignored."));
     }
 
     #[test]
     fn gallery_flag_needs_the_gallery_feature() {
-        assert_eq!(parse(&["--gallery"]).is_ok(), cfg!(feature = "gallery"));
-        if cfg!(feature = "gallery") {
-            assert!(parse(&["--gallery"]).unwrap().gallery);
-        }
+        let parsed = parse(&["--gallery"]).unwrap();
+        assert_eq!(parsed.gallery, cfg!(feature = "gallery"));
+        assert_eq!(parsed.ignored.is_empty(), cfg!(feature = "gallery"));
     }
 }

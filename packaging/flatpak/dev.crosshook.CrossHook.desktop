@@ -9,4 +9,4 @@ Terminal=false
 Categories=Game;
 Keywords=game;trainer;proton;steam;wine;launcher;mod;
 StartupNotify=true
-StartupWMClass=CrossHook
+StartupWMClass=dev.crosshook.CrossHook

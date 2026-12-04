@@ -258,13 +258,15 @@ fi
 
 # Shell scripts embedded in crosshook-app (e.g. the Flatpak host prefix sweep).
 APP_SHELL_DIR="src/crosshook-native/crates/crosshook-app/src/"
+# Shell scripts installed into the Flatpak (the crosshook-native shim).
+FLATPAK_SHELL_DIR="packaging/flatpak/"
 
 if (( RUN_SHELL )); then
   if (( SCOPED )); then
     shell_files=()
     while IFS= read -r shell_file; do
       [[ -f "$shell_file" ]] && shell_files+=("$shell_file")
-    done < <(list_scoped_repo_paths "$SCOPE" "scripts/" ".sh"; list_scoped_repo_paths "$SCOPE" "$APP_SHELL_DIR" ".sh")
+    done < <(list_scoped_repo_paths "$SCOPE" "scripts/" ".sh"; list_scoped_repo_paths "$SCOPE" "$APP_SHELL_DIR" ".sh"; list_scoped_repo_paths "$SCOPE" "$FLATPAK_SHELL_DIR" ".sh")
 
     if (( ${#shell_files[@]} == 0 )); then
       echo "=== Shell ==="
@@ -277,7 +279,7 @@ if (( RUN_SHELL )); then
     shell_files=()
     while IFS= read -r shell_file; do
       [[ -f "$shell_file" ]] && shell_files+=("$shell_file")
-    done < <(list_repo_paths "scripts/" ".sh"; list_repo_paths "$APP_SHELL_DIR" ".sh")
+    done < <(list_repo_paths "scripts/" ".sh"; list_repo_paths "$APP_SHELL_DIR" ".sh"; list_repo_paths "$FLATPAK_SHELL_DIR" ".sh")
 
     if (( ${#shell_files[@]} == 0 )); then
       echo "=== Shell ==="

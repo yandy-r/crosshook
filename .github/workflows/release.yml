@@ -109,7 +109,10 @@ jobs:
           rm -rf "$stage_dir"
           mkdir -p "$stage_dir/runtime-helpers"
 
-          install -Dm755 "dist/crosshook-native" "$stage_dir/crosshook-native"
+          # Classic ships as /app/bin/crosshook-classic; /app/bin/crosshook-native is the shim to the
+          # native UI (M5-06). Keep in step with scripts/build-flatpak.sh.
+          install -Dm755 "dist/crosshook-native" "$stage_dir/crosshook-classic"
+          install -Dm755 "packaging/flatpak/crosshook-native-shim.sh" "$stage_dir/crosshook-native-shim.sh"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-launch-helper.sh" "$stage_dir/runtime-helpers/steam-launch-helper.sh"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-host-trainer-runner.sh" "$stage_dir/runtime-helpers/steam-host-trainer-runner.sh"
 

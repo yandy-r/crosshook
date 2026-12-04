@@ -225,13 +225,16 @@ jobs:
         run: scripts/tests/release-pipeline/run.sh
 
       - name: Run ShellCheck
-        run: shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh scripts/bench/*.sh scripts/tests/*/*.sh src/crosshook-native/crates/crosshook-app/src/jobs/process/host_sweep/*.sh
+        run: shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh scripts/bench/*.sh scripts/tests/*/*.sh packaging/flatpak/*.sh src/crosshook-native/crates/crosshook-app/src/jobs/process/host_sweep/*.sh
 
       - name: Build dependency setup tests
         run: python3 -m unittest scripts/test_build_deps.py
 
       - name: Flatpak glibc guard test
         run: scripts/tests/check-flatpak-glibc/test.sh
+
+      - name: Flatpak crosshook-native shim test
+        run: scripts/tests/crosshook-native-shim/test.sh
 
       - name: Bench harness tests
         run: python3 -m unittest discover -s scripts/bench -p 'test_*.py'

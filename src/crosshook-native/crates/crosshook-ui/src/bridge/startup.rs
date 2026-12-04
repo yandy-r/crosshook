@@ -150,6 +150,15 @@ pub fn start<T>(
     // Bootstrap succeeded: from here an early end is a renderer problem.
     super::renderer_breaker::arm(&mut plan);
     log_plan(&plan);
+    if !cli.ignored.is_empty() {
+        // Steam shortcuts and desktop launchers may append arguments (M5-06). They can carry
+        // paths and URLs, so the values are logged at debug only.
+        tracing::warn!(
+            count = cli.ignored.len(),
+            "ignoring unknown command-line arguments"
+        );
+        tracing::debug!(arguments = ?cli.ignored, "ignored command-line arguments");
+    }
     let ui = ui.get().cloned().unwrap_or_else(|| StartupUi {
         theme: Default::default(),
         high_contrast: Default::default(),
