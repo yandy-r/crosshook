@@ -57,7 +57,7 @@ pub struct Session {
     live: Arc<Mutex<LivePrefs>>,
     /// Latest portal appearance the listener reported.
     portal: Arc<Mutex<PortalAppearance>>,
-    #[cfg(all(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     wait_for_worker: bool,
 }
 
@@ -91,7 +91,7 @@ impl Session {
             controller: Arc::default(),
             live: Arc::new(Mutex::new(live)),
             portal: Arc::new(Mutex::new(PortalAppearance::default())),
-            #[cfg(all(test, feature = "test-support"))]
+            #[cfg(feature = "test-support")]
             wait_for_worker: false,
         }
     }
@@ -270,8 +270,9 @@ impl Session {
     }
 
     /// Deliver fixture results without passing a GPUI scheduler waker to Tokio.
-    #[cfg(all(test, feature = "test-support"))]
-    pub(crate) fn with_synchronous_worker_results(mut self) -> Self {
+    /// Use only in headless tests with the deterministic scheduler.
+    #[cfg(feature = "test-support")]
+    pub fn with_synchronous_worker_results(mut self) -> Self {
         self.wait_for_worker = true;
         self
     }
@@ -286,7 +287,7 @@ impl Session {
         work: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, ServiceError>> + 'static {
         let result = run_on(&self.app, work);
-        #[cfg(all(test, feature = "test-support"))]
+        #[cfg(feature = "test-support")]
         let result = {
             let runtime = self.wait_for_worker.then(|| self.handle.clone());
             async move {
