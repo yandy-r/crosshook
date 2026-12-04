@@ -6,7 +6,7 @@ use crosshook_core::export::{delete_launcher_files, LauncherDeleteResult, Launch
 use crosshook_core::profile::GameProfile;
 use crosshook_core::steam::steam_library_root_from_compatdata;
 
-use crate::services::launcher_export::derive_launcher_name;
+use crate::services::launcher_export::{derive_launcher_name, export_method};
 
 const STEAM_ROOT_SUFFIXES: [&str; 2] = ["/.local/share/Steam", "/.steam/root"];
 
@@ -33,12 +33,13 @@ pub(super) fn derive_target_home_path(steam_client_install_path: &str) -> String
 
 /// Deletes the launcher files exported for `profile`, named as the export
 /// names them (`derive_launcher_name`: the launcher name, else the game name).
-/// Native profiles have no exported launchers and return `Ok(None)`.
+/// A profile export never writes a launcher for (`export_method` is `None`,
+/// e.g. native) returns `Ok(None)`.
 pub(super) fn cleanup_launchers_for_profile_delete(
     profile_name: &str,
     profile: &GameProfile,
 ) -> Result<Option<LauncherDeleteResult>, LauncherStoreError> {
-    if profile.launch.method == "native" {
+    if export_method(profile).is_none() {
         tracing::debug!(
             profile_name,
             "skipping launcher cleanup for native profile delete"
