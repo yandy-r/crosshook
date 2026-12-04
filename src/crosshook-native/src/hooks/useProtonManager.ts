@@ -136,7 +136,8 @@ export function useProtonManager(opts: UseProtonManagerOptions = {}): UseProtonM
     steamClientInstallPath: steamClientInstallPath.length > 0 ? steamClientInstallPath : undefined,
   });
 
-  // Load providers and install roots on mount (and whenever the Steam path changes).
+  // Load providers and install roots on mount. The backend lists only its
+  // trusted roots, so root listing takes no Steam path.
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -146,9 +147,7 @@ export function useProtonManager(opts: UseProtonManagerOptions = {}): UseProtonM
       try {
         const [resolvedProviders, resolvedRoots] = await Promise.all([
           callCommand<ProtonUpProviderDescriptor[]>('protonup_list_providers'),
-          callCommand<InstallRootDescriptor[]>('protonup_resolve_install_roots', {
-            steamClientInstallPath: steamClientInstallPath.length > 0 ? steamClientInstallPath : undefined,
-          }),
+          callCommand<InstallRootDescriptor[]>('protonup_resolve_install_roots'),
         ]);
 
         if (!active) return;
@@ -171,7 +170,7 @@ export function useProtonManager(opts: UseProtonManagerOptions = {}): UseProtonM
     return () => {
       active = false;
     };
-  }, [steamClientInstallPath]);
+  }, []);
 
   // All-mode fan-out: fetch every provider catalog in parallel and merge.
   // biome-ignore lint/correctness/useExhaustiveDependencies: trigger-only dep — `allFetchVersion` reruns the fan-out on refreshAll

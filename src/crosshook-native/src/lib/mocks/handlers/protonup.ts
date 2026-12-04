@@ -9,6 +9,7 @@ import type {
   ProtonUpSuggestion,
 } from '../../../types/protonup';
 import { emitMockEvent } from '../eventBus';
+import { assertNoArgs, camelCaseArgsOnly } from './ipcArgs';
 import type { Handler } from './types';
 
 const GE_PROTON_VERSIONS: ProtonUpAvailableVersion[] = [
@@ -109,18 +110,33 @@ const COMMUNITY_RECOMMENDATIONS: Readonly<Record<string, string>> = {
   'fixture runner pro': 'GE-Proton9-20',
 };
 
-function getMockCacheMeta(): {
+interface MockCacheMeta {
   stale: boolean;
   offline: boolean;
   fetched_at: string;
   expires_at: string;
-} {
-  return {
+}
+
+/** Per-provider catalog cache, so only `forceRefresh: true` yields a fresh fetch. */
+const catalogCache = new Map<string, MockCacheMeta>();
+let lastFetchMs = 0;
+
+function mockCatalogCacheMeta(provider: string | undefined, forceRefresh: boolean): MockCacheMeta {
+  const key = provider ?? 'all';
+  const cached = catalogCache.get(key);
+  if (cached && !forceRefresh) {
+    return cached;
+  }
+  // Strictly increasing, so a forced refresh always reports a new fetch time.
+  lastFetchMs = Math.max(Date.now(), lastFetchMs + 1);
+  const fresh = {
     stale: false,
     offline: false,
-    fetched_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    fetched_at: new Date(lastFetchMs).toISOString(),
+    expires_at: new Date(lastFetchMs + 3_600_000).toISOString(),
   };
+  catalogCache.set(key, fresh);
+  return fresh;
 }
 
 function scheduleInstallEvent(delayMs: number, callback: () => void): void {
@@ -190,13 +206,15 @@ function mockSuggestion(communityVersion: string | undefined): ProtonUpSuggestio
   };
 }
 
-export function registerProtonUp(map: Map<string, Handler>): void {
+export function registerProtonUp(registry: Map<string, Handler>): void {
+  const map = new Map<string, Handler>();
+
   map.set('protonup_list_available_versions', async (args): Promise<ProtonUpCatalogResponse> => {
-    const { provider } = (args ?? {}) as { provider?: string; forceRefresh?: boolean };
+    const { provider, forceRefresh } = (args ?? {}) as { provider?: string; forceRefresh?: boolean };
 
     return {
       versions: mockCatalogFor(provider),
-      cache: getMockCacheMeta(),
+      cache: mockCatalogCacheMeta(provider, forceRefresh === true),
     };
   });
 
@@ -247,7 +265,10 @@ export function registerProtonUp(map: Map<string, Handler>): void {
     ];
   });
 
-  map.set('protonup_resolve_install_roots', (_args) => {
+  // The backend lists only its trusted roots and ignores the deprecated Steam
+  // path argument; callers must not send it.
+  map.set('protonup_resolve_install_roots', (args) => {
+    assertNoArgs('protonup_resolve_install_roots', args);
     return [
       {
         kind: 'native-steam',
@@ -329,10 +350,17 @@ export function registerProtonUp(map: Map<string, Handler>): void {
 
     return { success: true, conflicting_app_ids: [], error_message: null };
   });
+
+  // Every protonup command rejects snake_case top-level keys, as Tauri 2 drops them.
+  for (const [command, handler] of map) {
+    registry.set(command, camelCaseArgsOnly(command, handler));
+  }
 }
 
 export function resetProtonUpMockState(): void {
   activeInstalls.clear();
+  catalogCache.clear();
+  lastFetchMs = 0;
   for (const timerId of pendingInstallTimers) {
     window.clearTimeout(timerId);
   }
