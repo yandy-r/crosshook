@@ -56,6 +56,8 @@ struct Backend {
     repair_reply: Option<RepairStatus>,
     /// The dry-run result; `None` fails it.
     preview: Option<crate::bridge::DryRun>,
+    /// The next target loads fail.
+    fail_target: bool,
 }
 
 #[derive(Clone, Default)]
@@ -94,6 +96,12 @@ fn target() -> LaunchTarget {
 impl LaunchPort for Fake {
     fn load_target(&self, name: String) -> LocalFuture<Result<LaunchTarget, ServiceError>> {
         self.log(format!("target {name}"));
+        if self.0.borrow().fail_target {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Validation { field: "profile" },
+                "unreadable",
+            ))));
+        }
         Box::pin(ready(Ok(target())))
     }
     fn offline_readiness(&self, name: String) -> LocalFuture<Result<Vec<String>, ServiceError>> {

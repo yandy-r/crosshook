@@ -97,6 +97,8 @@ pub struct LaunchFlow {
     target_generation: u64,
     /// A launch requested before the target loaded; it runs once the target arrives.
     pending_launch: Option<LaunchAction>,
+    /// A target load is in flight; only then may a launch wait for the target.
+    target_loading: bool,
     /// Bumped per reset and profile switch; a launch still waiting on option writes
     /// starts only while its generation is current.
     launch_generation: u64,
@@ -191,6 +193,7 @@ impl LaunchFlow {
             target: None,
             target_generation: 0,
             pending_launch: None,
+            target_loading: false,
             launch_generation: 0,
             before_launch: None,
             gate: DepGate::default(),
@@ -333,6 +336,7 @@ impl LaunchFlow {
         }
         self.profile = name.clone();
         self.target = None;
+        self.target_loading = false;
         self.pending_launch = None;
         self.launch_generation += 1;
         self.warnings.reduce(WarningsIntent::Clear);
@@ -366,6 +370,7 @@ impl LaunchFlow {
     }
 
     fn load_target(&mut self, name: String, generation: u64, cx: &mut Context<Self>) {
+        self.target_loading = true;
         call(
             cx,
             self.host.launch.load_target(name),
@@ -373,6 +378,7 @@ impl LaunchFlow {
                 if flow.target_generation != generation {
                     return;
                 }
+                flow.target_loading = false;
                 match result {
                     Ok(target) => flow.apply_target(target, cx),
                     Err(error) => {
@@ -407,7 +413,8 @@ impl LaunchFlow {
         self.target = Some(target);
         self.refresh_summary(cx);
         if let Some(action) = self.pending_launch.take() {
-            self.request_launch(action, cx);
+            // The writes already settled before the launch queued for the target.
+            self.launch_now(action, cx);
         }
         cx.notify();
     }
@@ -453,8 +460,14 @@ impl LaunchFlow {
     fn launch_now(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
         self.refresh_platform(cx);
         if self.target.is_none() && self.profile.is_some() {
-            // The target is still loading (a profile switch): launch once it arrives.
-            self.pending_launch = Some(action);
+            if self.target_loading {
+                // The target is still loading (a profile switch): launch once it arrives.
+                self.pending_launch = Some(action);
+            } else {
+                // The last load failed and none is in flight: never queue a launch that a
+                // much later reload would start.
+                self.toast_info(TARGET_FAILED, cx);
+            }
             return;
         }
         let allowed = match action {

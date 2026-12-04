@@ -136,9 +136,10 @@ pub(super) fn build(
                 kv(theme, "Optimizations", summary, false).debug_selector(move || selector)
             })
             .child({
-                let line = command_line(ctx, cx);
-                let selector = format!("hero.overview.command:{line}");
-                kv(theme, "Command", line, true).debug_selector(move || selector)
+                let line = gpui::SharedString::from(command_line(ctx, cx));
+                let selector = line.clone();
+                kv(theme, "Command", line, true)
+                    .debug_selector(move || format!("hero.overview.command:{selector}"))
             }),
         )
         .child(
