@@ -1,61 +1,18 @@
-//! The revision-checked profile write every section autosave goes through,
-//! and the revision hash its check compares.
-//!
-//! One [`RevisionHash`] identifies a profile *as `ProfileWriter::save` would
-//! write it*: run through core's `normalize_profile`, unknown keys cleared,
-//! hashed with `DefaultHasher` ([`revision_of`]). Hashing that form on both
-//! sides (the draft a port holds and the file re-read from disk) lets the
-//! M2-12 autosave machine detect no-op writes. Each write also carries the
-//! caller's runtime-only [`WriteOrigin`] (its save request id), so the machine
-//! recognises its own `profiles-changed` echo by id in either delivery order.
-//!
-//! [`save_checked`] is the flow, in order:
-//!
-//! 1. **Load for edit.** The file is re-read as the editor loads it
-//!    ([`load_for_edit`]). A missing file is only tolerated under `keep_mine`
-//!    ("Keep my changes" after an outside delete saves the profile again;
-//!    [`save_section_checked`] never tolerates it);
-//!    any other read error ends the write with nothing persisted.
-//! 2. **Revision check.** Unless `keep_mine`, a file whose revision differs
-//!    from the one the caller last saw (`None` skips the check) is refused
-//!    as [`WriteRefusal::ChangedOnDisk`], so an edit made outside CrossHook
-//!    is never overwritten by a stale draft. The check and the write are not
-//!    atomic: a write landing between them is reported by its event.
-//! 3. **Write.** The caller's `build` closure receives the file as it is now
-//!    (`None` when it is gone) and returns the profile to persist through
-//!    `ProfileWriter::save_with_origin`; the closure owns how the caller's edit merges
-//!    with that file (a whole draft onto the base, changed fields onto the
-//!    newer file, one section replaced).
-//! 4. **Re-read.** The written profile is re-read so the caller continues
-//!    from what the writer stored. When the re-read fails (logged) the
-//!    snapshot handed to the writer is returned instead, since a keep-mine
-//!    merge can differ from the caller's old base.
-//!
-//! Revisions are runtime-only (`DefaultHasher`, fixed keys); nothing here
-//! persists. [`super::profile_autosave`] (the editor's autosave),
-//! [`super::hero_trainer`] (Trainer tab) and [`super::launch_options`]
-//! (Environment sub-tab) share [`revision_of`]; the latter two write through
-//! [`save_checked`].
-
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash as _, Hasher as _};
+//! Native section autosaves share the profile writer's revision hash and
+//! tag saves with a runtime-only [`WriteOrigin`] to identify their event echoes.
 
 use crosshook_app::bootstrap::BootstrappedApp;
+use crosshook_app::services::profiles::{profile_revision, CheckedProfileSave};
 use crosshook_app::WriteOrigin;
-use crosshook_core::profile::{normalize_profile, GameProfile};
+use crosshook_core::profile::GameProfile;
 use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::profile_editor::load_for_edit;
 
-/// Serializes the read-modify-write of every section autosave here (the
-/// Trainer tab and the launch sub-tabs). `ProfileWriter` serializes the
-/// persist, but each flow reads the file and checks its revision before
-/// that: without this gate, a full-profile write (Environment) could pass its
-/// check, then persist its snapshot over a section write (Command Arguments)
-/// that committed in between. A write from another surface can still land in
-/// that window; closing it needs the check inside the writer's lock
-/// (YAN-2824).
+/// Orders native autosaves while the dedicated section mutations still
+/// perform their conflict check and re-read at the bridge. The writer lock
+/// protects the entire checked full-profile mutation from other writers.
 static WRITE_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Why a revision-checked profile write wrote nothing.
@@ -75,51 +32,39 @@ pub(super) enum WriteRefusal {
 /// with it and the machine hashes the re-read file with it, so the two
 /// compare equal.
 pub(super) fn revision_of(profile: GameProfile) -> RevisionHash {
-    let mut profile = normalize_profile(profile);
-    profile.clear_extra();
-    let mut hasher = DefaultHasher::new();
-    // `GameProfile` holds only ordered collections, so its `Debug` text is
-    // deterministic.
-    format!("{profile:?}").hash(&mut hasher);
-    RevisionHash::new(format!("{:016x}", hasher.finish()))
+    RevisionHash::new(profile_revision(profile))
 }
 
-/// The autosave write flow: re-read the file, check its revision, write
-/// through `ProfileWriter::save_with_origin` (tagged with `origin`) and
-/// re-read the result. Returns the profile
-/// as the writer left it; the module docs list the steps.
-///
-/// A missing file is only tolerated under `keep_mine` ("Keep my changes"
-/// after an outside delete saves the profile again); any other read error is
-/// returned. Unless `keep_mine`, a file whose revision differs from
-/// `expected` (`None` skips the check) is refused as
-/// [`WriteRefusal::ChangedOnDisk`] so an outside edit is never overwritten.
-/// `build` receives the file as it is now (`None` when it is gone) and
-/// returns the profile to write. The written profile is re-read; when that
-/// fails (logged) the snapshot handed to the writer is returned instead,
-/// since a keep-mine merge can differ from the caller's old base.
+/// Checks, builds, and persists a full profile under the profile writer's
+/// lock. The builder merges onto the current file or recreates it when
+/// "Keep my changes" follows a delete.
 pub(super) async fn save_checked(
     app: &BootstrappedApp,
     name: String,
     origin: WriteOrigin,
     expected: Option<&RevisionHash>,
     keep_mine: bool,
-    build: impl FnOnce(Option<&GameProfile>) -> GameProfile + Send,
+    build: impl FnOnce(Option<&GameProfile>) -> GameProfile + Send + 'static,
 ) -> Result<GameProfile, WriteRefusal> {
     let _gate = WRITE_GATE.lock().await;
-    let disk = checked_disk(app, &name, expected, keep_mine).await?;
-    // Keep the exact profile handed to the writer: when the re-read
-    // fails, the fallback must adopt what was written, not the stale base.
-    let snapshot = build(disk.as_ref());
-    if let Err(error) = app
+    match app
         .services()
         .profiles
-        .save_with_origin(name.clone(), snapshot.clone(), origin)
+        .save_checked_with_origin(
+            name,
+            origin,
+            expected.map(|revision| revision.as_str().to_owned()),
+            keep_mine,
+            build,
+        )
         .await
     {
-        return Err(WriteRefusal::Failed(error.into()));
+        Ok(CheckedProfileSave::Committed(written)) => Ok(*written),
+        Ok(CheckedProfileSave::ChangedOnDisk { revision }) => Err(WriteRefusal::ChangedOnDisk {
+            revision: RevisionHash::new(revision),
+        }),
+        Err(error) => Err(WriteRefusal::Failed(error.into())),
     }
-    Ok(reread_or(app, name, snapshot).await)
 }
 
 /// The section-save variant of [`save_checked`]: the same re-read and
@@ -155,8 +100,7 @@ where
     Ok(reread_or(app, name, snapshot).await)
 }
 
-/// Re-reads `name` and checks its revision (see [`save_checked`]): the file
-/// as it is now, `None` when it is gone under `keep_mine`.
+/// Loads and checks the current profile before a dedicated section mutation.
 async fn checked_disk(
     app: &BootstrappedApp,
     name: &str,

@@ -251,8 +251,14 @@ into one crate-private commit pipeline: load → mutate → persist the TOML
 against the latest row) → invalidate the cached health snapshot (scope
 below) → publish `AppEvent::ProfilesChanged { reason, names, origin }` with the
 trimmed names and an optional runtime-only `WriteOrigin`. `save` leaves the
-origin absent; native autosave calls `save_with_origin` so its own event can be
-correlated without suppressing another writer's change. Dedicated launch and
+origin absent; native autosaves tag their own events so they can distinguish
+them from other writers' changes. Trainer and Environment (including ProtonDB
+environment recovery) call `save_checked_with_origin`. It loads the editable
+profile, compares the runtime revision, applies the edit, and persists under
+the same lock. A conflict returns the current revision without writing,
+capturing history, or publishing an event. **Keep my changes** builds from the
+latest profile and can recreate a deleted profile. The checked path uses the
+usual TOML serializer and full-save effects. Dedicated launch and
 section writers expose matching `save_*_with_origin` variants for their native
 bridges. `create` is the create-only full save (the native onboarding
 wizard): it checks that no profile has the name and writes under the same

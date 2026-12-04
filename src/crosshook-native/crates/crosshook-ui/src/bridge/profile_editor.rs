@@ -39,7 +39,7 @@ pub use art::{ProfileEditorArtHost, ProfileEditorRuntime};
 
 use std::rc::Rc;
 
-use crosshook_core::profile::{normalize_profile_for_edit, GameProfile};
+use crosshook_core::profile::GameProfile;
 use crosshook_core::steam::{
     resolve_steam_client_install_path, steam_library_root_from_compatdata, SteamAutoPopulateRequest,
 };
@@ -411,11 +411,7 @@ pub(super) async fn load_for_edit(
     app: &BootstrappedApp,
     name: String,
 ) -> Result<GameProfile, crosshook_app::AppError> {
-    let services = app.services();
-    let profile = services.profiles.load(name).await?;
-    let mut profile = services.collections.apply_defaults(profile, None).await?;
-    profile.clear_extra();
-    Ok(normalize_profile_for_edit(profile))
+    app.services().profiles.load_for_edit(name).await
 }
 
 impl<P: ProfileEditorPort> ProfileEditorRuntime for ProfileEditorEffects<P> {

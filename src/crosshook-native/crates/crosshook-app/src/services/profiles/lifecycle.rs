@@ -229,41 +229,57 @@ impl ProfileMutation for SaveProfile {
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<()>, AppError> {
         let Self {
             name,
-            mut profile,
+            profile,
             origin: _,
             create_only,
         } = self;
         if create_only && ctx.profiles.profile_exists(&name) {
             return Err(ProfileStoreError::AlreadyExists(name).into());
         }
-        // BR-4: reject a malformed runtime Steam App ID before touching disk.
-        validate_steam_app_id(profile.runtime.steam_app_id.trim())?;
-
-        profile.clear_extra();
-        if ctx.profiles.profile_exists(&name) {
-            let existing = ctx.profiles.load(&name)?;
-            profile = normalize_profile(profile);
-            profile.preserve_extra_from(&existing);
-        } else {
-            let settings = ctx.settings.load()?;
-            apply_new_profile_defaults(&mut profile, &settings, ctx.metadata);
-            profile = normalize_profile(profile);
-        }
-        auto_import_custom_art(&name, &mut profile);
-
-        ctx.profiles.save(&name, &profile)?;
-        Ok(Persisted {
-            output: (),
-            effects: write_effects(
-                &name,
-                profile,
-                SyncSource::AppWrite,
-                None,
-                ConfigRevisionSource::ManualSave,
-            ),
-            names: Some(vec![name]),
+        persist_full_save(ctx, &name, profile, || {
+            if ctx.profiles.profile_exists(&name) {
+                Ok(Some(ctx.profiles.load(&name)?))
+            } else {
+                Ok(None)
+            }
         })
     }
+}
+
+/// The full-save pipeline, shared by the ordinary and checked mutations.
+/// The checked mutation supplies the snapshot it already loaded under the lock.
+pub(super) fn persist_full_save(
+    ctx: &CommitContext<'_>,
+    name: &str,
+    mut profile: GameProfile,
+    load_existing: impl FnOnce() -> Result<Option<GameProfile>, AppError>,
+) -> Result<Persisted<()>, AppError> {
+    // BR-4: reject a malformed runtime Steam App ID before writing.
+    validate_steam_app_id(profile.runtime.steam_app_id.trim())?;
+
+    profile.clear_extra();
+    if let Some(existing) = load_existing()? {
+        profile = normalize_profile(profile);
+        profile.preserve_extra_from(&existing);
+    } else {
+        let settings = ctx.settings.load()?;
+        apply_new_profile_defaults(&mut profile, &settings, ctx.metadata);
+        profile = normalize_profile(profile);
+    }
+    auto_import_custom_art(name, &mut profile);
+
+    ctx.profiles.save(name, &profile)?;
+    Ok(Persisted {
+        output: (),
+        effects: write_effects(
+            name,
+            profile,
+            SyncSource::AppWrite,
+            None,
+            ConfigRevisionSource::ManualSave,
+        ),
+        names: Some(vec![name.to_owned()]),
+    })
 }
 
 /// Holds a name already validated (trimmed) by [`ProfileWriter::delete`].

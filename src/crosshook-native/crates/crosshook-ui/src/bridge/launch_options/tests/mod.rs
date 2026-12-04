@@ -467,6 +467,7 @@ fn an_environment_save_is_byte_identical_to_classic() {
 
 mod classic_roundtrip;
 mod command_args;
+mod concurrent_save;
 mod gamescope;
 mod gamescope_preview;
 mod mangohud;

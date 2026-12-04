@@ -129,7 +129,7 @@ pub(super) async fn write(app: BootstrappedApp, job: EnvironmentSaveJob) -> Envi
         // The record replaces one section wholesale, so it goes onto the
         // file as it is now whenever there is one; a deleted profile is
         // saved again from the base the tab loaded.
-        |disk| match disk {
+        move |disk| match disk {
             Some(disk) => apply_env_vars(disk, &env_vars),
             None => apply_env_vars(&base.0, &env_vars),
         },

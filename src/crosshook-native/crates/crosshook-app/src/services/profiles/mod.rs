@@ -5,6 +5,7 @@
 //! revision → health invalidation → publish `AppEvent::ProfilesChanged`.
 //! Writes are serialized by a writer-wide lock; reads do not take it.
 
+mod checked_save;
 mod defaults_art;
 mod exchange;
 mod history;
@@ -31,6 +32,7 @@ use crosshook_core::settings::SettingsStore;
 use super::run_blocking;
 use crate::EventBus;
 
+pub use checked_save::{profile_revision, CheckedProfileSave};
 pub use exchange::{LegacyImport, LegacyImportPreview, MAX_LEGACY_PROFILE_BYTES};
 pub use history_types::{
     ConfigDiffMode, ConfigDiffResult, ConfigRevisionSummary, ConfigRollbackResult,
