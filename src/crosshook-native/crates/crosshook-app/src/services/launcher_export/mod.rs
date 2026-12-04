@@ -5,8 +5,13 @@ mod export;
 mod list;
 mod paths;
 mod preview;
+mod profile;
 
 pub use paths::derive_target_home_path;
+pub use profile::{
+    build_profile_request, derive_launcher_name, export_method, profile_facts, request_can_export,
+    PreviewFile, ProfileLauncher, AUTOMATIC_LAUNCHER_SUFFIX,
+};
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;

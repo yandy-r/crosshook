@@ -42,6 +42,7 @@ mod writer;
 pub use diagnostics::diagnostics_host;
 pub use host::{restart_app, settings_host};
 pub use launchers::LauncherEffects;
+pub(crate) use launchers::{kept_files, page_error};
 pub use storage::StorageEffects;
 pub use writer::SettingsWriter;
 

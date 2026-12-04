@@ -79,7 +79,7 @@ jobs:
         run: >
           cargo test --locked -p crosshook-ui --features test-support --no-run
           --lib --test core_loop --test profile_editor --test profile_workspace
-          --test profile_exchange --test hero_trainer
+          --test profile_exchange --test hero_trainer --test launcher_export
 
       - name: Run the screen tests without a display server (5-minute budget)
         # YAN-905 / YAN-3029: the M3 screen suites, the Classic-twin launch
@@ -101,7 +101,8 @@ jobs:
         run: |
           start=$(date +%s)
           env -u DISPLAY -u WAYLAND_DISPLAY timeout 180 cargo test --locked -p crosshook-ui --features test-support \
-            --test core_loop --test profile_editor --test profile_workspace --test profile_exchange --test hero_trainer
+            --test core_loop --test profile_editor --test profile_workspace --test profile_exchange --test hero_trainer \
+            --test launcher_export
           echo "core-loop suite: $(( $(date +%s) - start )) s"
 
       - name: Extract PR base images

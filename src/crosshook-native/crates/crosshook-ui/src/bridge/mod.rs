@@ -50,6 +50,7 @@ mod install;
 mod keyed;
 mod launch;
 pub mod launch_options;
+mod launcher_export;
 pub mod layout_prefs;
 mod library;
 mod nags;
@@ -132,6 +133,7 @@ pub use launch_options::{
     command_args_test_load, environment_test_load, gamescope_test_load, mangohud_test_load,
     optimizations_test_load,
 };
+pub use launcher_export::AppLauncherExport;
 pub use layout_prefs::{layout_limits, LayoutWriter};
 pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
 pub use nags::{nag_intent, AppNags, NagsEffects, NagsPort};
