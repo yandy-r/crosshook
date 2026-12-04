@@ -16,6 +16,7 @@ use crosshook_core::metadata::{
 };
 use crosshook_core::profile::GameProfile;
 
+use super::super::finalizer::CascadeOnce;
 use super::super::snapshot::record_success_effects;
 use super::super::types::SessionContext;
 use super::helpers::{Harness, Metadata};
@@ -79,6 +80,8 @@ fn make_ctx(
         registry,
         deregister_handoff: None,
         pending_cancels: None,
+        cascade_once: CascadeOnce::default(),
+        game_watch_stop: None,
     }
 }
 

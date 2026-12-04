@@ -10,7 +10,8 @@
 //! `gamescope` predicate and watchdog choice, `warnings`/`portal`/`diagnostics`
 //! helpers, `streaming` stdio tee, `snapshot` post-exit effects, `finalizer`
 //! drop-safe wrap-up, `queries` read-only commands, `sessions` running-session
-//! events and snapshot, `steam_watch` Steam game exit watch, `prepare`/`run`
+//! events and snapshot, `steam_watch` Steam game exit watch, `proton_watch`
+//! `proton_run` game exit watch, `prepare`/`run`
 //! shared start path, `game`/`trainer` builder dispatch, `cli` the CLI's
 //! construction (log name and `--scripts-dir`).
 
@@ -21,6 +22,7 @@ mod game;
 mod gamescope;
 mod portal;
 mod prepare;
+mod proton_watch;
 mod queries;
 mod run;
 mod sessions;
@@ -117,7 +119,8 @@ pub struct LaunchService {
     /// when [`LaunchService::for_cli`] turns off profile records.
     umu_cache: MetadataStore,
     registry: Arc<LaunchSessionRegistry>,
-    /// Game-executable probe of the Steam game watch (test seam).
+    /// Game-executable probe of the Steam and `proton_run` game watches
+    /// (test seam).
     probe: ProcessProbe,
     background: Option<Arc<BackgroundGrantHolder>>,
     spawner: Arc<dyn ProcessSpawner>,
@@ -171,7 +174,7 @@ impl LaunchService {
         }
     }
 
-    /// Replaces the Steam game watch's process probe (test seam).
+    /// Replaces the game watches' process probe (test seam).
     #[cfg(test)]
     #[must_use]
     pub(super) fn with_probe(mut self, probe: ProcessProbe) -> Self {

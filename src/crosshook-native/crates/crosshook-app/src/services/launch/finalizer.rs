@@ -17,6 +17,7 @@
 use std::os::unix::process::ExitStatusExt;
 use std::panic::AssertUnwindSafe;
 use std::process::ExitStatus;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -70,6 +71,9 @@ impl SessionGuard {
     /// Runs finalizer steps 1–13. `status` is the child exit status, or
     /// `None` when the process could not be waited on.
     pub(super) async fn finish(mut self, status: Option<ExitStatus>) {
+        // The child exited: this guard ends the session from here on, so a
+        // `proton_run` game watch stands down.
+        drop(self.ctx.game_watch_stop.take());
         let exit_code = status.as_ref().and_then(ExitStatus::code);
         let signal = status.as_ref().and_then(ExitStatusExt::signal);
         self.record_pending_cancels();
@@ -241,7 +245,7 @@ impl SessionGuard {
             return;
         }
         self.cascaded = true;
-        if self.ctx.kind != SessionKind::Game {
+        if self.ctx.kind != SessionKind::Game || !self.ctx.cascade_once.claim() {
             return;
         }
         cascade_linked_children(&self.ctx.registry, self.ctx.session_id);
@@ -341,7 +345,7 @@ impl SessionGuard {
             return;
         }
         self.cascaded = true;
-        if self.ctx.kind != SessionKind::Game {
+        if self.ctx.kind != SessionKind::Game || !self.ctx.cascade_once.claim() {
             return;
         }
         // Registry locks panic on poison; a panic while already unwinding
@@ -416,6 +420,19 @@ pub(super) fn cascade_linked_children(
             linked_trainers = signalled,
             "launch session: cascading LinkedSessionExit to trainer children"
         );
+    }
+}
+
+/// Claims a game session's one linked-trainer cascade. The finalizer and
+/// the `proton_run` game watch share a clone: whichever ends the game first
+/// cascades, the other skips, so a trainer gets `LinkedSessionExit` once.
+#[derive(Debug, Clone, Default)]
+pub(super) struct CascadeOnce(Arc<AtomicBool>);
+
+impl CascadeOnce {
+    /// `true` exactly once, for the first caller.
+    pub(super) fn claim(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
     }
 }
 

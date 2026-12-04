@@ -263,10 +263,18 @@ async fn wait_for_game_exit(
         }
         tokio::time::sleep(POLL_INTERVAL).await;
     }
+    wait_until_gone(watch.session_id, &watch.exe_name, &watch.probe).await;
+}
+
+/// Polls `exe_name` every [`POLL_INTERVAL`] until it has been missing for
+/// [`EXIT_MISS_THRESHOLD`] consecutive known probes. A positive probe resets
+/// the count and an unknown one does neither. Shared by the Steam and the
+/// `proton_run` game watches, so both decide "the game is gone" alike.
+pub(super) async fn wait_until_gone(session_id: SessionId, exe_name: &str, probe: &ProcessProbe) {
     let mut misses = 0;
     loop {
         tokio::time::sleep(POLL_INTERVAL).await;
-        match probe(watch).await {
+        match probe(exe_name.to_owned()).await {
             Some(true) => misses = 0,
             Some(false) => {
                 misses += 1;
@@ -275,9 +283,9 @@ async fn wait_for_game_exit(
                 }
             }
             None => tracing::debug!(
-                session_id = %watch.session_id,
+                %session_id,
                 misses,
-                "steam game probe could not tell; keeping the miss count"
+                "game probe could not tell; keeping the miss count"
             ),
         }
     }

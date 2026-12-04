@@ -377,14 +377,16 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   and the registry's cancel channel; the cancel consumer is a watchdog only
   when gamescope is required, the child has a PID and the executable has a
   basename, a Steam game watch for
-  `steam_applaunch` game sessions (below), else a drain.
+  `steam_applaunch` game sessions (below), else a drain. A drained
+  `proton_run` game session also gets the `proton_run` game watch (below).
 - **Running-session events.** `LaunchService::new` takes the app `EventBus`
   and builds the registry `with_observer`: every insert and every actual
   removal bumps a registry `seq` and publishes `AppEvent::SessionStarted` /
   `SessionExited { code, signal }` **inside the registry lock**, so bus order
   equals `seq` order and each session gets exactly one `SessionExited`
   (finish passes the child's status, except a Steam game whose helper exited
-  0 or was signalled, where the watch below publishes none; drop, spawn failure and a
+  0 or was signalled, or a `proton_run` game whose watch saw the game exit
+  first, where the watch below publishes none; drop, spawn failure and a
   `start_game` future dropped before the session task exists pass none).
   `running_sessions_snapshot()` returns `RunningSessions { sessions, seq }`
   read under the same lock; a client subscribes first, snapshots, then
@@ -422,6 +424,24 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   on every ending (game gone, appear timeout, reset), right after it
   deregisters (so a trainer started then finds no game to link to); a
   refused handoff cascades in the finalizer.
+- **`proton_run` game watch.** A `proton_run` game's child is
+  `proton waitforexitandrun`, and Proton's `steam.exe` wrapper stays alive
+  while any other process runs in the prefix, a trainer included (YAN-3096).
+  So a watch runs beside every `proton_run` game session whose cancel
+  consumer is the drain (not gamescope game sessions, whose watchdog already
+  ends the compositor child on game exit; not trainers or trainer-only
+  launches) with the Steam watch's probe and miss rule: it polls
+  the game executable every 2 s until first seen (giving up after 10 minutes,
+  which leaves the session to the child), then ends the session after three
+  consecutive known misses: it deregisters with no exit status and sends
+  `LinkedSessionExit` to the game's trainers, while the wrapper may still
+  run. The session's `Exited` event still comes from the child's exit. When
+  the child exits first, the finalizer drops the watch's stop sender and the
+  watch stands down. The finalizer and the watch share one `CascadeOnce`, so
+  a trainer is cascaded to once whichever ends the game first. It never
+  kills the wrapper or the trainer. Like the Steam watch it matches by name,
+  so a launcher whose own executable exits while a differently named game
+  keeps running ends the session early.
 - **Steam trainers.** A `steam_applaunch` trainer runs through core's direct
   Proton trainer builder (`build_steam_trainer_command`, `proton_run`
   semantics on the Steam prefix) on native and Flatpak builds, so the
