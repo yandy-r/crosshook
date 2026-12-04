@@ -33,6 +33,7 @@ mod instance_warning;
 mod motion;
 mod navigation;
 mod scale;
+mod steam_import;
 mod version;
 
 /// What the fake services saw and answer.
@@ -217,6 +218,7 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         selection: None,
         collections: None,
         auto_load: None,
+        steam_import: None,
     };
     let host = ShellHost {
         prefs: LayoutPrefs {

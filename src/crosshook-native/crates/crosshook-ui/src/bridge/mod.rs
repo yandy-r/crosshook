@@ -137,7 +137,10 @@ pub use launch_options::{
 };
 pub use launcher_export::AppLauncherExport;
 pub use layout_prefs::{layout_limits, LayoutWriter};
-pub use library::{library_host, library_intents, AppLibrary, LibraryEffects, LibraryPort};
+pub use library::{
+    library_host, library_intents, AppLibrary, AppSteamImport, LibraryEffects, LibraryPort,
+    SteamImportPort,
+};
 pub use nags::{nag_intent, AppNags, NagsEffects, NagsPort};
 pub use onboarding::{onboarding_host, AppOnboarding, OnboardingEffects, OnboardingPort};
 pub use pane_prefs::{PaneState, PaneWriter};

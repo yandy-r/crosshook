@@ -4,11 +4,12 @@ use std::rc::Rc;
 
 use crate::screens::library::{AutoLoadFn, LibraryHost, LibraryScreen};
 
-use super::{crud, selection, AppLibrary, LibraryEffects};
+use super::{crud, selection, AppLibrary, AppSteamImport, LibraryEffects};
 use crate::bridge::{app_events, AppCollections, AppCoverArt, Session};
 
 /// The production host: effects through [`AppLibrary`], app events through one bus
-/// subscription, covers through [`AppCoverArt`]. `open_detail` and `add_game`
+/// subscription, covers through [`AppCoverArt`], Import from Steam through [`AppSteamImport`].
+/// `open_detail` and `add_game`
 /// are `None` here: the shell fills them (Hero Detail when it is given a hero host, the
 /// onboarding wizard when it is given an onboarding host).
 pub fn library_host(session: &Session) -> LibraryHost {
@@ -30,6 +31,7 @@ pub fn library_host(session: &Session) -> LibraryHost {
         selection: Some(Rc::new(selection::SelectionEffects(session.clone()))),
         collections: Some(Rc::new(AppCollections::new(session))),
         auto_load: Some(auto_load(session)),
+        steam_import: Some(Rc::new(AppSteamImport::new(session.clone()))),
     }
 }
 

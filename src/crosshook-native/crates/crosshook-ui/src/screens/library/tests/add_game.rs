@@ -1,5 +1,6 @@
 //! The Add game controls: disabled seams until the shell gives the Library a callback, then
-//! the toolbar's and the empty library's buttons call it. Import from Steam stays a seam.
+//! the toolbar's and the empty library's buttons call it. Import from Steam stays disabled
+//! without a Steam import port (see `steam_import.rs` for the dialog).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -43,7 +44,7 @@ fn without_a_callback_add_game_and_import_are_disabled(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn the_toolbar_button_calls_the_callback_and_import_stays_disabled(cx: &mut TestAppContext) {
+fn the_toolbar_button_calls_the_callback_and_import_needs_a_port(cx: &mut TestAppContext) {
     let (view, cx, calls) = with_callback(cx, library_backend());
     focus(&view, cx, TOOLBAR);
     cx.simulate_keystrokes("enter");
@@ -51,7 +52,7 @@ fn the_toolbar_button_calls_the_callback_and_import_stays_disabled(cx: &mut Test
     assert_eq!(calls.get(), 1);
     assert!(
         !focusable(&view, cx, "library.import-steam"),
-        "Import from Steam is not ported"
+        "Import from Steam needs a Steam import port"
     );
 }
 
