@@ -31,7 +31,8 @@ impl ProtonDbService {
     }
 
     /// Points live lookups at `endpoints`; they still pass core's ProtonDB
-    /// URL rule, so tests use a loopback origin to force a failed lookup.
+    /// URL rule, so a loopback origin is refused before any request; tests use
+    /// that to force a failed lookup.
     #[cfg(test)]
     pub(crate) fn with_endpoints(mut self, endpoints: ProtonDbEndpoints) -> Self {
         self.endpoints = endpoints;

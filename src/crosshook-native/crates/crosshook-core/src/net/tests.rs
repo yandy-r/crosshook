@@ -2,22 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::Url;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
-use wiremock::matchers::method;
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+use super::test_support::{chunked_server, origin_rule};
 use super::{build_client, is_public_https_url, read_body_limited, send_checked, FetchError};
 
 fn url(value: &str) -> Url {
     Url::parse(value).expect("test URL parses")
-}
-
-/// Accepts only URLs on `origin` (scheme, host and port), standing in for a
-/// production rule so tests can talk to a loopback server.
-fn origin_rule(origin: &str) -> super::UrlRule {
-    let origin = url(origin).origin();
-    Arc::new(move |candidate: &Url| candidate.origin() == origin)
 }
 
 fn test_client(rule: super::UrlRule) -> reqwest::Client {
@@ -31,6 +23,10 @@ fn public_https_urls_are_accepted() {
         "https://www.protondb.com/api/v1/reports/summaries/1245620.json",
         "https://example.com:8443/feed",
         "https://93.184.216.34/",
+        "https://[2606:4700::1111]/",
+        "https://[2002:5db8:d822::1]/",
+        "https://local.example.com/",
+        "https://internal-tools.example.com/",
     ] {
         assert!(is_public_https_url(&url(value)), "{value}");
     }
@@ -72,6 +68,20 @@ fn private_loopback_and_link_local_hosts_are_rejected() {
         "https://[fd00::1]/",
         "https://[::ffff:127.0.0.1]/",
         "https://[::ffff:10.0.0.1]/",
+        "https://[::127.0.0.1]/",
+        "https://[64:ff9b::a00:1]/",
+        "https://[2002:c0a8:101::1]/",
+        "https://[fec0::1]/",
+        "https://[ff02::1]/",
+        "https://224.0.0.1/",
+        "https://240.0.0.1/",
+        "https://198.18.0.1/",
+        "https://192.0.0.8/",
+        "https://router/",
+        "https://nas.local/",
+        "https://api.internal/",
+        "https://printer.lan/",
+        "https://box.home.arpa/",
     ] {
         assert!(!is_public_https_url(&url(value)), "{value}");
     }
@@ -131,13 +141,13 @@ async fn redirect_to_a_disallowed_url_is_not_followed() {
 #[tokio::test]
 async fn redirect_within_the_rule_is_followed() {
     let server = MockServer::start().await;
-    Mock::given(wiremock::matchers::path("/start"))
+    Mock::given(path("/start"))
         .respond_with(
             ResponseTemplate::new(302).insert_header("location", format!("{}/end", server.uri())),
         )
         .mount(&server)
         .await;
-    Mock::given(wiremock::matchers::path("/end"))
+    Mock::given(path("/end"))
         .respond_with(ResponseTemplate::new(200).set_body_string("ok"))
         .mount(&server)
         .await;
@@ -150,6 +160,38 @@ async fn redirect_within_the_rule_is_followed() {
     let body = read_body_limited(response, 16).await.expect("small body");
 
     assert_eq!(body, b"ok");
+}
+
+/// Mounts `/hop0` → … → `/hop{hops}` (200), so a request makes `hops`
+/// redirects.
+async fn redirect_chain(server: &MockServer, hops: usize) {
+    for hop in 0..hops {
+        Mock::given(path(format!("/hop{hop}")))
+            .respond_with(
+                ResponseTemplate::new(302)
+                    .insert_header("location", format!("{}/hop{}", server.uri(), hop + 1)),
+            )
+            .mount(server)
+            .await;
+    }
+    Mock::given(path(format!("/hop{hops}")))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn five_redirects_are_followed_and_a_sixth_is_not() {
+    for (hops, allowed) in [(5, true), (6, false)] {
+        let server = MockServer::start().await;
+        redirect_chain(&server, hops).await;
+        let rule = origin_rule(&server.uri());
+        let client = test_client(rule.clone());
+
+        let result = send_checked(&client, &format!("{}/hop0", server.uri()), rule.as_ref()).await;
+
+        assert_eq!(result.is_ok(), allowed, "{hops} hops: {result:?}");
+    }
 }
 
 #[tokio::test]
@@ -203,35 +245,6 @@ async fn body_at_the_limit_is_accepted() {
         .unwrap();
 
     assert_eq!(read_body_limited(response, 64).await.unwrap().len(), 64);
-}
-
-/// Serves one chunked response with no `Content-Length`, streaming `chunks`
-/// chunks of `chunk_len` bytes, so only a streamed limit can stop it.
-async fn chunked_server(chunks: usize, chunk_len: usize) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut request = [0_u8; 1024];
-        let _ = socket.read(&mut request).await;
-        let head = "HTTP/1.1 200 OK\r\ncontent-type: application/rss+xml\r\n\
-                    transfer-encoding: chunked\r\nconnection: close\r\n\r\n";
-        if socket.write_all(head.as_bytes()).await.is_err() {
-            return;
-        }
-        let chunk = vec![b'a'; chunk_len];
-        for _ in 0..chunks {
-            let frame = format!("{chunk_len:x}\r\n");
-            if socket.write_all(frame.as_bytes()).await.is_err()
-                || socket.write_all(&chunk).await.is_err()
-                || socket.write_all(b"\r\n").await.is_err()
-            {
-                return;
-            }
-        }
-        let _ = socket.write_all(b"0\r\n\r\n").await;
-    });
-    format!("http://{address}/")
 }
 
 #[tokio::test]

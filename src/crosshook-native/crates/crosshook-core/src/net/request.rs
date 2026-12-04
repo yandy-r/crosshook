@@ -51,7 +51,9 @@ pub(crate) fn build_client(timeout: Duration, rule: UrlRule) -> reqwest::Result<
         .timeout(timeout)
         .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::custom(move |attempt| {
-            if attempt.previous().len() < MAX_REDIRECTS && rule(attempt.url()) {
+            // `previous()` holds every URL already requested, the first one
+            // included, so it reaches `MAX_REDIRECTS` on the last allowed hop.
+            if attempt.previous().len() <= MAX_REDIRECTS && rule(attempt.url()) {
                 attempt.follow()
             } else {
                 attempt.stop()

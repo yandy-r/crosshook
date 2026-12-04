@@ -49,7 +49,8 @@ async fn disabled_metadata_keeps_empty_lookup_and_suggestions_usable() {
 #[tokio::test]
 async fn stale_cache_falls_back_when_live_lookup_fails() {
     let mut harness = Harness::new(MetadataStore::open_in_memory().unwrap());
-    // A closed loopback origin fails the live lookup without real network.
+    // Core's URL rule refuses a loopback origin, so the live lookup fails
+    // before any request.
     harness.service = harness
         .service
         .with_endpoints(ProtonDbEndpoints::with_base("http://127.0.0.1:9"));

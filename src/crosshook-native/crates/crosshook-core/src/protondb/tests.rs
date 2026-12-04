@@ -70,7 +70,8 @@ fn stale_cache_is_returned_when_live_lookup_fails() {
         )
         .expect("seed expired cache entry");
 
-    // A closed loopback endpoint fails the live lookup without real network.
+    // The URL rule refuses a loopback origin, so the live lookup fails
+    // before any request.
     let result = runtime().block_on(super::lookup_protondb_with_endpoints(
         &store,
         app_id,

@@ -1,7 +1,6 @@
 //! Fetch-boundary policy for ProtonDB: app id validation, URL and redirect
 //! rules, and streamed body limits. Uses loopback servers only.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::Url;
@@ -9,20 +8,18 @@ use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::client::lookup_protondb_with;
-use super::fetch::{COUNTS_MAX_BYTES, REPORT_FEED_MAX_BYTES, SUMMARY_MAX_BYTES};
+use super::fetch::{
+    is_protondb_url, report_feed_id, COUNTS_MAX_BYTES, REPORT_FEED_MAX_BYTES, SUMMARY_MAX_BYTES,
+};
 use super::models::{cache_key_for_app_id, normalize_app_id, ProtonDbLookupState, ProtonDbTier};
 use super::{lookup_protondb, lookup_protondb_with_endpoints, ProtonDbEndpoints};
 use crate::metadata::MetadataStore;
-use crate::net::{build_client, UrlRule};
+use crate::net::build_client;
+use crate::net::test_support::origin_rule;
 
 const SUMMARY: &str = r#"{"tier":"gold","total":12}"#;
 const COUNTS: &str = r#"{"reports":100,"timestamp":1700000000}"#;
 const FEED: &str = r#"{"reports":[]}"#;
-
-fn origin_rule(origin: &str) -> UrlRule {
-    let origin = Url::parse(origin).unwrap().origin();
-    Arc::new(move |candidate: &Url| candidate.origin() == origin)
-}
 
 async fn lookup_against(server: &MockServer, app_id: &str) -> super::ProtonDbLookupResult {
     let rule = origin_rule(&server.uri());
@@ -65,9 +62,41 @@ fn app_ids_must_be_bounded_positive_ascii_decimals() {
         "١٢٣",
         "1234567890123",
         "invalid app id",
+        "0012",
+        "01245620",
     ] {
         assert_eq!(normalize_app_id(bad), None, "{bad:?}");
     }
+}
+
+#[test]
+fn protondb_url_rule_accepts_only_https_www_protondb_on_the_default_port() {
+    for good in [
+        "https://www.protondb.com/api/v1/reports/summaries/1245620.json",
+        "https://www.protondb.com:443/data/counts.json",
+        "https://WWW.PROTONDB.COM/app/1",
+    ] {
+        assert!(is_protondb_url(&Url::parse(good).unwrap()), "{good}");
+    }
+    for bad in [
+        "http://www.protondb.com/data/counts.json",
+        "https://www.protondb.com:8443/data/counts.json",
+        "https://user@www.protondb.com/data/counts.json",
+        "https://protondb.com/data/counts.json",
+        "https://cdn.protondb.com/data/counts.json",
+        "https://www.protondb.com.evil.test/data/counts.json",
+        "https://www.protondb.com./data/counts.json",
+        "https://127.0.0.1/data/counts.json",
+    ] {
+        assert!(!is_protondb_url(&Url::parse(bad).unwrap()), "{bad}");
+    }
+}
+
+#[test]
+fn report_feed_id_wraps_instead_of_overflowing_on_hostile_counts() {
+    // app_id * (reports % timestamp) overflows i64 without wrapping.
+    let id = report_feed_id(999_999_999_999, i64::MAX - 1, i64::MAX, 1);
+    assert!(id >= 0);
 }
 
 #[tokio::test]

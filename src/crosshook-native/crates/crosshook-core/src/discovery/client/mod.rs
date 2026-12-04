@@ -10,6 +10,8 @@ use std::sync::OnceLock;
 
 mod cache;
 mod fetch;
+#[cfg(test)]
+mod fetch_policy_tests;
 mod parse;
 mod response;
 mod search;

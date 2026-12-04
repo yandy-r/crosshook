@@ -40,9 +40,9 @@ pub struct ProtonDbEndpoints {
 impl ProtonDbEndpoints {
     /// Endpoints under `origin` (scheme, host and optional port, no path).
     ///
-    /// Requests still pass the ProtonDB URL rule, so a non-ProtonDB origin
-    /// fails every live lookup without a request; tests use that to force
-    /// the stale-cache fallback.
+    /// Requests still pass the ProtonDB URL rule, so a non-ProtonDB origin is
+    /// refused before any request and every live lookup fails; tests use
+    /// that to force the stale-cache fallback.
     pub fn with_base(origin: &str) -> Self {
         let origin = origin.trim_end_matches('/');
         Self {
@@ -307,7 +307,7 @@ async fn fetch_recommendations(
     Ok(normalize_report_feed(feed))
 }
 
-fn report_feed_id(
+pub(super) fn report_feed_id(
     app_id: i64,
     reports_count: i64,
     counts_timestamp: i64,
@@ -324,7 +324,9 @@ fn report_feed_id(
 }
 
 fn compose_hash_part(left: i64, right: i64, modulus: i64) -> String {
-    format!("{right}p{}", left * (right % modulus))
+    // `right` and `modulus` come from the counts response; wrap instead of
+    // panicking on a hostile payload (the hash already wraps at `i32`).
+    format!("{right}p{}", left.wrapping_mul(right % modulus))
 }
 
 fn hash_text(value: String) -> i64 {
