@@ -6,6 +6,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
+pub(crate) mod pinned_entry;
+pub use pinned_entry::remove_entry_no_follow;
+
 /// Atomically replaces the file at `path` with `bytes`.
 ///
 /// Steps: when `path` itself is a symlink, canonicalize it (resolving parent and

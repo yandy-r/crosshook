@@ -2,14 +2,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::constants::{DRIVE_C_RELATIVE, STAGED_TRAINERS_RELATIVE};
+use nix::errno::Errno;
+use nix::sys::stat::SFlag;
+
+use crate::fs_util::pinned_entry::{absolute_cleanup_path, PinnedEntry};
+
+use super::constants::STAGED_TRAINERS_RELATIVE;
 use super::discovery::{collect_referenced_profiles, trust_anchor_prefixes};
 use super::types::{
     PrefixCleanupResult, PrefixCleanupSkipped, PrefixCleanupTarget, PrefixCleanupTargetKind,
     PrefixReference,
-};
-use super::utils::{
-    dir_size_bytes, file_or_dir_size_bytes, has_crosshook_managed_marker, normalized_path_string,
 };
 
 #[cfg(test)]
@@ -17,14 +19,12 @@ mod tests;
 
 #[derive(Debug)]
 struct CleanupRejection {
-    reason: String,
+    reason: &'static str,
 }
 
 impl CleanupRejection {
-    fn new(reason: &str) -> Self {
-        Self {
-            reason: reason.to_string(),
-        }
+    fn new(reason: &'static str) -> Self {
+        Self { reason }
     }
 }
 
@@ -33,49 +33,6 @@ fn skip(result: &mut PrefixCleanupResult, target: &PrefixCleanupTarget, reason: 
         target: target.clone(),
         reason: reason.to_string(),
     });
-}
-
-/// Rejects unless every component in `components` below `root`, walked in
-/// order, is a plain directory (not a symlink) and `target` itself has
-/// already been verified by the caller. Fails closed on metadata errors.
-/// Returns the verified leaf directory (`root` joined with `components`).
-fn ensure_no_follow_directories(
-    root: &Path,
-    components: &[&str],
-    target: &Path,
-) -> Result<PathBuf, CleanupRejection> {
-    let mut current = root.to_path_buf();
-    for component in components {
-        current.push(component);
-        let metadata = fs::symlink_metadata(&current).map_err(|_| {
-            CleanupRejection::new(
-                "intermediate path component could not be verified; refusing cleanup",
-            )
-        })?;
-        if metadata.file_type().is_symlink() {
-            return Err(CleanupRejection::new(
-                "intermediate path component is a symlink; refusing cleanup",
-            ));
-        }
-        if !metadata.is_dir() {
-            return Err(CleanupRejection::new(
-                "intermediate path component is not a directory; refusing cleanup",
-            ));
-        }
-    }
-    // The target must be the directory reached through the verified
-    // components or lie below it; lexical containment is re-checked
-    // canonically by the callers.
-    if !target.starts_with(&current) && target != current {
-        // For orphan prefixes the target *is* the root, so the verified
-        // chain lives below it; that case is fine.
-        if !current.starts_with(target) {
-            return Err(CleanupRejection::new(
-                "target path is outside the resolved prefix; refusing cleanup",
-            ));
-        }
-    }
-    Ok(current)
 }
 
 /// Rejects the staged target unless it is an immediate child of the staged
@@ -90,21 +47,12 @@ fn ensure_staged_target_layout(
             "target is a cleanup root; refusing cleanup",
         ));
     }
-    if staged_root == resolved_prefix || !staged_root.starts_with(resolved_prefix) {
-        return Err(CleanupRejection::new(
-            "target is a cleanup root; refusing cleanup",
-        ));
-    }
     if target.parent() != Some(staged_root) {
         return Err(CleanupRejection::new(
             "target is not an immediate child of the staged trainers root",
         ));
     }
     Ok(())
-}
-
-fn canonicalize_or_reject(path: &Path, reason: &str) -> Result<PathBuf, CleanupRejection> {
-    fs::canonicalize(path).map_err(|_| CleanupRejection::new(reason))
 }
 
 /// Trusted roots from the reference inventory: the parent of each
@@ -150,12 +98,7 @@ fn authorize_prefix_against_inventory(
     trust_anchors: &[String],
     canonical_prefix: &Path,
 ) -> Result<(), CleanupRejection> {
-    let explicitly_referenced = referenced.keys().any(|key| {
-        fs::canonicalize(key)
-            .map(|canonical| canonical == canonical_prefix)
-            .unwrap_or(false)
-    });
-    if explicitly_referenced {
+    if is_referenced(referenced, canonical_prefix) {
         return Ok(());
     }
     let trusted_roots = canonical_trusted_roots(trust_anchors)?;
@@ -198,118 +141,46 @@ fn cleanup_orphan_prefix(
     target: &PrefixCleanupTarget,
     result: &mut PrefixCleanupResult,
 ) {
-    let resolved_prefix_key = normalized_path_string(Path::new(&target.resolved_prefix_path));
-    if referenced.contains_key(&resolved_prefix_key) {
-        skip(
-            result,
-            target,
-            "prefix is still referenced by at least one profile",
-        );
-        return;
-    }
-
-    let target_path = PathBuf::from(&target.target_path);
-    // No-follow check on the target itself, before any canonicalization.
-    match fs::symlink_metadata(&target_path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            skip(result, target, "target is a symlink; refusing cleanup");
-            return;
+    let entry = (|| {
+        let prefix = cleanup_path(&target.resolved_prefix_path)?;
+        if is_referenced(referenced, &prefix) {
+            return Err(CleanupRejection::new(
+                "prefix is still referenced by at least one profile",
+            ));
         }
-        Ok(metadata) if !metadata.is_dir() => {
-            skip(
-                result,
-                target,
+
+        let pinned = pin_target(target, "target no longer exists", None)?;
+        if target_kind(&pinned)? != SFlag::S_IFDIR {
+            return Err(CleanupRejection::new(
                 "target is not a directory; refusing cleanup",
-            );
-            return;
+            ));
         }
-        Ok(_) => {}
-        Err(_) => {
-            skip(result, target, "target no longer exists");
-            return;
+        if pinned.path() != prefix {
+            return Err(CleanupRejection::new(
+                "target path does not match resolved prefix path",
+            ));
         }
-    }
-    if !target_path.join(DRIVE_C_RELATIVE).is_dir() {
-        skip(
-            result,
-            target,
-            "target does not look like a wine prefix (missing drive_c)",
-        );
-        return;
-    }
-    if !has_crosshook_managed_marker(&target_path) {
-        skip(result, target, "prefix is not marked as crosshook-managed");
-        return;
-    }
-
-    let resolved_prefix_path = PathBuf::from(&target.resolved_prefix_path);
-    if let Err(rejection) = ensure_no_follow_directories(
-        &resolved_prefix_path,
-        &["drive_c", "CrossHook"],
-        &target_path,
-    ) {
-        skip(result, target, &rejection.reason);
-        return;
-    }
-
-    let canonical_target =
-        match canonicalize_or_reject(&target_path, "failed to canonicalize target prefix path") {
-            Ok(value) => value,
-            Err(rejection) => {
-                skip(result, target, &rejection.reason);
-                return;
-            }
-        };
-    let canonical_resolved = match canonicalize_or_reject(
-        &resolved_prefix_path,
-        "failed to canonicalize resolved prefix path",
-    ) {
-        Ok(value) => value,
-        Err(rejection) => {
-            skip(result, target, &rejection.reason);
-            return;
+        pinned
+            .require_subdirectories(&["drive_c", "CrossHook"])
+            .map_err(|(index, error)| match (index, error) {
+                (_, Errno::ELOOP) => pin_rejection(error),
+                (0, Errno::ENOENT | Errno::ENOTDIR) => CleanupRejection::new(
+                    "target does not look like a wine prefix (missing drive_c)",
+                ),
+                (_, Errno::ENOENT | Errno::ENOTDIR) => {
+                    CleanupRejection::new("prefix is not marked as crosshook-managed")
+                }
+                _ => pin_rejection(error),
+            })?;
+        let roots = canonical_trusted_roots(trust_anchors)?;
+        if !roots.iter().any(|root| is_strict_descendant(&prefix, root)) {
+            return Err(CleanupRejection::new(
+                "target is not strictly inside a trusted prefix root",
+            ));
         }
-    };
-    if canonical_target != canonical_resolved {
-        skip(
-            result,
-            target,
-            "target path does not match resolved prefix path",
-        );
-        return;
-    }
-
-    let trusted_roots = match canonical_trusted_roots(trust_anchors) {
-        Ok(value) => value,
-        Err(rejection) => {
-            skip(result, target, &rejection.reason);
-            return;
-        }
-    };
-    let inside_trusted_root = trusted_roots.iter().any(|root| {
-        is_strict_descendant(&canonical_target, root)
-            && is_strict_descendant(&canonical_resolved, root)
-    });
-    if !inside_trusted_root {
-        skip(
-            result,
-            target,
-            "target is not strictly inside a trusted prefix root",
-        );
-        return;
-    }
-
-    let bytes_before = dir_size_bytes(&canonical_target);
-    match fs::remove_dir_all(&canonical_target) {
-        Ok(()) => {
-            result.deleted.push(target.clone());
-            result.reclaimed_bytes = result.reclaimed_bytes.saturating_add(bytes_before);
-        }
-        Err(error) => {
-            tracing::warn!(error = %error, "failed to delete orphan prefix");
-            skip(result, target, "failed to delete orphan prefix");
-        }
-    }
+        Ok(pinned)
+    })();
+    finish_cleanup(result, target, entry, "failed to delete orphan prefix");
 }
 
 fn cleanup_stale_staged_trainer(
@@ -318,129 +189,97 @@ fn cleanup_stale_staged_trainer(
     target: &PrefixCleanupTarget,
     result: &mut PrefixCleanupResult,
 ) {
-    let resolved_prefix_path = PathBuf::from(&target.resolved_prefix_path);
-    let staged_root = resolved_prefix_path.join(STAGED_TRAINERS_RELATIVE);
-    let target_path = PathBuf::from(&target.target_path);
-
-    // No-follow check on the target itself, before any canonicalization.
-    // Staged entries may be files or directories.
-    match fs::symlink_metadata(&target_path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            skip(result, target, "target is a symlink; refusing cleanup");
-            return;
-        }
-        Ok(metadata) if !metadata.is_dir() && !metadata.is_file() => {
-            skip(
-                result,
-                target,
+    let entry = (|| {
+        let prefix = cleanup_path(&target.resolved_prefix_path)?;
+        let staged_root = prefix.join(STAGED_TRAINERS_RELATIVE);
+        let pinned = pin_target(
+            target,
+            "staged trainer entry no longer exists",
+            Some(&staged_root),
+        )?;
+        if !matches!(target_kind(&pinned)?, SFlag::S_IFDIR | SFlag::S_IFREG) {
+            return Err(CleanupRejection::new(
                 "target is not a file or directory; refusing cleanup",
-            );
-            return;
+            ));
         }
-        Ok(_) => {}
-        Err(_) => {
-            skip(result, target, "staged trainer entry no longer exists");
-            return;
-        }
-    }
-    // Reject a symlinked staged root with the stable legacy reason. A
-    // missing/unverifiable root falls through to the no-follow walk below,
-    // which fails closed with a fixed reason.
-    if fs::symlink_metadata(&staged_root)
-        .map(|meta| meta.file_type().is_symlink())
-        .unwrap_or(false)
-    {
-        skip(
-            result,
-            target,
-            "staged trainers root is a symlink; refusing cleanup",
-        );
-        return;
-    }
+        ensure_staged_target_layout(&prefix, &staged_root, pinned.path())?;
+        authorize_prefix_against_inventory(referenced, trust_anchors, &prefix)?;
+        Ok(pinned)
+    })();
+    finish_cleanup(
+        result,
+        target,
+        entry,
+        "failed to delete staged trainer entry",
+    );
+}
 
-    let verified_staged_root = match ensure_no_follow_directories(
-        &resolved_prefix_path,
-        &["drive_c", "CrossHook", "StagedTrainers"],
-        &target_path,
-    ) {
-        Ok(value) => value,
+fn cleanup_path(raw: &str) -> Result<PathBuf, CleanupRejection> {
+    absolute_cleanup_path(Path::new(raw)).map_err(pin_rejection)
+}
+
+fn is_referenced(referenced: &BTreeMap<String, Vec<String>>, prefix: &Path) -> bool {
+    // The inventory stores normalized paths as lossy UTF-8.
+    referenced.contains_key(prefix.to_string_lossy().as_ref())
+}
+
+fn pin_target(
+    target: &PrefixCleanupTarget,
+    missing: &'static str,
+    staged_root: Option<&Path>,
+) -> Result<PinnedEntry, CleanupRejection> {
+    PinnedEntry::open(Path::new(&target.target_path)).map_err(|error| match error {
+        Errno::ENOENT => CleanupRejection::new(missing),
+        Errno::ELOOP
+            if staged_root.is_some_and(|path| {
+                fs::symlink_metadata(path).is_ok_and(|stat| stat.is_symlink())
+            }) =>
+        {
+            CleanupRejection::new("staged trainers root is a symlink; refusing cleanup")
+        }
+        _ => pin_rejection(error),
+    })
+}
+
+fn pin_rejection(error: Errno) -> CleanupRejection {
+    CleanupRejection::new(match error {
+        Errno::ELOOP => "intermediate path component is a symlink; refusing cleanup",
+        Errno::ENOTDIR => "intermediate path component is not a directory; refusing cleanup",
+        _ => "intermediate path component could not be verified; refusing cleanup",
+    })
+}
+
+fn target_kind(entry: &PinnedEntry) -> Result<SFlag, CleanupRejection> {
+    let kind = entry.file_type().map_err(pin_rejection)?;
+    if kind == SFlag::S_IFLNK {
+        return Err(CleanupRejection::new(
+            "target is a symlink; refusing cleanup",
+        ));
+    }
+    Ok(kind)
+}
+
+fn finish_cleanup(
+    result: &mut PrefixCleanupResult,
+    target: &PrefixCleanupTarget,
+    entry: Result<PinnedEntry, CleanupRejection>,
+    failure_message: &'static str,
+) {
+    let pinned = match entry {
+        Ok(entry) => entry,
         Err(rejection) => {
-            skip(result, target, &rejection.reason);
+            skip(result, target, rejection.reason);
             return;
         }
     };
-    if let Err(rejection) =
-        ensure_staged_target_layout(&resolved_prefix_path, &verified_staged_root, &target_path)
-    {
-        skip(result, target, &rejection.reason);
-        return;
-    }
-
-    let canonical_staged_root =
-        match canonicalize_or_reject(&staged_root, "failed to canonicalize staged trainers root") {
-            Ok(value) => value,
-            Err(rejection) => {
-                skip(result, target, &rejection.reason);
-                return;
-            }
-        };
-    let canonical_prefix = match canonicalize_or_reject(
-        &resolved_prefix_path,
-        "failed to canonicalize resolved prefix path",
-    ) {
-        Ok(value) => value,
-        Err(rejection) => {
-            skip(result, target, &rejection.reason);
-            return;
-        }
-    };
-    if !is_strict_descendant(&canonical_staged_root, &canonical_prefix) {
-        skip(
-            result,
-            target,
-            "staged trainers root escapes resolved prefix path",
-        );
-        return;
-    }
-    if let Err(rejection) =
-        authorize_prefix_against_inventory(referenced, trust_anchors, &canonical_prefix)
-    {
-        skip(result, target, &rejection.reason);
-        return;
-    }
-    let canonical_target =
-        match canonicalize_or_reject(&target_path, "failed to canonicalize staged trainer entry") {
-            Ok(value) => value,
-            Err(rejection) => {
-                skip(result, target, &rejection.reason);
-                return;
-            }
-        };
-
-    if !is_strict_descendant(&canonical_target, &canonical_staged_root) {
-        skip(
-            result,
-            target,
-            "target path is outside staged trainers root",
-        );
-        return;
-    }
-
-    let bytes_before = file_or_dir_size_bytes(&canonical_target);
-    let deletion = if canonical_target.is_dir() {
-        fs::remove_dir_all(&canonical_target)
-    } else {
-        fs::remove_file(&canonical_target)
-    };
-
-    match deletion {
-        Ok(()) => {
+    match pinned.remove() {
+        Ok(bytes) => {
             result.deleted.push(target.clone());
-            result.reclaimed_bytes = result.reclaimed_bytes.saturating_add(bytes_before);
+            result.reclaimed_bytes = result.reclaimed_bytes.saturating_add(bytes);
         }
         Err(error) => {
-            tracing::warn!(error = %error, "failed to delete staged trainer entry");
-            skip(result, target, "failed to delete staged trainer entry");
+            tracing::warn!(%error, "{failure_message}");
+            skip(result, target, failure_message);
         }
     }
 }

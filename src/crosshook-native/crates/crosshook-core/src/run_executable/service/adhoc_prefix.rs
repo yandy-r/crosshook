@@ -68,8 +68,7 @@ pub fn resolve_adhoc_prefix_path(
 /// exactly `adhoc_root`, the file name must be non-empty, and no component
 /// may be `..`.
 ///
-/// Used as a defense-in-depth guard before any `remove_dir_all` against the
-/// prefix path.
+/// Used as a guard before removing a throwaway prefix.
 pub fn is_throwaway_prefix_path_in(prefix_path: &Path, adhoc_root: &Path) -> bool {
     // Reject any `..` components — a malicious or buggy slug could otherwise
     // synthesize a path that *looks* rooted under `_run-adhoc/` but actually

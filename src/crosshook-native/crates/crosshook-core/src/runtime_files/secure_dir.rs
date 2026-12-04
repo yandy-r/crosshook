@@ -11,9 +11,11 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use nix::errno::Errno;
-use nix::fcntl::{open, openat, OFlag};
+use nix::fcntl::{open, OFlag};
 use nix::sys::stat::{fchmod, fstat, mkdirat, Mode};
 use nix::unistd::geteuid;
+
+use crate::fs_util::pinned_entry::{open_dir_at, DIR_FLAGS};
 
 use super::{CandidateRoot, LogDirCandidate, RuntimeDirError};
 
@@ -75,12 +77,7 @@ pub(crate) fn open_private_dir_with_owners(
             Ok(()) | Err(Errno::EEXIST) => {}
             Err(errno) => return Err(errno.into()),
         }
-        let next = openat(
-            &fd,
-            *component,
-            dir_flags() | OFlag::O_NOFOLLOW,
-            Mode::empty(),
-        )?;
+        let next = open_dir_at(&fd, *component, OFlag::O_RDONLY)?;
         let stat = fstat(&next)?;
         if stat.st_uid != component_owner {
             return Err(RuntimeDirError::ForeignOwner);
@@ -97,10 +94,6 @@ pub(crate) fn open_private_dir_with_owners(
     })
 }
 
-fn dir_flags() -> OFlag {
-    OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC
-}
-
 /// Opens and checks the root. `O_NOFOLLOW` is deliberately absent: the Flatpak
 /// `app` entry under the runtime directory is a symlink.
 fn open_root(candidate: &LogDirCandidate, owner: u32) -> Result<OwnedFd, RuntimeDirError> {
@@ -110,7 +103,7 @@ fn open_root(candidate: &LogDirCandidate, owner: u32) -> Result<OwnedFd, Runtime
             .mode(PRIVATE_DIR_MODE)
             .create(&candidate.root)?;
     }
-    let fd = open(&candidate.root, dir_flags(), Mode::empty())
+    let fd = open(&candidate.root, DIR_FLAGS, Mode::empty())
         .map_err(|_| RuntimeDirError::NoUsableDir)?;
     let stat = fstat(&fd).map_err(|_| RuntimeDirError::NoUsableDir)?;
     let forbidden = match candidate.kind {

@@ -85,6 +85,26 @@ fn orphan_happy_path_deletes_inside_trusted_root() {
 }
 
 #[test]
+fn orphan_removal_counts_regular_files_and_leaves_symlink_referents() {
+    let layout = layout();
+    let referenced = layout.root.join("ref");
+    let orphan = layout.root.join("orphan");
+    make_prefix(&referenced);
+    make_prefix(&orphan);
+    let sentinel = referenced.join("sentinel");
+    fs::write(&sentinel, b"keep me").unwrap();
+    symlink(&referenced, orphan.join("linked-directory")).unwrap();
+    symlink(&sentinel, orphan.join("linked-file")).unwrap();
+
+    let result = cleanup_prefix_storage(&[reference("a", &referenced)], &[orphan_target(&orphan)]);
+
+    assert_eq!(result.deleted.len(), 1);
+    assert_eq!(result.reclaimed_bytes, 7);
+    assert!(!orphan.exists());
+    assert_eq!(fs::read(sentinel).unwrap(), b"keep me");
+}
+
+#[test]
 fn orphan_compatdata_sibling_is_never_trusted_via_compatdata_root() {
     let tmp = TempDir::new().unwrap();
     let compatdata = tmp.path().join("steam/compatdata");
