@@ -14,6 +14,7 @@
 use std::ffi::OsString;
 
 use super::loader::{self, FileProbe, VK_DRIVER_FILES, VK_ICD_FILENAMES, ZED_DEVICE_ID};
+use super::select::{select_renderer, CrashState, DecisionReason, GpuFacts};
 use super::{Renderer, RequestSource};
 use crosshook_widgets::text::one_line;
 
@@ -29,6 +30,10 @@ pub const RENDERER_ENV: &str = "CROSSHOOK_RENDERER";
 pub const FALLBACK_ATTEMPT_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK";
 /// Internal: why the previous attempt failed. Removed on read.
 pub const FALLBACK_REASON_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK_REASON";
+/// Internal: `1` when the fallback chain started from `auto`, so the crash
+/// breaker may follow it; anything else means a forced renderer. Removed on
+/// read.
+pub const FALLBACK_AUTO_ENV: &str = "CROSSHOOK_RENDERER_FALLBACK_AUTO";
 
 /// Process-environment access the plan needs; `bridge` adapts Phase A's
 /// guarded `PreRuntimeEnv` to it.
@@ -51,6 +56,10 @@ pub struct RendererInputs {
     pub settings: Option<String>,
     /// `[ui].gpu_device`, normalized (`0x` + four hex digits).
     pub gpu_device: Option<String>,
+    /// The GPU environment probe, taken before any loader variable changed.
+    pub gpu: GpuFacts,
+    /// What the crash-loop breaker found.
+    pub crash: CrashState,
 }
 
 /// What Phase A decided and did. Logged once logging exists and kept for
@@ -61,6 +70,13 @@ pub struct RendererPlan {
     pub renderer: Renderer,
     /// Where the request came from.
     pub source: RequestSource,
+    /// Why `renderer` was chosen (M5-03's `auto` decision).
+    pub reason: DecisionReason,
+    /// The GPU environment probe the decision read.
+    pub gpu: GpuFacts,
+    /// The renderer toast already shown in this login session (its key), read
+    /// once bootstrap succeeded.
+    pub notice_shown: Option<String>,
     /// The renderer a fallback relaunch was launched for. It differs from
     /// `renderer` when that driver turned out unavailable (then `auto`).
     pub attempted: Option<Renderer>,
@@ -86,6 +102,7 @@ pub fn apply(
     let mut warnings = Vec::new();
     let attempt = take(env, FALLBACK_ATTEMPT_ENV);
     let fallback_reason = take(env, FALLBACK_REASON_ENV);
+    let fallback_from_auto = take(env, FALLBACK_AUTO_ENV).is_some_and(|v| v == "1");
     let forced = attempt
         .as_deref()
         .and_then(|v| v.to_str())
@@ -94,7 +111,7 @@ pub fn apply(
         warnings.push("ignoring an invalid internal renderer fallback marker".to_owned());
     }
     let attempted = forced;
-    let (mut renderer, source) = match forced {
+    let (requested, source) = match forced {
         Some(renderer) => (renderer, RequestSource::Fallback),
         None => resolve_request(inputs, env, &mut warnings),
     };
@@ -102,6 +119,15 @@ pub fn apply(
     let data_dirs = env
         .get("XDG_DATA_DIRS")
         .map(|v| v.to_string_lossy().into_owned());
+    let decision = select_renderer(
+        requested,
+        source,
+        fallback_from_auto,
+        &inputs.gpu,
+        inputs.crash,
+        |cpu| loader::loader_env(cpu, data_dirs.as_deref(), probe).is_ok(),
+    );
+    let mut renderer = decision.renderer;
     let pairs = match loader::loader_env(renderer, data_dirs.as_deref(), probe) {
         Ok(pairs) => pairs,
         Err(unavailable) => {
@@ -147,6 +173,9 @@ pub fn apply(
     RendererPlan {
         renderer,
         source,
+        reason: decision.reason,
+        gpu: inputs.gpu.clone(),
+        notice_shown: None,
         attempted,
         fallback_reason: fallback_reason
             .map(|r| one_line(&r.to_string_lossy(), FALLBACK_REASON_MAX)),

@@ -58,7 +58,16 @@ Notes:
   means `auto`. When no window can be opened, the native UI relaunches itself
   on lavapipe, then llvmpipe-GL, and exits with status 3 if neither works. The
   earlier spellings `wgpu` and `tiny-skia` are read as `vulkan` and
-  `llvmpipe-gl`. An older CrossHook that does not know a value resets it to
+  `llvmpipe-gl`, and `software` as `lavapipe`.
+- With `auto`, the native UI falls back on its own when it finds a problem:
+  one renderer level down (GPU Vulkan → OpenGL → lavapipe → llvmpipe-GL) after
+  a start that stopped within 10 seconds of opening its window, and away from
+  NVIDIA when the Flatpak `org.freedesktop.Platform.GL.nvidia-<version>`
+  extension is missing or does not match the driver. A fallback lasts until
+  you log out, a toast says why, and Settings → Appearance shows the active
+  renderer and the reason. Any renderer you choose yourself is never
+  overridden. The crash marker lives in `$XDG_RUNTIME_DIR` only (cleared at
+  logout); no setting is added. An older CrossHook that does not know a value resets it to
   `auto` when it next saves settings.
 - `gpu_device` is normalized to lowercase (`0X2D18` → `0x2d18`); an invalid
   value is dropped with a warning.

@@ -1,4 +1,5 @@
-//! Private runtime files (launch logs and watchdog PID captures).
+//! Private runtime files (launch logs, watchdog PID captures and the native
+//! UI's renderer crash marker).
 //!
 //! Resolves the per-user private log directory, verifies it without following
 //! symlinks, opens log files relative to that verified directory and prunes old
@@ -17,6 +18,8 @@ mod prune;
 pub use prune::{prune_stale, RetentionPolicy};
 mod secure_dir;
 pub use secure_dir::{open_private_dir, PrivateDir};
+mod state;
+pub use state::{read_state_file, remove_state_file, runtime_state_dir, write_state_file};
 #[cfg(test)]
 mod tests;
 

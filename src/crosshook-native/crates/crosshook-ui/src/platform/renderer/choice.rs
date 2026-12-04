@@ -43,9 +43,34 @@ impl Renderer {
         }
     }
 
-    /// Parses an exact canonical spelling (no trimming or case folding).
+    /// Parses an exact canonical spelling (no trimming or case folding), or
+    /// `software`, the documented alias for [`Self::Lavapipe`].
     pub fn parse(value: &str) -> Option<Self> {
+        if value == "software" {
+            return Some(Self::Lavapipe);
+        }
         Self::ALL.into_iter().find(|r| r.as_str() == value)
+    }
+
+    /// How far down the fallback ladder this renderer sits: GPU Vulkan (or
+    /// `auto`, which prefers it) 0, GPU GL 1, lavapipe 2, llvmpipe-GL 3.
+    pub fn level(self) -> u8 {
+        match self {
+            Self::Auto | Self::Vulkan => 0,
+            Self::Gl => 1,
+            Self::Lavapipe => 2,
+            Self::LlvmpipeGl => 3,
+        }
+    }
+
+    /// One level down after this renderer crashed (vulkan → gl → lavapipe →
+    /// llvmpipe-GL); llvmpipe-GL is the floor and stays.
+    pub fn step_down(self) -> Self {
+        match self {
+            Self::Auto | Self::Vulkan => Self::Gl,
+            Self::Gl => Self::Lavapipe,
+            Self::Lavapipe | Self::LlvmpipeGl => Self::LlvmpipeGl,
+        }
     }
 
     /// Whether this renderer draws on the CPU.
@@ -110,6 +135,7 @@ mod tests {
         }
         assert_eq!(Renderer::parse(" gl"), None);
         assert_eq!(Renderer::parse("wgpu"), None);
+        assert_eq!(Renderer::parse("software"), Some(Renderer::Lavapipe));
     }
 
     #[test]
@@ -124,5 +150,17 @@ mod tests {
         assert_eq!(Renderer::LlvmpipeGl.next_fallback(), None);
         assert!(Renderer::Lavapipe.is_cpu() && Renderer::LlvmpipeGl.is_cpu());
         assert!(!Renderer::Gl.is_cpu());
+    }
+
+    #[test]
+    fn crash_step_down_walks_the_ladder_and_stops_at_the_floor() {
+        assert_eq!(Renderer::Auto.step_down(), Renderer::Gl);
+        assert_eq!(Renderer::Vulkan.step_down(), Renderer::Gl);
+        assert_eq!(Renderer::Gl.step_down(), Renderer::Lavapipe);
+        assert_eq!(Renderer::Lavapipe.step_down(), Renderer::LlvmpipeGl);
+        assert_eq!(Renderer::LlvmpipeGl.step_down(), Renderer::LlvmpipeGl);
+        for renderer in Renderer::ALL {
+            assert!(renderer.step_down().level() >= renderer.level());
+        }
     }
 }

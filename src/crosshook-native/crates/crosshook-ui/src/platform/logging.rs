@@ -26,6 +26,14 @@ const ADAPTER_PREFIX: &str = "Selected GPU adapter:";
 /// (`gpui_wgpu::wgpu_renderer`, gpui-pre 0.3.14).
 const GPU_RECOVERED: &str = "GPU recovery complete";
 
+/// gpui's adapter enumeration: this header, then one `- <name> (vendor=…,
+/// device=…, backend=…, type=…)` line per adapter (leading spaces collapse in
+/// `one_line`).
+const ADAPTERS_HEADER_PREFIX: &str = "Found ";
+const ADAPTERS_HEADER_SUFFIX: &str = "GPU adapter(s):";
+/// Most adapters remembered.
+const ADAPTERS_MAX: usize = 16;
+
 /// gpui's frame-error line, `GPU error during frame (failure N of 10): …`.
 /// At the sixth consecutive failure it empties the atlas (same module).
 const FRAME_ERROR_PREFIX: &str = "GPU error during frame (failure ";
@@ -35,6 +43,7 @@ const ATLAS_CLEARING_FAILURE: u32 = 6;
 const MESSAGE_MAX: usize = 1000;
 
 static SELECTED_ADAPTER: Mutex<Option<String>> = Mutex::new(None);
+static ADAPTERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static ATLAS_RESETS: AtomicU64 = AtomicU64::new(0);
 
 struct LogBridge;
@@ -57,6 +66,16 @@ impl log::Log for LogBridge {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
                 Some(adapter.trim().to_owned());
+        } else if message.starts_with(ADAPTERS_HEADER_PREFIX)
+            && message.ends_with(ADAPTERS_HEADER_SUFFIX)
+        {
+            // A new enumeration (a window, or a GPU device recovery).
+            lock(&ADAPTERS).clear();
+        } else if let Some(adapter) = enumerated_adapter(&message) {
+            let mut adapters = lock(&ADAPTERS);
+            if adapters.len() < ADAPTERS_MAX {
+                adapters.push(adapter.to_owned());
+            }
         } else if empties_atlas(&message) {
             ATLAS_RESETS.fetch_add(1, Ordering::Relaxed);
         }
@@ -69,6 +88,20 @@ impl log::Log for LogBridge {
     }
 
     fn flush(&self) {}
+}
+
+/// The adapter of one gpui enumeration line, e.g.
+/// `AMD Radeon RX 9070 XT (RADV GFX1201) (vendor=0x1002, device=0x7550, backend=Vulkan, type=DiscreteGpu)`.
+fn enumerated_adapter(message: &str) -> Option<&str> {
+    message
+        .strip_prefix("- ")
+        .filter(|rest| rest.contains("backend=") && rest.ends_with(')') && rest.contains("type="))
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether gpui logged that it emptied its sprite atlas.
@@ -111,6 +144,12 @@ pub fn selected_adapter() -> Option<String> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
+}
+
+/// The adapters gpui enumerated for its last window, in its preference order
+/// (M5-03 diagnostics). Empty before any window.
+pub fn enumerated_adapters() -> Vec<String> {
+    lock(&ADAPTERS).clone()
 }
 
 /// How many times gpui has emptied its sprite atlas in this process (a GPU
@@ -202,6 +241,38 @@ mod tests {
             format_args!("Selected GPU adapter: \"Test GPU\" (Vulkan)"),
         ));
         assert_eq!(selected_adapter().as_deref(), Some("\"Test GPU\" (Vulkan)"));
+    }
+
+    #[test]
+    fn captures_gpuis_adapter_enumeration_and_restarts_it() {
+        let _turn = adapter_turn();
+        let bridge = LogBridge;
+        let log = |message: std::fmt::Arguments<'_>| {
+            bridge.log(&record(
+                log::Level::Info,
+                "gpui_wgpu::wgpu_context",
+                message,
+            ));
+        };
+        log(format_args!("Found 2 GPU adapter(s):"));
+        log(format_args!(
+            "  - AMD Radeon (RADV) (vendor=0x1002, device=0x7550, backend=Vulkan, type=DiscreteGpu)"
+        ));
+        log(format_args!(
+            "  - llvmpipe (LLVM 21) (vendor=0x10005, device=0x0000, backend=Vulkan, type=Cpu)"
+        ));
+        log(format_args!(
+            "Testing adapter: AMD Radeon (RADV) (Vulkan)..."
+        ));
+        assert_eq!(
+            enumerated_adapters(),
+            [
+                "AMD Radeon (RADV) (vendor=0x1002, device=0x7550, backend=Vulkan, type=DiscreteGpu)",
+                "llvmpipe (LLVM 21) (vendor=0x10005, device=0x0000, backend=Vulkan, type=Cpu)",
+            ]
+        );
+        log(format_args!("Found 0 GPU adapter(s):"));
+        assert!(enumerated_adapters().is_empty());
     }
 
     #[test]

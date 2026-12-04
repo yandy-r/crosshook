@@ -103,6 +103,8 @@ pub fn restart_app(session: &Session) {
     handle.spawn(async move {
         super::super::session::shutdown_app(&app).await;
         drop(app);
+        // A restart the user asked for is not a renderer crash (M5-03).
+        let _ = tokio::task::spawn_blocking(super::super::renderer_breaker::disarm).await;
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(error) => {

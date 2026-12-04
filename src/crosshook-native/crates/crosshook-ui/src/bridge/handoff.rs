@@ -19,7 +19,9 @@ use super::gpui_tokio::Tokio;
 use super::renderer_policy::inherited_env_restore;
 use super::runtime;
 use super::session::Session;
-use crate::platform::renderer::{RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_REASON_ENV};
+use crate::platform::renderer::{
+    RendererPlan, FALLBACK_ATTEMPT_ENV, FALLBACK_AUTO_ENV, FALLBACK_REASON_ENV,
+};
 
 /// File name of the Classic binary.
 pub const CLASSIC_BINARY: &str = "crosshook-native";
@@ -127,7 +129,8 @@ fn classic_command(
     let mut command = Command::new(classic);
     command
         .env_remove(FALLBACK_ATTEMPT_ENV)
-        .env_remove(FALLBACK_REASON_ENV);
+        .env_remove(FALLBACK_REASON_ENV)
+        .env_remove(FALLBACK_AUTO_ENV);
     if let Some(route) = target.and_then(ClassicTarget::route) {
         command.arg(route.to_arg());
     }

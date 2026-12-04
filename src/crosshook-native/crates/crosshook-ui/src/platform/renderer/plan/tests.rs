@@ -56,6 +56,7 @@ fn inputs(flag: Option<&str>, settings: Option<&str>) -> RendererInputs {
         flag: flag.map(str::to_owned),
         settings: settings.map(str::to_owned),
         gpu_device: None,
+        ..RendererInputs::default()
     }
 }
 
@@ -117,7 +118,8 @@ fn explicit_loader_variables_win_over_the_mapping() {
     assert_eq!(env.value(VK_ICD_FILENAMES), Some("/custom.json"));
     assert_eq!(env.value(VK_DRIVER_FILES), None);
     assert_eq!(plan.kept_explicit, [VK_ICD_FILENAMES]);
-    assert!(plan.applied.is_empty());
+    // Only the software-GL half of the lavapipe mapping applies.
+    assert_eq!(plan.applied, [EGL_VENDOR_FILES, LIBGL_ALWAYS_SOFTWARE]);
 
     let mut env = Env::with(&[(LIBGL_ALWAYS_SOFTWARE, "0")]);
     let plan = apply(&inputs(Some("llvmpipe-gl"), None), &mut env, &mesa());
@@ -256,4 +258,16 @@ fn invalid_fallback_marker_is_ignored_and_removed() {
     );
     assert_eq!(plan.warnings.len(), 1);
     assert!(env.value(FALLBACK_ATTEMPT_ENV).is_none());
+}
+
+#[test]
+fn the_fallback_auto_marker_is_read_once_and_reaches_the_reason() {
+    let mut env = Env::with(&[(FALLBACK_ATTEMPT_ENV, "lavapipe"), (FALLBACK_AUTO_ENV, "1")]);
+    let plan = apply(&RendererInputs::default(), &mut env, &mesa());
+    assert_eq!(plan.reason, DecisionReason::NoWindow { auto: true });
+    assert_eq!(env.value(FALLBACK_AUTO_ENV), None);
+
+    let mut env = Env::with(&[(FALLBACK_ATTEMPT_ENV, "lavapipe")]);
+    let plan = apply(&RendererInputs::default(), &mut env, &mesa());
+    assert_eq!(plan.reason, DecisionReason::NoWindow { auto: false });
 }

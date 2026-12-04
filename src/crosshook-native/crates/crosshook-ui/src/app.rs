@@ -100,6 +100,10 @@ pub fn run(
             // beside it (YAN-1939); earlier requests stay buffered in the
             // relay until this installs the handler.
             bridge::install_activation(&session, cx);
+            // The window is up: clear the renderer crash marker once it has
+            // stayed up long enough (M5-03).
+            bridge::arm_health_timer(&session);
+            bridge::arm_crash_simulation(&session);
         }
     });
     if !started.finish() {
@@ -184,10 +188,13 @@ fn open_main_window(
                 None
             };
             let host = shell_host(session, cx);
+            let software_adapter = Rc::new(std::cell::Cell::new(None));
+            let opened_software = Rc::clone(&software_adapter);
             let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
                 if let Some(presentation) = idle_probe {
                     crate::bench::attach_idle(presentation, window, cx);
                 }
+                opened_software.set(window.gpu_specs().map(|specs| specs.is_software_emulated));
                 let adapter = describe_window(window, &plan);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
                 let shell = cx.new(|cx| {
@@ -215,6 +222,14 @@ fn open_main_window(
                 }
                 shell
             })?;
+            // Once per login session for the same fallback (M5-03).
+            if let Some(renderer) =
+                crate::platform::renderer::renderer_notice(&plan, software_adapter.get())
+                    .filter(|notice| plan.notice_shown.as_deref() != Some(notice.key.as_str()))
+            {
+                bridge::remember_renderer_notice(session, renderer.key.clone());
+                shell.update(cx, |shell, cx| shell.show_renderer_notice(renderer, cx));
+            }
             if let Some(notice) = notice {
                 // Through the shell, which opens it at once and holds the first-run wizard back
                 // until it closes (see `shell::view::onboarding`).

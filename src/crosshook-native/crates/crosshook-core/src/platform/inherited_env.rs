@@ -105,6 +105,21 @@ pub fn install(restore: InheritedEnvRestore) -> Result<(), InheritedEnvRestore> 
     INSTALLED.set(restore)
 }
 
+/// The user's own value of `key`: the recorded original when the UI shell
+/// changed it on this process, else the process environment. Diagnostics read
+/// through this so CrossHook's renderer mapping is not reported as an export.
+pub fn user_var_os(key: &str) -> Option<OsString> {
+    INSTALLED
+        .get()
+        .and_then(|restore| {
+            restore
+                .originals()
+                .find(|(known, _)| *known == key)
+                .map(|(_, original)| original.map(OsStr::to_os_string))
+        })
+        .unwrap_or_else(|| std::env::var_os(key))
+}
+
 /// Applies the installed record to `command`; a no-op when none is installed.
 /// Every shared spawn path calls this (or [`restore_inherited_std_env`]) after
 /// the command is fully built, right before spawning.
@@ -219,6 +234,18 @@ mod tests {
             value(command.as_std(), "LIBGL_ALWAYS_SOFTWARE"),
             Some(Some("0".to_owned()))
         );
+    }
+
+    #[test]
+    fn user_var_os_prefers_the_recorded_original() {
+        test_probe::install_probe();
+        // Never set in the process; the record holds the user's value.
+        assert_eq!(
+            user_var_os(test_probe::KEY).as_deref(),
+            Some(OsStr::new(test_probe::VALUE))
+        );
+        // Unrecorded keys read the process environment.
+        assert_eq!(user_var_os("CROSSHOOK_TEST_UNRECORDED_KEY_NEVER_SET"), None);
     }
 
     #[test]

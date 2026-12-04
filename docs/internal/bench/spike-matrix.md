@@ -220,3 +220,7 @@ Thresholds from [`docs/research/native-ui-migration/README.md`](../../research/n
 - **File a follow-up** for B G4 `console` (finding 1), and decide on filing the NVIDIA EGL report upstream (finding 4).
 - **Spike G7** (H5): run the spike runners with the batteryless-host fix, or port it to the spike branches.
 - **Deck** (E2-D, E2-G, Game Mode window system, S4 OSK): [YAN-2492](https://linear.app/itcn/issue/YAN-2492).
+
+## Follow-up: renderer fallback (M5-03)
+
+The automatic renderer choice, crash-loop breaker and fallback toast of [YAN-866](https://linear.app/itcn/issue/YAN-866) were checked against this matrix on E1 (Hyprland) on 2026-12-04: see [`M5-03-renderer-fallback/`](M5-03-renderer-fallback/README.md).

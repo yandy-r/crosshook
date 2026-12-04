@@ -97,13 +97,24 @@ pub fn acknowledge_crash(session: &Session, log_path: PathBuf) {
 fn native_attachments(
     plan: &RendererPlan,
     adapter: Option<&str>,
+    adapters: &[String],
     lines: &[String],
 ) -> Vec<DiagnosticAttachment> {
-    let renderer = format!(
+    let mut renderer = format!(
         "{}adapter: {}\n",
         renderer_summary(plan),
         adapter.unwrap_or("not selected yet")
     );
+    // gpui's enumeration in its preference order, then the probe Phase A
+    // decided from (M5-03).
+    if adapters.is_empty() {
+        renderer.push_str("adapters enumerated: none recorded\n");
+    }
+    for listed in adapters {
+        renderer.push_str(&format!("adapter enumerated: {listed}\n"));
+    }
+    renderer.push_str("\n[gpu environment]\n");
+    renderer.push_str(&plan.gpu.report);
     let mut ui_log = lines.join("\n");
     if !ui_log.is_empty() {
         ui_log.push('\n');
@@ -149,6 +160,7 @@ pub fn export_diagnostics(
     let mut attachments = native_attachments(
         session.plan(),
         crash::recorded_adapter().as_deref(),
+        &crate::platform::logging::enumerated_adapters(),
         &recent_lines(),
     );
     let gamepads = super::gamepad::diagnostic_attachment();
@@ -269,6 +281,9 @@ mod tests {
         let plan = RendererPlan {
             renderer: Renderer::Gl,
             source: RequestSource::Default,
+            reason: crate::platform::renderer::DecisionReason::Preferred,
+            gpu: Default::default(),
+            notice_shown: None,
             attempted: None,
             fallback_reason: None,
             applied: Vec::new(),
@@ -276,13 +291,22 @@ mod tests {
             kept_explicit: Vec::new(),
             warnings: Vec::new(),
         };
-        let attachments =
-            native_attachments(&plan, Some("adapter=\"GPU\""), &["a".into(), "b".into()]);
+        let adapters =
+            ["GPU (vendor=0x1002, device=0x7550, backend=Vulkan, type=DiscreteGpu)".to_owned()];
+        let attachments = native_attachments(
+            &plan,
+            Some("adapter=\"GPU\""),
+            &adapters,
+            &["a".into(), "b".into()],
+        );
         let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["renderer.txt", "ui.log"]);
         let renderer = String::from_utf8(attachments[0].contents.clone()).unwrap();
         assert!(renderer.contains("renderer: gl"));
         assert!(renderer.contains("adapter: adapter=\"GPU\""));
+        assert!(renderer.contains("reason: it is the preferred GPU path"));
+        assert!(renderer.contains("adapter enumerated: GPU (vendor=0x1002"));
+        assert!(renderer.contains("[gpu environment]\n"));
         assert_eq!(attachments[1].contents, b"a\nb\n");
     }
 }

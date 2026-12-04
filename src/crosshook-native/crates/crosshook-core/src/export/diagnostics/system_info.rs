@@ -86,6 +86,11 @@ pub(super) fn collect_system_info() -> String {
     }
     lines.push(String::new());
 
+    // In-sandbox file reads only (M5-03): the Flatpak GL extensions, Vulkan
+    // drivers and adapter overrides the native UI's renderer choice reads.
+    lines.push("=== GPU Environment ===".to_string());
+    lines.push(platform::GpuEnvironment::probe().report());
+
     lines.push("=== Desktop Environment ===".to_string());
     lines.push(format!(
         "XDG_CURRENT_DESKTOP: {}",
@@ -117,5 +122,6 @@ mod tests {
         let info = collect_system_info();
         assert!(!info.is_empty());
         assert!(info.contains("Kernel") || info.contains("kernel"));
+        assert!(info.contains("=== GPU Environment ===\nflatpak: "));
     }
 }

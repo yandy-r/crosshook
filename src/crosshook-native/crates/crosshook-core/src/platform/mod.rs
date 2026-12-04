@@ -31,7 +31,9 @@ pub use gateway::{
     host_command_with_env_and_directory_lifecycle, host_std_command, host_std_command_lifecycle,
     host_std_command_with_env_and_directory,
 };
-pub use gpu::has_nvidia_gpu;
+pub use gpu::{
+    has_nvidia_gpu, GpuEnvironment, GpuEnvironmentIssue, GpuProbeRoots, GPU_ENV_OVERRIDES,
+};
 pub use host_display::{flatpak_host_x11_display, HostX11Display};
 pub use host_fs::{
     host_path_is_dir, host_path_is_file, host_read_dir_names, host_read_file_bytes_if_system_path,

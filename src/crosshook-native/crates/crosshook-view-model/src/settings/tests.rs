@@ -2,8 +2,9 @@
 //! `testing::Script`.
 
 use super::{
-    LogFilter, SettingsEffect, SettingsField, SettingsFields, SettingsIntent, SettingsSaveRequest,
-    SettingsViewModel, RECENT_FILES_LIMIT_MESSAGE,
+    LogFilter, RendererChoice, RendererInfo, RendererSource, SettingsEffect, SettingsField,
+    SettingsFields, SettingsIntent, SettingsSaveRequest, SettingsViewModel,
+    RECENT_FILES_LIMIT_MESSAGE,
 };
 use crate::error::{ServiceError, ServiceErrorKind};
 use crate::form::{FormError, FormModel, SubmitId, SubmitState};
@@ -469,4 +470,28 @@ fn log_filter_parse_round_trips_as_str() {
     for unknown in ["DEBUG", "Info", "crosshook=debug", "warn,crosshook=trace"] {
         assert_eq!(LogFilter::parse(unknown), None, "{unknown}");
     }
+}
+
+#[test]
+fn active_renderer_text_names_the_reason_when_known() {
+    let mut info = RendererInfo {
+        persisted: RendererChoice::Auto,
+        effective: RendererChoice::Lavapipe,
+        requested: RendererChoice::Auto,
+        source: RendererSource::Default,
+        reason: String::new(),
+    };
+    assert_eq!(
+        info.active_text(),
+        "Software — lavapipe (CPU Vulkan) (from default)"
+    );
+    info.reason = "the previous renderer could not open a window".to_owned();
+    assert_eq!(
+        info.active_text(),
+        "Software — lavapipe (CPU Vulkan) (from default), because the previous renderer could not open a window"
+    );
+    assert_eq!(
+        RendererChoice::parse("software"),
+        Some(RendererChoice::Lavapipe)
+    );
 }
