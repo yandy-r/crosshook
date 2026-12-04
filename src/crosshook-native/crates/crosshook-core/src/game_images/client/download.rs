@@ -57,22 +57,33 @@ pub(super) async fn try_portrait_candidates(app_id: &str) -> Result<Vec<u8>, Gam
     Err(last_err.expect("portrait_candidate_urls returned no candidates"))
 }
 
-pub(super) async fn download_image_bytes(url: &str) -> Result<Vec<u8>, GameImageError> {
+/// Downloads image bytes from `url`, capped at [`MAX_IMAGE_BYTES`].
+///
+/// A redirect stopped by the client's URL policy surfaces as a 3xx final
+/// response; it is reported as [`GameImageError::DisallowedUrl`] so callers
+/// fall back instead of reading the redirect body as an image.
+pub(in crate::game_images) async fn download_image_bytes(
+    url: impl reqwest::IntoUrl,
+) -> Result<Vec<u8>, GameImageError> {
     let client = http_client()?;
     let response = client
         .get(url)
         .send()
         .await
-        .map_err(GameImageError::Network)?
+        .map_err(GameImageError::network)?;
+
+    if response.status().is_redirection() {
+        return Err(GameImageError::DisallowedUrl);
+    }
+
+    let response = response
         .error_for_status()
-        .map_err(GameImageError::Network)?;
+        .map_err(GameImageError::network)?;
 
     read_limited_response(response).await
 }
 
-pub async fn read_limited_response(
-    mut response: reqwest::Response,
-) -> Result<Vec<u8>, GameImageError> {
+async fn read_limited_response(mut response: reqwest::Response) -> Result<Vec<u8>, GameImageError> {
     if let Some(content_length) = response.content_length() {
         if content_length > MAX_IMAGE_BYTES as u64 {
             return Err(GameImageError::TooLarge);
@@ -80,7 +91,7 @@ pub async fn read_limited_response(
     }
 
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(GameImageError::Network)? {
+    while let Some(chunk) = response.chunk().await.map_err(GameImageError::network)? {
         if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
             return Err(GameImageError::TooLarge);
         }

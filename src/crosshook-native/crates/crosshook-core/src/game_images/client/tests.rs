@@ -4,7 +4,7 @@ use crate::metadata::MetadataStore;
 use super::cache::{filename_for, parse_expiration, validate_app_id};
 use super::download::{build_download_url, portrait_candidate_urls};
 use super::download_and_cache_image;
-use super::http::is_allowed_redirect_host;
+use super::http::{is_allowed_image_url, is_allowed_redirect_host};
 use super::validation::{safe_image_cache_path, validate_image_bytes, MAX_IMAGE_BYTES};
 
 // -----------------------------------------------------------------------
@@ -462,4 +462,93 @@ mod cached_lookup {
 
 fn download_and_cache_image_guard_app_id(app_id: &str) -> Result<(), String> {
     validate_app_id(app_id)
+}
+
+// -----------------------------------------------------------------------
+// is_allowed_image_url (shared by redirects and API-provided URLs)
+// -----------------------------------------------------------------------
+
+#[test]
+fn image_url_policy_accepts_and_rejects_expected_urls() {
+    let cases = [
+        ("https://cdn2.steamgriddb.com/grid/a.png", true),
+        ("https://CDN2.SteamGridDB.com/grid/a.png", true),
+        ("https://cdn2.steamgriddb.com:443/grid/a.png", true),
+        (
+            "https://cdn.cloudflare.steamstatic.com/steam/apps/440/header.jpg",
+            true,
+        ),
+        ("http://cdn2.steamgriddb.com/grid/a.png", false),
+        ("ftp://cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://evil.example/grid/a.png", false),
+        ("https://cdn2.steamgriddb.com.evil.example/a.png", false),
+        ("https://cdn2.steamgriddb.com./grid/a.png", false),
+        ("https://127.0.0.1/a.png", false),
+        ("https://[::1]/a.png", false),
+        ("https://cdn2.steamgriddb.com:8443/grid/a.png", false),
+        ("https://user:pass@cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://user@cdn2.steamgriddb.com/grid/a.png", false),
+        ("https://cdn2.steamgriddb.com@evil.example/a.png", false),
+    ];
+    for (raw, expected) in cases {
+        let url = reqwest::Url::parse(raw).expect("test URL must parse");
+        assert_eq!(
+            is_allowed_image_url(&url),
+            expected,
+            "policy mismatch for {raw}"
+        );
+    }
+}
+
+// -----------------------------------------------------------------------
+// download_image_bytes: URL-free errors and policy-stopped redirects
+// -----------------------------------------------------------------------
+
+mod download_errors {
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::super::download::download_image_bytes;
+    use super::GameImageError;
+
+    #[tokio::test]
+    async fn network_errors_do_not_carry_the_request_url() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+
+        let error = download_image_bytes(format!("{}/leak-path-marker?t=leak-token", server.uri()))
+            .await
+            .expect_err("HTTP 500 must fail");
+
+        assert!(matches!(error, GameImageError::Network(_)), "got {error:?}");
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(
+                !text.contains("leak-path-marker") && !text.contains("leak-token"),
+                "error must not carry the request URL: {text}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn policy_stopped_redirect_is_reported_as_disallowed_url() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(
+                ResponseTemplate::new(302).insert_header("location", "http://evil.example/a.png"),
+            )
+            .mount(&server)
+            .await;
+
+        let error = download_image_bytes(format!("{}/img.png", server.uri()))
+            .await
+            .expect_err("a redirect the policy stops must fail");
+
+        assert!(
+            matches!(error, GameImageError::DisallowedUrl),
+            "got {error:?}"
+        );
+    }
 }

@@ -11,10 +11,14 @@ use crate::game_images::models::GameImageError;
 
 const REQUEST_TIMEOUT_SECS: u64 = 15;
 
-/// Hosts to which the HTTP client is allowed to follow redirects.
+/// Maximum redirect hops followed for one request.
+const MAX_REDIRECTS: usize = 5;
+
+/// Hosts the game-image client may request.
 ///
-/// Only `https://` redirects to these domains are followed; all others are
-/// stopped to prevent SSRF and HTTP-downgrade attacks.
+/// Enforced by [`is_allowed_image_url`] for redirect targets and for image
+/// URLs taken from upstream API responses, to prevent SSRF and HTTP-downgrade
+/// attacks.
 const ALLOWED_REDIRECT_HOSTS: &[&str] = &[
     "cdn.cloudflare.steamstatic.com",
     "steamcdn-a.akamaihd.net",
@@ -33,6 +37,19 @@ pub fn is_allowed_redirect_host(host: &str) -> bool {
     ALLOWED_REDIRECT_HOSTS.contains(&host)
 }
 
+/// Returns true if `url` may be requested: `https` on the default port to an
+/// allow-listed host, with no userinfo.
+///
+/// This is the one policy for every image URL the client follows, whether it
+/// is a redirect target or a URL taken from an upstream API response.
+pub fn is_allowed_image_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.host_str().is_some_and(is_allowed_redirect_host)
+}
+
 pub fn http_client() -> Result<&'static reqwest::Client, GameImageError> {
     if let Some(client) = GAME_IMAGES_HTTP_CLIENT.get() {
         return Ok(client);
@@ -42,16 +59,11 @@ pub fn http_client() -> Result<&'static reqwest::Client, GameImageError> {
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::custom(|attempt| {
-            let url = attempt.url();
-            if url.scheme() != "https" {
-                return attempt.stop();
+            if attempt.previous().len() < MAX_REDIRECTS && is_allowed_image_url(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
             }
-            if let Some(host) = url.host_str() {
-                if is_allowed_redirect_host(host) {
-                    return attempt.follow();
-                }
-            }
-            attempt.stop()
         }))
         .build()
         .map_err(GameImageError::ClientBuild)?;
