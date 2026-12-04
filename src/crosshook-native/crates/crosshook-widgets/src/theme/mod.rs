@@ -122,6 +122,11 @@ impl ThemeOptions {
             1.0
         }
     }
+
+    fn ui_viewport(&self, width: f32, height: f32) -> (f32, f32) {
+        let scale = self.scale();
+        (width / scale, height / scale)
+    }
 }
 
 /// Text sizes, in logical pixels before UI scale; taken from Classic's most-used sizes on a
@@ -204,15 +209,16 @@ impl Theme {
     }
 
     fn build(options: ThemeOptions, viewport: Option<(f32, f32)>) -> Self {
+        let ui_viewport = viewport.map(|(width, height)| options.ui_viewport(width, height));
         let conditions = Conditions {
             high_contrast: options.contrast == Contrast::High,
             controller_mode: options.controller_mode,
-            viewport,
+            viewport: ui_viewport,
         };
         Self {
             options,
             viewport,
-            breakpoints: breakpoint_signature(viewport),
+            breakpoints: breakpoint_signature(ui_viewport),
             owner: None,
             tokens: TokenValues::resolve(&conditions),
         }
@@ -231,7 +237,7 @@ impl Theme {
     }
 
     /// The same theme for a window whose content is `size`: the breakpoints (Classic's
-    /// `max-width`/`max-height` blocks) follow it. The breakpoint owner is kept, as in
+    /// `max-width`/`max-height` blocks) follow it, in UI units (see [`Theme::ui_viewport`]). The breakpoint owner is kept, as in
     /// [`Theme::with_options`]; [`Theme::sync_viewport`] sets it.
     pub fn with_viewport(&self, size: Size<Pixels>) -> Self {
         Self {
@@ -264,6 +270,14 @@ impl Theme {
             1.0
         };
         px(self.tokens.length(token) * density * self.options.scale())
+    }
+
+    /// A window size in UI units, the units every breakpoint is in: the UI scale leaves less
+    /// room, as a smaller window would (Classic's page zoom shrinks its CSS viewport the same
+    /// way).
+    pub fn ui_viewport(&self, size: Size<Pixels>) -> (f32, f32) {
+        self.options
+            .ui_viewport(f32::from(size.width), f32::from(size.height))
     }
 
     /// A non-token size (an icon, a border) in window pixels: UI scale only.
@@ -349,8 +363,8 @@ impl Theme {
     pub fn sync_viewport(window: &Window, cx: &mut App) {
         let id = window.window_handle().window_id();
         let size = window.viewport_size();
-        let viewport = (f32::from(size.width), f32::from(size.height));
         let current = cx.global::<Theme>();
+        let viewport = current.ui_viewport(size);
         // Another open window owns the breakpoints, or this one owns them and nothing crossed a
         // breakpoint: leave the theme alone.
         let owned_by_other =
