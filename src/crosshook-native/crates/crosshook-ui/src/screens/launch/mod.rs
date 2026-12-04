@@ -338,12 +338,13 @@ impl Render for LaunchPanel {
         if let Some(feedback) = self.feedback(&theme) {
             body = body.child(feedback);
         }
-        body = body.child(pipeline::pipeline(
+        body = body.child(pipeline::pipeline_recorded(
             &theme,
             &nodes,
             pulse,
             self.overlays.as_ref(),
             self.probe.as_ref(),
+            cx,
         ));
         if self.host_detail {
             return body;

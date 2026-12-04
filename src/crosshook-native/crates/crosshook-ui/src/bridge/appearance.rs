@@ -29,19 +29,22 @@ pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
     let ui_session = session.clone();
     cx.spawn(async move |cx| {
         while receiver.changed().await.is_ok() {
-            // Share the snapshot with the session: Settings edits resolve
-            // `auto` against this same latest value.
-            ui_session.store_portal(portal_appearance(*receiver.borrow_and_update()));
-            cx.update(|cx| {
-                let options = ui_session.theme_options_live(cx);
-                if Theme::global(cx).options() != &options {
-                    apply_theme(options, cx);
-                    cx.refresh_windows();
-                }
-            });
+            let appearance = *receiver.borrow_and_update();
+            cx.update(|cx| apply_portal_snapshot(&ui_session, appearance, cx));
         }
     })
     .detach();
+}
+
+/// Applies one portal snapshot. It is shared with the session first: Settings edits resolve
+/// `auto` against this same latest value. The theme changes only when its options do.
+fn apply_portal_snapshot(session: &Session, appearance: Appearance, cx: &mut gpui::App) {
+    session.store_portal(portal_appearance(appearance));
+    let options = session.theme_options_live(cx);
+    if Theme::global(cx).options() != &options {
+        apply_theme(options, cx);
+        cx.refresh_windows();
+    }
 }
 
 /// The portal state the theme resolves `auto` preferences against.
@@ -88,6 +91,9 @@ async fn run_portal(portal: SettingsPortal, sender: watch::Sender<Appearance>) {
     }
     tracing::debug!("settings portal change stream ended");
 }
+
+#[cfg(all(test, feature = "test-support"))]
+mod live_theme_tests;
 
 #[cfg(test)]
 mod tests {

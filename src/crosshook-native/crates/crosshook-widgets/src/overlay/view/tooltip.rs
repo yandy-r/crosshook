@@ -55,7 +55,7 @@ pub(crate) fn render_tooltip(
         .max_w(max_width)
         .child(text_value.clone());
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     let bubble = bubble.debug_selector(|| BUBBLE_ID.to_owned());
     let bubble = motion::enter_surface(bubble, ENTER_ID, animation, gpui::px(0.));
 

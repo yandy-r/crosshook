@@ -365,6 +365,26 @@ fn draw(
     let count = enabled.len();
     let results = results.clone();
     let shell = shell.clone();
+    let list = div()
+        .id("command-results")
+        .role(gpui::Role::ListBox)
+        .aria_label("Commands")
+        .max_h(theme.scaled(280.0))
+        .overflow_y_scroll()
+        .track_scroll(&scroll)
+        .children(rows)
+        .children(
+            (commands.is_empty()).then(|| dialogs::paragraph(&theme, "No matching commands.")),
+        );
+    // A plain `div` role is invisible to the recorded accessibility tree: record the list.
+    #[cfg(test)]
+    crosshook_widgets::a11y::snapshot::record_element(
+        modal.focus_id("results").as_str().to_owned(),
+        None,
+        &list,
+        false,
+        cx,
+    );
     div()
         .key_context(CONTEXT)
         .on_action(move |action: &PaletteMove, window, cx| {
@@ -399,19 +419,6 @@ fn draw(
         .flex_col()
         .gap(theme.spacing(8.0))
         .child(field)
-        .child(
-            div()
-                .id("command-results")
-                .role(gpui::Role::ListBox)
-                .aria_label("Commands")
-                .max_h(theme.scaled(280.0))
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
-                .children(rows)
-                .children(
-                    (commands.is_empty())
-                        .then(|| dialogs::paragraph(&theme, "No matching commands.")),
-                ),
-        )
+        .child(list)
         .into_any_element()
 }

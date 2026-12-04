@@ -9,7 +9,10 @@
 //! smoke tests.
 
 use crate::support::*;
-use crosshook_view_model::launch::LaunchStatus;
+use crosshook_ui::screens::launch::pipeline::NodeProbe;
+use crosshook_ui::shell::layout::ConsoleMode;
+use crosshook_view_model::hero::HeroTab;
+use crosshook_view_model::launch::{LaunchStatus, PipelineNodeId, PipelineNodeStatus};
 use gpui::TestAppContext;
 
 const GAME: usize = 0;
@@ -236,4 +239,120 @@ fn a_launch_leaves_the_collapsed_console_drawer_collapsed(cx: &mut TestAppContex
         h.console_collapsed(cx),
         "a launch opened the collapsed drawer (Classic keeps it collapsed)"
     );
+}
+
+/// The pipeline nodes the Launch options tab draws: the panel's derived nodes (id, status) and
+/// the ids the last frame drew, from the panel's bounds probe.
+fn pipeline(
+    h: &Harness,
+    cx: &mut TestAppContext,
+    probe: &NodeProbe,
+) -> (
+    Vec<(PipelineNodeId, PipelineNodeStatus)>,
+    Vec<PipelineNodeId>,
+) {
+    let nodes = h.shell.read_with(cx, |shell, cx| {
+        let flow = shell.launch_flow().unwrap().read(cx);
+        flow.panel()
+            .read(cx)
+            .nodes()
+            .into_iter()
+            .map(|node| (node.id, node.status))
+            .collect()
+    });
+    (nodes, probe.borrow().keys().copied().collect())
+}
+
+/// Classic: pipeline.spec.ts › launch pipeline visualization › renders correct number of
+/// pipeline nodes for proton_run method, › all nodes have data-status attributes; smoke.spec.ts
+/// › launch pipeline smoke › pipeline renders on Library launch options tab, › Library hero
+/// detail panel smoke › launch pipeline node count is stable on hero detail launch options.
+///
+/// A `proton_run` profile shows Game, Wine Prefix, Proton, Trainer, Optimizations and Launch,
+/// each with one of Classic's five statuses (the fake runner's target sets every path but no
+/// optimization), every node drawn, and the same nodes after the
+/// user visits another Hero Detail tab and comes back.
+#[gpui::test]
+fn the_launch_options_tab_draws_the_six_proton_run_pipeline_nodes_and_keeps_them(
+    cx: &mut TestAppContext,
+) {
+    let h = open(cx);
+    h.open_hero(cx, PROFILE);
+    let probe = NodeProbe::default();
+    h.shell.update(cx, |shell, cx| {
+        let flow = shell.launch_flow().unwrap().clone();
+        flow.update(cx, |flow, cx| {
+            flow.panel()
+                .update(cx, |panel, _| panel.set_probe(probe.clone()));
+        });
+    });
+    h.sim.click(cx, "hero.tab.2");
+    h.settle(cx, |_, _| !probe.borrow().is_empty());
+    assert_eq!(h.tab(cx), Some(HeroTab::LaunchOptions));
+
+    let expected = [
+        (PipelineNodeId::Game, PipelineNodeStatus::Configured),
+        (PipelineNodeId::WinePrefix, PipelineNodeStatus::Configured),
+        (PipelineNodeId::Proton, PipelineNodeStatus::Configured),
+        (PipelineNodeId::Trainer, PipelineNodeStatus::Configured),
+        (
+            PipelineNodeId::Optimizations,
+            PipelineNodeStatus::NotConfigured,
+        ),
+        (PipelineNodeId::Launch, PipelineNodeStatus::NotConfigured),
+    ];
+    let (nodes, drawn) = pipeline(&h, cx, &probe);
+    assert_eq!(nodes, expected);
+    assert_eq!(
+        drawn.len(),
+        expected.len(),
+        "every node is drawn: {drawn:?}"
+    );
+    for (id, _) in expected {
+        assert!(drawn.contains(&id), "{id:?} is drawn");
+    }
+
+    // Another tab and back: the same six nodes, drawn again.
+    h.sim.click(cx, "hero.tab.3");
+    h.sim.render(cx);
+    assert_eq!(h.tab(cx), Some(HeroTab::Trainer));
+    probe.borrow_mut().clear();
+    h.sim.click(cx, "hero.tab.2");
+    h.settle(cx, |_, _| probe.borrow().len() == expected.len());
+    assert_eq!(h.tab(cx), Some(HeroTab::LaunchOptions));
+    let (again, drawn) = pipeline(&h, cx, &probe);
+    assert_eq!(
+        again, expected,
+        "the node set is stable across tab switches"
+    );
+    assert_eq!(drawn.len(), expected.len());
+}
+
+/// Classic: smoke.spec.ts › console chrome smoke › keeps the drawer collapsed on desktop after
+/// log output arrives (1920x1080).
+///
+/// On a desktop window the console is a drawer (not the deck's status bar); the saved collapsed
+/// choice survives a launch whose output arrives, while the session's ring takes the lines.
+#[gpui::test]
+fn a_desktop_launch_leaves_the_collapsed_console_drawer_collapsed(cx: &mut TestAppContext) {
+    let h = open_at_viewport(cx, (1920., 1080.));
+    h.open_hero(cx, PROFILE);
+    let layout = h.shell.read_with(cx, |shell, _| shell.layout()).unwrap();
+    assert_eq!(layout.console, ConsoleMode::Drawer, "a desktop window");
+    assert!(h.console_collapsed(cx), "the drawer starts collapsed");
+
+    h.sim.click(cx, "hero.launch");
+    h.settle(cx, |_, _| {
+        starts_with(&h.fake.calls(), &format!("start {PROFILE}"))
+    });
+    h.fake.send(GAME, line("Hello from the game"));
+    h.settle(cx, |_, cx| !h.console_lines(cx, "session-1").is_empty());
+    assert_eq!(h.console_lines(cx, "session-1"), ["Hello from the game"]);
+    h.sim.render(cx);
+    assert!(
+        h.console_collapsed(cx),
+        "the output opened the collapsed drawer"
+    );
+    let layout = h.shell.read_with(cx, |shell, _| shell.layout()).unwrap();
+    assert_eq!(layout.console, ConsoleMode::Drawer);
 }

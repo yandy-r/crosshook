@@ -39,6 +39,8 @@ pub(in crate::screens::proton_manager) struct Backend {
     pub(in crate::screens::proton_manager) refuse_uninstall: Option<ServiceError>,
     /// Fails every single-row migration apply with this error.
     pub(in crate::screens::proton_manager) refuse_migration: Option<ServiceError>,
+    /// The install roots to offer instead of the one writable Steam root.
+    pub(in crate::screens::proton_manager) roots: Option<Vec<InstallRoot>>,
 }
 
 #[derive(Clone, Default)]
@@ -67,12 +69,15 @@ impl ProtonManagerPort for Fake {
         ]))
     }
     fn roots(&self) -> LocalFuture<Result<Vec<InstallRoot>, ServiceError>> {
-        Box::pin(ready(Ok(vec![InstallRoot {
-            kind: RootKind::NativeSteam,
-            path: "/home/u/.steam/root/compatibilitytools.d".into(),
-            display: "~/.steam/root/compatibilitytools.d".into(),
-            writable: true,
-        }])))
+        let roots = self.0.borrow().roots.clone().unwrap_or_else(|| {
+            vec![InstallRoot {
+                kind: RootKind::NativeSteam,
+                path: "/home/u/.steam/root/compatibilitytools.d".into(),
+                display: "~/.steam/root/compatibilitytools.d".into(),
+                writable: true,
+            }]
+        });
+        Box::pin(ready(Ok(roots)))
     }
     fn installs(&self) -> LocalFuture<Result<Vec<InstalledTool>, ServiceError>> {
         Box::pin(ready(Ok(self.0.borrow().installed.clone())))

@@ -9,6 +9,8 @@ mod assist;
 #[cfg(test)]
 mod assist_tests;
 mod chrome;
+#[cfg(test)]
+mod chrome_a11y_tests;
 pub(crate) mod collections;
 mod community;
 mod gamepad;
@@ -35,6 +37,8 @@ mod panels;
 mod prefix_deps_tests;
 mod render;
 mod reveal;
+#[cfg(all(test, feature = "test-support"))]
+mod route_sweep_tests;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

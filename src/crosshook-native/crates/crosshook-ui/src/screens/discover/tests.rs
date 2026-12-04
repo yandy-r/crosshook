@@ -20,7 +20,7 @@ use crate::shell::layout::{LayoutLimits, LayoutPrefs};
 use crate::shell::{Route, Shell, ShellHost};
 
 #[derive(Default)]
-struct Backend {
+pub(super) struct Backend {
     catalog_queries: Vec<CatalogQuery>,
     external: Vec<String>,
     saved_sources: Vec<Vec<ExternalSource>>,
@@ -118,7 +118,9 @@ impl ExternalLinks for NoLinks {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<RefCell<Backend>>) {
     let backend = Rc::new(RefCell::new(Backend::default()));
     let host = ShellHost {
         prefs: LayoutPrefs {
@@ -171,7 +173,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<R
     (view, cx, backend)
 }
 
-fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<DiscoverScreen> {
+pub(super) fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<DiscoverScreen> {
     view.read_with(cx, |shell, _| shell.discover().cloned().expect("page"))
 }
 

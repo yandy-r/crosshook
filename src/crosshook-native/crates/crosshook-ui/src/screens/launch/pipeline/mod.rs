@@ -15,8 +15,9 @@ use crosshook_widgets::overlay::{Overlays, Tooltip};
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    canvas, div, px, Animation, AnimationExt as _, AnyElement, Bounds, Div, IntoElement,
-    ParentElement as _, Pixels, SharedString, Styled as _,
+    canvas, div, px, Animation, AnimationExt as _, AnyElement, App, Bounds, Div,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _,
 };
 
 pub mod detail;
@@ -63,13 +64,17 @@ pub const fn status_color(status: PipelineNodeStatus, tone: Option<PipelineTone>
     }
 }
 
+/// The tooltip a node shows on hover: its detail, when it has one (Classic wraps only
+/// detail-bearing nodes in a tooltip).
+#[must_use]
+pub fn tooltip_text(node: &PipelineNode) -> Option<&str> {
+    node.detail.as_deref().filter(|detail| !detail.is_empty())
+}
+
 /// The line a node shows under its label: its detail, else its status label.
 #[must_use]
 pub fn node_status_text(node: &PipelineNode) -> &str {
-    node.detail
-        .as_deref()
-        .filter(|detail| !detail.is_empty())
-        .unwrap_or(status_label(node.status))
+    tooltip_text(node).unwrap_or(status_label(node.status))
 }
 
 /// Index of the current step: the live active node, else the first blocking
@@ -115,6 +120,18 @@ pub fn announcement(nodes: &[PipelineNode]) -> String {
     }
 }
 
+/// The accessible name of the diagram (Classic's `nav` `aria-label`).
+pub const PIPELINE_LABEL: &str = "Launch pipeline";
+
+/// The accessible key of the diagram's list; each node's key ([`node_key`]) sits under it.
+pub const PIPELINE_KEY: &str = "launch.pipeline";
+
+/// A node's accessible name (Classic's `li` `aria-label`): `Label: status text`.
+#[must_use]
+pub fn node_name(node: &PipelineNode) -> String {
+    format!("{}: {}", node.id.label(), node_status_text(node))
+}
+
 /// Focus/tooltip key of a node.
 #[must_use]
 pub fn node_key(id: PipelineNodeId) -> String {
@@ -126,28 +143,74 @@ pub fn node_key(id: PipelineNodeId) -> String {
 
 /// Draws the pipeline. `pulse` animates the active node's indicator (pass
 /// [`motion::pulse`]); `overlays` enables the detail tooltips.
+///
+/// The diagram is a named list of named list items, as Classic's `nav > ol > li`.
 pub fn pipeline(
     theme: &Theme,
     nodes: &[PipelineNode],
     pulse: Option<Animation>,
     overlays: Option<&Overlays>,
     probe: Option<&NodeProbe>,
-) -> Div {
+) -> Stateful<Div> {
+    build(theme, nodes, pulse, overlays, probe, None)
+}
+
+/// [`pipeline`] that also records its accessibility nodes for the tests' audit (the
+/// recorder is only read under `cfg(test)`).
+pub fn pipeline_recorded(
+    theme: &Theme,
+    nodes: &[PipelineNode],
+    pulse: Option<Animation>,
+    overlays: Option<&Overlays>,
+    probe: Option<&NodeProbe>,
+    cx: &App,
+) -> Stateful<Div> {
+    build(theme, nodes, pulse, overlays, probe, Some(cx))
+}
+
+fn build(
+    theme: &Theme,
+    nodes: &[PipelineNode],
+    pulse: Option<Animation>,
+    overlays: Option<&Overlays>,
+    probe: Option<&NodeProbe>,
+    cx: Option<&App>,
+) -> Stateful<Div> {
     let current = current_step(nodes);
     let mut row = div()
+        .id(PIPELINE_KEY)
+        .role(Role::List)
+        .aria_label(PIPELINE_LABEL)
         .flex()
         .flex_row()
         .flex_wrap()
         .items_start()
         .gap(theme.spacing(4.0))
         .w_full();
+    #[cfg(test)]
+    if let Some(cx) = cx {
+        crosshook_widgets::a11y::snapshot::record_element(
+            PIPELINE_KEY.to_owned(),
+            None,
+            &row,
+            false,
+            cx,
+        );
+    }
     for (index, node) in nodes.iter().enumerate() {
         if index > 0 {
             row = row.child(connector(theme, &nodes[index - 1]));
         }
-        let drawn = node_element(theme, node, Some(index) == current, pulse.clone(), probe);
-        row = row.child(match (overlays, node.detail.as_deref()) {
-            (Some(overlays), Some(detail)) if !detail.is_empty() => {
+        let drawn = node_element(
+            theme,
+            node,
+            Some(index) == current,
+            pulse.clone(),
+            probe,
+            cx,
+        );
+        row = row.child(match (overlays, tooltip_text(node)) {
+            (Some(overlays), Some(detail)) => {
                 Tooltip::new(node_key(node.id), detail.to_owned()).wrap(overlays, drawn)
             }
             _ => drawn.into_any_element(),
@@ -180,6 +243,7 @@ fn node_element(
     current: bool,
     pulse: Option<Animation>,
     probe: Option<&NodeProbe>,
+    cx: Option<&App>,
 ) -> AnyElement {
     let color = theme.color(status_color(node.status, node.tone));
     let indicator = div()
@@ -218,6 +282,9 @@ fn node_element(
         .max_w_full()
         .child(node_status_text(node).to_owned());
     let mut element = div()
+        .id(SharedString::from(node_key(node.id)))
+        .role(Role::ListItem)
+        .aria_label(node_name(node))
         .relative()
         .flex()
         .flex_col()
@@ -230,6 +297,18 @@ fn node_element(
         .child(indicator)
         .child(label)
         .child(status);
+    #[cfg(not(test))]
+    let _ = cx;
+    #[cfg(test)]
+    if let Some(cx) = cx {
+        crosshook_widgets::a11y::snapshot::record_element(
+            node_key(node.id),
+            Some(PIPELINE_KEY.to_owned()),
+            &element,
+            false,
+            cx,
+        );
+    }
     if current {
         element = element.bg(theme.color(ColorToken::AccentSoft));
     }

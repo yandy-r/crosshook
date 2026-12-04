@@ -4,7 +4,7 @@
 use crosshook_widgets::focus::Zone;
 use gpui::{TestAppContext, VisualTestContext};
 
-use super::assist::SKIP_LINK_ID;
+use super::assist::{SKIP_LINK_ID, SKIP_LINK_LABEL};
 use super::chrome::nav_id;
 use super::tests::{focus, focused, navigate, open, DEFAULTS};
 use super::{Shell, OPEN_CLASSIC_ID};
@@ -80,4 +80,22 @@ fn arrows_and_home_in_the_sidebar_never_land_on_the_skip_link(cx: &mut TestAppCo
         assert_ne!(focused(&view, cx).as_deref(), Some(SKIP_LINK_ID), "{key}");
         focus(&view, cx, nav_id(Route::Library));
     }
+}
+
+/// Classic: skip-link.a11y › "skip link has the hidden-until-focus class contract" (the
+/// accessible contract: a link named after its text, present while visually hidden; the hidden
+/// until focused drawing is covered above).
+#[gpui::test]
+fn the_skip_link_is_a_named_link_even_while_hidden(cx: &mut TestAppContext) {
+    use crate::screens::a11y_names::{named, recorded};
+    use gpui::accesskit::Role;
+
+    cx.update(|cx| cx.set_global(crosshook_widgets::a11y::snapshot::Recorder::default()));
+    let (view, cx, _) = open(cx, DEFAULTS, DESK);
+    assert!(!visible(&view, cx), "hidden until focused");
+    let nodes = recorded(cx);
+    assert_eq!(
+        named(&nodes, SKIP_LINK_ID),
+        (Role::Link, SKIP_LINK_LABEL.to_owned())
+    );
 }

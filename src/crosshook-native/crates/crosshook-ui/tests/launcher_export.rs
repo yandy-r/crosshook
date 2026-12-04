@@ -29,13 +29,16 @@ use crosshook_ui::screens::profiles::workspace::launcher_dialog::{
     CLOSE, EXPORT, NAME_FIELD, PREVIEW,
 };
 use crosshook_ui::screens::profiles::workspace::{ProfileWorkspaceView, LAUNCHER_ACTION};
-use crosshook_ui::testing::{fixture_app, open, FixtureApp, Simulator};
+use crosshook_ui::testing::{
+    a11y_audit, fixture_app, fresh_a11y_tree, open, record_accessibility, FixtureApp, Simulator,
+};
 use crosshook_view_model::file_dialog::TypedPath;
 use crosshook_view_model::profile::editor::{LoadState, OpenTarget};
 use crosshook_view_model::profile::launcher_export::{
     Busy, LauncherExportIntent as I, PreviewFile, StatusKind,
 };
-use gpui::{AppContext as _, Entity, TestAppContext};
+use gpui::accesskit::Role;
+use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 
 const PROFILE: &str = "bench-game-0000";
 
@@ -327,4 +330,66 @@ fn a_native_profile_has_no_launcher_export(cx: &mut TestAppContext) {
     h.send(cx, I::Export);
     cx.run_until_parked();
     assert!(!h.launchers_dir().exists());
+}
+
+/// Classic: modals.a11y.test.tsx › LauncherPreviewModal accessibility › has no axe violations
+/// when open.
+///
+/// With the preview open over the export dialog, the recorded tree passes the audit (every
+/// interactive node named, every dialog named and modal) and holds a named modal dialog whose
+/// Copy, Save and Close buttons carry their names.
+#[gpui::test]
+fn the_launcher_preview_modal_passes_the_accessibility_audit(cx: &mut TestAppContext) {
+    cx.update(record_accessibility);
+    let h = harness(cx);
+    h.ready(cx, "proton_run");
+    h.sim
+        .click(cx, format!("profile-workspace.{LAUNCHER_ACTION}"));
+    h.idle(cx);
+    let prefix = h.dialog_prefix(cx);
+    h.sim.click(cx, format!("{prefix}{PREVIEW}"));
+    h.settle(cx, |view, _| {
+        view.launcher_model().is_some_and(|m| m.preview().is_some())
+    });
+    assert_eq!(h.depth(cx), 2, "the preview opens over the dialog");
+
+    let mut vcx = VisualTestContext::from_window(h.sim.window(), cx);
+    let report = a11y_audit(&mut vcx, None);
+    assert!(report.dialogs >= 2, "both dialogs are checked: {report:?}");
+    assert!(
+        report.interactive > 0,
+        "the audit saw no control: {report:?}"
+    );
+    report.assert_clean();
+
+    let (update, _) = fresh_a11y_tree(&mut vcx);
+    let dialogs: Vec<_> = update
+        .nodes
+        .iter()
+        .map(|(_, node)| node)
+        .filter(|node| node.role() == Role::Dialog)
+        .collect();
+    assert!(
+        dialogs.iter().all(|node| node.is_modal()
+            && node.label().is_some_and(|name| !name.trim().is_empty())),
+        "every dialog is named and modal"
+    );
+    let buttons: Vec<&str> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Button)
+        .filter_map(|(_, node)| node.label())
+        .collect();
+    for name in [
+        "Copy Script",
+        "Copy Desktop Entry",
+        "Save Script\u{2026}",
+        "Save Desktop Entry\u{2026}",
+        "Close",
+    ] {
+        assert!(
+            buttons.contains(&name),
+            "a button named {name:?}: {buttons:?}"
+        );
+    }
 }

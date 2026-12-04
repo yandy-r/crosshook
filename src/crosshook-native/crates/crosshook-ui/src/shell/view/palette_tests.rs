@@ -147,3 +147,96 @@ fn an_open_palette_refreshes_history_after_navigation_completes(cx: &mut TestApp
     assert_eq!(route(&view, cx), Route::Health);
     assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 0);
 }
+
+/// Classic: components.a11y › "CommandPalette accessibility › has no axe violations when open".
+#[gpui::test]
+fn the_open_palette_is_a_named_modal_dialog_with_named_controls(cx: &mut TestAppContext) {
+    use crate::screens::a11y_names::{audit, recorded};
+    use gpui::accesskit::Role;
+
+    cx.update(|cx| cx.set_global(crosshook_widgets::a11y::snapshot::Recorder::default()));
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
+    cx.simulate_keystrokes("ctrl-k");
+    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 1);
+
+    let nodes = recorded(cx);
+    let find = |role: Role| {
+        nodes
+            .iter()
+            .filter(|(key, node_role, _)| key.starts_with("overlay.") && *node_role == role)
+            .collect::<Vec<_>>()
+    };
+    let dialogs = find(Role::Dialog);
+    assert_eq!(dialogs.len(), 1, "one dialog: {dialogs:?}");
+    assert_eq!(dialogs[0].2, "Command palette");
+    let lists = find(Role::ListBox);
+    assert_eq!(lists.len(), 1, "one results list: {lists:?}");
+    assert_eq!(lists[0].2, "Commands");
+    let inputs = find(Role::TextInput);
+    assert_eq!(inputs.len(), 1, "one query input: {inputs:?}");
+    assert_eq!(inputs[0].2, "Search commands");
+    let options = find(Role::ListBoxOption);
+    assert!(
+        options.len() >= Route::ALL.len(),
+        "a result per route: {options:?}"
+    );
+    assert!(options.iter().all(|(_, _, name)| !name.trim().is_empty()));
+
+    let report = audit(cx, None);
+    assert!(report.interactive > 0 && report.dialogs == 1);
+    report.assert_clean();
+}
+
+/// Frames requested over the three frame drains after opening the palette with reduced motion
+/// `reduce`, and the palette depth.
+fn frames_after_opening_the_palette(cx: &mut TestAppContext, reduce: bool) -> (usize, usize) {
+    use super::tests::next_frame;
+
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    cx.update(|_, cx| cx.set_reduce_motion(reduce));
+    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
+    while next_frame(cx) > 0 {}
+    cx.simulate_keystrokes("ctrl-k");
+    let depth = view.read_with(cx, |shell, cx| shell.overlays.depth(cx));
+    let frames = next_frame(cx) + next_frame(cx) + next_frame(cx);
+    (frames, depth)
+}
+
+/// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation".
+///
+/// With reduced motion the palette opens at once and the window then idles: at most the one
+/// settling frame every first draw schedules, and no animation loop. The same open with motion
+/// on keeps requesting frames, so the bound is not vacuous.
+#[gpui::test]
+fn with_reduced_motion_the_palette_opens_without_an_animation(cx: &mut TestAppContext) {
+    let (reduced, depth) = frames_after_opening_the_palette(cx, true);
+    assert_eq!(depth, 1, "the palette is open immediately");
+    assert!(
+        reduced <= 1,
+        "{reduced} frames requested with reduced motion"
+    );
+
+    let (animated, _) = frames_after_opening_the_palette(cx, false);
+    assert!(
+        animated > reduced,
+        "motion on requested {animated} frames, reduced {reduced}"
+    );
+}
+
+/// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation"
+/// (the dismiss half: Escape closes it at once and leaves the window idle).
+#[gpui::test]
+fn with_reduced_motion_escape_closes_the_palette_and_the_window_idles(cx: &mut TestAppContext) {
+    use super::tests::next_frame;
+
+    let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    focus(&view, cx, super::chrome::COMMAND_PALETTE_ID);
+    cx.simulate_keystrokes("ctrl-k");
+    while next_frame(cx) > 0 {}
+    cx.simulate_keystrokes("escape");
+    assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 0);
+    assert!(next_frame(cx) <= 1);
+    assert_eq!(next_frame(cx), 0, "closing left an animation running");
+}

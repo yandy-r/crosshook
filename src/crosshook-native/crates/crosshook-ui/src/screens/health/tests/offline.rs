@@ -9,7 +9,8 @@ use super::*;
 use crate::screens::health::offline::BADGE_ID;
 use crate::screens::health::trainer_info::{CLOSE, COPY, GUIDE, GUIDE_URL, VERIFY};
 
-fn aurora_profile() -> Backend {
+/// A broken profile whose offline brief reads 85 of 100, ready.
+pub(super) fn aurora_report() -> Report {
     let mut r = report("Aurora Game", Status::Broken, 1);
     r.offline = Some(OfflineBrief {
         score: 85,
@@ -19,27 +20,35 @@ fn aurora_profile() -> Backend {
         checked_at: "2026-12-01T00:00:00Z".into(),
         uncached: false,
     });
-    Backend {
-        catalog: TrainerCatalog {
-            types: vec![TrainerType {
-                id: "aurora".into(),
-                display_name: "Aurora".into(),
-                offline_capability: "conditional_key".into(),
-                info_modal: Some("aurora_offline_setup".into()),
-                ..TrainerType::default()
-            }],
-            steam_deck: false,
-        },
-        ..startup(vec![r])
+    r
+}
+
+pub(super) fn aurora_catalog() -> TrainerCatalog {
+    TrainerCatalog {
+        types: vec![TrainerType {
+            id: "aurora".into(),
+            display_name: "Aurora".into(),
+            offline_capability: "conditional_key".into(),
+            info_modal: Some("aurora_offline_setup".into()),
+            ..TrainerType::default()
+        }],
+        steam_deck: false,
     }
 }
 
-fn depth(o: &Opened, cx: &mut TestAppContext) -> usize {
+pub(super) fn aurora_profile() -> Backend {
+    Backend {
+        catalog: aurora_catalog(),
+        ..startup(vec![aurora_report()])
+    }
+}
+
+pub(super) fn depth(o: &Opened, cx: &mut TestAppContext) -> usize {
     o.harness.read_with(cx, |h, cx| h.overlays.depth(cx))
 }
 
 /// Shows the profile's details and opens the dialog from its offline badge.
-fn open_dialog(o: &Opened, cx: &mut TestAppContext) -> String {
+pub(super) fn open_dialog(o: &Opened, cx: &mut TestAppContext) -> String {
     let selected = o
         .harness
         .read_with(cx, |h, cx| h.screen.read(cx).selected().is_some());

@@ -47,3 +47,18 @@ pub(crate) fn assert_all_named(nodes: &[Recorded], prefix: &str) -> usize {
     }
     scoped.len()
 }
+
+/// Audits a fresh frame's accessibility tree (YAN-797): every interactive node under `scope`
+/// has a role and a name, every dialog is named and modal. Needs a `snapshot::Recorder` global.
+pub(crate) fn audit(
+    cx: &mut VisualTestContext,
+    scope: Option<&str>,
+) -> crosshook_widgets::a11y::audit::Report {
+    cx.update(|window, cx| {
+        snapshot::clear(cx);
+        window.refresh();
+    });
+    cx.run_until_parked();
+    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
+    crosshook_widgets::a11y::audit::audit(&update, &keys, scope)
+}

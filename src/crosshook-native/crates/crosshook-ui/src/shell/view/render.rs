@@ -123,7 +123,7 @@ impl Render for Shell {
         let warning = self.build_all(warning, window, cx);
         let instance_warning =
             (!warning.is_empty()).then(|| panels::instance_warning_strip(&theme, warning));
-        let metadata_banner = self.metadata_banner(&theme);
+        let metadata_banner = self.metadata_banner(&theme, cx);
         let warning = (instance_warning.is_some() || metadata_banner.is_some()).then(|| {
             div()
                 .flex()

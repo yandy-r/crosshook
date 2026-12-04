@@ -7,6 +7,10 @@
 #[cfg(all(test, feature = "test-support"))]
 mod banners;
 
+/// The pipeline's accessible names and hover tooltips (YAN-797).
+#[cfg(all(test, feature = "test-support"))]
+mod pipeline_a11y;
+
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;

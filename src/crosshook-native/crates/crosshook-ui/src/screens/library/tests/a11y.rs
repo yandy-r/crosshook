@@ -85,6 +85,7 @@ fn assert_items(
     );
 }
 
+/// Classic: components.a11y.test.tsx › LibraryCard accessibility, in the grid.
 #[gpui::test]
 fn grid_items_expose_names_selection_actions_and_the_cursor(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
@@ -111,6 +112,8 @@ fn the_card_context_menu_names_its_target(cx: &mut TestAppContext) {
     assert_eq!(menu.label().as_deref(), Some("Alpha Quest actions"));
 }
 
+/// Classic: components.a11y.test.tsx › LibraryListRow accessibility: each row is a named list
+/// item stating its selection, with named Launch, Favorite, details and Edit buttons.
 #[gpui::test]
 fn list_items_expose_names_selection_actions_and_the_cursor(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));

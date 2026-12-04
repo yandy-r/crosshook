@@ -8,6 +8,7 @@
 //! `HeroDetailProfilesTab.tsx`, and the Playwright "hero detail" smoke tests.
 
 use crate::support::*;
+use crosshook_ui::shell::Route as ShellRoute;
 use crosshook_view_model::hero::HeroTab;
 use crosshook_view_model::library::SessionKind;
 use gpui::TestAppContext;
@@ -202,6 +203,8 @@ fn trainer_tail_shows_only_trainer_session_injection_rows(cx: &mut TestAppContex
     );
 }
 
+/// Classic: smoke.spec.ts › profiles card switch stays in Library and hero Launch registers
+/// output.
 #[gpui::test]
 fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mut TestAppContext) {
     let h = open(cx);
@@ -228,6 +231,12 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
     });
     assert_eq!(h.sim.find(cx, "hero.profile.1").selected(), Some(true));
     assert_eq!(h.sim.find(cx, "hero.profile.0").selected(), Some(false));
+    // The switch stays inside the Library (Classic: the Library nav tab keeps aria-current).
+    assert_eq!(
+        h.shell.read_with(cx, |shell, _| shell.route()),
+        ShellRoute::Library,
+        "switching the profile card does not leave the Library"
+    );
     // The header's Launch targets the active profile and shows the Launch
     // options tab, where the flow's output is drawn (Classic: "hero Launch
     // registers output").
@@ -236,6 +245,17 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
         h.fake.calls().contains(&format!("start {copy} Game"))
     });
     assert_eq!(h.tab(cx), Some(HeroTab::LaunchOptions));
+    assert_eq!(
+        h.shell.read_with(cx, |shell, _| shell.route()),
+        ShellRoute::Library,
+        "Launch keeps the route"
+    );
+    // The launch registers output: the session's lines reach the console.
+    h.fake.send(0, line("Proton: starting the copy"));
+    h.fake.send(0, line("Hello from the copy"));
+    h.settle(cx, |_, cx| {
+        h.console_lines(cx, "session-1") == ["Proton: starting the copy", "Hello from the copy"]
+    });
 }
 
 /// YAN-2782 (YAN-887's "Hero mounting"): the Profiles tab embeds the profile
@@ -262,6 +282,18 @@ fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
     h.open_hero(cx, PROFILE);
     h.sim.click(cx, "hero.edit");
     assert_eq!(h.tab(cx), Some(HeroTab::Profiles));
+    // Classic: smoke.spec.ts › Edit profile opens the profiles tab inside Library hero detail,
+    // whose breadcrumb reads "Library" then the game. The native header names the route
+    // ("Library"); the game is the page heading the shell announces on opening (a documented
+    // difference: no per-game breadcrumb segment).
+    h.shell.read_with(cx, |shell, cx| {
+        assert_eq!(shell.route(), ShellRoute::Library);
+        assert_eq!(shell.route().info().nav_label, "Library");
+        assert_eq!(
+            shell.polite_announcement(cx).as_deref(),
+            Some("Bench Game 0000")
+        );
+    });
     for id in [
         "profile-editor.section.0",
         "profile-editor.save",

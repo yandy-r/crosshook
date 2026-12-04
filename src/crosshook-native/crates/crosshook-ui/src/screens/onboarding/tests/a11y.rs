@@ -6,9 +6,10 @@ use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::onboarding::OnboardingStage;
 use crosshook_view_model::profile::editor::ProfileField;
 use crosshook_widgets::a11y::snapshot;
-use gpui::{accesskit, TestAppContext};
+use gpui::{accesskit, TestAppContext, VisualTestContext};
 
 use super::support::{native, rig, snapshot_with_tool, stage, Rig};
+use crate::screens::a11y_names::{assert_all_named, audit, recorded};
 use crate::screens::profiles::editor::field_focus_id;
 
 /// What a screen reader would find: each node's role, name and expanded state, in tree order.
@@ -140,4 +141,43 @@ fn a_ready_row_does_not_move_the_wizard(cx: &mut TestAppContext) {
         rig.read(cx, super::super::OnboardingWizardView::method),
         LaunchMethod::Native
     );
+}
+
+/// Classic: modals.a11y.test.tsx › OnboardingWizard accessibility › has no axe violations when
+/// open on the identity_game stage. The wizard is one named modal dialog (Classic names it by its
+/// stage heading, the native dialog by its title "Setup wizard") and every field and button in
+/// it has a role and a name.
+#[gpui::test]
+fn the_identity_game_stage_is_a_named_modal_dialog_with_every_control_named(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
+    let rig = rig(cx, false, |_, _| {});
+    rig.open(cx, None);
+    assert_eq!(stage(&rig, cx), OnboardingStage::IdentityGame);
+
+    let mut vcx = VisualTestContext::from_window(rig.sim.window(), cx);
+    let report = audit(&mut vcx, None);
+    report.assert_clean();
+    assert_eq!(report.dialogs, 1, "the wizard is the one dialog");
+    assert!(report.interactive >= 4, "{} controls", report.interactive);
+
+    let nodes = recorded(&mut vcx);
+    let dialogs: Vec<_> = nodes
+        .iter()
+        .filter(|(_, role, _)| *role == accesskit::Role::Dialog)
+        .collect();
+    assert_eq!(dialogs.len(), 1, "{dialogs:?}");
+    assert_eq!(dialogs[0].2, super::super::MODAL_LABEL);
+    assert!(assert_all_named(&nodes, "overlay.") >= 3);
+    assert!(assert_all_named(&nodes, "profile-editor.") >= 1);
+    for key in ["overlay.", "profile-editor."] {
+        assert!(
+            nodes
+                .iter()
+                .filter(|(k, _, _)| k.starts_with(key))
+                .all(|(_, role, _)| *role != accesskit::Role::Unknown),
+            "{key} has an Unknown role"
+        );
+    }
 }

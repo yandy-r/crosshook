@@ -461,6 +461,8 @@ pub use general::{RESET_TIPS_ID, RETRY_PROBE_ID};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_a11y;
+#[cfg(test)]
 mod tests_frame_budget;
 #[cfg(test)]
 mod tests_launchers;

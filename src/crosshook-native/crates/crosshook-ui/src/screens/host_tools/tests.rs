@@ -28,7 +28,7 @@ use crate::screens::nag_board::{NagBoard, NagBoardHost};
 use crate::testing::{self, Simulator};
 
 #[derive(Default)]
-struct Backend {
+pub(super) struct Backend {
     cached: Option<HostToolsSnapshot>,
     /// The snapshot read never answers (the skeleton state).
     hang: bool,
@@ -90,8 +90,8 @@ impl Render for Harness {
     }
 }
 
-struct Rig {
-    sim: Simulator,
+pub(super) struct Rig {
+    pub(super) sim: Simulator,
     screen: Entity<HostToolsScreen>,
     backend: Rc<RefCell<Backend>>,
     nags: Rc<RefCell<Script>>,
@@ -99,7 +99,7 @@ struct Rig {
     links: Rc<Links>,
 }
 
-fn rig(cx: &mut TestAppContext, backend: Backend, nags: Script) -> Rig {
+pub(super) fn rig(cx: &mut TestAppContext, backend: Backend, nags: Script) -> Rig {
     let backend = Rc::new(RefCell::new(backend));
     let nags = Rc::new(RefCell::new(nags));
     let clipboard = Rc::new(MemoryClipboard::default());
@@ -144,7 +144,7 @@ fn rig(cx: &mut TestAppContext, backend: Backend, nags: Script) -> Rig {
     }
 }
 
-fn cached() -> Backend {
+pub(super) fn cached() -> Backend {
     Backend {
         cached: Some(snapshot()),
         ..Backend::default()

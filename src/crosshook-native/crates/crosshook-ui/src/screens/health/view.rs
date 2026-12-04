@@ -89,6 +89,7 @@ pub fn build(
             "health.degraded",
             Tone::Warning,
             "Metadata is unavailable: showing a live scan without cached results or launch history.",
+            cx,
         ));
     }
     page = page
@@ -213,14 +214,18 @@ fn alert_text(
         .child(text.into())
 }
 
-fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str) -> AnyElement {
-    styles::tone(theme, tone)
-        .apply(div().id(id).role(gpui::Role::Status))
+fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str, cx: &App) -> AnyElement {
+    let element = styles::tone(theme, tone)
+        .apply(div().id(id).role(gpui::Role::Status).aria_label(text))
         .debug_selector(move || id.to_owned())
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
-        .child(text)
-        .into_any_element()
+        .child(text);
+    #[cfg(not(test))]
+    let _ = cx;
+    #[cfg(test)]
+    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
+    element.into_any_element()
 }
 
 pub(super) fn muted(theme: &Theme, text: impl Into<gpui::SharedString>) -> Div {

@@ -18,6 +18,8 @@ mod hero;
 mod inventory;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
+#[cfg(all(test, feature = "test-support"))]
+mod tests_a11y;
 mod toolbar;
 
 use std::rc::Rc;

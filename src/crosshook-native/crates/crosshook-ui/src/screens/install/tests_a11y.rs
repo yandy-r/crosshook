@@ -7,8 +7,9 @@ use crosshook_view_model::install::{
 use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, TestAppContext};
 
-use crate::screens::a11y_names::{assert_all_named, named, recorded as names, Recorded};
+use crate::screens::a11y_names::{assert_all_named, audit, named, recorded as names, Recorded};
 
+use super::tests_install::installed;
 use super::tests_support::*;
 use super::{FOCUS_PREFIX, INSTALL_PREFIX, UPDATE_PREFIX};
 
@@ -197,4 +198,91 @@ fn every_run_executable_form_control_has_an_accessible_name(cx: &mut TestAppCont
         (Role::Button, action)
     );
     assert!(assert_all_named(&nodes, FOCUS_PREFIX) >= 18);
+}
+
+/// Classic: routes.a11y.test.tsx › InstallPage accessibility › has no axe violations, for each
+/// tab of the page.
+#[gpui::test]
+fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
+    recording(cx);
+    let update = UpdateFake::default();
+    update.0.borrow_mut().list = vec!["alpha".to_owned()];
+    let mut o = open(cx, InstallFake::default(), update, ReviewFake::default());
+    for (tab, scope, controls) in [
+        (InstallTab::Install, INSTALL_PREFIX, 15),
+        (InstallTab::Update, UPDATE_PREFIX, 6),
+        (InstallTab::RunExecutable, FOCUS_PREFIX, 12),
+    ] {
+        o.select_tab(tab);
+        let report = audit(o.cx, Some(scope));
+        report.assert_clean();
+        assert!(
+            report.interactive >= controls,
+            "{tab:?}: {} controls",
+            report.interactive
+        );
+    }
+}
+
+/// Classic: modals.a11y.test.tsx › ProfileReviewModal accessibility › has no axe violations when
+/// open: the install review is a named modal dialog, every control in it is named, and Tab and
+/// Shift+Tab never leave it.
+#[gpui::test]
+fn the_install_review_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
+    recording(cx);
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    assert!(o.review_open());
+    assert_eq!(o.overlay_depth(), 1);
+
+    let report = audit(o.cx, Some("overlay."));
+    report.assert_clean();
+    assert!(report.dialogs >= 1, "the review is a dialog");
+    assert!(report.interactive > 0);
+    let nodes = names(o.cx);
+    let save = nodes
+        .iter()
+        .find(|(key, _, _)| key.starts_with("overlay.") && key.ends_with(".save"))
+        .expect("the review's Save button")
+        .clone();
+    assert_eq!(save.1, Role::Button);
+    let dialog = save.0.trim_end_matches("save").to_owned();
+    assert!(assert_all_named(&nodes, &dialog) >= 3);
+
+    let focused = |o: &Opened| {
+        o.shell
+            .read_with(o.cx, |shell, _| {
+                shell
+                    .focus()
+                    .zones()
+                    .focused()
+                    .map(|id| id.as_str().to_owned())
+            })
+            .expect("the review holds focus")
+    };
+    for key in [
+        "tab",
+        "tab",
+        "tab",
+        "tab",
+        "shift-tab",
+        "shift-tab",
+        "tab",
+        "tab",
+    ] {
+        o.key(key);
+        let now = focused(&o);
+        assert!(
+            now.starts_with(&dialog),
+            "focus left the review after {key}: {now}"
+        );
+    }
 }

@@ -16,6 +16,8 @@ mod facets;
 pub mod modal;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_a11y;
 
 use std::rc::Rc;
 
