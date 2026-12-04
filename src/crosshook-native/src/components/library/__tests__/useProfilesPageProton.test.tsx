@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtonInstallOption } from '@/types/proton';
-import type { ProtonUpInstallResult, ProtonUpSuggestion } from '@/types/protonup';
+import type { InstallRootDescriptor, ProtonUpInstallResult, ProtonUpSuggestion } from '@/types/protonup';
 import { useProfilesPageProton } from '../profiles/useProfilesPageProton';
 
 const callCommandMock = vi.fn();
@@ -37,6 +37,10 @@ const suggestion: ProtonUpSuggestion = {
   recommended_version: 'GE-Proton9-1',
 };
 
+const writableRoots: InstallRootDescriptor[] = [
+  { kind: 'native-steam', path: '/compat/root', writable: true, reason: null },
+];
+
 function commandNames(): string[] {
   return callCommandMock.mock.calls.map(([name]: [string]) => name);
 }
@@ -67,6 +71,9 @@ describe('useProfilesPageProton', () => {
       }
       if (name === 'protonup_suggest_for_game') {
         return Promise.resolve(suggestion);
+      }
+      if (name === 'protonup_resolve_install_roots') {
+        return Promise.resolve(writableRoots);
       }
       throw new Error(`[test-mock] unhandled command ${name}`);
     });
@@ -230,5 +237,64 @@ describe('useProfilesPageProton', () => {
 
     expect(result.current.suggestionDismissed).toBe(true);
     expect(installRecommendedMock).not.toHaveBeenCalled();
+  });
+
+  describe('suggestion install gate', () => {
+    it('enables the install when the backend reports a writable trusted root, even without a Steam path', async () => {
+      const { result } = renderHookWith({ effectiveSteamClientInstallPath: '' });
+
+      await waitFor(() => {
+        expect(result.current.hasWritableInstallRoot).toBe(true);
+      });
+      expect(callsTo('protonup_resolve_install_roots')).toEqual([[undefined]]);
+    });
+
+    it('lists no install roots without an installable suggestion', async () => {
+      callCommandMock.mockImplementation((name: string) => {
+        if (name === 'list_proton_installs') {
+          return Promise.resolve(unsortedInstalls);
+        }
+        if (name === 'protonup_suggest_for_game') {
+          return Promise.resolve({ status: 'unknown' } satisfies ProtonUpSuggestion);
+        }
+        throw new Error(`[test-mock] unhandled command ${name}`);
+      });
+
+      const { result } = renderHookWith();
+
+      await waitFor(() => {
+        expect(result.current.suggestion).toEqual({ status: 'unknown' });
+      });
+      expect(callsTo('protonup_resolve_install_roots')).toEqual([]);
+      expect(result.current.hasWritableInstallRoot).toBe(false);
+    });
+
+    it.each([
+      ['no root is writable', () => Promise.resolve([{ ...writableRoots[0], writable: false }])],
+      ['the root listing fails', () => Promise.reject(new Error('task failed'))],
+    ])('keeps the install disabled when %s', async (_label, roots) => {
+      callCommandMock.mockImplementation((name: string) => {
+        if (name === 'list_proton_installs') {
+          return Promise.resolve(unsortedInstalls);
+        }
+        if (name === 'protonup_suggest_for_game') {
+          return Promise.resolve(suggestion);
+        }
+        if (name === 'protonup_resolve_install_roots') {
+          return roots();
+        }
+        throw new Error(`[test-mock] unhandled command ${name}`);
+      });
+
+      const { result } = renderHookWith();
+
+      await waitFor(() => {
+        expect(callsTo('protonup_resolve_install_roots')).toHaveLength(1);
+      });
+      await waitFor(() => {
+        expect(result.current.suggestion).toEqual(suggestion);
+      });
+      expect(result.current.hasWritableInstallRoot).toBe(false);
+    });
   });
 });

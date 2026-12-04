@@ -210,8 +210,8 @@ interface HeroProfileEditorSuggestionBannerProps {
   suggestionDismissed: boolean;
   suggestionInstallError: string | null;
   protonUpInstalling: boolean;
-  /** Whether a steam client install path is known (enables install button). */
-  hasEffectiveSteamClientInstallPath: boolean;
+  /** Whether the backend reports a writable trusted install root (enables the install button). */
+  hasWritableInstallRoot: boolean;
   onInstallSuggestedVersion: () => void;
   onDismissSuggestion: () => void;
 }
@@ -224,7 +224,7 @@ export function HeroProfileEditorSuggestionBanner({
   suggestionDismissed,
   suggestionInstallError,
   protonUpInstalling,
-  hasEffectiveSteamClientInstallPath,
+  hasWritableInstallRoot,
   onInstallSuggestedVersion,
   onDismissSuggestion,
 }: HeroProfileEditorSuggestionBannerProps) {
@@ -262,7 +262,8 @@ export function HeroProfileEditorSuggestionBanner({
           type="button"
           className="crosshook-button crosshook-button--small crosshook-button--primary"
           onClick={onInstallSuggestedVersion}
-          disabled={protonUpInstalling || !suggestion.recommended_version || !hasEffectiveSteamClientInstallPath}
+          disabled={protonUpInstalling || !suggestion.recommended_version || !hasWritableInstallRoot}
+          title={hasWritableInstallRoot ? undefined : 'No writable Proton install root found'}
         >
           {protonUpInstalling ? 'Installing…' : 'Install recommended'}
         </button>

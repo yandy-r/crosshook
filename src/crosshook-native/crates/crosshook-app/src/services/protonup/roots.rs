@@ -17,9 +17,11 @@ impl ProtonUpService {
     ///
     /// The result is exactly the trusted set an install accepts: the roots
     /// derived from every backend-discovered Steam root plus the
-    /// home-relative defaults. `_steam_client_install_path` is not consulted;
-    /// a caller-supplied Steam path never adds a root. This is a listing
-    /// only: the result never authorizes a deletion.
+    /// home-relative defaults. `_steam_client_install_path` is deprecated and
+    /// not consulted (kept so the `protonup_resolve_install_roots` IPC
+    /// argument keys stay unchanged; callers pass `None`); a caller-supplied
+    /// Steam path never adds a root. This is a listing only: the result never
+    /// authorizes a deletion.
     ///
     /// # Errors
     /// Task failures only.

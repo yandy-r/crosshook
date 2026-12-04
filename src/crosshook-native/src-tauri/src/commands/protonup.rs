@@ -84,6 +84,10 @@ pub async fn protonup_list_providers(
 }
 
 /// Enumerate candidate install roots, including writability status.
+///
+/// The result is the backend's trusted root set only.
+/// `steam_client_install_path` is deprecated and ignored: the argument stays
+/// accepted so the IPC argument keys are unchanged, and callers should omit it.
 #[tauri::command]
 pub async fn protonup_resolve_install_roots(
     steam_client_install_path: Option<String>,

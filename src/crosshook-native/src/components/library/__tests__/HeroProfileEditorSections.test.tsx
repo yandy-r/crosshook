@@ -365,7 +365,7 @@ describe('HeroProfileEditorSections', () => {
           {...buildBaseProps({
             suggestion,
             suggestionDismissed: false,
-            effectiveSteamClientInstallPath: '/home/user/.steam/steam',
+            hasWritableInstallRoot: true,
           })}
         />
       );
@@ -373,6 +373,26 @@ describe('HeroProfileEditorSections', () => {
       expect(screen.getByRole('status')).toBeInTheDocument();
       expect(screen.getByText(/runtime suggestion/i)).toBeInTheDocument();
       expect(screen.getByText(/GE-Proton9-1/)).toBeInTheDocument();
+    });
+
+    it.each([
+      true,
+      false,
+    ])('install CTA enabled=%s follows the writable trusted root, not the Steam path', (hasWritableInstallRoot) => {
+      const suggestion: ProtonUpSuggestion = {
+        status: 'missing',
+        community_version: 'GE-Proton9-1',
+        recommended_version: 'GE-Proton9-1',
+      };
+
+      render(
+        <HeroProfileEditorSections
+          {...buildBaseProps({ suggestion, suggestionDismissed: false, hasWritableInstallRoot })}
+        />
+      );
+
+      const button = screen.getByRole('button', { name: /install recommended/i });
+      expect((button as HTMLButtonElement).disabled).toBe(!hasWritableInstallRoot);
     });
 
     it('hides suggestion banner when suggestionDismissed is true', () => {
@@ -401,7 +421,7 @@ describe('HeroProfileEditorSections', () => {
           {...buildBaseProps({
             suggestion,
             suggestionDismissed: false,
-            effectiveSteamClientInstallPath: '/home/user/.steam/steam',
+            hasWritableInstallRoot: true,
             onInstallSuggestedVersion,
           })}
         />
@@ -426,7 +446,7 @@ describe('HeroProfileEditorSections', () => {
           {...buildBaseProps({
             suggestion,
             suggestionDismissed: false,
-            effectiveSteamClientInstallPath: '/home/user/.steam/steam',
+            hasWritableInstallRoot: true,
             onDismissSuggestion,
           })}
         />
@@ -449,7 +469,7 @@ describe('HeroProfileEditorSections', () => {
           {...buildBaseProps({
             suggestion,
             suggestionDismissed: false,
-            effectiveSteamClientInstallPath: '/home/user/.steam/steam',
+            hasWritableInstallRoot: true,
             suggestionInstallError: 'ProtonUp installation failed: disk full.',
           })}
         />

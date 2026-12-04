@@ -246,7 +246,7 @@ export function HeroDetailProfilesTab({
               suggestionDismissed={protonState.suggestionDismissed}
               suggestionInstallError={protonState.suggestionInstallError}
               protonUpInstalling={protonState.protonUp.installing}
-              effectiveSteamClientInstallPath={effectiveSteamClientInstallPath}
+              hasWritableInstallRoot={protonState.hasWritableInstallRoot}
               onInstallSuggestedVersion={() => void protonState.handleInstallSuggestedVersion()}
               onDismissSuggestion={() => protonState.setSuggestionDismissed(true)}
               launcherExportSlot={launcherExportSlot}

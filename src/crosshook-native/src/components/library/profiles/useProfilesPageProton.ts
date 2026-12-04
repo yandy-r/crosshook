@@ -3,7 +3,7 @@ import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { useProtonUp } from '@/hooks/useProtonUp';
 import { callCommand } from '@/lib/ipc';
 import type { ProtonInstallOption } from '@/types/proton';
-import type { ProtonUpSuggestion } from '@/types/protonup';
+import type { InstallRootDescriptor, ProtonUpSuggestion } from '@/types/protonup';
 
 function sortProtonInstalls(installs: ProtonInstallOption[]): ProtonInstallOption[] {
   return [...installs].sort((left, right) => {
@@ -35,6 +35,7 @@ export function useProfilesPageProton({
   const [suggestion, setSuggestion] = useState<ProtonUpSuggestion | null>(null);
   const [suggestionDismissed, setSuggestionDismissed] = useState(false);
   const [suggestionInstallError, setSuggestionInstallError] = useState<string | null>(null);
+  const [hasWritableInstallRoot, setHasWritableInstallRoot] = useState(false);
 
   const reloadProtonInstalls = useCallback(async () => {
     const installs = await callCommand<ProtonInstallOption[]>('list_proton_installs', {
@@ -114,6 +115,34 @@ export function useProfilesPageProton({
     };
   }, [effectiveSteamClientInstallPath, gameName, selectedProfile]);
 
+  // The suggestion install goes to the backend's default trusted root, so the
+  // button only needs a writable one; no Steam path is involved. Roots are
+  // listed only for an installable suggestion, and again for each new one.
+  useEffect(() => {
+    if (suggestion?.status !== 'missing' || !suggestion.recommended_version) {
+      setHasWritableInstallRoot(false);
+      return;
+    }
+
+    let active = true;
+
+    async function loadInstallRoots() {
+      try {
+        const roots = await callCommand<InstallRootDescriptor[]>('protonup_resolve_install_roots');
+        if (active) setHasWritableInstallRoot(roots.some((root) => root.writable));
+      } catch {
+        // No listing means no known writable root: keep the install disabled.
+        if (active) setHasWritableInstallRoot(false);
+      }
+    }
+
+    void loadInstallRoots();
+
+    return () => {
+      active = false;
+    };
+  }, [suggestion]);
+
   const handleInstallSuggestedVersion = useCallback(async () => {
     if (!suggestion?.recommended_version) {
       return;
@@ -135,6 +164,7 @@ export function useProfilesPageProton({
 
   return {
     handleInstallSuggestedVersion,
+    hasWritableInstallRoot,
     protonInstalls,
     protonInstallsError,
     protonUp,

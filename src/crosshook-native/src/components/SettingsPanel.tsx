@@ -58,11 +58,7 @@ export function SettingsPanel({
 
           <RunnerSection settings={settings} onPersistSettings={onPersistSettings} />
 
-          <ProtonManagerDefaultsSection
-            settings={settings}
-            steamClientInstallPath={steamClientInstallPath}
-            onPersistSettings={onPersistSettings}
-          />
+          <ProtonManagerDefaultsSection settings={settings} onPersistSettings={onPersistSettings} />
 
           <LoggingAndUiSection settings={settings} onPersistSettings={onPersistSettings} />
 
