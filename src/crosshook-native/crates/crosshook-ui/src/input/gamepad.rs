@@ -35,6 +35,7 @@ mod tests;
 pub use crate::bridge::gamepad::{GamepadDeviceId, PadAxis, PadControl, PadEvent};
 pub use state::{PadState, Transition, ACTIVATE, HYSTERESIS, INITIAL_REPEAT, RELEASE, REPEAT};
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use crosshook_widgets::focus::Dir;
@@ -124,6 +125,9 @@ struct Repeat {
 /// The controller input source: drains the bridge reader and emits [`GamepadIntent`]s.
 pub struct Gamepad {
     state: PadState,
+    /// Direction state of virtual candidates, retained for a virtual-first mirror.
+    /// These candidates never arm repeat timers until they own navigation.
+    virtual_directions: HashMap<GamepadDeviceId, PadState>,
     dedupe: Dedupe,
     controller: Option<ReaderControl>,
     enabled: bool,
@@ -181,6 +185,7 @@ impl Gamepad {
             .map(|controller| cx.spawn(async move |_, _| controller.watch_resume().await));
         Self {
             state: PadState::new(),
+            virtual_directions: HashMap::new(),
             dedupe: Dedupe::default(),
             controller,
             enabled: true,
@@ -205,8 +210,7 @@ impl Gamepad {
     pub(crate) fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.clear();
-            self.dedupe.reset_activity();
+            self.reset_activity();
             self.publish_inventory();
         }
     }
@@ -231,8 +235,7 @@ impl Gamepad {
     pub fn set_window_active(&mut self, active: bool) {
         self.window_active = active;
         if !active {
-            self.clear();
-            self.dedupe.reset_activity();
+            self.reset_activity();
             self.publish_inventory();
         } else if let Some(controller) = &self.controller {
             controller.rescan();
@@ -260,23 +263,25 @@ impl Gamepad {
         let device = match frame.event {
             PadEvent::Devices(devices) => {
                 self.dedupe.inventory(devices);
+                self.virtual_directions
+                    .retain(|id, _| self.dedupe.is_virtual(*id));
                 self.topology_changed(active_before, cx);
                 return;
             }
             PadEvent::Disconnected { device } => {
                 self.dedupe.disconnect(device);
+                self.virtual_directions.remove(&device);
                 self.topology_changed(active_before, cx);
                 return;
             }
             PadEvent::Resumed => {
-                self.dedupe.reset_activity();
-                self.clear();
+                self.reset_activity();
                 self.topology_changed(active_before, cx);
                 return;
             }
             PadEvent::Unavailable => {
                 self.dedupe.inventory(Vec::new());
-                self.clear();
+                self.reset_activity();
                 self.topology_changed(active_before, cx);
                 self.resume = None;
                 self.controller = None;
@@ -289,16 +294,23 @@ impl Gamepad {
         if !self.window_active || !self.enabled {
             return;
         }
+        let virtual_candidate = active_before != Some(device) && self.dedupe.is_virtual(device);
         let mut next = if active_before == Some(device) {
             self.state
         } else {
-            PadState::new()
+            self.virtual_directions
+                .get(&device)
+                .copied()
+                .unwrap_or_default()
         };
         let button = match frame.event {
             PadEvent::ButtonPressed { button, .. } => Some(button),
             _ => None,
         };
         let transition = next.apply(frame.event, now);
+        if virtual_candidate {
+            self.virtual_directions.insert(device, next);
+        }
         let action = match transition {
             Transition::Move { direction, .. } => Some(GamepadIntent::Move(direction)),
             _ => button.and_then(PadControl::intent),
@@ -311,9 +323,20 @@ impl Gamepad {
             self.state.held().is_some(),
             frame.at,
         );
-        let active_changed = active_before != self.dedupe.active();
+        let active = self.dedupe.active();
+        let active_changed = active_before != active;
         if active_changed {
             self.clear();
+            let candidate = active.and_then(|id| self.virtual_directions.remove(&id));
+            if let (false, Some(state), Some(GamepadIntent::Move(direction))) =
+                (decision.track, candidate, action)
+            {
+                if let Some(deadline) = state.deadline().filter(|_| state.held() == Some(direction))
+                {
+                    self.state = state;
+                    self.arm(deadline, cx);
+                }
+            }
         }
         if active_changed || glyph_before != self.dedupe.active_device().map(|d| d.layout) {
             cx.notify();
@@ -405,6 +428,12 @@ impl Gamepad {
             },
             transition => self.follow(transition, cx),
         }
+    }
+
+    fn reset_activity(&mut self) {
+        self.clear();
+        self.virtual_directions.clear();
+        self.dedupe.reset_activity();
     }
 
     /// Ends any hold and cancels the schedule. The generation bump makes a wake that is

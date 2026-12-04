@@ -90,17 +90,22 @@ impl Dedupe {
             })
     }
 
-    fn is_virtual(&self, id: Id) -> bool {
+    pub fn is_virtual(&self, id: Id) -> bool {
         self.devices
             .get(&id)
             .is_some_and(|d| d.class == DeviceClass::SteamVirtual)
     }
 
-    fn observe_button(&mut self, id: Id, intent: GamepadIntent, now: Instant) {
+    fn observe_mirror_edge(
+        &mut self,
+        id: Id,
+        intent: GamepadIntent,
+        now: Instant,
+    ) -> Option<(Id, Id)> {
         let is_virtual = self.is_virtual(id);
         // No identity information means we have no evidence that this is a physical device.
         if !self.devices.contains_key(&id) {
-            return;
+            return None;
         }
         let pair = self
             .buttons
@@ -111,14 +116,13 @@ impl Dedupe {
             .min_by_key(|((other, _), at)| (distance(now, **at), other.0))
             .map(|(&(other, _), _)| other);
         self.buttons.insert((id, intent), now);
-        if let Some(other) = pair {
-            let (physical, virtual_pad) = if is_virtual { (other, id) } else { (id, other) };
-            // Reserve each virtual action for one physical match. Two external pads
-            // pressed near the same virtual edge must not both become mirrors.
-            self.buttons.remove(&(other, intent));
-            self.buttons.remove(&(id, intent));
-            self.mirrors.insert(physical, (virtual_pad, now));
-        }
+        let other = pair?;
+        let (physical, virtual_pad) = if is_virtual { (other, id) } else { (id, other) };
+        // Reserve each virtual action for one physical match.
+        self.buttons.remove(&(other, intent));
+        self.buttons.remove(&(id, intent));
+        self.mirrors.insert(physical, (virtual_pad, now));
+        Some((physical, virtual_pad))
     }
 
     /// Applies a candidate before the direction state commits it. Release and neutral
@@ -132,18 +136,24 @@ impl Dedupe {
         now: Instant,
     ) -> Decision {
         let active_before = self.active();
-        if let Some(action) = action.filter(|_| button_press || self.is_virtual(id)) {
-            self.observe_button(id, action, now);
-        }
+        let mirror = action
+            .filter(|_| button_press || self.is_virtual(id))
+            .and_then(|action| self.observe_mirror_edge(id, action, now));
 
         if active_before.is_some_and(|active| self.suppressed(active)) {
             self.active = None;
         }
         if self.suppressed(id) {
-            // The virtual edge may have arrived first and been rejected by this same
-            // physical pad's active lock. Preserve that edge exactly once.
-            let emit = active_before == Some(id)
-                && action.is_some_and(|action| self.coalesce(id, action, now));
+            // A virtual-first edge could have been rejected by this physical owner's
+            // lock. Transfer ownership now and let that virtual pad continue the hold.
+            let transfer =
+                mirror.filter(|(physical, _)| *physical == id && active_before == Some(id));
+            let emit = if let Some(((_, virtual_pad), action)) = transfer.zip(action) {
+                self.active = Some((virtual_pad, now));
+                self.coalesce(id, action, now)
+            } else {
+                false
+            };
             return Decision { track: false, emit };
         }
 

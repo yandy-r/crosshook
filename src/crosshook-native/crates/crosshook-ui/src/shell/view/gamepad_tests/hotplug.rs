@@ -92,3 +92,47 @@ fn mirrored_input_moves_once_and_hotplug_preserves_focus_and_controller_mode(
     cx.simulate_keystrokes("f6");
     assert_eq!(zone(&h, cx), Zone::Content);
 }
+
+#[gpui::test]
+fn a_virtual_press_that_arrives_first_keeps_repeating_after_mirror_detection(
+    cx: &mut TestAppContext,
+) {
+    use crate::input::gamepad::devices::Device;
+
+    let (h, cx) = open(cx);
+    let virtual_pad = GamepadDeviceId(2);
+    h.send(
+        PadEvent::Devices(vec![
+            (PAD, Device::classify(Some(0x045e), Some(0x0b13), "Xbox")),
+            (
+                virtual_pad,
+                Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad"),
+            ),
+        ]),
+        cx,
+    );
+    to_sidebar(&h, cx);
+    h.send(
+        PadEvent::ButtonPressed {
+            device: virtual_pad,
+            button: PadControl::DPadDown,
+        },
+        cx,
+    );
+    assert_focused(&h, cx, &nav_id(Route::Library));
+    advance(cx, 10);
+    h.send(pressed(PadControl::DPadDown), cx);
+    assert_focused(&h, cx, &nav_id(Route::Install));
+    assert!(h.repeating(cx));
+
+    advance(cx, 400);
+    assert_focused(&h, cx, &nav_id(Route::Health));
+    h.send(
+        PadEvent::ButtonReleased {
+            device: virtual_pad,
+            button: PadControl::DPadDown,
+        },
+        cx,
+    );
+    assert!(!h.repeating(cx));
+}
