@@ -13,6 +13,7 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use super::*;
 use crate::bridge::{LocalFuture, StartupJob, VersionPort};
 use crate::screens::hero::trainer_tab::TrainerVersion;
+use crate::screens::hero::HeroEvent;
 
 #[derive(Default)]
 struct VersionBackend {
@@ -118,12 +119,23 @@ fn mark_as_verified_clears_the_mismatch_badge_without_a_restart(cx: &mut TestApp
     assert_eq!(shown(&view, cx), Some(VersionStatus::GameUpdated));
     assert!(badge_drawn(cx, "hero.trainer.version.badge:Game Updated"));
     assert_eq!(fake.0.borrow().checks, ["alpha"]);
+    let emitted = Rc::new(RefCell::new(Vec::new()));
+    let sink = emitted.clone();
+    let hero_entity = hero(&view, cx);
+    let _subscription = cx.update(|_, cx| {
+        cx.subscribe(&hero_entity, move |_, event: &HeroEvent, _| {
+            if let HeroEvent::VersionWritten(profile) = event {
+                sink.borrow_mut().push(profile.clone());
+            }
+        })
+    });
 
     focus(&view, cx, "hero.trainer.version.acknowledge");
     cx.simulate_keystrokes("enter");
     settle(cx);
 
     assert_eq!(fake.0.borrow().acks, ["alpha"]);
+    assert_eq!(*emitted.borrow(), ["alpha"], "the shell is told once");
     assert_eq!(shown(&view, cx), Some(VersionStatus::Matched));
     assert!(badge_drawn(cx, "hero.trainer.version.badge:Matched"));
     assert!(!badge_drawn(cx, "hero.trainer.version.badge:Game Updated"));

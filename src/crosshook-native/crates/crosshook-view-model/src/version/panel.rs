@@ -123,6 +123,9 @@ pub struct VersionPanel {
     ack_error: Option<String>,
     /// A failure to raise once as an alert (the UI takes it).
     alert: Option<&'static str>,
+    /// A profile whose version metadata this panel just wrote (the UI takes it to
+    /// tell other screens: the service publishes no app event for these writes).
+    written: Option<String>,
     notice: Option<&'static str>,
 }
 
@@ -218,6 +221,11 @@ impl VersionPanel {
     /// Takes the alert raised by the last answer, if any (shown once, as a toast).
     pub fn take_alert(&mut self) -> Option<&'static str> {
         self.alert.take()
+    }
+
+    /// Takes the profile a set or acknowledge just wrote, if any.
+    pub fn take_written(&mut self) -> Option<String> {
+        self.written.take()
     }
 
     /// The last success confirmation.
@@ -323,6 +331,7 @@ impl VersionPanel {
             Ok(()) => {
                 self.input.clear();
                 self.notice = Some(VERSION_SAVED);
+                self.written = self.profile.clone();
                 self.refresh()
             }
             Err(error) => {
@@ -366,6 +375,7 @@ impl VersionPanel {
                     }
                 }
                 self.notice = Some(VERIFIED);
+                self.written = self.profile.clone();
                 self.refresh()
             }
             Err(error) => {

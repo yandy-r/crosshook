@@ -60,7 +60,7 @@ fn mismatched() -> Script<VersionPanel> {
 
 #[test]
 fn a_mismatch_badge_is_cleared_by_acknowledging() {
-    let _ = mismatched()
+    let mut panel = mismatched()
         .assert_state(|p| {
             assert_eq!(p.badge(), Some(VersionBadge::Mismatch));
             assert_eq!(p.status(), Some(VersionStatus::GameUpdated));
@@ -99,7 +99,11 @@ fn a_mismatch_badge_is_cleared_by_acknowledging() {
         .assert_state(|p| {
             assert_eq!(p.badge(), Some(VersionBadge::Match));
             assert!(!p.refreshing());
-        });
+        })
+        .into_inner();
+    // Other screens learn of the write once.
+    assert_eq!(panel.take_written().as_deref(), Some("game"));
+    assert_eq!(panel.take_written(), None);
 }
 
 #[test]

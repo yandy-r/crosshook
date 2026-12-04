@@ -44,6 +44,9 @@ pub struct TrainerVersion {
     input: Option<Entity<TextInputState>>,
     /// The window's overlays, for the acknowledge failure toast.
     overlays: Option<Overlays>,
+    /// Told the profile after a successful set or acknowledge, so screens that keep
+    /// version status (Health) re-read it.
+    on_written: Option<Rc<dyn Fn(String, &mut App)>>,
 }
 
 impl TrainerVersion {
@@ -57,6 +60,7 @@ impl TrainerVersion {
             clipboard,
             input: None,
             overlays: None,
+            on_written: None,
         }
     }
 
@@ -68,6 +72,20 @@ impl TrainerVersion {
     /// Gives the section the window's overlays (failure toasts).
     pub fn set_overlays(&mut self, overlays: Overlays) {
         self.overlays = Some(overlays);
+    }
+
+    /// Sets the callback told about successful version writes.
+    pub fn set_on_written(&mut self, on_written: Rc<dyn Fn(String, &mut App)>) {
+        self.on_written = Some(on_written);
+    }
+
+    /// Reports a write the panel just made, then raises a failure it reported.
+    fn after_reduce(&mut self, cx: &mut Context<Self>) {
+        if let (Some(profile), Some(on_written)) = (self.vm.take_written(), self.on_written.clone())
+        {
+            on_written(profile, cx);
+        }
+        self.raise_alert(cx);
     }
 
     /// Raises a failure the panel reported as an error toast (sticky; Classic's alert).
@@ -84,7 +102,7 @@ impl TrainerVersion {
                 self,
                 intent,
                 |s: &mut Self| &mut s.vm,
-                Self::raise_alert,
+                Self::after_reduce,
                 &runner,
                 cx,
             ),

@@ -373,6 +373,18 @@ impl Shell {
                 };
                 self.overlays.toast(spec, cx);
             }
+            HeroEvent::VersionWritten(_) => {
+                // The retained Health dashboard re-validates (and drops Check All
+                // Versions results that predate the write).
+                if let Some(health) = &self.health {
+                    health.update(cx, |screen, cx| {
+                        screen.send(
+                            crosshook_view_model::health::HealthIntent::ProfilesChanged,
+                            cx,
+                        );
+                    });
+                }
+            }
             HeroEvent::ToggleFavorite(game) => {
                 if let Some(library) = &self.library {
                     let game = game.clone();
