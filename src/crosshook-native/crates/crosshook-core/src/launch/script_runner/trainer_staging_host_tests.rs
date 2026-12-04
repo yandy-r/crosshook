@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use super::super::trainer_staging_host::{choose_staging_route, stage_on_host_with, StagingRoute};
 use super::{stage_trainer_into_prefix_with, STAGED_TRAINER_ROOT};
+
+const HOST_ONLY_PREFIX: &str = "/crosshook-yan1877-host-only/prefix";
 use crate::platform::FakeHostPathProbe;
 
 const HOST_ONLY_TRAINER: &str = "/crosshook-yan1877-host-only/trainers/MyTrainer.exe";
@@ -15,7 +17,12 @@ fn a_trainer_visible_only_on_the_host_is_staged_on_the_host_under_flatpak() {
     assert!(!Path::new(HOST_ONLY_TRAINER).exists());
     let probe = FakeHostPathProbe::default().with_file(HOST_ONLY_TRAINER);
     assert_eq!(
-        choose_staging_route(Path::new(HOST_ONLY_TRAINER), &probe, true),
+        choose_staging_route(
+            Path::new(HOST_ONLY_TRAINER),
+            std::env::temp_dir().as_path(),
+            &probe,
+            true
+        ),
         StagingRoute::Host
     );
 }
@@ -27,11 +34,11 @@ fn a_trainer_the_sandbox_sees_keeps_the_sandbox_route() {
     fs::write(&trainer, b"trainer").expect("trainer");
     let probe = FakeHostPathProbe::default().with_file(&trainer.to_string_lossy());
     assert_eq!(
-        choose_staging_route(&trainer, &probe, true),
+        choose_staging_route(&trainer, temp_dir.path(), &probe, true),
         StagingRoute::Sandbox
     );
     assert_eq!(
-        choose_staging_route(&trainer, &probe, false),
+        choose_staging_route(&trainer, temp_dir.path(), &probe, false),
         StagingRoute::Sandbox
     );
 }
@@ -40,17 +47,49 @@ fn a_trainer_the_sandbox_sees_keeps_the_sandbox_route() {
 fn outside_flatpak_or_missing_on_the_host_keeps_the_sandbox_route() {
     let probe = FakeHostPathProbe::default().with_file(HOST_ONLY_TRAINER);
     assert_eq!(
-        choose_staging_route(Path::new(HOST_ONLY_TRAINER), &probe, false),
+        choose_staging_route(
+            Path::new(HOST_ONLY_TRAINER),
+            Path::new(HOST_ONLY_PREFIX),
+            &probe,
+            false
+        ),
         StagingRoute::Sandbox
     );
     assert_eq!(
         choose_staging_route(
             Path::new(HOST_ONLY_TRAINER),
+            std::env::temp_dir().as_path(),
             &FakeHostPathProbe::default(),
             true
         ),
         StagingRoute::Sandbox
     );
+}
+
+#[test]
+fn a_visible_trainer_with_a_prefix_visible_only_on_the_host_is_staged_on_the_host() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let trainer = temp_dir.path().join("MyTrainer.exe");
+    fs::write(&trainer, b"trainer").expect("trainer");
+    let probe = FakeHostPathProbe::default().with_dir(HOST_ONLY_PREFIX);
+    assert_eq!(
+        choose_staging_route(&trainer, Path::new(HOST_ONLY_PREFIX), &probe, true),
+        StagingRoute::Host
+    );
+}
+
+#[test]
+fn a_host_only_trainer_under_flatpak_dispatches_to_the_host_script() {
+    // The host route builds `flatpak-spawn --host ... sh`; outside a sandbox
+    // that run fails, and the fixed host-staging error (not the sandbox
+    // route's `NotFound`) proves the dispatch took the host arm.
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let probe = FakeHostPathProbe::default().with_file(HOST_ONLY_TRAINER);
+    let error =
+        stage_trainer_into_prefix_with(temp_dir.path(), Path::new(HOST_ONLY_TRAINER), &probe, true)
+            .expect_err("no flatpak-spawn host in tests");
+    assert_eq!(error.to_string(), "trainer staging on the host failed");
+    assert!(!temp_dir.path().join("drive_c").exists());
 }
 
 #[test]
@@ -172,10 +211,15 @@ fn host_staging_script_matches_the_sandbox_staging_result() {
 fn host_staging_failure_is_path_free() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let missing = temp_dir.path().join("missing/MyTrainer.exe");
+    let staged = temp_dir
+        .path()
+        .join("drive_c")
+        .join(STAGED_TRAINER_ROOT)
+        .join("MyTrainer");
     let error = stage_on_host_with(
         &missing,
         missing.parent().expect("parent"),
-        &temp_dir.path().join("staged"),
+        &staged,
         std::ffi::OsStr::new("MyTrainer.exe"),
         false,
     )
@@ -194,4 +238,23 @@ fn host_staging_refuses_relative_paths_before_running_anything() {
     )
     .expect_err("relative path");
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+}
+
+#[test]
+fn host_staging_refuses_a_staged_directory_outside_the_staged_trainer_root() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let source = build_trainer_source(temp_dir.path());
+    let victim = temp_dir.path().join("victim");
+    fs::create_dir_all(&victim).expect("victim");
+    fs::write(victim.join("keep.txt"), b"keep").expect("keep");
+    let error = stage_on_host_with(
+        &source.join("MyTrainer.exe"),
+        &source,
+        &victim,
+        std::ffi::OsStr::new("MyTrainer.exe"),
+        false,
+    )
+    .expect_err("guarded destination");
+    assert_eq!(error.to_string(), "trainer staging on the host failed");
+    assert!(victim.join("keep.txt").exists());
 }

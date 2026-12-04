@@ -42,7 +42,7 @@ pub(super) fn build_cleared_variables<'a>(
 /// Builds trainer info. Returns `None` if trainer path is empty or native method.
 ///
 /// For `copy_to_prefix` mode, computes the staged path via string manipulation
-/// without calling `stage_trainer_into_prefix()` (which has side effects).
+/// without calling `stage_trainer_into_prefix_with()` (which has side effects).
 pub(super) fn build_trainer_info(
     request: &LaunchRequest,
     method: &str,

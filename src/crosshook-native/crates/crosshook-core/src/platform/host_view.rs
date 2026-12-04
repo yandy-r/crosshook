@@ -11,26 +11,32 @@
 use std::io;
 use std::path::Path;
 use std::process::{Command as StdCommand, Stdio};
+use std::time::Duration;
 
 use super::detect::normalize_flatpak_host_path;
-use super::gateway::host_std_command_with;
+use super::gateway::host_std_command_lifecycle_with;
 use super::host_fs::{
     is_executable_file_sync, normalized_path_exists_on_host, normalized_path_is_dir,
     normalized_path_is_dir_on_host, normalized_path_is_executable_file,
-    normalized_path_is_executable_file_on_host, normalized_path_is_file_on_host,
+    normalized_path_is_executable_file_on_host, normalized_path_is_file_on_host, run_bounded,
 };
 
-/// Host-side view of a path. Every method takes an already normalized path.
-pub trait HostPathProbe {
+/// Host-side view of a path. Every method takes an already normalized,
+/// absolute path; outside Flatpak the production probe checks it locally.
+pub(crate) trait HostPathProbe {
+    /// The path exists on the host (any file type).
     fn exists_on_host(&self, path: &str) -> bool;
+    /// The path is a regular file on the host.
     fn is_file_on_host(&self, path: &str) -> bool;
+    /// The path is a directory on the host.
     fn is_dir_on_host(&self, path: &str) -> bool;
+    /// The path is an executable regular file on the host.
     fn is_executable_file_on_host(&self, path: &str) -> bool;
 }
 
 /// The production probe: the `normalized_path_*_on_host` checks.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GatewayHostPathProbe;
+pub(crate) struct GatewayHostPathProbe;
 
 impl HostPathProbe for GatewayHostPathProbe {
     fn exists_on_host(&self, path: &str) -> bool {
@@ -55,7 +61,7 @@ fn normalized_probe_path(raw_path: &str) -> String {
 }
 
 /// True when `raw_path` exists in the sandbox view or on the host.
-pub fn path_exists_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
+pub(crate) fn path_exists_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
     let original = raw_path.trim();
     if original.is_empty() {
         return false;
@@ -68,7 +74,7 @@ pub fn path_exists_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &st
 }
 
 /// True when `raw_path` is a regular file in the sandbox view or on the host.
-pub fn path_is_file_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
+pub(crate) fn path_is_file_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
     let original = raw_path.trim();
     if original.is_empty() {
         return false;
@@ -82,7 +88,7 @@ pub fn path_is_file_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &s
 }
 
 /// True when `raw_path` is a directory in the sandbox view or on the host.
-pub fn path_is_dir_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
+pub(crate) fn path_is_dir_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
     let original = raw_path.trim();
     if original.is_empty() {
         return false;
@@ -97,7 +103,10 @@ pub fn path_is_dir_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &st
 
 /// True when `raw_path` is an executable regular file in the sandbox view or
 /// on the host.
-pub fn path_is_executable_visible_or_host_with(probe: &dyn HostPathProbe, raw_path: &str) -> bool {
+pub(crate) fn path_is_executable_visible_or_host_with(
+    probe: &dyn HostPathProbe,
+    raw_path: &str,
+) -> bool {
     let original = raw_path.trim();
     if original.is_empty() {
         return false;
@@ -112,30 +121,31 @@ pub fn path_is_executable_visible_or_host_with(probe: &dyn HostPathProbe, raw_pa
 }
 
 /// [`path_exists_visible_or_host_with`] with the gateway probe.
-pub fn path_exists_visible_or_host(raw_path: &str) -> bool {
+pub(crate) fn path_exists_visible_or_host(raw_path: &str) -> bool {
     path_exists_visible_or_host_with(&GatewayHostPathProbe, raw_path)
 }
 
 /// [`path_is_file_visible_or_host_with`] with the gateway probe.
-pub fn path_is_file_visible_or_host(raw_path: &str) -> bool {
+pub(crate) fn path_is_file_visible_or_host(raw_path: &str) -> bool {
     path_is_file_visible_or_host_with(&GatewayHostPathProbe, raw_path)
 }
 
 /// [`path_is_dir_visible_or_host_with`] with the gateway probe.
-pub fn path_is_dir_visible_or_host(raw_path: &str) -> bool {
+pub(crate) fn path_is_dir_visible_or_host(raw_path: &str) -> bool {
     path_is_dir_visible_or_host_with(&GatewayHostPathProbe, raw_path)
 }
 
 /// [`path_is_executable_visible_or_host_with`] with the gateway probe.
-pub fn path_is_executable_visible_or_host(raw_path: &str) -> bool {
+pub(crate) fn path_is_executable_visible_or_host(raw_path: &str) -> bool {
     path_is_executable_visible_or_host_with(&GatewayHostPathProbe, raw_path)
 }
 
-/// Why [`ensure_directory_visible_or_host_with`] failed. The texts are fixed
-/// and path-free; the host `mkdir`'s stderr (which quotes the path) is
-/// discarded.
+/// Why [`ensure_directory_visible_or_host_with`] failed. No variant carries a
+/// path: a sandbox-side failure keeps the `io::Error` text (as before), and a
+/// host-side failure is [`HOST_DIRECTORY_CREATION_FAILED`] (the host `mkdir`'s
+/// stderr, which quotes the path, is discarded).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EnsureDirectoryError {
+pub(crate) enum EnsureDirectoryError {
     /// The path exists (in the sandbox view or on the host) but is not a directory.
     ExistsAsFile,
     /// Creating the directory failed; the message carries no path.
@@ -143,7 +153,10 @@ pub enum EnsureDirectoryError {
 }
 
 /// Fixed text for a failed host-side directory creation.
-pub const HOST_DIRECTORY_CREATION_FAILED: &str = "host directory creation failed";
+pub(crate) const HOST_DIRECTORY_CREATION_FAILED: &str = "host directory creation failed";
+
+/// How long the host `mkdir -p` may take before it is killed.
+const HOST_MKDIR_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Makes sure `path` is a directory where it will be used, creating it if needed.
 ///
@@ -151,7 +164,8 @@ pub const HOST_DIRECTORY_CREATION_FAILED: &str = "host directory creation failed
 /// Flatpak, a path the sandbox cannot see (a pick outside the granted
 /// filesystems) is checked with `probe` and created with `mkdir -p` on the
 /// host through the platform gateway, because Proton and Wine use it there.
-pub fn ensure_directory_visible_or_host_with(
+/// `path` must already be normalized.
+pub(crate) fn ensure_directory_visible_or_host_with(
     path: &Path,
     probe: &dyn HostPathProbe,
     flatpak: bool,
@@ -176,25 +190,19 @@ pub fn ensure_directory_visible_or_host_with(
     if probe.exists_on_host(&probe_path) {
         return Err(EnsureDirectoryError::ExistsAsFile);
     }
-    let mut command = host_mkdir_command(path, flatpak).map_err(|_| {
-        EnsureDirectoryError::CreationFailed(HOST_DIRECTORY_CREATION_FAILED.to_string())
-    })?;
-    match command.status() {
-        Ok(status) if status.success() => Ok(()),
-        _ => Err(EnsureDirectoryError::CreationFailed(
-            HOST_DIRECTORY_CREATION_FAILED.to_string(),
-        )),
-    }
+    host_mkdir_command(path, flatpak)
+        .and_then(|command| run_bounded(command, HOST_MKDIR_TIMEOUT))
+        .map_err(|error| {
+            tracing::warn!(kind = ?error.kind(), "host directory creation failed");
+            EnsureDirectoryError::CreationFailed(HOST_DIRECTORY_CREATION_FAILED.to_string())
+        })
 }
 
-/// [`ensure_directory_visible_or_host_with`] with the gateway probe and the
-/// runtime Flatpak decision.
-pub fn ensure_directory_visible_or_host(path: &Path) -> Result<(), EnsureDirectoryError> {
-    ensure_directory_visible_or_host_with(path, &GatewayHostPathProbe, super::is_flatpak())
-}
-
-/// `mkdir -p -- <path>` through the gateway (on the host under Flatpak).
-/// `path` must be absolute; a relative path is refused before anything runs.
+/// `mkdir -p -- <path>` through the lifecycle gateway (on the host under
+/// Flatpak, bound to this process with `--watch-bus` so a timeout kill also
+/// ends the host `mkdir`). `flatpak` is always true in production; tests pass
+/// it to inspect the argv. `path` must be absolute; a relative path is refused
+/// before anything runs.
 pub(crate) fn host_mkdir_command(path: &Path, flatpak: bool) -> io::Result<StdCommand> {
     if !path.is_absolute() {
         return Err(io::Error::new(
@@ -202,7 +210,7 @@ pub(crate) fn host_mkdir_command(path: &Path, flatpak: bool) -> io::Result<StdCo
             HOST_DIRECTORY_CREATION_FAILED,
         ));
     }
-    let mut command = host_std_command_with("mkdir", flatpak);
+    let mut command = host_std_command_lifecycle_with("mkdir", flatpak);
     command
         .arg("-p")
         .arg("--")

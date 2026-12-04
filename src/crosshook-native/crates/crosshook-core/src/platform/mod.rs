@@ -44,13 +44,12 @@ pub use host_fs::{
     normalized_path_is_executable_file, normalized_path_is_executable_file_on_host,
     normalized_path_is_file, normalized_path_is_file_on_host,
 };
-pub use host_view::{
-    ensure_directory_visible_or_host, ensure_directory_visible_or_host_with,
-    path_exists_visible_or_host, path_exists_visible_or_host_with, path_is_dir_visible_or_host,
+pub(crate) use host_view::{
+    ensure_directory_visible_or_host_with, path_exists_visible_or_host,
+    path_exists_visible_or_host_with, path_is_dir_visible_or_host,
     path_is_dir_visible_or_host_with, path_is_executable_visible_or_host,
     path_is_executable_visible_or_host_with, path_is_file_visible_or_host,
     path_is_file_visible_or_host_with, EnsureDirectoryError, GatewayHostPathProbe, HostPathProbe,
-    HOST_DIRECTORY_CREATION_FAILED,
 };
 pub use picked_path::{
     resolve_picked_host_path_default, resolve_picked_sandbox_path, HostPathError, PickedPathUse,
@@ -63,11 +62,11 @@ pub use xdg::override_xdg_for_flatpak_host_access;
 pub(crate) use env::{EnvSink, SystemEnv};
 pub(crate) use gateway::{
     host_command_with_env_and_directory_inner, host_command_with_env_and_directory_lifecycle_inner,
-    host_std_command_with, is_safe_host_path_lookup_name,
+    host_std_command_lifecycle_with, is_safe_host_path_lookup_name,
 };
-pub(crate) use host_fs::host_read_file_bytes_bounded;
+pub(crate) use host_fs::{host_read_file_bytes_bounded, run_bounded};
 #[cfg(test)]
-pub(crate) use host_view::FakeHostPathProbe;
+pub(crate) use host_view::{FakeHostPathProbe, HOST_DIRECTORY_CREATION_FAILED};
 pub(crate) use steam_deck::read_host_os_release_body;
 
 /// Flatpak desktop-portal contracts (GameMode PID registration, Background

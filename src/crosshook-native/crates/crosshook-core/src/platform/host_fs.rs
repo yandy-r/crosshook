@@ -215,21 +215,16 @@ pub(crate) fn drain_bounded_with(
     };
     let drain = std::thread::spawn(move || keep_first_bytes(&mut stdout, cap));
 
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {}
-            Err(error) => {
-                stop(child, drain);
-                return Err(io::Error::new(error.kind(), HOST_READ_FAILED));
-            }
-        }
-        if Instant::now() >= deadline {
+    let status = match wait_with_deadline(&mut child, timeout) {
+        Ok(Some(status)) => status,
+        Ok(None) => {
             stop(child, drain);
             return Err(io::Error::new(io::ErrorKind::TimedOut, HOST_READ_TIMED_OUT));
         }
-        std::thread::sleep(HOST_FILE_READ_POLL);
+        Err(error) => {
+            stop(child, drain);
+            return Err(io::Error::new(error.kind(), HOST_READ_FAILED));
+        }
     };
 
     let bytes = drain
@@ -239,6 +234,52 @@ pub(crate) fn drain_bounded_with(
         return Err(io::Error::other(HOST_READ_FAILED));
     }
     Ok(bytes)
+}
+
+/// Polls `child` until it exits or `timeout` passes; `Ok(None)` means it is
+/// still running at the deadline (the caller kills it).
+pub(crate) fn wait_with_deadline(
+    child: &mut Child,
+    timeout: Duration,
+) -> io::Result<Option<std::process::ExitStatus>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        std::thread::sleep(HOST_FILE_READ_POLL);
+    }
+}
+
+/// Runs `cmd` (stdio already configured by the caller) to completion within
+/// `timeout`. A child still running at the deadline is killed and reaped and
+/// the run fails with [`io::ErrorKind::TimedOut`]; a non-zero exit fails with
+/// [`io::ErrorKind::Other`]. Errors carry no command output; callers map them
+/// to their own fixed, path-free texts. Build `cmd` with
+/// [`host_std_command_lifecycle_with`] so a kill under Flatpak also ends the
+/// host process.
+pub(crate) fn run_bounded(mut cmd: StdCommand, timeout: Duration) -> io::Result<()> {
+    let mut child = cmd.spawn()?;
+    match wait_with_deadline(&mut child, timeout) {
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(status)) => Err(io::Error::other(format!(
+            "exited with status {:?}",
+            status.code()
+        ))),
+        Ok(None) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"))
+        }
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(error)
+        }
+    }
 }
 
 /// Kills a child that must not keep running and reaps it, which closes its

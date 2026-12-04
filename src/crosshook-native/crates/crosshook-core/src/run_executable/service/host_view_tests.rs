@@ -1,6 +1,7 @@
 //! Validation and prefix provisioning for picks visible only on the host
 //! (YAN-1877).
 
+use super::adhoc_prefix::provision_prefix_with;
 use super::runner::prepare_run_executable_with;
 use super::validation::validate_run_executable_request_with;
 use crate::platform::FakeHostPathProbe;
@@ -101,7 +102,7 @@ fn prepare_run_executable_accepts_a_host_only_prefix_under_flatpak() {
 }
 
 #[test]
-fn prepare_run_executable_rejects_a_host_only_prefix_file_under_flatpak() {
+fn prepare_run_executable_rejects_a_host_only_prefix_file_in_validation() {
     let adhoc_root = tempdir().expect("adhoc root");
     let probe = host_view().with_file(&host_only("prefix-file"));
     let mut request = host_only_request();
@@ -126,4 +127,33 @@ fn prepare_run_executable_still_creates_the_throwaway_prefix_in_the_adhoc_root()
     assert!(prepared.is_throwaway);
     assert!(prepared.prefix_path.starts_with(adhoc_root.path()));
     assert!(prepared.prefix_path.is_dir());
+}
+
+#[test]
+fn provision_prefix_maps_a_host_only_file_to_the_existing_error_text() {
+    let probe = host_view().with_file(&host_only("prefix-file"));
+    let prefix = host_only("prefix-file");
+    assert_eq!(
+        provision_prefix_with(Path::new(&prefix), &probe, true),
+        Err(RunExecutableError::PrefixCreationFailed {
+            path: prefix.clone().into(),
+            message: "Path exists but is not a directory.".to_string(),
+        })
+    );
+}
+
+#[test]
+fn provision_prefix_creates_a_missing_host_only_prefix_on_the_host() {
+    // Nothing is visible anywhere, so the host `mkdir -p` runs through
+    // `flatpak-spawn`; outside a sandbox it fails with the fixed host text,
+    // which proves the host branch ran and nothing was created locally.
+    let prefix = host_only("new-prefix");
+    assert_eq!(
+        provision_prefix_with(Path::new(&prefix), &FakeHostPathProbe::default(), true),
+        Err(RunExecutableError::PrefixCreationFailed {
+            path: prefix.clone().into(),
+            message: crate::platform::HOST_DIRECTORY_CREATION_FAILED.to_string(),
+        })
+    );
+    assert!(!Path::new(HOST_ONLY).exists());
 }

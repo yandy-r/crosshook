@@ -2,13 +2,10 @@ use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-use crate::platform::{
-    ensure_directory_visible_or_host_with, normalize_flatpak_host_path, EnsureDirectoryError,
-    GatewayHostPathProbe, HostPathProbe,
-};
+use crate::platform::{normalize_flatpak_host_path, GatewayHostPathProbe, HostPathProbe};
 use crate::run_executable::{RunExecutableError, RunExecutableRequest};
 
-use super::adhoc_prefix::{provision_prefix, resolve_adhoc_prefix_path};
+use super::adhoc_prefix::{provision_prefix_with, resolve_adhoc_prefix_path};
 use super::command_builder::build_run_executable_command;
 use super::validation::validate_run_executable_request_with;
 
@@ -70,33 +67,12 @@ pub(crate) fn prepare_run_executable_with(
         PathBuf::from(normalize_flatpak_host_path(&request.prefix_path))
     };
 
-    if is_throwaway {
-        provision_prefix(&prefix_path)?;
-    } else {
-        provision_picked_prefix(&prefix_path, probe, flatpak)?;
-    }
+    provision_prefix_with(&prefix_path, probe, flatpak && !is_throwaway)?;
     let command = build_run_executable_command(request, &prefix_path);
 
     Ok(PreparedRunExecutable {
         command,
         prefix_path,
         is_throwaway,
-    })
-}
-
-fn provision_picked_prefix(
-    prefix_path: &Path,
-    probe: &dyn HostPathProbe,
-    flatpak: bool,
-) -> Result<(), RunExecutableError> {
-    ensure_directory_visible_or_host_with(prefix_path, probe, flatpak).map_err(|error| {
-        let message = match error {
-            EnsureDirectoryError::ExistsAsFile => "Path exists but is not a directory.".to_string(),
-            EnsureDirectoryError::CreationFailed(message) => message,
-        };
-        RunExecutableError::PrefixCreationFailed {
-            path: prefix_path.to_path_buf(),
-            message,
-        }
     })
 }

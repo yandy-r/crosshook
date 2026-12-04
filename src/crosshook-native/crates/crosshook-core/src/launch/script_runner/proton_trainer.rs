@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use super::common::{gamescope_pid_capture_for, prepare_gamescope_launch, should_skip_gamescope};
 use super::proton_resolution::resolve_launch_proton_path;
-use super::trainer_staging::stage_trainer_into_prefix;
+use super::trainer_staging::stage_trainer_into_prefix_with;
 use super::umu::{
     point_umu_wineprefix_at_compat_data, proton_path_dirname, resolved_umu_game_id_for_env,
     resolved_umu_store_for_env, should_use_umu, warn_on_umu_fallback,
@@ -17,6 +17,7 @@ use crate::launch::runtime_helpers::{
     resolve_effective_working_directory, ProtonInvocation,
 };
 use crate::launch::{LaunchRequest, METHOD_PROTON_RUN, WINE_ENV_VARS_TO_CLEAR};
+use crate::platform::GatewayHostPathProbe;
 use crate::platform::{self, normalize_flatpak_host_path};
 use crate::profile::TrainerLoadingMode;
 
@@ -87,9 +88,11 @@ pub(crate) fn build_proton_trainer_command_inner(
     );
     let trainer_launch_path = match request.trainer_loading_mode {
         TrainerLoadingMode::SourceDirectory => normalized_trainer_host_path.trim().to_string(),
-        TrainerLoadingMode::CopyToPrefix => stage_trainer_into_prefix(
+        TrainerLoadingMode::CopyToPrefix => stage_trainer_into_prefix_with(
             Path::new(normalized_prefix_path.trim()),
             Path::new(normalized_trainer_host_path.trim()),
+            &GatewayHostPathProbe,
+            flatpak,
         )?,
     };
 

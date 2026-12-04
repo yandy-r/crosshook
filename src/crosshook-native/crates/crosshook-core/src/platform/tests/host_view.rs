@@ -95,6 +95,20 @@ fn ensure_directory_handles_sandbox_visible_paths_locally() {
 }
 
 #[test]
+fn ensure_directory_runs_the_host_mkdir_when_nothing_sees_the_path_under_flatpak() {
+    // Outside a sandbox the `flatpak-spawn` run fails; the fixed host text
+    // proves the host branch ran and nothing was created locally.
+    let dir = format!("{HOST_ONLY}/new-prefix");
+    assert_eq!(
+        ensure_directory_visible_or_host_with(Path::new(&dir), &FakeHostPathProbe::default(), true),
+        Err(EnsureDirectoryError::CreationFailed(
+            HOST_DIRECTORY_CREATION_FAILED.to_string()
+        ))
+    );
+    assert!(!Path::new(HOST_ONLY).exists());
+}
+
+#[test]
 fn host_mkdir_command_is_mkdir_p_through_the_gateway() {
     let flatpak = host_mkdir_command(Path::new("/srv/games/prefix"), true).expect("command");
     let argv: Vec<String> = std::iter::once(flatpak.get_program())
@@ -103,6 +117,7 @@ fn host_mkdir_command_is_mkdir_p_through_the_gateway() {
         .collect();
     assert_eq!(argv.first().map(String::as_str), Some("flatpak-spawn"));
     assert!(argv.contains(&"--host".to_string()));
+    assert!(argv.contains(&"--watch-bus".to_string()));
     assert!(argv.ends_with(&[
         "mkdir".to_string(),
         "-p".to_string(),

@@ -286,11 +286,11 @@ fn validate_proton_path(
         return Err(InstallGameValidationError::ProtonPathNotAbsolute);
     }
 
-    if path_is_executable_visible_or_host_with(probe, path) {
+    if path_is_executable_visible_or_host_with(probe, normalized_path.trim()) {
         return Ok(());
     }
 
-    if !path_exists_visible_or_host_with(probe, path) {
+    if !path_exists_visible_or_host_with(probe, normalized_path.trim()) {
         return Err(InstallGameValidationError::ProtonPathMissing);
     }
     Err(InstallGameValidationError::ProtonPathNotExecutable)
