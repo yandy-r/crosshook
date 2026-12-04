@@ -95,6 +95,9 @@ pub struct LaunchFlow {
     target_generation: u64,
     /// A launch requested before the target loaded; it runs once the target arrives.
     pending_launch: Option<LaunchAction>,
+    /// Bumped per reset and profile switch; a launch still waiting on option writes
+    /// starts only while its generation is current.
+    launch_generation: u64,
     gate: DepGate,
     prefix_deps: Option<Entity<PrefixDepsPanel>>,
     gate_modal: Option<ModalId>,
@@ -182,6 +185,7 @@ impl LaunchFlow {
             target: None,
             target_generation: 0,
             pending_launch: None,
+            launch_generation: 0,
             before_launch: None,
             gate: DepGate::default(),
             prefix_deps,
@@ -322,6 +326,7 @@ impl LaunchFlow {
         self.profile = name.clone();
         self.target = None;
         self.pending_launch = None;
+        self.launch_generation += 1;
         self.warnings.reduce(WarningsIntent::Clear);
         self.diagnostic = None;
         let _ = self.cancel_preview();
@@ -485,6 +490,8 @@ impl LaunchFlow {
         // A gate check still in flight must not launch after the reset: Cancel drops its
         // operation, so a late reply is ignored. (A running install keeps its modal.)
         self.pending_launch = None;
+        // A launch still waiting on option writes must not start after the reset either.
+        self.launch_generation += 1;
         self.gate_intent(GateIntent::Cancel, cx);
         self.panel
             .update(cx, |panel, cx| panel.apply(LaunchIntent::ResetSession, cx));
