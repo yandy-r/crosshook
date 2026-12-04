@@ -45,6 +45,20 @@ fn tail_scopes_to_profile_and_trainer_kind() {
 }
 
 #[test]
+fn retain_profile_keeps_only_that_profiles_rows_in_order() {
+    let mut tail = TrainerTail::new();
+    let any = scope("");
+    assert!(tail.push(&any, row("Alpha", "a", SessionKind::Trainer, "a1")));
+    assert!(tail.push(&any, row(" Beta ", "b", SessionKind::Trainer, "b1")));
+    assert!(tail.push(&any, row("Beta", "b", SessionKind::Trainer, "b2")));
+    tail.retain_profile("Beta ");
+    let kept: Vec<&str> = tail.rows().iter().map(|r| r.message.as_str()).collect();
+    assert_eq!(kept, ["b1", "b2"]);
+    tail.retain_profile("Gamma");
+    assert!(tail.is_empty());
+}
+
+#[test]
 fn tail_scopes_to_session_when_one_is_selected() {
     let mut tail = TrainerTail::new();
     let scope = TailScope {
@@ -122,7 +136,7 @@ fn retained_tail_survives_without_a_session_scope() {
         ),
     );
     assert_eq!(tail.len(), 2);
-    tail.clear();
+    tail.retain_profile("Other Quest");
     assert!(tail.is_empty());
 }
 
