@@ -1,9 +1,9 @@
 use crate::args::{DiagnosticsArgs, DiagnosticsCommand, GlobalOptions};
 use crate::cli_error::CliError;
-use crate::store::profile_store;
+use crate::store::{load_settings, profile_store, settings_store};
 use crosshook_core::export::diagnostics::DiagnosticBundleOptions;
 use crosshook_core::metadata::{MetadataStatus, MetadataStore};
-use crosshook_core::settings::{RecentFilesStore, SettingsStore};
+use crosshook_core::settings::RecentFilesStore;
 
 pub(crate) fn handle_diagnostics_command(
     args: DiagnosticsArgs,
@@ -11,9 +11,8 @@ pub(crate) fn handle_diagnostics_command(
 ) -> Result<(), CliError> {
     match args.command {
         DiagnosticsCommand::Export(command) => {
-            let profile_store = profile_store(global.config.clone())?;
-            let settings_store =
-                SettingsStore::try_new().map_err(|error| format!("settings store: {error}"))?;
+            let settings_store = settings_store(global.config.as_deref())?;
+            let profile_store = profile_store(&load_settings(&settings_store)?, &settings_store)?;
 
             // Best-effort: a missing/unopenable metadata DB must not block the bundle;
             // the bundle records it as disabled instead. Reason is generic (no paths).

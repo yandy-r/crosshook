@@ -4,15 +4,14 @@ use std::time::SystemTime;
 use crate::args::{GlobalOptions, LaunchCommand};
 use crate::cli_error::CliError;
 use crate::session_presenter::SessionPresenter;
-use crate::store::{is_configured_profiles_dir, profile_store};
+use crate::store::{is_configured_profiles_dir, load_settings, profile_store, settings_store};
 use crosshook_app::services::launch::{CliLaunchOptions, LaunchService, LaunchStartError};
 use crosshook_app::AppErrorKind;
 use crosshook_core::launch::{self, build_launch_preview, LaunchRequest, METHOD_STEAM_APPLAUNCH};
 use crosshook_core::metadata::MetadataStore;
-use crosshook_core::profile::resolve_launch_method;
+use crosshook_core::profile::{resolve_launch_method, ProfileStore};
 use crosshook_core::runtime_files::{launch_log_dir, prune_stale, RetentionPolicy};
 use crosshook_core::runtime_helpers::RuntimeHelper;
-use crosshook_core::settings::SettingsStore;
 use crosshook_core::steam::resolve_steam_client_install_path;
 use crosshook_core::umu_database;
 
@@ -24,20 +23,21 @@ pub(crate) async fn launch_profile(
         .profile
         .or_else(|| global.profile.clone())
         .ok_or("a profile name is required via --profile")?;
-    let store = profile_store(
-        command
-            .profile_dir
+    let installed_settings_store = settings_store(None)?;
+    let launch_settings_store = match &global.config {
+        Some(path) => installed_settings_store
             .clone()
-            .or_else(|| global.config.clone()),
-    )?;
+            .with_settings_path(path.clone()),
+        None => installed_settings_store.clone(),
+    };
+    let settings = load_settings(&launch_settings_store)?;
+    let store = match command.profile_dir {
+        Some(path) => ProfileStore::with_base_path(path),
+        None => profile_store(&settings, &launch_settings_store)?,
+    };
     let profile = store.load(&profile_name).map_err(|e| {
         CliError::ProfileNotFound(format!("profile \"{profile_name}\" not found: {e}"))
     })?;
-    let settings_store =
-        SettingsStore::try_new().map_err(|e| CliError::General(format!("settings store: {e}")))?;
-    let settings = settings_store
-        .load()
-        .map_err(|e| CliError::General(format!("settings load: {e}")))?;
     let steam_client_install_path =
         resolve_steam_client_install_path(&profile.steam.compatdata_path, "");
     let mut request = LaunchRequest::from_profile(
@@ -107,10 +107,24 @@ pub(crate) async fn launch_profile(
     prune_stale(&log_dir, &RetentionPolicy::default(), SystemTime::now());
     // History and tags are keyed by profile name, so a profile from another
     // directory must not write to the same-named profile's records.
-    let record_profile = is_configured_profiles_dir(&store, &settings, &settings_store);
+    let record_profile = if global.config.is_some() {
+        match load_settings(&installed_settings_store) {
+            Ok(installed) => {
+                is_configured_profiles_dir(&store, &installed, &installed_settings_store)
+            }
+            Err(error) => {
+                eprintln!(
+                    "warning: launch history is disabled because the installed settings could not be loaded ({error})"
+                );
+                false
+            }
+        }
+    } else {
+        is_configured_profiles_dir(&store, &settings, &installed_settings_store)
+    };
     let service = LaunchService::for_cli(
         store,
-        settings_store,
+        launch_settings_store,
         metadata_store,
         log_dir,
         CliLaunchOptions {

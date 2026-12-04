@@ -8,6 +8,7 @@ use super::AppSettingsData;
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
     pub base_path: PathBuf,
+    settings_path_override: Option<PathBuf>,
     io_lock: Arc<Mutex<()>>,
 }
 
@@ -66,22 +67,35 @@ impl SettingsStore {
             .ok_or("home directory not found — CrossHook requires a user home directory")?
             .config_dir()
             .join("crosshook");
-        Ok(Self {
-            base_path,
-            io_lock: Arc::new(Mutex::new(())),
-        })
+        Ok(Self::with_base_path(base_path))
     }
 
     pub fn with_base_path(base_path: PathBuf) -> Self {
         Self {
             base_path,
+            settings_path_override: None,
             io_lock: Arc::new(Mutex::new(())),
         }
     }
 
+    /// Use an explicit settings file while keeping the base directory for
+    /// resolving the default profiles location. The file must exist on load.
+    pub fn with_settings_path(mut self, path: PathBuf) -> Self {
+        self.settings_path_override = Some(path);
+        self
+    }
+
     fn load_unlocked(&self) -> Result<AppSettingsData, SettingsStoreError> {
         let path = self.settings_path();
-        if !path.exists() {
+        if self.settings_path_override.is_some() {
+            if !fs::metadata(&path)?.is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "settings path must be a regular file",
+                )
+                .into());
+            }
+        } else if !path.exists() {
             return Ok(AppSettingsData::default());
         }
 
@@ -99,13 +113,13 @@ impl SettingsStore {
 
     pub fn load(&self) -> Result<AppSettingsData, SettingsStoreError> {
         let _guard = self.io_lock.lock().expect("settings mutex poisoned");
-        fs::create_dir_all(&self.base_path)?;
+        self.ensure_base_path()?;
         self.load_unlocked()
     }
 
     pub fn save(&self, settings: &AppSettingsData) -> Result<(), SettingsStoreError> {
         let _guard = self.io_lock.lock().expect("settings mutex poisoned");
-        fs::create_dir_all(&self.base_path)?;
+        self.ensure_base_path()?;
         self.save_unlocked(settings)
     }
 
@@ -116,7 +130,7 @@ impl SettingsStore {
         F: FnOnce(&mut AppSettingsData) -> Result<T, E>,
     {
         let _guard = self.io_lock.lock().expect("settings mutex poisoned");
-        fs::create_dir_all(&self.base_path)?;
+        self.ensure_base_path()?;
 
         let mut settings = self.load_unlocked()?;
         let result = mutator(&mut settings);
@@ -127,6 +141,15 @@ impl SettingsStore {
     }
 
     pub fn settings_path(&self) -> PathBuf {
-        self.base_path.join("settings.toml")
+        self.settings_path_override
+            .clone()
+            .unwrap_or_else(|| self.base_path.join("settings.toml"))
+    }
+
+    fn ensure_base_path(&self) -> std::io::Result<()> {
+        if self.settings_path_override.is_none() {
+            fs::create_dir_all(&self.base_path)?;
+        }
+        Ok(())
     }
 }

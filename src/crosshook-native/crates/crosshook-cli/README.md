@@ -3,6 +3,16 @@
 The `crosshook` command: a thin shell over `crosshook-core` (profiles, Steam
 discovery, status, diagnostics) and `crosshook-app` (launches).
 
+## Settings file
+
+`--config PATH` loads the named TOML file for `launch`, `profile`,
+`diagnostics export` and `status`. The file must exist and contain valid
+settings. If it leaves `profiles_directory` empty, the CLI uses
+`$XDG_CONFIG_HOME/crosshook/profiles` (or `~/.config/crosshook/profiles`).
+A relative `profiles_directory` is resolved from the working directory.
+If you previously passed a profiles directory as `--config`, set
+`profiles_directory` in a settings file and pass that file instead.
+
 ## `crosshook launch`
 
 Loads a profile, builds the game request and starts it through
@@ -64,9 +74,8 @@ success, as it does in the launch history.
 
 ### Limits
 
-- History, snapshots and tags are recorded only when the profile comes from the
-  configured profiles directory, because they are keyed by profile name. A
-  launch with `--profile-dir` or `--config` pointing elsewhere records nothing.
+- History, snapshots and tags are keyed by profile name and recorded only when
+  the profile comes from the directory selected by the installed settings.
   Snapshots and tags also need a profile the GUI has already registered.
 - A CLI ended by a signal (Ctrl-C) skips the post-exit work. Its history row
   stays started until the GUI's next start marks it abandoned.
