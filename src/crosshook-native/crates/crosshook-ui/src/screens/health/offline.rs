@@ -2,7 +2,7 @@
 //! the badge, which opens the offline trainer dialog, then the blocking reasons and the
 //! individual checks.
 
-use crosshook_view_model::health::offline::{badge_aria, badge_text, OfflineReport};
+use crosshook_view_model::health::offline::{badge_aria, badge_text, OfflineReport, UNCACHED_NOTE};
 use crosshook_view_model::health::Severity;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
 use crosshook_widgets::text::sanitize;
@@ -96,6 +96,7 @@ pub(super) fn build(
         )
         .child(div().flex().child(badge))
         .child(muted(theme, facts.join(" · ")))
+        .children(report.uncached.then(|| muted(theme, UNCACHED_NOTE)))
         .children(reasons)
         .children(report.checks.iter().map(|check| check_line(theme, check)))
         .into_any_element()

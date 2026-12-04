@@ -120,6 +120,7 @@ impl From<&OfflineReadinessReport> for OfflineReport {
             blocking_reasons: report.blocking_reasons.clone(),
             checks: report.checks.iter().map(issue).collect(),
             checked_at: report.checked_at.clone(),
+            uncached: report.uncached,
         }
     }
 }
@@ -151,6 +152,7 @@ impl From<&HashVerifyResult> for HashCheck {
             hash: result.hash.clone(),
             from_cache: result.from_cache,
             file_size: result.file_size,
+            uncached: result.uncached,
         }
     }
 }

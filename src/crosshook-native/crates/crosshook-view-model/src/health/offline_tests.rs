@@ -138,6 +138,7 @@ fn the_trainer_info_dialog_reads_the_catalog_once_and_verifies_hashes() {
                     hash: "abc".into(),
                     from_cache: true,
                     file_size: 3,
+                    uncached: false,
                 }),
             },
             // A verified hash re-checks the profile, so its readiness follows.

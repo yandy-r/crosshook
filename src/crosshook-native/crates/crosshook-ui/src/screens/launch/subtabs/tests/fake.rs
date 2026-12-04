@@ -185,6 +185,7 @@ impl LaunchOptionsPort for Fake {
             hash: "00".into(),
             from_cache: false,
             file_size: 1,
+            uncached: false,
         })))
     }
 

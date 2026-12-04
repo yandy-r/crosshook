@@ -4,6 +4,7 @@
 use accesskit_consumer::{Node, Tree};
 use crosshook_view_model::launch::options::{
     launch_autosave_status, LaunchSubTab, OfflineCheck, OfflineSeverity, TRAINER_HASH_MISMATCH,
+    UNCACHED_NOTE,
 };
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::warnings::LaunchWarning;
@@ -203,6 +204,10 @@ fn the_offline_body_draws_the_badge_checks_and_warning_actions(cx: &mut TestAppC
     assert_eq!(badge.role(), Some(gpui::Role::Status));
     assert!(sim.drawn(cx, "trainer.path: Trainer file found").is_some());
     assert!(sim.drawn(cx, "Checked 2026-12-02T12:00:00Z").is_some());
+    assert!(
+        sim.drawn(cx, UNCACHED_NOTE).is_none(),
+        "cached reports carry no note"
+    );
     let nodes = nodes(&sim, cx);
     assert!(
         has(&nodes, gpui::accesskit::Role::Button, "Update stored hash"),
@@ -370,4 +375,23 @@ fn the_protondb_card_draws_its_guidance_and_suggestions(cx: &mut TestAppContext)
             "{name}: {nodes:?}"
         );
     }
+}
+
+#[gpui::test]
+fn an_uncached_offline_report_says_no_hash_baseline_was_stored(cx: &mut TestAppContext) {
+    let fake = Fake::default();
+    let mut uncached = report(90, &[]);
+    uncached.uncached = true;
+    fake.0.borrow_mut().report = Some(uncached);
+    let (sim, tabs) = open(&fake, cx);
+    tabs.update(cx, |t, cx| {
+        t.sync_profile(
+            profile("alpha", LaunchMethod::ProtonRun, "/games/trainer.exe"),
+            cx,
+        );
+        t.select(LaunchSubTab::Offline, cx);
+    });
+    cx.run_until_parked();
+    sim.render(cx);
+    assert!(sim.drawn(cx, UNCACHED_NOTE).is_some());
 }

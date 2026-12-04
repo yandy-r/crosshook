@@ -51,7 +51,7 @@ pub use offline::{
     readiness_state_text, OfflineBadge, OfflineBadgeKind, OfflineCheck, OfflineEffect,
     OfflineIntent, OfflineReport, OfflineSeverity, OfflineTabState, VerifiedTrainerHash,
     HASH_UPDATE_FAILED_HELP, MIN_OFFLINE_READINESS_SCORE, TRAINER_HASH_COMMUNITY_MISMATCH,
-    TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
+    TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED, UNCACHED_NOTE,
 };
 pub use optimistic::{Optimistic, RolledBack};
 pub use optimizations::presets::{BundledPreset, PresetChoice, PresetMenu};

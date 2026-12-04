@@ -68,6 +68,8 @@ pub struct OfflineCheck {
     pub remediation: Option<String>,
 }
 
+pub use crate::health::offline::UNCACHED_NOTE;
+
 /// An offline readiness report (`OfflineReadinessReport`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfflineReport {
@@ -85,6 +87,9 @@ pub struct OfflineReport {
     pub blocking_reasons: Vec<String>,
     /// When the check ran, as the service formats it.
     pub checked_at: String,
+    /// Computed without the metadata database: the trainer hash was not
+    /// cached.
+    pub uncached: bool,
 }
 
 /// A verified trainer hash (`HashVerifyResult`).
@@ -96,6 +101,8 @@ pub struct VerifiedTrainerHash {
     pub from_cache: bool,
     /// Size of the trainer file in bytes.
     pub file_size: u64,
+    /// No hash cache was available: the hash was not stored as a baseline.
+    pub uncached: bool,
 }
 
 /// Which readiness state the badge shows (Classic `classSuffix`).

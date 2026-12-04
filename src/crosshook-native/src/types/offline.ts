@@ -35,12 +35,16 @@ export interface OfflineReadinessReport {
   checks: HealthIssue[];
   blocking_reasons: string[];
   checked_at: string;
+  /** Computed without the metadata database: the trainer hash was not cached. Absent from older backends. */
+  uncached?: boolean;
 }
 
 export interface HashVerifyResult {
   hash: string;
   from_cache: boolean;
   file_size: number;
+  /** No hash cache was available: the hash was not stored as a baseline. Absent from older backends. */
+  uncached?: boolean;
 }
 
 export interface CachedOfflineReadinessSnapshot {

@@ -51,7 +51,7 @@ A missing trainer, a hash that could not be verified, a missing game executable 
 
 CrossHook records the SHA-256 of the trainer file so it can tell when the file changed. **Verify trainer hash** in the offline trainer dialog checks the file's size and modified time, and hashes it again when either changed. The result shows the hash, the file size and whether the file is unchanged since the last check. A successful check then re-checks the profile, so its readiness score and badge follow. Verify again after you update a trainer, so offline checks stay green.
 
-Verification needs the metadata store. It fails when the profile has no trainer path or the file is missing or unreadable.
+Verification fails when the profile has no trainer path or the file is missing or unreadable. Without the metadata store (for example when its database could not be opened), readiness checks and verification still run: the trainer is hashed from the file each time, no baseline is stored, and the report says the hash was not cached.
 
 ## Aurora offline keys
 

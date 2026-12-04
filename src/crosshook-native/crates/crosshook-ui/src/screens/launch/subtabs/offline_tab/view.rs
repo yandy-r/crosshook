@@ -8,7 +8,7 @@
 
 use crosshook_view_model::launch::options::{
     OfflineBadgeKind, OfflineCheck, OfflineSeverity, OfflineTabState,
-    TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH,
+    TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH, UNCACHED_NOTE,
 };
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::warnings::LaunchWarning;
@@ -119,6 +119,9 @@ pub(crate) fn build(
                 TextRole::Muted,
                 &one_line(&format!("Checked {}", report.checked_at), LINE_MAX),
             ));
+        }
+        if report.uncached {
+            section = section.body(text_line(theme, TextRole::Muted, UNCACHED_NOTE));
         }
     }
     let warnings = state.warnings().to_vec();

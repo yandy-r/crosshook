@@ -44,6 +44,7 @@ impl From<OfflineReadinessReport> for OfflineReport {
             checks: report.checks.into_iter().map(Into::into).collect(),
             blocking_reasons: report.blocking_reasons,
             checked_at: report.checked_at,
+            uncached: report.uncached,
         }
     }
 }
@@ -54,6 +55,7 @@ impl From<HashVerifyResult> for VerifiedTrainerHash {
             hash: result.hash,
             from_cache: result.from_cache,
             file_size: result.file_size,
+            uncached: result.uncached,
         }
     }
 }
@@ -158,9 +160,11 @@ mod tests {
             blocking_reasons: vec!["Trainer missing.".into()],
             checked_at: "2026-12-02T00:00:00Z".into(),
             persist: Default::default(),
+            uncached: true,
         };
         let converted = OfflineReport::from(report);
         assert_eq!(converted.score, 70);
+        assert!(converted.uncached);
         assert_eq!(converted.readiness_state, "partial");
         assert_eq!(converted.checked_at, "2026-12-02T00:00:00Z");
         assert_eq!(converted.blocking_reasons, ["Trainer missing."]);
@@ -181,7 +185,9 @@ mod tests {
             hash: "abc".into(),
             from_cache: true,
             file_size: 42,
+            uncached: true,
         });
+        assert!(converted.uncached);
         assert_eq!(converted.hash, "abc");
         assert!(converted.from_cache);
         assert_eq!(converted.file_size, 42);

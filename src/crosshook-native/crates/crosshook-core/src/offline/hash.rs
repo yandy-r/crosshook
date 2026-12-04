@@ -14,6 +14,28 @@ pub struct HashVerifyResult {
     pub hash: String,
     pub from_cache: bool,
     pub file_size: u64,
+    /// `true` when no hash cache was available (metadata database disabled):
+    /// the digest was computed from the file and not stored as a baseline.
+    /// Additive wire field; older payloads without it read as `false`.
+    #[serde(default)]
+    pub uncached: bool,
+}
+
+/// The SQLite trainer hash cache (`trainer_hash_cache`) for one profile.
+///
+/// Hashing works without it; callers pass `None` when the metadata database
+/// is unavailable, and results are then marked `uncached`.
+#[derive(Clone, Copy)]
+pub struct TrainerHashCache<'a> {
+    conn: &'a Connection,
+    profile_id: &'a str,
+}
+
+impl<'a> TrainerHashCache<'a> {
+    /// The cache rows of `profile_id` in `conn`.
+    pub fn new(conn: &'a Connection, profile_id: &'a str) -> Self {
+        Self { conn, profile_id }
+    }
 }
 
 fn file_mtime_rfc3339(meta: &std::fs::Metadata) -> Option<String> {
@@ -30,19 +52,43 @@ pub fn verify_and_cache_trainer_hash(
     profile_id: &str,
     trainer_path: &Path,
 ) -> Result<Option<HashVerifyResult>, MetadataStoreError> {
+    verify_trainer_hash(Some(TrainerHashCache::new(conn, profile_id)), trainer_path)
+}
+
+/// Hashes the trainer file at `trainer_path`, or `None` when it is missing or
+/// unreadable.
+///
+/// With a `cache`, an unchanged file (same size and mtime) reuses the stored
+/// digest and a re-hash refreshes the row. Without one, the file is always
+/// hashed and the result is marked `uncached`.
+pub fn verify_trainer_hash(
+    cache: Option<TrainerHashCache<'_>>,
+    trainer_path: &Path,
+) -> Result<Option<HashVerifyResult>, MetadataStoreError> {
     let meta = match std::fs::metadata(trainer_path) {
         Ok(m) if m.is_file() => m,
         _ => return Ok(None),
     };
-
     let file_size = meta.len();
+
+    let Some(cache) = cache else {
+        return Ok(
+            hash_trainer_file(trainer_path).map(|hash| HashVerifyResult {
+                hash,
+                from_cache: false,
+                file_size,
+                uncached: true,
+            }),
+        );
+    };
+
     let file_path = trainer_path.to_string_lossy().into_owned();
     let file_modified_at = file_mtime_rfc3339(&meta);
     let size_i64 = i64::try_from(file_size).map_err(|_| {
         MetadataStoreError::Validation("trainer file size exceeds i64 range".to_string())
     })?;
 
-    if let Some(row) = lookup_trainer_hash_cache(conn, profile_id, &file_path)? {
+    if let Some(row) = lookup_trainer_hash_cache(cache.conn, cache.profile_id, &file_path)? {
         if row.file_size == Some(size_i64)
             && file_modified_at.as_deref() == row.file_modified_at.as_deref()
         {
@@ -50,6 +96,7 @@ pub fn verify_and_cache_trainer_hash(
                 hash: row.sha256_hash,
                 from_cache: true,
                 file_size,
+                uncached: false,
             }));
         }
     }
@@ -61,9 +108,9 @@ pub fn verify_and_cache_trainer_hash(
     let now = Utc::now().to_rfc3339();
     let cache_id = Uuid::new_v4().simple().to_string();
     upsert_trainer_hash_cache(
-        conn,
+        cache.conn,
         &cache_id,
-        profile_id,
+        cache.profile_id,
         &file_path,
         Some(size_i64),
         file_modified_at.as_deref(),
@@ -77,6 +124,7 @@ pub fn verify_and_cache_trainer_hash(
         hash,
         from_cache: false,
         file_size,
+        uncached: false,
     }))
 }
 

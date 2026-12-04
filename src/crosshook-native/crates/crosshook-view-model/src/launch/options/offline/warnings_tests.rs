@@ -40,6 +40,7 @@ fn ready() -> OfflineReport {
         checks: Vec::new(),
         blocking_reasons: Vec::new(),
         checked_at: "2026-12-02T00:00:00Z".into(),
+        uncached: false,
     }
 }
 
@@ -49,6 +50,7 @@ fn the_hash_update_resolves_the_trainer_hash_warnings() {
         hash: "abc".into(),
         from_cache: false,
         file_size: 3,
+        uncached: false,
     };
     Script::new(OfflineTabState::new())
         // Without a profile there is nothing to hash.
@@ -283,6 +285,7 @@ fn a_hash_update_started_before_clear_changes_nothing_after_it() {
         hash: "abc".into(),
         from_cache: false,
         file_size: 3,
+        uncached: false,
     };
     Script::new(OfflineTabState::new())
         .step(
@@ -349,6 +352,7 @@ fn a_recheck_of_the_same_profile_keeps_a_running_hash_update() {
         hash: "abc".into(),
         from_cache: false,
         file_size: 3,
+        uncached: false,
     };
     Script::new(OfflineTabState::new())
         .step(

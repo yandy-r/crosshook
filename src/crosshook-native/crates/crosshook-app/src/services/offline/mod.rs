@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::offline::{
-    global_trainer_type_catalog, HashVerifyResult, OfflineReadinessReport, TrainerTypeEntry,
+    check_offline_preflight, global_trainer_type_catalog, verify_trainer_hash, HashVerifyResult,
+    OfflineReadinessReport, TrainerTypeEntry,
 };
-use crosshook_core::profile::ProfileStore;
+use crosshook_core::profile::{GameProfile, ProfileStore};
 
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
@@ -27,29 +28,16 @@ impl OfflineService {
         Self { profiles, metadata }
     }
 
-    /// Fails with `Unavailable` when the metadata store is disabled.
-    fn ensure_metadata(&self) -> Result<(), AppError> {
-        if self.metadata.is_available() {
-            Ok(())
-        } else {
-            Err(AppError::new(
-                AppErrorKind::Unavailable,
-                "metadata store unavailable",
-            ))
-        }
-    }
-
     /// Computes the offline readiness report for one profile.
+    ///
+    /// Without the metadata store the report is still computed, without the
+    /// trainer hash cache, and marked `uncached`.
     pub async fn check_readiness(&self, name: String) -> Result<OfflineReadinessReport, AppError> {
-        self.ensure_metadata()?;
         let profiles = self.profiles.clone();
         let metadata = self.metadata.clone();
         run_blocking(move || {
             let profile = profiles.load(&name)?;
-            let profile_id = metadata
-                .lookup_profile_id(&name)?
-                .ok_or_else(|| profile_id_missing(&name))?;
-            Ok(metadata.check_offline_readiness_for_profile(&name, &profile_id, &profile)?)
+            readiness(&metadata, &name, &profile)
         })
         .await
     }
@@ -57,7 +45,6 @@ impl OfflineService {
     /// Computes readiness for every saved profile, skipping (and logging)
     /// profiles that fail to load, resolve or check.
     pub async fn batch_readiness(&self) -> Result<Vec<OfflineReadinessReport>, AppError> {
-        self.ensure_metadata()?;
         let profiles = self.profiles.clone();
         let metadata = self.metadata.clone();
         run_blocking(move || {
@@ -71,18 +58,7 @@ impl OfflineService {
                         continue;
                     }
                 };
-                let pid = match metadata.lookup_profile_id(&name) {
-                    Ok(Some(id)) => id,
-                    Ok(None) => {
-                        tracing::warn!(profile = %name, "skip profile without profile_id");
-                        continue;
-                    }
-                    Err(e) => {
-                        tracing::warn!(profile = %name, error = %e, "skip profile in batch_offline_readiness (lookup failed)");
-                        continue;
-                    }
-                };
-                match metadata.check_offline_readiness_for_profile(&name, &pid, &profile) {
+                match readiness(&metadata, &name, &profile) {
                     Ok(report) => out.push(report),
                     Err(e) => {
                         tracing::warn!(profile = %name, error = %e, "skip profile in batch_offline_readiness (readiness check failed)");
@@ -95,15 +71,14 @@ impl OfflineService {
     }
 
     /// Verifies the profile's trainer file hash against the stored baseline.
+    ///
+    /// Without the metadata store the file is hashed with no baseline and the
+    /// result is marked `uncached`.
     pub async fn verify_trainer_hash(&self, name: String) -> Result<HashVerifyResult, AppError> {
-        self.ensure_metadata()?;
         let profiles = self.profiles.clone();
         let metadata = self.metadata.clone();
         run_blocking(move || {
             let profile = profiles.load(&name)?;
-            let profile_id = metadata
-                .lookup_profile_id(&name)?
-                .ok_or_else(|| profile_id_missing(&name))?;
             let path = PathBuf::from(profile.effective_profile().trainer.path.trim());
             if path.as_os_str().is_empty() {
                 return Err(AppError::new(
@@ -113,11 +88,15 @@ impl OfflineService {
                     "trainer path is empty",
                 ));
             }
-            metadata
-                .verify_trainer_hash_for_profile_path(&profile_id, &path)?
-                .ok_or_else(|| {
-                    AppError::new(AppErrorKind::NotFound, "trainer file missing or unreadable")
-                })
+            let result = if metadata.is_available() {
+                let profile_id = profile_id(&metadata, &name)?;
+                metadata.verify_trainer_hash_for_profile_path(&profile_id, &path)?
+            } else {
+                verify_trainer_hash(None, &path)?
+            };
+            result.ok_or_else(|| {
+                AppError::new(AppErrorKind::NotFound, "trainer file missing or unreadable")
+            })
         })
         .await
     }
@@ -128,9 +107,26 @@ impl OfflineService {
     }
 }
 
-fn profile_id_missing(name: &str) -> AppError {
-    AppError::new(
-        AppErrorKind::NotFound,
-        format!("profile id not found for {name}"),
-    )
+/// Scores `profile`'s offline readiness, through the trainer hash cache when
+/// the metadata store is available and uncached otherwise.
+fn readiness(
+    metadata: &MetadataStore,
+    name: &str,
+    profile: &GameProfile,
+) -> Result<OfflineReadinessReport, AppError> {
+    if !metadata.is_available() {
+        return Ok(check_offline_preflight(name, profile, None)?);
+    }
+    let profile_id = profile_id(metadata, name)?;
+    Ok(metadata.check_offline_readiness_for_profile(name, &profile_id, profile)?)
+}
+
+/// The metadata profile id of `name`; `NotFound` when it has none.
+fn profile_id(metadata: &MetadataStore, name: &str) -> Result<String, AppError> {
+    metadata.lookup_profile_id(name)?.ok_or_else(|| {
+        AppError::new(
+            AppErrorKind::NotFound,
+            format!("profile id not found for {name}"),
+        )
+    })
 }

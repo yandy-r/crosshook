@@ -14,6 +14,7 @@ fn report(score: u8, state: &str, blocking: &[&str]) -> OfflineReport {
         checks: Vec::new(),
         blocking_reasons: blocking.iter().map(|reason| (*reason).into()).collect(),
         checked_at: "2026-12-02T00:00:00Z".into(),
+        uncached: false,
     }
 }
 
@@ -338,6 +339,7 @@ fn a_profile_change_clears_everything_and_drops_stale_results() {
         hash: "abc".into(),
         from_cache: false,
         file_size: 3,
+        uncached: false,
     };
     Script::new(OfflineTabState::new())
         .step(
