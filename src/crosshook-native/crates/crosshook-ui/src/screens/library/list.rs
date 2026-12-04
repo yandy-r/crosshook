@@ -80,6 +80,7 @@ pub(super) fn row(
             ))
         })
         .child(info)
+        .children(card::version_badge(theme, tile))
         .child(
             div()
                 .flex()

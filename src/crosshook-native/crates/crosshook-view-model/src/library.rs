@@ -22,6 +22,7 @@
 //!     steam_app_id: String::new(),
 //!     custom_cover_art_path: None,
 //!     is_favorite: false,
+//!     version: None,
 //! };
 //! vm.reduce(LibraryIntent::ProfilesLoaded(Ok(vec![card("alpha"), card("beta")])));
 //! vm.reduce(LibraryIntent::SetQuery("  BE ".into()));
@@ -61,6 +62,9 @@ pub struct ProfileCard {
     pub custom_cover_art_path: Option<String>,
     /// Whether the profile is a favorite.
     pub is_favorite: bool,
+    /// The status stored with the profile's latest version snapshot; `None`
+    /// without a snapshot or without the metadata store (no badge).
+    pub version: Option<crate::version::VersionStatus>,
 }
 
 /// Which cards the list keeps.

@@ -85,3 +85,39 @@ fn an_unknown_profile_is_an_error_not_a_panic() {
     let error = gpui::block_on(port.acknowledge("ghost".into())).expect_err("unknown profile");
     assert_eq!(error.kind, ServiceErrorKind::NotFound);
 }
+
+#[test]
+#[allow(clippy::disallowed_methods)] // test driver, not UI code
+fn library_cards_carry_the_stored_status() {
+    use crate::bridge::{AppLibrary, LibraryPort};
+
+    let fixture = fixture_app().expect("fixture app");
+    let session = fixture_session(&fixture);
+    let metadata = &fixture.app().stores().metadata;
+    let profile_id = metadata
+        .lookup_profile_id(PROFILE)
+        .expect("lookup")
+        .expect("registered");
+    metadata
+        .upsert_version_snapshot(
+            &profile_id,
+            "70",
+            Some("2"),
+            None,
+            None,
+            None,
+            "both_changed",
+        )
+        .expect("snapshot");
+
+    let cards = gpui::block_on(AppLibrary::new(session.clone()).load_profiles()).expect("cards");
+    let status = |name: &str| {
+        cards
+            .iter()
+            .find(|card| card.name == name)
+            .expect("card")
+            .version
+    };
+    assert_eq!(status(PROFILE), Some(VersionStatus::BothChanged));
+    assert_eq!(status("bench-game-0001"), None, "no snapshot, no badge");
+}

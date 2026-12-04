@@ -29,6 +29,7 @@ pub(super) mod context;
 mod gamepad;
 mod instance_warning;
 mod navigation;
+mod version;
 
 /// What the fake services saw and answer.
 #[derive(Default)]
@@ -146,6 +147,7 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         steam_app_id: app_id.into(),
         custom_cover_art_path: None,
         is_favorite: false,
+        version: None,
     }
 }
 
