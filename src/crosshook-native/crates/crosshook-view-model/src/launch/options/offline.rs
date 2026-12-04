@@ -17,6 +17,7 @@ mod tests;
 #[cfg(test)]
 mod warnings_tests;
 
+pub use crate::health::offline::UNCACHED_NOTE;
 pub use tab::{
     OfflineEffect, OfflineIntent, OfflineTabState, HASH_UPDATE_FAILED_HELP,
     TRAINER_HASH_COMMUNITY_MISMATCH, TRAINER_HASH_MISMATCH, TRAINER_HASH_VERIFY_FAILED,
@@ -67,8 +68,6 @@ pub struct OfflineCheck {
     /// What to do about it; may be absent.
     pub remediation: Option<String>,
 }
-
-pub use crate::health::offline::UNCACHED_NOTE;
 
 /// An offline readiness report (`OfflineReadinessReport`).
 #[derive(Debug, Clone, PartialEq, Eq)]

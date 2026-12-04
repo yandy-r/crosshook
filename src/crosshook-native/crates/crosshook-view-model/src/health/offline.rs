@@ -10,8 +10,20 @@ use super::model::{Issue, Report};
 const CHECK_PREFIX: &str = "offline_readiness.";
 
 /// Shown with a report or hash computed without the metadata database.
+/// Classic mirrors it as `OFFLINE_UNCACHED_NOTE` in `OfflineReadinessPanel.tsx`.
 pub const UNCACHED_NOTE: &str =
     "Trainer hash not cached: the metadata database is unavailable, so no baseline was stored.";
+
+/// How a [`HashCheck`] result describes the stored baseline.
+pub fn hash_baseline_text(check: &HashCheck) -> &'static str {
+    if check.uncached {
+        "not stored (metadata database unavailable)"
+    } else if check.from_cache {
+        "unchanged since the last check"
+    } else {
+        "recorded now"
+    }
+}
 
 /// One profile's offline readiness.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

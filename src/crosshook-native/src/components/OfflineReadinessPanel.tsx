@@ -23,6 +23,7 @@ function checkIcon(severity: HealthIssue['severity']): string {
   }
 }
 
+/** Mirrors the native UI's `UNCACHED_NOTE` (crosshook-view-model `health::offline`). */
 export const OFFLINE_UNCACHED_NOTE =
   'Trainer hash not cached: the metadata database is unavailable, so no baseline was stored.';
 

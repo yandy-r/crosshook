@@ -36,6 +36,13 @@ impl HealthDashboard {
         vec![HealthEffect::ScanOffline]
     }
 
+    /// Scans again after an uncached hash verify: without the metadata store the
+    /// health re-check carries no offline readiness, so only a scan refreshes it.
+    pub(super) fn rescan_offline(&mut self) -> Vec<HealthEffect> {
+        self.offline_started = false;
+        self.scan_offline()
+    }
+
     pub(super) fn offline_scanned(&mut self, result: Result<Vec<OfflineReport>, ServiceError>) {
         // A failed scan (metadata unavailable) keeps the cached readiness.
         if let Ok(reports) = result {

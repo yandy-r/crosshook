@@ -286,3 +286,38 @@ fn uncached_flag_is_additive_on_the_wire() {
     let json = serde_json::to_value(&uncached).expect("serialize");
     assert_eq!(json["uncached"], serde_json::Value::Bool(true));
 }
+
+#[test]
+fn a_read_only_hash_cache_falls_back_to_uncached_results() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let profile = ready_profile(tmp.path());
+    let trainer = std::path::PathBuf::from(&profile.trainer.path);
+    let store = MetadataStore::open_in_memory().expect("store");
+    store
+        .observe_profile_write(
+            "p",
+            &profile,
+            &tmp.path().join("p.toml"),
+            SyncSource::AppWrite,
+            None,
+        )
+        .expect("observe");
+    let profile_id = store.lookup_profile_id("p").expect("lookup").expect("id");
+
+    let (hash, report) = store
+        .with_sqlite_conn("read-only cache test", |conn| {
+            conn.execute_batch("PRAGMA query_only = ON")?;
+            let cache = || Some(TrainerHashCache::new(conn, &profile_id));
+            let hash = verify_trainer_hash(cache(), &trainer);
+            let report = check_offline_preflight("p", &profile, cache());
+            conn.execute_batch("PRAGMA query_only = OFF")?;
+            Ok((hash?, report?))
+        })
+        .expect("read-only run");
+
+    let hash = hash.expect("hash");
+    assert!(hash.uncached);
+    assert!(!hash.from_cache);
+    assert!(report.uncached);
+    assert!(matches!(hash_check(&report), HealthIssueSeverity::Info));
+}

@@ -117,6 +117,40 @@ async fn enabled_metadata_store_scores_readiness_and_caches_the_hash() {
 }
 
 #[tokio::test]
+async fn enabled_metadata_store_without_a_profile_id_is_not_found_and_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
+    save_profile_with_trainer(&profiles, root.path(), "unindexed");
+    let service = OfflineService::new(profiles, MetadataStore::open_in_memory().unwrap());
+
+    let error = service
+        .check_readiness("unindexed".into())
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.kind(), AppErrorKind::NotFound);
+    assert!(service.batch_readiness().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn disabled_metadata_store_reports_a_missing_trainer_file_as_not_found() {
+    let root = tempfile::tempdir().unwrap();
+    let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
+    let mut profile = GameProfile::default();
+    profile.trainer.path = root.path().join("gone.exe").to_string_lossy().into_owned();
+    profiles.save("alpha", &profile).unwrap();
+    let service = OfflineService::new(profiles, MetadataStore::disabled());
+
+    let error = service
+        .verify_trainer_hash("alpha".into())
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.kind(), AppErrorKind::NotFound);
+    assert_eq!(error.message(), "trainer file missing or unreadable");
+}
+
+#[tokio::test]
 async fn verify_trainer_hash_rejects_empty_trainer_path() {
     let root = tempfile::tempdir().unwrap();
     let profiles = ProfileStore::with_base_path(root.path().join("profiles"));

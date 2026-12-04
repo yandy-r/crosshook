@@ -59,8 +59,10 @@ pub fn verify_and_cache_trainer_hash(
 /// unreadable.
 ///
 /// With a `cache`, an unchanged file (same size and mtime) reuses the stored
-/// digest and a re-hash refreshes the row. Without one, the file is always
-/// hashed and the result is marked `uncached`.
+/// digest and a re-hash refreshes the row. The cache is best-effort: without
+/// one, or when it cannot be read or written (read-only or newer-schema
+/// database, a busy lock), the file is hashed and the result is marked
+/// `uncached`.
 pub fn verify_trainer_hash(
     cache: Option<TrainerHashCache<'_>>,
     trainer_path: &Path,
@@ -70,16 +72,15 @@ pub fn verify_trainer_hash(
         _ => return Ok(None),
     };
     let file_size = meta.len();
+    let uncached = |hash| HashVerifyResult {
+        hash,
+        from_cache: false,
+        file_size,
+        uncached: true,
+    };
 
     let Some(cache) = cache else {
-        return Ok(
-            hash_trainer_file(trainer_path).map(|hash| HashVerifyResult {
-                hash,
-                from_cache: false,
-                file_size,
-                uncached: true,
-            }),
-        );
+        return Ok(hash_trainer_file(trainer_path).map(uncached));
     };
 
     let file_path = trainer_path.to_string_lossy().into_owned();
@@ -88,9 +89,10 @@ pub fn verify_trainer_hash(
         MetadataStoreError::Validation("trainer file size exceeds i64 range".to_string())
     })?;
 
-    if let Some(row) = lookup_trainer_hash_cache(cache.conn, cache.profile_id, &file_path)? {
-        if row.file_size == Some(size_i64)
-            && file_modified_at.as_deref() == row.file_modified_at.as_deref()
+    match lookup_trainer_hash_cache(cache.conn, cache.profile_id, &file_path) {
+        Ok(Some(row))
+            if row.file_size == Some(size_i64)
+                && file_modified_at.as_deref() == row.file_modified_at.as_deref() =>
         {
             return Ok(Some(HashVerifyResult {
                 hash: row.sha256_hash,
@@ -98,6 +100,11 @@ pub fn verify_trainer_hash(
                 file_size,
                 uncached: false,
             }));
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(%error, "trainer hash cache unreadable; hashing uncached");
+            return Ok(hash_trainer_file(trainer_path).map(uncached));
         }
     }
 
@@ -107,7 +114,7 @@ pub fn verify_trainer_hash(
 
     let now = Utc::now().to_rfc3339();
     let cache_id = Uuid::new_v4().simple().to_string();
-    upsert_trainer_hash_cache(
+    if let Err(error) = upsert_trainer_hash_cache(
         cache.conn,
         &cache_id,
         cache.profile_id,
@@ -118,7 +125,10 @@ pub fn verify_trainer_hash(
         &now,
         &now,
         &now,
-    )?;
+    ) {
+        tracing::warn!(%error, "trainer hash cache not writable; result is uncached");
+        return Ok(Some(uncached(hash)));
+    }
 
     Ok(Some(HashVerifyResult {
         hash,

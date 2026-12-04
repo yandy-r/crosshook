@@ -4,7 +4,11 @@ use crosshook_core::launch::{
     LaunchValidationIssue, ValidationSeverity, MAX_COEXISTENCE_ADVISORY_RECORDS,
 };
 
-use super::super::warnings::coexistence_records_from_warnings;
+use crosshook_core::launch::{LaunchRequest, METHOD_PROTON_RUN};
+use crosshook_core::metadata::MetadataStore;
+use crosshook_core::profile::{GameProfile, ProfileStore};
+
+use super::super::warnings::{coexistence_records_from_warnings, collect_offline_warnings};
 
 fn issue(code: Option<&str>, severity: ValidationSeverity) -> LaunchValidationIssue {
     LaunchValidationIssue {
@@ -50,4 +54,29 @@ fn coexistence_records_filter_prefix_and_cap_at_16() {
     assert_eq!(records[0].code, "mod_coexistence_rule_0");
     assert_eq!(records[0].severity, ValidationSeverity::Warning);
     assert_eq!(records[1].severity, ValidationSeverity::Info);
+}
+
+#[tokio::test]
+async fn offline_advisory_is_scored_uncached_without_the_metadata_store() {
+    let root = tempfile::tempdir().unwrap();
+    let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
+    let trainer = root.path().join("trainer.exe");
+    std::fs::write(&trainer, b"trainer-bytes").unwrap();
+    // Trainer present, but no game, Proton or prefix: well under the threshold.
+    let mut profile = GameProfile::default();
+    profile.launch.method = METHOD_PROTON_RUN.to_string();
+    profile.trainer.path = trainer.to_string_lossy().into_owned();
+    profiles.save("alpha", &profile).unwrap();
+    let request = LaunchRequest {
+        profile_name: Some("alpha".into()),
+        ..LaunchRequest::default()
+    };
+
+    let issues = collect_offline_warnings(&request, &profiles, &MetadataStore::disabled()).await;
+
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(
+        issues[0].code.as_deref(),
+        Some("offline_readiness_insufficient")
+    );
 }

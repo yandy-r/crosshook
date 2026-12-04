@@ -473,13 +473,18 @@ impl ViewModel for HealthDashboard {
             HealthIntent::VerifyHash(name) => self.verify_hash(name),
             HealthIntent::HashVerified { name, result } => {
                 let verified = result.is_ok();
+                let uncached = result.as_ref().is_ok_and(|check| check.uncached);
                 self.hashes.insert(name.clone(), Some(result));
                 // The readiness score and its blocking reasons count the hash: re-check
                 // the profile so the badge follows.
-                if verified {
-                    return self.reduce(HealthIntent::Recheck(name));
+                if !verified {
+                    return Vec::new();
                 }
-                Vec::new()
+                let mut effects = self.reduce(HealthIntent::Recheck(name));
+                if uncached {
+                    effects.extend(self.rescan_offline());
+                }
+                effects
             }
             HealthIntent::StartupVersionScanLoaded(result) => {
                 self.startup_versions_loaded(result);

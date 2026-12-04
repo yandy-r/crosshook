@@ -108,8 +108,9 @@ impl OfflineService {
 }
 
 /// Scores `profile`'s offline readiness, through the trainer hash cache when
-/// the metadata store is available and uncached otherwise.
-fn readiness(
+/// the metadata store is available and uncached otherwise. Shared with the
+/// launch-time offline advisory.
+pub(crate) fn readiness(
     metadata: &MetadataStore,
     name: &str,
     profile: &GameProfile,

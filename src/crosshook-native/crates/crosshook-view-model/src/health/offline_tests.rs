@@ -152,3 +152,42 @@ fn the_trainer_info_dialog_reads_the_catalog_once_and_verifies_hashes() {
             assert!(vm.is_rechecking("p"));
         });
 }
+
+#[test]
+fn an_uncached_hash_verify_rescans_offline_readiness() {
+    use super::offline::HashCheck;
+    let uncached = OfflineReport {
+        profile_name: "p".into(),
+        score: 55,
+        uncached: true,
+        ..OfflineReport::default()
+    };
+    let verified = |name: &str, uncached| HealthIntent::HashVerified {
+        name: name.into(),
+        result: Ok(HashCheck {
+            hash: "abc".into(),
+            from_cache: false,
+            file_size: 3,
+            uncached,
+        }),
+    };
+    let single = |name: &str| HealthEffect::Single {
+        name: name.into(),
+        epoch: 0,
+    };
+    let _ = Script::new(HealthDashboard::default())
+        .step(
+            HealthIntent::StartupOfflineFinished,
+            [HealthEffect::ScanOffline],
+        )
+        .step(HealthIntent::OfflineScanned(Ok(vec![uncached])), [])
+        // Without the metadata store the health re-check carries no offline
+        // readiness, so the score only follows through a fresh scan.
+        .step(
+            verified("p", true),
+            [single("p"), HealthEffect::ScanOffline],
+        )
+        .step(HealthIntent::OfflineScanned(Ok(Vec::new())), [])
+        // A cached verify relies on the health re-check alone.
+        .step(verified("q", false), [single("q")]);
+}

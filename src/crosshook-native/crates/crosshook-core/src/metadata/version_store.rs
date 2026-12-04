@@ -207,11 +207,24 @@ pub fn compute_correlation_status(
     }
 }
 
-/// Read the file at `path`, compute its SHA-256 hash, and return the lowercase
-/// hex digest. Returns `None` if the file cannot be read for any reason.
+/// Stream the file at `path` through SHA-256 and return the lowercase hex
+/// digest, in constant memory. Returns `None` if the file cannot be read for
+/// any reason.
 pub fn hash_trainer_file(path: &std::path::Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    let digest = Sha256::digest(&bytes);
+    use std::io::Read as _;
+
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    let digest = hasher.finalize();
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
         let _ = write!(hex, "{byte:02x}");

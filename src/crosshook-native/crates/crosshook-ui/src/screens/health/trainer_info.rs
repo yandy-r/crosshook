@@ -160,13 +160,7 @@ impl Info {
                 "SHA-256 {} · {} bytes · {}",
                 sanitize(&check.hash, 64, ""),
                 check.file_size,
-                if check.uncached {
-                    "not stored (metadata database unavailable)"
-                } else if check.from_cache {
-                    "unchanged since the last check"
-                } else {
-                    "recorded now"
-                }
+                offline::hash_baseline_text(check)
             ),
             HashState::Done(Err(error)) => hash_error(error).to_owned(),
         }

@@ -244,11 +244,16 @@ pub fn check_offline_preflight(
     let trainer_path = normalized_trainer_path.trim();
     let trainer_present = normalized_path_is_file(trainer_path);
 
-    let trainer_hash_valid = if trainer_present {
-        verify_trainer_hash(hash_cache, Path::new(trainer_path))?.is_some()
+    let trainer_hash = if trainer_present {
+        verify_trainer_hash(hash_cache, Path::new(trainer_path))?
     } else {
-        false
+        None
     };
+    let trainer_hash_valid = trainer_hash.is_some();
+    // Uncached when no cache was given or it could not be used for this file.
+    let uncached = trainer_hash
+        .as_ref()
+        .map_or(hash_cache.is_none(), |hash| hash.uncached);
 
     let normalized_game_path = normalize_flatpak_host_path(&effective.game.executable_path);
     let game_path = normalized_game_path.trim();
@@ -307,7 +312,7 @@ pub fn check_offline_preflight(
         network_required,
         score_cap,
     );
-    report.uncached = hash_cache.is_none();
+    report.uncached = uncached;
     report.persist = OfflineReadinessPersistHints {
         trainer_present: i64::from(u8::from(trainer_present)),
         trainer_hash_valid: i64::from(u8::from(trainer_hash_valid)),
