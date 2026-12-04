@@ -272,6 +272,10 @@ Every primitive is a `Focusable` with an accessible role, label and state (`aria
 
 Gallery: `cargo run -p crosshook-widgets --features gallery --example form_gallery [-- --controller]` shows every primitive on one `Form`. `form::tests::gallery` snapshots the layout of its focus stops, in default and controller mode, to `tests/snapshots/form_gallery.txt`; regenerate it with `UPDATE_FORM_SNAPSHOTS=1`. The other `form::tests` modules drive each primitive with real keystrokes. `form_flow` covers Tab and arrow traversal across all of them, validation display after a failed submit (client and backend), tab switching, and that a typed secret never reaches `Debug` output.
 
+## IME composition guard (`src/ime.rs`, M5-04)
+
+`ime::guard_composition(element, &input)` wraps the element around a GPUI Kit `Input` or `Textarea`. While an input method has preedit text marked, Enter commits the composition without submitting the form, picking a combobox option or inserting a newline, and Escape removes the preedit without closing the surrounding dialog. With nothing marked, both keys pass through. Every text field here uses it (`TextInput`, `SecretInput`, key/value cells, `Combobox`, `NumberInput`, `MultilineField`), and so do `crosshook-ui`'s own Kit inputs (the Library search and the fallback path dialog). A new Kit input must be wrapped too. The guard does not cover xkb dead-key sequences, because gpui commits them before it dispatches the key, and gpui offers no way to reset the platform IME. The simulator tests start a composition with `form::tests::compose`.
+
 ## Motion, skeletons and selectable text (`src/motion/`, `src/skeleton/`, `src/selectable/`, M1-44)
 
 - **Motion** (`motion`): one `MotionPreset` per Classic `@keyframes` rule (nine) plus the two token

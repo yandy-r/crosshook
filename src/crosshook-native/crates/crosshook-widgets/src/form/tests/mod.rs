@@ -4,7 +4,9 @@
 //! Each primitive has its own module; `form_flow` covers validation display after a failed
 //! submit and focus traversal across every primitive.
 
-use gpui::{Context, Entity, Render, TestAppContext, VisualTestContext, Window};
+use gpui::{
+    Context, Entity, EntityInputHandler, Render, TestAppContext, VisualTestContext, Window,
+};
 
 use crate::focus::FocusLayer;
 use crate::theme::Theme;
@@ -54,6 +56,19 @@ pub(crate) fn keys(cx: &mut VisualTestContext, keys: &str) {
 /// Types `text` into whatever has focus (IME-style input, as a keyboard layout would) and settles.
 pub(crate) fn type_text(cx: &mut VisualTestContext, text: &str) {
     cx.simulate_input(text);
+    cx.run_until_parked();
+}
+
+/// Starts or updates an IME composition in `input`: marks `preedit` as uncommitted text at the
+/// caret, as ibus or fcitx5 do through Wayland `text_input_v3` or XIM preedit callbacks.
+pub(crate) fn compose<T: EntityInputHandler>(
+    input: &Entity<T>,
+    cx: &mut VisualTestContext,
+    preedit: &str,
+) {
+    input.update_in(cx, |input, window, cx| {
+        input.replace_and_mark_text_in_range(None, preedit, None, window, cx);
+    });
     cx.run_until_parked();
 }
 

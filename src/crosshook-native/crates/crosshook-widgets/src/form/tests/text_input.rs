@@ -1,9 +1,13 @@
 use gpui::{
-    div, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, VisualTestContext, Window,
+    div, AppContext as _, Context, Entity, EntityInputHandler as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext,
+    Window,
 };
+use gpui_component::input::InputState;
 
-use super::{focused, keys, open, type_text};
+use gpui_component::input::Escape;
+
+use super::{compose, focused, keys, open, type_text};
 use crate::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crate::form::{TextInput, TextInputState};
 
@@ -11,8 +15,11 @@ struct View {
     focus: FocusLayer,
     input: Entity<TextInputState>,
     value: String,
+    changes: usize,
     blurs: usize,
     submits: usize,
+    /// Escapes that reached the field's surroundings (a dialog would close).
+    escapes: usize,
     /// Draws the field only while set (a section switch).
     shown: bool,
 }
@@ -27,6 +34,7 @@ impl Render for View {
                 .on_change(move |value, _, cx| {
                     a.update(cx, |v, cx| {
                         v.value = value;
+                        v.changes += 1;
                         cx.notify();
                     })
                     .ok();
@@ -46,7 +54,11 @@ impl Render for View {
             "Next",
         )
         .build(&mut self.focus, window, cx);
-        let root = div().size_full().children(field).child(next);
+        let root = div()
+            .size_full()
+            .on_action(cx.listener(|v, _: &Escape, _, _| v.escapes += 1))
+            .children(field)
+            .child(next);
         self.focus.install(root, |v: &mut View| &mut v.focus, cx)
     }
 }
@@ -56,8 +68,10 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
         focus: FocusLayer::new("t", cx),
         input: cx.new(|cx| TextInputState::new(window, cx)),
         value: "Alpha".to_owned(),
+        changes: 0,
         blurs: 0,
         submits: 0,
+        escapes: 0,
         shown: true,
     });
     // gpui reports focus and blur only for the active window.
@@ -149,4 +163,54 @@ fn an_outside_change_replaces_the_text(cx: &mut TestAppContext) {
         v.input.read(cx).input.read(cx).value().to_string()
     });
     assert_eq!(shown, "Reloaded");
+}
+
+/// The Kit input behind the view's field.
+fn kit_input(view: &Entity<View>, cx: &mut VisualTestContext) -> Entity<InputState> {
+    view.read_with(cx, |v, cx| v.input.read(cx).input.clone())
+}
+
+#[gpui::test]
+fn enter_during_composition_commits_the_preedit_and_does_not_submit(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    keys(cx, "tab end");
+    compose(&kit_input(&view, cx), cx, "にほん");
+    keys(cx, "enter");
+    assert_eq!(view.read_with(cx, |v, _| v.submits), 0);
+    assert_eq!(view.read_with(cx, |v, _| v.value.clone()), "Alphaにほん");
+    // The composition is committed: the next Enter submits.
+    keys(cx, "enter");
+    assert_eq!(view.read_with(cx, |v, _| v.submits), 1);
+}
+
+#[gpui::test]
+fn escape_during_composition_cancels_the_preedit_and_stays_in_the_field(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    keys(cx, "tab end");
+    let changes_before = view.read_with(cx, |v, _| v.changes);
+    compose(&kit_input(&view, cx), cx, "にほ");
+    keys(cx, "escape");
+    assert_eq!(view.read_with(cx, |v, _| v.escapes), 0);
+    // Cancelling reports nothing: the preedit never reached the form.
+    assert_eq!(view.read_with(cx, |v, _| v.changes), changes_before);
+    assert_eq!(view.read_with(cx, |v, _| v.value.clone()), "Alpha");
+    let shown = kit_input(&view, cx).read_with(cx, |input, _| input.value().to_string());
+    assert_eq!(shown, "Alpha");
+    assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("name"));
+    // With nothing composing, Escape reaches the surroundings again.
+    keys(cx, "escape");
+    assert_eq!(view.read_with(cx, |v, _| v.escapes), 1);
+}
+
+#[gpui::test]
+fn the_preedit_is_not_reported_until_it_is_committed(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    keys(cx, "tab end");
+    compose(&kit_input(&view, cx), cx, "か");
+    assert_eq!(view.read_with(cx, |v, _| v.value.clone()), "Alpha");
+    kit_input(&view, cx).update_in(cx, |input, window, cx| {
+        input.replace_text_in_range(None, "漢", window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |v, _| v.value.clone()), "Alpha漢");
 }

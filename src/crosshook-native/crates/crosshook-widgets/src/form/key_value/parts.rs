@@ -9,6 +9,7 @@ use gpui_component::input::{Input, InputContentType, InputState};
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::form::Suggestions;
+use crate::ime::guard_composition;
 use crate::theme::styles::{self, ButtonSize, ButtonVariant};
 use crate::theme::Theme;
 
@@ -70,6 +71,7 @@ impl TextCell<'_> {
             .flex()
             .items_center()
             .child(input);
+        let field = guard_composition(field, self.input);
         #[cfg(any(test, feature = "test-support"))]
         {
             let input = self.input.read(cx);

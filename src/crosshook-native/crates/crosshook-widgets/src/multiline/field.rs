@@ -13,6 +13,7 @@ use super::state::{ChangeFn, EventFn, Frame, MultilineState};
 use super::{InsertTab, DEFAULT_ROWS, KEY_CONTEXT};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::form::{Field, FieldStatus};
+use crate::ime::guard_composition;
 use crate::theme::styles::{self, TextRole};
 use crate::theme::ColorToken;
 
@@ -215,6 +216,7 @@ impl MultilineField {
                     .readonly(self.readonly)
                     .aria_label(self.label.clone()),
             );
+        let edit_box = guard_composition(edit_box, &textarea);
 
         let description = self.status.error.clone().or_else(|| self.help.clone());
         let a11y = A11y::new(Role::TextInput, self.label.clone());
