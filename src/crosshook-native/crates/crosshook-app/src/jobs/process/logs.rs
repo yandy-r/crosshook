@@ -43,19 +43,6 @@ pub(crate) fn require(log_dir: &LogDir) -> Result<&PrivateDir, AppError> {
         })
 }
 
-/// [`create_log_file_in`] with the handle closed, for callers that only need
-/// the path (`LaunchService::prepare`).
-///
-/// # Errors
-/// `Io` when the log file cannot be created (see [`create_log_file_in`]).
-pub fn create_log_path_in(
-    dir: &PrivateDir,
-    prefix: &str,
-    target_slug: &str,
-) -> Result<PathBuf, AppError> {
-    create_log_file_in(dir, prefix, target_slug).map(|(path, _file)| path)
-}
-
 /// Creates `<dir>/<prefix>-<slug>-<millis>.log` with mode `0o600` and returns
 /// its path together with the open, write-only handle.
 ///

@@ -17,12 +17,12 @@ mod results;
 mod types;
 
 pub(crate) use process::require;
+pub(crate) use process::slugify_target;
 pub(crate) use process::{
     create_log_file_in, kill_processes_using_prefix, processes_using_prefix,
     supervise_child_with_kill, sweep_prefix_until_clear, sweep_scope_until_clear, ChildExit,
     LogDir, PrefixSweep,
 };
-pub(crate) use process::{create_log_path_in, slugify_target};
 pub use process::{supervise_child, DEFAULT_KILL_GRACE};
 #[cfg(test)]
 pub(crate) use process::{test_log_dir, unusable_log_dir};
