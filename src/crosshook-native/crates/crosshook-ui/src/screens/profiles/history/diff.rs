@@ -3,14 +3,15 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use crosshook_widgets::r#virtual::ItemContext;
 use crosshook_widgets::text::visible;
 use crosshook_widgets::theme::fonts::MONO_FAMILY;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, AnyElement, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    div, Div, ElementId, InteractiveElement as _, ParentElement as _, Stateful, Styled as _,
 };
 
+use super::row;
 use crate::bridge::profile_history::{FieldChange, UnifiedDiff};
 
 /// A compact mapping from virtual row to original line. Each cut stores the
@@ -63,7 +64,14 @@ impl VisibleHunks {
     }
 }
 
-pub(super) fn unified_row(text: &str, header: bool, collapsed: bool, theme: &Theme) -> AnyElement {
+pub(super) fn unified_row(
+    text: &str,
+    header: bool,
+    collapsed: bool,
+    item: ItemContext,
+    count: usize,
+    theme: &Theme,
+) -> Stateful<Div> {
     let color = match text {
         _ if header || text.starts_with("--- ") || text.starts_with("+++ ") => {
             ColorToken::TextMuted
@@ -78,43 +86,48 @@ pub(super) fn unified_row(text: &str, header: bool, collapsed: bool, theme: &The
     } else {
         line
     };
-    let row = div()
-        .w_full()
-        .truncate()
-        .px(theme.spacing(6.))
-        .font_family(MONO_FAMILY)
-        .text_color(theme.color(color))
-        .child(label);
-    if header {
-        row.id("hunk")
-            .role(gpui::Role::Button)
-            .aria_expanded(!collapsed)
-            .into_any_element()
-    } else {
-        row.into_any_element()
-    }
+    row::list_item(
+        ElementId::NamedInteger("config-history.unified-line".into(), item.index as u64),
+        item,
+        count,
+        label.clone(),
+    )
+    .w_full()
+    .truncate()
+    .px(theme.spacing(6.))
+    .font_family(MONO_FAMILY)
+    .text_color(theme.color(color))
+    .child(label)
 }
 
-pub(super) fn semantic_row(field: &FieldChange, theme: &Theme) -> AnyElement {
-    let value = |label: &'static str, text: Option<&str>| {
-        div()
-            .min_w_0()
-            .whitespace_normal()
-            .child(format!("{label} {}", visible(text.unwrap_or("—"), 2048)))
-    };
-    div()
-        .flex()
-        .flex_col()
-        .w_full()
-        .min_w_0()
-        .px(theme.spacing(6.))
-        .debug_selector(|| "config-history.semantic-row".to_owned())
-        .child(div().whitespace_normal().child(format!(
-            "{} · {}",
-            field.kind,
-            visible(&field.path, 300)
-        )))
-        .child(value("Before", field.before.as_deref()))
-        .child(value("After", field.after.as_deref()))
-        .into_any_element()
+pub(super) fn semantic_row(
+    field: &FieldChange,
+    item: ItemContext,
+    count: usize,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let heading = format!("{} · {}", field.kind, visible(&field.path, 300));
+    let before = format!(
+        "Before {}",
+        visible(field.before.as_deref().unwrap_or("—"), 2048)
+    );
+    let after = format!(
+        "After {}",
+        visible(field.after.as_deref().unwrap_or("—"), 2048)
+    );
+    row::list_item(
+        ElementId::NamedInteger("config-history.field".into(), item.index as u64),
+        item,
+        count,
+        format!("{heading}. {before}. {after}"),
+    )
+    .flex()
+    .flex_col()
+    .w_full()
+    .min_w_0()
+    .px(theme.spacing(6.))
+    .debug_selector(|| "config-history.semantic-row".to_owned())
+    .child(div().whitespace_normal().child(heading))
+    .child(div().whitespace_normal().child(before))
+    .child(div().whitespace_normal().child(after))
 }

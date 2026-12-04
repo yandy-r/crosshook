@@ -13,6 +13,7 @@ use crate::format::{format_exact_datetime, FormatLocale};
 #[derive(Clone, Debug)]
 pub(crate) struct Revision {
     pub id: i64,
+    pub profile_name_at_write: String,
     pub source: String,
     pub created_at: String,
     pub restored_from: Option<i64>,
@@ -137,6 +138,7 @@ impl ProfileHistoryPort for AppProfileHistory {
                 rows.into_iter()
                     .map(|row| Revision {
                         id: row.id,
+                        profile_name_at_write: row.profile_name_at_write,
                         source: row.source,
                         created_at: chrono::DateTime::parse_from_rfc3339(&row.created_at)
                             .map(|date| {

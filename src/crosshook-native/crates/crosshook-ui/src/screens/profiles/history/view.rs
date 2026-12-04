@@ -1,19 +1,21 @@
 //! The reusable history body and its workspace dialog host.
 
+use std::rc::Rc;
+
 use crosshook_view_model::ServiceErrorKind;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, ModalZone, Role, Zone};
 use crosshook_widgets::overlay::{DismissPolicy, ModalSpec, Overlays, ToastSpec};
-use crosshook_widgets::r#virtual::VirtualList;
+use crosshook_widgets::r#virtual::{ItemContext, VirtualList};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, px, AnyElement, App, Context, Entity,
+    div, prelude::FluentBuilder as _, px, AccessibleAction, AnyElement, App, Context, Entity,
     InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, WeakEntity, Window,
 };
 
-use super::{diff, HistoryPanel};
+use super::{diff, row, HistoryPanel};
 use crate::bridge::profile_history::{DiffMode, Revision};
 
 pub(crate) fn open_dialog(panel: Entity<HistoryPanel>, overlays: &Overlays, cx: &mut App) {
@@ -78,7 +80,12 @@ impl HistoryPanel {
                     .child("Configuration history is unavailable because the metadata store is inaccessible. Profile editing is still available.")
                     .into_any_element();
             }
-            Some(Err(_)) => return notice("Could not load configuration history."),
+            Some(Err(_)) => {
+                return alert(
+                    "config-history.list-error",
+                    "Could not load configuration history.",
+                );
+            }
             Some(Ok(rows)) if rows.is_empty() => {
                 return notice("No saved revisions for this profile.")
             }
@@ -87,7 +94,12 @@ impl HistoryPanel {
         let theme = Theme::global(cx).clone();
         let target = cx.weak_entity();
         let selected = self.selection;
-        self.timeline_rows.set_row_height(theme.scaled(38.));
+        self.timeline_rows.set_row_height(theme.scaled(58.));
+        let selection_target = target.clone();
+        let activate = Rc::new(move |id, cx: &mut App| {
+            _ = selection_target.update(cx, |panel, cx| panel.select(id, cx));
+        });
+        let profile = self.profile.clone();
         let timeline = VirtualList::new(
             "config-history.timeline",
             "Revision timeline",
@@ -95,15 +107,22 @@ impl HistoryPanel {
             {
                 let rows = rows.clone();
                 let theme = theme.clone();
-                move |item, _, _| timeline_row(&rows[item.index], selected, &theme)
+                let activate = activate.clone();
+                move |item, _, _cx| {
+                    let revision = &rows[item.index];
+                    let id = revision.id;
+                    let activate = activate.clone();
+                    let row = timeline_row(revision, &profile, selected, item, rows.len(), &theme)
+                        .on_a11y_action(AccessibleAction::Click, move |_, _, cx| activate(id, cx));
+                    #[cfg(test)]
+                    row::record("config-history.timeline", item, &row, _cx);
+                    row.into_any_element()
+                }
             },
         )
-        .on_activate({
-            let target = target.clone();
-            move |index, _, cx| {
-                if let Some(row) = rows.get(index) {
-                    _ = target.update(cx, |panel, cx| panel.select(row.id, cx));
-                }
+        .on_activate(move |index, _, cx| {
+            if let Some(row) = rows.get(index) {
+                activate(row.id, cx);
             }
         })
         .build(focus, window, cx);
@@ -236,7 +255,10 @@ impl HistoryPanel {
                 return children;
             }
             Some(Err(_)) => {
-                children.push(notice("Could not compare this revision."));
+                children.push(alert(
+                    "config-history.diff-error",
+                    "Could not compare this revision.",
+                ));
                 return children;
             }
             Some(Ok(data)) => data.clone(),
@@ -265,52 +287,70 @@ impl HistoryPanel {
                 "config-history.diff",
                 "Semantic diff",
                 &self.semantic_rows,
-                move |item, _, _| {
-                    diff::semantic_row(
-                        &data.fields.as_ref().expect("semantic rows")[item.index],
-                        &theme,
-                    )
+                move |item, _, _cx| {
+                    let field = &data.fields.as_ref().expect("semantic rows")[item.index];
+                    let row = diff::semantic_row(field, item, count, &theme);
+                    #[cfg(test)]
+                    row::record("config-history.diff", item, &row, _cx);
+                    row.into_any_element()
                 },
             );
             (list, count)
         } else {
-            self.diff_rows.set_count(self.hunks.count(&data.unified));
+            let count = self.hunks.count(&data.unified);
+            self.diff_rows.set_count(count);
             self.diff_rows.set_row_height(theme.scaled(24.));
             let index = self.hunks.indexer();
             let row_index = self.hunks.indexer();
             let collapsed = self.hunks.collapsed_snapshot();
             let theme = theme.clone();
-            let rows = data.clone();
-            let target = target.clone();
             let summary = format!("+{} / −{}", data.added, data.removed);
             children.push(notice(summary));
-            let list = VirtualList::new(
-                "config-history.diff",
-                "Unified diff",
-                &self.diff_rows,
-                move |item, _, _| {
-                    let line = row_index(item.index);
-                    let header = rows.unified.hunk_headers.binary_search(&line).is_ok();
-                    diff::unified_row(
-                        rows.unified.line(line),
-                        header,
-                        collapsed.contains(&line),
-                        &theme,
-                    )
-                },
-            )
-            .on_activate(move |visible, _, cx| {
+            let rows = data.clone();
+            let target = target.clone();
+            let toggle = Rc::new(move |visible, cx: &mut App| {
                 let header = index(visible);
                 if data.unified.hunk_headers.binary_search(&header).is_ok() {
                     _ = target.update(cx, |panel, cx| {
-                        if matches!(&panel.diff, Some(Ok(current)) if std::rc::Rc::ptr_eq(current, &data)) {
+                        if matches!(&panel.diff, Some(Ok(current)) if Rc::ptr_eq(current, &data)) {
                             panel.hunks.toggle(&data.unified, header);
                             cx.notify();
                         }
                     });
                 }
             });
-            (list, self.diff_rows.count())
+            let toggle_row = toggle.clone();
+            let list = VirtualList::new(
+                "config-history.diff",
+                "Unified diff",
+                &self.diff_rows,
+                move |item, _, _cx| {
+                    let line = row_index(item.index);
+                    let header = rows.unified.hunk_headers.binary_search(&line).is_ok();
+                    let collapsed = collapsed.contains(&line);
+                    let row = diff::unified_row(
+                        rows.unified.line(line),
+                        header,
+                        collapsed,
+                        item,
+                        count,
+                        &theme,
+                    )
+                    .when(header, |row| {
+                        let toggle = toggle_row.clone();
+                        row.role(gpui::Role::Button)
+                            .aria_expanded(!collapsed)
+                            .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
+                                toggle(item.index, cx);
+                            })
+                    });
+                    #[cfg(test)]
+                    row::record("config-history.diff", item, &row, _cx);
+                    row.into_any_element()
+                },
+            )
+            .on_activate(move |visible, _, cx| toggle(visible, cx));
+            (list, count)
         };
         children.push(if count == 0 {
             notice("No changes to display.")
@@ -362,8 +402,23 @@ fn notice(text: impl Into<gpui::SharedString>) -> AnyElement {
     div().child(text.into()).into_any_element()
 }
 
-fn timeline_row(row: &Revision, selected: Option<i64>, theme: &Theme) -> AnyElement {
-    let source = match row.source.as_str() {
+fn alert(id: &'static str, text: &'static str) -> AnyElement {
+    div()
+        .id(id)
+        .role(gpui::Role::Alert)
+        .child(text)
+        .into_any_element()
+}
+
+fn timeline_row(
+    revision: &Revision,
+    profile: &str,
+    selected: Option<i64>,
+    item: ItemContext,
+    count: usize,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
+    let source = match revision.source.as_str() {
         "manual_save" => "Manual save",
         "rollback_apply" => "Restore",
         "import" => "Import",
@@ -373,32 +428,47 @@ fn timeline_row(row: &Revision, selected: Option<i64>, theme: &Theme) -> AnyElem
         "migration" => "Migration",
         _ => "Profile save",
     };
-    let lineage = row
+    let lineage = revision
         .restored_from
         .map_or_else(String::new, |id| format!(" · from #{id}"));
-    let marker = if row.known_good { " · Known-good" } else { "" };
-    let active = selected == Some(row.id);
-    div()
-        .id(gpui::ElementId::NamedInteger(
-            "config-history.revision".into(),
-            row.id as u64,
-        ))
-        .role(gpui::Role::ListItem)
-        .aria_selected(active)
-        .flex()
-        .flex_col()
-        .px(theme.spacing(5.))
-        .when(active, |el| el.bg(theme.color(ColorToken::AccentSoft)))
-        .child(
-            div()
-                .truncate()
-                .child(format!("#{}{marker} · {source}{lineage}", row.id)),
-        )
-        .child(
+    let marker = if revision.known_good {
+        " · Known-good"
+    } else {
+        ""
+    };
+    let active = selected == Some(revision.id);
+    let title = format!("#{}{marker} · {source}{lineage}", revision.id);
+    let date = one_line(&revision.created_at, 40);
+    let renamed = (revision.profile_name_at_write != profile)
+        .then(|| format!("Was {}", one_line(&revision.profile_name_at_write, 65)));
+    let label = format!(
+        "{title}. {date}. {}",
+        renamed.as_deref().unwrap_or_default()
+    );
+    row::list_item(
+        gpui::ElementId::NamedInteger("config-history.revision".into(), revision.id as u64),
+        item,
+        count,
+        label,
+    )
+    .aria_selected(active)
+    .flex()
+    .flex_col()
+    .px(theme.spacing(5.))
+    .when(active, |el| el.bg(theme.color(ColorToken::AccentSoft)))
+    .child(div().truncate().child(title))
+    .child(
+        div()
+            .truncate()
+            .text_color(theme.color(ColorToken::TextMuted))
+            .child(date),
+    )
+    .when_some(renamed, |row, name| {
+        row.child(
             div()
                 .truncate()
                 .text_color(theme.color(ColorToken::TextMuted))
-                .child(one_line(&row.created_at, 40)),
+                .child(name),
         )
-        .into_any_element()
+    })
 }

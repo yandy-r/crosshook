@@ -2,6 +2,7 @@
 //! Hero Detail or hosted by the profile workspace's history dialog.
 
 mod diff;
+mod row;
 mod view;
 pub(super) use view::open_dialog;
 
@@ -62,7 +63,7 @@ impl HistoryPanel {
             diff: None,
             loading_diff: None,
             loading_revisions: None,
-            timeline_rows: VirtualListState::new(Layout::Rows { height: px(38.) }, 0),
+            timeline_rows: VirtualListState::new(Layout::Rows { height: px(58.) }, 0),
             diff_rows: VirtualListState::new(Layout::Rows { height: px(24.) }, 0),
             semantic_rows: VirtualListState::new(Layout::Measured, 0),
             hunks: diff::VisibleHunks::default(),

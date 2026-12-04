@@ -42,6 +42,7 @@ impl ProfileHistoryPort for FakeHistory {
             .into_iter()
             .map(|id| Revision {
                 id,
+                profile_name_at_write: if id == 1 { "Former profile" } else { "Example" }.into(),
                 source: "manual_save".into(),
                 created_at: "2026-01-01T12:00:00Z".into(),
                 restored_from: None,
@@ -156,6 +157,7 @@ fn press(sim: &Simulator, host: &Entity<Host>, cx: &mut TestAppContext, id: &str
 #[gpui::test]
 fn selects_compares_collapses_copies_and_marks_known_good(cx: &mut TestAppContext) {
     let service = Rc::new(FakeHistory::default());
+    cx.update(|cx| cx.set_global(crosshook_widgets::a11y::snapshot::Recorder::default()));
     let clipboard = Rc::new(MemoryClipboard::default());
     let (sim, host, panel) = mount(cx, service.clone(), clipboard.clone());
 
@@ -167,6 +169,21 @@ fn selects_compares_collapses_copies_and_marks_known_good(cx: &mut TestAppContex
     assert!(sim.drawn(cx, TRUNCATED).is_some());
     press(&sim, &host, cx, "config-history.diff", "enter");
     assert_eq!(panel.read_with(cx, |p, _| p.diff_rows.count()), 1);
+    cx.update(|cx| {
+        let (tree, keys) = crosshook_widgets::a11y::snapshot::tree(cx);
+        let (_, id) = keys
+            .iter()
+            .find(|(key, _)| key == "config-history.diff.row.0")
+            .unwrap();
+        let (_, node) = tree
+            .nodes
+            .iter()
+            .find(|(node_id, _)| node_id == id)
+            .unwrap();
+        assert_eq!(node.role(), gpui::Role::Button);
+        assert_eq!(node.is_expanded(), Some(false));
+        assert!(node.supports_action(gpui::AccessibleAction::Click));
+    });
     press(&sim, &host, cx, "config-history.diff", "enter");
     assert_eq!(panel.read_with(cx, |p, _| p.diff_rows.count()), DIFF_ROWS);
 
@@ -193,7 +210,22 @@ fn selects_compares_collapses_copies_and_marks_known_good(cx: &mut TestAppContex
     press(&sim, &host, cx, "config-history.unified", "enter");
     assert_eq!(panel.read_with(cx, |p, _| p.diff_rows.count()), DIFF_ROWS);
 
+    cx.update(|cx| crosshook_widgets::a11y::snapshot::clear(cx));
     press(&sim, &host, cx, "config-history.timeline", "down");
+    cx.update(|cx| {
+        let (tree, keys) = crosshook_widgets::a11y::snapshot::tree(cx);
+        let (_, row) = keys
+            .iter()
+            .find(|(key, _)| key == "config-history.timeline.row.1")
+            .unwrap();
+        assert_eq!(tree.focus, *row);
+        let (_, node) = tree.nodes.iter().find(|(id, _)| id == row).unwrap();
+        assert!(node
+            .label()
+            .is_some_and(|label| label.contains("Former profile")));
+        assert_eq!(node.position_in_set(), Some(2));
+        assert_eq!(node.size_of_set(), Some(2));
+    });
     sim.tap_key(cx, "enter");
     assert_eq!(
         service.comparisons.borrow().last(),
