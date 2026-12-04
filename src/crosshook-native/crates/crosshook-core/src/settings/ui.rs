@@ -45,7 +45,7 @@ pub const UI_CONSOLE_DRAWER_HEIGHT_MAX: u32 = 800;
 /// Default console drawer height, in logical pixels.
 pub const UI_CONSOLE_DRAWER_HEIGHT_DEFAULT: u32 = 280;
 /// Maximum number of recent command palette entries.
-pub const PALETTE_RECENT_MAX: usize = 20;
+pub const PALETTE_RECENT_MAX: usize = 10;
 /// Maximum byte length of a command palette identifier.
 pub const PALETTE_ID_MAX_BYTES: usize = 98;
 

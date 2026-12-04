@@ -204,6 +204,11 @@ impl Session {
         self.ui.layout
     }
 
+    /// Known command IDs in most-recent-first order.
+    pub(crate) fn palette_recent(&self) -> Vec<String> {
+        self.ui.palette_recent.clone()
+    }
+
     /// Persists shell layout changes (coalesced, off the UI thread).
     pub fn layout_writer(&self) -> &LayoutWriter {
         &self.layout_writer

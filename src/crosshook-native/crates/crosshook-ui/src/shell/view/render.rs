@@ -15,8 +15,8 @@ use gpui::{
 
 use super::{assist, chrome, panels, reveal, Drag, DragKind, Shell};
 use crate::shell::actions::{
-    NavigateBack, NavigateForward, NextRoute, OpenSettings, PreviousRoute, SkipToContent,
-    ToggleSidebar, SHELL_CONTEXT,
+    NavigateBack, NavigateForward, NextRoute, OpenCommandPalette, OpenSettings, PreviousRoute,
+    RenameActiveProfile, SkipToContent, ToggleSidebar, SHELL_CONTEXT,
 };
 use crate::shell::layout::{ConsoleMode, Rect, ShellLayout};
 use crate::shell::Route;
@@ -112,8 +112,17 @@ impl Render for Shell {
         // The warning is drawn above the page, so register its Dismiss before
         // the page controls: Tab reaches it first.
         let warning = self.build_all(warning, window, cx);
-        let warning =
+        let instance_warning =
             (!warning.is_empty()).then(|| panels::instance_warning_strip(&theme, warning));
+        let metadata_banner = self.metadata_banner(&theme);
+        let warning = (instance_warning.is_some() || metadata_banner.is_some()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .children(metadata_banner)
+                .children(instance_warning)
+                .into_any_element()
+        });
         // The Library's nag banners sit between the warning and the page card
         // (YAN-904): their controls register after the warning's and before
         // the page's. The call registers them, so it runs before the page builds.
@@ -279,7 +288,12 @@ impl Render for Shell {
             )
             .child(
                 self.region("header", regions.header)
-                    .child(chrome::header_frame(&theme, self.route(), header)),
+                    .child(chrome::header_frame(
+                        &theme,
+                        self.route(),
+                        header,
+                        self.background_status(&theme),
+                    )),
             )
             .child(self.region("body", regions.body).child(match ported {
                 Some(content) => {
@@ -304,6 +318,7 @@ impl Render for Shell {
         // The live regions take no space and no focus.
         root = root.child(self.announcer.view());
         // Overlays last: their controls register after the base UI and paint above it.
+        self.refresh_palette_history();
         let overlays = self.overlays.clone();
         if let Some(layers) = overlays.render(&mut self.focus, window, cx) {
             root = root.child(layers);
@@ -446,6 +461,12 @@ impl Shell {
             }))
             .on_action(cx.listener(|shell, _: &NextRoute, window, cx| {
                 shell.cycle_route(true, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &OpenCommandPalette, window, cx| {
+                shell.open_palette(window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &RenameActiveProfile, window, cx| {
+                shell.rename_active_profile(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_mouse_down(

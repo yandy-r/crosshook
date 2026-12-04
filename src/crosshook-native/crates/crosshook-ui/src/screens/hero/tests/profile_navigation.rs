@@ -342,6 +342,53 @@ fn direct_navigation_keeps_a_failed_draft_and_history_until_retry(cx: &mut TestA
 }
 
 #[gpui::test]
+fn palette_history_keeps_a_failed_profile_draft_until_retry(cx: &mut TestAppContext) {
+    let (shell, editor, backend, cx) = open_editor(cx);
+    focus(&shell, cx, tab_focus_id(1));
+    edit(&editor, "palette draft", cx);
+
+    let go_back = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("ctrl-k");
+        cx.simulate_input("go back");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+    };
+    go_back(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.overlays().depth(cx)),
+        0
+    );
+    backend.answer("palette draft", false, cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Profiles));
+    editor.read_with(cx, |editor, _| {
+        assert_eq!(editor.autosave_status().tone, AutosaveTone::Error);
+        assert_eq!(editor.editor().draft().identity.game_name, "palette draft");
+    });
+
+    focus(&shell, cx, "profile-editor.autosave.action");
+    cx.simulate_keystrokes("enter");
+    backend.answer("palette draft", true, cx);
+    go_back(cx);
+    assert_eq!(tab(&shell, cx), Some(HeroTab::Overview));
+}
+
+#[gpui::test]
+fn shell_f2_opens_profile_rename(cx: &mut TestAppContext) {
+    let (shell, _, _, cx) = open_editor(cx);
+    focus(&shell, cx, tab_focus_id(1));
+    cx.simulate_keystrokes("f2");
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.overlays().depth(cx)),
+        1
+    );
+    cx.simulate_keystrokes("escape");
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell.overlays().depth(cx)),
+        0
+    );
+}
+
+#[gpui::test]
 fn changing_the_active_profile_waits_for_the_current_draft(cx: &mut TestAppContext) {
     let (shell, editor, backend, cx) = open_editor(cx);
     edit(&editor, "alternate", cx);

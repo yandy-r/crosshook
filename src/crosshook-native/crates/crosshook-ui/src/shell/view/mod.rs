@@ -25,7 +25,11 @@ mod nags_launch_tests;
 #[cfg(all(test, feature = "test-support"))]
 mod nags_tests;
 mod navigation;
+mod notifications;
 mod onboarding;
+mod palette;
+#[cfg(test)]
+mod palette_tests;
 mod panels;
 #[cfg(all(test, feature = "test-support"))]
 mod prefix_deps_tests;
@@ -169,6 +173,8 @@ pub struct Shell {
     history: NavHistory<Route>,
     host: ShellHost,
     prefs: LayoutPrefs,
+    palette: palette::Palette,
+    notifications: notifications::Notifications,
     /// The structure for the last [`LayoutKey`]; rebuilt only when it, the route's inspector or
     /// the collapse preference changes.
     layout: Option<ShellLayout>,
@@ -376,6 +382,8 @@ impl Shell {
             history: NavHistory::new(RouteState::page(Route::HOME)),
             host,
             prefs,
+            palette: Default::default(),
+            notifications: Default::default(),
             layout: None,
             relayouts: 0,
             drag: None,
@@ -729,6 +737,7 @@ impl Shell {
                 cx.defer(move |cx| {
                     me.update(cx, |shell, cx| {
                         shell.handoff_pending = false;
+                        shell.navigation_failed(message.clone(), cx);
                         shell.handoff_error = Some(message.into());
                         cx.notify();
                     })

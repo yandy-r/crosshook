@@ -191,14 +191,20 @@ fn open_main_window(
                 let adapter = describe_window(window, &plan);
                 let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
                 let shell = cx.new(|cx| {
-                    Shell::new(
+                    let mut shell = Shell::new(
                         ShellHost {
                             detail: detail.into(),
                             ..host
                         },
                         window,
                         cx,
-                    )
+                    );
+                    let writer = session.layout_writer().clone();
+                    shell.configure_palette(session.palette_recent(), move |recent| {
+                        writer.save_palette(recent);
+                    });
+                    shell.start_notifications(session, cx);
+                    shell
                 });
                 if let Some(scenario) = library_scenario {
                     crate::bench::library::attach(&shell, scenario, window, cx);

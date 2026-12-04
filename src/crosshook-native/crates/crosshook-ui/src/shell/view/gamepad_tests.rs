@@ -450,3 +450,25 @@ fn an_inactive_window_drops_input_and_a_blur_clears_a_hold(cx: &mut TestAppConte
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Health));
 }
+
+#[gpui::test]
+fn controller_selects_palette_results_and_restores_focus_on_back(cx: &mut TestAppContext) {
+    let (h, cx) = open(cx);
+    tests::focus(&h.view, cx, super::chrome::COMMAND_PALETTE_ID);
+    cx.simulate_keystrokes("ctrl-k");
+    let query = tests::focused(&h.view, cx).unwrap();
+    assert!(query.ends_with(".query"));
+    h.tap(PadControl::LeftTrigger, cx);
+    h.tap(PadControl::RightTrigger, cx);
+    assert_eq!(tests::focused(&h.view, cx).as_deref(), Some(query.as_str()));
+    h.tap(PadControl::East, cx);
+    assert_eq!(
+        tests::focused(&h.view, cx).as_deref(),
+        Some(super::chrome::COMMAND_PALETTE_ID)
+    );
+
+    cx.simulate_keystrokes("ctrl-k");
+    h.tap(PadControl::DPadDown, cx);
+    h.tap(PadControl::South, cx);
+    assert_eq!(tests::route(&h.view, cx), Route::Install);
+}

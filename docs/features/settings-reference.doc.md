@@ -40,7 +40,7 @@ The `[ui]` table holds layout and display preferences shared by the Classic
 | `sidebar_collapsed`     | boolean                                           | `false`             | –                   | Native UI sidebar                                       |
 | `inspector_width`       | integer (logical pixels)                          | `320`               | 240–640             | Native UI inspector pane                                |
 | `console_drawer_height` | integer (logical pixels)                          | `280`               | 120–800             | Native UI console drawer                                |
-| `palette_recent`        | array of command ids                              | `[]`                | at most 20 ids      | Native UI command palette; move-to-front, deduplicated  |
+| `palette_recent`        | array of command ids                              | `[]`                | at most 10 ids      | Native UI command palette; move-to-front, deduplicated  |
 | `panes`                 | table of `<pane_id> = { size, collapsed }`        | absent = no panes   | size 1–16384        | Native UI resizable split panes; see the notes below    |
 
 Notes:
@@ -64,7 +64,9 @@ Notes:
   value is dropped with a warning.
 - `palette_recent` ids must match
   `^[a-z][a-z0-9-]{0,31}(:[a-z0-9][a-z0-9-]{0,31}){0,2}$` (at most 98 bytes);
-  invalid entries are dropped with a warning that gives only the count.
+  invalid entries are dropped with a warning that gives only the count. The
+  native command palette ignores IDs it does not recognize. Use **Clear recent**
+  in the palette or edit the list in `settings.toml`.
 - `[ui.panes.<pane_id>]` saves one resizable split pane: `size` (integer,
   logical pixels along the split axis) and `collapsed` (boolean, default
   `false`). The native UI saves a pane when a resize is committed (drag end
@@ -101,7 +103,7 @@ controller_mode = "auto"
 sidebar_collapsed = false
 inspector_width = 320
 console_drawer_height = 280
-palette_recent = ["route:library", "settings:ui:density"]
+palette_recent = ["route:library", "route:settings"]
 
 [ui.panes."library.detail"]
 size = 360
@@ -134,13 +136,17 @@ successful import, the Library toggle reads and writes
 
 If the settings file is not writable, `[ui]` changes still apply in memory for
 the rest of the session but are not persisted. A single error notification is
-shown per session when `[ui]` cannot be saved; the first failed write publishes
+shown per session when a Classic `[ui]` write fails; the first failed write publishes
 an event and logs an error, and later failures are only logged.
 Writes are spaced at least one second apart: the first change after an idle
 window is written immediately (leading write), and every change made inside
 the following one-second window coalesces into a single trailing write. A
 burst of rapid changes — for example a window resize — produces one leading
 write plus at most one trailing write.
+
+Native command palette recency uses its own coalesced writer. If that save
+fails, CrossHook logs the error and keeps the recent commands for the rest
+of the session.
 
 ## Runtime-only state
 

@@ -203,7 +203,7 @@ fn palette_entries_are_sanitized_deduplicated_and_capped() {
     let settings = parse_ui(&format!("palette_recent = [{source_entries}]"));
 
     let expected = std::iter::once("route:library".to_string())
-        .chain((1..20).map(|index| format!("route:item-{index}")))
+        .chain((1..10).map(|index| format!("route:item-{index}")))
         .collect::<Vec<_>>();
     assert_eq!(settings.ui.palette_recent, expected);
 }
@@ -220,7 +220,7 @@ fn palette_sanitizer_reports_only_invalid_and_truncated_counts() {
     entries.extend((0..26).map(|index| format!("route:item-{index}")));
 
     let counts = palette::sanitize_palette_recent(&mut entries);
-    assert_eq!(counts, (3, 7));
+    assert_eq!(counts, (3, 17));
     assert_eq!(entries.len(), PALETTE_RECENT_MAX);
 }
 

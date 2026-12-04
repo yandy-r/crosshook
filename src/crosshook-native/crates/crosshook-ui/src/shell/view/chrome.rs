@@ -18,6 +18,7 @@ use crate::shell::route::{Route, SidebarSection};
 /// Focus ids of the shell's own controls.
 pub const BACK_ID: &str = "header.back";
 pub const FORWARD_ID: &str = "header.forward";
+pub(super) const COMMAND_PALETTE_ID: &str = "nav.commands";
 pub const TOGGLE_SIDEBAR_ID: &str = "nav.toggle-sidebar";
 /// Focus id of the sidebar Favorites quick filter (YAN-2790).
 pub const FAVORITES_ID: &str = "nav.favorites";
@@ -33,7 +34,7 @@ pub fn nav_id(route: Route) -> String {
 
 /// The sidebar's focusables in Tab order: the Game–Community routes, the
 /// Favorites / Currently Playing quick filters, the footer routes, then the
-/// collapse toggle. [`sidebar_frame`] splits the built elements the same way.
+/// Commands and the collapse toggle. [`sidebar_frame`] splits the built elements the same way.
 pub(super) fn sidebar(
     shell: &Shell,
     theme: &Theme,
@@ -55,6 +56,19 @@ pub(super) fn sidebar(
     for route in Route::in_section(SidebarSection::Footer) {
         items.push(route_item(shell, theme, variant, current, route));
     }
+    let me = shell.me.clone();
+    items.push(
+        Focusable::new(
+            COMMAND_PALETTE_ID,
+            Zone::Sidebar,
+            A11y::new(Role::Button, "Command palette"),
+            nav_row(theme, variant, Icon::List, "Commands", false, None),
+        )
+        .on_activate(move |window, cx| {
+            me.update(cx, |shell, cx| shell.open_palette(window, cx))
+                .ok();
+        }),
+    );
     let collapsed = shell.prefs.sidebar_collapsed;
     let (icon, label) = if collapsed {
         (Icon::PanelLeftOpen, "Expand sidebar")
@@ -275,7 +289,7 @@ pub(super) fn sidebar_frame(
             .by_ref()
             .take(Route::in_section(SidebarSection::Footer).count()),
     );
-    footer = footer.children(built); // the collapse toggle
+    footer = footer.children(built); // Commands and the collapse toggle
     let scroll = div()
         .id("sidebar.scroll")
         .flex_1()
@@ -503,6 +517,7 @@ pub(super) fn header_frame(
     theme: &Theme,
     route: Route,
     built: Vec<AnyElement>,
+    background: Option<AnyElement>,
 ) -> impl IntoElement {
     let info = route.info();
     div()
@@ -536,5 +551,6 @@ pub(super) fn header_frame(
                         .child(info.nav_label),
                 ),
         )
+        .children(background)
         .min_w(px(0.0))
 }
