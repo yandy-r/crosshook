@@ -8,6 +8,8 @@ use crosshook_widgets::focus::{FocusId, Zone};
 use crosshook_widgets::overlay::DismissOverlayBack;
 use gpui::{App, AppContext as _, Entity, TestAppContext};
 
+use super::super::tests::{host, DEFAULTS};
+use super::super::ShellHost;
 use super::Shell;
 use crate::bridge::community::AppCommunity;
 use crate::bridge::LocalFuture;
@@ -24,6 +26,10 @@ fn open(cx: &mut TestAppContext, app: &testing::FixtureApp) -> (Simulator, Entit
     let session = testing::fixture_session(app);
     let mut host = testing::fixture_shell_host(&session, None);
     host.community = Some(Rc::new(AppCommunity::new(&session)));
+    open_community(cx, host)
+}
+
+fn open_community(cx: &mut TestAppContext, host: ShellHost) -> (Simulator, Entity<Shell>) {
     let (sim, shell) = testing::open_at(cx, (1440., 900.), |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
@@ -93,9 +99,12 @@ fn wizard_modal(shell: &Entity<Shell>, cx: &mut TestAppContext) -> u64 {
 #[gpui::test]
 fn community_path_error_is_attached_to_the_import_source(cx: &mut TestAppContext) {
     let app = testing::fixture_app().unwrap();
-    let (sim, shell) = open(cx, &app);
+    let session = testing::fixture_session(&app).with_synchronous_worker_results();
+    let mut host = host(&Rc::default(), DEFAULTS);
+    host.community = Some(Rc::new(AppCommunity::new(&session)));
+    let (sim, shell) = open_community(cx, host);
     activate(&shell, cx, app.root().join("child/../outside.json"));
-    await_element(&sim, cx, "field-error:community.import.file");
+    sim.render(cx);
     let error = sim.find(cx, "field-error:community.import.file");
     assert_eq!(
         error.label(),
