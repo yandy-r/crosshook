@@ -114,7 +114,7 @@ pub(super) fn build(
         )
     };
     let launch = {
-        let screen = screen.clone();
+        let launch_screen = screen.clone();
         button(
             theme,
             LAUNCH_ID,
@@ -122,9 +122,10 @@ pub(super) fn build(
             Some(Icon::Play),
             ButtonVariant::Primary,
             move |_, cx| {
-                screen.update(cx, |s, cx| s.send(HeroIntent::Launch, cx));
+                launch_screen.update(cx, |s, cx| s.send(HeroIntent::Launch, cx));
             },
         )
+        .disabled(screen.read(cx).history_writing(cx))
     };
     let favorite_button = {
         let screen = screen.clone();

@@ -1,5 +1,4 @@
-//! The "Open in Classic" card shown by the tabs later issues port: History (M4-13) and
-//! Compatibility (M4-14).
+//! The "Open in Classic" card for Compatibility (M4-14).
 //!
 //! Its button uses the coexistence handoff: the native UI exits and Classic takes over the
 //! single instance, so the two UIs never hold the launch session registry at the same time.
@@ -22,18 +21,24 @@ pub const OPEN_CLASSIC_ID: &str = "hero.open-classic";
 /// The issue that ports `tab`, as the card names it.
 pub fn owning_issue(tab: HeroTab) -> Option<&'static str> {
     match tab {
-        HeroTab::History => Some("M4-13 (YAN-852)"),
         HeroTab::Compatibility => Some("M4-14 (YAN-858)"),
-        HeroTab::Overview | HeroTab::Profiles | HeroTab::LaunchOptions | HeroTab::Trainer => None,
+        HeroTab::Overview
+        | HeroTab::Profiles
+        | HeroTab::LaunchOptions
+        | HeroTab::Trainer
+        | HeroTab::History => None,
     }
 }
 
 /// What the tab holds in Classic.
 fn summary(tab: HeroTab) -> &'static str {
     match tab {
-        HeroTab::History => "Recent launches of this profile.",
         HeroTab::Compatibility => "ProtonDB and community compatibility reports for this game.",
-        HeroTab::Overview | HeroTab::Profiles | HeroTab::LaunchOptions | HeroTab::Trainer => "",
+        HeroTab::Overview
+        | HeroTab::Profiles
+        | HeroTab::LaunchOptions
+        | HeroTab::Trainer
+        | HeroTab::History => "",
     }
 }
 

@@ -305,6 +305,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         trainer_clipboard: None,
         discover: None,
         launch_options: None,
+        history: None,
     });
     host.launch = Some(ShellLaunchHost {
         flow: LaunchHost {

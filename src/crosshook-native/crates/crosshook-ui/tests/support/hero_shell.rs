@@ -123,6 +123,7 @@ fn host() -> ShellHost {
             trainer_clipboard: None,
             discover: None,
             launch_options: Some(super::fixed_launch_options::host()),
+            history: None,
         }),
         launch: Some(fake_launch::launch_host(
             &fake_launch::FakeLaunch::default(),

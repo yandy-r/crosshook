@@ -87,7 +87,10 @@ impl HistoryPanel {
                 );
             }
             Some(Ok(rows)) if rows.is_empty() => {
-                return notice("No saved revisions for this profile.")
+                return div()
+                    .debug_selector(|| "config-history.empty".into())
+                    .child("No saved revisions for this profile.")
+                    .into_any_element()
             }
             Some(Ok(rows)) => rows.clone(),
         };

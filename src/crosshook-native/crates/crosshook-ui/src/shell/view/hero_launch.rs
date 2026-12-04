@@ -246,6 +246,9 @@ impl Shell {
             let Some(hero) = shell.upgrade().and_then(|s| s.read(cx).hero.clone()) else {
                 return true;
             };
+            if hero.read(cx).history_writing(cx) {
+                return false;
+            }
             let options = hero.read(cx).launch_options().cloned();
             let editor = hero
                 .read(cx)

@@ -103,6 +103,7 @@ pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
 pub use handoff::{open_classic, ClassicTarget};
 pub use health::{health_host, health_intent, AppHealth, HealthEffects, HealthPort};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
+pub(crate) use hero::{LaunchRow, RecentLaunches};
 pub use hero_trainer::{
     apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,
     trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,

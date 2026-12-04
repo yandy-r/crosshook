@@ -49,6 +49,21 @@ impl FixtureApp {
         self.root.path()
     }
 
+    /// Finishes a launch recorded by a History tab test.
+    #[cfg(test)]
+    pub(crate) fn finish_launch(&self, operation_id: &str, method: &str) {
+        use std::os::unix::process::ExitStatusExt as _;
+        use std::process::ExitStatus;
+
+        let report =
+            crosshook_core::launch::diagnostics::analyze(Some(ExitStatus::from_raw(0)), "", method);
+        self.app
+            .stores()
+            .metadata
+            .record_launch_finished(operation_id, Some(0), None, &report)
+            .unwrap();
+    }
+
     /// Adds a local indexed-profile manifest for tests of the Community wizard.
     #[cfg(test)]
     pub(crate) fn community_manifest(&self) -> Result<std::path::PathBuf> {

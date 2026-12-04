@@ -21,6 +21,9 @@ impl HeroScreen {
     /// it can run. (The header hides it when [`Self::has_known_good`] is
     /// false.) Follows the embedded workspace while it handles the action.
     pub fn known_good_reason(&self, cx: &App) -> Option<&'static str> {
+        if self.history_writing(cx) {
+            return Some("Configuration history is saving.");
+        }
         let has_profile = self.vm.active_profile().is_some();
         match self.delegated_exchange(cx) {
             Some(workspace) => workspace.read(cx).exchange().and_then(|model| {
@@ -60,6 +63,9 @@ impl HeroScreen {
 
     /// Marks the active profile's newest revision known-good.
     pub fn mark_known_good(&mut self, cx: &mut Context<Self>) {
+        if self.history_writing(cx) {
+            return;
+        }
         if let Some(workspace) = self.delegated_exchange(cx) {
             // Wait out a running autosave first: the workspace refuses to act
             // while one is in flight, and a failed write keeps the draft
@@ -102,8 +108,11 @@ impl HeroScreen {
                     };
                     call(
                         cx,
-                        port.mark_known_good(profile),
-                        |screen: &mut Self, result, cx| {
+                        port.mark_known_good(profile.clone()),
+                        move |screen: &mut Self, result, cx| {
+                            if result.is_ok() {
+                                screen.reload_config_history(&profile, cx);
+                            }
                             screen
                                 .exchange_send(ExchangeIntent::Finished(result.map(|()| None)), cx);
                         },

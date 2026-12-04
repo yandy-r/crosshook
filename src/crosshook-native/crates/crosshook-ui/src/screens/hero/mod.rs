@@ -12,7 +12,7 @@
 //! [`HeroContext`], so nothing is copied out of the Library's view-model.
 //!
 //! - **Tabs.** Overview, Profiles, Launch options (M3-08) and Trainer (M2-10)
-//!   are ported. History (M4-13) and Compatibility (M4-14) show an "Open in
+//!   and History (M4-13) are ported. Compatibility (M4-14) shows an "Open in
 //!   Classic" placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the
 //!   visible tabs ([`PrevHeroTab`] / [`NextHeroTab`]). With a tab router
 //!   ([`HeroScreen::set_tab_router`]) every tab the user picks is a history
@@ -31,6 +31,8 @@
 
 mod handoff;
 mod header;
+mod history_tab;
+pub use history_tab::HistoryHost;
 mod known_good;
 pub mod launch_tab;
 mod mods_panel;
@@ -126,6 +128,8 @@ pub struct HeroHost {
     /// shell adds its overlays, announcer, nag board and history router.
     /// `None` draws the launch section only.
     pub launch_options: Option<LaunchOptionsHost>,
+    /// Reads the active profile’s launch and configuration history.
+    pub history: Option<HistoryHost>,
 }
 
 /// What the screen asks the shell to do.
@@ -200,6 +204,10 @@ pub struct HeroScreen {
     tab_router: Option<TabRouter>,
     scroll: ScrollHandle,
     workspace: Option<Entity<ProfileWorkspaceView>>,
+    history_host: Option<HistoryHost>,
+    history_overlays: Option<crosshook_widgets::overlay::Overlays>,
+    history: Option<Entity<history_tab::HistoryTab>>,
+    history_observer: Option<Subscription>,
     editor_profile: Option<String>,
     _events: Task<()>,
     _subscriptions: Vec<Subscription>,
@@ -263,6 +271,10 @@ impl HeroScreen {
             tab_router: None,
             scroll: ScrollHandle::new(),
             workspace: None,
+            history_host: host.history,
+            history_overlays: None,
+            history: None,
+            history_observer: None,
             editor_profile: None,
             _events: events,
             _subscriptions: subscriptions,
@@ -274,12 +286,14 @@ impl HeroScreen {
         &self.trainer
     }
 
-    /// Gives the Trainer tab the window's overlays (its discovery modal).
-    pub fn set_trainer_overlays(
+    /// Gives the Trainer and History tabs the window's overlays.
+    pub fn set_overlays(
         &mut self,
         overlays: crosshook_widgets::overlay::Overlays,
         cx: &mut Context<Self>,
     ) {
+        self.history_overlays = Some(overlays.clone());
+        self.sync_history(cx);
         self.trainer
             .update(cx, |tab, cx| tab.set_overlays(overlays.clone(), cx));
         if let Some(mods) = &self.mods {
@@ -386,7 +400,8 @@ impl HeroScreen {
         if let Some(options) = &self.launch_options {
             options.update(cx, |options, cx| options.on_ui_event(&event, cx));
         }
-        for intent in crate::bridge::hero_intents(event.clone()) {
+        self.update_history(&event, cx);
+        for intent in crate::bridge::hero_intents(event) {
             self.send(intent, cx);
         }
     }
@@ -394,7 +409,11 @@ impl HeroScreen {
     /// Reduces `intent`: load effects run through the runner and feed their answer back;
     /// launch and the handoff go to the shell as events.
     pub fn send(&mut self, intent: HeroIntent, cx: &mut Context<Self>) {
-        if self.profile_intent_departs(&intent) {
+        let departing = self.profile_intent_departs(&intent);
+        if departing && self.history_writing(cx) {
+            return;
+        }
+        if departing {
             if let Some(workspace) = self.profile_workspace().cloned() {
                 let weak = cx.weak_entity();
                 let after_save = intent.clone();
@@ -419,6 +438,7 @@ impl HeroScreen {
         let effects = stall::time_update(std::any::type_name::<HeroDetailViewModel>(), || {
             self.vm.reduce(intent)
         });
+        self.sync_history(cx);
         if let Some(mods) = &self.mods {
             let active = self
                 .vm

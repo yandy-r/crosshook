@@ -11,6 +11,9 @@
 //! Launch and the Classic handoff are not service calls: the screen hands
 //! them to the shell as events, so they never reach this runner.
 
+mod history;
+pub(crate) use history::{LaunchRow, RecentLaunches};
+
 use std::rc::Rc;
 
 use crosshook_core::profile::normalize_profile_for_edit;
@@ -175,6 +178,10 @@ pub fn hero_host(session: &Session) -> HeroHost {
         trainer_clipboard: Some(Rc::new(crate::platform::clipboard::SystemClipboard)),
         discover: Some(super::discovery_host(session)),
         // The shell adds its overlays, announcer, nag board and history router.
+        history: Some(crate::screens::hero::HistoryHost {
+            launches: history::recent_launches(session.clone()),
+            config: Rc::new(super::profile_history::AppProfileHistory(session.clone())),
+        }),
         launch_options: Some(crate::screens::launch::subtabs::LaunchOptionsHost {
             port: Rc::new(super::AppLaunchOptions::new(session)),
             clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),

@@ -73,6 +73,10 @@ impl HistoryPanel {
         panel
     }
 
+    pub(crate) fn is_writing(&self) -> bool {
+        self.writing
+    }
+
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         self.loading_revisions = Some(call(
             cx,

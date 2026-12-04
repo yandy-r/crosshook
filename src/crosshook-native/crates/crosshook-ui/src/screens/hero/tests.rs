@@ -38,6 +38,8 @@ mod a11y;
 #[cfg(feature = "test-support")]
 mod config_history;
 #[cfg(feature = "test-support")]
+mod history_tab;
+#[cfg(feature = "test-support")]
 mod launch_options;
 #[cfg(feature = "test-support")]
 mod mods;
@@ -217,6 +219,7 @@ fn shell_host() -> (ShellHost, Harness) {
         trainer_clipboard: None,
         discover: None,
         launch_options: None,
+        history: None,
     };
     let handoffs = backend.clone();
     let host = ShellHost {
@@ -476,34 +479,28 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
     focus(&view, cx, tab_focus_id(0));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
-    // Launch options (M3-08) and Trainer (M2-10) are ported; the remaining
-    // placeholders hand off.
-    for ported in [HeroTab::LaunchOptions, HeroTab::Trainer] {
+    for ported in [HeroTab::LaunchOptions, HeroTab::Trainer, HeroTab::History] {
         cx.simulate_keystrokes("right");
         cx.run_until_parked();
         assert_eq!(tab(&view, cx), Some(ported));
         assert!(owning_issue(ported).is_none(), "{ported:?} is ported");
         assert!(cx.debug_bounds("hero.placeholder").is_none());
     }
-    for t in [HeroTab::History, HeroTab::Compatibility] {
-        assert!(owning_issue(t).is_some(), "{t:?} names its issue");
-        cx.simulate_keystrokes("right");
-        cx.run_until_parked();
-        assert_eq!(tab(&view, cx), Some(t));
-        // Every placeholder hands off at its own tab (the fake fails, so the hero stays).
-        focus(&view, cx, OPEN_CLASSIC_ID);
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        let expected = ClassicTarget {
+    let compatibility = HeroTab::Compatibility;
+    assert!(owning_issue(compatibility).is_some());
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(tab(&view, cx), Some(compatibility));
+    focus(&view, cx, OPEN_CLASSIC_ID);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        harness.backend.borrow().handoffs.as_slice(),
+        [Some(ClassicTarget {
             profile: "alpha".into(),
-            tab: t,
-        };
-        let handoffs = harness.backend.borrow().handoffs.clone();
-        assert_eq!(handoffs.last(), Some(&Some(expected)));
-        let strip = HeroTab::ALL.iter().position(|x| *x == t).expect("listed");
-        focus(&view, cx, tab_focus_id(strip));
-    }
-    assert_eq!(harness.backend.borrow().handoffs.len(), 2);
+            tab: compatibility
+        })]
+    );
     // The failed handoff is reported on the card; the native UI keeps running.
     let error = view.read_with(cx, shell_handoff_error);
     assert!(error.is_some_and(|e| e.contains("Classic UI is not installed")));
@@ -604,7 +601,10 @@ fn layout_snapshots_at_deck_and_desk_widths(cx: &mut TestAppContext) {
                     ]
                     .map(|s| format!("hero.section:{s}")),
                 ),
-                _ => selectors.push("hero.placeholder".to_owned()),
+                _ => selectors.extend(
+                    ["Recent launches", "Configuration history"]
+                        .map(|s| format!("hero.section:{s}")),
+                ),
             }
             for selector in selectors {
                 let bounds = cx
