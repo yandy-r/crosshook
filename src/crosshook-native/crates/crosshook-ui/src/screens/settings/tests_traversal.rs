@@ -1,7 +1,7 @@
 //! Keyboard and controller traversal inside the Settings page (M3-06): the
 //! section nav by arrows/D-pad and Enter/A, then Tab through every control of
-//! General and Appearance (selects and text inputs included), and the
-//! accessible name of each nav entry and each control on the way.
+//! the section bodies (selects and text inputs included), and the accessible
+//! names on the nav and the General and Appearance bodies.
 
 use std::collections::HashMap;
 
@@ -13,6 +13,7 @@ use gpui_kit::test::TestWindowExt as _;
 
 use super::nav_focus_id;
 use super::tests::{open, page};
+use super::tests_sections::open_page_with;
 use crate::input::gamepad::GamepadIntent;
 use crate::shell::Shell;
 
@@ -93,6 +94,133 @@ fn assert_in_order(reached: &[String], expected: &[&str]) {
             .unwrap_or_else(|| panic!("{control} not reached in order: {reached:?}"));
         from += at + 1;
     }
+}
+
+fn assert_section_tab_order(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    section: SettingsSection,
+    prefix: &str,
+    expected: &[&str],
+) {
+    // Starting at the last nav entry gives the section the very next Tab.
+    focus(view, cx, &nav_focus_id(SettingsSection::DiagnosticExport));
+    let reached = tab_walk(view, cx, expected.len());
+    assert_eq!(&reached[1..], expected, "{section:?}");
+    key(cx, "tab");
+    let next = focused(view, cx).expect("Tab keeps focus in the shell");
+    assert!(
+        !next.starts_with(prefix),
+        "extra {section:?} Tab stop: {next}"
+    );
+}
+
+#[gpui::test]
+fn tab_walks_runner(cx: &mut TestAppContext) {
+    let section = SettingsSection::Runner;
+    let (view, cx, _) = open(cx, section);
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.runner.",
+        &["settings.runner.preference"],
+    );
+}
+
+#[gpui::test]
+fn tab_walks_proton_manager(cx: &mut TestAppContext) {
+    let section = SettingsSection::ProtonDefaults;
+    let (view, cx, _) = open(cx, section);
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.proton.",
+        &[
+            "settings.proton.provider",
+            "settings.proton.install-root",
+            "settings.proton.prereleases",
+            "settings.proton.auto-suggest",
+            "settings.proton.binary-path",
+        ],
+    );
+}
+
+#[gpui::test]
+fn tab_walks_accessibility(cx: &mut TestAppContext) {
+    let section = SettingsSection::Accessibility;
+    let (view, cx, _) = open(cx, section);
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.accessibility.",
+        &[
+            "settings.accessibility.contrast",
+            "settings.accessibility.motion",
+            "settings.accessibility.controller",
+        ],
+    );
+}
+
+#[gpui::test]
+fn tab_walks_prefix_dependencies(cx: &mut TestAppContext) {
+    let section = SettingsSection::PrefixDeps;
+    let (view, cx, _) = open(cx, section);
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.prefix-deps.",
+        &[
+            "settings.prefix-deps.binary-path",
+            "settings.prefix-deps.browse",
+            "settings.prefix-deps.auto-install",
+        ],
+    );
+}
+
+#[gpui::test]
+fn tab_walks_profiles(cx: &mut TestAppContext) {
+    let section = SettingsSection::Profiles;
+    let (view, cx, _) = open(cx, section);
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.profiles.",
+        &[
+            "settings.profiles.directory",
+            "settings.profiles.browse",
+            "settings.profiles.history-limit",
+        ],
+    );
+}
+
+#[gpui::test]
+fn tab_walks_steamgriddb(cx: &mut TestAppContext) {
+    let section = SettingsSection::SteamGridDb;
+    let (view, cx, _, _) = open_page_with(cx, section, |log| {
+        log.snapshot.has_steamgriddb_key = true;
+    });
+    // With a stored key and a replacement typed, both Save and Clear are available.
+    focus(&view, cx, "settings.steamgriddb.key");
+    cx.simulate_input("fixture-replacement");
+    cx.run_until_parked();
+    assert_section_tab_order(
+        &view,
+        cx,
+        section,
+        "settings.steamgriddb.",
+        &[
+            "settings.steamgriddb.key",
+            "settings.steamgriddb.key.reveal",
+            "settings.steamgriddb.save",
+            "settings.steamgriddb.clear",
+            "settings.steamgriddb.get-key",
+        ],
+    );
 }
 
 /// Each recorded node's key and accessible name in the frame drawn now.

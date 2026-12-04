@@ -140,3 +140,58 @@ fn observed_dependency(row: &PrefixDependencyStatus) -> ObservedDependency {
             .and_then(|stamp| stamp.timestamp_nanos_opt()),
     }
 }
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use crosshook_view_model::launch::{DependencyState, GateScope};
+    use gpui::TestAppContext;
+
+    use super::{AppLaunch, PrefixDepsPort};
+    use crate::testing::{fixture_app, fixture_session};
+
+    #[gpui::test]
+    fn the_app_port_maps_the_fixture_services_into_a_snapshot(_: &mut TestAppContext) {
+        let fixture = fixture_app().expect("fixture app");
+        let prefix = fixture.root().display().to_string();
+        let profile = "bench-game-0000";
+        let profile_id = fixture
+            .app()
+            .stores()
+            .metadata
+            .lookup_profile_id(profile)
+            .expect("fixture profile lookup")
+            .unwrap_or_else(|| profile.to_owned());
+        fixture
+            .app()
+            .stores()
+            .metadata
+            .upsert_prefix_dep_state(&profile_id, "vcrun2022", &prefix, "installed", None)
+            .expect("fixture dependency state");
+
+        let session = fixture_session(&fixture);
+        let port = AppLaunch::new(&session);
+        let snapshot = gpui::block_on(port.snapshot(GateScope {
+            profile_name: profile.into(),
+            prefix_path: prefix,
+            required_packages: vec!["vcrun2022".into()],
+            ..GateScope::default()
+        }));
+        assert!(snapshot.loaded);
+        assert!(snapshot.offline, "the fixture's setting is mapped");
+        assert!(snapshot.packages_known);
+        assert_eq!(snapshot.packages.len(), 1);
+        assert_eq!(snapshot.packages[0].status.package_name, "vcrun2022");
+        assert_eq!(
+            snapshot.packages[0].status.state,
+            DependencyState::Installed
+        );
+        assert!(
+            snapshot.packages[0].checked_at.is_some(),
+            "the cached check timestamp is mapped"
+        );
+        assert!(
+            snapshot.repair.is_some_and(|repair| !repair.required),
+            "a prefix without a journal row is clean"
+        );
+    }
+}

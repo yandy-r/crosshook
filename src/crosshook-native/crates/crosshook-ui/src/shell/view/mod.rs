@@ -27,6 +27,8 @@ mod nags_tests;
 mod navigation;
 mod onboarding;
 mod panels;
+#[cfg(all(test, feature = "test-support"))]
+mod prefix_deps_tests;
 mod render;
 mod reveal;
 

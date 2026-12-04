@@ -9,6 +9,7 @@ use crosshook_view_model::install::{
     UpdateValidationOutcome,
 };
 use crosshook_view_model::ServiceErrorKind;
+use crosshook_widgets::focus::FocusId;
 use gpui::TestAppContext;
 
 use crate::bridge::LogUpdate;
@@ -274,6 +275,52 @@ fn failures_carry_the_code_the_signal_and_keep_the_log(cx: &mut TestAppContext) 
     o.cx.run_until_parked();
     assert_eq!(o.update_stage(), UpdateStage::Cancelled);
     assert_eq!(o.run_tasks(), 0);
+}
+
+#[gpui::test]
+fn the_rendered_cancel_button_ends_the_run_cancelled_and_keeps_its_output(cx: &mut TestAppContext) {
+    let update = UpdateFake::default();
+    update.0.borrow_mut().list = vec!["alpha".to_owned()];
+    let mut o = open_update(cx, update.clone());
+    o.send_update(UpdateIntent::SelectProfile {
+        name: "alpha".to_owned(),
+    });
+    o.send_update(UpdateIntent::SetField {
+        field: UpdateField::UpdaterPath,
+        value: UPDATER.to_owned(),
+    });
+    o.send_update(UpdateIntent::StartPressed);
+    o.confirm();
+    assert_eq!(o.update_stage(), UpdateStage::Running);
+
+    o.update.send(
+        0,
+        crate::bridge::UpdaterUpdate::Log {
+            run_id: String::new(),
+            update: LogUpdate::Lines(vec!["partial update output".to_owned()]),
+        },
+    );
+    o.cx.run_until_parked();
+    assert!(o.screen.read_with(o.cx, |screen, _| {
+        let model = screen.update_model();
+        model.log_visible() && model.has_output()
+    }));
+    assert!(o.update_log_text().contains("partial update output"));
+
+    let cancel = FocusId::from("install.update.cancel");
+    let drawn = o.shell.update_in(o.cx, |shell, window, cx| {
+        shell.focus_control(&cancel, window, cx)
+    });
+    assert!(drawn, "the running update draws its Cancel button");
+    o.key("enter");
+    assert_eq!(o.update_stage(), UpdateStage::Cancelling);
+    assert!(o.update.calls().iter().any(|call| call == "cancel"));
+
+    o.update.finish(0, None, Some(15));
+    o.cx.run_until_parked();
+    assert_eq!(o.update_stage(), UpdateStage::Cancelled);
+    assert_eq!(o.run_tasks(), 0);
+    assert!(o.update_log_text().contains("partial update output"));
 }
 
 #[gpui::test]
