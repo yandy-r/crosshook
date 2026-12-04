@@ -11,10 +11,14 @@ use crate::game_images::models::GameImageError;
 
 const REQUEST_TIMEOUT_SECS: u64 = 15;
 
-/// Hosts to which the HTTP client is allowed to follow redirects.
+/// Maximum redirect hops followed for one request.
+const MAX_REDIRECTS: usize = 5;
+
+/// Hosts the game-image client may request.
 ///
-/// Only `https://` redirects to these domains are followed; all others are
-/// stopped to prevent SSRF and HTTP-downgrade attacks.
+/// Enforced by [`is_allowed_image_url`] for redirect targets and for image
+/// URLs taken from upstream API responses, to prevent SSRF and HTTP-downgrade
+/// attacks.
 const ALLOWED_REDIRECT_HOSTS: &[&str] = &[
     "cdn.cloudflare.steamstatic.com",
     "steamcdn-a.akamaihd.net",
@@ -55,7 +59,7 @@ pub fn http_client() -> Result<&'static reqwest::Client, GameImageError> {
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .user_agent(format!("CrossHook/{}", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::custom(|attempt| {
-            if is_allowed_image_url(attempt.url()) {
+            if attempt.previous().len() < MAX_REDIRECTS && is_allowed_image_url(attempt.url()) {
                 attempt.follow()
             } else {
                 attempt.stop()

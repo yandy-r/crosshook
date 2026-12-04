@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::client::{http_client, is_allowed_image_url, read_limited_response};
+use super::client::{download_image_bytes, http_client, is_allowed_image_url};
 use super::models::{GameImageError, GameImageType};
 
 // ---------------------------------------------------------------------------
@@ -17,12 +17,6 @@ struct SteamGridDbResponse {
 struct SteamGridDbItem {
     url: String,
 }
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024; // 5 MB
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -84,7 +78,15 @@ pub async fn fetch_steamgriddb_image(
             GameImageError::Store("SteamGridDB returned no items for this app".to_string())
         })?;
 
-    let image_url = validate_response_image_url(&first_url)?;
+    let image_url = validate_response_image_url(&first_url).inspect_err(|_| {
+        let (scheme, host) = url_origin_for_log(&first_url);
+        tracing::debug!(
+            app_id,
+            scheme,
+            host,
+            "SteamGridDB image URL rejected by policy"
+        );
+    })?;
 
     tracing::debug!(
         app_id,
@@ -92,22 +94,7 @@ pub async fn fetch_steamgriddb_image(
         "downloading SteamGridDB image"
     );
 
-    let image_response = client
-        .get(image_url)
-        .send()
-        .await
-        .map_err(GameImageError::network)?
-        .error_for_status()
-        .map_err(GameImageError::network)?;
-
-    if image_response
-        .content_length()
-        .is_some_and(|content_length| content_length > MAX_IMAGE_BYTES as u64)
-    {
-        return Err(GameImageError::TooLarge);
-    }
-
-    read_limited_response(image_response).await
+    download_image_bytes(image_url).await
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +108,19 @@ fn validate_response_image_url(raw: &str) -> Result<reqwest::Url, GameImageError
         .ok()
         .filter(is_allowed_image_url)
         .ok_or(GameImageError::DisallowedUrl)
+}
+
+/// Scheme and host of `raw` for diagnostics; never the path, query or userinfo.
+fn url_origin_for_log(raw: &str) -> (String, String) {
+    reqwest::Url::parse(raw).map_or_else(
+        |_| ("unparseable".to_string(), String::new()),
+        |url| {
+            (
+                url.scheme().to_string(),
+                url.host_str().unwrap_or_default().to_string(),
+            )
+        },
+    )
 }
 
 fn build_endpoint(app_id: &str, image_type: &GameImageType) -> String {
@@ -233,5 +233,12 @@ mod tests {
             !message.contains("leak-token") && !message.contains("leak-path"),
             "error text must not carry the URL: {message}"
         );
+    }
+
+    #[test]
+    fn url_origin_for_log_omits_path_query_and_userinfo() {
+        let (scheme, host) = url_origin_for_log("http://user:secret@evil.example/leak-path?t=leak");
+        assert_eq!((scheme.as_str(), host.as_str()), ("http", "evil.example"));
+        assert_eq!(url_origin_for_log("not a url").0, "unparseable");
     }
 }

@@ -499,3 +499,56 @@ fn image_url_policy_accepts_and_rejects_expected_urls() {
         );
     }
 }
+
+// -----------------------------------------------------------------------
+// download_image_bytes: URL-free errors and policy-stopped redirects
+// -----------------------------------------------------------------------
+
+mod download_errors {
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::super::download::download_image_bytes;
+    use super::GameImageError;
+
+    #[tokio::test]
+    async fn network_errors_do_not_carry_the_request_url() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+
+        let error = download_image_bytes(format!("{}/leak-path-marker?t=leak-token", server.uri()))
+            .await
+            .expect_err("HTTP 500 must fail");
+
+        assert!(matches!(error, GameImageError::Network(_)), "got {error:?}");
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(
+                !text.contains("leak-path-marker") && !text.contains("leak-token"),
+                "error must not carry the request URL: {text}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn policy_stopped_redirect_is_reported_as_disallowed_url() {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(
+                ResponseTemplate::new(302).insert_header("location", "http://evil.example/a.png"),
+            )
+            .mount(&server)
+            .await;
+
+        let error = download_image_bytes(format!("{}/img.png", server.uri()))
+            .await
+            .expect_err("a redirect the policy stops must fail");
+
+        assert!(
+            matches!(error, GameImageError::DisallowedUrl),
+            "got {error:?}"
+        );
+    }
+}

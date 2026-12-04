@@ -60,6 +60,9 @@ pub enum GameImageError {
     /// An I/O error occurred (directory creation, file write, etc.).
     Io(std::io::Error),
     /// An HTTP / network error occurred.
+    ///
+    /// Build it only through [`GameImageError::network`] (or `From`), which
+    /// strips the request URL so it never reaches error text or logs.
     Network(reqwest::Error),
     /// The HTTP client could not be constructed.
     ClientBuild(reqwest::Error),
@@ -67,8 +70,9 @@ pub enum GameImageError {
     Store(String),
     /// The upstream API returned HTTP 401 or 403 (bad or expired API key).
     AuthFailure { status: u16, message: String },
-    /// An upstream-provided image URL failed the HTTPS + allowed-host policy.
-    /// Deliberately carries no URL so it cannot leak into logs or the UI.
+    /// An image URL (from an upstream API response or a redirect) failed the
+    /// client's URL policy. Deliberately carries no URL so it cannot leak into
+    /// logs or the UI.
     DisallowedUrl,
 }
 
@@ -99,10 +103,7 @@ impl fmt::Display for GameImageError {
             Self::AuthFailure { status, message } => {
                 write!(f, "API authentication failed (HTTP {status}): {message}")
             }
-            Self::DisallowedUrl => write!(
-                f,
-                "image URL from the upstream API is not an allowed https host"
-            ),
+            Self::DisallowedUrl => write!(f, "image URL is not an allowed https host"),
         }
     }
 }
