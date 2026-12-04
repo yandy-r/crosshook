@@ -332,11 +332,12 @@ async fn write(app: BootstrappedApp, job: TrainerSaveJob) -> TrainerSaveOutcome 
         origin,
         expected.as_ref(),
         keep_mine,
-        // "Keep my changes" replays only the edited trainer fields onto
-        // the newer file; otherwise the whole draft goes onto the base.
-        |disk| match disk {
+        // "Keep my changes" replays only the edited trainer fields.
+        // An ordinary save applies the trainer draft to the checked file.
+        move |disk| match disk {
             Some(disk) if keep_mine => apply_trainer_draft_onto(disk, &base.0, &draft),
-            _ => apply_trainer_draft(&base.0, &draft),
+            Some(disk) => apply_trainer_draft(disk, &draft),
+            None => apply_trainer_draft(&base.0, &draft),
         },
     )
     .await;

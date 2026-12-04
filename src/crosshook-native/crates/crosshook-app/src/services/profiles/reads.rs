@@ -6,7 +6,8 @@
 //! untouched.
 
 use crosshook_core::profile::{
-    resolve_display_art_app_id, CollectionDefaultsSection, GameProfile, ProfileStore,
+    normalize_profile_for_edit, resolve_display_art_app_id, CollectionDefaultsSection, GameProfile,
+    ProfileStore,
 };
 
 use super::run_blocking;
@@ -14,6 +15,11 @@ use super::types::{Persisted, ProfileCommit, ProfileMutation, ProfileSummary};
 use super::writer::CommitContext;
 use super::ProfileWriter;
 use crate::{AppError, AppErrorKind, ProfileChangeReason};
+
+pub(super) fn profile_for_edit(mut profile: GameProfile) -> GameProfile {
+    profile.clear_extra();
+    normalize_profile_for_edit(profile)
+}
 
 impl ProfileWriter {
     /// Lists profile names (file stems), sorted.
@@ -33,6 +39,14 @@ impl ProfileWriter {
     pub async fn load(&self, name: String) -> Result<GameProfile, AppError> {
         let profiles = self.profiles.clone();
         run_blocking(move || Ok(profiles.load(&name)?)).await
+    }
+
+    /// Loads the editable profile without collection defaults or unknown TOML keys.
+    ///
+    /// # Errors
+    /// The same errors as [`ProfileWriter::load`].
+    pub async fn load_for_edit(&self, name: String) -> Result<GameProfile, AppError> {
+        self.load(name).await.map(profile_for_edit)
     }
 
     /// Builds library card summaries for every loadable profile; profiles
