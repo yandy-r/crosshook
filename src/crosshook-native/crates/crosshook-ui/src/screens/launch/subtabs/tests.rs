@@ -56,6 +56,7 @@ pub(super) fn profile(name: &str, method: LaunchMethod, trainer: &str) -> Option
         method,
         trainer_host_path: trainer.into(),
         steam_app_id: String::new(),
+        has_steam_app_id: false,
         trainer_version: None,
     })
 }

@@ -12,6 +12,7 @@ import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import { resolveArtAppId } from '@/utils/art';
 import { configuredLaunchMethod } from '@/utils/launch';
 import { LauncherExport } from '../LauncherExport';
+import { SteamProfileLaunchGuidance } from '../SteamProfileLaunchGuidance';
 import type { HeroDetailProfilesScrollTarget } from './hero-detail-model';
 import { HeroProfileActionsBar } from './profiles/HeroProfileActionsBar';
 import { HeroProfileCardList } from './profiles/HeroProfileCardList';
@@ -220,6 +221,8 @@ export function HeroDetailProfilesTab({
                 markKnownGood,
               }}
             />
+
+            <SteamProfileLaunchGuidance profile={profile} />
 
             <HeroProfileEditorSections
               profile={profile}

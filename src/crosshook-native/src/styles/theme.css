@@ -2327,8 +2327,10 @@ textarea {
   line-height: 1.15;
 }
 
-.crosshook-steam-launch-options__intro code {
-  font-size: 0.9em;
+.crosshook-steam-launch-options__steps {
+  margin: 0;
+  padding-inline-start: 1.5em;
+  color: var(--crosshook-color-text);
 }
 
 .crosshook-steam-launch-options__row {

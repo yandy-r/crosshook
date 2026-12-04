@@ -87,12 +87,13 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::options::{LaunchSubTab, LaunchSubTabIntent, LaunchSubTabState};
 use crosshook_view_model::launch::warnings::LaunchWarning;
+use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Tab, TabStrip};
 use crosshook_widgets::overlay::Politeness;
-use crosshook_widgets::theme::Theme;
+use crosshook_widgets::theme::{styles::Tone, Theme};
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
@@ -119,7 +120,7 @@ use gamescope_tab::build as build_gamescope;
 use mangohud_tab::build as build_mangohud;
 use offline_tab::build as build_offline;
 use optimizations_tab::build as build_optimizations;
-use section::hidden_heading;
+use section::{banner, hidden_heading};
 use steam_options_tab::build as build_steam_options;
 
 /// Focus id prefix of the strip; tab `i` is `launch.tab.{i}`.
@@ -308,6 +309,7 @@ impl LaunchSubTabs {
             method: profile.method,
             trainer_host_path: profile.trainer_host_path.trim().to_owned(),
             steam_app_id: profile.steam_app_id.trim().to_owned(),
+            has_steam_app_id: profile.has_steam_app_id,
             trainer_version: profile
                 .trainer_version
                 .map(|version| version.trim().to_owned())
@@ -503,12 +505,25 @@ impl LaunchSubTabs {
                 build_steam_options(&steam_options, chip, &theme, focus, window, cx)
             }
         };
+        let steam_warning = tabs
+            .read(cx)
+            .profile()
+            .filter(|profile| profile.method == LaunchMethod::ProtonRun && profile.has_steam_app_id)
+            .map(|_| {
+                banner(
+                    &theme,
+                    "launch.options.steam.proton-run-warning",
+                    "This profile has a Steam App ID. Use Steam App Launch (steam_applaunch) so Steam starts the game.",
+                    Tone::Warning,
+                )
+            });
         div()
             .flex()
             .flex_col()
             .gap(theme.spacing(12.0))
             .debug_selector(|| "launch.options".into())
             .child(hidden_heading("launch.options.heading", HEADING))
+            .children(steam_warning)
             // A column narrower than the strip (the deck bucket) scrolls it
             // sideways instead of squeezing the tabs (M3-08).
             .child(

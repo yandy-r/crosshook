@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchOptimizationsAutosaveDelayMs } from '@/hooks/profile/constants';
@@ -155,6 +155,10 @@ vi.mock('@/components/library/profiles/HeroProfileEditorSections', () => ({
 
 vi.mock('@/components/LauncherExport', () => ({
   LauncherExport: () => <div data-testid="launcher-export-panel">LauncherExport</div>,
+}));
+
+vi.mock('@/hooks/useCapabilityGate', () => ({
+  useCapabilityGate: () => ({ state: 'available' }),
 }));
 
 vi.mock('@/hooks/useTrainerTypeCatalog', () => ({
@@ -328,6 +332,66 @@ describe('HeroDetailProfilesTab', () => {
   afterEach(() => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
+  });
+
+  it('builds Steam Launch Options from the profile draft and shows the direct Proton warning when the runner changes', async () => {
+    const profile = makeProfileDraft();
+    const steamProfile = {
+      ...profile,
+      steam: { ...profile.steam, app_id: '12345' },
+      launch: { ...profile.launch, method: 'steam_applaunch' as const },
+    };
+    contextState = buildContextState({ profile: steamProfile });
+    const changed = Promise.withResolvers<string>();
+    const handler = callCommandMock.getMockImplementation();
+    callCommandMock.mockImplementation(async (name: string, args: { customEnvVars?: Record<string, string> }) => {
+      if (name === 'build_steam_launch_options_command') {
+        return args.customEnvVars?.SteamDeck === '0' ? changed.promise : 'SteamDeck=1 %command%';
+      }
+      return handler?.(name, args);
+    });
+    const props = { summary, profileList: [card1, card2], loadState: 'ready' as const, profileError: null };
+    const view = render(<HeroDetailProfilesTab {...props} />);
+
+    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    expect(await within(panel).findByText('SteamDeck=1 %command%')).toBeInTheDocument();
+    expect(callCommandMock).toHaveBeenCalledWith('build_steam_launch_options_command', {
+      enabledOptionIds: steamProfile.launch.optimizations.enabled_option_ids,
+      customEnvVars: steamProfile.launch.custom_env_vars,
+      gamescope: steamProfile.launch.gamescope ?? null,
+      enabledArgumentIds: steamProfile.launch.command_arguments.enabled_argument_ids,
+      customCommandArgs: steamProfile.launch.command_arguments.custom_args,
+    });
+    expect(screen.queryByText(/Use Steam App Launch/)).not.toBeInTheDocument();
+
+    const editedLaunch = {
+      ...steamProfile.launch,
+      optimizations: { ...steamProfile.launch.optimizations, enabled_option_ids: ['use_gamemode' as const] },
+      custom_env_vars: { SteamDeck: '0' },
+      gamescope: { ...steamProfile.launch.gamescope, enabled: true },
+      command_arguments: { enabled_argument_ids: [], custom_args: ['--name=two words'] },
+    };
+    contextState = buildContextState({ profile: { ...steamProfile, launch: editedLaunch } });
+    view.rerender(<HeroDetailProfilesTab {...props} />);
+    expect(within(panel).getByText('Generating…')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+    expect(callCommandMock).toHaveBeenCalledWith('build_steam_launch_options_command', {
+      enabledOptionIds: ['use_gamemode'],
+      customEnvVars: { SteamDeck: '0' },
+      gamescope: editedLaunch.gamescope,
+      enabledArgumentIds: [],
+      customCommandArgs: ['--name=two words'],
+    });
+
+    changed.resolve('SteamDeck=0 gamescope -- gamemoderun %command% "--name=two words"');
+    expect(await within(panel).findByText(/SteamDeck=0 gamescope/)).toBeInTheDocument();
+
+    contextState = buildContextState({
+      profile: { ...steamProfile, launch: { ...steamProfile.launch, method: 'proton_run' } },
+    });
+    view.rerender(<HeroDetailProfilesTab {...props} />);
+    expect(screen.getByText(/Use Steam App Launch/)).toHaveTextContent('steam_applaunch');
+    expect(screen.queryByRole('region', { name: 'Steam launch options', exact: true })).not.toBeInTheDocument();
   });
 
   it('autosaves dirty profile drafts after the debounce without firing immediately', async () => {

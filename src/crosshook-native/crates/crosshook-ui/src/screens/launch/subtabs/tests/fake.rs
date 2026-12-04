@@ -50,6 +50,7 @@ pub(crate) struct Backend {
     pub arg_saves: Vec<(String, CommandArgs)>,
     /// Every Steam preview asked for.
     pub previews: Vec<SteamPreviewRequest>,
+    pub steam_preview_error: Option<String>,
     /// Steam's Copy target.
     pub clipboard: Rc<crate::platform::clipboard::MemoryClipboard>,
     /// What every ProtonDB lookup returns (`None`: it fails).
@@ -338,6 +339,12 @@ impl LaunchOptionsPort for Fake {
     ) -> LocalFuture<Result<SteamPreview, ServiceError>> {
         let mut backend = self.0.borrow_mut();
         backend.previews.push(request.clone());
+        if let Some(message) = &backend.steam_preview_error {
+            return Box::pin(ready(Err(ServiceError::new(
+                ServiceErrorKind::Validation { field: "env_key" },
+                message.clone(),
+            ))));
+        }
         let env = request.env_vars.unwrap_or_else(|| {
             backend
                 .records

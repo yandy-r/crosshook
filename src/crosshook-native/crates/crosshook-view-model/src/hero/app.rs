@@ -2,8 +2,8 @@
 
 use crosshook_app::services::health::EnrichedProfileHealthReport;
 use crosshook_core::profile::{
-    resolve_display_art_app_id, resolve_launch_method, GameProfile, HealthIssueSeverity,
-    HealthStatus,
+    resolve_art_app_id, resolve_display_art_app_id, resolve_launch_method, GameProfile,
+    HealthIssueSeverity, HealthStatus,
 };
 use crosshook_core::steam_metadata::{SteamMetadataLookupResult, SteamMetadataLookupState};
 
@@ -44,6 +44,7 @@ impl HeroProfile {
         Self {
             game_name: profile.game.name.trim().to_owned(),
             art_app_id: resolve_display_art_app_id(profile).trim().to_owned(),
+            has_steam_app_id: !resolve_art_app_id(profile).is_empty(),
             custom_portrait_art_path: profile.game.custom_portrait_art_path.trim().to_owned(),
             method,
             game_path: profile.game.executable_path.trim().to_owned(),

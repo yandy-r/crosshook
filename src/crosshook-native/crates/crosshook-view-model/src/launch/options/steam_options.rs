@@ -13,10 +13,14 @@
 use crate::ServiceError;
 
 /// Panel heading.
-pub const TITLE: &str = "Steam launch options";
-/// Intro under the heading (Classic bolds the Steam path and code-formats the
-/// method and `%command%`).
-pub const INTRO: &str = "Paste this single line into the game's Properties → General → Launch Options in Steam. It matches the same Proton optimization env vars and wrappers as a direct proton_run launch, and must end with %command%, followed by any configured game argv tokens.";
+pub const TITLE: &str = "Steam Launch Options";
+/// The steps for applying the generated line in the Steam client.
+pub const STEPS: [&str; 4] = [
+    "1. Open Steam and find the game in your Library.",
+    "2. Open the game’s Properties.",
+    "3. Select General.",
+    "4. Paste the line into Launch Options.",
+];
 /// The preview while a line is generated.
 pub const GENERATING: &str = "Generating…";
 /// The preview after a failure.

@@ -19,99 +19,69 @@ interface SteamLaunchOptionsPanelProps {
   className?: string;
 }
 
-export function SteamLaunchOptionsPanel({
+function useSteamLaunchOptions({
   enabledOptionIds,
   customEnvVars,
   commandArguments = DEFAULT_LAUNCH_COMMAND_ARGUMENTS,
   gamescopeConfig,
-  className,
 }: SteamLaunchOptionsPanelProps) {
+  const request = useMemo(
+    () => ({
+      enabledOptionIds,
+      customEnvVars: customEnvVars ?? {},
+      gamescope: gamescopeConfig ?? null,
+      enabledArgumentIds: commandArguments.enabled_argument_ids,
+      customCommandArgs: commandArguments.custom_args,
+    }),
+    [enabledOptionIds, customEnvVars, gamescopeConfig, commandArguments]
+  );
+  const [result, setResult] = useState<{
+    request: typeof request;
+    command?: string;
+    error?: string;
+  }>();
+
+  useEffect(() => {
+    let cancelled = false;
+    void callCommand<string>('build_steam_launch_options_command', request).then(
+      (command) => {
+        if (!cancelled) setResult({ request, command });
+      },
+      (err: unknown) => {
+        if (!cancelled) setResult({ request, error: formatInvokeError(err) });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [request]);
+
+  return result?.request === request ? result : undefined;
+}
+
+export function SteamLaunchOptionsPanel(props: SteamLaunchOptionsPanelProps) {
+  const { enabledOptionIds, gamescopeConfig, className } = props;
   const titleId = useId();
-  const [command, setCommand] = useState<string>('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [copyLabel, setCopyLabel] = useState('Copy');
+  const result = useSteamLaunchOptions(props);
+  const { command, error } = result ?? {};
+  const loading = !result;
+  const [copyFeedback, setCopyFeedback] = useState<{ result: typeof result; label: string }>();
   const gamescopeGate = useCapabilityGate('gamescope');
   const mangohudGate = useCapabilityGate('mangohud');
   const gamemodeGate = useCapabilityGate('gamemode');
 
-  const _serializedCustomEnv = JSON.stringify(customEnvVars ?? null);
-  const stableCustomEnv = useMemo<Readonly<Record<string, string>>>(() => {
-    if (customEnvVars == null) {
-      return {};
-    }
-    return { ...customEnvVars };
-  }, [customEnvVars]);
-
-  const _serializedGamescope = JSON.stringify(gamescopeConfig ?? null);
-  const stableGamescope = useMemo<GamescopeConfig | null>(() => {
-    if (gamescopeConfig == null) {
-      return null;
-    }
-    return { ...gamescopeConfig };
-  }, [gamescopeConfig]);
-
-  const _serializedCommandArguments = JSON.stringify(commandArguments);
-  const stableCommandArguments = useMemo<LaunchCommandArguments>(() => {
-    return {
-      enabled_argument_ids: [...commandArguments.enabled_argument_ids],
-      custom_args: [...commandArguments.custom_args],
-    };
-  }, [commandArguments]);
-
   useEffect(() => {
-    let cancelled = false;
-    const ids = [...enabledOptionIds];
+    if (!copyFeedback) return;
+    const timeout = window.setTimeout(() => setCopyFeedback(undefined), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [copyFeedback]);
 
-    setLoading(true);
-    setError(null);
-
-    void (async () => {
-      try {
-        const line = await callCommand<string>('build_steam_launch_options_command', {
-          enabledOptionIds: ids,
-          customEnvVars: { ...stableCustomEnv },
-          gamescope: stableGamescope,
-          enabledArgumentIds: [...stableCommandArguments.enabled_argument_ids],
-          customCommandArgs: [...stableCommandArguments.custom_args],
-        });
-        if (!cancelled) {
-          setCommand(line);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setCommand('');
-          setError(formatInvokeError(err));
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabledOptionIds, stableCustomEnv, stableGamescope, stableCommandArguments]);
-
-  async function handleCopy() {
-    if (!command.trim()) {
-      return;
-    }
-
+  async function handleCopy(line: string) {
     try {
-      await copyToClipboard(command);
-      setCopyLabel('Copied');
-      window.setTimeout(() => {
-        setCopyLabel('Copy');
-      }, 2000);
+      await copyToClipboard(line);
+      setCopyFeedback({ result, label: 'Copied' });
     } catch {
-      setCopyLabel('Copy failed');
-      window.setTimeout(() => {
-        setCopyLabel('Copy');
-      }, 2000);
+      setCopyFeedback({ result, label: 'Copy failed' });
     }
   }
 
@@ -130,11 +100,18 @@ export function SteamLaunchOptionsPanel({
         <h2 id={titleId} className="crosshook-steam-launch-options__title">
           Steam launch options
         </h2>
-        <p className="crosshook-help-text crosshook-steam-launch-options__intro">
-          Paste this single line into the game&apos;s <strong>Properties → General → Launch Options</strong> in Steam.
-          It matches the same Proton optimization env vars and wrappers as a direct <code>proton_run</code> launch, and
-          must end with <code>%command%</code>, followed by any configured game argv tokens.
-        </p>
+        <ol className="crosshook-help-text crosshook-steam-launch-options__steps">
+          <li>Open Steam and find the game in your Library.</li>
+          <li>
+            Open the game’s <strong>Properties</strong>.
+          </li>
+          <li>
+            Select <strong>General</strong>.
+          </li>
+          <li>
+            Paste the line into <strong>Launch Options</strong>.
+          </li>
+        </ol>
       </div>
 
       {advisoryLines.length > 0 ? (
@@ -143,20 +120,25 @@ export function SteamLaunchOptionsPanel({
         </div>
       ) : null}
 
-      {error ? <div className="crosshook-error-banner crosshook-error-banner--section">{error}</div> : null}
+      {error ? (
+        <div className="crosshook-error-banner crosshook-error-banner--section" role="alert">
+          {error}
+        </div>
+      ) : null}
 
       <div className="crosshook-steam-launch-options__row">
         <pre className="crosshook-steam-launch-options__preview crosshook-console__code" aria-busy={loading}>
-          {loading ? 'Generating…' : error ? '—' : command}
+          {loading ? 'Generating…' : (command ?? '—')}
         </pre>
-        <button
-          type="button"
-          className="crosshook-button crosshook-button--secondary"
-          onClick={() => void handleCopy()}
-          disabled={loading || !command.trim()}
-        >
-          {copyLabel}
-        </button>
+        {command?.trim() ? (
+          <button
+            type="button"
+            className="crosshook-button crosshook-button--secondary"
+            onClick={() => void handleCopy(command)}
+          >
+            {copyFeedback && copyFeedback.result === result ? copyFeedback.label : 'Copy'}
+          </button>
+        ) : null}
       </div>
     </section>
   );

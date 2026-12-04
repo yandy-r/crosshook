@@ -5,6 +5,7 @@ import type { LibraryCardData } from '@/types/library';
 import type { GameProfile, HookStage, LaunchHook } from '@/types/profile';
 import { resolveArtAppId } from '@/utils/art';
 import { DashboardPanelSection } from '../layout/DashboardPanelSection';
+import { SteamProfileLaunchGuidance } from '../SteamProfileLaunchGuidance';
 import { HookListPanel } from './HookListPanel';
 import { HeroLaunchGate } from './launch/HeroLaunchGate';
 import { useHeroLaunchHooksAutosave } from './launch/useHeroLaunchHooksAutosave';
@@ -17,6 +18,7 @@ export interface HeroDetailLaunchTabProps {
   previewError: string | null;
   onPreviewLaunch?: (request: LaunchRequest) => void | Promise<void>;
   displayProfileName?: string;
+  displayProfile?: GameProfile | null;
 }
 
 export function HeroDetailLaunchTab({
@@ -27,6 +29,7 @@ export function HeroDetailLaunchTab({
   previewError,
   onPreviewLaunch,
   displayProfileName,
+  displayProfile,
 }: HeroDetailLaunchTabProps) {
   const { profile, profileName, selectedProfile, profiles, updateProfile, persistProfileDraft } = useProfileContext();
 
@@ -49,9 +52,6 @@ export function HeroDetailLaunchTab({
   // path). When GameDetail falls back to useGameDetailsProfile
   // (!singletonOwnsGame), profileName may not match the displayed profile name.
   const profileMismatch = useMemo(() => {
-    if (selectedTrimmed.length === 0) {
-      return false;
-    }
     const displayedName = displayProfileName?.trim() ?? '';
     if (displayedName.length === 0) {
       return false;
@@ -102,6 +102,8 @@ export function HeroDetailLaunchTab({
         profileMismatch={profileMismatch}
         displayProfileName={displayProfileName ?? resolvedProfileName}
       />
+
+      {profileMismatch && displayProfile ? <SteamProfileLaunchGuidance profile={displayProfile} /> : null}
 
       <DashboardPanelSection title="Pre/post hooks" titleAs="h3" className="crosshook-hero-detail__section">
         <div className="crosshook-hero-detail__hooks-stack">

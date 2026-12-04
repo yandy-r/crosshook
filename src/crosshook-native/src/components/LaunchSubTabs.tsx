@@ -14,6 +14,7 @@ import { TAB_LABELS } from './launch-subtabs/types';
 import { useAutoSaveChip } from './launch-subtabs/useAutoSaveChip';
 import { useTabVisibility } from './launch-subtabs/useTabVisibility';
 import { GameMetadataBar } from './profile-sections/GameMetadataBar';
+import { SteamAppLaunchWarning } from './SteamAppLaunchWarning';
 
 export type { LaunchSubTabId, LaunchSubTabsProps } from './launch-subtabs/types';
 
@@ -140,6 +141,7 @@ export function LaunchSubTabs({
 
   return (
     <div className="crosshook-panel crosshook-launch-subtabs crosshook-subtabs-shell">
+      <SteamAppLaunchWarning method={launchMethod} steamAppId={steamAppId} />
       <Tabs.Root
         className="crosshook-subtabs-root"
         value={activeTab}

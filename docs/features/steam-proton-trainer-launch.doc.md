@@ -53,8 +53,6 @@ This is the primary mode for Steam-managed games. The workflow has two phases:
 1. **Game launch**: CrossHook runs `steam -applaunch <appid>` to start the game. Steam initializes DRM, the Steam overlay, and the correct Proton runtime.
 2. **Trainer launch**: Once the game process is detected, CrossHook launches the trainer through Proton with a clean environment. By default, it runs the trainer from its original host directory so stateful bundles such as Aurora keep one shared install. When needed, you can switch the profile to `Copy into prefix`, which stages the trainer into `pfx/drive_c/CrossHook/StagedTrainers/` before launch.
 
-**Steam Launch Options (optional):** For the same curated toggles as direct Proton launches, use the **Steam launch options** panel in the main view. CrossHook does not write into Steam — not for launch optimizations, custom environment variables, or **command arguments**. After you edit any of those settings, copy the generated single line into the game’s **Properties → General → Launch Options** in the Steam client. The line uses the same env vars and wrapper order as `proton_run` (for example `PROTON_*=1` assignments, then `mangohud` / `gamemoderun` / `game-performance` when enabled), then `%command%`, then any **command arguments** you configured. If the profile defines **custom environment variables**, their `KEY=value` tokens are merged on the same line after optimization env assignments and before wrappers, so a custom value wins when a key overlaps an optimization.
-
 Required profile fields:
 
 ```toml
@@ -67,6 +65,14 @@ proton_path = "/mnt/games/SteamLibrary/steamapps/common/Proton 9.0-4/proton"
 
 CrossHook auto-populates all of these fields when it discovers your Steam libraries.
 
+#### Steam Launch Options
+
+Open **Launch options → Steam Options** in CrossHook. In Classic, you can also find the line in **Profiles**. Click **Copy**, then open the game in your Steam Library and paste the line into **Properties → General → Launch Options**.
+
+Copy the updated line whenever you change launch optimizations, custom environment variables, gamescope, or command arguments. The line puts environment assignments and wrappers before `%command%` and game arguments after it. When a custom environment variable shares a key with an optimization, the custom value takes precedence.
+
+For a game with a Steam App ID, CrossHook recommends **Steam App Launch** when the profile uses **Proton Run**. Steam App Launch lets Steam start the game and handle its initialization.
+
 ### Proton Run (`proton_run`)
 
 This mode launches both the game and trainer directly through Proton against a specified prefix, bypassing the Steam client entirely.
@@ -75,7 +81,7 @@ This mode launches both the game and trainer directly through Proton against a s
 - Also useful when you need full control over the prefix path and Proton version.
 - The two-step launch flow still applies: launch the game first, then launch the trainer.
 - CrossHook uses the same direct `proton run` path for `Install Game`, then opens a review modal for explicit review and save. Saving that draft takes you to the Profile tab with the saved profile selected.
-- The Profile editor shows a **Launch Optimizations** panel for `proton_run` profiles (toggles apply to the built `proton run` command). For `steam_applaunch`, the same toggles are available and a separate **Steam launch options** panel generates a copy/paste line for Steam’s Launch Options field (CrossHook does not inject into Steam).
+- **Launch Optimizations** toggles apply to the built `proton run` command. For `steam_applaunch`, the same toggles are available and feed the [Steam Launch Options](#steam-launch-options) line.
 - Each visible optimization has an info tooltip that explains what it does, when it helps, and its main caveat.
 - Existing saved profiles autosave checkbox changes for `launch.optimizations` only (debounced). New unsaved profiles stay in draft mode until the first manual save.
 - The initial option catalog is intentionally conservative. Common launch fixes are shown first, while advanced or community-documented options are grouped separately and may be hardware-specific or experimental.
