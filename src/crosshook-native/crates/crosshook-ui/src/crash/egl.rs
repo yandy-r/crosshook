@@ -54,6 +54,17 @@ fn mark_panic_at(file: &str, line: u32) -> bool {
     false
 }
 
+/// Unwind out of GPUI entirely. Its window and dispatch state may be partial.
+pub(crate) fn run(event_loop: impl FnOnce()) -> Result<(), &'static str> {
+    let result = panic::catch_unwind(AssertUnwindSafe(event_loop));
+    let state = STARTUP.replace(State::Idle);
+    match result {
+        Ok(()) => Ok(()),
+        Err(_) if state == State::Failed => Err(FAILURE),
+        Err(payload) => panic::resume_unwind(payload),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,7 +102,7 @@ mod tests {
                 assert!(!mark_panic_at(EGL_CRATE, 1778));
                 assert!(mark_panic_at(EGL_CRATE, 1779));
                 panic::resume_unwind(Box::new("simulate the recorded EGL panic"));
-            })
+            });
         });
         assert_eq!(result, Err(FAILURE));
         assert!(!mark_panic_at(EGL_CRATE, 1779));
@@ -103,7 +114,7 @@ mod tests {
             run(|| {
                 open(Renderer::Gl, true, "Wayland", || {
                     panic::resume_unwind(Box::new("unrelated panic"));
-                })
+                });
             })
         });
         assert_eq!(
@@ -111,16 +122,5 @@ mod tests {
             Some(&"unrelated panic")
         );
         assert!(!mark_panic_at(EGL_CRATE, 1779));
-    }
-}
-
-/// Unwind out of GPUI entirely. Its window and dispatch state may be partial.
-pub(crate) fn run(event_loop: impl FnOnce()) -> Result<(), &'static str> {
-    let result = panic::catch_unwind(AssertUnwindSafe(event_loop));
-    let state = STARTUP.replace(State::Idle);
-    match result {
-        Ok(()) => Ok(()),
-        Err(_) if state == State::Failed => Err(FAILURE),
-        Err(payload) => panic::resume_unwind(payload),
     }
 }
