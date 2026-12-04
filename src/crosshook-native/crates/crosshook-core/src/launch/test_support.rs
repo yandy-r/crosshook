@@ -70,7 +70,11 @@ fn fixture() -> RequestFixture {
     let steam_client = temp_dir.path().join("steam");
 
     fs::create_dir_all(&compatdata).expect("compatdata dir");
-    fs::create_dir_all(&steam_client).expect("steam client dir");
+    // A valid client root (`steamapps` + `config`), so Steam client
+    // resolution stops at the configured path and never falls back to
+    // `$HOME`, which other tests change concurrently (YAN-3083).
+    fs::create_dir_all(steam_client.join("steamapps")).expect("steam client steamapps dir");
+    fs::create_dir_all(steam_client.join("config")).expect("steam client config dir");
     write_executable_file(&proton);
     write_executable_file(&game);
     fs::write(&trainer, b"trainer").expect("trainer file");

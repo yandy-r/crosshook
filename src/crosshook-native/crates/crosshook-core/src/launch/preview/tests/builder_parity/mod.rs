@@ -35,6 +35,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 mod diagnostics;
+mod steam_client;
 
 use diagnostics::assert_diagnostic_sections;
 
