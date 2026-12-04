@@ -15,6 +15,7 @@ use crosshook_app::instance_lock::HANDOFF_ENV;
 
 use super::renderer_policy::{inherited_env_restore, SystemFiles};
 use super::session::{shutdown_app, Session};
+use super::Started;
 use crate::platform::renderer::{
     loader, Renderer, RendererPlan, RequestSource, FALLBACK_ATTEMPT_ENV, FALLBACK_AUTO_ENV,
     FALLBACK_REASON_ENV,
@@ -78,25 +79,13 @@ pub(crate) fn decide_next(
 /// [`EXIT_NO_RENDERER`]. Returns immediately; the process ends from tokio.
 pub fn after_window_failure(session: &Session, error: &str) {
     let plan = session.plan().clone();
-    let reason = one_line(&format!("{}: {error}", plan.renderer), REASON_MAX);
-    tracing::error!(renderer = %plan.renderer, reason = %reason, "no window could be opened");
-    let next = decide_next(
-        &plan,
-        std::env::var("XDG_DATA_DIRS").ok().as_deref(),
-        &SystemFiles,
-    );
-    for skipped in &next.skipped {
-        tracing::warn!(%skipped, "skipping an unavailable fallback renderer");
-    }
+    let (reason, next) = prepare_retry(&plan, error);
     let app = session.app().clone();
     let watched_reason = reason.clone();
     let attempt = session.handle().spawn(async move {
         shutdown_app(&app).await;
         drop(app);
-        match next.renderer {
-            Some(renderer) => exec_attempt(&plan, renderer, &reason),
-            None => give_up(&reason),
-        }
+        retry(&plan, next, &reason)
     });
     // `attempt` only ends by exec or exit; if it panics instead, still exit
     // rather than keep a window-less process alive.
@@ -106,6 +95,38 @@ pub fn after_window_failure(session: &Session, error: &str) {
             give_up(&watched_reason);
         }
     });
+}
+
+/// The EGL panic already unwound GPUI's event loop. Finish the app before
+/// using the same CPU retry as a returned window error.
+pub(crate) fn after_egl_startup_panic(started: Started, error: &str) -> ! {
+    let plan = started.session().plan().clone();
+    let (reason, next) = prepare_retry(&plan, error);
+    if !started.finish() {
+        tracing::warn!("CrossHook exited before every job finished");
+    }
+    retry(&plan, next, &reason)
+}
+
+fn prepare_retry(plan: &RendererPlan, error: &str) -> (String, Option<Renderer>) {
+    let reason = one_line(&format!("{}: {error}", plan.renderer), REASON_MAX);
+    tracing::error!(renderer = %plan.renderer, reason = %reason, "no window could be opened");
+    let next = decide_next(
+        plan,
+        std::env::var("XDG_DATA_DIRS").ok().as_deref(),
+        &SystemFiles,
+    );
+    for skipped in &next.skipped {
+        tracing::warn!(%skipped, "skipping an unavailable fallback renderer");
+    }
+    (reason, next.renderer)
+}
+
+fn retry(plan: &RendererPlan, next: Option<Renderer>, reason: &str) -> ! {
+    match next {
+        Some(renderer) => exec_attempt(plan, renderer, reason),
+        None => give_up(reason),
+    }
 }
 
 fn exec_attempt(plan: &RendererPlan, renderer: Renderer, reason: &str) -> ! {
@@ -204,6 +225,8 @@ mod tests {
     fn plan(renderer: Renderer, source: RequestSource) -> RendererPlan {
         RendererPlan {
             renderer,
+            requested: renderer,
+            request_source: source,
             source,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),

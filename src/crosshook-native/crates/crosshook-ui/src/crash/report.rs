@@ -157,6 +157,8 @@ mod tests {
     fn plan() -> RendererPlan {
         RendererPlan {
             renderer: Renderer::Auto,
+            requested: Renderer::Auto,
+            request_source: RequestSource::Default,
             source: RequestSource::Default,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),

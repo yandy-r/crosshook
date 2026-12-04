@@ -258,6 +258,8 @@ mod tests {
     fn plan(renderer: Renderer, reason: DecisionReason) -> RendererPlan {
         RendererPlan {
             renderer,
+            requested: renderer,
+            request_source: RequestSource::Default,
             source: RequestSource::Default,
             reason,
             gpu: Default::default(),

@@ -6,6 +6,7 @@
 //! Toolkit-free and I/O-free: the sink (`crate::bridge::crash`) owns the
 //! files and the redaction, this module only gathers and formats.
 
+pub(crate) mod egl;
 mod report;
 mod session;
 
@@ -114,6 +115,9 @@ pub fn recorded_scale_factor() -> Option<f32> {
 pub fn install(context: CrashContext, sink: impl CrashSink) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        if egl::mark_panic(info) {
+            return;
+        }
         handle_panic(&context, &sink, info);
         previous(info);
     }));

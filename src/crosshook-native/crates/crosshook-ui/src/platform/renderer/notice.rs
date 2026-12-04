@@ -1,8 +1,9 @@
-//! The one-time renderer toast (M5-03): when `auto` ended up anywhere but the
-//! preferred hardware path, say which renderer runs and why.
+//! The one-time renderer toast (M5-03): after a fallback or when `auto`
+//! opens on a CPU adapter, say which renderer runs and why.
 //!
 //! Pure: the shell shows the text through the central toast system with a
-//! "Renderer settings" action. A renderer the user forced gets no toast.
+//! "Renderer settings" action. An explicit selection that opens successfully
+//! on its first attempt gets no toast.
 
 use super::{DecisionReason, NvidiaExtensionIssue, Renderer, RendererPlan};
 
@@ -75,6 +76,8 @@ mod tests {
     fn plan(renderer: Renderer, reason: DecisionReason) -> RendererPlan {
         RendererPlan {
             renderer,
+            requested: renderer,
+            request_source: RequestSource::Default,
             source: RequestSource::Default,
             reason,
             gpu: Default::default(),

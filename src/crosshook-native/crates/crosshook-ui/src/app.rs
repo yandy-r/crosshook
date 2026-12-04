@@ -61,6 +61,20 @@ pub fn run(
 ) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
+    if let Err(error) = crash::egl::run(|| run_event_loop(platform, session, root, notice)) {
+        bridge::after_egl_startup_panic(started, error);
+    }
+    if !started.finish() {
+        tracing::warn!("CrossHook exited before every job finished");
+    }
+}
+
+fn run_event_loop(
+    platform: gpui::Application,
+    session: Session,
+    root: RootView,
+    notice: Option<CrashNotice>,
+) {
     platform.run(move |cx| {
         bridge::mark_event_loop_begin();
         session.attach(cx);
@@ -93,7 +107,13 @@ pub fn run(
             bridge::exit_without_display(&session);
             return;
         }
-        if let Err(error) = open_main_window(&session, root, notice, cx) {
+        let result = crash::egl::open(
+            session.plan().renderer,
+            session.plan().gpu.nvidia_present,
+            cx.compositor_name(),
+            || open_main_window(&session, root, notice, cx),
+        );
+        if let Err(error) = result {
             bridge::after_window_failure(&session, &format!("{error:#}"));
         } else {
             // A second launch now raises this window instead of starting
@@ -106,9 +126,6 @@ pub fn run(
             bridge::arm_crash_simulation(&session);
         }
     });
-    if !started.finish() {
-        tracing::warn!("CrossHook exited before every job finished");
-    }
 }
 
 /// The primary display's logical size, when gpui knows a display.

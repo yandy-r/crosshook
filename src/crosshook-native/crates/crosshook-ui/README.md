@@ -493,7 +493,7 @@ Flatpak GL extensions, Vulkan manifests, adapter variables; file reads only)
 before any variable changes, then `platform/renderer/select.rs` decides `auto`.
 A renderer the user asked for, or an exported loader variable
 (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `__EGL_VENDOR_LIBRARY_FILENAMES`,
-`LIBGL_ALWAYS_SOFTWARE`), is never overridden; adapter pickers (`DRI_PRIME`,
+`LIBGL_ALWAYS_SOFTWARE`), takes precedence during initial selection. Adapter pickers (`DRI_PRIME`,
 `ZED_DEVICE_ID`, `MESA_VK_DEVICE_SELECT`) are honoured and do not stop `auto`.
 Otherwise the lowest of these wins on the ladder GPU Vulkan → GPU GL →
 lavapipe → llvmpipe-GL: one level below a renderer the previous start crashed
@@ -516,8 +516,9 @@ directory the breaker is off with a warning. Debug builds simulate a crash with
 `CROSSHOOK_TEST_RENDERER_CRASH=<renderer>` (abort 3 s after the window opened
 on that renderer).
 
-**Visible reason.** When `auto` left the preferred path, or the opened adapter
-draws on the CPU, a toast says which renderer runs and why, once per login session for the
+**Visible reason.** When `auto` left the preferred path, a no-window retry
+succeeded, or `auto` opened on a CPU adapter, a toast explains the renderer
+and reason once per login session for the
 same fallback (`renderer-notice`) (with the
 `flatpak update` / `org.freedesktop.Platform.GL.nvidia-<version>` fix for the
 NVIDIA case) and its "Renderer settings" action opens Settings → Appearance,
@@ -532,6 +533,12 @@ llvmpipe-GL, skipping one whose Mesa driver is missing. The instance lock fd is
 close-on-exec and the new image takes it through
 `CROSSHOOK_INSTANCE_HANDOFF`. If nothing is left it prints why and exits with
 status 3; it never keeps running without a window.
+
+On NVIDIA Wayland, a selected `gl` renderer gets the first attempt. The
+known NVIDIA EGL initialization panic during the first window open also
+enters this retry. The log records the failure and the adapter that opened
+the window. The retry applies to this launch and leaves the renderer
+preference intact. [Upstream GPUI report](https://github.com/zed-industries/zed/issues/67846).
 
 The variables stay on the UI process. The plan records the user's value (or
 none) of every loader variable it set or removed, and Phase A installs that

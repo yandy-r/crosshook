@@ -116,6 +116,8 @@ impl EnvPolicy for StartupEnvPolicy {
 /// The probe as the renderer decision's plain inputs (M5-03).
 pub(super) fn gpu_facts(gpu: &GpuEnvironment) -> GpuFacts {
     GpuFacts {
+        nvidia_present: gpu.nvidia_host_version.is_some()
+            || gpu.pci_vendors.iter().any(|vendor| vendor == "0x10de"),
         non_nvidia_gpu: gpu.has_non_nvidia_gpu(),
         nvidia_extension: gpu.nvidia_issue().map(|issue| NvidiaExtensionIssue {
             description: issue.describe(),

@@ -68,6 +68,10 @@ pub struct RendererInputs {
 pub struct RendererPlan {
     /// The renderer this process runs with.
     pub renderer: Renderer,
+    /// The ordinary request before any startup fallback.
+    pub requested: Renderer,
+    /// Where the ordinary request came from.
+    pub request_source: RequestSource,
     /// Where the request came from.
     pub source: RequestSource,
     /// Why `renderer` was chosen (M5-03's `auto` decision).
@@ -111,16 +115,17 @@ pub fn apply(
         warnings.push("ignoring an invalid internal renderer fallback marker".to_owned());
     }
     let attempted = forced;
-    let (requested, source) = match forced {
+    let (requested, request_source) = resolve_request(inputs, env, &mut warnings);
+    let (attempt, source) = match forced {
         Some(renderer) => (renderer, RequestSource::Fallback),
-        None => resolve_request(inputs, env, &mut warnings),
+        None => (requested, request_source),
     };
     let forced = forced.is_some();
     let data_dirs = env
         .get("XDG_DATA_DIRS")
         .map(|v| v.to_string_lossy().into_owned());
     let decision = select_renderer(
-        requested,
+        attempt,
         source,
         fallback_from_auto,
         &inputs.gpu,
@@ -172,6 +177,8 @@ pub fn apply(
     let Changes { applied, originals } = changes;
     RendererPlan {
         renderer,
+        requested,
+        request_source,
         source,
         reason: decision.reason,
         gpu: inputs.gpu.clone(),

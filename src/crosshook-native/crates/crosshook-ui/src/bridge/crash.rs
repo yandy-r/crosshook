@@ -280,6 +280,8 @@ mod tests {
     fn crash_native_attachments_hold_the_renderer_and_ui_log() {
         let plan = RendererPlan {
             renderer: Renderer::Gl,
+            requested: Renderer::Auto,
+            request_source: RequestSource::Default,
             source: RequestSource::Default,
             reason: crate::platform::renderer::DecisionReason::Preferred,
             gpu: Default::default(),

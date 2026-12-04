@@ -49,6 +49,8 @@ pub const STEERING_VARS: [&str; 4] = [
 /// Runtime-only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GpuFacts {
+    /// The GPU probe found NVIDIA hardware or a loaded NVIDIA driver.
+    pub nvidia_present: bool,
     /// A GPU from a vendor other than NVIDIA (AMD, Intel) is present.
     pub non_nvidia_gpu: bool,
     /// Flatpak's NVIDIA GL extension is missing or does not match the driver.
@@ -109,8 +111,8 @@ pub enum DecisionReason {
 }
 
 impl DecisionReason {
-    /// Whether `auto` stepped away from the preferred GPU path, so the user
-    /// should be told why (the toast).
+    /// Whether renderer selection stepped away from the initial path, so
+    /// the user should be told why (the toast).
     pub fn is_auto_fallback(&self) -> bool {
         matches!(
             self,
@@ -136,7 +138,12 @@ impl DecisionReason {
     pub fn describe(&self) -> String {
         match self {
             Self::Requested => "you chose it".to_owned(),
-            Self::NoWindow { .. } => "the previous renderer could not open a window".to_owned(),
+            Self::NoWindow { auto: true } => {
+                "the previous renderer could not open a window".to_owned()
+            }
+            Self::NoWindow { auto: false } => {
+                "the requested renderer could not open a window".to_owned()
+            }
             Self::UserEnvironment { vars } => format!(
                 "exported environment variables pick the driver ({})",
                 vars.join(", ")

@@ -168,6 +168,7 @@ pub use streams::{
     LogUpdate, SessionStream, SessionUpdate,
 };
 
+pub(crate) use relaunch::after_egl_startup_panic;
 pub use relaunch::{after_window_failure, exit_without_display, EXIT_NO_RENDERER};
 pub use renderer_breaker::{arm_crash_simulation, arm_health_timer, remember_renderer_notice};
 pub use session::Session;
