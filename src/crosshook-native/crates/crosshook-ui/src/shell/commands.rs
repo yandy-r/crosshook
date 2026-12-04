@@ -10,6 +10,7 @@ pub(super) enum Action {
     LaunchProfile,
     EditProfile,
     Shortcuts,
+    SetupWizard,
     ClearRecent,
     Back,
     Forward,
@@ -23,7 +24,7 @@ pub(super) struct Command {
     pub action: Action,
 }
 
-use Action::{ClearRecent, EditProfile, LaunchProfile, Shortcuts};
+use Action::{ClearRecent, EditProfile, LaunchProfile, SetupWizard, Shortcuts};
 
 macro_rules! route {
     ($id:literal, $route:ident, $title:literal, $keywords:literal) => {
@@ -96,6 +97,12 @@ const COMMANDS: &[Command] = &[
         action: Action::Forward,
     },
     Command {
+        id: "setup:wizard",
+        title: "Run setup wizard",
+        keywords: "onboarding first run add game new profile",
+        action: SetupWizard,
+    },
+    Command {
         id: "help:shortcuts",
         title: "Keyboard shortcuts",
         keywords: "help bindings controller gamepad",
@@ -125,9 +132,21 @@ impl Command {
         }
     }
 
-    fn available(self, profile: Option<&str>) -> bool {
-        !matches!(self.action, LaunchProfile | EditProfile) || profile.is_some()
+    fn available(self, scope: Scope<'_>) -> bool {
+        match self.action {
+            LaunchProfile | EditProfile => scope.profile.is_some(),
+            SetupWizard => scope.setup_wizard,
+            _ => true,
+        }
     }
+}
+
+/// What the palette can offer right now: the active profile (Launch and Edit name it) and
+/// whether the shell hosts the onboarding wizard (Run setup wizard).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Scope<'a> {
+    pub profile: Option<&'a str>,
+    pub setup_wizard: bool,
 }
 
 pub(crate) fn known(id: &str) -> bool {
@@ -140,13 +159,14 @@ pub(super) fn remember(recent: &mut Vec<String>, id: &str) {
     recent.truncate(PALETTE_RECENT_MAX);
 }
 
-pub(super) fn matching(query: &str, profile: Option<&str>, recent: &[String]) -> Vec<Command> {
+pub(super) fn matching(query: &str, scope: Scope<'_>, recent: &[String]) -> Vec<Command> {
+    let profile = scope.profile;
     let query = query.to_lowercase();
     let terms: Vec<_> = query.split_whitespace().collect();
     let mut commands: Vec<_> = COMMANDS
         .iter()
         .copied()
-        .filter(|command| command.available(profile))
+        .filter(|command| command.available(scope))
         .filter_map(|command| {
             let title = command.title(profile).to_lowercase();
             let score = terms.iter().try_fold(0, |total, term| {
@@ -190,6 +210,13 @@ fn score(title: &str, keywords: &str, term: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
+    fn with_profile(profile: &str) -> Scope<'_> {
+        Scope {
+            profile: Some(profile),
+            setup_wizard: false,
+        }
+    }
+
     #[test]
     fn classic_registry_maps_every_command() {
         let expected = [
@@ -212,7 +239,10 @@ mod tests {
             let source_id = id.strip_prefix("route:").unwrap_or(id);
             assert!(classic.contains(source_id));
         }
-        assert_eq!(matching("", None, &[]).len(), expected.len() + 2);
+        assert_eq!(
+            matching("", Scope::default(), &[]).len(),
+            expected.len() + 2
+        );
     }
 
     #[test]
@@ -229,7 +259,14 @@ mod tests {
             recent.iter().filter(|id| *id == "route:host-tools").count(),
             1
         );
-        let found = matching("", Some("Example"), &recent);
+        let found = matching(
+            "",
+            Scope {
+                profile: Some("Example"),
+                setup_wizard: true,
+            },
+            &recent,
+        );
         assert!(found
             .iter()
             .take(10)
@@ -241,7 +278,7 @@ mod tests {
     #[test]
     fn fuzzy_ranking_prefers_titles_then_keywords_then_subsequences() {
         let ids = |query| {
-            matching(query, Some("Example"), &[])
+            matching(query, with_profile("Example"), &[])
                 .into_iter()
                 .map(|command| command.id)
                 .collect::<Vec<_>>()
@@ -250,5 +287,41 @@ mod tests {
         assert_eq!(ids("Prtn mgr")[0], "route:proton-manager");
         assert_eq!(ids("edit example"), ["profile:edit-current"]);
         assert!(ids("zzzzzzz").is_empty());
+    }
+
+    #[test]
+    fn run_setup_wizard_is_offered_only_when_the_shell_hosts_the_wizard() {
+        let ids = |setup_wizard| {
+            matching(
+                "setup wizard",
+                Scope {
+                    profile: None,
+                    setup_wizard,
+                },
+                &[],
+            )
+            .into_iter()
+            .map(|command| command.id)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(true), ["setup:wizard"]);
+        assert!(ids(false).is_empty());
+
+        let wizard = COMMANDS
+            .iter()
+            .find(|command| command.id == "setup:wizard")
+            .unwrap();
+        assert_eq!(wizard.action, SetupWizard);
+        assert_eq!(wizard.title(Some("Example")), "Run setup wizard");
+        assert!(wizard.enabled((false, false)));
+        assert!(known("setup:wizard"), "it is remembered as recent");
+        let onboarding = Scope {
+            profile: None,
+            setup_wizard: true,
+        };
+        assert_eq!(
+            matching("onboarding", onboarding, &[])[0].id,
+            "setup:wizard"
+        );
     }
 }

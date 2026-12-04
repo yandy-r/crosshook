@@ -381,6 +381,11 @@ impl Rig {
         window::toast_shown(cx)
     }
 
+    /// The polite message the shell last announced (an info toast announces its title).
+    pub(super) fn announced(&self, cx: &mut TestAppContext) -> Option<String> {
+        self.shell.read_with(cx, Shell::polite_announcement)
+    }
+
     /// Asks the shell to open the wizard the way Add game and Run setup wizard do. Those buttons
     /// are under the modal's backdrop while it is open, so a click cannot reach them.
     pub(super) fn request_wizard(&self, cx: &mut TestAppContext) {

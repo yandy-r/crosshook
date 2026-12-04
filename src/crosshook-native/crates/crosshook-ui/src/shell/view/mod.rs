@@ -553,9 +553,9 @@ impl Shell {
         self.install.as_ref()
     }
 
-    /// The currently shown polite message (route and launch announcement tests).
-    #[cfg(test)]
-    pub(crate) fn polite_announcement(&self, cx: &gpui::App) -> Option<String> {
+    /// The currently shown polite message (route, launch and info-toast announcement tests).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn polite_announcement(&self, cx: &gpui::App) -> Option<String> {
         self.announcer
             .current(crosshook_widgets::overlay::Politeness::Polite, cx)
             .map(|message| message.text)

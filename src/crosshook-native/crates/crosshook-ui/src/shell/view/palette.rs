@@ -55,6 +55,7 @@ impl Shell {
             return;
         }
         let profile = self.command_profile(cx);
+        let setup_wizard = self.onboarding.is_some();
         let history = self.palette.history.clone();
         let recent = self.palette.recent.clone();
         let input = cx.new(|cx| TextInputState::new(window, cx));
@@ -75,7 +76,10 @@ impl Shell {
                     &shell,
                     &input,
                     &results,
-                    profile.as_deref(),
+                    commands::Scope {
+                        profile: profile.as_deref(),
+                        setup_wizard,
+                    },
                     &recent,
                     history.get(),
                 )
@@ -114,15 +118,18 @@ impl Shell {
         self.overlays.close(modal, cx);
         // Leave the underlying dialog in charge when the palette was used as a
         // second layer. Help and clearing recency are safe in either case.
+        // Run setup wizard over the open wizard falls through to `open_wizard`, which says
+        // setup is already running; over any other dialog it waits like navigation does,
+        // because a saved wizard lands on the Library.
         use commands::Action::{
-            Back, ClearRecent, EditProfile, Forward, LaunchProfile, Route, Shortcuts,
+            Back, ClearRecent, EditProfile, Forward, LaunchProfile, Route, SetupWizard, Shortcuts,
         };
-        if self.overlays.depth(cx) > 0
-            && matches!(
-                command.action,
-                Route(_) | Back | Forward | LaunchProfile | EditProfile
-            )
-        {
+        let navigates = match command.action {
+            Route(_) | Back | Forward | LaunchProfile | EditProfile => true,
+            SetupWizard => !self.wizard_open(cx),
+            Shortcuts | ClearRecent => false,
+        };
+        if navigates && self.overlays.depth(cx) > 0 {
             self.overlays.toast(
                 ToastSpec::info("Close the open dialog before navigating"),
                 cx,
@@ -156,6 +163,7 @@ impl Shell {
                     );
                 }
             }
+            SetupWizard => self.open_wizard(window, cx),
             Shortcuts => self.open_shortcut_help(cx),
             ClearRecent => {}
         }
@@ -249,7 +257,7 @@ fn draw(
     shell: &WeakEntity<Shell>,
     input: &Entity<TextInputState>,
     results: &Rc<RefCell<Results>>,
-    profile: Option<&str>,
+    scope: commands::Scope<'_>,
     recent: &[String],
     history: (bool, bool),
 ) -> AnyElement {
@@ -262,7 +270,8 @@ fn draw(
             results.scroll.clone(),
         )
     };
-    let commands = commands::matching(&query, profile, recent);
+    let profile = scope.profile;
+    let commands = commands::matching(&query, scope, recent);
     let enabled: Vec<_> = commands
         .iter()
         .enumerate()
