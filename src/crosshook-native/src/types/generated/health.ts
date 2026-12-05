@@ -12,6 +12,6 @@ export type HealthIssue = {
 };
 
 /**
- * Per-issue severity — distinct from `ValidationSeverity` which always returns Fatal.
+ * Per-issue severity, distinct from `ValidationSeverity`.
  */
 export type HealthIssueSeverity = 'error' | 'warning' | 'info';

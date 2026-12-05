@@ -6,7 +6,7 @@ export type Capability = {
   label: string;
   category: string;
   state: CapabilityState;
-  rationale: string | null;
+  rationale?: string | null;
   required_tool_ids: Array<string>;
   optional_tool_ids: Array<string>;
   missing_required: Array<HostToolCheckResult>;

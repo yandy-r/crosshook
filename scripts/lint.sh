@@ -190,6 +190,10 @@ if (( RUN_RUST )); then
   # Needs cargo, so it rides with the Rust checks instead of --widget-icons.
   echo "=== Rust: widget icon pin ==="
   "$ROOT_DIR/scripts/gen-widget-icons.sh" --check-pin || EXIT_CODE=1
+
+  # Needs cargo and the frontend's Biome, so it also rides with the Rust checks.
+  echo "=== Rust: ts-rs generated types ==="
+  "$ROOT_DIR/scripts/gen-ts-types.sh" --check || EXIT_CODE=1
 fi
 
 if (( RUN_DENY )); then
