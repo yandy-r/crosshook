@@ -2,11 +2,11 @@
 //!
 //! The GUI imports under its instance lock, but the CLI runs beside the GUI
 //! without it. Both import into the same sandbox tree through the same
-//! `<dst>.migrating` stage paths, and the metadata DB trio is copied in place,
-//! so two concurrent imports could delete each other's stage or let one
-//! process open a half-copied `metadata.db`. Every import therefore holds an
-//! exclusive `flock` on one file next to the sandbox data root; the second
-//! process waits, then finds the tree populated and imports nothing.
+//! `<dst>.migrating` stage paths and the metadata DB trio's temp files, so two
+//! concurrent imports could delete each other's stage or temps, or let one
+//! process open a DB the other is still importing. Every import therefore
+//! holds an exclusive `flock` on one file next to the sandbox data root; the
+//! second process waits, then finds the tree populated and imports nothing.
 //!
 //! The lock does not depend on the instance lock or `XDG_RUNTIME_DIR`: it
 //! lives in the sandbox data root itself. The copier takes an [`ImportLock`]
