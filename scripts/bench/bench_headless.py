@@ -34,8 +34,10 @@ RENDERERS = ("auto", "vulkan", "gl", "lavapipe", "llvmpipe-gl")
 # The app's renderer flag; `configure` sets it from --renderer before any launch.
 APP_ARGS = ["--renderer", "lavapipe"]
 TARGET = ROOT / "src/crosshook-native/target/release"
+# idle_pss_mb: the hosted baseline (243.05 MB) plus the gate's original ~11 % headroom
+# (240 / 215.83); raised from 240 when the Library grid began drawing cover art (YAN-3116).
 BUDGETS = {
-    "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 240,
+    "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 270,
     "idle_cpu_percent": 0.4, "idle_wakeups_per_s": 4.0,
     "replay_frame_ms": 50, "replay_growth_mb": 30,
     **{f"{scenario}_ms": 100 if scenario == "route_switch" else 50 for scenario in SCENARIOS},

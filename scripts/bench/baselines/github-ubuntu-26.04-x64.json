@@ -16,7 +16,7 @@
   "medians": {
     "cold_ready_ms": 905.3171605,
     "warm_ready_ms": 370.786315,
-    "idle_pss_mb": 215.826171875,
+    "idle_pss_mb": 243.05078125,
     "idle_cpu_percent": 0.0,
     "idle_wakeups_per_s": 0.0,
     "replay_frame_ms": 43.169269,
@@ -26,5 +26,11 @@
     "toggle_optimization_ms": 32.80293,
     "dpad_ms": 32.6222535,
     "route_switch_ms": 30.948702
+  },
+  "idle_pss_mb_source": {
+    "run": "https://github.com/yandy-r/crosshook/actions/runs/47464159819",
+    "commit": "18f9439e690b4b86fcf3e3b3ec96d85169c6ef2c",
+    "previous_median": 215.826171875,
+    "reason": "Re-measured when the Library grid started drawing the fixture's cached portrait art (YAN-3116, PR #1170). The previous median came from a grid that requested uncached cover art and drew only placeholders. Larger median of both attempts (242.44, 243.05)."
   }
 }

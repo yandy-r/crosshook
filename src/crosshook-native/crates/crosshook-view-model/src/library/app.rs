@@ -38,6 +38,7 @@ impl ProfileCard {
             game_name: summary.game_name.clone(),
             steam_app_id: summary.steam_app_id.clone(),
             custom_cover_art_path: summary.custom_cover_art_path.clone(),
+            custom_portrait_art_path: summary.custom_portrait_art_path.clone(),
             is_favorite,
             version: None,
         }

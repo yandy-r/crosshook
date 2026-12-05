@@ -1,7 +1,8 @@
 //! What grid cards and list rows share: the cover (art, loading placeholder or initials), the
 //! favorite heart, the action buttons and their handlers.
 
-use crosshook_view_model::library::{LibraryIntent, ProfileCard};
+use crosshook_view_model::library::{LibraryIntent, LibraryViewMode, ProfileCard};
+use crosshook_view_model::profile::editor::ArtKind;
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
@@ -40,14 +41,19 @@ pub(super) fn initials(card: &ProfileCard) -> String {
         .to_uppercase()
 }
 
-/// The cover key for `card` at `size`; custom art wins and needs no app ID.
-pub(super) fn cover_key(card: &ProfileCard, size: TextureSize) -> Option<CoverKey> {
-    CoverKey::for_art(
-        &card.steam_app_id,
-        card.custom_cover_art_path.as_deref(),
-        crosshook_view_model::profile::editor::ArtKind::Cover,
-        size,
-    )
+/// The art key for `card` in `mode` at `size`: grid cards draw the 2:3
+/// portrait and list rows the landscape cover, as Classic's `LibraryCard` and
+/// `LibraryListRow`. The kind's custom art wins and needs no app ID.
+pub(super) fn cover_key(
+    card: &ProfileCard,
+    mode: LibraryViewMode,
+    size: TextureSize,
+) -> Option<CoverKey> {
+    let (custom, kind) = match mode {
+        LibraryViewMode::Grid => (card.custom_portrait_art_path.as_deref(), ArtKind::Portrait),
+        LibraryViewMode::List => (card.custom_cover_art_path.as_deref(), ArtKind::Cover),
+    };
+    CoverKey::for_art(&card.steam_app_id, custom, kind, size)
 }
 
 /// What one card or row draws, read from the screen before drawing.
@@ -65,10 +71,11 @@ pub(super) struct Tile {
 }
 
 impl Tile {
-    /// Reads tile `index` of the screen (and touches its cover in the cache).
+    /// Reads tile `index` of the screen in `mode` (and touches its art in the cache).
     pub(super) fn read(
         screen: &Entity<LibraryScreen>,
         index: usize,
+        mode: LibraryViewMode,
         size: TextureSize,
         cx: &mut App,
     ) -> Option<Self> {
@@ -80,7 +87,7 @@ impl Tile {
                     .is_some_and(|picked| picked.name == card.name);
             (card, selected, s.vm.favorites_available(), s.covers.clone())
         };
-        let key = cover_key(&card, size);
+        let key = cover_key(&card, mode, size);
         let cover = key
             .as_ref()
             .map(|key| covers.update(cx, |c, _| c.state(key)));

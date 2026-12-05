@@ -152,6 +152,7 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         game_name: game.into(),
         steam_app_id: app_id.into(),
         custom_cover_art_path: None,
+        custom_portrait_art_path: None,
         is_favorite: false,
         version: None,
     }
@@ -166,17 +167,37 @@ fn a_blank_game_name_falls_back_to_the_profile_name() {
     );
 }
 
+/// Classic parity: `LibraryCard` (grid) draws the 2:3 portrait art and
+/// `LibraryListRow` (list) the landscape cover, each preferring its own
+/// custom file.
 #[test]
-fn custom_cover_art_wins_at_the_library_call_site() {
+fn grid_cards_use_portrait_art_and_list_rows_use_cover_art() {
+    use crosshook_view_model::profile::editor::ArtKind;
     let mut card = card("alpha", "Alpha Quest", "100");
-    card.custom_cover_art_path = Some(" /media/custom.webp ".into());
-    let key = super::card::cover_key(&card, TextureSize::new(20, 20)).expect("art key");
-    assert_eq!(key.app_id, "100");
-    assert_eq!(key.custom_path.as_deref(), Some("/media/custom.webp"));
-    assert_eq!(
-        key.kind,
-        crosshook_view_model::profile::editor::ArtKind::Cover
-    );
+    card.custom_cover_art_path = Some(" /media/cover.webp ".into());
+    card.custom_portrait_art_path = Some(" /media/portrait.webp ".into());
+    let size = TextureSize::new(20, 20);
+
+    let grid = super::card::cover_key(&card, LibraryViewMode::Grid, size).expect("grid key");
+    assert_eq!(grid.app_id, "100");
+    assert_eq!(grid.kind, ArtKind::Portrait);
+    assert_eq!(grid.custom_path.as_deref(), Some("/media/portrait.webp"));
+
+    let list = super::card::cover_key(&card, LibraryViewMode::List, size).expect("list key");
+    assert_eq!(list.app_id, "100");
+    assert_eq!(list.kind, ArtKind::Cover);
+    assert_eq!(list.custom_path.as_deref(), Some("/media/cover.webp"));
+}
+
+#[test]
+fn a_custom_cover_does_not_replace_the_grid_portrait() {
+    use crosshook_view_model::profile::editor::ArtKind;
+    let mut card = card("alpha", "Alpha Quest", "100");
+    card.custom_cover_art_path = Some("/media/cover.webp".into());
+    let grid = super::card::cover_key(&card, LibraryViewMode::Grid, TextureSize::new(20, 20))
+        .expect("grid key");
+    assert_eq!(grid.kind, ArtKind::Portrait);
+    assert_eq!(grid.custom_path, None, "Steam portrait art, as in Classic");
 }
 
 fn library_backend() -> Backend {

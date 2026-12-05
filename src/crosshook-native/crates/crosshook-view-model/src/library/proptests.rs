@@ -33,6 +33,7 @@ fn arb_cards() -> impl Strategy<Value = Vec<ProfileCard>> {
                     game_name,
                     steam_app_id,
                     custom_cover_art_path: None,
+                    custom_portrait_art_path: None,
                     is_favorite,
                     version: None,
                 },

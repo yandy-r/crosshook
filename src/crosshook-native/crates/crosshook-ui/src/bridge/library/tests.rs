@@ -97,6 +97,7 @@ fn card(name: &str) -> ProfileCard {
         game_name: name.into(),
         steam_app_id: String::new(),
         custom_cover_art_path: None,
+        custom_portrait_art_path: None,
         is_favorite: false,
         version: None,
     }

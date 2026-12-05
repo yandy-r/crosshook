@@ -19,7 +19,7 @@ fn summary_maps_card_fields_and_takes_favorite_separately() {
         game_name: "Alpha Game".into(),
         steam_app_id: "123".into(),
         custom_cover_art_path: Some("/art.png".into()),
-        custom_portrait_art_path: None,
+        custom_portrait_art_path: Some("/portrait.png".into()),
         network_isolation: true,
     };
     assert_eq!(
@@ -29,6 +29,7 @@ fn summary_maps_card_fields_and_takes_favorite_separately() {
             game_name: "Alpha Game".into(),
             steam_app_id: "123".into(),
             custom_cover_art_path: Some("/art.png".into()),
+            custom_portrait_art_path: Some("/portrait.png".into()),
             is_favorite: true,
             version: None,
         }
