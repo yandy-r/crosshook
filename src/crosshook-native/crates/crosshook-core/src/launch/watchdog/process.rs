@@ -4,6 +4,17 @@ use std::path::Path;
 use super::descendants::collect_descendant_pids;
 use super::TASK_COMM_LEN;
 
+/// Command names a gamescope compositor process can report: `gamescope`
+/// right after `exec`, then `gamescope-wl` once gamescope (3.13 and later)
+/// renames its main thread, which `ps -o comm=` and `/proc/<pid>/stat` show.
+/// Exact names only, so helper processes such as `gamescopereaper` and
+/// thread names such as `gamescope-xwm` never match.
+const GAMESCOPE_COMMS: [&str; 2] = ["gamescope", "gamescope-wl"];
+
+pub(super) fn is_gamescope_comm(comm: &str) -> bool {
+    GAMESCOPE_COMMS.contains(&comm)
+}
+
 pub(super) fn process_name_candidates(exe_name: &str) -> Vec<String> {
     let name = exe_name.trim();
     if name.is_empty() {
