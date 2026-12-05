@@ -19,7 +19,7 @@ use crate::{AppError, AppErrorKind};
 impl LauncherExportService {
     /// Lists launcher files under the resolved launcher directory, flagging
     /// launchers whose owning profile(s) are out of date. Read-only: a
-    /// settings failure falls back to `Auto` (see the `settings` module),
+    /// settings failure falls back to `Auto` (see [the module docs](super)),
     /// unloadable profiles are skipped, and a slug owned by several profiles
     /// is stale when any of them is stale.
     pub async fn list(
@@ -49,7 +49,7 @@ impl LauncherExportService {
 
     /// Re-exports a launcher using the profile that currently owns its slug.
     /// Writes a launcher, so a settings load failure is an error before any
-    /// profile is matched or file written (see the `settings` module); the
+    /// profile is matched or file written (see [the module docs](super)); the
     /// one preference read serves both the match and the export.
     pub async fn reexport_by_slug(
         &self,

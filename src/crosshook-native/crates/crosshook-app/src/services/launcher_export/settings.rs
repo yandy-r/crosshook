@@ -5,15 +5,16 @@
 //! `runtime.umu_preference`. One rule decides each path:
 //!
 //! - **Read-only paths fall back.** `check_for_profile`, the stale flags of
-//!   `list`, and the export panel's load and preview (`profile_launcher`)
-//!   use [`UmuPreference::Auto`] and log a `warn!` with the redacted error. A
-//!   wrong default there can at worst mislabel a launcher as stale or show a
-//!   preview that differs; nothing is written.
-//! - **Paths that write a launcher fail.** `reexport_by_slug` (its slug match
-//!   included) and the panel's export (`profile_launcher_for_export`) return
-//!   the settings error and write nothing: falling back would overwrite the
-//!   user's launcher with an umu mode they never chose. Data integrity wins
-//!   over availability; the user fixes the settings file and retries.
+//!   `list`, and the export panel's load (`profile_launcher`) use
+//!   [`UmuPreference::Auto`] and log a `warn!` with the redacted error. A
+//!   wrong default there can at worst mislabel a launcher as stale; nothing
+//!   is written.
+//! - **Paths whose output is written fail.** `reexport_by_slug` (its slug
+//!   match included) and the panel's export and preview
+//!   (`profile_launcher_for_export`; a preview can be saved to a file) return
+//!   the settings error and write nothing: falling back would write a
+//!   launcher with an umu mode the user never chose. Data integrity wins over
+//!   availability; the user fixes the settings file and retries.
 
 use crosshook_core::settings::{SettingsStore, UmuPreference};
 

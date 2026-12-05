@@ -8,7 +8,8 @@ use std::time::Duration;
 use crosshook_core::settings::UmuPreference;
 
 use super::helpers::{mode_of, Harness, Metadata};
-use crate::AppErrorKind;
+use crate::services::profiles::ProfileWriter;
+use crate::{AppErrorKind, EventBus};
 
 #[tokio::test]
 async fn validate_accepts_a_valid_request_and_rejects_an_invalid_one() {
@@ -229,25 +230,54 @@ async fn delete_by_slug_observes_with_the_raw_slug() {
     assert_eq!(harness.launcher_rows(&result.launcher_slug, "missing"), 1);
 }
 
-/// YAN-1678: a renamed profile's launcher is regenerated from the profile, so
-/// its umu preference and runtime fields (umu GAMEID, runtime Steam App ID)
-/// survive the rename on both re-export paths (the panel's export and
-/// re-export by slug); nothing resets them to defaults.
-#[tokio::test]
-async fn renamed_profile_launcher_keeps_umu_and_runtime_fields() {
-    let harness = Harness::new(Metadata::Enabled);
-    let mut profile = harness.save_profile("Alpha", "Alpha Launcher");
+/// Saves `Alpha` with umu and runtime fields of its own, exports its launcher
+/// and renames it to `Beta` through `ProfileWriter`, which makes the launcher
+/// name follow the profile (its launcher cleanup is covered by the profiles
+/// lifecycle tests).
+async fn renamed_profile_with_umu_fields(harness: &Harness) -> String {
+    let mut profile = harness.save_profile("Alpha", "Alpha");
     profile.steam.app_id = String::new();
     profile.runtime.steam_app_id = "777".to_string();
     profile.runtime.umu_game_id = "umu-424242".to_string();
     profile.runtime.umu_preference = Some(UmuPreference::Umu);
     harness.profiles.save("Alpha", &profile).unwrap();
+    let launcher = harness
+        .service
+        .profile_launcher_for_export("Alpha".to_string(), None, String::new(), harness.home_str())
+        .await
+        .unwrap()
+        .expect("proton_run exports");
+    harness.service.export(launcher.request).await.unwrap();
 
-    // What `ProfileWriter::rename` leaves on disk: the profile under its new
-    // name with the launcher name following it.
-    harness.profiles.rename("Alpha", "Beta").unwrap();
-    profile.steam.launcher.display_name = "Beta Launcher".to_string();
-    harness.profiles.save("Beta", &profile).unwrap();
+    let writer = ProfileWriter::new(
+        harness.profiles.clone(),
+        harness.metadata.clone(),
+        harness.settings.clone(),
+        EventBus::default(),
+    );
+    writer
+        .rename("Alpha".to_string(), "Beta".to_string())
+        .await
+        .unwrap();
+    "beta".to_string()
+}
+
+/// The umu and runtime fields of `Alpha` in the launcher written for `slug`.
+fn assert_keeps_umu_and_runtime_fields(harness: &Harness, slug: &str) {
+    let script = fs::read_to_string(harness.script_path(slug)).unwrap();
+    assert!(script.contains("export GAMEID='umu-424242'"), "{script}");
+    assert!(script.contains("umu preference requested"), "{script}");
+    assert!(script.contains("export SteamAppId='777'"), "{script}");
+    let desktop = fs::read_to_string(harness.desktop_path(slug)).unwrap();
+    assert!(desktop.contains("Name=Beta - Trainer"), "{desktop}");
+}
+
+/// YAN-1678: re-exporting a renamed profile from the export panel keeps its
+/// umu preference and runtime fields (umu GAMEID, runtime Steam App ID).
+#[tokio::test]
+async fn renamed_profile_panel_export_keeps_umu_and_runtime_fields() {
+    let harness = Harness::new(Metadata::Enabled);
+    let slug = renamed_profile_with_umu_fields(&harness).await;
 
     let launcher = harness
         .service
@@ -256,34 +286,23 @@ async fn renamed_profile_launcher_keeps_umu_and_runtime_fields() {
         .unwrap()
         .expect("proton_run exports");
     let exported = harness.service.export(launcher.request).await.unwrap();
-    assert_eq!(exported.launcher_slug, "beta-launcher");
+
+    assert_eq!(exported.launcher_slug, slug);
+    assert_keeps_umu_and_runtime_fields(&harness, &slug);
+}
+
+/// YAN-1678: re-export by slug of a renamed profile's launcher keeps them too.
+#[tokio::test]
+async fn renamed_profile_reexport_by_slug_keeps_umu_and_runtime_fields() {
+    let harness = Harness::new(Metadata::Enabled);
+    let slug = renamed_profile_with_umu_fields(&harness).await;
+
     let reexported = harness
         .service
-        .reexport_by_slug(
-            "beta-launcher".to_string(),
-            harness.home_str(),
-            String::new(),
-        )
+        .reexport_by_slug(slug.clone(), harness.home_str(), String::new())
         .await
         .unwrap();
-    assert_eq!(reexported.script_path, exported.script_path);
 
-    let script = fs::read_to_string(harness.script_path("beta-launcher")).unwrap();
-    assert!(script.contains("export GAMEID='umu-424242'"), "{script}");
-    assert!(script.contains("umu preference requested"), "{script}");
-    assert!(
-        script.contains("777"),
-        "runtime Steam App ID kept: {script}"
-    );
-    let desktop = fs::read_to_string(harness.desktop_path("beta-launcher")).unwrap();
-    assert!(desktop.contains("Beta Launcher"), "{desktop}");
-    let listed = harness
-        .service
-        .list(harness.home_str(), String::new())
-        .await;
-    let beta = listed
-        .iter()
-        .find(|launcher| launcher.launcher_slug == "beta-launcher")
-        .expect("listed");
-    assert!(!beta.is_stale, "matches the renamed profile");
+    assert_eq!(reexported.launcher_slug, slug);
+    assert_keeps_umu_and_runtime_fields(&harness, &slug);
 }

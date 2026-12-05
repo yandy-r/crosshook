@@ -87,7 +87,7 @@ impl LauncherExportService {
 
     /// Loads a saved profile and checks whether its exported launcher files
     /// exist. Read-only: a settings load failure falls back to the `Auto` umu
-    /// preference (see the `settings` module).
+    /// preference (see [the module docs](super)).
     pub async fn check_for_profile(&self, name: String) -> Result<LauncherInfo, AppError> {
         let profiles = self.profiles.clone();
         let settings = self.settings.clone();

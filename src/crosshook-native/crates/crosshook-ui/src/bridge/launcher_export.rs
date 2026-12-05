@@ -97,8 +97,9 @@ async fn profile_launcher(
         .await
 }
 
-/// [`profile_launcher`] for a request that will be exported: a settings
-/// load failure is an error instead of the `Auto` fallback.
+/// [`profile_launcher`] for a request that is exported or previewed (the
+/// preview can be saved): a settings load failure is an error instead of
+/// the `Auto` fallback.
 async fn profile_launcher_for_export(
     app: &BootstrappedApp,
     paths: Option<(String, String)>,
@@ -198,8 +199,10 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
             E::Preview { profile, name } => {
                 let display_name = format!("{}{AUTOMATIC_LAUNCHER_SUFFIX}", name.trim());
                 let work = self.run(async move {
+                    // The preview text can be saved to a file, so it is built
+                    // like an export: no guessed umu preference.
                     let launcher =
-                        exporting(profile_launcher(&app, paths, profile, Some(name)).await?)?;
+                        exporting(profile_launcher_for_export(&app, paths, profile, name).await?)?;
                     let service = service(&app);
                     let info = service.check_exists(launcher.request.clone()).await?;
                     let script = service.preview_script(launcher.request.clone()).await?;

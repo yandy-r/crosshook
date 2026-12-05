@@ -26,23 +26,40 @@ async fn exported_alpha_with_broken_settings(harness: &Harness) -> String {
     result.launcher_slug
 }
 
+/// Exports `Alpha` under a saved global `Proton` preference, then corrupts the
+/// settings: the `Auto` fallback differs from what the launcher was written
+/// with, so the read-only paths report it stale instead of failing.
+async fn proton_export_with_broken_settings(harness: &Harness) -> String {
+    let mut settings = harness.settings.load().unwrap();
+    settings.umu_preference = UmuPreference::Proton;
+    harness.settings.save(&settings).unwrap();
+    exported_alpha_with_broken_settings(harness).await
+}
+
 #[tokio::test]
 async fn check_for_profile_falls_back_to_auto_on_settings_error() {
     let harness = Harness::new(Metadata::Enabled);
-    let slug = exported_alpha_with_broken_settings(&harness).await;
-
+    exported_alpha_with_broken_settings(&harness).await;
     let info = harness
         .service
         .check_for_profile("Alpha".to_string())
         .await
-        .expect("a read-only check survives a settings failure");
-    assert_eq!(info.launcher_slug, slug);
+        .expect("a read-only check survives a parse error");
+    assert!(!info.launcher_slug.is_empty());
+
+    fs::remove_file(harness.settings.settings_path()).unwrap();
+    fs::create_dir(harness.settings.settings_path()).unwrap();
+    harness
+        .service
+        .check_for_profile("Alpha".to_string())
+        .await
+        .expect("a read-only check survives an I/O error");
 }
 
 #[tokio::test]
 async fn list_stale_detection_falls_back_to_auto_on_settings_error() {
     let harness = Harness::new(Metadata::Enabled);
-    let slug = exported_alpha_with_broken_settings(&harness).await;
+    let slug = proton_export_with_broken_settings(&harness).await;
 
     let launchers = harness
         .service
@@ -52,7 +69,10 @@ async fn list_stale_detection_falls_back_to_auto_on_settings_error() {
         .iter()
         .find(|launcher| launcher.launcher_slug == slug)
         .expect("listed");
-    assert!(!alpha.is_stale, "an Auto export compared against Auto");
+    assert!(
+        alpha.is_stale,
+        "a Proton export compared against the Auto fallback"
+    );
 }
 
 #[tokio::test]

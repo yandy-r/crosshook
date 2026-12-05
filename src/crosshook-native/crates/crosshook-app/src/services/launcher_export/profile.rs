@@ -239,8 +239,8 @@ impl LauncherExportService {
     /// The export panel's data for saved profile `name`: the request for
     /// `launcher_name` (the derived default when `None`), the default name,
     /// facts and whether export can run. `Ok(None)` for a native profile.
-    /// For the panel's load and preview, which write nothing: a settings load
-    /// failure falls back to `Auto` (see the `settings` module).
+    /// For the panel's load, which writes nothing: a settings load failure
+    /// falls back to `Auto` (see [the module docs](super)).
     pub async fn profile_launcher(
         &self,
         name: String,
@@ -258,9 +258,10 @@ impl LauncherExportService {
         .await
     }
 
-    /// [`Self::profile_launcher`] for a request the caller will export: a
-    /// settings load failure is an error, so a launcher is never written with
-    /// a guessed umu preference (see the `settings` module).
+    /// [`Self::profile_launcher`] for a request the caller will export or
+    /// preview (a preview can be saved): a settings load failure is an error,
+    /// so nothing is written with a guessed umu preference (see
+    /// [the module docs](super)).
     pub async fn profile_launcher_for_export(
         &self,
         name: String,

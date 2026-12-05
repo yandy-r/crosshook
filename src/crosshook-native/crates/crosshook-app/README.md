@@ -227,11 +227,12 @@ time (they share one app-id and the same stores).
 `LauncherExportService` reads the global umu preference (the fallback for a
 profile without its own) under one policy when the settings fail to load.
 Read-only paths (`check_for_profile`, the stale flags of `list`, and
-`profile_launcher` for the export panel's load and preview) fall back to
-`Auto` and log a `warn!` with the redacted error. Paths that write a launcher
-(`reexport_by_slug`, its slug match included, and the panel's export through
-`profile_launcher_for_export`) return the settings error and write nothing,
-so a launcher is never rewritten with an umu mode the user did not choose.
+`profile_launcher` for the export panel's load) fall back to `Auto` and log a
+`warn!` with the redacted error. Paths whose output is written
+(`reexport_by_slug`, its slug match included, and the panel's export and
+preview through `profile_launcher_for_export`; a preview can be saved to a
+file) return the settings error and write nothing, so a launcher is never
+written with an umu mode the user did not choose.
 Rename keeps a launcher's umu and runtime fields: a profile rename removes
 the old launcher files, and re-exporting builds the request from the renamed
 profile.
