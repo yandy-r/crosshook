@@ -24,7 +24,7 @@ use crate::bridge::{LocalFuture, SteamImportPort, UiEvent};
 use crate::screens::library::steam_import::{row_suffix, CLEAR_ALL, CLOSE, CONFIRM, SKIPPED};
 use crate::shell::Shell;
 
-const TOOLBAR: &str = "library.import-steam";
+pub(super) const TOOLBAR: &str = "library.import-steam";
 const EMPTY: &str = "library.empty.import-steam";
 
 fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGame {
@@ -62,19 +62,19 @@ fn classic_fixture() -> SteamScan {
 }
 
 #[derive(Default)]
-struct SteamBackend {
-    scans: VecDeque<Result<SteamScan, ServiceError>>,
+pub(super) struct SteamBackend {
+    pub(super) scans: VecDeque<Result<SteamScan, ServiceError>>,
     scan_calls: usize,
     imports: Vec<Vec<String>>,
     /// Holds the next import open until the test answers it.
-    hold_import: bool,
-    held: Option<oneshot::Sender<Result<SteamImportResult, ServiceError>>>,
+    pub(super) hold_import: bool,
+    pub(super) held: Option<oneshot::Sender<Result<SteamImportResult, ServiceError>>>,
 }
 
 /// A fake `SteamLibraryService`: answers scans from a queue (the Classic fixture by default)
 /// and writes one profile per imported App ID, as the real service does.
 #[derive(Clone, Default)]
-struct SteamFake(Rc<RefCell<SteamBackend>>);
+pub(super) struct SteamFake(pub(super) Rc<RefCell<SteamBackend>>);
 
 impl SteamImportPort for SteamFake {
     fn scan(&self) -> LocalFuture<Result<SteamScan, ServiceError>> {
@@ -114,7 +114,7 @@ impl SteamImportPort for SteamFake {
     }
 }
 
-fn open_with(
+pub(super) fn open_with(
     cx: &mut TestAppContext,
     backend: Backend,
     fake: SteamFake,
@@ -125,7 +125,7 @@ fn open_with(
     (view, cx, harness)
 }
 
-fn stage(view: &Entity<Shell>, cx: &mut VisualTestContext) -> SteamImportStage {
+pub(super) fn stage(view: &Entity<Shell>, cx: &mut VisualTestContext) -> SteamImportStage {
     screen(view, cx).read_with(cx, |s, _| s.steam_import_model().stage())
 }
 
@@ -144,7 +144,7 @@ fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
 }
 
 /// The dialog's focus-id prefix (`overlay.<id>.`), read from the focused control.
-fn dialog_prefix(view: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
+pub(super) fn dialog_prefix(view: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
     let id = focused(view, cx).expect("focus is in the dialog");
     assert!(id.starts_with("overlay."), "focus is in the dialog: {id}");
     let end = id.rfind('.').expect("a suffix");
@@ -152,7 +152,12 @@ fn dialog_prefix(view: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 }
 
 /// Focuses the dialog control `suffix` and presses Enter. Returns whether it could be focused.
-fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, prefix: &str, suffix: &str) -> bool {
+pub(super) fn press(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    prefix: &str,
+    suffix: &str,
+) -> bool {
     let id = FocusId::new(format!("{prefix}{suffix}"));
     let done = view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx));
     if done {

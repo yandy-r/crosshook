@@ -2,7 +2,8 @@
 //! the texts Classic's `SteamImportModal` renders.
 
 use super::types::{
-    SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES,
+    SteamImportAnnouncement, SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND,
+    NO_IMPORTABLE_GAMES, SCANNING_TEXT,
 };
 use super::{plural, SteamImportModel};
 
@@ -173,5 +174,31 @@ impl SteamImportModel {
                 .map(|failure| (self.game_label(&failure.app_id), failure.error.clone()))
                 .collect(),
         })
+    }
+
+    /// What a screen reader hears for the current stage (Classic's live
+    /// regions): the scan line, the error, the empty note or the selection
+    /// count on the review, the import line, then the summary. `None` while
+    /// closed. The screen speaks it whenever it changes.
+    #[must_use]
+    pub fn announcement(&self) -> Option<SteamImportAnnouncement> {
+        match self.stage {
+            S::Idle => None,
+            S::Scanning => Some(SteamImportAnnouncement::polite(SCANNING_TEXT)),
+            S::Reviewing => {
+                if let Some(error) = self.error() {
+                    Some(SteamImportAnnouncement::assertive(error))
+                } else if let Some(empty) = self.empty_text() {
+                    Some(SteamImportAnnouncement::polite(empty))
+                } else {
+                    self.shows_review()
+                        .then(|| SteamImportAnnouncement::polite(self.selection_text()))
+                }
+            }
+            S::Importing => Some(SteamImportAnnouncement::polite(self.importing_text())),
+            S::Results => self
+                .summary()
+                .map(|summary| SteamImportAnnouncement::polite(summary.line)),
+        }
     }
 }
