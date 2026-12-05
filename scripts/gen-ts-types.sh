@@ -56,9 +56,15 @@ fi
 annotated="$(
   find "$NATIVE_DIR/crates/crosshook-core/src" -name '*.rs' -print0 |
     xargs -0 awk '
-      /ts\(export/ { pending = 1; next }
-      pending && match($0, /pub (struct|enum) [A-Za-z0-9_]+/) {
-        n = split(substr($0, RSTART, RLENGTH), w, " "); print w[n]; pending = 0
+      # Track `ts(...)` attributes across lines; a bare `export` flag inside one marks
+      # the next struct or enum (`export_to` alone does not).
+      /(^|[^A-Za-z0-9_.:])ts\(/ { in_ts = 1 }
+      in_ts && /(^|[(, \t])export([ ,)\t]|$)/ { pending = 1 }
+      in_ts && /\)\]/ { in_ts = 0 }
+      match($0, /pub (struct|enum) [A-Za-z0-9_]+/) {
+        n = split(substr($0, RSTART, RLENGTH), w, " ")
+        if (pending) print w[n]
+        pending = 0; in_ts = 0
       }
     ' | sort -u
 )"
