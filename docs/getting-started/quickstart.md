@@ -14,6 +14,7 @@ If you want the deeper Steam-specific workflow details, jump to the [Steam / Pro
       1. [Linux Desktop](#linux-desktop)
       2. [Steam Deck](#steam-deck)
    5. [Update CrossHook](#update-crosshook)
+      1. [Downgrading to v0.6.1 is untested](#downgrading-to-v061-is-untested)
    6. [Legacy Data Import](#legacy-data-import)
    7. [First Launch](#first-launch)
    8. [Create a Profile](#create-a-profile)
@@ -103,6 +104,15 @@ Download the newer release bundle and reinstall it over the existing user instal
 flatpak install --user --reinstall ./CrossHook_*.flatpak
 flatpak run dev.crosshook.CrossHook
 ```
+
+### Downgrading to v0.6.1 is untested
+
+Going back from a 0.7.0 build (alpha, beta, release candidate or final) to v0.6.1 is not tested and not supported. No test reinstalls v0.6.1 over data that a 0.7.0 build has written. If you downgrade anyway, here is what v0.6.1's code is written to do; none of it has been checked by running it:
+
+- **Metadata database.** 0.7.0 builds upgrade `metadata.db` past schema v28 (v30 today). v0.6.1 supports schema v28 at most, so it opens a newer database read-only and shows a banner saying the data was written by a newer CrossHook. Launch history, health and catalogs stay read-only until you update again.
+- **Settings and profiles.** v0.6.1 keeps settings and profile keys it does not know and writes them back when it saves, so keys added in 0.7.0 should survive a save from v0.6.1.
+
+To go back safely, copy your CrossHook config and data directories (see [Legacy Data Import](#legacy-data-import) for the Flatpak paths) before you update to 0.7.0.
 
 ## Legacy Data Import
 
