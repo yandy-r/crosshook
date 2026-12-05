@@ -585,8 +585,15 @@ import is already running`) and writes, spawns and publishes nothing. The
   regular `.json` file and reads the canonical path. Tap classification is
   diagnostic only and is unavailable, without blocking the preview, if settings
   or a stored tap cannot be loaded. The community indexer skips symlink
-  entries. Containment is check-then-read, not an `openat2` pinned handle, so
-  a concurrent swap of the file is not excluded.
+  entries. Tap imports and the indexer, like Lutris config and `pga.db` reads,
+  open files beneath a held root directory handle
+  (`crosshook_core::fs_util::PinnedRoot`): `openat2` with `RESOLVE_BENEATH |
+RESOLVE_NO_MAGICLINKS`, or, where `openat2` returns `ENOSYS`/`EPERM` (older
+  kernels, seccomp), an `openat(O_NOFOLLOW)` walk from the held root. A
+  directory swapped after the path check cannot move the read outside the
+  root, the regular-file check runs on the opened handle, and `pga.db` is
+  loaded into a read-only in-memory copy instead of being reopened by path.
+  `prepare_import` still reads the user-picked path directly.
 - **Errors.** Mappers for `CommunityTapError`, `LutrisImportError` and
   `WorkspacePathError` return sanitized messages (no paths, git stderr or
   SQL); user-entered validation text is kept verbatim.

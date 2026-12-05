@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use crosshook_core::metadata::{ConfigRevisionSource, SyncSource};
 use crosshook_core::profile::lutris_import::apply_lutris_import_with_progress;
 use crosshook_core::profile::{
-    import_community_profile, CommunityImportResult, GameProfile, LutrisImportEntry,
+    import_community_profile_contents, CommunityImportResult, GameProfile, LutrisImportEntry,
     LutrisImportOutcome, LutrisImportProgress, LutrisImportResult,
 };
 
@@ -62,13 +62,14 @@ impl ProfileWriter {
         .await
     }
 
-    /// Imports the community profile manifest at `path` as a new profile and
-    /// seeds its display-only version snapshot from the manifest metadata.
+    /// Imports a community profile manifest as a new profile and seeds its
+    /// display-only version snapshot from the manifest metadata. `contents`
+    /// is the manifest the caller already read through its containment
+    /// check (the writer never reopens `path`, which only names the source).
     /// The profile takes the derived name, or the first free `<name>-N` when
     /// that name is taken, so an existing profile is never overwritten; the
-    /// collision check runs under the writer lock. The caller has
-    /// already checked that `path` is allowed. Publishes `Imported` with the
-    /// name actually written ([`CommunityImportResult::profile_name`]).
+    /// collision check runs under the writer lock. Publishes `Imported` with
+    /// the name actually written ([`CommunityImportResult::profile_name`]).
     ///
     /// # Errors
     /// Unreadable or invalid manifest, unsupported schema version, no free
@@ -76,9 +77,13 @@ impl ProfileWriter {
     pub async fn import_community(
         &self,
         path: PathBuf,
+        contents: String,
     ) -> Result<ProfileCommit<CommunityImportResult>, AppError> {
-        self.commit(CommunityImport(path), ProfileChangeReason::Imported)
-            .await
+        self.commit(
+            CommunityImport { path, contents },
+            ProfileChangeReason::Imported,
+        )
+        .await
     }
 }
 
@@ -154,7 +159,10 @@ impl ProfileMutation for LutrisImport {
 }
 
 /// Commit mutation for [`ProfileWriter::import_community`].
-struct CommunityImport(PathBuf);
+struct CommunityImport {
+    path: PathBuf,
+    contents: String,
+}
 
 impl ProfileMutation for CommunityImport {
     type Output = CommunityImportResult;
@@ -167,7 +175,8 @@ impl ProfileMutation for CommunityImport {
         self,
         ctx: &CommitContext<'_>,
     ) -> Result<Persisted<CommunityImportResult>, AppError> {
-        let result = import_community_profile(&self.0, &ctx.profiles.base_path)?;
+        let result =
+            import_community_profile_contents(&self.path, &self.contents, &ctx.profiles.base_path)?;
         let name = result.profile_name.clone();
         let mut effects = Vec::with_capacity(4);
         import_effects(

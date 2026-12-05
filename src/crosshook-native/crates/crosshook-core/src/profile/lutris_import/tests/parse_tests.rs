@@ -1,6 +1,6 @@
 use tempfile::tempdir;
 
-use super::super::parse::{parse_lutris_yaml, LutrisGameConfig, LutrisGameSection};
+use super::super::parse::{parse_lutris_yaml_file, LutrisGameConfig, LutrisGameSection};
 
 #[test]
 fn parse_full_yaml_populates_exe_prefix_env_and_wine_version() {
@@ -86,4 +86,10 @@ fn parse_minimal_yaml_with_exe_only_leaves_other_fields_none() {
     assert!(parsed.game_slug.is_none());
     assert!(parsed.system.is_none());
     assert!(parsed.wine.is_none());
+}
+
+fn parse_lutris_yaml(
+    path: &std::path::Path,
+) -> Result<LutrisGameConfig, super::super::LutrisImportError> {
+    parse_lutris_yaml_file(std::fs::File::open(path).unwrap(), path)
 }

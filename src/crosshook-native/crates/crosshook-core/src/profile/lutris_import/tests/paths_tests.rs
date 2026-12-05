@@ -10,7 +10,7 @@ use crate::profile::lutris_import::paths::{
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
-fn write_pga_db(root: &Path, games: &[(&str, &str, &str, &str, &str)]) {
+pub(super) fn write_pga_db(root: &Path, games: &[(&str, &str, &str, &str, &str)]) {
     let db_path = root.join("pga.db");
     let conn = Connection::open(&db_path).expect("open pga.db fixture");
     conn.execute_batch(
