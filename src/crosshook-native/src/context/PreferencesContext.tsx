@@ -151,27 +151,28 @@ export function PreferencesProvider({ children, activeProfileName }: Preferences
   const persistSettings = useCallback(
     async (patch: Partial<AppSettingsData>) => {
       const merged: AppSettingsData = { ...settings, ...patch };
-      await callCommand('settings_save', { data: toSettingsSaveRequest(merged) });
-      const loadStartSettleSequence = settledViewModeRequestRef.current;
-      const loaded = await callCommand<AppSettingsData>('settings_load');
-      applyLoadedSettings(loaded, loadStartSettleSequence);
-      setSettingsError(null);
+      try {
+        await callCommand('settings_save', { data: toSettingsSaveRequest(merged) });
+        const loadStartSettleSequence = settledViewModeRequestRef.current;
+        const loaded = await callCommand<AppSettingsData>('settings_load');
+        applyLoadedSettings(loaded, loadStartSettleSequence);
+        setSettingsError(null);
+      } catch (error) {
+        // Most Settings controls fire and forget this promise; the banner is
+        // their only failure report (for example a full disk).
+        setSettingsError(formatError(error));
+        throw error;
+      }
     },
     [applyLoadedSettings, settings]
   );
 
   const handleAutoLoadChange = useCallback(
-    async (enabled: boolean) => {
-      try {
-        await persistSettings({
-          auto_load_last_profile: enabled,
-          last_used_profile: activeProfileName?.trim() || settings.last_used_profile,
-        });
-      } catch (error) {
-        setSettingsError(formatError(error));
-        throw error;
-      }
-    },
+    (enabled: boolean) =>
+      persistSettings({
+        auto_load_last_profile: enabled,
+        last_used_profile: activeProfileName?.trim() || settings.last_used_profile,
+      }),
     [activeProfileName, persistSettings, settings.last_used_profile]
   );
 
