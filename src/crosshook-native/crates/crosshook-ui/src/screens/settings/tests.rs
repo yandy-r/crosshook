@@ -12,6 +12,9 @@ use crosshook_view_model::file_dialog::TypedPath;
 use crosshook_view_model::settings::diagnostics::{
     DiagnosticsEffect, DiagnosticsIntent, DiagnosticsModel, ExportDone, ExportPhase,
 };
+use crosshook_view_model::settings::live_lists::{
+    LiveData, ProviderEntry, RootEntry, ToolDetection,
+};
 use crosshook_view_model::settings::prefix_storage::{
     CleanupKind, CleanupOutcome, CleanupTarget, History, HistoryKind, HistoryRow, PrefixRow,
     PrefixStorageModel, StorageEffect, StorageIntent, StorageScan,
@@ -224,10 +227,47 @@ impl ExternalLinks for FakeLinks {
 
 struct Defaults;
 
+/// Live lists the fake runners answer with: two installable providers,
+/// one writable and one read-only root, and a detected protontricks.
+pub(super) fn live_fixture() -> LiveData {
+    LiveData {
+        providers: Some(vec![
+            ProviderEntry {
+                id: "ge-proton".into(),
+                display_name: "GE-Proton".into(),
+                supports_install: true,
+            },
+            ProviderEntry {
+                id: "proton-cachyos".into(),
+                display_name: "Proton-CachyOS".into(),
+                supports_install: true,
+            },
+        ]),
+        roots: Some(vec![
+            RootEntry {
+                path: "/home/u/.steam/root/compatibilitytools.d".into(),
+                writable: true,
+            },
+            RootEntry {
+                path: "/usr/share/steam/compatibilitytools.d".into(),
+                writable: false,
+            },
+        ]),
+        protontricks: Some(ToolDetection::Found {
+            binary_name: "protontricks".into(),
+            source: "path".into(),
+        }),
+    }
+}
+
 impl EffectRunner<SettingsPageModel> for Defaults {
     fn run(&self, effect: PageEffect) -> LocalFuture<Option<PageIntent>> {
         let answer = match effect {
             PageEffect::Load => Some(PageIntent::Loaded(SettingsSnapshot::default())),
+            PageEffect::LoadLiveData { seq } => Some(PageIntent::LiveDataLoaded {
+                seq,
+                data: live_fixture(),
+            }),
             _ => None,
         };
         Box::pin(ready(answer))

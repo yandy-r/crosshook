@@ -274,6 +274,9 @@ impl SettingsScreen {
             }
         })
         .detach();
+        // The runtime-only lists (Classic loads the Proton lists and the
+        // detection when their sections mount).
+        self.dispatch(PageIntent::LoadLive, cx);
     }
 
     /// Reduces `intent` and runs its effects, applying live theme and
@@ -432,8 +435,6 @@ impl SettingsScreen {
 const TEXT_IDS: &[&str] = &[
     "settings.general.proton-path",
     "settings.general.preset-id",
-    "settings.proton.provider",
-    "settings.proton.install-root",
     "settings.proton.binary-path",
     "settings.appearance.scale",
     "settings.appearance.recent-limit",
@@ -447,6 +448,8 @@ const SELECT_IDS: &[&str] = &[
     "settings.general.launch-method",
     "settings.general.trainer-mode",
     "settings.runner.preference",
+    "settings.proton.provider",
+    "settings.proton.install-root",
     "settings.advanced.coverage-profile",
     "settings.appearance.density",
     "settings.appearance.renderer",
@@ -466,6 +469,8 @@ mod tests_a11y;
 mod tests_frame_budget;
 #[cfg(test)]
 mod tests_launchers;
+#[cfg(test)]
+mod tests_live;
 #[cfg(test)]
 mod tests_sections;
 #[cfg(test)]

@@ -2,14 +2,19 @@
 //! and recent files (Classic `LoggingAndUiSection` + recent column).
 //! Scale/density apply live; the renderer applies on restart.
 
+use crosshook_view_model::settings::live_lists::{recent_empty_help, recent_meta, truncate_path};
 use crosshook_view_model::settings::{
     DensityChoice, LogFilter, PageIntent, RendererChoice, SettingsEdit, SettingsSection,
 };
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::SelectOption;
+use crosshook_widgets::parts::{observed, text_line};
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Window};
+use gpui::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    SharedString, StatefulInteractiveElement as _, Window,
+};
 
 use super::SettingsScreen;
 
@@ -112,8 +117,10 @@ impl SettingsScreen {
                 cx,
             ),
         ];
-        // Recent files: counts plus clear (lists live in recent.toml).
+        // Recent files (Classic `RecentFilesColumn`): per list, the meta
+        // line and the truncated paths up to the limit, or the empty help.
         let recent = &snapshot.recent_files;
+        let limit = snapshot.recent_files_limit;
         rows.push(
             styles::text(theme, TextRole::Heading)
                 .apply(div())
@@ -125,22 +132,39 @@ impl SettingsScreen {
             ("Trainers", &recent.trainer_paths),
             ("DLLs", &recent.dll_paths),
         ] {
-            let value = if paths.is_empty() {
-                "No entries yet".to_owned()
-            } else {
-                format!("{} recent paths", paths.len())
-            };
-            rows.push(Self::readonly_row(theme, label, value));
-            // The paths themselves, most recent first (Classic's list).
-            for path in paths.iter().take(snapshot.recent_files_limit as usize) {
-                rows.push(
-                    styles::text(theme, TextRole::Caption)
-                        .apply(div())
-                        .child(path.clone())
-                        .into_any_element(),
-                );
+            rows.push(Self::readonly_row(
+                theme,
+                label,
+                recent_meta(paths.len(), limit),
+            ));
+            if paths.is_empty() {
+                let help = recent_empty_help(label);
+                rows.push(text_line(theme, TextRole::Caption, &help).into_any_element());
+            }
+            for (index, path) in paths.iter().take(limit as usize).enumerate() {
+                // Classic's `title={path}`: the full path stays readable
+                // (accessible name) when the shown one is truncated.
+                let shown = truncate_path(path);
+                rows.push(observed(
+                    div()
+                        .id(SharedString::from(format!(
+                            "settings.recent.{label}.{index}"
+                        )))
+                        .role(gpui::Role::ListItem)
+                        .aria_label(path.clone())
+                        .child(text_line(theme, TextRole::Caption, &shown)),
+                ));
             }
         }
+        rows.push(self.action_button(
+            "settings.appearance.refresh-recent".to_owned(),
+            "Refresh",
+            true,
+            PageIntent::Refresh,
+            focus,
+            window,
+            cx,
+        ));
         rows.push(self.action_button(
             "settings.appearance.clear-recent".to_owned(),
             "Clear recent history",

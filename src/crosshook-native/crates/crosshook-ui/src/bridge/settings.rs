@@ -19,6 +19,7 @@ use crosshook_core::settings::{
     ControllerMode, HighContrastPreference, ReducedMotionPreference, UmuDatabaseLookupPreference,
     UmuPreference, UI_CONSOLE_DRAWER_HEIGHT_DEFAULT, UI_INSPECTOR_WIDTH_DEFAULT,
 };
+use crosshook_view_model::settings::live_lists::LiveData;
 use crosshook_view_model::settings::{
     ContrastChoice, ControllerChoice, DensityChoice, LogFilter, MotionChoice, PageEffect,
     PageIntent, RecentFiles, RendererChoice, RendererInfo, RendererSource, RunnerChoice, SaveId,
@@ -36,6 +37,7 @@ use crate::platform::renderer::{Renderer, RequestSource};
 mod diagnostics;
 mod host;
 mod launchers;
+mod live;
 mod storage;
 mod writer;
 
@@ -65,6 +67,10 @@ pub trait SettingsPort: 'static {
     fn clear_recent(&self) -> LocalFuture<Result<(), ServiceError>>;
     /// Clears only the `[ui]` layout keys.
     fn reset_layout(&self) -> LocalFuture<Result<(), ServiceError>>;
+    /// Runtime-only lists: Proton providers, install roots, detection.
+    fn live_data(&self) -> LocalFuture<LiveData>;
+    /// The recent-files lists alone (missing paths dropped, capped).
+    fn recent_files(&self) -> LocalFuture<Result<RecentFiles, ServiceError>>;
 }
 
 /// Production [`SettingsPort`] over the bootstrapped app.
@@ -80,6 +86,25 @@ impl AppSettings {
 }
 
 impl SettingsPort for AppSettings {
+    fn live_data(&self) -> LocalFuture<LiveData> {
+        let work = self.session.run(live::load_live_data(self.session.clone()));
+        // A shut-down runtime answers with every list unknown.
+        Box::pin(async move { work.await.unwrap_or_default() })
+    }
+
+    fn recent_files(&self) -> LocalFuture<Result<RecentFiles, ServiceError>> {
+        let recent = self.session.app().services().recent_files.clone();
+        let work = self.session.run(async move {
+            let loaded = recent.load().await.map_err(ServiceError::from)?;
+            Ok(RecentFiles {
+                game_paths: loaded.game_paths,
+                trainer_paths: loaded.trainer_paths,
+                dll_paths: loaded.dll_paths,
+            })
+        });
+        Box::pin(async move { work.await? })
+    }
+
     fn load(&self) -> LocalFuture<Result<SettingsSnapshot, ServiceError>> {
         let work = self.session.run(load_snapshot(self.session.clone()));
         Box::pin(async move { work.await? })
@@ -527,6 +552,19 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
             PageEffect::ClearRecentFiles => {
                 let clear = self.port.clear_recent();
                 Box::pin(async move { Some(PageIntent::RecentCleared(clear.await)) })
+            }
+            PageEffect::LoadLiveData { seq } => {
+                let live = self.port.live_data();
+                Box::pin(async move {
+                    Some(PageIntent::LiveDataLoaded {
+                        seq,
+                        data: live.await,
+                    })
+                })
+            }
+            PageEffect::LoadRecentFiles => {
+                let recent = self.port.recent_files();
+                Box::pin(async move { Some(PageIntent::RecentRefreshed(recent.await)) })
             }
             PageEffect::ResetLayout => {
                 let reset = self.port.reset_layout();
