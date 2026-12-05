@@ -31,6 +31,7 @@ mod host;
 mod integration;
 mod lutris;
 mod review;
+mod review_editor;
 
 pub use app::AppInstall;
 pub use host::install_host;
@@ -42,6 +43,9 @@ pub use review::{
     apply_review_draft, review_base, AppInstallReview, GeneratedProfile, InstallReviewPort,
     ReviewProfile,
 };
+#[cfg(feature = "test-support")]
+pub(crate) use review_editor::seeded as seeded_review_editor;
+pub use review_editor::{review_editor_factory, review_with_edits, ReviewEditorFactory};
 
 /// One event of an ad-hoc executable run.
 #[derive(Debug, Clone, PartialEq, Eq)]

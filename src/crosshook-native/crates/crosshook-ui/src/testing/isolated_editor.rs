@@ -27,6 +27,20 @@ pub fn isolated_editor_runner(fixture: &FixtureApp) -> Rc<dyn ProfileEditorRunti
     )
 }
 
+/// The install review's editor factory over `fixture`: a reviewing editor
+/// seeded with the review base, with the same local lookups.
+pub fn isolated_review_factory(fixture: &FixtureApp) -> crate::bridge::ReviewEditorFactory {
+    let editor = AppProfileEditor::for_fixture(fixture);
+    Rc::new(move |profile, name, _| {
+        crate::bridge::seeded_review_editor(
+            Isolated(editor.clone()),
+            Rc::new(UnavailableChooser),
+            profile,
+            name,
+        )
+    })
+}
+
 struct Isolated(AppProfileEditor);
 
 impl ProfileEditorPort for Isolated {

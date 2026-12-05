@@ -25,7 +25,7 @@ mod fixture_editor;
 #[cfg(feature = "test-support")]
 pub use fixture_editor::{fixture_editor, fixture_profile, FIXTURE_PROFILE};
 mod isolated_editor;
-pub use isolated_editor::isolated_editor_runner;
+pub use isolated_editor::{isolated_editor_runner, isolated_review_factory};
 
 struct Initialized;
 impl Global for Initialized {}

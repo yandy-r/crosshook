@@ -7,6 +7,9 @@
 //! reopens it) until it is saved, replaced or discarded.
 
 mod review_content;
+#[cfg(all(test, feature = "test-support"))]
+pub(super) use review_content::REVIEW_ENV_ID;
+mod review_editor;
 
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
@@ -28,7 +31,7 @@ use gpui::{
 };
 
 use super::InstallScreen;
-use crate::bridge::{apply_review_draft, call, review_base};
+use crate::bridge::{apply_review_draft, call, review_base, review_with_edits};
 use crate::screens::profiles::dialogs;
 
 /// Dialog title.
@@ -49,6 +52,8 @@ const MISSING_NAME: &str = "Profile name is required before saving the review dr
 /// The page's one review session: its inputs and, while it exists, its state.
 pub(super) struct ReviewSlot {
     pub(super) name_input: Entity<TextInputState>,
+    /// The review's own widget over the launch draft's environment table.
+    env_table: Entity<crosshook_widgets::form::KeyValueTableState>,
     executable_input: Entity<TextInputState>,
     state: Rc<RefCell<Option<ReviewSession>>>,
     next_save: u64,
@@ -67,13 +72,17 @@ pub(super) struct ReviewSession {
     save_error: Option<String>,
     saving: bool,
     save_attempt: Option<u64>,
+    /// The embedded profile editor, built on first draw.
+    editor: Option<review_editor::ReviewEditor>,
 }
 
 impl ReviewSession {
     /// Classic `isProfileReviewSessionDirty`: the name or the profile
     /// differs from what the install produced.
     fn dirty(&self) -> bool {
-        self.name.trim() != self.original_name.trim() || self.draft.is_dirty()
+        self.name.trim() != self.original_name.trim()
+            || self.draft.is_dirty()
+            || self.editor.as_ref().is_some_and(|editor| editor.dirty)
     }
 
     /// The name field's live error (the store's name rules); an empty name
@@ -129,6 +138,7 @@ impl ReviewSlot {
     pub fn new(window: &mut Window, cx: &mut Context<InstallScreen>) -> Self {
         Self {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
+            env_table: cx.new(|cx| crosshook_widgets::form::KeyValueTableState::new(window, cx)),
             executable_input: cx.new(|cx| TextInputState::new(window, cx)),
             state: Rc::default(),
             next_save: 0,
@@ -154,6 +164,17 @@ impl ReviewSlot {
     fn next_save_attempt(&mut self) -> u64 {
         self.next_save += 1;
         self.next_save
+    }
+
+    /// The review's embedded editor, once drawn (tests).
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn editor_view(
+        &self,
+    ) -> Option<Entity<crate::screens::profiles::editor::ProfileEditorView>> {
+        self.state
+            .borrow()
+            .as_ref()
+            .and_then(|session| session.editor.as_ref().map(|editor| editor.view.clone()))
     }
 
     /// Whether the review modal is shown (tests).
@@ -277,6 +298,7 @@ impl InstallScreen {
                 save_error: None,
                 saving: false,
                 save_attempt: None,
+                editor: None,
             })
             .and_then(|session| session.modal);
         if let Some(modal) = previous_modal {
@@ -322,6 +344,7 @@ impl InstallScreen {
                     .ok();
             });
         let content_state = slot.state.clone();
+        let env_table = slot.env_table.clone();
         let name_input = slot.name_input.clone();
         let executable_input = slot.executable_input.clone();
         let content_weak = cx.weak_entity();
@@ -334,6 +357,7 @@ impl InstallScreen {
                     window,
                     cx,
                     &content_state,
+                    &env_table,
                     &name_input,
                     &executable_input,
                     &content_weak,
@@ -470,11 +494,14 @@ impl InstallScreen {
             session.save_error = None;
             // The live form and launch draft, merged only once the save is
             // going ahead.
-            let base = review_base(
+            let mut base = review_base(
                 self.install.model.form(),
                 self.install.launch.launch(),
                 &generated,
             );
+            if let Some((seed, draft)) = session.editor.as_ref().and_then(|e| e.edits(cx)) {
+                base = review_with_edits(&base, &seed, &draft);
+            }
             (
                 name,
                 apply_review_draft(&base, session.draft.draft()),
