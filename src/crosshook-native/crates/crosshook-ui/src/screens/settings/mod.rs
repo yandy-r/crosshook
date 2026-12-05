@@ -267,17 +267,16 @@ impl SettingsScreen {
     }
 
     fn run_load(&mut self, cx: &mut Context<Self>) {
-        // Settings first, then the runtime-only lists (Classic loads the
-        // Proton lists and detection when the sections mount).
-        for effect in [PageEffect::Load, PageEffect::LoadLiveData] {
-            let runner = self.runner.clone();
-            crate::bridge::call(cx, runner.run(effect), |view, answer, cx| {
-                if let Some(intent) = answer {
-                    view.dispatch(intent, cx);
-                }
-            })
-            .detach();
-        }
+        let runner = self.runner.clone();
+        crate::bridge::call(cx, runner.run(PageEffect::Load), |view, answer, cx| {
+            if let Some(intent) = answer {
+                view.dispatch(intent, cx);
+            }
+        })
+        .detach();
+        // The runtime-only lists (Classic loads the Proton lists and the
+        // detection when their sections mount).
+        self.dispatch(PageIntent::LoadLive, cx);
     }
 
     /// Reduces `intent` and runs its effects, applying live theme and

@@ -386,29 +386,83 @@ fn gameid_lookup_saves_and_rebaselines_in_advanced() {
 }
 
 #[test]
-fn refresh_reloads_settings_and_live_lists_and_keeps_the_last_live_answer() {
+fn refresh_reloads_recent_files_and_live_lists_without_touching_drafts() {
+    use super::super::page_model::RecentFiles;
+    let mut vm = SettingsPageModel::new();
+    vm.reduce(PageIntent::Loaded(SettingsSnapshot {
+        default_launch_method: "proton_run".into(),
+        ..snapshot()
+    }));
+    assert_eq!(
+        vm.reduce(PageIntent::Refresh),
+        vec![
+            PageEffect::LoadRecentFiles,
+            PageEffect::LoadLiveData { seq: 1 }
+        ]
+    );
+    let recent = RecentFiles {
+        game_paths: vec!["/games/a.exe".into()],
+        ..RecentFiles::default()
+    };
+    assert!(vm
+        .reduce(PageIntent::RecentRefreshed(Ok(recent.clone())))
+        .is_empty());
+    assert_eq!(vm.snapshot().recent_files, recent);
+    // Drafts and baselines keep their values: nothing is resaved.
+    assert_eq!(vm.draft().default_launch_method, "proton_run");
+    assert_eq!(vm.snapshot().default_launch_method, "proton_run");
+    assert_eq!(vm.save_state(SettingsSection::General), SectionSave::Idle);
+    vm.reduce(PageIntent::RecentRefreshed(Err(ServiceError::new(
+        ServiceErrorKind::Io,
+        "recent.toml is unreadable",
+    ))));
+    assert_eq!(vm.notice(), Some("recent.toml is unreadable"));
+    assert_eq!(vm.snapshot().recent_files, recent);
+}
+
+#[test]
+fn live_answers_apply_in_request_order_and_survive_reloads() {
     use super::super::live_lists::{LiveData, ToolDetection};
     let mut vm = loaded_vm();
     assert_eq!(vm.live(), None);
     assert_eq!(
-        vm.reduce(PageIntent::Refresh),
-        vec![PageEffect::Load, PageEffect::LoadLiveData]
+        vm.reduce(PageIntent::LoadLive),
+        vec![PageEffect::LoadLiveData { seq: 1 }]
     );
-    let data = LiveData {
-        providers: Some(Vec::new()),
-        roots: None,
-        protontricks: Some(ToolDetection::NotFound),
-    };
-    assert!(vm
-        .reduce(PageIntent::LiveDataLoaded(data.clone()))
-        .is_empty());
-    assert_eq!(vm.live(), Some(&data));
-    // A settings reload never drops the live lists.
-    vm.reduce(PageIntent::Loaded(snapshot()));
-    assert_eq!(vm.live(), Some(&data));
-    // Live answers carry no save: the drafts stay pristine.
     assert_eq!(
-        vm.save_state(SettingsSection::ProtonDefaults),
-        SectionSave::Idle
+        vm.reduce(PageIntent::LoadLive),
+        vec![PageEffect::LoadLiveData { seq: 2 }]
     );
+    let newer = LiveData {
+        protontricks: Some(ToolDetection::NotFound),
+        ..LiveData::default()
+    };
+    vm.reduce(PageIntent::LiveDataLoaded {
+        seq: 2,
+        data: newer.clone(),
+    });
+    // The slower, older answer lands last and is dropped.
+    vm.reduce(PageIntent::LiveDataLoaded {
+        seq: 1,
+        data: LiveData::default(),
+    });
+    assert_eq!(vm.live(), Some(&newer));
+    vm.reduce(PageIntent::Loaded(snapshot()));
+    assert_eq!(vm.live(), Some(&newer));
+}
+
+#[test]
+fn entering_the_proton_or_prefix_sections_refetches_the_live_lists() {
+    let mut vm = loaded_vm();
+    assert_eq!(
+        vm.reduce(PageIntent::SelectSection(SettingsSection::ProtonDefaults)),
+        vec![PageEffect::LoadLiveData { seq: 1 }]
+    );
+    assert_eq!(
+        vm.reduce(PageIntent::RestoreSection(SettingsSection::PrefixDeps)),
+        vec![PageEffect::LoadLiveData { seq: 2 }]
+    );
+    assert!(vm
+        .reduce(PageIntent::SelectSection(SettingsSection::Appearance))
+        .is_empty());
 }

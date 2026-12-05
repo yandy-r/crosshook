@@ -128,16 +128,57 @@ fn recent_lists_show_meta_paths_and_empty_help_and_refresh_reloads(cx: &mut Test
         &crosshook_view_model::settings::live_lists::truncate_path(&long)
     ));
     assert!(!painted(cx, "/games/b.exe"), "hidden past the limit");
+    let item = cx.update(|window, _| window.find("settings.recent.Games.0"));
+    assert_eq!(
+        item.label(),
+        Some(long.as_str()),
+        "full path stays readable"
+    );
     assert!(painted(cx, "/trainers/t.exe"));
     assert!(painted(
         cx,
         "CrossHook will remember recently used dlls here once they are saved or loaded."
     ));
 
+    // Refresh reloads only the recent lists (and the live lists).
+    log.borrow_mut().snapshot.recent_files.dll_paths = vec!["/dlls/x.dll".into()];
     log.borrow_mut().effects.clear();
     press(&view, cx, "settings.appearance.refresh-recent");
     assert_eq!(
         log.borrow().effects,
-        [PageEffect::Load, PageEffect::LoadLiveData]
+        [
+            PageEffect::LoadRecentFiles,
+            PageEffect::LoadLiveData { seq: 2 }
+        ]
     );
+    assert!(painted(cx, "/dlls/x.dll"));
+}
+
+#[gpui::test]
+fn entering_the_proton_section_refetches_the_live_lists(cx: &mut TestAppContext) {
+    let (view, cx, log) = open_page(cx, SettingsSection::General);
+    log.borrow_mut().effects.clear();
+    press(
+        &view,
+        cx,
+        super::nav_focus_id(SettingsSection::ProtonDefaults),
+    );
+    assert!(log
+        .borrow()
+        .effects
+        .iter()
+        .any(|e| matches!(e, PageEffect::LoadLiveData { .. })));
+}
+
+#[gpui::test]
+fn a_saved_provider_missing_from_the_catalog_shows_auto(cx: &mut TestAppContext) {
+    let (_view, cx, _log, _) = open_page_with(cx, SettingsSection::ProtonDefaults, |log| {
+        log.snapshot = SettingsSnapshot {
+            proton_provider: "retired-provider".into(),
+            ..Default::default()
+        };
+    });
+    cx.update(TestWindowExt::render_frame);
+    let select = cx.update(|window, _| window.find("settings.proton.provider"));
+    assert_eq!(select.value(), Some("Auto (first available)"));
 }

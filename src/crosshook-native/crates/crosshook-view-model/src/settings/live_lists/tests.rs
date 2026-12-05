@@ -188,3 +188,18 @@ fn truncate_path_keeps_head_and_tail_past_96_characters() {
     let wide = "é".repeat(100);
     assert_eq!(truncate_path(&wide).chars().count(), 91);
 }
+
+#[test]
+fn live_state_drops_answers_older_than_the_newest_applied() {
+    let mut state = LiveState::default();
+    assert_eq!(state.data(), None);
+    let (first, second) = (state.request(), state.request());
+    assert_eq!((first, second), (1, 2));
+    let newer = live(Some(Vec::new()), None);
+    state.accept(second, newer.clone());
+    state.accept(first, LiveData::default());
+    assert_eq!(state.data(), Some(&newer));
+    let third = state.request();
+    state.accept(third, LiveData::default());
+    assert_eq!(state.data(), Some(&LiveData::default()));
+}

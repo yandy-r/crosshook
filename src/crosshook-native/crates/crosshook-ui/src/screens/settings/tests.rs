@@ -264,7 +264,10 @@ impl EffectRunner<SettingsPageModel> for Defaults {
     fn run(&self, effect: PageEffect) -> LocalFuture<Option<PageIntent>> {
         let answer = match effect {
             PageEffect::Load => Some(PageIntent::Loaded(SettingsSnapshot::default())),
-            PageEffect::LoadLiveData => Some(PageIntent::LiveDataLoaded(live_fixture())),
+            PageEffect::LoadLiveData { seq } => Some(PageIntent::LiveDataLoaded {
+                seq,
+                data: live_fixture(),
+            }),
             _ => None,
         };
         Box::pin(ready(answer))

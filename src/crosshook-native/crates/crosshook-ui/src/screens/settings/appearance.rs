@@ -8,10 +8,13 @@ use crosshook_view_model::settings::{
 };
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::SelectOption;
-use crosshook_widgets::parts::text_line;
+use crosshook_widgets::parts::{observed, text_line};
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Window};
+use gpui::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    SharedString, StatefulInteractiveElement as _, Window,
+};
 
 use super::SettingsScreen;
 
@@ -138,9 +141,19 @@ impl SettingsScreen {
                 let help = recent_empty_help(label);
                 rows.push(text_line(theme, TextRole::Caption, &help).into_any_element());
             }
-            for path in paths.iter().take(limit as usize) {
+            for (index, path) in paths.iter().take(limit as usize).enumerate() {
+                // Classic's `title={path}`: the full path stays readable
+                // (accessible name) when the shown one is truncated.
                 let shown = truncate_path(path);
-                rows.push(text_line(theme, TextRole::Caption, &shown).into_any_element());
+                rows.push(observed(
+                    div()
+                        .id(SharedString::from(format!(
+                            "settings.recent.{label}.{index}"
+                        )))
+                        .role(gpui::Role::ListItem)
+                        .aria_label(path.clone())
+                        .child(text_line(theme, TextRole::Caption, &shown)),
+                ));
             }
         }
         rows.push(self.action_button(

@@ -55,6 +55,37 @@ pub struct LiveData {
     pub protontricks: Option<ToolDetection>,
 }
 
+/// Live-list requests and answers of the page. Each request gets a
+/// sequence number; an answer older than the newest one applied is
+/// dropped, so overlapping fetches never resurrect stale lists.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LiveState {
+    data: Option<LiveData>,
+    requested: u64,
+    applied: u64,
+}
+
+impl LiveState {
+    /// Latest applied answer; `None` before the first one.
+    pub fn data(&self) -> Option<&LiveData> {
+        self.data.as_ref()
+    }
+
+    /// Starts a request and returns its sequence number.
+    pub fn request(&mut self) -> u64 {
+        self.requested += 1;
+        self.requested
+    }
+
+    /// Applies answer `seq` unless a newer answer already landed.
+    pub fn accept(&mut self, seq: u64, data: LiveData) {
+        if seq > self.applied {
+            self.applied = seq;
+            self.data = Some(data);
+        }
+    }
+}
+
 /// One select option produced by a selector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {

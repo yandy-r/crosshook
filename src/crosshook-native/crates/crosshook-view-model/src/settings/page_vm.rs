@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::live_lists::LiveData;
+use super::live_lists::{LiveData, LiveState};
 use super::page::SettingsSection;
 use super::page_model::{
     PageEffect, PageIntent, SaveId, SectionSave, SettingsDraft, SettingsEdit, SettingsPatch,
@@ -38,8 +38,8 @@ pub struct SettingsPageModel {
     notice: Option<String>,
     load_error: Option<String>,
     loaded: bool,
-    /// Latest live lists (runtime-only); `None` before the first answer.
-    live: Option<LiveData>,
+    /// Live lists (runtime-only) and their request sequence.
+    live: LiveState,
 }
 
 impl Default for SettingsPageModel {
@@ -67,7 +67,7 @@ impl SettingsPageModel {
             notice: None,
             load_error: None,
             loaded: false,
-            live: None,
+            live: LiveState::default(),
         }
     }
 
@@ -98,7 +98,13 @@ impl SettingsPageModel {
 
     /// Live provider/root lists and detection, once fetched.
     pub fn live(&self) -> Option<&LiveData> {
-        self.live.as_ref()
+        self.live.data()
+    }
+
+    fn load_live(&mut self) -> PageEffect {
+        PageEffect::LoadLiveData {
+            seq: self.live.request(),
+        }
     }
 
     /// Transient page notice (layout reset, recent files cleared).
@@ -270,7 +276,16 @@ impl ViewModel for SettingsPageModel {
             }
             PageIntent::SelectSection(section) | PageIntent::RestoreSection(section) => {
                 self.section = section;
-                Vec::new()
+                // Classic refetches these lists whenever the section
+                // mounts: roots and detection change outside the page.
+                if matches!(
+                    section,
+                    SettingsSection::ProtonDefaults | SettingsSection::PrefixDeps
+                ) {
+                    vec![self.load_live()]
+                } else {
+                    Vec::new()
+                }
             }
             PageIntent::Edit(edit) => {
                 let section = edit.section();
@@ -325,9 +340,21 @@ impl ViewModel for SettingsPageModel {
                 Vec::new()
             }
             PageIntent::ClearRecentFiles => vec![PageEffect::ClearRecentFiles],
-            PageIntent::Refresh => vec![PageEffect::Load, PageEffect::LoadLiveData],
-            PageIntent::LiveDataLoaded(data) => {
-                self.live = Some(data);
+            PageIntent::Refresh => vec![PageEffect::LoadRecentFiles, self.load_live()],
+            PageIntent::RecentRefreshed(result) => {
+                match result {
+                    Ok(recent) => self.snapshot.recent_files = recent,
+                    Err(error) => {
+                        if error.kind != crate::error::ServiceErrorKind::Cancelled {
+                            self.notice = Some(error.message);
+                        }
+                    }
+                }
+                Vec::new()
+            }
+            PageIntent::LoadLive => vec![self.load_live()],
+            PageIntent::LiveDataLoaded { seq, data } => {
+                self.live.accept(seq, data);
                 Vec::new()
             }
             PageIntent::RecentCleared(result) => {

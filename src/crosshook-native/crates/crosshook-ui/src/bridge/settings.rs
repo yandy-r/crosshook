@@ -69,6 +69,8 @@ pub trait SettingsPort: 'static {
     fn reset_layout(&self) -> LocalFuture<Result<(), ServiceError>>;
     /// Runtime-only lists: Proton providers, install roots, detection.
     fn live_data(&self) -> LocalFuture<LiveData>;
+    /// The recent-files lists alone (missing paths dropped, capped).
+    fn recent_files(&self) -> LocalFuture<Result<RecentFiles, ServiceError>>;
 }
 
 /// Production [`SettingsPort`] over the bootstrapped app.
@@ -88,6 +90,19 @@ impl SettingsPort for AppSettings {
         let work = self.session.run(live::load_live_data(self.session.clone()));
         // A shut-down runtime answers with every list unknown.
         Box::pin(async move { work.await.unwrap_or_default() })
+    }
+
+    fn recent_files(&self) -> LocalFuture<Result<RecentFiles, ServiceError>> {
+        let recent = self.session.app().services().recent_files.clone();
+        let work = self.session.run(async move {
+            let loaded = recent.load().await.map_err(ServiceError::from)?;
+            Ok(RecentFiles {
+                game_paths: loaded.game_paths,
+                trainer_paths: loaded.trainer_paths,
+                dll_paths: loaded.dll_paths,
+            })
+        });
+        Box::pin(async move { work.await? })
     }
 
     fn load(&self) -> LocalFuture<Result<SettingsSnapshot, ServiceError>> {
@@ -538,9 +553,18 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
                 let clear = self.port.clear_recent();
                 Box::pin(async move { Some(PageIntent::RecentCleared(clear.await)) })
             }
-            PageEffect::LoadLiveData => {
+            PageEffect::LoadLiveData { seq } => {
                 let live = self.port.live_data();
-                Box::pin(async move { Some(PageIntent::LiveDataLoaded(live.await)) })
+                Box::pin(async move {
+                    Some(PageIntent::LiveDataLoaded {
+                        seq,
+                        data: live.await,
+                    })
+                })
+            }
+            PageEffect::LoadRecentFiles => {
+                let recent = self.port.recent_files();
+                Box::pin(async move { Some(PageIntent::RecentRefreshed(recent.await)) })
             }
             PageEffect::ResetLayout => {
                 let reset = self.port.reset_layout();

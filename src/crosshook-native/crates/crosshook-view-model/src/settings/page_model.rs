@@ -510,11 +510,21 @@ pub enum PageIntent {
     SteamKeyFinished(Result<bool, ServiceError>, Secret),
     /// Clear the recent-files lists.
     ClearRecentFiles,
-    /// Reload the settings, recent files and live lists (Classic's
-    /// Refresh button).
+    /// Classic's Refresh button: reload the recent files and the live
+    /// lists. Drafts and baselines are untouched.
     Refresh,
-    /// Result of [`PageEffect::LoadLiveData`] (runtime-only lists).
-    LiveDataLoaded(LiveData),
+    /// Result of [`PageEffect::LoadRecentFiles`].
+    RecentRefreshed(Result<RecentFiles, ServiceError>),
+    /// Fetch the live lists (mount).
+    LoadLive,
+    /// Result of [`PageEffect::LoadLiveData`] request `seq`
+    /// (runtime-only lists).
+    LiveDataLoaded {
+        /// Request sequence number from the effect.
+        seq: u64,
+        /// The lists.
+        data: LiveData,
+    },
     /// Result of [`PageEffect::ClearRecentFiles`].
     RecentCleared(Result<(), ServiceError>),
     /// Reset layout preferences (layout keys only).
@@ -572,10 +582,16 @@ pub enum PageEffect {
     },
     /// Clear every recent-files list.
     ClearRecentFiles,
+    /// Reload only the recent-files lists; answer with
+    /// [`PageIntent::RecentRefreshed`].
+    LoadRecentFiles,
     /// Fetch the runtime-only lists: Proton providers, install roots and
     /// winetricks/protontricks detection; answer with
-    /// [`PageIntent::LiveDataLoaded`].
-    LoadLiveData,
+    /// [`PageIntent::LiveDataLoaded`] carrying `seq`.
+    LoadLiveData {
+        /// Request sequence number to echo back.
+        seq: u64,
+    },
     /// Clear only the `[ui]` layout keys (widths, sidebar, palette,
     /// panes); every other key is preserved.
     ResetLayout,

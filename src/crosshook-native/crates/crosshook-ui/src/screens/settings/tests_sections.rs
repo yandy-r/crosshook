@@ -58,9 +58,14 @@ impl EffectRunner<SettingsPageModel> for FakeService {
                     None => Ok(log.snapshot.clone()),
                 },
             }),
-            PageEffect::LoadLiveData => Some(PageIntent::LiveDataLoaded(
-                log.live.clone().unwrap_or_else(super::tests::live_fixture),
-            )),
+            PageEffect::LoadLiveData { seq } => Some(PageIntent::LiveDataLoaded {
+                seq,
+                data: log.live.clone().unwrap_or_else(super::tests::live_fixture),
+            }),
+            PageEffect::LoadRecentFiles => Some(PageIntent::RecentRefreshed(Ok(log
+                .snapshot
+                .recent_files
+                .clone()))),
             PageEffect::SaveSteamKey { ref key } => Some(PageIntent::SteamKeyFinished(
                 Ok(key.is_some()),
                 key.clone().unwrap_or_default(),
@@ -145,7 +150,7 @@ fn edits_through_the_controls_send_each_sections_patch(cx: &mut TestAppContext) 
     let (view, cx, log) = open_page(cx, SettingsSection::General);
     assert_eq!(
         log.borrow().effects,
-        [PageEffect::Load, PageEffect::LoadLiveData]
+        [PageEffect::Load, PageEffect::LoadLiveData { seq: 1 }]
     );
 
     // General: Enter on the auto-load checkbox saves only that field.

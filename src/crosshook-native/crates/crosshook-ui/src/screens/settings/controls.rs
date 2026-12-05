@@ -106,7 +106,11 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selected = list.selected(saved.trim());
+        // A saved value missing from a loaded list shows the Auto entry,
+        // as Classic's HTML select falls back to its first option.
+        let selected = list
+            .selected(saved.trim())
+            .or((!list.options.is_empty()).then_some(0));
         let options: Vec<SelectOption<String>> = list
             .options
             .iter()
