@@ -29,11 +29,8 @@ fn community_opens_the_lutris_import_in_place_and_shows_the_outcome(cx: &mut Tes
     let app = crate::testing::fixture_app().unwrap();
     let session = crate::testing::fixture_session(&app);
     let fake = LutrisFake::with_previews(vec![preview()]);
-    let mut host = shell_host(
-        &InstallFake::default(),
-        &UpdateFake::default(),
-        &ReviewFake::default(),
-    );
+    let install = InstallFake::default();
+    let mut host = shell_host(&install, &UpdateFake::default(), &ReviewFake::default());
     host.community = Some(Rc::new(AppCommunity::new(&session)));
     host.install.as_mut().unwrap().lutris = Some(Rc::new(fake.clone()));
     let (shell, cx) = open_shell(cx, host, Route::Community);
@@ -71,6 +68,22 @@ fn community_opens_the_lutris_import_in_place_and_shows_the_outcome(cx: &mut Tes
     cx.update(TestWindowExt::render_frame);
     let notice = cx.update(|window, _| window.find("community.import.lutris-notice"));
     assert_eq!(notice.label(), Some("Imported 1 Lutris profile."));
+
+    // The first visit of the page itself refreshes the Proton discovery
+    // that ran when Community built the screen.
+    let proton_scans = |install: &InstallFake| {
+        install
+            .calls()
+            .iter()
+            .filter(|call| *call == "proton")
+            .count()
+    };
+    let before = proton_scans(&install);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Install, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(proton_scans(&install), before + 1);
 }
 
 #[gpui::test]

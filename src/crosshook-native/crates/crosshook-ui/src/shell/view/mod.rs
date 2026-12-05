@@ -214,6 +214,9 @@ pub struct Shell {
     health: Option<Entity<crate::screens::health::HealthScreen>>,
     /// Built on the first visit to Install & Run (its mount discovers Proton).
     install: Option<Entity<InstallScreen>>,
+    /// Whether the Install route has been shown since the screen was built
+    /// (the Community Lutris import can build it off-route).
+    install_route_seen: bool,
     /// Hero Detail, created with the Library when its host is given.
     hero: Option<Entity<HeroScreen>>,
     /// A control to focus once it is drawn (entering or leaving Hero Detail).
@@ -412,6 +415,7 @@ impl Shell {
             host_tools: None,
             health: None,
             install: None,
+            install_route_seen: false,
             hero,
             pending_focus: None,
             pending_open: None,
@@ -514,8 +518,19 @@ impl Shell {
 
     /// Builds the Install & Run page the first time its route is shown.
     fn ensure_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() == Route::Install {
-            self.install_screen(window, cx);
+        if self.route() != Route::Install || self.install_route_seen {
+            return;
+        }
+        let built_off_route = self.install.is_some();
+        if let Some(screen) = self.install_screen(window, cx) {
+            self.install_route_seen = true;
+            if built_off_route {
+                // Its Proton discovery ran when Community built it; refresh
+                // for the first visit of the page itself.
+                screen.update(cx, |screen, cx| {
+                    screen.reload_proton(crate::screens::install::Flow::Install, cx);
+                });
+            }
         }
     }
 
@@ -533,9 +548,12 @@ impl Shell {
         let host = self.host.install.clone()?;
         let overlays = self.overlays.clone();
         let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
-        cx.observe(&screen, |shell, _, cx| {
-            // Community draws the Lutris button and outcome from it too.
-            if matches!(shell.route(), Route::Install | Route::Community) {
+        cx.observe(&screen, |shell, screen, cx| {
+            // Community draws the Lutris button and outcome from it too, and
+            // an open Lutris modal repaints on any route.
+            let lutris_active = screen.read(cx).lutris_model().stage()
+                != crosshook_view_model::install::LutrisImportStage::Idle;
+            if lutris_active || matches!(shell.route(), Route::Install | Route::Community) {
                 cx.notify();
             }
         })
