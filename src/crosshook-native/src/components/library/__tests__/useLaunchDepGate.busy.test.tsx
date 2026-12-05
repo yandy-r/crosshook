@@ -48,6 +48,7 @@ function emitPrefixDepComplete(overrides: Partial<PrefixDepCompletePayload> = {}
   for (const handler of eventHandlers) {
     handler({
       payload: {
+        job_id: 'job-1',
         profile_name: 'Synthetic Quest',
         prefix_path: '/mock/pfx',
         succeeded: true,
@@ -80,9 +81,57 @@ describe('useLaunchDepGate prefix busy and pending restore', () => {
     repairPrefixWindowsVersionMock.mockResolvedValue(CLEAN_REPAIR_STATUS);
   });
 
+  it.each(['before', 'after'] as const)('matches only its own install %s the start reply', async (timing) => {
+    let finishStart!: (result: { job_id: string }) => void;
+    installPrefixDependencyMock.mockReturnValue(
+      new Promise((resolve) => {
+        finishStart = resolve;
+      })
+    );
+    getDependencyStatusMock.mockResolvedValue([]);
+    const profile = makeProfileDraft({
+      trainer: { required_protontricks: ['dotnet48'] },
+      runtime: { prefix_path: '/mock/pfx' },
+    });
+    const { result } = renderHook(() =>
+      useLaunchDepGate({ profile, selectedName: 'Synthetic Quest', autoInstallPrefixDeps: true })
+    );
+
+    let launchCheck!: Promise<boolean>;
+    act(() => {
+      launchCheck = result.current.handleBeforeLaunch('game');
+    });
+    await waitFor(() => expect(installPrefixDependencyMock).toHaveBeenCalledTimes(1));
+
+    act(() => emitPrefixDepComplete({ job_id: 'foreign', restore_state: 'not_required' }));
+    expect(launchGameMock).not.toHaveBeenCalled();
+    expect(result.current.depGateInstalling).toBe(true);
+
+    if (timing === 'before') {
+      act(() => {
+        emitPrefixDepComplete({ job_id: 'own', restore_state: 'not_required' });
+        emitPrefixDepComplete({ job_id: 'another-foreign-job', restore_state: 'not_required' });
+      });
+      expect(launchGameMock).not.toHaveBeenCalled();
+    }
+
+    await act(async () => {
+      finishStart({ job_id: 'own' });
+      expect(await launchCheck).toBe(false);
+    });
+    if (timing === 'after') {
+      act(() => emitPrefixDepComplete({ job_id: 'foreign', restore_state: 'not_required' }));
+      expect(launchGameMock).not.toHaveBeenCalled();
+      expect(result.current.depGateInstalling).toBe(true);
+      act(() => emitPrefixDepComplete({ job_id: 'own', restore_state: 'not_required' }));
+    }
+    expect(launchGameMock).toHaveBeenCalledTimes(1);
+    expect(result.current.depGateInstalling).toBe(false);
+  });
+
   it('blocks for repair when the restore outcome is pending, even if the status lookup later fails', async () => {
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
     const profile = makeProfileDraft({
       trainer: { required_protontricks: ['dotnet48'] },
       runtime: { prefix_path: '/mock/pfx' },

@@ -176,6 +176,7 @@ impl DepGatePort for Fake {
         let (tx, rx) = mpsc::unbounded_channel();
         self.install.replace(Some(tx));
         Box::pin(ready(Ok(InstallFeed::new(
+            "job-1".into(),
             stream::unfold(
                 rx,
                 |mut rx| async move { rx.recv().await.map(|row| (row, rx)) },
@@ -426,6 +427,7 @@ fn the_shell_install_log_toggles_between_the_tail_and_full_log(cx: &mut TestAppC
     );
 
     tx.send(InstallUpdate::Completed(InstallCompletion {
+        job_id: "job-1".into(),
         profile_name: PROFILE.into(),
         prefix_path: PREFIX.into(),
         install_succeeded: true,

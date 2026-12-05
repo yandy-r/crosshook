@@ -34,7 +34,7 @@ fn fixture_prefix_dep_complete_wire_shape() {
         },
     };
     assert_matches_fixture(
-        &complete_payload("p", "/raw/prefix", Some(completion)),
+        &complete_payload("job-1", "p", "/raw/prefix", Some(completion)),
         include_str!("../../fixtures/process/prefix_dep_complete.json"),
     );
 }
@@ -44,7 +44,7 @@ fn fixture_prefix_dep_complete_wire_shape() {
 #[test]
 fn fixture_prefix_dep_complete_pending_wire_shape() {
     assert_matches_fixture(
-        &complete_payload("p", "/raw/prefix", None),
+        &complete_payload("job-1", "p", "/raw/prefix", None),
         include_str!("../../fixtures/process/prefix_dep_complete_pending.json"),
     );
 }
@@ -116,7 +116,7 @@ fn complete_payload_keeps_raw_request_names() {
             restore_error: None,
         },
     };
-    let payload = complete_payload("My Game", "/games/my game/", Some(completion));
+    let payload = complete_payload("job-1", "My Game", "/games/my game/", Some(completion));
     assert_eq!(payload.profile_name, "My Game");
     assert_eq!(payload.prefix_path, "/games/my game/");
     assert!(payload.succeeded);
@@ -124,7 +124,7 @@ fn complete_payload_keeps_raw_request_names() {
 
 #[test]
 fn missing_completion_reports_an_unsafe_failed_install() {
-    let payload = complete_payload("p", "/raw/prefix", None);
+    let payload = complete_payload("job-1", "p", "/raw/prefix", None);
     assert_eq!(payload.profile_name, "p");
     assert_eq!(payload.prefix_path, "/raw/prefix");
     assert!(!payload.succeeded);
@@ -137,6 +137,7 @@ fn missing_completion_reports_an_unsafe_failed_install() {
 #[test]
 fn log_and_completion_events_carry_the_raw_request_names() {
     let logs = wire_events(
+        "job-1",
         "My Game",
         "/games/my game/",
         RunEvent::Log(crate::log_tail::LogBatch::Lines(vec!["l".into()])),
@@ -145,8 +146,19 @@ fn log_and_completion_events_carry_the_raw_request_names() {
     assert_eq!(logs[0].name, "prefix-dep-log");
     assert_eq!(logs[0].value()["profile_name"], "My Game");
     assert_eq!(logs[0].value()["prefix_path"], "/games/my game/");
-    let done = wire_events("My Game", "/games/my game/", RunEvent::Finished(None));
+    let done = wire_events(
+        "job-1",
+        "My Game",
+        "/games/my game/",
+        RunEvent::Finished(None),
+    );
     assert_eq!(done.len(), 1);
     assert_eq!(done[0].name, "prefix-dep-complete");
     assert_eq!(done[0].value()["prefix_path"], "/games/my game/");
+    let started = DepInstallStarted {
+        job_id: "job-1".into(),
+    };
+    let reply = serde_json::to_value(started).unwrap();
+    assert_eq!(reply, serde_json::json!({ "job_id": "job-1" }));
+    assert_eq!(done[0].value()["job_id"], reply["job_id"]);
 }

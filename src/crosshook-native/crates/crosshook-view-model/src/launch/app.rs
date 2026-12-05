@@ -277,6 +277,7 @@ impl From<&PrefixDependencyStatus> for DependencyStatus {
 impl From<&DepCompletePayload> for InstallCompletion {
     fn from(payload: &DepCompletePayload) -> Self {
         Self {
+            job_id: payload.job_id.clone(),
             profile_name: payload.profile_name.clone(),
             prefix_path: payload.prefix_path.clone(),
             install_succeeded: payload.install_succeeded,

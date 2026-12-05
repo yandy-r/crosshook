@@ -242,7 +242,13 @@ async fn run_install(
         &outcome,
     )
     .await;
-    let job_outcome = job_outcome(&profile_name, &prefix_path, &outcome, cancelled);
+    let job_outcome = job_outcome(
+        ctx.id().as_str(),
+        &profile_name,
+        &prefix_path,
+        &outcome,
+        cancelled,
+    );
     let _ = completion.send(DepInstallCompletion { outcome });
     job_outcome
 }
@@ -375,6 +381,7 @@ async fn persist_dep_states(
 /// The job outcome: `Cancelled` after a cancel, else success only when the
 /// install succeeded and the prefix version is safe.
 fn job_outcome(
+    job_id: &str,
     profile_name: &str,
     prefix_path: &str,
     outcome: &PrefixDependencyInstallOutcome,
@@ -383,7 +390,7 @@ fn job_outcome(
     if cancelled {
         return Outcome::Cancelled;
     }
-    let payload = completion_payload(profile_name, prefix_path, outcome.clone());
+    let payload = completion_payload(job_id, profile_name, prefix_path, outcome.clone());
     if payload.succeeded {
         return Outcome::Succeeded;
     }

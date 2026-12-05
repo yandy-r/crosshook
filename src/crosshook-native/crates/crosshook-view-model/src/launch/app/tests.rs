@@ -73,6 +73,7 @@ fn repair_status_and_completion_convert_field_by_field() {
     );
 
     let payload = DepCompletePayload {
+        job_id: "job-1".into(),
         profile_name: "Quest".into(),
         prefix_path: "/pfx".into(),
         succeeded: false,
@@ -85,6 +86,7 @@ fn repair_status_and_completion_convert_field_by_field() {
     assert_eq!(
         InstallCompletion::from(&payload),
         InstallCompletion {
+            job_id: "job-1".into(),
             profile_name: "Quest".into(),
             prefix_path: "/pfx".into(),
             install_succeeded: true,

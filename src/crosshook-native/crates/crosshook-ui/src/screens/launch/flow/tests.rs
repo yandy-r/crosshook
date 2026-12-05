@@ -207,6 +207,7 @@ impl DepGatePort for Fake {
         let (tx, rx) = mpsc::unbounded_channel();
         self.0.borrow_mut().install = Some(tx);
         let feed = InstallFeed::new(
+            "job-1".into(),
             futures_util::stream::unfold(
                 rx,
                 |mut rx| async move { rx.recv().await.map(|u| (u, rx)) },
@@ -476,15 +477,25 @@ fn the_gate_installs_missing_packages_then_launches(cx: &mut TestAppContext) {
     assert_eq!(tail.as_deref(), Some("Executing w_do_call vcrun2019"));
 
     o.fake.0.borrow_mut().missing.clear();
+    let completion = InstallCompletion {
+        job_id: "job-1".into(),
+        profile_name: PROFILE.into(),
+        prefix_path: PREFIX.into(),
+        install_succeeded: true,
+        restore_state: RestoreState::NotRequired,
+        restore_error: None,
+    };
     install
         .send(InstallUpdate::Completed(InstallCompletion {
-            profile_name: PROFILE.into(),
-            prefix_path: PREFIX.into(),
-            install_succeeded: true,
-            restore_state: RestoreState::NotRequired,
-            restore_error: None,
+            job_id: "foreign-job".into(),
+            ..completion.clone()
         }))
         .unwrap();
+    o.cx.run_until_parked();
+    assert!(matches!(o.gate(), GateState::Installing { .. }));
+    assert_eq!(o.overlays(), 1, "the gate still awaits its own install");
+
+    install.send(InstallUpdate::Completed(completion)).unwrap();
     o.cx.run_until_parked();
     assert_eq!(o.gate(), GateState::Idle);
     assert_eq!(o.overlays(), 0, "the gate modal closed");

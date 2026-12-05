@@ -155,7 +155,7 @@ async fn install_restores_after_success_and_streams_raw_prefix_payloads() {
 
     // The wire payloads and dep states use the raw request prefix
     // (listeners and `get_dependency_status` match it exactly).
-    let payload = completion_payload(PROFILE, raw.clone(), outcome);
+    let payload = completion_payload("job-1", PROFILE, raw.clone(), outcome);
     assert!(payload.succeeded);
     assert_eq!(payload.prefix_path, raw);
 

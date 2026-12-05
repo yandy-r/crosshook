@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { callCommand } from '@/lib/ipc';
 import type { CapabilityState } from '../types/onboarding';
-import type { PrefixDependencyStatus, PrefixVersionRepairStatus } from '../types/prefix-deps';
+import type { PrefixDependencyStatus, PrefixDepInstallStarted, PrefixVersionRepairStatus } from '../types/prefix-deps';
 import { useCapabilityGate } from './useCapabilityGate';
 
 interface UseLaunchPrefixDependencyGateResult {
   getDependencyStatus: (profileName: string, prefixPath: string) => Promise<PrefixDependencyStatus[]>;
   getPrefixVersionRepairStatus: (profileName: string, prefixPath: string) => Promise<PrefixVersionRepairStatus>;
-  installPrefixDependency: (profileName: string, prefixPath: string, packages: string[]) => Promise<void>;
+  installPrefixDependency: (
+    profileName: string,
+    prefixPath: string,
+    packages: string[]
+  ) => Promise<PrefixDepInstallStarted>;
   repairPrefixWindowsVersion: (profileName: string, prefixPath: string) => Promise<PrefixVersionRepairStatus>;
   /** True when the app is running inside an active Gamescope session (from `check_gamescope_session`). */
   isGamescopeRunning: boolean;
@@ -44,7 +48,7 @@ export function useLaunchPrefixDependencyGate(): UseLaunchPrefixDependencyGateRe
   }, []);
 
   const installPrefixDependency = useCallback(async (profileName: string, prefixPath: string, packages: string[]) => {
-    await callCommand('install_prefix_dependency', {
+    return callCommand<PrefixDepInstallStarted>('install_prefix_dependency', {
       profileName,
       prefixPath,
       packages,

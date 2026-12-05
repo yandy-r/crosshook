@@ -147,6 +147,8 @@ pub struct DependencyStatus {
 /// `prefix-dep-complete` event of an install job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallCompletion {
+    /// ID of the job that produced this completion.
+    pub job_id: String,
     /// Profile the install ran for.
     pub profile_name: String,
     /// Prefix the install ran in.
@@ -195,6 +197,8 @@ pub enum GateState {
         packages: Vec<String>,
         /// Started without asking (`auto_install`).
         auto: bool,
+        /// ID returned when the job starts.
+        job_id: Option<String>,
         /// The install finished and the prefix repair status is being
         /// re-verified.
         verifying: bool,
@@ -246,10 +250,10 @@ pub enum GateIntent {
     InstallRequestFinished {
         /// Operation.
         op: OpId,
-        /// Whether the job started.
-        result: Result<(), ServiceError>,
+        /// The started job's ID or the start error.
+        result: Result<String, ServiceError>,
     },
-    /// An install job finished (any profile or prefix; others are ignored).
+    /// An install job finished. Only the job bound to this gate can resolve it.
     InstallCompleted(InstallCompletion),
     /// "Skip and Launch" in the missing-packages modal.
     Skip,
@@ -295,10 +299,8 @@ pub enum GateEffect {
     /// [`GateIntent::InstallRequestFinished`], then forward its
     /// `prefix-dep-complete` event as [`GateIntent::InstallCompleted`].
     ///
-    /// Subscribe to `prefix-dep-complete` **before** starting the install:
-    /// the job can finish before the install request returns. The event
-    /// carries no job id, so any completion for the same profile and prefix
-    /// counts (Classic parity).
+    /// Subscribe before starting the install and deliver completion only
+    /// after the start result. The job can finish before the request returns.
     InstallDependencies {
         /// Operation.
         op: OpId,

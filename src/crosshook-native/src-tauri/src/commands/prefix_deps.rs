@@ -5,6 +5,7 @@
 //! install's events are relayed by `crate::event_bridge` with the raw request
 //! `profile_name`/`prefix_path` (listeners match on the exact strings they sent).
 
+use crosshook_app::ipc::process::prefix_deps::DepInstallStarted;
 use crosshook_app::services::prefix_deps::PrefixVersionRepairStatus;
 use crosshook_core::prefix_deps::{BinaryDetectionResult, PrefixDependencyStatus};
 use tauri::AppHandle;
@@ -42,14 +43,15 @@ pub async fn install_prefix_dependency(
     packages: Vec<String>,
     handle: AppHandle,
     app: AppState<'_>,
-) -> IpcResult<()> {
+) -> IpcResult<DepInstallStarted> {
     let run = ipc(app
         .services()
         .prefix_deps
         .start_install(profile_name.clone(), prefix_path.clone(), packages)
         .await)?;
+    let job_id = run.run_id().to_owned();
     relay_prefix_deps(handle, profile_name, prefix_path, run);
-    Ok(())
+    Ok(DepInstallStarted { job_id })
 }
 
 /// Return whether a prefix has an interrupted or failed Windows-version restore.

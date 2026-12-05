@@ -1,4 +1,5 @@
 {
+  "job_id": "job-1",
   "profile_name": "p",
   "prefix_path": "/raw/prefix",
   "succeeded": false,

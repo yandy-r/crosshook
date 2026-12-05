@@ -141,6 +141,7 @@ describe('PrefixDepsPanel', () => {
       for (const handler of eventHandlers.get('prefix-dep-complete') ?? []) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Ghost',
             prefix_path: '/prefix',
             succeeded: false,

@@ -33,6 +33,7 @@ fn manual_install_success_launches() {
     at_package_check(gate(&["dotnet48"], false), LaunchAction::Game)
         .step(deps_loaded(1, Ok(vec![])), [])
         .step(GateIntent::InstallDependencies, [install(1, &["dotnet48"])])
+        .step(install_started(1), [])
         .step(GateIntent::Cancel, [])
         .step(
             completed(true, RestoreState::NotRequired, None),
@@ -68,6 +69,7 @@ fn manual_install_failure_returns_to_the_modal_and_can_retry() {
             ));
         })
         .step(GateIntent::InstallDependencies, [install(1, &["dotnet48"])])
+        .step(install_started(1), [])
         .step(
             completed(true, RestoreState::NotRequired, None),
             [check_deps(1)],
@@ -153,6 +155,7 @@ fn check_failed_and_user_skipped_do_not_block_but_unknown_and_install_failed_do(
 fn completion_for_another_profile_or_prefix_is_ignored() {
     let other = |name: &str, prefix: &str| {
         GateIntent::InstallCompleted(InstallCompletion {
+            job_id: "job-1".into(),
             profile_name: name.into(),
             prefix_path: prefix.into(),
             install_succeeded: true,

@@ -122,6 +122,7 @@ fn journal_and_recovery_states_and_a_completion_refresh() {
 fn terminal_pending_install_refreshes_and_a_stale_result_cannot_change_scope() {
     let action = Action::Install(vec!["vcrun2022".into()]);
     let done = InstallCompletion {
+        job_id: "job-1".into(),
         profile_name: scope().profile_name,
         prefix_path: scope().prefix_path,
         install_succeeded: false,

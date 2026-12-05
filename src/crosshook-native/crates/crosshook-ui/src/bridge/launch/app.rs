@@ -312,6 +312,7 @@ impl DepGatePort for AppLaunch {
         Box::pin(async move {
             let run = work.await??;
             // `Finished` is the last event; the stream ends after it.
+            let job_id = run.run_id().to_owned();
             let keys = std::rc::Rc::new((profile_key, prefix_key));
             let updates = stream::unfold(Some(run), move |run| {
                 let keys = keys.clone();
@@ -320,14 +321,14 @@ impl DepGatePort for AppLaunch {
                     match run.next().await? {
                         RunEvent::Log(batch) => Some((InstallUpdate::Log(batch.into()), Some(run))),
                         RunEvent::Finished(done) => {
-                            let payload = complete_payload(&keys.0, &keys.1, done);
+                            let payload = complete_payload(run.run_id(), &keys.0, &keys.1, done);
                             let completion = InstallCompletion::from(&payload);
                             Some((InstallUpdate::Completed(completion), None))
                         }
                     }
                 }
             });
-            Ok(InstallFeed::new(updates.boxed_local()))
+            Ok(InstallFeed::new(job_id, updates.boxed_local()))
         })
     }
 
