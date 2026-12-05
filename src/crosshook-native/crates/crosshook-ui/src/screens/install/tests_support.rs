@@ -14,6 +14,7 @@ use crosshook_view_model::install::{
     UpdateCompletion, UpdateGameForm, UpdateProfileList, UpdateProfileSource, UpdateResult,
     UpdateStage, UpdateStartError, UpdateValidationOutcome,
 };
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::launch::LaunchPreview;
 use crosshook_view_model::profile::editor::{PickerSpec, ProtonInstallOption};
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
@@ -64,6 +65,8 @@ pub(super) struct InstallBackend {
     pub prefix: Option<String>,
     pub forms: Vec<InstallGameForm>,
     pub proton_installs: Vec<ProtonInstallOption>,
+    /// Bundled presets the preset picker lists.
+    pub bundled_presets: Vec<BundledPreset>,
 }
 
 #[derive(Clone, Default)]
@@ -131,6 +134,11 @@ fn keep_foreign(id: String, run_id: &str) -> String {
 }
 
 impl InstallPort for InstallFake {
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        let presets = self.0.borrow().bundled_presets.clone();
+        Box::pin(ready(Ok(presets)))
+    }
+
     fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         self.log("proton");
         let installs = self.0.borrow().proton_installs.clone();

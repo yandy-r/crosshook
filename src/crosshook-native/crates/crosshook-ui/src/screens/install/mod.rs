@@ -13,6 +13,7 @@
 mod field_rows;
 mod fields;
 mod install_panel;
+mod launch_rows;
 mod lutris_modal;
 mod lutris_page;
 mod lutris_panel;
@@ -32,6 +33,8 @@ mod tests_frame_budget;
 #[cfg(test)]
 mod tests_install;
 #[cfg(test)]
+mod tests_launch;
+#[cfg(test)]
 mod tests_lutris;
 #[cfg(test)]
 mod tests_support;
@@ -47,6 +50,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crosshook_view_model::install::launch_draft::InstallLaunchIntent;
 use crosshook_view_model::install::{
     InstallField, InstallGameModel, InstallIntent, InstallTab, RunExecutableModel, RunField,
     RunIntent, UpdateGameModel, UpdateIntent,
@@ -178,6 +182,7 @@ impl InstallScreen {
         };
         screen.send(RunIntent::Mount, cx);
         screen.reload_proton(Flow::Install, cx);
+        screen.send_launch(InstallLaunchIntent::Mount, cx);
         screen
     }
 
@@ -303,6 +308,9 @@ impl InstallScreen {
         }
         if matches!(intent, InstallIntent::Reset) {
             self.install.prefix_task = None;
+            // Classic's reset rebuilds the draft profile: the preset and
+            // the environment table go with it.
+            self.send_launch(InstallLaunchIntent::Reset, cx);
         }
         // A picker result reaches the review only when the pure model accepts
         // it (the latest request, a successful pick, and an editable form).

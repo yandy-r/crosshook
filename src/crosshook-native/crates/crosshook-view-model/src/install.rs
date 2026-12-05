@@ -29,6 +29,7 @@
 //! results on each start.
 
 pub mod install_form;
+pub mod launch_draft;
 pub mod lutris;
 pub mod review;
 pub mod run_executable;

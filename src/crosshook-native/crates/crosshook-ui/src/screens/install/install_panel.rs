@@ -5,11 +5,12 @@
 
 use std::collections::HashMap;
 
+use crosshook_view_model::install::launch_draft::InstallLaunchModel;
 use crosshook_view_model::install::{
     InstallEffect, InstallField, InstallGameModel, InstallIntent, InstallStart,
 };
 use crosshook_view_model::profile::editor::ProtonInstalls;
-use crosshook_widgets::form::{SelectState, TextInputState};
+use crosshook_widgets::form::{KeyValueTableState, SelectState, TextInputState};
 use crosshook_widgets::overlay::{ConfirmSpec, ToastSpec};
 use crosshook_widgets::r#virtual::{LogChunk, LogViewState};
 use gpui::{AppContext as _, Context, Entity, Task, Window};
@@ -55,6 +56,10 @@ pub(super) struct InstallPanel {
     /// for the review until the next start or a reset.
     pub generated: Option<GeneratedProfile>,
     pub review: ReviewSlot,
+    /// The launch preset and custom environment variables the review saves.
+    pub launch: InstallLaunchModel,
+    pub preset_select: Entity<SelectState>,
+    pub env_table: Entity<KeyValueTableState>,
 }
 
 impl InstallPanel {
@@ -75,6 +80,9 @@ impl InstallPanel {
             prefix_task: None,
             generated: None,
             review: ReviewSlot::new(window, cx),
+            launch: InstallLaunchModel::new(),
+            preset_select: cx.new(|_| SelectState::new()),
+            env_table: cx.new(|cx| KeyValueTableState::new(window, cx)),
         }
     }
 }

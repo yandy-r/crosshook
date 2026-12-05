@@ -436,7 +436,11 @@ impl InstallScreen {
         let Some(generated) = self.install.generated.clone() else {
             return;
         };
-        let base = review_base(self.install.model.form(), &generated);
+        let base = review_base(
+            self.install.model.form(),
+            self.install.launch.launch(),
+            &generated,
+        );
         let slot = &mut self.install.review;
         let attempt = slot.next_save_attempt();
         let (name, profile, attempt) = {

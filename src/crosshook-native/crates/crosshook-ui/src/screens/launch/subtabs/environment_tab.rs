@@ -53,7 +53,8 @@ mod host;
 mod rows;
 mod view;
 
-use rows::diff_intents;
+pub(crate) use rows::diff_intents;
+pub(crate) use view::{cell_errors, table_rows};
 
 pub(super) use view::build;
 

@@ -66,6 +66,8 @@ pub(crate) mod capability;
 mod chip;
 mod command_args_tab;
 mod environment_tab;
+/// The env table glue the Install form reuses (one table model, one widget).
+pub(crate) use environment_tab::{cell_errors, diff_intents, table_rows};
 mod events;
 pub mod gamescope_form;
 mod gamescope_tab;

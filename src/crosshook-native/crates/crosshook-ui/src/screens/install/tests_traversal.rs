@@ -92,6 +92,7 @@ fn tab_walks_every_install_form_control(cx: &mut TestAppContext) {
         "runner_method",
         "proton_path.installs",
         "proton_path.reload",
+        "env.add",
         "start",
         "reset",
     ] {

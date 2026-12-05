@@ -6,7 +6,7 @@ use crosshook_widgets::form::KeyValueRow;
 
 /// The edits that turn `before` into `after`, row for row: the widget reports
 /// positional rows, the draft keeps stable row ids.
-pub(super) fn diff_intents(before: &[EnvVarRow], after: &[KeyValueRow]) -> Vec<EnvDraftIntent> {
+pub(crate) fn diff_intents(before: &[EnvVarRow], after: &[KeyValueRow]) -> Vec<EnvDraftIntent> {
     let cell_edits = |row: &EnvVarRow, cells: &KeyValueRow| {
         let mut intents = Vec::new();
         if row.key != cells.key {
