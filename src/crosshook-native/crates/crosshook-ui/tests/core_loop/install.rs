@@ -66,6 +66,8 @@ fn saving_the_review_opens_the_profile_once_the_library_lists_it(cx: &mut TestAp
         install: port.clone(),
         update: port,
         review: Rc::new(AppInstallReview::for_fixture(&fixture_app)),
+        // The real review flow, with the embedded profile editor.
+        review_editor: Some(crosshook_ui::testing::isolated_review_factory(&fixture_app)),
         lutris: None,
         chooser: Rc::new(crosshook_ui::bridge::UnavailableChooser),
         clipboard: Rc::new(MemoryClipboard::default()),
@@ -263,6 +265,7 @@ fn lutris_import_writes_selected_profiles_and_refreshes_the_library(cx: &mut Tes
         install: install.clone(),
         update: install,
         review: Rc::new(AppInstallReview::for_fixture(&fixture_app)),
+        review_editor: None,
         lutris: Some(Rc::new(RootedLutris { real })),
         chooser: Rc::new(LutrisDirectory(root.path().display().to_string())),
         clipboard: Rc::new(MemoryClipboard::default()),

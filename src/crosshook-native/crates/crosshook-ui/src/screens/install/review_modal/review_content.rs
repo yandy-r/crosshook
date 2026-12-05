@@ -9,11 +9,13 @@ pub(super) fn review_content(
     window: &mut Window,
     cx: &mut App,
     state: &Rc<RefCell<Option<ReviewSession>>>,
+    env_table: &Entity<crosshook_widgets::form::KeyValueTableState>,
     name_input: &Entity<TextInputState>,
     executable_input: &Entity<TextInputState>,
     weak: &WeakEntity<InstallScreen>,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
+    let editor = review_editor::ensure(state, weak, window, cx);
     let shown = {
         let state = state.borrow();
         let Some(session) = state.as_ref() else {
@@ -34,6 +36,44 @@ pub(super) fn review_content(
             message: session.message.clone(),
         }
     };
+    let sections = editor.map(|view| {
+        let executable = state
+            .borrow()
+            .as_ref()
+            .map(|session| session.draft.executable_path().to_owned())
+            .unwrap_or_default();
+        let profile = review_editor::sections(&view, &executable, mcx, focus, window, cx);
+        // Classic's review also edits the custom environment variables.
+        let env = weak.upgrade().map(|screen| {
+            focus.with_modal_scope(
+                crosshook_widgets::focus::ModalZone::Overlay,
+                mcx.layer,
+                |focus| {
+                    super::super::render::section(
+                        &theme,
+                        super::super::launch_rows::ENV_TITLE,
+                        super::super::launch_rows::env_table_with(
+                            &screen,
+                            REVIEW_ENV_ID,
+                            env_table,
+                            Zone::Content,
+                            &theme,
+                            focus,
+                            window,
+                            cx,
+                        ),
+                    )
+                },
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(14.0))
+            .child(profile)
+            .children(env)
+            .into_any_element()
+    });
     build_body(
         mcx,
         focus,
@@ -41,12 +81,16 @@ pub(super) fn review_content(
         cx,
         &theme,
         &shown,
+        sections,
         state,
         name_input,
         executable_input,
         weak,
     )
 }
+
+/// Focus id of the review's environment table.
+pub(in crate::screens::install) const REVIEW_ENV_ID: &str = "install.review.env";
 
 /// What one frame of the modal shows, read from the session in one borrow.
 struct Shown {
@@ -71,6 +115,7 @@ fn build_body(
     cx: &mut App,
     theme: &Theme,
     shown: &Shown,
+    sections: Option<AnyElement>,
     state: &Rc<RefCell<Option<ReviewSession>>>,
     name_input: &Entity<TextInputState>,
     executable_input: &Entity<TextInputState>,
@@ -286,6 +331,8 @@ fn build_body(
         );
         body.append(&mut candidate_rows);
     }
+    // The rest of the profile (Classic `ProfileFormSections`).
+    body.extend(sections);
     if let Some(error) = &shown.save_error {
         body.push(
             styles::text(theme, TextRole::Body)

@@ -524,6 +524,7 @@ pub(super) fn shell_host(
             install: Rc::new(install.clone()),
             update: Rc::new(update.clone()),
             review: Rc::new(review.clone()),
+            review_editor: None,
             lutris: None,
             chooser: Rc::new(Chooser(INSTALLER)),
             clipboard,

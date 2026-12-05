@@ -10,7 +10,9 @@ use crosshook_view_model::install::launch_draft::{
 };
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
-use crosshook_widgets::form::{Field, KeyValueRow, KeyValueTable, Select, SelectOption};
+use crosshook_widgets::form::{
+    Field, KeyValueRow, KeyValueTable, KeyValueTableState, Select, SelectOption,
+};
 use crosshook_widgets::parts::text_line;
 use crosshook_widgets::theme::styles::TextRole;
 use crosshook_widgets::theme::Theme;
@@ -40,7 +42,9 @@ impl InstallScreen {
         let before = self.install.launch.launch().clone();
         let effects = self.install.launch.reduce(intent);
         if *self.install.launch.launch() != before {
-            self.install.review.launch_edited();
+            self.install
+                .review
+                .launch_edited(self.install.launch.launch());
         }
         for effect in effects {
             match effect {
@@ -139,17 +143,39 @@ fn env_table(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (rows, errors, state) = {
-        let screen = screen.read(cx);
-        let env = screen.install.launch.env();
-        (
-            env.rows.clone(),
-            env.row_errors(),
-            screen.install.env_table.clone(),
-        )
+    let state = screen.read(cx).install.env_table.clone();
+    env_table_with(
+        screen,
+        ENV_ID,
+        &state,
+        Zone::Content,
+        theme,
+        focus,
+        window,
+        cx,
+    )
+}
+
+/// The launch draft's environment table under focus id `id`, drawn with
+/// its own widget `state` (the page and the review each draw one table over
+/// the same draft).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn env_table_with(
+    screen: &Entity<InstallScreen>,
+    id: &str,
+    state: &Entity<KeyValueTableState>,
+    zone: Zone,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let (rows, errors) = {
+        let env = screen.read(cx).install.launch.env();
+        (env.rows.clone(), env.row_errors())
     };
     let weak = screen.downgrade();
-    let table = KeyValueTable::new(ENV_ID, &state, &table_rows(&rows))
+    let table = KeyValueTable::new(id.to_owned(), state, &table_rows(&rows))
         .label(ENV_TITLE)
         .key_placeholder("DXVK_HUD")
         .value_placeholder("1")
@@ -163,7 +189,7 @@ fn env_table(
                     .ok();
             },
         )
-        .zone(Zone::Content)
+        .zone(zone)
         .build(focus, window, cx);
     div()
         .flex()

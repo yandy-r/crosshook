@@ -38,6 +38,8 @@ mod tests_install;
 mod tests_launch;
 #[cfg(test)]
 mod tests_lutris;
+#[cfg(all(test, feature = "test-support"))]
+mod tests_review_editor;
 #[cfg(test)]
 mod tests_steps;
 #[cfg(test)]
@@ -117,6 +119,9 @@ pub struct InstallHost {
     pub update: Rc<dyn UpdatePort>,
     /// The review's save, through `ProfileWriter`.
     pub review: Rc<dyn InstallReviewPort>,
+    /// The review's embedded profile editor (Classic `ProfileFormSections`);
+    /// `None` shows only the name, final executable and candidates.
+    pub review_editor: Option<crate::bridge::ReviewEditorFactory>,
     /// Lutris preview and supervised selected-batch imports.
     pub lutris: Option<Rc<dyn LutrisImportPort>>,
     /// Host-normalizing portal file and directory chooser.

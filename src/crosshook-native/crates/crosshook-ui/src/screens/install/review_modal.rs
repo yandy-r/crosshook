@@ -7,10 +7,15 @@
 //! reopens it) until it is saved, replaced or discarded.
 
 mod review_content;
+#[cfg(all(test, feature = "test-support"))]
+pub(super) use review_content::REVIEW_ENV_ID;
+mod review_editor;
+mod review_save;
 
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
 
+use crosshook_view_model::install::launch_draft::InstallLaunch;
 use crosshook_view_model::install::review::candidate_label;
 use crosshook_view_model::install::{
     InstallField, InstallIntent, InstallReview, InstallReviewPayload, InstallReviewSource,
@@ -28,7 +33,7 @@ use gpui::{
 };
 
 use super::InstallScreen;
-use crate::bridge::{apply_review_draft, call, review_base};
+use crate::bridge::{apply_review_draft, call, review_base, review_with_edits};
 use crate::screens::profiles::dialogs;
 
 /// Dialog title.
@@ -49,6 +54,8 @@ const MISSING_NAME: &str = "Profile name is required before saving the review dr
 /// The page's one review session: its inputs and, while it exists, its state.
 pub(super) struct ReviewSlot {
     pub(super) name_input: Entity<TextInputState>,
+    /// The review's own widget over the launch draft's environment table.
+    env_table: Entity<crosshook_widgets::form::KeyValueTableState>,
     executable_input: Entity<TextInputState>,
     state: Rc<RefCell<Option<ReviewSession>>>,
     next_save: u64,
@@ -67,13 +74,22 @@ pub(super) struct ReviewSession {
     save_error: Option<String>,
     saving: bool,
     save_attempt: Option<u64>,
+    /// The embedded profile editor, built on first draw.
+    editor: Option<review_editor::ReviewEditor>,
+    /// The launch draft when the session opened; a different one makes the
+    /// review dirty (its environment table edits the launch draft).
+    launch_at_open: InstallLaunch,
+    launch_dirty: bool,
 }
 
 impl ReviewSession {
     /// Classic `isProfileReviewSessionDirty`: the name or the profile
     /// differs from what the install produced.
     fn dirty(&self) -> bool {
-        self.name.trim() != self.original_name.trim() || self.draft.is_dirty()
+        self.name.trim() != self.original_name.trim()
+            || self.draft.is_dirty()
+            || self.editor.as_ref().is_some_and(|editor| editor.dirty)
+            || self.launch_dirty
     }
 
     /// The name field's live error (the store's name rules); an empty name
@@ -100,6 +116,14 @@ impl ReviewSession {
         self.save_error = None;
     }
 
+    /// Hiding keeps an edited editor but drops an unedited one, so the next
+    /// draw reseeds it from the live form instead of a stale snapshot.
+    fn drop_clean_editor(&mut self) {
+        if self.editor.as_ref().is_some_and(|editor| !editor.dirty) {
+            self.editor = None;
+        }
+    }
+
     pub(super) fn edit_name(&mut self, value: String) {
         if self.name == value {
             return;
@@ -120,8 +144,9 @@ impl ReviewSession {
 impl ReviewSlot {
     /// A launch-draft edit (preset, environment rows) changes what the
     /// save writes: like any review edit, it supersedes a pending save.
-    pub(super) fn launch_edited(&self) {
+    pub(super) fn launch_edited(&self, launch: &InstallLaunch) {
         if let Some(session) = self.state.borrow_mut().as_mut() {
+            session.launch_dirty = *launch != session.launch_at_open;
             session.edited();
         }
     }
@@ -129,6 +154,7 @@ impl ReviewSlot {
     pub fn new(window: &mut Window, cx: &mut Context<InstallScreen>) -> Self {
         Self {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
+            env_table: cx.new(|cx| crosshook_widgets::form::KeyValueTableState::new(window, cx)),
             executable_input: cx.new(|cx| TextInputState::new(window, cx)),
             state: Rc::default(),
             next_save: 0,
@@ -154,6 +180,17 @@ impl ReviewSlot {
     fn next_save_attempt(&mut self) -> u64 {
         self.next_save += 1;
         self.next_save
+    }
+
+    /// The review's embedded editor, once drawn (tests).
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn editor_view(
+        &self,
+    ) -> Option<Entity<crate::screens::profiles::editor::ProfileEditorView>> {
+        self.state
+            .borrow()
+            .as_ref()
+            .and_then(|session| session.editor.as_ref().map(|editor| editor.view.clone()))
     }
 
     /// Whether the review modal is shown (tests).
@@ -277,6 +314,9 @@ impl InstallScreen {
                 save_error: None,
                 saving: false,
                 save_attempt: None,
+                editor: None,
+                launch_at_open: self.install.launch.launch().clone(),
+                launch_dirty: false,
             })
             .and_then(|session| session.modal);
         if let Some(modal) = previous_modal {
@@ -313,6 +353,7 @@ impl InstallScreen {
             .on_dismiss(move |_, _, _, _| {
                 if let Some(session) = dismiss_state.borrow_mut().as_mut() {
                     session.is_open = false;
+                    session.drop_clean_editor();
                 }
             })
             .on_dismiss_request(move |_, _window, cx| {
@@ -322,6 +363,7 @@ impl InstallScreen {
                     .ok();
             });
         let content_state = slot.state.clone();
+        let env_table = slot.env_table.clone();
         let name_input = slot.name_input.clone();
         let executable_input = slot.executable_input.clone();
         let content_weak = cx.weak_entity();
@@ -334,6 +376,7 @@ impl InstallScreen {
                     window,
                     cx,
                     &content_state,
+                    &env_table,
                     &name_input,
                     &executable_input,
                     &content_weak,
@@ -386,6 +429,7 @@ impl InstallScreen {
         }
         if let Some(session) = slot.state.borrow_mut().as_mut() {
             session.is_open = false;
+            session.drop_clean_editor();
         }
         cx.notify();
     }
@@ -430,111 +474,5 @@ impl InstallScreen {
         ] {
             self.send_install(intent, cx);
         }
-    }
-
-    /// Enter or Save: writes the profile through `ProfileWriter` and, on
-    /// success, closes the review and reports the profile to the shell.
-    /// Saves the retained review through its normal port (tests).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn save_review_for_test(&mut self, cx: &mut Context<Self>) {
-        self.review_save(cx);
-    }
-
-    fn review_save(&mut self, cx: &mut Context<Self>) {
-        let Some(generated) = self.install.generated.clone() else {
-            return;
-        };
-        let slot = &mut self.install.review;
-        let attempt = slot.next_save_attempt();
-        let (name, profile, attempt) = {
-            let mut state = slot.state.borrow_mut();
-            let Some(session) = state.as_mut() else {
-                return;
-            };
-            if session.saving {
-                return;
-            }
-            let name = session.name.trim().to_owned();
-            if name.is_empty() || !session.draft.can_save() {
-                session.save_error = Some(if name.is_empty() {
-                    MISSING_NAME.to_owned()
-                } else {
-                    MISSING_EXECUTABLE.to_owned()
-                });
-                drop(state);
-                cx.notify();
-                return;
-            }
-            session.saving = true;
-            session.save_attempt = Some(attempt);
-            session.save_error = None;
-            // The live form and launch draft, merged only once the save is
-            // going ahead.
-            let base = review_base(
-                self.install.model.form(),
-                self.install.launch.launch(),
-                &generated,
-            );
-            (
-                name,
-                apply_review_draft(&base, session.draft.draft()),
-                attempt,
-            )
-        };
-        let save = self.host.review.save(name.clone(), profile);
-        cx.notify();
-        call(cx, save, move |screen, result, cx| {
-            screen.review_saved(attempt, name, result, cx);
-        })
-        .detach();
-    }
-
-    fn review_saved(
-        &mut self,
-        attempt: u64,
-        name: String,
-        result: Result<(), crosshook_view_model::ServiceError>,
-        cx: &mut Context<Self>,
-    ) {
-        let slot = &self.install.review;
-        // An edit or a replacement after this save started owns the session
-        // now. The write may have reached disk, but its completion must not
-        // discard the newer draft or report the wrong profile to the shell.
-        if slot
-            .state
-            .borrow()
-            .as_ref()
-            .is_none_or(|session| session.save_attempt != Some(attempt))
-        {
-            return;
-        }
-        match result {
-            Ok(()) => {
-                // The session is done: close the modal, drop the draft, hand
-                // the profile to the shell (it opens the page once the
-                // Library lists it). The modal id is cloned out first: the
-                // close runs the dismiss hook, which borrows the session.
-                let modal = slot
-                    .state
-                    .borrow()
-                    .as_ref()
-                    .and_then(|session| session.modal);
-                if let Some(modal) = modal {
-                    self.overlays.close(modal, cx);
-                }
-                *slot.state.borrow_mut() = None;
-                if let Some(on_saved) = self.host.on_saved.clone() {
-                    on_saved(name, cx);
-                }
-            }
-            Err(error) => {
-                if let Some(session) = slot.state.borrow_mut().as_mut() {
-                    session.saving = false;
-                    session.save_attempt = None;
-                    session.save_error = Some(one_line(&error.message, 200));
-                }
-            }
-        }
-        cx.notify();
     }
 }

@@ -21,6 +21,7 @@ pub fn install_host(session: &Session, cx: &App) -> InstallHost {
         install: port.clone(),
         update: port,
         review: Rc::new(AppInstallReview::new(session)),
+        review_editor: Some(super::review_editor_factory(session)),
         lutris: Some(Rc::new(AppLutris::new(session))),
         chooser: Rc::new(PortalFileChooser::new(session, cx)),
         clipboard: Rc::new(SystemClipboard),

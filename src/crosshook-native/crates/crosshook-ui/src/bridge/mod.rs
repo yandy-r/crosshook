@@ -109,12 +109,15 @@ pub use hero_trainer::{
     apply_trainer_draft, trainer_draft_of, trainer_draft_revision, trainer_loaded_revision,
     trainer_test_load, AppTrainer, TrainerLoad, TrainerPort, TrainerSaveJob, TrainerSaveOutcome,
 };
+#[cfg(feature = "test-support")]
+pub(crate) use install::seeded_review_editor;
 pub use install::{
-    apply_review_draft, install_host, review_base, AppInstall, AppInstallReview, AppLutris,
-    GeneratedProfile, InstallPort, InstallReviewPort, InstalledGame, InstallerFeed,
-    InstallerUpdate, LutrisImportFeed, LutrisImportPort, LutrisImportUpdate, PreparedLutris,
-    ReviewProfile, RunExecutablePort, RunFeed, RunUpdate, StartedInstaller, StartedLutrisImport,
-    StartedRun, StartedUpdater, UpdatePort, UpdaterFeed, UpdaterUpdate,
+    apply_review_draft, install_host, review_base, review_editor_factory, review_with_edits,
+    AppInstall, AppInstallReview, AppLutris, GeneratedProfile, InstallPort, InstallReviewPort,
+    InstalledGame, InstallerFeed, InstallerUpdate, LutrisImportFeed, LutrisImportPort,
+    LutrisImportUpdate, PreparedLutris, ReviewEditorFactory, ReviewProfile, RunExecutablePort,
+    RunFeed, RunUpdate, StartedInstaller, StartedLutrisImport, StartedRun, StartedUpdater,
+    UpdatePort, UpdaterFeed, UpdaterUpdate,
 };
 pub use keyed::Keyed;
 pub use launch::{

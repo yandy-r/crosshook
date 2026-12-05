@@ -201,7 +201,7 @@ impl<P: ProfileEditorPort> ProfileEditorEffects<P> {
         Self::build(port, chooser, true)
     }
 
-    pub(super) fn reviewing_runner(
+    pub(crate) fn reviewing_runner(
         port: P,
         chooser: Rc<dyn FileChooser>,
         seed: LoadedProfile<ProfileBase>,

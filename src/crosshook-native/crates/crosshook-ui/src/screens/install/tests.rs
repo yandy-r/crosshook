@@ -292,6 +292,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             install: Rc::new(Unused),
             update: Rc::new(Unused),
             review: Rc::new(Unused),
+            review_editor: None,
             lutris: None,
             chooser: Rc::new(Chooser),
             clipboard: clipboard.clone(),
