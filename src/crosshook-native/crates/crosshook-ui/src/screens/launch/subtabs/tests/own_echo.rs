@@ -160,3 +160,38 @@ fn a_second_gamescope_edit_saves_when_the_echo_lands_during_the_write(cx: &mut T
 fn a_second_gamescope_edit_saves_when_the_echo_lands_after_the_commit(cx: &mut TestAppContext) {
     gamescope_twice(Echo::AfterCommit, cx);
 }
+
+/// The other side of the fix: after the tab's own committed write, a real
+/// outside change to the file still refuses the next write and raises the
+/// conflict, instead of being overwritten.
+#[gpui::test]
+fn an_outside_change_after_an_own_write_still_raises_the_conflict(cx: &mut TestAppContext) {
+    let fake = gamescope::fake_with_gamescope();
+    let (tabs, tab) = gamescope::open(&fake, cx);
+    fake.0.borrow_mut().hold = true;
+    tab.update(cx, |tab, cx| {
+        tab.set_flag(GamescopeFlag::Fullscreen, true, cx);
+    });
+    commit_first_edit(&fake, &tabs, Echo::AfterCommit, cx);
+    assert_no_conflict(&tabs, cx);
+
+    // Another program edits the file; no echo reaches the tab.
+    fake.0
+        .borrow_mut()
+        .gamescope
+        .get_mut("alpha")
+        .expect("the committed record")
+        .hdr_enabled = true;
+    tab.update(cx, |tab, cx| {
+        tab.set_flag(GamescopeFlag::GrabCursor, true, cx);
+    });
+    advance(cx, PAST_DEBOUNCE);
+
+    assert!(tab.read_with(cx, |tab, _| tab.conflict()));
+    assert_eq!(
+        fake.0.borrow().gamescope_saves.len(),
+        1,
+        "nothing overwrote it"
+    );
+    assert!(fake.0.borrow().gamescope["alpha"].hdr_enabled);
+}
