@@ -11,15 +11,17 @@ use crosshook_core::profile::{resolve_launch_method, GameProfile, ProfileStore};
 use crosshook_core::settings::{SettingsStore, UmuPreference};
 
 use super::export::{export_error, validation_error};
+use super::settings::{umu_preference_for_write, umu_preference_or_auto};
 use super::LauncherExportService;
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
 impl LauncherExportService {
     /// Lists launcher files under the resolved launcher directory, flagging
-    /// launchers whose owning profile(s) are out of date. A settings failure
-    /// falls back to `Auto`, unloadable profiles are skipped, and a slug owned
-    /// by several profiles is stale when any of them is stale.
+    /// launchers whose owning profile(s) are out of date. Read-only: a
+    /// settings failure falls back to `Auto` (see [the module docs](super)),
+    /// unloadable profiles are skipped, and a slug owned by several profiles
+    /// is stale when any of them is stale.
     pub async fn list(
         &self,
         target_home_path: String,
@@ -46,8 +48,9 @@ impl LauncherExportService {
     }
 
     /// Re-exports a launcher using the profile that currently owns its slug.
-    /// The final settings reload is a hard error (preserved inconsistency with
-    /// the soft fallback used while matching the slug).
+    /// Writes a launcher, so a settings load failure is an error before any
+    /// profile is matched or file written (see [the module docs](super)); the
+    /// one preference read serves both the match and the export.
     pub async fn reexport_by_slug(
         &self,
         launcher_slug: String,
@@ -58,9 +61,10 @@ impl LauncherExportService {
         let settings = self.settings.clone();
         let metadata = self.metadata.clone();
         run_blocking(move || {
+            let global_umu_preference = umu_preference_for_write(&settings)?;
             let profile_name = find_profile_name_for_launcher_slug(
                 &profiles,
-                &settings,
+                global_umu_preference,
                 &launcher_slug,
                 &target_home_path,
                 &steam_client_install_path,
@@ -78,7 +82,7 @@ impl LauncherExportService {
                 Some(&profile_name),
                 &target_home_path,
                 &steam_client_install_path,
-                settings.load()?.umu_preference,
+                global_umu_preference,
             )?;
             validate(&request).map_err(validation_error)?;
             let result = export_launchers(&request).map_err(export_error)?;
@@ -168,16 +172,7 @@ fn stale_flags_by_profile_slug(
     target_home_path: &str,
     steam_client_install_path: &str,
 ) -> HashMap<String, bool> {
-    let global_umu_preference = settings_store
-        .load()
-        .map(|settings| settings.umu_preference)
-        .unwrap_or_else(|error| {
-            tracing::warn!(
-                error = error.redacted_summary(),
-                "failed to load settings for launcher stale detection"
-            );
-            UmuPreference::Auto
-        });
+    let global_umu_preference = umu_preference_or_auto(settings_store, "launcher stale detection");
 
     let profile_names = match store.list() {
         Ok(names) => names,
@@ -232,15 +227,11 @@ fn stale_flags_by_profile_slug(
 
 fn find_profile_name_for_launcher_slug(
     store: &ProfileStore,
-    settings_store: &SettingsStore,
+    global_umu_preference: UmuPreference,
     launcher_slug: &str,
     target_home_path: &str,
     steam_client_install_path: &str,
 ) -> Result<Option<String>, AppError> {
-    let global_umu_preference = settings_store
-        .load()
-        .map(|settings| settings.umu_preference)
-        .unwrap_or(UmuPreference::Auto);
     let profile_names = store.list()?;
     for profile_name in profile_names {
         let profile = match store.load(&profile_name) {

@@ -8,6 +8,7 @@ use crosshook_core::export::{
     SteamExternalLauncherExportResult, SteamExternalLauncherExportValidationError,
 };
 
+use super::settings::umu_preference_or_auto;
 use super::LauncherExportService;
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
@@ -85,14 +86,14 @@ impl LauncherExportService {
     }
 
     /// Loads a saved profile and checks whether its exported launcher files
-    /// exist. A settings load failure is a hard error here (preserved
-    /// inconsistency with the soft fallback used for stale detection).
+    /// exist. Read-only: a settings load failure falls back to the `Auto` umu
+    /// preference (see [the module docs](super)).
     pub async fn check_for_profile(&self, name: String) -> Result<LauncherInfo, AppError> {
         let profiles = self.profiles.clone();
         let settings = self.settings.clone();
         run_blocking(move || {
             let profile = profiles.load(&name)?;
-            let global_umu_preference = settings.load()?.umu_preference;
+            let global_umu_preference = umu_preference_or_auto(&settings, "check_for_profile");
             check_launcher_for_profile(&profile, "", "", global_umu_preference).map_err(store_error)
         })
         .await

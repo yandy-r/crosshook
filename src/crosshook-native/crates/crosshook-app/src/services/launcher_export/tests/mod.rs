@@ -4,4 +4,5 @@ mod export;
 mod helpers;
 mod preview;
 mod profile;
+mod settings_policy;
 mod wire;

@@ -17,6 +17,7 @@ use crosshook_core::export::SteamExternalLauncherExportRequest;
 use crosshook_core::profile::{resolve_launch_method, GameProfile, TrainerLoadingMode};
 use crosshook_core::settings::UmuPreference;
 
+use super::settings::{umu_preference_for_write, umu_preference_or_auto};
 use super::LauncherExportService;
 use crate::services::export_target::{check_export_target, protected_roots, write_export};
 use crate::services::run_blocking;
@@ -56,6 +57,13 @@ pub struct ProfileLauncher {
     pub facts: Vec<(&'static str, String)>,
     /// Whether the request has every input export needs (Classic `canExport`).
     pub can_export: bool,
+}
+
+/// Whether a profile launcher request is only shown or will be exported.
+#[derive(Debug, Clone, Copy)]
+enum SettingsUse {
+    ReadOnly,
+    Write,
 }
 
 fn trimmed(value: &str) -> &str {
@@ -231,13 +239,53 @@ impl LauncherExportService {
     /// The export panel's data for saved profile `name`: the request for
     /// `launcher_name` (the derived default when `None`), the default name,
     /// facts and whether export can run. `Ok(None)` for a native profile.
-    /// A settings load failure falls back to `Auto` (as the list does).
+    /// For the panel's load, which writes nothing: a settings load failure
+    /// falls back to `Auto` (see [the module docs](super)).
     pub async fn profile_launcher(
         &self,
         name: String,
         launcher_name: Option<String>,
         steam_client_install_path: String,
         target_home_path: String,
+    ) -> Result<Option<ProfileLauncher>, AppError> {
+        self.load_profile_launcher(
+            name,
+            launcher_name,
+            steam_client_install_path,
+            target_home_path,
+            SettingsUse::ReadOnly,
+        )
+        .await
+    }
+
+    /// [`Self::profile_launcher`] for a request the caller will export or
+    /// preview (a preview can be saved): a settings load failure is an error,
+    /// so nothing is written with a guessed umu preference (see
+    /// [the module docs](super)).
+    pub async fn profile_launcher_for_export(
+        &self,
+        name: String,
+        launcher_name: Option<String>,
+        steam_client_install_path: String,
+        target_home_path: String,
+    ) -> Result<Option<ProfileLauncher>, AppError> {
+        self.load_profile_launcher(
+            name,
+            launcher_name,
+            steam_client_install_path,
+            target_home_path,
+            SettingsUse::Write,
+        )
+        .await
+    }
+
+    async fn load_profile_launcher(
+        &self,
+        name: String,
+        launcher_name: Option<String>,
+        steam_client_install_path: String,
+        target_home_path: String,
+        settings_use: SettingsUse,
     ) -> Result<Option<ProfileLauncher>, AppError> {
         let profiles = self.profiles.clone();
         let settings = self.settings.clone();
@@ -246,9 +294,10 @@ impl LauncherExportService {
             let Some(method) = export_method(&profile) else {
                 return Ok(None);
             };
-            let global = settings
-                .load()
-                .map_or(UmuPreference::Auto, |s| s.umu_preference);
+            let global = match settings_use {
+                SettingsUse::ReadOnly => umu_preference_or_auto(&settings, "profile_launcher"),
+                SettingsUse::Write => umu_preference_for_write(&settings)?,
+            };
             let default_name = derive_launcher_name(&profile);
             let launcher_name = launcher_name.unwrap_or_else(|| default_name.clone());
             let request = build_profile_request(
