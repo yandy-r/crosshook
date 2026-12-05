@@ -221,3 +221,48 @@ fn the_profiles_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// Classic keeps the Library inspector beside Hero Detail and hides only the context rail
+/// (`contextRailVariants.ts`): the inspector is drawn at the narrow, desk and ultrawide widths
+/// and shows the open game (YAN-3229), while the context rail stays hidden even at 3440 px.
+#[gpui::test]
+fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    enter_alpha(&view, cx);
+    let probe = RegionProbe::default();
+    view.update(cx, |shell, _| shell.set_probe(probe.clone()));
+    for (width, height) in [
+        (1280.0, 800.0),
+        (1440.0, 900.0),
+        (1920.0, 1080.0),
+        (2560.0, 1440.0),
+        (3440.0, 1440.0),
+    ] {
+        cx.simulate_resize(size(px(width), px(height)));
+        probe.borrow_mut().clear();
+        settle(cx);
+        assert!(hero(&view, cx).read_with(cx, |s, _| s.view_model().is_open()));
+        let drawn = probe.borrow().keys().copied().collect::<Vec<_>>();
+        assert!(
+            drawn.contains(&"inspector"),
+            "[{width}x{height}] the inspector is drawn beside Hero Detail: {drawn:?}"
+        );
+        assert!(
+            !drawn.contains(&"context-rail"),
+            "[{width}x{height}] the context rail stays hidden in detail mode: {drawn:?}"
+        );
+    }
+    // The inspector is the Library's, on the open game: its actions are focusable.
+    focus(&view, cx, "library.inspector.launch");
+    let selected = view.read_with(cx, |shell, cx| {
+        shell.library().and_then(|library| {
+            library
+                .read(cx)
+                .view_model()
+                .selected()
+                .map(|c| c.name.clone())
+        })
+    });
+    let game = hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned));
+    assert_eq!(selected, game, "the inspector shows the open game");
+}

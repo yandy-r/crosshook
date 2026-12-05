@@ -66,8 +66,9 @@ impl Render for Shell {
         let console_mode = self.console_mode(layout, cx);
         let hero = self.hero_page(cx).cloned();
         let library = self.library_page().cloned();
+        // Classic keeps the Library inspector beside Hero Detail and hides only the context
+        // rail in detail mode (`contextRailVariants.ts`, YAN-3229).
         let drawn_layout = ShellLayout {
-            inspector: layout.inspector && hero.is_none(),
             context_rail: layout.context_rail && hero.is_none(),
             console: console_mode,
             ..layout
