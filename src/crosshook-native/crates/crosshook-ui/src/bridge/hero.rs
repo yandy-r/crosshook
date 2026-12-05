@@ -1,5 +1,5 @@
-//! Hero Detail effects: the active profile's summary, its health and the
-//! game's Steam store metadata.
+//! Hero Detail effects: remember the selected profile and read its summary,
+//! health and Steam store metadata.
 //!
 //! [`HeroEffects`] answers the load effects through a [`HeroPort`];
 //! [`AppHero`] is the production port over `crosshook-app`, and tests inject
@@ -31,6 +31,8 @@ use crate::screens::hero::{HeroHost, HeroScreen};
 /// The service calls the hero needs. Every future resolves off the foreground
 /// thread's critical path.
 pub trait HeroPort: 'static {
+    /// Queues the selection's settings write without waiting.
+    fn record_last_used_profile(&self, _name: String) {}
     /// The read-only summary of profile `name`.
     fn load_profile(&self, name: String) -> LocalFuture<Result<HeroProfile, ServiceError>>;
     /// The health of profile `name` (one profile, not a batch scan).
@@ -55,6 +57,10 @@ impl<P: HeroPort> HeroEffects<P> {
 impl<P: HeroPort> EffectRunner<HeroDetailViewModel> for HeroEffects<P> {
     fn run(&self, effect: HeroEffect) -> LocalFuture<Option<HeroIntent>> {
         match effect {
+            HeroEffect::RecordLastUsedProfile(name) => {
+                self.port.record_last_used_profile(name);
+                Box::pin(std::future::ready(None))
+            }
             HeroEffect::LoadProfile { generation, name } => {
                 let load = self.port.load_profile(name);
                 Box::pin(async move {
@@ -122,6 +128,10 @@ impl AppHero {
 }
 
 impl HeroPort for AppHero {
+    fn record_last_used_profile(&self, name: String) {
+        self.session.last_used_profile().record(name);
+    }
+
     fn load_profile(&self, name: String) -> LocalFuture<Result<HeroProfile, ServiceError>> {
         let app = self.session.app().clone();
         let work = self.session.run(async move {

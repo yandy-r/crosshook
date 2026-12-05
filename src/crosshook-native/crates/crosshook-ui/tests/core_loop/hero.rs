@@ -228,6 +228,7 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
     h.settle(cx, |shell, cx| {
         hero_loaded(shell, cx)
             && shell.hero().unwrap().read(cx).view_model().active_profile() == Some(copy.as_str())
+            && h.app().stores().settings.load().unwrap().last_used_profile == copy
     });
     assert_eq!(h.sim.find(cx, "hero.profile.1").selected(), Some(true));
     assert_eq!(h.sim.find(cx, "hero.profile.0").selected(), Some(false));

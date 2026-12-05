@@ -4,10 +4,9 @@
 //! Parity oracle: Classic `GameDetail.tsx`, `HeroDetailHeader.tsx`,
 //! `HeroDetailPanels.tsx` and `HeroDetailProfilesTab.tsx`.
 //!
-//! Storage boundary: runtime-only. Profiles are TOML through `ProfileWriter`
-//! and health and store metadata are SQLite metadata, but this view-model only
-//! reads them; it never writes a profile. The remembered tab of each game lives
-//! for the session, like Classic's hero state (not persisted).
+//! Hero state, including each game's remembered tab, lives for the session.
+//! The bridge reads profile TOML and SQLite metadata, and records the selected
+//! profile in the existing `last_used_profile` TOML setting.
 //!
 //! - **Per-game tab.** Every tab change is remembered under the game (the
 //!   library card the hero was opened from). [`TabRequest::Remembered`] (Enter,
@@ -44,7 +43,8 @@
 //!     tab: TabRequest::Remembered,
 //! };
 //! let effects = vm.reduce(open());
-//! assert_eq!(effects.len(), 3); // profile, health and store metadata
+//! assert_eq!(effects.len(), 4); // profile, health, last-used setting and store metadata
+//! assert!(effects.contains(&HeroEffect::RecordLastUsedProfile("elden".into())));
 //! vm.reduce(HeroIntent::SelectTab(HeroTab::History));
 //! vm.reduce(HeroIntent::Close);
 //! vm.reduce(open());
@@ -328,6 +328,8 @@ pub enum HeroIntent {
 /// Service calls and handoffs the hero asks the host for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeroEffect {
+    /// Remember the profile chosen in Hero Detail for startup.
+    RecordLastUsedProfile(String),
     /// Load profile `name`; answer with [`HeroIntent::ProfileLoaded`].
     LoadProfile {
         /// Generation to echo back.

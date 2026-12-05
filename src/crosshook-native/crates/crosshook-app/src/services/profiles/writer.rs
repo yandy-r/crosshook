@@ -228,8 +228,8 @@ fn run_effects(ctx: &CommitContext<'_>, mut effects: Vec<Effect>) -> Option<i64>
                     human_game_ver.as_deref(),
                 );
             }
-            Effect::MoveLastUsedProfile { old_name, new_name } => {
-                move_last_used_profile(ctx.settings, &old_name, &new_name);
+            Effect::ReplaceLastUsedProfile { old_name, new_name } => {
+                replace_last_used_profile(ctx.settings, &old_name, new_name);
             }
             #[cfg(test)]
             Effect::Panic => panic!("test effect panic"),
@@ -238,21 +238,19 @@ fn run_effects(ctx: &CommitContext<'_>, mut effects: Vec<Effect>) -> Option<i64>
     new_revision_id
 }
 
-/// Moves `last_used_profile` to `new_name` when it pointed at `old_name`;
-/// leaves the settings file untouched otherwise. Fail-soft: errors are
-/// logged; a poisoned settings mutex panics into the effect guard.
-fn move_last_used_profile(settings: &SettingsStore, old_name: &str, new_name: &str) {
+/// Replaces a matching `last_used_profile` after rename or delete.
+fn replace_last_used_profile(settings: &SettingsStore, old_name: &str, new_name: Option<String>) {
     let outcome = settings.update(|data| {
         if data.last_used_profile.trim() == old_name {
-            data.last_used_profile = new_name.to_string();
+            data.last_used_profile = new_name.unwrap_or_default();
             Ok(())
         } else {
-            // Not the renamed profile: skip the write.
+            // Skip the write when the setting points to a different profile.
             Err(())
         }
     });
     if let Err(error) = outcome {
-        tracing::warn!(%error, %old_name, %new_name, "settings update after profile rename failed");
+        tracing::warn!(%error, %old_name, "last-used profile cleanup failed");
     }
 }
 

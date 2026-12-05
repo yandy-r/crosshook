@@ -250,6 +250,8 @@ pub enum LibraryEffect {
     /// [`LibraryIntent::ViewModeSaved`]. Saves must apply in the order they
     /// were requested, so the last pick wins.
     SaveViewMode(LibraryViewMode),
+    /// Remember a named selection for startup.
+    RecordLastUsedProfile(String),
 }
 
 /// Favorite saves in flight for one profile.

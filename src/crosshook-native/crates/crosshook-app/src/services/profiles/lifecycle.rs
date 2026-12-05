@@ -311,6 +311,10 @@ impl ProfileMutation for DeleteProfile {
             effects: vec![
                 Effect::InvalidateHealth { name: name.clone() },
                 Effect::ObserveDelete { name: name.clone() },
+                Effect::ReplaceLastUsedProfile {
+                    old_name: name.clone(),
+                    new_name: None,
+                },
             ],
             names: Some(vec![name]),
         })
@@ -419,9 +423,9 @@ impl ProfileMutation for RenameProfile {
         });
         // Last: a poisoned settings mutex panics inside the guarded effects,
         // after the metadata steps, without failing the persisted rename.
-        effects.push(Effect::MoveLastUsedProfile {
+        effects.push(Effect::ReplaceLastUsedProfile {
             old_name,
-            new_name: new_name.clone(),
+            new_name: Some(new_name.clone()),
         });
 
         Ok(Persisted {

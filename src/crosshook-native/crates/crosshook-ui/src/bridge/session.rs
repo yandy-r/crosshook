@@ -9,6 +9,7 @@ use crosshook_app::App;
 use crosshook_view_model::{settings::ControllerChoice, ServiceError};
 
 use super::controller_session::{self, ControllerSession};
+use super::last_used_profile::LastUsedProfileWriter;
 use super::layout_prefs::LayoutWriter;
 use super::pane_prefs::{PaneState, PaneWriter};
 use super::renderer_policy::StartupUi;
@@ -41,7 +42,7 @@ use crate::platform::renderer::RendererPlan;
 use crate::shell::LayoutPrefs;
 
 /// What gpui callbacks may reach: the bootstrapped app, the renderer plan,
-/// the startup display preferences, the layout writer and the pane writer. Every app call goes
+/// the startup display preferences, and the background settings writers. Every app call goes
 /// through tokio, never the foreground thread.
 #[derive(Clone)]
 pub struct Session {
@@ -51,6 +52,7 @@ pub struct Session {
     ui: StartupUi,
     layout_writer: LayoutWriter,
     pane_writer: PaneWriter,
+    last_used_profile: LastUsedProfileWriter,
     /// The controller resolution, fixed by [`Session::resolve_controller`].
     controller: Arc<OnceLock<ControllerSession>>,
     /// Live display preferences (Settings edits land here).
@@ -69,6 +71,8 @@ impl Session {
         mut ui: StartupUi,
     ) -> Self {
         let layout_writer = LayoutWriter::spawn(app.services().settings.clone(), &handle);
+        let last_used_profile =
+            LastUsedProfileWriter::spawn(app.services().settings.clone(), &handle);
         let pane_writer = PaneWriter::spawn(
             app.services().settings.clone(),
             &handle,
@@ -88,6 +92,7 @@ impl Session {
             ui,
             layout_writer,
             pane_writer,
+            last_used_profile,
             controller: Arc::default(),
             live: Arc::new(Mutex::new(live)),
             portal: Arc::new(Mutex::new(PortalAppearance::default())),
@@ -241,6 +246,10 @@ impl Session {
     /// Persists committed pane changes (coalesced, off the UI thread).
     pub fn pane_writer(&self) -> &PaneWriter {
         &self.pane_writer
+    }
+
+    pub(super) fn last_used_profile(&self) -> &LastUsedProfileWriter {
+        &self.last_used_profile
     }
 
     /// The renderer Phase A selected.

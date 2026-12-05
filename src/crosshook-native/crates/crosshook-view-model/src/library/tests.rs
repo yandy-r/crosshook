@@ -626,7 +626,10 @@ fn same_game_profiles_group_by_trimmed_game_name() {
 #[test]
 fn a_renamed_card_keeps_library_selection_while_the_list_reloads() {
     let _ = Script::new(loaded(plain(&["old", "other"])))
-        .step(Intent::Select(Some("old".into())), [])
+        .step(
+            Intent::Select(Some("old".into())),
+            [Effect::RecordLastUsedProfile("old".into())],
+        )
         .step(
             Intent::ProfileRenamed {
                 from: "old".into(),

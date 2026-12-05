@@ -103,9 +103,13 @@ pub(super) fn open(
     options: Options,
     prepare: impl FnOnce(&FixtureApp),
 ) -> Rig {
-    cx.executor().allow_parking();
     let fixture = fixture_app().unwrap();
     prepare(&fixture);
+    open_fixture(cx, options, fixture)
+}
+
+pub(super) fn open_fixture(cx: &mut TestAppContext, options: Options, fixture: FixtureApp) -> Rig {
+    cx.executor().allow_parking();
     let session = fixture_session(&fixture);
     let mut host = fixture_shell_host(&session, None);
     if options.host_tools {

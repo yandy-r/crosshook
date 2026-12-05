@@ -48,6 +48,7 @@ mod hero_trainer;
 pub mod host_tools;
 mod install;
 mod keyed;
+mod last_used_profile;
 mod launch;
 pub mod launch_options;
 mod launcher_export;

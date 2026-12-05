@@ -167,11 +167,13 @@ pub(crate) enum Effect {
         trainer_version: Option<String>,
         human_game_ver: Option<String>,
     },
-    /// Points `settings.last_used_profile` at `new_name` when it named
-    /// `old_name` (rename). Settings only: runs without metadata too. Order
-    /// it last; a panic (poisoned settings mutex) aborts the remaining
-    /// effects.
-    MoveLastUsedProfile { old_name: String, new_name: String },
+    /// Updates `settings.last_used_profile` when it names `old_name`.
+    /// `None` clears it after deletion. Runs without metadata and goes last
+    /// because a poisoned settings mutex would abort the remaining effects.
+    ReplaceLastUsedProfile {
+        old_name: String,
+        new_name: Option<String>,
+    },
     /// Panics when run; exercises the writer's unwind guard in tests.
     #[cfg(test)]
     Panic,
@@ -189,7 +191,7 @@ impl Effect {
             | Self::InvalidateHealth { .. }
             | Self::UpsertPresetOrigin { .. }
             | Self::SeedVersionSnapshot { .. } => true,
-            Self::MoveLastUsedProfile { .. } => false,
+            Self::ReplaceLastUsedProfile { .. } => false,
             #[cfg(test)]
             Self::Panic => false,
         }

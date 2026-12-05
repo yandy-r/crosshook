@@ -122,6 +122,7 @@ impl ViewModel for HeroDetailViewModel {
                     self.show_tab(tab);
                     return Vec::new();
                 }
+                let record = HeroEffect::RecordLastUsedProfile(profile.clone());
                 self.open = Some(OpenHero {
                     game: profile.clone(),
                     app_id: app_id.trim().to_owned(),
@@ -133,6 +134,7 @@ impl ViewModel for HeroDetailViewModel {
                 });
                 self.show_tab(tab);
                 let mut effects = self.reload_profile(Reload::Fresh);
+                effects.push(record);
                 effects.extend(self.reload_metadata(Reload::Fresh));
                 return effects;
             }
@@ -148,8 +150,11 @@ impl ViewModel for HeroDetailViewModel {
                 let name = name.trim().to_owned();
                 match self.open.as_mut() {
                     Some(open) if !name.is_empty() && open.active != name => {
+                        let record = HeroEffect::RecordLastUsedProfile(name.clone());
                         open.active = name;
-                        return self.reload_profile(Reload::Fresh);
+                        let mut effects = self.reload_profile(Reload::Fresh);
+                        effects.push(record);
+                        return effects;
                     }
                     _ => {}
                 }
