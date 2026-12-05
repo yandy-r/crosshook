@@ -462,22 +462,56 @@ fn normal_components(path: &Path) -> Vec<OsString> {
 /// quote). A longer directory that merely starts with `home` (a neighbour such
 /// as `/home/user2`) is left intact. A `/home/<user>` home also covers its
 /// canonical Fedora alias `/var/home/<user>`. A trailing separator on `home` is
-/// ignored, and an empty or root `home` redacts nothing. Lexical: no
-/// environment or filesystem access.
+/// ignored, and an empty or root `home` redacts nothing. `text` is free-form:
+/// dots right after `home` that end the word are sentence punctuation, so
+/// `cannot open /home/user.` is redacted. Use [`redact_home_path`] for a path.
+/// Lexical: no environment or filesystem access.
 #[must_use]
 pub fn redact_home(text: &str, home: &str, placeholder: &str) -> String {
+    redact_home_with(text, home, placeholder, HomeBoundary::Message)
+}
+
+/// Like [`redact_home`], but `path` is a single path, so a dot after `home` is
+/// part of the component: `/home/user./x` is a neighbour of `/home/user` and is
+/// left intact. Only a separator or the end of `path` closes the match.
+/// Lexical: no environment or filesystem access.
+#[must_use]
+pub fn redact_home_path(path: &str, home: &str, placeholder: &str) -> String {
+    redact_home_with(path, home, placeholder, HomeBoundary::Path)
+}
+
+/// How the end of a home-path component is recognized in redaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HomeBoundary {
+    /// Free-form text: trailing dots before a non-name char are punctuation.
+    Message,
+    /// A path: any name char, dots included, extends the component.
+    Path,
+}
+
+fn redact_home_with(text: &str, home: &str, placeholder: &str, boundary: HomeBoundary) -> String {
     let home = home.trim_end_matches(['/', '\\']);
     if home.len() < 2 {
         return text.to_string();
     }
-    let redacted = redact_component_run(text, home, placeholder);
+    let redacted = redact_component_run(text, home, placeholder, boundary);
     match home.strip_prefix("/home/").filter(|user| !user.is_empty()) {
-        Some(user) => redact_component_run(&redacted, &format!("/var/home/{user}"), placeholder),
+        Some(user) => redact_component_run(
+            &redacted,
+            &format!("/var/home/{user}"),
+            placeholder,
+            boundary,
+        ),
         None => redacted,
     }
 }
 
-fn redact_component_run(text: &str, home: &str, placeholder: &str) -> String {
+fn redact_component_run(
+    text: &str,
+    home: &str,
+    placeholder: &str,
+    boundary: HomeBoundary,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     while let Some(offset) = text[cursor..].find(home) {
@@ -487,12 +521,11 @@ fn redact_component_run(text: &str, home: &str, placeholder: &str) -> String {
             .chars()
             .next_back()
             .is_some_and(is_path_name_char);
-        // Trailing dots before a non-name char are sentence punctuation.
-        let after_ok = !text[end..]
-            .trim_start_matches('.')
-            .chars()
-            .next()
-            .is_some_and(is_path_name_char);
+        let after = match boundary {
+            HomeBoundary::Message => text[end..].trim_start_matches('.'),
+            HomeBoundary::Path => &text[end..],
+        };
+        let after_ok = !after.chars().next().is_some_and(is_path_name_char);
         out.push_str(&text[cursor..start]);
         out.push_str(if before_ok && after_ok {
             placeholder

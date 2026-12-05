@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use crosshook_core::fs_util::HomeBoundary;
+
 use super::{
     display_path_tilde_with_home, expand_display_tilde_with_home, sanitize_display_path_with_home,
     sanitize_message_with_home, sanitize_with_home, scrub_generic_home,
@@ -52,14 +54,23 @@ fn home_trailing_separator_and_no_op() {
 
 #[test]
 fn generic_fallback_scrubs_home_paths() {
-    assert_eq!(scrub_generic_home("/home/other/cache"), "$HOME/cache");
     assert_eq!(
-        scrub_generic_home("log at /home/a and /home/b"),
+        scrub_generic_home("/home/other/cache", HomeBoundary::Message),
+        "$HOME/cache"
+    );
+    assert_eq!(
+        scrub_generic_home("log at /home/a and /home/b", HomeBoundary::Message),
         "log at $HOME and $HOME"
     );
     // `/home/` alone (no user component) is left untouched.
-    assert_eq!(scrub_generic_home("see /home/ docs"), "see /home/ docs");
-    assert_eq!(scrub_generic_home("nothing here"), "nothing here");
+    assert_eq!(
+        scrub_generic_home("see /home/ docs", HomeBoundary::Message),
+        "see /home/ docs"
+    );
+    assert_eq!(
+        scrub_generic_home("nothing here", HomeBoundary::Message),
+        "nothing here"
+    );
 }
 
 #[test]
@@ -212,10 +223,19 @@ fn message_invalid_home_falls_back_to_generic() {
 
 #[test]
 fn generic_scrub_handles_var_home() {
-    assert_eq!(scrub_generic_home("/var/home/user/x"), "$HOME/x");
-    assert_eq!(scrub_generic_home("at /var/home/user."), "at $HOME.");
+    assert_eq!(
+        scrub_generic_home("/var/home/user/x", HomeBoundary::Message),
+        "$HOME/x"
+    );
+    assert_eq!(
+        scrub_generic_home("at /var/home/user.", HomeBoundary::Message),
+        "at $HOME."
+    );
     // `/var` not at a boundary is a different word.
-    assert_eq!(scrub_generic_home("x/var/home/u"), "x/var/home/u");
+    assert_eq!(
+        scrub_generic_home("x/var/home/u", HomeBoundary::Message),
+        "x/var/home/u"
+    );
 }
 
 #[test]
@@ -304,5 +324,84 @@ fn expand_display_tilde_inverts_the_display_form_only() {
     assert_eq!(
         expand_display_tilde_with_home(&shown, home),
         "/home/user/a b/c"
+    );
+}
+
+#[test]
+fn display_path_keeps_dot_final_neighbour_distinct() {
+    // `/home/user.` is its own directory, not home followed by punctuation.
+    let home = Some(Path::new("/home/user"));
+    for neighbour in [
+        "/home/user./x",
+        "/home/user..",
+        "/home/user.",
+        "/var/home/user./x",
+    ] {
+        assert_eq!(
+            sanitize_display_path_with_home(Path::new(neighbour), home),
+            neighbour
+        );
+    }
+    assert_ne!(
+        sanitize_display_path_with_home(Path::new("/home/user./x"), home),
+        sanitize_display_path_with_home(Path::new("/home/user/x"), home)
+    );
+    // Home itself, a dot-final home and its alias are still redacted whole.
+    assert_eq!(
+        sanitize_display_path_with_home(Path::new("/home/user/x."), home),
+        "$HOME/x."
+    );
+    assert_eq!(
+        sanitize_display_path_with_home(Path::new("/home/user./x"), Some(Path::new("/home/user."))),
+        "$HOME/x"
+    );
+    assert_eq!(
+        sanitize_display_path_with_home(
+            Path::new("/var/home/user./x"),
+            Some(Path::new("/home/user."))
+        ),
+        "$HOME/x"
+    );
+}
+
+#[test]
+fn display_path_generic_fallback_redacts_dot_final_component_whole() {
+    // Without a home, the whole other-user component (dots included) is private.
+    for home in [None, Some(Path::new(""))] {
+        assert_eq!(
+            sanitize_display_path_with_home(Path::new("/home/other./x"), home),
+            "$HOME/x"
+        );
+        assert_eq!(
+            sanitize_display_path_with_home(Path::new("/var/home/other."), home),
+            "$HOME"
+        );
+        for navigation in ["/home/../etc", "/home/./x"] {
+            assert_eq!(
+                sanitize_display_path_with_home(Path::new(navigation), home),
+                navigation
+            );
+        }
+        // Only `.` and `..` are navigation; `...` is a real directory name.
+        assert_eq!(
+            sanitize_display_path_with_home(Path::new("/home/.../x"), home),
+            "$HOME/x"
+        );
+    }
+}
+
+#[test]
+fn message_keeps_sentence_final_home_punctuation_redacted() {
+    for message in ["cannot open /home/user.", "cannot open /home/user..."] {
+        let out = sanitize_message_with_home(message, "/home/user");
+        assert!(out.starts_with("cannot open $HOME."), "{out}");
+        assert!(!out.contains("user"), "{out}");
+    }
+    // Free-form text stays privacy-first: a dot-final neighbour never leaks.
+    let out = sanitize_message_with_home("cannot open /home/user./x", "/home/user");
+    assert!(!out.contains("user"), "{out}");
+    assert_eq!(
+        sanitize_message_with_home("cannot open /var/home/user.", "/home/user"),
+        "cannot open $HOME."
     );
 }
