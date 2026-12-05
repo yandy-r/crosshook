@@ -172,7 +172,7 @@ pub fn read_pga_games(root: &Path) -> Result<Vec<PgaGame>, LutrisImportError> {
     let contained = pinned
         .open_file(Path::new("pga.db"))
         .map_err(|_| containment())?;
-    let conn = open_pga_snapshot(&pinned, contained.file)?;
+    let conn = open_pga_snapshot(&pinned, &contained.path, contained.file)?;
 
     let mut stmt = conn
         .prepare("SELECT name, runner, directory, configpath FROM games LIMIT ?1")
