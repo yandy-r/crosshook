@@ -327,3 +327,34 @@ async fn unreadable_settings_fail_closed_for_legacy_install() {
     assert_eq!(harness.catalog.calls.load(Ordering::SeqCst), 0);
     harness.assert_rejected();
 }
+
+#[tokio::test]
+async fn app_shutdown_stops_a_running_legacy_proton_install() {
+    use std::time::Duration;
+
+    let app = crate::App::with_handle(tokio::runtime::Handle::current());
+    let gate = Arc::new(Notify::new());
+    let harness = Harness::with_jobs(Mode::Gated(Arc::clone(&gate)), app.jobs().clone());
+    let service = harness.service.clone();
+    let legacy =
+        tokio::spawn(async move { service.install_version(request("GE-Proton9-21")).await });
+
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while harness.installer.calls.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("legacy install did not start");
+
+    let stopped = app.shutdown(Duration::from_secs(2)).await;
+    // Release the fake even when running this regression against the old code.
+    if !stopped {
+        gate.notify_one();
+    }
+    let result = legacy.await.unwrap().unwrap();
+    assert!(stopped, "legacy install held up app shutdown");
+    assert_eq!(result.error_kind, Some(ProtonUpInstallErrorKind::Cancelled));
+    assert!(!result.success);
+    assert!(result.installed_path.is_none());
+}

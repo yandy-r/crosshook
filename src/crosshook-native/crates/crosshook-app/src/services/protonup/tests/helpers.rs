@@ -304,20 +304,27 @@ impl Harness {
     /// Harness with [`ge_catalog`], an installer in `mode` and a root source
     /// trusting `<root>/Steam` with its `compatibilitytools.d` as install root.
     pub(super) fn new(mode: Mode) -> Self {
-        Self::build(mode, None)
+        Self::with_jobs(mode, JobRegistry::default())
+    }
+
+    pub(super) fn with_jobs(mode: Mode, jobs: JobRegistry) -> Self {
+        Self::build(mode, None, jobs)
     }
 
     /// Like [`Harness::new`] but with `roots` as the root source (built from
     /// the harness tempdir by `roots`).
     pub(super) fn with_roots(mode: Mode, roots: impl FnOnce(&Path) -> FakeRoots + 'static) -> Self {
-        Self::build(mode, Some(Box::new(roots)))
+        Self::build(mode, Some(Box::new(roots)), JobRegistry::default())
     }
 
-    fn build(mode: Mode, roots: Option<Box<dyn FnOnce(&Path) -> FakeRoots>>) -> Self {
+    fn build(
+        mode: Mode,
+        roots: Option<Box<dyn FnOnce(&Path) -> FakeRoots>>,
+        jobs: JobRegistry,
+    ) -> Self {
         let root = tempfile::tempdir().unwrap();
         let settings = SettingsStore::with_base_path(root.path().join("config"));
         let metadata = MetadataStore::open_in_memory().unwrap();
-        let jobs = JobRegistry::default();
         let steam = SteamService::new(metadata.clone(), settings.clone());
         let catalog = Arc::new(FakeCatalog::new(ge_catalog()));
         let installer = Arc::new(FakeInstaller::new(mode, root.path().to_path_buf()));

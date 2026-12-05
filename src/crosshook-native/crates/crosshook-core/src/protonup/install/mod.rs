@@ -5,17 +5,12 @@
 //! All host-tool execution is in-process (tar/flate2/xz2); no `Command::new` calls
 //! for blocked tools appear here (ADR-0001 compliance).
 //!
-//! Known limitation: archive extraction is offloaded to `spawn_blocking`, but the
-//! synchronous tar loop in [`archive::extract_tar_read_sync`] does not observe
-//! cancellation mid-extract. For large archives, cancellation is only seen
-//! before or after extraction completes. A full fix requires a streaming async
-//! tar extractor, or explicitly checking `cancel.is_cancelled()` between
-//! archive entries.
-
 mod archive;
+mod cancel;
 mod download;
 mod errors;
 mod orchestrator;
+mod publish;
 mod validation;
 
 #[cfg(test)]
