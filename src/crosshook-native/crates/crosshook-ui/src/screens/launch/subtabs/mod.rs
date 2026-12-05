@@ -91,12 +91,12 @@ use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
-use crosshook_widgets::form::{Tab, TabStrip};
+use crosshook_widgets::form::{Tab, TabScroll, TabStrip};
 use crosshook_widgets::overlay::Politeness;
 use crosshook_widgets::theme::{styles::Tone, Theme};
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    ParentElement as _, Styled as _, Subscription, Window,
 };
 
 use crate::bridge::{SteamPreviewRequest, UiEvent};
@@ -153,6 +153,8 @@ pub struct LaunchSubTabs {
     announced: Option<String>,
     /// A history restore for a profile not shown yet: `(profile, tab)`.
     pending_restore: Option<(String, LaunchSubTab)>,
+    /// The strip's sideways scroll at a column narrower than its tabs (YAN-3230).
+    tab_scroll: TabScroll,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -231,6 +233,7 @@ impl LaunchSubTabs {
             offline_concern: false,
             announced: None,
             pending_restore: None,
+            tab_scroll: TabScroll::default(),
             _subscriptions: subscriptions,
         };
         this.sync_gamescope_session(cx);
@@ -428,6 +431,7 @@ impl LaunchSubTabs {
             steam_options,
             merged,
             overlays,
+            tab_scroll,
         ) = {
             let this = tabs.read(cx);
             let Some(strip) = &this.strip else {
@@ -444,6 +448,7 @@ impl LaunchSubTabs {
                 this.steam_options.clone(),
                 chip::read(this, cx),
                 this.host.overlays.clone(),
+                this.tab_scroll.clone(),
             )
         };
         let select = tabs.clone();
@@ -459,6 +464,7 @@ impl LaunchSubTabs {
         )
         .label(TABS_LABEL)
         .zone(Zone::Content)
+        .scroll(&tab_scroll)
         .on_select(move |&tab, window, cx| match &route {
             Some(route) if select.read(cx).selected() != Some(tab) => route(tab, window, cx),
             _ => select.update(cx, |this, cx| this.select(tab, cx)),
@@ -524,14 +530,12 @@ impl LaunchSubTabs {
             .debug_selector(|| "launch.options".into())
             .child(hidden_heading("launch.options.heading", HEADING))
             .children(steam_warning)
-            // A column narrower than the strip (the deck bucket) scrolls it
-            // sideways instead of squeezing the tabs (M3-08).
+            // A column narrower than the strip (the deck bucket at a raised UI
+            // scale) scrolls the strip sideways (`TabScroll`, YAN-3230).
             .child(
                 div()
-                    .id("launch.tabs")
                     .debug_selector(|| "launch.tabs".into())
                     .w_full()
-                    .overflow_x_scroll()
                     .child(strip),
             )
             .child(

@@ -24,10 +24,15 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let (tab, tabs, scroll) = {
+    let (tab, tabs, scroll, tab_scroll) = {
         let s = screen.read(cx);
         match s.vm.tab() {
-            Some(tab) => (tab, s.vm.visible_tabs(), s.scroll.clone()),
+            Some(tab) => (
+                tab,
+                s.vm.visible_tabs(),
+                s.scroll.clone(),
+                s.tab_scroll.clone(),
+            ),
             None => return div().into_any_element(),
         }
     };
@@ -40,6 +45,7 @@ pub fn build(
     )
     .label(TABS_LABEL)
     .zone(Zone::Content)
+    .scroll(&tab_scroll)
     .on_select(move |&t, window, cx| {
         select.update(cx, |s, cx| s.request_tab(t, window, cx));
     })

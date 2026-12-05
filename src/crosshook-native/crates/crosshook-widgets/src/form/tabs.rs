@@ -3,13 +3,16 @@
 //! select it; Home and End go to the first and last enabled tab; Enter, Space and click select.
 //! The arrows across the strip keep normal focus-layer navigation. The strip is one Tab stop, its
 //! selected tab (roving tab stop), so Tab enters on the selected tab and the next Tab leaves.
+//! A horizontal strip given a [`TabScroll`] scrolls sideways when its column is narrower than
+//! its tabs, and keeps the tab the user moves to in view.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
     actions, div, prelude::FluentBuilder as _, AnyElement, App, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
@@ -85,6 +88,42 @@ impl<K> Tab<K> {
 
 type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 
+/// Sideways scrolling for a horizontal [`TabStrip`] in a column narrower than its tabs. The
+/// screen keeps one per strip and passes it every frame with [`TabStrip::scroll`].
+///
+/// The strip becomes its own scroll container. Horizontal scrolling (shift+wheel, which gpui
+/// turns into a horizontal delta on X11 and Wayland, or a touchpad) scrolls it; a plain
+/// vertical wheel is left to the page around it, as a browser does, and a horizontal scroll the
+/// strip takes does not also reach the page (which would turn it into a vertical scroll).
+/// Whenever
+/// the focused tab or the selection changes, the focused tab (else the selected one) is
+/// scrolled into view. A frame where neither changed leaves the offset alone, so a scroll
+/// the user made sticks. Where the tabs fit there is nothing to scroll and nothing moves.
+#[derive(Clone, Default)]
+pub struct TabScroll {
+    handle: ScrollHandle,
+    /// `(focused, selected)` tab indexes the last frame revealed for.
+    revealed: Rc<Cell<Option<(Option<usize>, Option<usize>)>>>,
+}
+
+impl TabScroll {
+    /// The strip's scroll handle (its offset and extent).
+    pub fn handle(&self) -> &ScrollHandle {
+        &self.handle
+    }
+
+    /// Scrolls the focused tab, else the selected one, into view when either changed.
+    fn follow(&self, focused: Option<usize>, selected: Option<usize>) {
+        let key = Some((focused, selected));
+        if self.revealed.replace(key) == key {
+            return;
+        }
+        if let Some(index) = focused.or(selected) {
+            self.handle.scroll_to_item(index);
+        }
+    }
+}
+
 /// A stateless tab strip: the selection lives in the screen's view-model, which passes it in
 /// every frame and updates it from `on_select`.
 ///
@@ -98,6 +137,7 @@ pub struct TabStrip<K> {
     zone: Zone,
     on_select: Option<OnSelect<K>>,
     tint: Option<(gpui::Hsla, gpui::Hsla)>,
+    scroll: Option<TabScroll>,
 }
 
 impl<K: Clone + PartialEq + 'static> TabStrip<K> {
@@ -111,6 +151,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             zone: Zone::Content,
             on_select: None,
             tint: None,
+            scroll: None,
         }
     }
 
@@ -135,6 +176,13 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
     /// the theme's accent and AccentSoft when absent.
     pub fn tint(mut self, accent: gpui::Hsla, selected_background: gpui::Hsla) -> Self {
         self.tint = Some((accent, selected_background));
+        self
+    }
+
+    /// Scrolls a horizontal strip sideways in a column narrower than its tabs (see
+    /// [`TabScroll`]). Ignored by a vertical strip.
+    pub fn scroll(mut self, scroll: &TabScroll) -> Self {
+        self.scroll = Some(scroll.clone());
         self
     }
 
@@ -165,8 +213,18 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             .position(|tab| tab.key == self.selected && !tab.disabled)
             .or_else(|| target(&mover.enabled, None, Move::First));
         let vertical = self.orientation == Orientation::Vertical;
+        let scroll = self.scroll.filter(|_| !vertical);
+        if let Some(scroll) = &scroll {
+            let focused = mover
+                .handles
+                .iter()
+                .position(|handle| handle.is_focused(window));
+            let selected = self.tabs.iter().position(|tab| tab.key == self.selected);
+            scroll.follow(focused, selected);
+        }
         let mut strip = div()
             .id(gpui::ElementId::Name(format!("tabs:{prefix}").into()))
+            .debug_selector(|| format!("tabs:{prefix}"))
             .role(gpui::Role::TabList)
             .aria_label(self.label.clone())
             .aria_orientation(if vertical {
@@ -179,7 +237,22 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             )
             .flex()
             .when(vertical, gpui::Styled::flex_col)
-            .gap(theme.spacing(4.0));
+            .gap(theme.spacing(4.0))
+            .when_some(scroll, |strip, scroll| {
+                let handle = scroll.handle.clone();
+                strip
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .track_scroll(&scroll.handle)
+                    // Runs after the strip's own scroll listener (bubble order is reverse
+                    // registration), so the strip has already moved.
+                    .on_scroll(move |event, window, cx| {
+                        let delta = event.delta.pixel_delta(window.line_height());
+                        if handle.max_offset().x > gpui::px(0.) && delta.x.abs() > delta.y.abs() {
+                            cx.stop_propagation();
+                        }
+                    })
+            });
         let (prev, next, first, last) = (mover.clone(), mover.clone(), mover.clone(), mover);
         strip = strip
             .on_action(move |_: &PrevTab, window, cx| prev.go(Move::By(-1), window, cx))
