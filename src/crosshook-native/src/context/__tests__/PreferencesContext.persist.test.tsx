@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider, usePreferencesContext } from '@/context/PreferencesContext';
 import { renderWithMocks } from '@/test/render';
@@ -13,13 +14,20 @@ const DISK_FULL = 'failed to write settings: No space left on device (os error 2
 
 function PersistProbe() {
   const { persistSettings, settingsError } = usePreferencesContext();
+  const [outcome, setOutcome] = useState('');
   return (
     <div>
       <span data-testid="settings-error">{settingsError ?? ''}</span>
+      <span data-testid="outcome">{outcome}</span>
       <button
         type="button"
         data-testid="persist"
-        onClick={() => void persistSettings({ offline_mode: true }).catch(() => {})}
+        onClick={() =>
+          void persistSettings({ offline_mode: true }).then(
+            () => setOutcome('resolved'),
+            () => setOutcome('rejected')
+          )
+        }
       >
         persist
       </button>
@@ -54,6 +62,7 @@ describe('PreferencesContext persistSettings errors', () => {
     await waitFor(() => {
       expect(screen.getByTestId('settings-error')).toHaveTextContent('No space left on device');
     });
+    expect(screen.getByTestId('outcome')).toHaveTextContent('rejected');
   });
 
   it('clears settingsError after a later save succeeds', async () => {
@@ -76,5 +85,6 @@ describe('PreferencesContext persistSettings errors', () => {
     await waitFor(() => {
       expect(screen.getByTestId('settings-error')).toBeEmptyDOMElement();
     });
+    expect(screen.getByTestId('outcome')).toHaveTextContent('resolved');
   });
 });
