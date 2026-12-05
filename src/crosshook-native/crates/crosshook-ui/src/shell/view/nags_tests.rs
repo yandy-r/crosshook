@@ -342,6 +342,10 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
     focus(&view, cx, RESET_TIPS_ID);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
+    // The alert may wait for the announcer's gap after a status shown just before it.
+    cx.executor()
+        .advance_clock(crosshook_widgets::a11y::LiveConfig::default().region_gap);
+    cx.run_until_parked();
     assert_eq!(
         calls(&script),
         ["load", "reset"],
