@@ -3,6 +3,7 @@ mod import;
 mod map;
 mod parse;
 mod paths;
+mod pga_lock;
 mod pga_snapshot;
 mod runner;
 mod types;

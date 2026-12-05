@@ -10,7 +10,7 @@ use crate::profile::lutris_import::paths::{
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
-fn write_pga_db(root: &Path, games: &[(&str, &str, &str, &str, &str)]) {
+pub(super) fn write_pga_db(root: &Path, games: &[(&str, &str, &str, &str, &str)]) {
     let db_path = root.join("pga.db");
     let conn = Connection::open(&db_path).expect("open pga.db fixture");
     conn.execute_batch(
@@ -151,27 +151,6 @@ fn read_pga_games_returns_rows_from_fixture_db() {
             configpath: Some("test-game".to_string()),
         }]
     );
-}
-
-#[test]
-fn read_pga_games_reads_a_wal_mode_database() {
-    let tmp = TempDir::new().expect("tempdir");
-    write_pga_db(
-        tmp.path(),
-        &[("Wal Game", "wal-game", "wine", "/games/wal", "wal-game")],
-    );
-    let conn = Connection::open(tmp.path().join("pga.db")).expect("reopen fixture");
-    let mode: String = conn
-        .query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))
-        .expect("switch to WAL");
-    assert_eq!(mode, "wal");
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-        .expect("checkpoint");
-
-    let games = read_pga_games(tmp.path()).expect("read WAL pga games");
-    assert_eq!(games.len(), 1);
-    assert_eq!(games[0].name, "Wal Game");
-    drop(conn);
 }
 
 #[test]
