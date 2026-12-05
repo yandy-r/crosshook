@@ -2,10 +2,9 @@
 //! or held like the other sections').
 
 use crosshook_view_model::launch::options::MangoHudRecord;
-use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
-use super::fake::Fake;
+use super::fake::{refused, Fake};
 use crate::bridge::{mangohud_test_load, MangoHudLoad, MangoHudSaveJob, MangoHudSaveOutcome};
 
 impl Fake {
@@ -21,11 +20,15 @@ impl Fake {
     }
 
     pub(super) fn mangohud_outcome(&self, job: MangoHudSaveJob) -> MangoHudSaveOutcome {
+        let current = self.mangohud_load(&job.name).revision;
         let mut backend = self.0.borrow_mut();
-        if backend.changed && !job.keep_mine {
-            return MangoHudSaveOutcome::ChangedOnDisk {
-                revision: RevisionHash::new("disk".to_owned()),
-            };
+        if let Some(revision) = refused(
+            backend.changed,
+            job.expected.as_ref(),
+            job.keep_mine,
+            &current,
+        ) {
+            return MangoHudSaveOutcome::ChangedOnDisk { revision };
         }
         if std::mem::take(&mut backend.fail) {
             return MangoHudSaveOutcome::Failed(ServiceError::new(

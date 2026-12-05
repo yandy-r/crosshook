@@ -70,6 +70,7 @@ pub trait SectionAutosaveHost: Sized + 'static {
     ) {
         let effects = {
             let runner = self.autosave();
+            runner.disk = Some(revision.clone());
             // A reload of the profile the machine asked for answers it by id.
             let reload_id = runner
                 .pending_reload
@@ -188,6 +189,9 @@ pub trait SectionAutosaveHost: Sized + 'static {
         adopt(self, cx);
         let effects = {
             let runner = self.autosave();
+            // The file is now what this write left, whatever the machine's base: a
+            // section write does not rebase the machine.
+            runner.disk = Some(revision.clone());
             let now = runner.now(cx);
             let mut effects = runner.machine.apply(
                 AutosaveEvent::SaveSucceeded {
@@ -225,6 +229,7 @@ pub trait SectionAutosaveHost: Sized + 'static {
         };
         let effects = {
             let runner = self.autosave();
+            runner.disk = Some(revision.clone());
             let now = runner.now(cx);
             let mut effects = runner.machine.apply(
                 AutosaveEvent::ExternalChange(ExternalChange {

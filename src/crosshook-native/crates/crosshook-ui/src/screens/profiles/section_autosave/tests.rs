@@ -414,3 +414,45 @@ fn a_write_of_a_profile_the_view_left_is_dropped(cx: &mut TestAppContext) {
         "a dropped write settles nothing"
     );
 }
+
+/// A dedicated section write (Optimizations, Gamescope, MangoHud, Command
+/// Arguments) leaves the machine's base alone by design; the runner must still
+/// expect the file as its own write left it, or the next write is refused as
+/// an outside change (YAN-3032). Its echo, tagged with the write's origin, is
+/// recognised and changes nothing.
+#[gpui::test]
+fn a_section_write_after_a_committed_one_expects_the_committed_file(cx: &mut TestAppContext) {
+    let (host, backend) = host(cx);
+    host.update(cx, |host, cx| host.load("r1", cx));
+    for (revision, echo_first) in [("gs-1", true), ("gs-2", false)] {
+        host.update(cx, |host, cx| {
+            host.section_edited(AutosaveSection::Gamescope, rev(revision), cx);
+            host.section_flush(cx);
+        });
+        let id = saves(&backend).last().expect("a write").id;
+        let own_echo = ExternalChange {
+            origin_save_id: Some(id),
+            ..change("committed")
+        };
+        if echo_first {
+            host.update(cx, |host, cx| host.section_external(own_echo.clone(), cx));
+        }
+        cx.run_until_parked();
+        if !echo_first {
+            host.update(cx, |host, cx| host.section_external(own_echo, cx));
+        }
+    }
+    let started = saves(&backend);
+    assert_eq!(started.len(), 2);
+    assert_eq!(started[0].expected, Some(rev("r1")));
+    assert_eq!(started[1].expected, Some(rev("committed")));
+    assert_eq!(
+        read(&host, cx, |h| h.autosave.base_revision().cloned()),
+        Some(rev("committed"))
+    );
+    assert!(
+        read(&host, cx, |h| h.reloads.is_empty()),
+        "own echoes reload nothing"
+    );
+    assert!(!read(&host, cx, |h| h.conflict));
+}

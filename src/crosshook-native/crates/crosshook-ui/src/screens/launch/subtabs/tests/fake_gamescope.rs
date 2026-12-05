@@ -2,10 +2,9 @@
 //! or held like the other sections').
 
 use crosshook_view_model::launch::options::GamescopeRecord;
-use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
-use super::fake::Fake;
+use super::fake::{refused, Fake};
 use crate::bridge::{gamescope_test_load, GamescopeLoad, GamescopeSaveJob, GamescopeSaveOutcome};
 
 impl Fake {
@@ -21,11 +20,15 @@ impl Fake {
     }
 
     pub(super) fn gamescope_outcome(&self, job: GamescopeSaveJob) -> GamescopeSaveOutcome {
+        let current = self.gamescope_load(&job.name).revision;
         let mut backend = self.0.borrow_mut();
-        if backend.changed && !job.keep_mine {
-            return GamescopeSaveOutcome::ChangedOnDisk {
-                revision: RevisionHash::new("disk".to_owned()),
-            };
+        if let Some(revision) = refused(
+            backend.changed,
+            job.expected.as_ref(),
+            job.keep_mine,
+            &current,
+        ) {
+            return GamescopeSaveOutcome::ChangedOnDisk { revision };
         }
         if std::mem::take(&mut backend.fail) {
             return GamescopeSaveOutcome::Failed(ServiceError::new(

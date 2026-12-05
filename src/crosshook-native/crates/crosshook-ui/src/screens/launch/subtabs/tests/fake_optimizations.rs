@@ -6,10 +6,9 @@ use std::future::ready;
 
 use crosshook_view_model::launch::options::optimizations::presets::bundled_key;
 use crosshook_view_model::launch::options::OptimizationsRecord;
-use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
-use super::fake::Fake;
+use super::fake::{refused, Fake};
 use crate::bridge::{
     optimizations_test_load, LocalFuture, OptimizationPresetAction, OptimizationsLoad,
     OptimizationsSaveJob, OptimizationsSaveOutcome,
@@ -31,11 +30,15 @@ impl Fake {
         &self,
         job: OptimizationsSaveJob,
     ) -> OptimizationsSaveOutcome {
+        let current = self.optimizations_load(&job.name).revision;
         let mut backend = self.0.borrow_mut();
-        if backend.changed && !job.keep_mine {
-            return OptimizationsSaveOutcome::ChangedOnDisk {
-                revision: RevisionHash::new("disk".to_owned()),
-            };
+        if let Some(revision) = refused(
+            backend.changed,
+            job.expected.as_ref(),
+            job.keep_mine,
+            &current,
+        ) {
+            return OptimizationsSaveOutcome::ChangedOnDisk { revision };
         }
         if std::mem::take(&mut backend.fail) {
             return OptimizationsSaveOutcome::Failed(ServiceError::new(
