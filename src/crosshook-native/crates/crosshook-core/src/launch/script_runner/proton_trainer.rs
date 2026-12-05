@@ -12,7 +12,7 @@ use super::umu::{
 use crate::launch::runtime_helpers::{
     build_direct_proton_command_with_wrappers_in_directory,
     build_proton_command_with_gamescope_pid_capture_in_directory_inner,
-    collect_pressure_vessel_paths, host_environment_map, is_unshare_net_available,
+    collect_pressure_vessel_paths, is_unshare_net_available, launch_environment_map,
     merge_runtime_proton_into_map, merge_steam_app_id_into_map,
     resolve_effective_working_directory, ProtonInvocation,
 };
@@ -115,7 +115,7 @@ pub(crate) fn build_proton_trainer_command_inner(
         request.steam.steam_client_install_path.trim(),
     );
 
-    let mut env = host_environment_map();
+    let mut env = launch_environment_map(flatpak, &request.custom_env_vars);
     merge_runtime_proton_into_map(
         &mut env,
         request.runtime.prefix_path.trim(),

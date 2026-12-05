@@ -30,13 +30,9 @@ pub(super) fn assert_diagnostic_sections(
     built: &Executed,
 ) {
     let removed = removed_env(command);
-    if case.flatpak {
-        assert_eq!(removed, Vec::<String>::new(), "flatpak removes: {case:?}");
-    } else {
-        let mut cleared = preview.cleared_variables.clone();
-        cleared.sort();
-        assert_eq!(cleared, removed, "cleared_variables: {case:?}");
-    }
+    let mut cleared = preview.cleared_variables.clone();
+    cleared.sort();
+    assert_eq!(cleared, removed, "cleared_variables: {case:?}");
     for key in &preview.cleared_variables {
         assert!(
             !built.environment.contains_key(key),

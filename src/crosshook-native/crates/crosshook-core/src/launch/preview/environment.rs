@@ -3,7 +3,7 @@ use super::types::{EnvVarSource, PreviewEnvVar};
 use crate::launch::optimizations::LaunchDirectives;
 use crate::launch::request::LaunchRequest;
 use crate::launch::runtime_helpers::{
-    collect_pressure_vessel_paths, env_value, launch_steam_app_id,
+    collect_pressure_vessel_paths, env_value, flatpak_launch_gpu_selectors, launch_steam_app_id,
     resolve_host_dbus_session_bus_address, resolve_host_x11_display, DEFAULT_HOST_PATH,
     STEAM_APP_ID_ENV_KEYS,
 };
@@ -16,7 +16,7 @@ use crate::launch::script_runner::{
 /// `DISPLAY`/`XAUTHORITY` follow the launch builders' resolution
 /// ([`resolve_host_x11_display`]): the host session's values, and no entry at
 /// all when none is known (never an empty `DISPLAY`).
-pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
+pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>, flatpak_host_launch: bool) {
     const DEFAULT_SHELL: &str = "/bin/bash";
     let host_vars: &[(&str, &str)] = &[
         ("HOME", ""),
@@ -49,6 +49,9 @@ pub(super) fn collect_host_environment(env: &mut Vec<PreviewEnvVar>) {
         "DBUS_SESSION_BUS_ADDRESS",
         resolve_host_dbus_session_bus_address(),
     ));
+    if flatpak_host_launch {
+        env.extend(flatpak_launch_gpu_selectors().map(|(key, value)| host(key, value)));
+    }
 }
 
 /// Collects Proton runtime environment variables for `proton_run` launches.

@@ -10,7 +10,7 @@ use super::common::{
 };
 use super::proton_resolution::resolve_launch_proton_path;
 use crate::launch::runtime_helpers::{
-    build_gamescope_args, host_environment_map, is_unshare_net_available,
+    build_gamescope_args, is_unshare_net_available, launch_environment_map,
     merge_optimization_and_custom_into_map,
 };
 use crate::launch::{resolve_launch_directives_for_method, LaunchRequest, METHOD_PROTON_RUN};
@@ -68,7 +68,7 @@ pub fn build_helper_command(
         METHOD_PROTON_RUN,
     )
     .map_err(validation_error_to_io_error)?;
-    let mut env = host_environment_map();
+    let mut env = launch_environment_map(platform::is_flatpak(), &request.custom_env_vars);
     merge_steam_helper_env_into(&mut env, request);
     merge_optimization_and_custom_into_map(&mut env, &directives.env, &BTreeMap::new());
     let trainer_gamescope = request.resolved_trainer_gamescope();

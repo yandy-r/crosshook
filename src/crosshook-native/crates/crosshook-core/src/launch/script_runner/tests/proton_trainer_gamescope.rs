@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::support::write_executable_file;
 use crate::launch::runtime_helpers::FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT;
+use crate::launch::script_runner::build_proton_game_command_inner;
 use crate::launch::script_runner::gamescope_pid_capture_path;
 use crate::launch::script_runner::proton_trainer::{
     build_proton_trainer_command_inner, steam_trainer_request,
@@ -119,6 +120,88 @@ fn flatpak_proton_run_trainer_with_gamescope_writes_the_watchdog_capture_file() 
     assert_eq!(
         capture_argument(&args),
         Some(expected_capture(&fixture.log_path).as_str())
+    );
+}
+
+#[test]
+fn flatpak_launch_arguments_forward_only_set_gpu_selectors() {
+    const CHILD: &str = "CROSSHOOK_TEST_GPU_SELECTORS_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        // Give this test a private environment without changing any other test's inputs.
+        let cache = tempfile::tempdir().expect("test cache");
+        for (mesa, dri) in [(Some("1002:7550"), Some("pci-0000_0a_00_0!")), (None, None)] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child.args([
+                "--exact",
+                concat!(
+                    module_path!(),
+                    "::flatpak_launch_arguments_forward_only_set_gpu_selectors"
+                )
+                .split_once("::")
+                .unwrap()
+                .1,
+            ]);
+            child
+                .env(CHILD, "1")
+                .env("XDG_CACHE_HOME", cache.path())
+                .env("WGPU_BACKEND", "gl");
+            for (key, value) in [("MESA_VK_DEVICE_SELECT", mesa), ("DRI_PRIME", dri)] {
+                if let Some(value) = value {
+                    child.env(key, value);
+                } else {
+                    child.env_remove(key);
+                }
+            }
+            let output = child.output().expect("run test with isolated environment");
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        return;
+    }
+
+    let fixture = steam_trainer_fixture(true);
+    let mut request = steam_trainer_request(&fixture.request);
+    request.gamescope = request.trainer_gamescope.clone().unwrap();
+    let trainer = build_proton_trainer_command_inner(&request, &fixture.log_path, true, true)
+        .expect("Flatpak trainer command");
+    request.launch_trainer_only = false;
+    request.launch_game_only = true;
+    let game = build_proton_game_command_inner(&request, &fixture.log_path, true)
+        .expect("Flatpak game command");
+
+    for command in [trainer, game] {
+        assert_eq!(command.as_std().get_program(), "flatpak-spawn");
+        let args = args(&command);
+        assert!(args.iter().any(|arg| arg == "--clear-env"));
+        for key in ["MESA_VK_DEVICE_SELECT", "DRI_PRIME", "WGPU_BACKEND"] {
+            let prefix = format!("--env={key}=");
+            let forwarded = args.iter().find_map(|arg| arg.strip_prefix(&prefix));
+            let expected = std::env::var(key).ok().filter(|_| key != "WGPU_BACKEND");
+            assert_eq!(forwarded, expected.as_deref(), "{key}");
+        }
+    }
+
+    request
+        .custom_env_vars
+        .insert("MESA_VK_DEVICE_SELECT".to_owned(), "1002:7550!".to_owned());
+    let command = build_proton_game_command_inner(&request, &fixture.log_path, true)
+        .expect("Flatpak game with profile override");
+    let args = args(&command);
+    assert!(!args.iter().any(|arg| {
+        arg.starts_with("--env=MESA_VK_DEVICE_SELECT=") || arg.contains("1002:7550!")
+    }));
+    let env_file = args
+        .iter()
+        .find(|arg| arg.contains("crosshook-host-env-"))
+        .expect("private profile environment file");
+    assert_eq!(
+        fs::read_to_string(env_file).expect("profile environment"),
+        "MESA_VK_DEVICE_SELECT='1002:7550!'\n"
     );
 }
 
