@@ -97,6 +97,21 @@ async fn profile_launcher(
         .await
 }
 
+/// [`profile_launcher`] for a request that will be exported: a settings
+/// load failure is an error instead of the `Auto` fallback.
+async fn profile_launcher_for_export(
+    app: &BootstrappedApp,
+    paths: Option<(String, String)>,
+    profile: String,
+    name: String,
+) -> Result<Option<ProfileLauncher>, AppError> {
+    let (steam, home) = host_paths(app, paths).await;
+    app.services()
+        .launcher_export
+        .profile_launcher_for_export(profile, Some(name), steam, home)
+        .await
+}
+
 fn service(app: &BootstrappedApp) -> LauncherExportService {
     app.services().launcher_export.clone()
 }
@@ -162,7 +177,7 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
             E::Export { profile, name } => {
                 let work = self.run(async move {
                     let launcher =
-                        exporting(profile_launcher(&app, paths, profile, Some(name)).await?)?;
+                        exporting(profile_launcher_for_export(&app, paths, profile, name).await?)?;
                     let service = service(&app);
                     service.validate(launcher.request.clone()).await?;
                     service.export(launcher.request).await

@@ -6,6 +6,7 @@ mod list;
 mod paths;
 mod preview;
 mod profile;
+mod settings;
 
 pub use paths::derive_target_home_path;
 pub use profile::{
