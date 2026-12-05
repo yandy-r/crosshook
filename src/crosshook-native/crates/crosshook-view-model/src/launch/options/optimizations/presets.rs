@@ -151,6 +151,22 @@ impl PresetMenu {
     pub fn is_empty(&self) -> bool {
         self.groups.is_empty()
     }
+
+    /// The groups flattened for a plain select: `(value, label)` with the
+    /// option's badge, else its group, after the label
+    /// (`"NVIDIA performance · Built-in"`, `"My tweaks · Saved"`).
+    #[must_use]
+    pub fn flat_options(&self) -> Vec<(String, String)> {
+        self.groups
+            .iter()
+            .flat_map(|group| {
+                group.options.iter().map(move |option| {
+                    let tag = option.badge.unwrap_or(group.label);
+                    (option.value.clone(), format!("{} · {tag}", option.label))
+                })
+            })
+            .collect()
+    }
 }
 
 /// What choosing a select value does.

@@ -14,6 +14,7 @@ use crosshook_view_model::install::{
     UpdateGameForm, UpdateProfileList, UpdateProfileSource, UpdateResult, UpdateStartError,
     UpdateValidationOutcome,
 };
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::launch::LaunchPreview;
 use crosshook_view_model::profile::editor::ProtonInstallOption;
 use crosshook_view_model::ServiceError;
@@ -235,6 +236,9 @@ pub trait InstallPort: 'static {
     /// Cancels only this native window's install (SIGTERM, then the bounded
     /// grace, then the prefix sweep).
     fn cancel(&self) -> LocalFuture<()>;
+    /// The bundled launch optimization presets (the preset picker's
+    /// built-in group).
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>>;
 }
 
 /// The service calls the Update screen needs.

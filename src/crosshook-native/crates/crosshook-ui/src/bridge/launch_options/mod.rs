@@ -38,6 +38,7 @@ mod environment;
 mod gamescope;
 mod mangohud;
 mod optimizations;
+pub(in crate::bridge) use optimizations::bundled_presets;
 mod protondb;
 mod record;
 mod restore;

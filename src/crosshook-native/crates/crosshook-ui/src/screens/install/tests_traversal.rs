@@ -15,7 +15,7 @@ use crate::shell::Route;
 use crosshook_view_model::install::InstallResult;
 
 impl Opened<'_> {
-    fn focused(&self) -> Option<String> {
+    pub(super) fn focused(&self) -> Option<String> {
         self.shell.read_with(self.cx, |shell, _| {
             shell
                 .focus()
@@ -92,6 +92,7 @@ fn tab_walks_every_install_form_control(cx: &mut TestAppContext) {
         "runner_method",
         "proton_path.installs",
         "proton_path.reload",
+        "env.add",
         "start",
         "reset",
     ] {

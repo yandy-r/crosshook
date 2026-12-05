@@ -133,7 +133,7 @@ fn bundled(dto: BundledOptimizationPresetDto) -> BundledPreset {
 }
 
 /// The bundled presets of the metadata catalog.
-pub(super) async fn bundled_presets(
+pub(in crate::bridge) async fn bundled_presets(
     app: &BootstrappedApp,
 ) -> Result<Vec<BundledPreset>, ServiceError> {
     Ok(app

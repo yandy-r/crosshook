@@ -30,17 +30,9 @@ pub(super) fn presets(
     if !frame.menu.is_empty() {
         let options: Vec<SelectOption<String>> = frame
             .menu
-            .groups
-            .iter()
-            .flat_map(|group| {
-                group.options.iter().map(move |option| {
-                    let label = match option.badge {
-                        Some(badge) => format!("{} · {badge}", option.label),
-                        None => format!("{} · {}", option.label, group.label),
-                    };
-                    SelectOption::new(option.value.clone(), label)
-                })
-            })
+            .flat_options()
+            .into_iter()
+            .map(|(value, label)| SelectOption::new(value, label))
             .collect();
         let state = tab.update(cx, OptimizationsTab::preset_select);
         let choose = weak.clone();

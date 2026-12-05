@@ -12,6 +12,7 @@ use crosshook_view_model::install::{
     RunCompletion, RunExecutableForm, RunField, RunResult, RunStage, RunStartError,
     RunValidationOutcome,
 };
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::launch::{
     preview::{EnvVar, EnvVarSource, ProtonSetup},
     LaunchPreview,
@@ -161,6 +162,9 @@ impl FileChooser for Chooser {
 struct Unused;
 
 impl InstallPort for Unused {
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
     fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         Box::pin(ready(Ok(Vec::new())))
     }

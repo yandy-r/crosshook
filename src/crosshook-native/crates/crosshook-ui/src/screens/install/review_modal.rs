@@ -118,6 +118,14 @@ impl ReviewSession {
 }
 
 impl ReviewSlot {
+    /// A launch-draft edit (preset, environment rows) changes what the
+    /// save writes: like any review edit, it supersedes a pending save.
+    pub(super) fn launch_edited(&self) {
+        if let Some(session) = self.state.borrow_mut().as_mut() {
+            session.edited();
+        }
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<InstallScreen>) -> Self {
         Self {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
@@ -436,7 +444,6 @@ impl InstallScreen {
         let Some(generated) = self.install.generated.clone() else {
             return;
         };
-        let base = review_base(self.install.model.form(), &generated);
         let slot = &mut self.install.review;
         let attempt = slot.next_save_attempt();
         let (name, profile, attempt) = {
@@ -461,6 +468,13 @@ impl InstallScreen {
             session.saving = true;
             session.save_attempt = Some(attempt);
             session.save_error = None;
+            // The live form and launch draft, merged only once the save is
+            // going ahead.
+            let base = review_base(
+                self.install.model.form(),
+                self.install.launch.launch(),
+                &generated,
+            );
             (
                 name,
                 apply_review_draft(&base, session.draft.draft()),

@@ -15,6 +15,7 @@ use crosshook_view_model::install::{
     install_start_failure, install_validation_outcome, InstallGameForm, InstallResult,
     InstallStartError, InstallValidationOutcome,
 };
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::profile::editor::ProtonInstallOption;
 use crosshook_view_model::ServiceError;
 use futures_util::stream::StreamExt as _;
@@ -27,6 +28,14 @@ use super::{
 use crate::bridge::session::run_on;
 
 impl InstallPort for AppInstall {
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            crate::bridge::launch_options::bundled_presets(&app).await
+        });
+        Box::pin(async move { work.await? })
+    }
+
     fn list_proton_installs(&self) -> LocalFuture<Result<Vec<ProtonInstallOption>, ServiceError>> {
         list_proton_installs(self.app.clone())
     }

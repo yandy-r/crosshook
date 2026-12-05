@@ -46,6 +46,13 @@ pub(super) fn build(
             "Installer media",
             field(screen, InstallField::InstallerPath, focus, window, cx),
         ),
+    ]);
+    // The launch preset and environment sections follow the installer
+    // media (Classic's Installer & Review step order).
+    children.extend(super::launch_rows::sections(
+        screen, &theme, focus, window, cx,
+    ));
+    children.extend([
         section(
             &theme,
             "Optional details",
