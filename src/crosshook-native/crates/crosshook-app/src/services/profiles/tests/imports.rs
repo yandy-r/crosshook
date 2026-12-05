@@ -123,7 +123,11 @@ async fn community_import_records_seeds_version_and_publishes_imported() {
     let mut harness = Harness::new(Metadata::Enabled);
     let path = community_manifest(&harness, "1.2.3", "v4");
 
-    let commit = harness.writer.import_community(path).await.unwrap();
+    let commit = harness
+        .writer
+        .import_community(path.clone(), manifest_text(&path))
+        .await
+        .unwrap();
 
     let result = commit.output;
     assert_eq!(result.profile_name, "community-game");
@@ -160,7 +164,7 @@ async fn community_import_without_versions_skips_the_version_seed() {
 
     let result = harness
         .writer
-        .import_community(path)
+        .import_community(path.clone(), manifest_text(&path))
         .await
         .unwrap()
         .into_output();
@@ -183,7 +187,11 @@ async fn invalid_community_manifest_is_rejected_without_event() {
     let path = harness.root.path().join("broken.json");
     fs::write(&path, "{\"schema_version\": 1}").unwrap();
 
-    let error = harness.writer.import_community(path).await.unwrap_err();
+    let error = harness
+        .writer
+        .import_community(path.clone(), manifest_text(&path))
+        .await
+        .unwrap_err();
 
     assert_eq!(
         error.kind(),
@@ -201,7 +209,7 @@ async fn community_import_twice_keeps_the_first_profile_and_publishes_the_suffix
     let path = community_manifest(&harness, "", "");
     let first = harness
         .writer
-        .import_community(path.clone())
+        .import_community(path.clone(), manifest_text(&path))
         .await
         .unwrap()
         .into_output();
@@ -213,7 +221,7 @@ async fn community_import_twice_keeps_the_first_profile_and_publishes_the_suffix
 
     let second = harness
         .writer
-        .import_community(path)
+        .import_community(path.clone(), manifest_text(&path))
         .await
         .unwrap()
         .into_output();
@@ -289,4 +297,9 @@ async fn rename_captures_a_revision_under_the_new_name() {
         revision_sources(&harness.metadata, "Beta"),
         ["manual_save", "manual_save"]
     );
+}
+
+/// The manifest bytes a containment-checked caller hands the writer.
+fn manifest_text(path: &std::path::Path) -> String {
+    fs::read_to_string(path).unwrap()
 }

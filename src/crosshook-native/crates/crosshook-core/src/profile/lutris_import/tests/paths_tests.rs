@@ -154,6 +154,27 @@ fn read_pga_games_returns_rows_from_fixture_db() {
 }
 
 #[test]
+fn read_pga_games_reads_a_wal_mode_database() {
+    let tmp = TempDir::new().expect("tempdir");
+    write_pga_db(
+        tmp.path(),
+        &[("Wal Game", "wal-game", "wine", "/games/wal", "wal-game")],
+    );
+    let conn = Connection::open(tmp.path().join("pga.db")).expect("reopen fixture");
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))
+        .expect("switch to WAL");
+    assert_eq!(mode, "wal");
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+        .expect("checkpoint");
+
+    let games = read_pga_games(tmp.path()).expect("read WAL pga games");
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Wal Game");
+    drop(conn);
+}
+
+#[test]
 fn read_pga_games_errors_when_db_missing() {
     let tmp = TempDir::new().expect("tempdir");
     let error = read_pga_games(tmp.path()).expect_err("missing pga.db");

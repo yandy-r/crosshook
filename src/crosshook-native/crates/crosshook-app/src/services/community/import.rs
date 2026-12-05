@@ -5,7 +5,7 @@ use crosshook_core::profile::{
     CommunityExportResult, CommunityImportPreview, CommunityImportResult,
 };
 
-use super::containment::{contain_in_taps, require_regular_json};
+use super::containment::{open_in_taps, read_tap_manifest, require_regular_json};
 use super::taps::current_workspaces;
 use super::CommunityService;
 use crate::services::export_target::{check_export_target, protected_roots, write_export};
@@ -73,7 +73,7 @@ impl CommunityService {
                     "failed to resolve community profile path",
                 )
             })?;
-            require_regular_json(&canonical)?;
+            require_regular_json(&canonical, None)?;
             // Classification is diagnostic only: the user-selected preview must
             // remain available even when settings or a stored tap are invalid.
             if let Ok(workspaces) = settings
@@ -81,7 +81,7 @@ impl CommunityService {
                 .map_err(AppError::from)
                 .and_then(|settings| current_workspaces(&taps, &settings.community_taps))
             {
-                let classification = contain_in_taps(&workspaces, &path);
+                let classification = open_in_taps(&workspaces, &path);
                 tracing::debug!(
                     inside_tap_workspace = classification.is_ok(),
                     "classified community import preview"
@@ -98,15 +98,13 @@ impl CommunityService {
     pub async fn import_profile(&self, path: PathBuf) -> Result<CommunityImportResult, AppError> {
         let settings = self.settings.clone();
         let taps = self.taps.clone();
-        let canonical = run_blocking(move || {
+        let manifest = run_blocking(move || {
             let workspaces = current_workspaces(&taps, &settings.load()?.community_taps)?;
-            let canonical = contain_in_taps(&workspaces, &path)?;
-            require_regular_json(&canonical)?;
-            Ok(canonical)
+            read_tap_manifest(&workspaces, &path)
         })
         .await?;
         self.writer
-            .import_community(canonical)
+            .import_community(manifest.path, manifest.contents)
             .await
             .map(ProfileCommit::into_output)
     }

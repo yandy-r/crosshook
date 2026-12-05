@@ -6,7 +6,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
+mod beneath;
 pub(crate) mod pinned_entry;
+pub use beneath::{ContainedFile, PinnedRoot};
 pub use pinned_entry::remove_entry_no_follow;
 
 /// Atomically replaces the file at `path` with `bytes`.

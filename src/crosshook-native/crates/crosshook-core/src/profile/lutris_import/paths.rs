@@ -1,10 +1,14 @@
-use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 
+use super::parse::{parse_lutris_yaml_file, LutrisGameConfig};
+use super::pga_snapshot::open_pga_snapshot;
 use super::LutrisImportError;
-use crate::fs_util::ensure_within_workspace;
+use crate::fs_util::{ensure_within_workspace, PinnedRoot};
 
 const MAX_LUTRIS_LIBRARY_ENTRIES: usize = 10_000;
+
+const PGA_CONTAINMENT_MESSAGE: &str =
+    "Lutris database path could not be resolved inside the library root";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PgaGame {
@@ -138,20 +142,37 @@ fn push_contained_config(root: &Path, candidate: &Path, configs: &mut Vec<PathBu
     }
 }
 
+/// Reads a game config found by [`list_game_configs`] through a handle pinned
+/// to the library root, so a directory swapped after the listing cannot point
+/// the read outside the root.
+pub(crate) fn read_contained_config(
+    root: &PinnedRoot,
+    config_path: &Path,
+) -> Result<LutrisGameConfig, LutrisImportError> {
+    let contained = root
+        .open_file(config_path)
+        .map_err(|error| LutrisImportError::Io {
+            action: "open".to_string(),
+            path: config_path.to_path_buf(),
+            message: error.to_string(),
+        })?;
+    parse_lutris_yaml_file(contained.file, config_path)
+}
+
 /// Reads Lutris game metadata from `<root>/pga.db` without modifying the database.
+///
+/// The database is opened beneath a handle pinned to the library root and
+/// loaded into a read-only in-memory copy, so SQLite never reopens it by path.
 pub fn read_pga_games(root: &Path) -> Result<Vec<PgaGame>, LutrisImportError> {
     let root = canonical_root(root);
-    let db_path = root.join("pga.db");
-    // Contain pga.db before opening it read-only: an outward symlink must never
-    // point the importer at a database outside the trusted library root.
-    let db_path = ensure_within_workspace(&root, &db_path).map_err(|_| LutrisImportError::Pga {
-        message: "Lutris database path could not be resolved inside the library root".into(),
-    })?;
-    let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(
-        |error| LutrisImportError::Pga {
-            message: format!("failed to open '{}': {error}", db_path.display()),
-        },
-    )?;
+    let containment = || LutrisImportError::Pga {
+        message: PGA_CONTAINMENT_MESSAGE.into(),
+    };
+    let pinned = PinnedRoot::open(&root).map_err(|_| containment())?;
+    let contained = pinned
+        .open_file(Path::new("pga.db"))
+        .map_err(|_| containment())?;
+    let conn = open_pga_snapshot(&pinned, contained.file)?;
 
     let mut stmt = conn
         .prepare("SELECT name, runner, directory, configpath FROM games LIMIT ?1")

@@ -24,7 +24,24 @@ pub fn import_community_profile(
     json_path: &Path,
     profiles_dir: &Path,
 ) -> Result<CommunityImportResult, CommunityExchangeError> {
-    let preview = preview_community_profile_import(json_path)?;
+    let content = read_manifest(json_path)?;
+    import_community_profile_contents(json_path, &content, profiles_dir)
+}
+
+/// Imports an already-read community manifest; `json_path` names its source.
+///
+/// Callers that contain the read themselves (for example through
+/// [`crate::fs_util::PinnedRoot`]) pass the bytes here so the importer never
+/// reopens the manifest by path.
+///
+/// # Errors
+/// Same as [`import_community_profile`], minus the read failure.
+pub fn import_community_profile_contents(
+    json_path: &Path,
+    content: &str,
+    profiles_dir: &Path,
+) -> Result<CommunityImportResult, CommunityExchangeError> {
+    let preview = preview_community_profile_contents(json_path, content)?;
     let manifest = preview.manifest;
     let mut profile = preview.profile;
     manifest.apply_trainer_hash(&mut profile);
@@ -56,14 +73,28 @@ fn unique_profile_name(store: &ProfileStore, base: &str) -> Result<String, Commu
 pub fn preview_community_profile_import(
     json_path: &Path,
 ) -> Result<CommunityImportPreview, CommunityExchangeError> {
-    let content = fs::read_to_string(json_path).map_err(|error| CommunityExchangeError::Io {
+    let content = read_manifest(json_path)?;
+    preview_community_profile_contents(json_path, &content)
+}
+
+fn read_manifest(json_path: &Path) -> Result<String, CommunityExchangeError> {
+    fs::read_to_string(json_path).map_err(|error| CommunityExchangeError::Io {
         action: "read the community profile JSON".to_string(),
         path: json_path.to_path_buf(),
         message: error.to_string(),
-    })?;
+    })
+}
 
+/// Previews an already-read community manifest; `json_path` names its source.
+///
+/// # Errors
+/// Invalid JSON or manifest, or an unsupported schema version.
+pub fn preview_community_profile_contents(
+    json_path: &Path,
+    content: &str,
+) -> Result<CommunityImportPreview, CommunityExchangeError> {
     let value: Value =
-        serde_json::from_str(&content).map_err(|error| CommunityExchangeError::Json {
+        serde_json::from_str(content).map_err(|error| CommunityExchangeError::Json {
             path: json_path.to_path_buf(),
             message: error.to_string(),
         })?;

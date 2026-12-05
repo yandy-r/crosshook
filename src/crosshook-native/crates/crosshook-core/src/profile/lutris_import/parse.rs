@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -52,29 +53,45 @@ pub struct LutrisWineSection {
 
 const MAX_LUTRIS_CONFIG_BYTES: u64 = 512 * 1024;
 
-pub fn parse_lutris_yaml(path: &Path) -> Result<LutrisGameConfig, LutrisImportError> {
-    let metadata = fs::metadata(path).map_err(|err| LutrisImportError::Io {
-        action: "stat".to_string(),
+/// Parses an already-opened Lutris config. The type and size checks use the
+/// handle (`fstat`), so the file read is the file checked; `path` only names
+/// the config in errors.
+pub(crate) fn parse_lutris_yaml_file(
+    file: File,
+    path: &Path,
+) -> Result<LutrisGameConfig, LutrisImportError> {
+    let io_error = |action: &str, message: String| LutrisImportError::Io {
+        action: action.to_string(),
         path: path.to_path_buf(),
-        message: err.to_string(),
-    })?;
+        message,
+    };
+    let metadata = file
+        .metadata()
+        .map_err(|err| io_error("stat", err.to_string()))?;
+    if !metadata.is_file() {
+        return Err(io_error("read", "not a regular file".to_string()));
+    }
     if metadata.len() > MAX_LUTRIS_CONFIG_BYTES {
-        return Err(LutrisImportError::Io {
-            action: "read".to_string(),
-            path: path.to_path_buf(),
-            message: format!(
+        return Err(io_error(
+            "read",
+            format!(
                 "file size {} bytes exceeds maximum of {} bytes",
                 metadata.len(),
                 MAX_LUTRIS_CONFIG_BYTES
             ),
-        });
+        ));
     }
 
-    let contents = fs::read_to_string(path).map_err(|err| LutrisImportError::Io {
-        action: "read".to_string(),
-        path: path.to_path_buf(),
-        message: err.to_string(),
-    })?;
+    let mut contents = String::new();
+    file.take(MAX_LUTRIS_CONFIG_BYTES + 1)
+        .read_to_string(&mut contents)
+        .map_err(|err| io_error("read", err.to_string()))?;
+    if contents.len() as u64 > MAX_LUTRIS_CONFIG_BYTES {
+        return Err(io_error(
+            "read",
+            format!("file exceeds maximum of {MAX_LUTRIS_CONFIG_BYTES} bytes"),
+        ));
+    }
 
     serde_yaml_ng::from_str(&contents).map_err(|err| LutrisImportError::Yaml {
         path: path.to_path_buf(),

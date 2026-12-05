@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 
 use crosshook_core::community::CommunityTapWorkspace;
 use crosshook_core::profile::{
-    preview_community_profile_import, CommunityImportPreview, GameProfile, ProfileStore,
+    preview_community_profile_contents, CommunityImportPreview, GameProfile, ProfileStore,
 };
 
-use super::containment::{contain_in_taps, require_regular_json};
+use super::containment::{open_in_taps, read_contained_manifest};
 use super::review_policy::{reset_settings, reviewed_import_draft};
 use super::taps::current_workspaces;
 use super::CommunityService;
@@ -109,15 +109,18 @@ impl CommunityService {
 
     fn read_catalog_review(&self, path: &Path) -> Result<CommunityImportPreview, AppError> {
         let workspaces = current_workspaces(&self.taps, &self.settings.load()?.community_taps)?;
-        let canonical = contain_in_taps(&workspaces, path)?;
-        if !is_direct_catalog_path(&workspaces, path, &canonical) {
+        let contained = open_in_taps(&workspaces, path)?;
+        if !is_direct_catalog_path(&workspaces, path, &contained.path) {
             return Err(AppError::validation(
                 "path",
                 "Select a regular profile directly inside a subscribed tap workspace.",
             ));
         }
-        require_regular_json(&canonical)?;
-        Ok(preview_community_profile_import(&canonical)?)
+        let manifest = read_contained_manifest(contained)?;
+        Ok(preview_community_profile_contents(
+            &manifest.path,
+            &manifest.contents,
+        )?)
     }
 }
 

@@ -6,12 +6,15 @@ use crate::profile::ProfileStore;
 
 use super::error::LutrisImportError;
 use super::map::{is_wine_or_proton_runner, map_lutris_to_profile, MappedLutrisInput};
-use super::parse::{parse_lutris_yaml, LutrisGameConfig};
-use super::paths::{discover_lutris_root, list_game_configs, read_pga_games, PgaGame};
+use super::parse::LutrisGameConfig;
+use super::paths::{
+    discover_lutris_root, list_game_configs, read_contained_config, read_pga_games, PgaGame,
+};
 use super::types::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportOutcome, LutrisImportPreview,
     LutrisImportProgress, LutrisImportResult,
 };
+use crate::fs_util::PinnedRoot;
 
 const LUTRIS_FALLBACK_PROFILE_NAME: &str = "lutris-game";
 
@@ -52,6 +55,19 @@ pub fn preview_lutris_import(
         .unwrap_or_default();
 
     let mut entries: Vec<LutrisImportEntry> = Vec::new();
+    let pinned_root = match PinnedRoot::open(&lutris_root) {
+        Ok(pinned) => pinned,
+        Err(error) => {
+            diagnostics.push(format!(
+                "Lutris library directory could not be opened: {error}"
+            ));
+            return Ok(LutrisImportPreview {
+                entries,
+                lutris_root: Some(lutris_root),
+                diagnostics,
+            });
+        }
+    };
     for config_path in list_game_configs(&lutris_root) {
         let config_stem = config_path
             .file_stem()
@@ -61,7 +77,7 @@ pub fn preview_lutris_import(
 
         let pga = pga_by_configpath.get(&config_stem).cloned();
 
-        let config = match parse_lutris_yaml(&config_path) {
+        let config = match read_contained_config(&pinned_root, &config_path) {
             Ok(parsed) => parsed,
             Err(error) => {
                 diagnostics.push(format!("Skipped '{}': {error}", config_path.display()));

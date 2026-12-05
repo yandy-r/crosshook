@@ -7,7 +7,10 @@ mod validation;
 
 pub use error::CommunityExchangeError;
 pub use export::{community_profile_json, export_community_profile};
-pub use import::{import_community_profile, preview_community_profile_import};
+pub use import::{
+    import_community_profile, import_community_profile_contents,
+    preview_community_profile_contents, preview_community_profile_import,
+};
 pub use types::{CommunityExportResult, CommunityImportPreview, CommunityImportResult};
 
 // Re-export validation functions for testing

@@ -1,11 +1,13 @@
 use std::fmt;
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::{CommunityProfileManifest, COMMUNITY_PROFILE_SCHEMA_VERSION};
 use crate::discovery::models::TrainerSourcesManifest;
+use crate::fs_util::{PinnedRoot, WorkspacePathError};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -92,7 +94,15 @@ pub fn index_tap(
         return Ok(index);
     }
 
+    let pinned = PinnedRoot::open(&workspace.local_path).map_err(|error| {
+        CommunityProfileIndexError::Io {
+            action: "open tap directory",
+            path: workspace.local_path.clone(),
+            source: workspace_io_error(error),
+        }
+    })?;
     collect_manifests(
+        &pinned,
         &workspace.local_path,
         &workspace.local_path,
         workspace,
@@ -103,7 +113,31 @@ pub fn index_tap(
     Ok(index)
 }
 
+/// Reads a manifest found by the walk through the pinned tap root, so a
+/// directory swapped after the listing cannot redirect the read.
+fn read_contained(root: &PinnedRoot, path: &Path) -> io::Result<String> {
+    let mut file = root.open_file(path).map_err(workspace_io_error)?.file;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    Ok(content)
+}
+
+fn workspace_io_error(error: WorkspacePathError) -> io::Error {
+    match error {
+        WorkspacePathError::Io { source, .. } => source,
+        WorkspacePathError::NotFound => io::Error::from(io::ErrorKind::NotFound),
+        other => io::Error::new(io::ErrorKind::PermissionDenied, other.to_string()),
+    }
+}
+
 fn collect_manifests(
+    pinned: &PinnedRoot,
     root: &Path,
     current_dir: &Path,
     workspace: &crate::community::taps::CommunityTapWorkspace,
@@ -146,7 +180,7 @@ fn collect_manifests(
             {
                 continue;
             }
-            collect_manifests(root, &path, workspace, index)?;
+            collect_manifests(pinned, root, &path, workspace, index)?;
             continue;
         }
 
@@ -164,7 +198,7 @@ fn collect_manifests(
         let file_name = path.file_name().and_then(|value| value.to_str());
 
         if file_name == Some("trainer-sources.json") {
-            let content = match fs::read_to_string(&path) {
+            let content = match read_contained(pinned, &path) {
                 Ok(c) => c,
                 Err(err) => {
                     tracing::warn!(
@@ -202,7 +236,7 @@ fn collect_manifests(
         }
 
         let content =
-            fs::read_to_string(&path).map_err(|source| CommunityProfileIndexError::Io {
+            read_contained(pinned, &path).map_err(|source| CommunityProfileIndexError::Io {
                 action: "read community profile JSON",
                 path: path.clone(),
                 source,
