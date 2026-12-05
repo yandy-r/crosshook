@@ -66,7 +66,7 @@ export function DiagnosticExportSection() {
         <span>
           <span className="crosshook-label">Redact home directory paths</span>
           <p className="crosshook-muted crosshook-settings-note">
-            Replaces your home directory with ~ in profile configs and settings before bundling.
+            Replaces your home directory with ~ in profile configs, settings and logs before bundling.
           </p>
         </span>
       </label>

@@ -245,3 +245,60 @@ fn export_rejects_invalid_extra_file_name_without_writing() {
     assert!(export_diagnostic_bundle(&profile_store, &settings_store, &options).is_err());
     assert!(!output_dir.exists());
 }
+
+#[test]
+fn export_redacts_home_paths_in_log_entries_only_when_asked() {
+    let home = env::var("HOME").unwrap();
+    let home = home.trim_end_matches('/');
+    let ui_log = format!(
+        "log_path={home}/.local/share/crosshook/logs/crosshook.log\n\
+         candidate=/run/host{home}/.local/bin/umu-run\n"
+    );
+    let extra_files = vec![DiagnosticBundleFile {
+        name: "ui.log".to_string(),
+        contents: ui_log.clone().into_bytes(),
+    }];
+
+    let redacted = export_entries("", true, extra_files.clone());
+    assert_eq!(
+        entry(&redacted, "/app/ui.log"),
+        "log_path=~/.local/share/crosshook/logs/crosshook.log\n\
+         candidate=~/.local/bin/umu-run\n"
+    );
+
+    let verbatim = export_entries("", false, extra_files);
+    assert_eq!(entry(&verbatim, "/app/ui.log"), ui_log);
+}
+
+#[test]
+fn redact_bytes_home_paths_keeps_bytes_that_are_not_utf8() {
+    let data = b"bad \xff byte /home/u/games/x.exe\n\xff/home/u/y /home/u\xff";
+    assert_eq!(
+        redact_bytes_home_paths(data, "/home/u").as_ref(),
+        b"bad \xff byte ~/games/x.exe\n\xff~/y ~\xff"
+    );
+}
+
+#[test]
+fn redact_bytes_home_paths_borrows_data_without_the_home() {
+    let data = b"nothing to see in /opt/games\n";
+    assert!(matches!(
+        redact_bytes_home_paths(data, "/home/u"),
+        Cow::Borrowed(_)
+    ));
+}
+
+#[test]
+fn redact_home_paths_in_covers_the_flatpak_host_view_and_keeps_neighbours() {
+    let text = "a=/run/host/home/u/x b=/home/u/y c=/home/u2/z d=/run/host/home/u2/w e=/home/u.";
+    let expected = "a=~/x b=~/y c=/home/u2/z d=/run/host/home/u2/w e=~.";
+    assert_eq!(redact_home_paths_in(text, "/home/u"), expected);
+    assert_eq!(redact_home_paths_in(text, "/home/u/"), expected);
+}
+
+#[test]
+fn redact_home_paths_in_redacts_nothing_for_an_empty_or_root_home() {
+    let text = "path=/home/u/x";
+    assert_eq!(redact_home_paths_in(text, ""), text);
+    assert_eq!(redact_home_paths_in(text, "/"), text);
+}
