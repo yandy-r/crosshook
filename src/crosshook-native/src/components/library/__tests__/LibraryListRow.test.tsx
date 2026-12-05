@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeLibraryCardData } from '@/test/fixtures';
 import { mockCallCommand, renderWithMocks } from '@/test/render';
@@ -33,7 +33,9 @@ describe('LibraryListRow', () => {
       },
     });
 
-    triggerIntersection(screen.getByRole('listitem'), true);
+    expect(requests).toEqual([]);
+
+    await act(async () => triggerIntersection(screen.getByRole('listitem'), true));
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'Synthetic Quest' })).toHaveAttribute(
@@ -45,21 +47,44 @@ describe('LibraryListRow', () => {
   });
 
   it('shows custom cover art without fetching Steam art', async () => {
-    const fetchArt = vi.fn(async () => '/mock/media/steam.jpg');
+    const requestedAppIds: string[] = [];
 
     renderWithMocks(
-      <LibraryListRow
-        {...defaultProps}
-        profile={makeLibraryCardData({ customCoverArtPath: '/custom/art/cover.png' })}
-      />,
-      { handlerOverrides: { fetch_game_cover_art: fetchArt } }
+      <ul>
+        <LibraryListRow
+          {...defaultProps}
+          profile={makeLibraryCardData({
+            name: 'Custom',
+            gameName: 'Custom',
+            customCoverArtPath: '/custom/art/cover.png',
+          })}
+        />
+        <LibraryListRow
+          {...defaultProps}
+          profile={makeLibraryCardData({ name: 'Steam', gameName: 'Steam', steamAppId: '9999002' })}
+        />
+      </ul>,
+      {
+        handlerOverrides: {
+          fetch_game_cover_art: async (args) => {
+            requestedAppIds.push((args as { appId: string }).appId);
+            return '/mock/media/steam.jpg';
+          },
+        },
+      }
     );
 
-    triggerIntersection(screen.getByRole('listitem'), true);
-
-    await waitFor(() => {
-      expect(screen.getByRole('img', { name: 'Synthetic Quest' })).toHaveAttribute('src', '/custom/art/cover.png');
+    await act(async () => {
+      for (const row of screen.getAllByRole('listitem')) {
+        triggerIntersection(row, true);
+      }
     });
-    expect(fetchArt).not.toHaveBeenCalled();
+
+    // The Steam row's fetch proves both rows became visible.
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Steam' })).toHaveAttribute('src', '/mock/media/steam.jpg');
+    });
+    expect(screen.getByRole('img', { name: 'Custom' })).toHaveAttribute('src', '/custom/art/cover.png');
+    expect(requestedAppIds).toEqual(['9999002']);
   });
 });
