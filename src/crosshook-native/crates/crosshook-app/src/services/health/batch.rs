@@ -20,42 +20,23 @@ pub fn build_enriched_health_summary(
         match store.list() {
             Ok(names) => {
                 let prefetch_offline = prefetch_batch_metadata(metadata_store, store, &names);
-                let result =
-                    metadata_store.with_sqlite_conn("batch profile health with offline", |conn| {
-                        Ok(batch_check_health_with_enrich(
-                            store,
-                            |name, profile, report| {
-                                if let Some(pid) = prefetch_offline.profile_id_map.get(name) {
-                                    if let Ok(Some(off)) =
-                                        crosshook_core::offline::enrich_health_report_with_offline(
-                                            conn,
-                                            name,
-                                            pid.as_str(),
-                                            profile,
-                                            report,
-                                        )
-                                    {
-                                        offline_map.insert(name.to_string(), off.clone());
-                                    }
-                                }
-                            },
-                        ))
-                    });
-                match result {
-                    Ok(s) => {
-                        cached_prefetch = Some(prefetch_offline);
-                        s
+                let result = batch_check_health_with_enrich(store, |name, profile, report| {
+                    if let Some(pid) = prefetch_offline.profile_id_map.get(name) {
+                        if let Ok(Some(off)) =
+                            crosshook_core::offline::enrich_health_report_with_offline(
+                                metadata_store,
+                                name,
+                                pid.as_str(),
+                                profile,
+                                report,
+                            )
+                        {
+                            offline_map.insert(name.to_string(), off);
+                        }
                     }
-                    Err(e) => {
-                        tracing::warn!(
-                            %e,
-                            "batch profile health with offline failed; falling back"
-                        );
-                        offline_map.clear();
-                        cached_prefetch = Some(prefetch_offline);
-                        batch_check_health(store)
-                    }
-                }
+                });
+                cached_prefetch = Some(prefetch_offline);
+                result
             }
             Err(_) => batch_check_health(store),
         }

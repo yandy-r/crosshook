@@ -6,14 +6,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::launch::request::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crate::metadata::offline_store;
-use crate::metadata::MetadataStoreError;
+use crate::metadata::{MetadataStore, MetadataStoreError};
 use crate::platform::{
     normalize_flatpak_host_path, normalized_path_is_dir, normalized_path_is_file,
 };
 use crate::profile::health::{HealthIssue, HealthIssueSeverity, ProfileHealthReport};
 use crate::profile::{resolve_launch_method, GameProfile};
 
-use super::hash::{verify_trainer_hash, TrainerHashCache};
+use super::hash::{
+    verify_resolved_trainer_hash, BaselineUpdate, TrainerHashCache, TrainerHashPath,
+};
 use super::trainer_type::global_trainer_type_catalog;
 
 /// Minimum offline readiness score required to launch without warnings.
@@ -240,12 +242,11 @@ pub fn check_offline_preflight(
     let network_required = entry.map(|e| e.requires_network).unwrap_or(false);
     let score_cap = entry.and_then(|e| e.score_cap);
 
-    let normalized_trainer_path = normalize_flatpak_host_path(&effective.trainer.path);
-    let trainer_path = normalized_trainer_path.trim();
-    let trainer_present = normalized_path_is_file(trainer_path);
+    let trainer_path = TrainerHashPath::resolve(Path::new(&effective.trainer.path));
+    let trainer_present = trainer_path.is_file();
 
     let trainer_hash = if trainer_present {
-        verify_trainer_hash(hash_cache, Path::new(trainer_path))?
+        verify_resolved_trainer_hash(hash_cache, &trainer_path, BaselineUpdate::Preserve)?
     } else {
         None
     };
@@ -329,19 +330,17 @@ pub fn check_offline_preflight(
 /// Append offline readiness checks to a profile health report and persist a
 /// snapshot row (best-effort).
 pub fn enrich_health_report_with_offline(
-    conn: &Connection,
+    store: &MetadataStore,
     profile_name: &str,
     profile_id: &str,
     profile: &GameProfile,
     report: &mut ProfileHealthReport,
 ) -> Result<Option<OfflineReadinessReport>, MetadataStoreError> {
-    let off = check_offline_preflight(
-        profile_name,
-        profile,
-        Some(TrainerHashCache::new(conn, profile_id)),
-    )?;
+    let off = store.check_offline_readiness_for_profile(profile_name, profile_id, profile)?;
     // The snapshot is advisory: a read-only store still gets the checks.
-    if let Err(error) = persist_offline_readiness_from_report(conn, profile_id, &off) {
+    if let Err(error) = store.with_sqlite_conn("persist offline readiness", |conn| {
+        persist_offline_readiness_from_report(conn, profile_id, &off)
+    }) {
         tracing::warn!(%error, "offline readiness snapshot not persisted");
     }
     for c in &off.checks {

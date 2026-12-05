@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -6,9 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use chrono::{TimeZone, Utc};
 use uuid::Uuid;
 
-use crate::metadata::hash_trainer_file;
 use crate::metadata::offline_store::{lookup_trainer_hash_cache, upsert_trainer_hash_cache};
-use crate::metadata::MetadataStoreError;
+use crate::metadata::{MetadataStore, MetadataStoreError, TrainerFile, TrainerHashCacheRow};
+use crate::platform::{normalize_flatpak_host_path, resolved_host_path_is_file};
 use rusqlite::Connection;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -23,47 +24,177 @@ pub struct HashVerifyResult {
     pub uncached: bool,
 }
 
-/// The SQLite trainer hash cache (`trainer_hash_cache`) for one profile.
-///
-/// Hashing works without it; callers pass `None` when the metadata database
-/// is unavailable, and results are then marked `uncached`.
+/// The SQLite trainer hash cache for one profile. Borrows the store so callers
+/// can release the connection and writer transaction while reading the file.
 #[derive(Clone, Copy)]
 pub struct TrainerHashCache<'a> {
-    conn: &'a Connection,
+    store: &'a MetadataStore,
     profile_id: &'a str,
 }
 
 impl<'a> TrainerHashCache<'a> {
-    /// The cache rows of `profile_id` in `conn`.
-    pub fn new(conn: &'a Connection, profile_id: &'a str) -> Self {
-        Self { conn, profile_id }
+    pub fn new(store: &'a MetadataStore, profile_id: &'a str) -> Self {
+        Self { store, profile_id }
+    }
+
+    fn lookup(
+        &self,
+        conn: &Connection,
+        path: &TrainerHashPath<'_>,
+    ) -> Result<Option<TrainerHashCacheRow>, MetadataStoreError> {
+        let normalized = lookup_trainer_hash_cache(conn, self.profile_id, &path.normalized_key())?;
+        if !path.has_alias() {
+            return Ok(normalized);
+        }
+
+        // Older versions could maintain two rows for the same trainer. Use the
+        // more recently verified baseline when they disagree, with the normalized
+        // row taking precedence on a tie. Both timestamps are written in UTC.
+        let legacy = lookup_trainer_hash_cache(conn, self.profile_id, &path.raw.to_string_lossy())?;
+        Ok(match (normalized, legacy) {
+            (Some(normalized), Some(legacy)) if legacy.verified_at > normalized.verified_at => {
+                Some(legacy)
+            }
+            (normalized, legacy) => normalized.or(legacy),
+        })
+    }
+
+    fn upsert(
+        &self,
+        conn: &Connection,
+        path: &TrainerHashPath<'_>,
+        stamp: &FileStamp,
+        hash: &str,
+        prior: Option<&TrainerHashCacheRow>,
+    ) -> Result<(), MetadataStoreError> {
+        let key = path.normalized_key();
+        let now = Utc::now().to_rfc3339();
+        // A canonical upsert must win over the legacy row even if the clock
+        // has gone backwards since the last verification.
+        let verified_at = prior.map_or(now.as_str(), |row| row.verified_at.as_str().max(&now));
+        let cache_id = prior
+            .filter(|row| row.file_path == key)
+            .map(|row| row.cache_id.clone())
+            .unwrap_or_else(|| Uuid::new_v4().simple().to_string());
+        upsert_trainer_hash_cache(
+            conn,
+            &cache_id,
+            self.profile_id,
+            &key,
+            Some(stamp.size),
+            stamp.modified.as_deref(),
+            hash,
+            verified_at,
+            prior.map_or(now.as_str(), |row| row.created_at.as_str()),
+            &now,
+        )
     }
 }
 
-fn file_mtime_rfc3339(meta: &std::fs::Metadata) -> Option<String> {
-    let modified = meta.modified().ok()?;
-    let dur = modified.duration_since(UNIX_EPOCH).ok()?;
-    Utc.timestamp_opt(dur.as_secs() as i64, dur.subsec_nanos())
-        .single()
-        .map(|dt| dt.to_rfc3339())
+/// Use one resolved path for file I/O and the canonical cache key. Keep the
+/// spelling that old releases used as a compatibility key.
+pub(super) struct TrainerHashPath<'a> {
+    raw: &'a Path,
+    effective: Cow<'a, Path>,
 }
 
-/// Hashes the trainer file at `trainer_path`, or `None` when it is missing or
-/// unreadable.
-///
-/// With a `cache`, an unchanged file (same size and mtime) reuses the stored
-/// digest and a re-hash refreshes the row. The cache is best-effort: without
-/// one, or when it cannot be read or written (a read-only or newer-schema
-/// database), the file is hashed and the result is marked `uncached`.
+impl<'a> TrainerHashPath<'a> {
+    pub(super) fn resolve(path: &'a Path) -> Self {
+        let Some(raw) = path.to_str().map(str::trim) else {
+            return Self {
+                raw: path,
+                effective: Cow::Borrowed(path),
+            };
+        };
+        Self {
+            raw: Path::new(raw),
+            effective: Cow::Owned(PathBuf::from(normalize_flatpak_host_path(raw))),
+        }
+    }
+
+    fn has_alias(&self) -> bool {
+        self.effective.as_os_str() != self.raw.as_os_str()
+    }
+
+    pub(super) fn is_file(&self) -> bool {
+        resolved_host_path_is_file(&self.effective) || (self.has_alias() && self.raw.is_file())
+    }
+
+    fn open(&self) -> Option<TrainerFile<'_>> {
+        // The resolved host path can be outside the Flatpak filesystem grants.
+        // In that case a portal path can still supply bytes for the same key.
+        TrainerFile::open(&self.effective).or_else(|| {
+            if self.has_alias() {
+                TrainerFile::open(self.raw)
+            } else {
+                None
+            }
+        })
+    }
+
+    fn normalized_key(&self) -> Cow<'_, str> {
+        self.effective.to_string_lossy()
+    }
+}
+
+struct FileStamp {
+    size: i64,
+    modified: Option<String>,
+}
+
+impl FileStamp {
+    fn new(meta: &std::fs::Metadata) -> Result<Self, MetadataStoreError> {
+        let size = i64::try_from(meta.len()).map_err(|_| {
+            MetadataStoreError::Validation("trainer file size exceeds i64 range".to_string())
+        })?;
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+            .and_then(|dur| {
+                Utc.timestamp_opt(dur.as_secs() as i64, dur.subsec_nanos())
+                    .single()
+            })
+            .map(|dt| dt.to_rfc3339());
+        Ok(Self { size, modified })
+    }
+
+    fn matches(&self, row: &TrainerHashCacheRow) -> bool {
+        row.file_size == Some(self.size) && row.file_modified_at == self.modified
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BaselineUpdate {
+    /// Readiness may create or refresh a baseline with the same content.
+    Preserve,
+    /// Manual verification accepts the current contents as the baseline.
+    Accept,
+}
+
+/// Verifies the trainer and accepts its current hash as the baseline. An
+/// unchanged file can reuse its cached digest. With no usable cache, return
+/// an uncached digest. Missing or unreadable files return `None`.
 pub fn verify_trainer_hash(
     cache: Option<TrainerHashCache<'_>>,
     trainer_path: &Path,
 ) -> Result<Option<HashVerifyResult>, MetadataStoreError> {
-    let meta = match std::fs::metadata(trainer_path) {
-        Ok(m) if m.is_file() => m,
-        _ => return Ok(None),
+    verify_resolved_trainer_hash(
+        cache,
+        &TrainerHashPath::resolve(trainer_path),
+        BaselineUpdate::Accept,
+    )
+}
+
+pub(super) fn verify_resolved_trainer_hash(
+    cache: Option<TrainerHashCache<'_>>,
+    path: &TrainerHashPath<'_>,
+    baseline_update: BaselineUpdate,
+) -> Result<Option<HashVerifyResult>, MetadataStoreError> {
+    let Some(file) = path.open() else {
+        return Ok(None);
     };
-    let file_size = meta.len();
+    let file_size = file.stat().len();
     let uncached = |hash| HashVerifyResult {
         hash,
         from_cache: false,
@@ -72,61 +203,60 @@ pub fn verify_trainer_hash(
     };
 
     let Some(cache) = cache else {
-        return Ok(memoized_digest(trainer_path, &meta).map(uncached));
+        return Ok(memoized_digest(file).map(uncached));
     };
 
-    let file_path = trainer_path.to_string_lossy().into_owned();
-    let file_modified_at = file_mtime_rfc3339(&meta);
-    let size_i64 = i64::try_from(file_size).map_err(|_| {
-        MetadataStoreError::Validation("trainer file size exceeds i64 range".to_string())
-    })?;
-
-    match lookup_trainer_hash_cache(cache.conn, cache.profile_id, &file_path) {
-        Ok(Some(row))
-            if row.file_size == Some(size_i64)
-                && file_modified_at.as_deref() == row.file_modified_at.as_deref() =>
-        {
-            return Ok(Some(HashVerifyResult {
-                hash: row.sha256_hash,
-                from_cache: true,
-                file_size,
-                uncached: false,
-            }));
-        }
-        Ok(_) => {}
+    let stamp = FileStamp::new(file.stat())?;
+    let prior = match cache
+        .store
+        .with_sqlite_conn("lookup trainer hash", |conn| cache.lookup(conn, path))
+    {
+        Ok(prior) => prior,
         Err(error) => {
             tracing::warn!(%error, "trainer hash cache unreadable; hashing uncached");
-            return Ok(memoized_digest(trainer_path, &meta).map(uncached));
+            return Ok(memoized_digest(file).map(uncached));
         }
+    };
+    if let Some(row) = prior.as_ref().filter(|row| stamp.matches(row)) {
+        return Ok(Some(HashVerifyResult {
+            hash: row.sha256_hash.clone(),
+            from_cache: true,
+            file_size,
+            uncached: false,
+        }));
     }
 
-    let Some(hash) = hash_trainer_file(trainer_path) else {
+    let Some(hash) = file.hash() else {
         return Ok(None);
     };
 
-    let now = Utc::now().to_rfc3339();
-    let cache_id = Uuid::new_v4().simple().to_string();
-    if let Err(error) = upsert_trainer_hash_cache(
-        cache.conn,
-        &cache_id,
-        cache.profile_id,
-        &file_path,
-        Some(size_i64),
-        file_modified_at.as_deref(),
-        &hash,
-        &now,
-        &now,
-        &now,
-    ) {
-        tracing::warn!(%error, "trainer hash cache not writable; result is uncached");
-        return Ok(Some(uncached(hash)));
-    }
+    let stored = cache
+        .store
+        .with_sqlite_conn("refresh trainer hash", |conn| {
+            let latest = cache.lookup(conn, path)?;
+            if latest != prior {
+                // A concurrent caller updated the baseline while this file was read.
+                return Ok(latest.is_some_and(|row| stamp.matches(&row) && row.sha256_hash == hash));
+            }
+            if baseline_update == BaselineUpdate::Preserve
+                && latest.as_ref().is_some_and(|row| row.sha256_hash != hash)
+            {
+                // Readiness has checked the file. Keep the accepted baseline so
+                // the launch check can report the change until the user accepts it.
+                return Ok(true);
+            }
+            cache.upsert(conn, path, &stamp, &hash, latest.as_ref())?;
+            Ok(true)
+        });
 
+    if let Err(error) = &stored {
+        tracing::warn!(%error, "trainer hash cache not writable; result is uncached");
+    }
     Ok(Some(HashVerifyResult {
         hash,
         from_cache: false,
         file_size,
-        uncached: false,
+        uncached: !stored.unwrap_or(false),
     }))
 }
 
@@ -140,15 +270,16 @@ const DIGEST_MEMO_CAP: usize = 256;
 /// The trainer digest when no hash cache is usable, memoized in process
 /// memory (runtime-only) by path, size and mtime, so degraded scans and
 /// launch checks do not re-hash unchanged trainers every time.
-fn memoized_digest(trainer_path: &Path, meta: &std::fs::Metadata) -> Option<String> {
+fn memoized_digest(file: TrainerFile<'_>) -> Option<String> {
+    let meta = file.stat();
     static MEMO: OnceLock<Mutex<HashMap<DigestKey, String>>> = OnceLock::new();
     let memo = MEMO.get_or_init(Mutex::default);
-    let key = (trainer_path.to_path_buf(), meta.len(), meta.modified().ok());
+    let key = (file.path().to_path_buf(), meta.len(), meta.modified().ok());
     if let Some(hash) = memo.lock().ok().and_then(|m| m.get(&key).cloned()) {
         return Some(hash);
     }
     // Hash outside the lock; a poisoned memo only costs a re-hash.
-    let hash = hash_trainer_file(trainer_path)?;
+    let hash = file.hash()?;
     if let Ok(mut memo) = memo.lock() {
         if memo.len() >= DIGEST_MEMO_CAP {
             memo.clear();
@@ -210,98 +341,50 @@ pub struct TrainerHashLaunchOutcome {
 /// vs stored baseline, returns [`TrainerHashBaselineResult::Mismatch`] without overwriting the cache
 /// (call [`verify_trainer_hash`] / the `verify_trainer_hash` IPC after user confirmation).
 pub fn trainer_hash_launch_check(
-    conn: &Connection,
-    profile_id: &str,
+    cache: TrainerHashCache<'_>,
     trainer_path: &Path,
     community_trainer_sha256: Option<&str>,
 ) -> Result<TrainerHashLaunchOutcome, MetadataStoreError> {
     let mut outcome = TrainerHashLaunchOutcome::default();
-
-    let meta = match std::fs::metadata(trainer_path) {
-        Ok(m) if m.is_file() => m,
-        _ => {
-            outcome.baseline = TrainerHashBaselineResult::SkippedNoTrainerPath;
-            return Ok(outcome);
-        }
+    let path = TrainerHashPath::resolve(trainer_path);
+    let Some(file) = path.open() else {
+        return Ok(outcome);
     };
-
-    let Some(current_hash) = hash_trainer_file(trainer_path) else {
+    let stamp = FileStamp::new(file.stat())?;
+    let Some(current_hash) = file.hash() else {
         outcome.baseline = TrainerHashBaselineResult::Unverifiable;
         return Ok(outcome);
     };
 
-    let file_path = trainer_path.to_string_lossy().into_owned();
-    let file_size = meta.len();
-    let file_modified_at = file_mtime_rfc3339(&meta);
-    let size_i64 = i64::try_from(file_size).map_err(|_| {
-        MetadataStoreError::Validation("trainer file size exceeds i64 range".to_string())
-    })?;
-
-    if let Some(raw) = community_trainer_sha256.filter(|s| !s.trim().is_empty()) {
-        if let Some(expected) = normalize_sha256_hex(raw) {
-            if expected != current_hash {
-                outcome.community_advisory = Some(TrainerHashCommunityAdvisory {
-                    expected,
-                    current: current_hash.clone(),
-                });
-            }
+    if let Some(expected) = community_trainer_sha256.and_then(normalize_sha256_hex) {
+        if expected != current_hash {
+            outcome.community_advisory = Some(TrainerHashCommunityAdvisory {
+                expected,
+                current: current_hash.clone(),
+            });
         }
     }
 
-    let row = lookup_trainer_hash_cache(conn, profile_id, &file_path)?;
-    let now = Utc::now().to_rfc3339();
-
-    match row {
-        None => {
-            let cache_id = Uuid::new_v4().simple().to_string();
-            upsert_trainer_hash_cache(
-                conn,
-                &cache_id,
-                profile_id,
-                &file_path,
-                Some(size_i64),
-                file_modified_at.as_deref(),
-                &current_hash,
-                &now,
-                &now,
-                &now,
-            )?;
-            outcome.baseline = TrainerHashBaselineResult::FirstBaselineRecorded;
-        }
-        Some(row) => {
-            let stats_match = row.file_size == Some(size_i64)
-                && file_modified_at.as_deref() == row.file_modified_at.as_deref();
-            if stats_match {
-                if row.sha256_hash == current_hash {
-                    outcome.baseline = TrainerHashBaselineResult::OkMatched;
-                } else {
-                    outcome.baseline = TrainerHashBaselineResult::Mismatch {
-                        stored_hash: row.sha256_hash,
-                        current_hash,
-                    };
-                }
-            } else if row.sha256_hash == current_hash {
-                upsert_trainer_hash_cache(
-                    conn,
-                    &row.cache_id,
-                    profile_id,
-                    &file_path,
-                    Some(size_i64),
-                    file_modified_at.as_deref(),
-                    &current_hash,
-                    &now,
-                    &row.created_at,
-                    &now,
-                )?;
-                outcome.baseline = TrainerHashBaselineResult::OkMatched;
-            } else {
-                outcome.baseline = TrainerHashBaselineResult::Mismatch {
+    outcome.baseline = cache
+        .store
+        .with_sqlite_conn("trainer hash launch check", |conn| {
+            let Some(row) = cache.lookup(conn, &path)? else {
+                cache.upsert(conn, &path, &stamp, &current_hash, None)?;
+                return Ok(TrainerHashBaselineResult::FirstBaselineRecorded);
+            };
+            if row.sha256_hash != current_hash {
+                return Ok(TrainerHashBaselineResult::Mismatch {
                     stored_hash: row.sha256_hash,
                     current_hash,
-                };
+                });
             }
-        }
-    }
+            if !stamp.matches(&row) || row.file_path != path.normalized_key() {
+                if let Err(error) = cache.upsert(conn, &path, &stamp, &current_hash, Some(&row)) {
+                    tracing::warn!(%error, "matched trainer hash baseline could not be refreshed");
+                }
+            }
+            Ok(TrainerHashBaselineResult::OkMatched)
+        })?;
 
     Ok(outcome)
 }

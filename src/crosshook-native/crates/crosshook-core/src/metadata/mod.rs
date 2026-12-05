@@ -53,6 +53,7 @@ mod readiness_dismissal_store;
 mod readiness_snapshot_store;
 mod store;
 mod suggestion_store;
+mod trainer_file;
 mod umu_gameid_cache_ops;
 mod umu_gameid_cache_store;
 mod util;
@@ -109,9 +110,11 @@ pub use profile_sync::sha256_hex;
 pub use proton_catalog_store::ProtonCatalogRow;
 pub use readiness_snapshot_store::HostReadinessSnapshotRow;
 pub use store::MetadataStore;
+pub use trainer_file::hash_trainer_file;
+pub(crate) use trainer_file::TrainerFile;
 pub use umu_gameid_cache_ops::UmuGameIdCacheCounts;
 pub use umu_gameid_cache_store::UmuGameIdCacheRow;
 pub(crate) use umu_gameid_cache_store::{
     normalize_umu_gameid_codename, normalize_umu_gameid_store,
 };
-pub use version_store::{compute_correlation_status, hash_trainer_file};
+pub use version_store::compute_correlation_status;

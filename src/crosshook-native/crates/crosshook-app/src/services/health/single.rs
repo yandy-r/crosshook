@@ -29,17 +29,13 @@ pub fn get_profile_health(
 
     let mut offline_readiness: Option<OfflineReadinessBrief> = None;
     if let Some(pid) = metadata_store.lookup_profile_id(&name).ok().flatten() {
-        if let Ok(Some(off)) =
-            metadata_store.with_sqlite_conn("get_profile_health offline", |conn| {
-                crosshook_core::offline::enrich_health_report_with_offline(
-                    conn,
-                    &name,
-                    &pid,
-                    &profile,
-                    &mut report,
-                )
-            })
-        {
+        if let Ok(Some(off)) = crosshook_core::offline::enrich_health_report_with_offline(
+            metadata_store,
+            &name,
+            &pid,
+            &profile,
+            &mut report,
+        ) {
             offline_readiness = Some(OfflineReadinessBrief::from(&off));
         }
     }
