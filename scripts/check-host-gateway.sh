@@ -20,18 +20,37 @@ SCAN_DIRS=(
 GATEWAY_FILES=(
   "$REPO_ROOT/src/crosshook-native/crates/crosshook-core/src/platform/gateway.rs"
 )
+# Reviewed Command::new(<expression>) call sites outside the gateway (YAN-1758):
+# "<path from repo root>|<argument head>|<reason>". The argument head is the
+# leading identifier path of the argument, blanks and a leading `&` removed
+# (`Command::new(&exe.path())` -> `exe.path`). Add an entry only for a program
+# that is not a host tool (CrossHook's own binaries, a user's native game,
+# in-sandbox helpers); host tools go through the gateway.
+NATIVE=src/crosshook-native
+COMMAND_EXPR_ALLOWLIST=(
+  "$NATIVE/crates/crosshook-core/src/launch/script_runner/native.rs|normalized_game_path.trim|native Linux game binary picked by the user"
+  "$NATIVE/crates/crosshook-core/src/launch/script_runner/steam_helpers.rs|BASH_EXECUTABLE|in-sandbox /bin/bash for helper scripts (non-Flatpak branch)"
+  "$NATIVE/crates/crosshook-ui/src/bridge/handoff.rs|classic|CrossHook's own Classic binary"
+  "$NATIVE/crates/crosshook-ui/src/bridge/relaunch.rs|exe|CrossHook's own executable"
+  "$NATIVE/crates/crosshook-ui/src/bridge/settings/host.rs|exe|CrossHook's own executable"
+  "$NATIVE/crates/crosshook-ui/src/screens/onboarding/display.rs|command|view type Command::new(text, distro), not a process"
+  "$NATIVE/crates/crosshook-app/src/instance_lock/tests.rs|runtime.path|test: missing binary in a temp dir"
+  "$NATIVE/crates/crosshook-app/src/jobs/process/host_sweep/scope_tests.rs|shim|test: fake flatpak-spawn shim script"
+)
 
 usage() {
   cat <<'EOF'
 Usage: ./scripts/check-host-gateway.sh [OPTIONS]
 
-Flags denylisted Command::new literals, open::that/opener::open calls and
-gpui's .open_url()/.open_with_system() outside explicit platform gateway
-files (ADR-0001).
+Flags denylisted Command::new literals, Command::new(<expression>) calls not
+on the reviewed allowlist, open::that/opener::open calls and gpui's
+.open_url()/.open_with_system() outside explicit platform gateway files
+(ADR-0001).
 
 Options:
   -h, --help              Print help.
   --list                  Print denylisted tool names.
+  --list-allowlist        Print reviewed Command::new(<expression>) entries.
   --self-test, --selftest  Run isolated scanner fixtures.
 
 Suppression: add `# allow: host-gateway` on the line, with a reason.
@@ -43,10 +62,18 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --list) printf '%s\n' "${HOST_TOOL_DENYLIST[@]}"; exit 0 ;;
+    --list-allowlist) printf '%s\n' "${COMMAND_EXPR_ALLOWLIST[@]}"; exit 0 ;;
     --self-test|--selftest)
       exec bash "$REPO_ROOT/scripts/tests/check-host-gateway/run.sh" ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
   esac
+done
+
+for entry in "${COMMAND_EXPR_ALLOWLIST[@]}"; do
+  if [[ "$entry" != *"|"*"|"?* ]]; then
+    echo "error: allowlist entry needs path|argument|reason: $entry" >&2
+    exit 1
+  fi
 done
 
 for file in "${GATEWAY_FILES[@]}"; do
@@ -89,6 +116,66 @@ ALT="$(IFS='|'; echo "${HOST_TOOL_DENYLIST[*]}")"
 SPACE='[[:blank:]]*'
 PATTERN="(^|[^[:alnum:]_])(Command|StdCommand)${SPACE}::${SPACE}new${SPACE}(::${SPACE}<[^>]*>${SPACE})?\\(${SPACE}&?${SPACE}\"(${ALT})\"${SPACE},?${SPACE}\\)|(^|[^[:alnum:]_])(open${SPACE}::${SPACE}(that|that_detached|with)|opener${SPACE}::${SPACE}(open|open_browser|open_detached))${SPACE}\\(|\\.${SPACE}(open_url|open_with_system)${SPACE}\\("
 
+# Command::new / StdCommand::new whose argument is not a plain string literal:
+# the program comes from a variable or expression and could hold a host tool.
+# Every call is a candidate; expression_heads decides. An argument on a later
+# line (rustfmt) is followed, and a denylisted literal found there is reported
+# (the single-line literal rule above cannot see it).
+EXPR_PATTERN="(^|[^[:alnum:]_])(Command|StdCommand)${SPACE}::${SPACE}new${SPACE}(::${SPACE}<[^>]*>${SPACE})?\\("
+EXPR_CALL_RE='(^|[^[:alnum:]_])(Command|StdCommand)[[:blank:]]*::[[:blank:]]*new[[:blank:]]*(::[[:blank:]]*<[^>]*>[[:blank:]]*)?\((.*)$'
+EXPR_HEAD_RE='^[[:blank:]]*([A-Za-z_][A-Za-z0-9_]*([[:blank:]]*(\.|::)[[:blank:]]*[A-Za-z_][A-Za-z0-9_]*)*)'
+LITERAL_ARG_RE='^[[:blank:]]*"([^"\\]*)"[[:blank:]]*(,[[:blank:]]*)?(\)|$)'
+BLANK_OR_COMMENT_RE='^[[:blank:]]*(//.*)?$'
+MAX_ARG_LOOKAHEAD=5
+
+is_denylisted_tool() {
+  local tool
+  for tool in "${HOST_TOOL_DENYLIST[@]}"; do
+    if [[ "$tool" == "$1" ]]; then return 0; fi
+  done
+  return 1
+}
+
+# Prints the argument head of each Command::new call on line $3 of file $1
+# (content $2) that is not a plain string literal, one per line: the leading
+# identifier path (blanks removed), `<expression>` when the argument starts
+# with anything else, or `"<tool>"` for a denylisted literal on a later line.
+expression_heads() {
+  local file="$1" content="$2" lineno="$3" rest next multiline
+  content="${content%%//*}"
+  while [[ "$content" =~ $EXPR_CALL_RE ]]; do
+    rest="${BASH_REMATCH[4]}"
+    content="$rest"
+    next="$lineno"
+    multiline=0
+    while [[ "$rest" =~ $BLANK_OR_COMMENT_RE ]] && (( next < lineno + MAX_ARG_LOOKAHEAD )); do
+      next=$((next + 1))
+      rest="$(sed -n "${next}p" -- "$file")"
+      multiline=1
+    done
+    if [[ "$rest" =~ ^[[:blank:]]*\& ]]; then rest="${rest#*&}"; fi
+    if [[ "$rest" =~ $LITERAL_ARG_RE ]]; then
+      if (( multiline )) && is_denylisted_tool "${BASH_REMATCH[1]}"; then
+        printf '"%s"\n' "${BASH_REMATCH[1]}"
+      fi
+      continue
+    fi
+    if [[ "$rest" =~ $EXPR_HEAD_RE ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]//[[:blank:]]/}"
+    else
+      printf '%s\n' '<expression>'
+    fi
+  done
+}
+
+is_allowlisted_expression() { # $1 = repo-relative path, $2 = head
+  local entry
+  for entry in "${COMMAND_EXPR_ALLOWLIST[@]}"; do
+    if [[ "${entry%|*}" == "$1|$2" ]]; then return 0; fi
+  done
+  return 1
+}
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 # Fail-closed symlink policy (ADR-0001): `find` follows no symlinks by default and
@@ -120,18 +207,31 @@ while IFS= read -r -d '' file; do
   if (( excluded )); then continue; fi
   status=0
   if [[ "$SCANNER" == rg ]]; then
-    rg --no-config --color never --no-heading -nH -e "$PATTERN" -- "$file" >"$TMP/matches" || status=$?
+    rg --no-config --color never --no-heading -nH -e "$PATTERN" -e "$EXPR_PATTERN" -- "$file" >"$TMP/matches" || status=$?
   else
-    grep -nHE "$PATTERN" -- "$file" >"$TMP/matches" || status=$?
+    grep -nHE -e "$PATTERN" -e "$EXPR_PATTERN" -- "$file" >"$TMP/matches" || status=$?
   fi
   if (( status > 1 )); then
     echo "error: $SCANNER failed scanning $file (status $status)." >&2
     exit 1
   fi
+  relative="${file#"$REPO_ROOT"/}"
   while IFS= read -r match; do
     if [[ "$match" == *"# allow: host-gateway"* ]]; then continue; fi
-    echo "$match: bypasses platform host-command/portal contract (ADR-0001)."
-    VIOLATION_COUNT=$((VIOLATION_COUNT + 1))
+    rest="${match#"$file":}"
+    lineno="${rest%%:*}"
+    content="${rest#*:}"
+    if [[ "$content" =~ $PATTERN ]]; then
+      echo "$match: bypasses platform host-command/portal contract (ADR-0001)."
+      VIOLATION_COUNT=$((VIOLATION_COUNT + 1))
+    fi
+    [[ "$content" =~ $EXPR_PATTERN ]] || continue
+    while IFS= read -r head; do
+      [[ -n "$head" ]] || continue
+      if is_allowlisted_expression "$relative" "$head"; then continue; fi
+      echo "$file:$lineno: Command::new($head) takes its program from an expression outside the platform gateway; route host tools through platform::host_* or add a reviewed COMMAND_EXPR_ALLOWLIST entry (ADR-0001)."
+      VIOLATION_COUNT=$((VIOLATION_COUNT + 1))
+    done < <(expression_heads "$file" "$content" "$lineno")
   done <"$TMP/matches"
 done <"$TMP/files"
 

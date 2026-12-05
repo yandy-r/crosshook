@@ -50,6 +50,38 @@ r="$(new_repo allowed)"
 for d in "${ROOTS[@]}"; do put "$r" "$d/ok.rs" "$HERE/allowed.rs.fixture"; put "$r" "$d/sup.rs" "$HERE/suppressed.rs.fixture"; done
 expect "allowed + suppressed pass in all roots" "$r" 0 "passed"
 
+# Command::new(<expression>) outside the gateway is flagged in every root (YAN-1758).
+for d in "${ROOTS[@]}"; do
+  r="$(new_repo "ident-${d//\//-}")"
+  put "$r" "$d/var.rs" "$HERE/ident.rs.fixture"
+  expect "variable program detected in $d" "$r" 1 "12 violation(s)"
+done
+r="$(new_repo ident-message)"; put "$r" "$CRATES/crosshook-app/src/var.rs" "$HERE/ident.rs.fixture"
+expect "variable program names the argument" "$r" 1 "Command::new(resolved_tool_path)"
+r="$(new_repo ident-suppressed)"
+put "$r" "$CRATES/crosshook-app/src/var.rs" "$HERE/ident-suppressed.rs.fixture"
+expect "variable program suppression honoured" "$r" 0 "passed"
+
+# The allowlist is per file and per argument: the listed call passes, another
+# argument in the same file and the same argument in another file do not.
+ALLOWED_FILE=$CRATES/crosshook-core/src/launch/script_runner/native.rs
+r="$(new_repo ident-allowlisted)"; mkdir -p "$r/$(dirname "$ALLOWED_FILE")"
+printf 'fn f() {\n    let mut command = Command::new(normalized_game_path.trim());\n}\n' >"$r/$ALLOWED_FILE"
+expect "allowlisted variable program passes" "$r" 0 "passed"
+printf 'fn g() {\n    let _ = Command::new(winetricks_path);\n}\n' >>"$r/$ALLOWED_FILE"
+expect "other argument in allowlisted file flagged" "$r" 1 "1 violation(s)"
+r="$(new_repo ident-wrong-file)"; mkdir -p "$r/$CRATES/crosshook-core/src/launch/script_runner"
+printf 'fn f() {\n    let _ = Command::new(normalized_game_path.trim());\n}\n' >"$r/$CRATES/crosshook-core/src/launch/script_runner/other.rs"
+expect "allowlisted argument in another file flagged" "$r" 1 "1 violation(s)"
+
+# The gateway file may build commands from variables.
+r="$(new_repo ident-gateway)"; cat "$HERE/ident.rs.fixture" >>"$r/$GATEWAY"
+expect "gateway may use variable programs" "$r" 0 "passed"
+
+# --list-allowlist prints the reviewed entries.
+out="$(bash "$SRC_SCRIPT" --list-allowlist)"
+[[ "$out" == *"launch/script_runner/native.rs|normalized_game_path.trim"* ]] || { echo "FAIL: --list-allowlist" >&2; FAILURES=$((FAILURES + 1)); }
+
 # Each root is scanned.
 for d in "${ROOTS[@]}"; do
   r="$(new_repo "root-${d//\//-}")"
