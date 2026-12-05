@@ -1,0 +1,397 @@
+{
+  "schema": "crosshook-hardware-checkpoint/1",
+  "tag": "v0.7.0-alpha.1",
+  "stage": "alpha",
+  "ratio_limit": 2.0,
+  "required_gates": [
+    "G1",
+    "G10-delta",
+    "G2",
+    "G3",
+    "G4",
+    "G7"
+  ],
+  "environment": "E1",
+  "commit": "2a6b912975ae1e6d56bc87311e0554c7686f2b35",
+  "captured_at": "2026-12-05T05:40:26Z",
+  "host": {
+    "kernel": "7.2.15-4-omarchy",
+    "architecture": "x86_64",
+    "compositor": "Hyprland",
+    "session_type": "wayland",
+    "gpus": [
+      {
+        "card": "card0",
+        "vendor": "amd",
+        "driver": "amdgpu",
+        "pci_id": "0x1002:0x7550"
+      },
+      {
+        "card": "card1",
+        "vendor": "nvidia",
+        "driver": "nvidia",
+        "pci_id": "0x10de:0x2d18"
+      }
+    ],
+    "nvidia_driver": "615.78.08",
+    "refresh_hz": 180.06
+  },
+  "builds": {
+    "native": {
+      "file": "crosshook-ui",
+      "sha256": "50eaa10cf18c0d11223a75fb1cf05ff1a3a372921b681876e5a6cd02272f94b9"
+    },
+    "classic": {
+      "file": "crosshook-native",
+      "sha256": "c885ebf5dfc600b1aa0d1996020153283683e9a2bb48a9f2812289a72945603f"
+    },
+    "bundle": {
+      "file": "CrossHook_amd64.flatpak",
+      "sha256": "260e41611c2d78d36b87b9c378ea7eaa4b351be994986fc1ed248a7b625c914f"
+    }
+  },
+  "samplers": {
+    "gpu_wake": [
+      {
+        "card": "card0",
+        "vendor": "amd",
+        "runtime_status": {
+          "active": 61
+        },
+        "samples": 61,
+        "busy_mean_percent": 17.33,
+        "busy_max_percent": 21
+      },
+      {
+        "card": "card1",
+        "vendor": "nvidia",
+        "runtime_status": {
+          "active": 61
+        },
+        "samples": 61,
+        "busy_mean_percent": null,
+        "busy_max_percent": null
+      }
+    ],
+    "power": {
+      "status": "not_applicable",
+      "reason": "no discharging battery"
+    },
+    "sampled_at": "2026-12-05T05:22:45Z"
+  },
+  "metrics": [
+    {
+      "key": "G1",
+      "gate": "G1",
+      "subject": "native",
+      "unit": "ms",
+      "value": 324.692908,
+      "target": 500,
+      "ratio": 0.649,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): cold READY p95",
+      "status": "pass",
+      "limit": 1000.0
+    },
+    {
+      "key": "G2",
+      "gate": "G2",
+      "subject": "native",
+      "unit": "ms",
+      "value": 290.282629,
+      "target": 250,
+      "ratio": 1.161,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): warm READY p95",
+      "status": "pass",
+      "limit": 500.0
+    },
+    {
+      "key": "G3",
+      "gate": "G3",
+      "subject": "native",
+      "unit": "MB",
+      "value": 175.48681640625,
+      "target": 120,
+      "ratio": 1.462,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): idle process-tree PSS, 500-profile fixture, start route only",
+      "status": "pass",
+      "limit": 240.0
+    },
+    {
+      "key": "G5-keystroke",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": 14.701574,
+      "target": 25,
+      "ratio": 0.588,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): synthetic stdin command to tagged presentation, not real input-to-photon; worst keystroke p95",
+      "status": "pass",
+      "limit": 50.0
+    },
+    {
+      "key": "G5-dpad",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": 13.47756,
+      "target": 5.554,
+      "ratio": 2.427,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): synthetic stdin command to tagged presentation, not real input-to-photon; D-pad step p95",
+      "status": "fail",
+      "limit": 11.108
+    },
+    {
+      "key": "G5-route",
+      "gate": "G5",
+      "subject": "native",
+      "unit": "ms",
+      "value": 12.825017,
+      "target": 50,
+      "ratio": 0.257,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): synthetic stdin command to tagged presentation, not real input-to-photon; route switch p95",
+      "status": "pass",
+      "limit": 100.0
+    },
+    {
+      "key": "G7-cpu",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "%",
+      "value": 0.0,
+      "target": 0.2,
+      "ratio": 0.0,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): pidstat idle CPU",
+      "status": "pass",
+      "limit": 0.4
+    },
+    {
+      "key": "G8-frame",
+      "gate": "G8",
+      "subject": "native",
+      "unit": "ms",
+      "value": 11.115,
+      "target": 5.554,
+      "ratio": 2.001,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): 50k-line replay frame p95",
+      "status": "fail",
+      "limit": 11.108
+    },
+    {
+      "key": "G8-growth",
+      "gate": "G8",
+      "subject": "native",
+      "unit": "MB",
+      "value": 6.39453125,
+      "target": 15,
+      "ratio": 0.426,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): replay PSS growth",
+      "status": "pass",
+      "limit": 30.0
+    },
+    {
+      "key": "G7-wakeups",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "per_s",
+      "value": 0.8333333333333334,
+      "target": 2,
+      "ratio": 0.417,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): perf sched:sched_wakeup",
+      "status": "pass",
+      "limit": 4.0
+    },
+    {
+      "key": "G7-idle-activity",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "signals",
+      "value": 0.0,
+      "target": 0,
+      "ratio": 0.0,
+      "required": true,
+      "source": "run-headless.sh --display host (renderer auto): idle periodic presentation and sustained wakeups (count present)",
+      "status": "pass",
+      "limit": 0.0
+    },
+    {
+      "key": "G7-gpu-busy",
+      "gate": "G7",
+      "subject": "native",
+      "unit": "%",
+      "value": 21,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "run-headless.sh --display host (renderer auto): max gpu_busy_percent while idle",
+      "status": "informational",
+      "reason": "no numeric target on this environment"
+    },
+    {
+      "key": "G2",
+      "gate": "G2",
+      "subject": "classic",
+      "unit": "ms",
+      "value": 813.5302318499998,
+      "target": 250,
+      "ratio": 3.254,
+      "required": false,
+      "source": "run.sh G2 (CSV mode) warm READY p95",
+      "status": "fail",
+      "limit": 500.0
+    },
+    {
+      "key": "G3",
+      "gate": "G3",
+      "subject": "classic",
+      "unit": "MB",
+      "value": 590.8251953125,
+      "target": 120,
+      "ratio": 4.924,
+      "required": false,
+      "source": "run.sh G3 idle process-tree PSS median",
+      "status": "fail",
+      "limit": 240.0
+    },
+    {
+      "key": "G10-binary",
+      "gate": "G10",
+      "subject": "native",
+      "unit": "MB",
+      "value": 70.77427673339844,
+      "target": 25,
+      "ratio": 2.831,
+      "required": false,
+      "source": "run.sh G10 stripped binary",
+      "status": "fail",
+      "limit": 50.0
+    },
+    {
+      "key": "G10-bundle",
+      "gate": "G10",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": 20.304779052734375,
+      "target": 12,
+      "ratio": 1.692,
+      "required": false,
+      "source": "run.sh G10 bundle file",
+      "status": "pass",
+      "limit": 24.0
+    },
+    {
+      "key": "G10-installed",
+      "gate": "G10",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": 67.90234375,
+      "target": 40,
+      "ratio": 1.698,
+      "required": false,
+      "source": "run.sh G10 flatpak info --show-size",
+      "status": "pass",
+      "limit": 80.0
+    },
+    {
+      "key": "G10-delta",
+      "gate": "G10-delta",
+      "subject": "bundle",
+      "unit": "MB",
+      "value": 37.184,
+      "target": 30,
+      "ratio": 1.239,
+      "required": true,
+      "source": "installed size minus v0.6.1 (32,210,944 bytes)",
+      "status": "fail",
+      "limit": 30
+    },
+    {
+      "key": "G4",
+      "gate": "G4",
+      "subject": "native",
+      "unit": "ms",
+      "value": 5.558,
+      "target": 8.3,
+      "ratio": 0.67,
+      "required": true,
+      "source": "run.sh --collect presentation on Hyprland: worst scroll p95 of library_grid,console_fast (library_grid), 3 iterations, wheel every 4 ms",
+      "status": "pass",
+      "limit": 16.6
+    },
+    {
+      "key": "frame-pacing-mangohud",
+      "gate": "frame",
+      "subject": "native",
+      "unit": "%",
+      "value": 0.885,
+      "target": 0.5,
+      "ratio": 1.77,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: MangoHud present intervals over 1.5 refresh periods during the scroll, 3503 frames, 46 refreshes repeated",
+      "status": "pass",
+      "limit": 1.0
+    },
+    {
+      "key": "frame-pacing-duplicates",
+      "gate": "frame",
+      "subject": "native",
+      "unit": "%",
+      "value": 1.268,
+      "target": 1.0,
+      "ratio": 1.268,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: refreshes during the scroll that repeated the previous frame, 45 of 3550 by the compositor's refresh counter; gpu-screen-recorder counted 232 of 3248 (that count also holds the recorder's own capture misses)",
+      "status": "pass",
+      "limit": 2.0
+    },
+    {
+      "key": "G6",
+      "gate": "G6",
+      "subject": "native",
+      "unit": "stalls",
+      "value": 0.0,
+      "target": 0,
+      "ratio": 0.0,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: UI-thread updates over 16 ms (0 over 50 ms) in 24 s of library_grid and library_search, bench stall log",
+      "status": "pass",
+      "limit": 0.0
+    },
+    {
+      "key": "gamepad-to-focus",
+      "gate": "gamepad",
+      "subject": "native",
+      "unit": "ms",
+      "value": 13.704639799999999,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "run.sh --collect presentation on Hyprland: uinput D-pad press to the presented focus change p95, 40 trials, production Library cards",
+      "status": "informational",
+      "reason": "no numeric target on this environment"
+    },
+    {
+      "key": "deck-idle-power",
+      "gate": "deck-idle-power",
+      "subject": "host",
+      "unit": null,
+      "value": null,
+      "target": null,
+      "ratio": null,
+      "required": false,
+      "source": "none",
+      "status": "not_applicable",
+      "reason": "Deck-only measurement"
+    }
+  ],
+  "status": "failed"
+}
