@@ -6,7 +6,7 @@ export type Capability = {
   label: string;
   category: string;
   state: CapabilityState;
-  rationale: string | null;
+  rationale?: string | null;
   required_tool_ids: Array<string>;
   optional_tool_ids: Array<string>;
   missing_required: Array<HostToolCheckResult>;
@@ -15,6 +15,20 @@ export type Capability = {
 };
 
 export type CapabilityState = 'available' | 'degraded' | 'unavailable';
+
+/**
+ * Host distribution family for install guidance (from `/etc/os-release` on the host).
+ */
+export type HostDistroFamily =
+  | 'Arch'
+  | 'Nobara'
+  | 'Fedora'
+  | 'Debian'
+  | 'Nix'
+  | 'Unknown'
+  | 'SteamOS'
+  | 'GamingImmutable'
+  | 'BareImmutable';
 
 /**
  * Result row for one host tool probe (onboarding / generalized readiness).

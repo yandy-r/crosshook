@@ -112,6 +112,21 @@ jobs:
       - name: Widget icon pin self-test
         run: ./scripts/gen-widget-icons.sh --selftest-pin
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: src/crosshook-native/package-lock.json
+
+      - name: Install frontend dependencies (Biome for the ts-rs check)
+        working-directory: src/crosshook-native
+        run: npm ci
+
+      - name: Check ts-rs generated types are up to date
+        # Builds and runs the crosshook-core `ts-rs` exporter so it cannot rot
+        # unnoticed, and fails when src/types/generated differs from its output.
+        run: ./scripts/gen-ts-types.sh --check
+
   test:
     name: Rust tests (workspace + headless UI)
     runs-on: ubuntu-latest
