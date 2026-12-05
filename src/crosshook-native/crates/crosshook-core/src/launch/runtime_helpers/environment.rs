@@ -108,6 +108,35 @@ pub fn host_environment_map() -> BTreeMap<String, String> {
     host_environment_map_with(resolve_host_x11_display())
 }
 
+/// User-set Mesa adapter selectors for Flatpak game and trainer launches.
+/// Read through the renderer restore so only the user's value crosses to the host.
+pub(crate) fn flatpak_launch_gpu_selectors() -> impl Iterator<Item = (&'static str, String)> {
+    ["MESA_VK_DEVICE_SELECT", "DRI_PRIME"]
+        .into_iter()
+        .filter_map(|key| {
+            let value = platform::inherited_env::user_var_os(key)?
+                .into_string()
+                .ok()?;
+            Some((key, value))
+        })
+}
+
+pub(crate) fn launch_environment_map(
+    flatpak: bool,
+    custom_env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env = host_environment_map();
+    if flatpak {
+        // Custom values use the gateway's private file handoff instead of argv.
+        env.extend(
+            flatpak_launch_gpu_selectors()
+                .filter(|(key, _)| !custom_env.contains_key(*key))
+                .map(|(key, value)| (key.to_owned(), value)),
+        );
+    }
+    env
+}
+
 pub(crate) fn host_environment_map_with(
     host_display: Option<HostX11Display>,
 ) -> BTreeMap<String, String> {

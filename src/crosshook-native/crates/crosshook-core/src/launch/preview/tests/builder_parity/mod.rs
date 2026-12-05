@@ -25,11 +25,7 @@
 //! `diagnostics::steam_game_preview_matches_the_steam_helper` compares with
 //! the helper's; `MANGOHUD_CONFIGFILE` for a Proton game,
 //! which the preview shows even before the profile's config file exists;
-//! the Flatpak custom-env file (the native cases cover the custom map); and
-//! `cleared_variables` in the Flatpak cases: the `flatpak` seam does not
-//! reach the preview, which reads the real sandbox, so those cases only check
-//! that the builder removes nothing (the sections unit tests cover the
-//! preview's Flatpak branch).
+//! the Flatpak custom-env file (the native cases cover the custom map).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -276,7 +272,7 @@ fn assert_case_with(case: Case, adjust: impl FnOnce(&mut LaunchRequest)) {
         return;
     };
     let built = executed(&command, case.flatpak);
-    let preview = build_launch_preview(&request).expect("preview");
+    let preview = builder::build_launch_preview_with(&request, case.flatpak).expect("preview");
 
     assert_eq!(preview.directives_error, None, "{case:?}");
     assert_eq!(

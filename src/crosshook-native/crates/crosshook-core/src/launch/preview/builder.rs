@@ -31,15 +31,28 @@ use crate::launch::script_runner::{
 /// ([`steam_trainer_request`]) with umu off, so it is previewed as that twin;
 /// validation still checks the Steam request the user launches.
 pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, String> {
+    build_launch_preview_with(request, crate::platform::is_flatpak())
+}
+
+pub(super) fn build_launch_preview_with(
+    request: &LaunchRequest,
+    flatpak: bool,
+) -> Result<LaunchPreview, String> {
     let validation_issues = validate_all(request);
     if force_no_umu_for_launch_request(request) {
         build_preview(
             &steam_trainer_request(request),
             validation_issues,
             /*force_no_umu=*/ true,
+            flatpak,
         )
     } else {
-        build_preview(request, validation_issues, /*force_no_umu=*/ false)
+        build_preview(
+            request,
+            validation_issues,
+            /*force_no_umu=*/ false,
+            flatpak,
+        )
     }
 }
 
@@ -49,6 +62,7 @@ fn build_preview(
     request: &LaunchRequest,
     validation_issues: Vec<LaunchValidationIssue>,
     force_no_umu: bool,
+    flatpak: bool,
 ) -> Result<LaunchPreview, String> {
     let resolved_method = ResolvedLaunchMethod::from_request(request);
     let gamescope_config = request.effective_gamescope_config();
@@ -129,7 +143,10 @@ fn build_preview(
             };
 
             let mut env = Vec::new();
-            collect_host_environment(&mut env);
+            collect_host_environment(
+                &mut env,
+                flatpak && resolved_method != ResolvedLaunchMethod::Native,
+            );
             match (resolved_method, &proton_paths) {
                 (ResolvedLaunchMethod::SteamApplaunch, Some(paths)) => {
                     collect_steam_proton_environment(paths, &mut env);
@@ -223,7 +240,7 @@ fn build_preview(
         request,
         resolved_method.as_str(),
         environment.iter().flatten().map(|var| var.key.as_str()),
-        crate::platform::is_flatpak(),
+        flatpak,
     );
     let working_directory = resolve_working_directory(request, resolved_method.as_str());
     let generated_at = chrono::Utc::now().to_rfc3339();

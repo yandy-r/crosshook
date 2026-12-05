@@ -25,10 +25,11 @@
 //! path for a child that may load a GPU driver (games, Wine, installers,
 //! helper scripts, anything that can open a window) must call it too; pure
 //! probes (`which`, `ps`, `--version`, `lspci`) need not.
-//! Under Flatpak the spawned program is `flatpak-spawn --clear-env`, whose
-//! host child never sees these variables; restoring them on the proxy is
-//! harmless. Nothing is installed in Classic or the CLI, where the restore is
-//! a no-op.
+//! Under Flatpak, restoring values on the `flatpak-spawn --clear-env` proxy
+//! does not change the host child's environment. The game and trainer launch
+//! maps explicitly read the user's Mesa adapter selectors through
+//! [`user_var_os`] before constructing the host command. Nothing is installed
+//! in Classic or the CLI, where the restore is a no-op.
 
 use std::ffi::{OsStr, OsString};
 use std::process::Command as StdCommand;

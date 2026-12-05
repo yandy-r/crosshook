@@ -49,5 +49,6 @@ pub(crate) use proton_command::build_proton_command_with_gamescope_pid_capture_i
 
 // `pub(crate)` items — re-export with the same visibility
 pub(crate) use environment::{
-    env_value, resolve_host_dbus_session_bus_address, resolve_host_x11_display,
+    env_value, flatpak_launch_gpu_selectors, launch_environment_map,
+    resolve_host_dbus_session_bus_address, resolve_host_x11_display,
 };
