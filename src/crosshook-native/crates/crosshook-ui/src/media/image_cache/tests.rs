@@ -296,3 +296,37 @@ fn releasing_pixels_keeps_the_image_id_and_the_budget_weight() {
     );
     assert!(!harness.store.release_pixels(&key("20"), id), "unknown key");
 }
+
+#[test]
+fn a_missing_custom_file_shows_missing_and_is_logged_once_per_file() {
+    use crosshook_view_model::profile::editor::ArtKind;
+
+    let custom = |width: u32| {
+        CoverKey::for_art(
+            "220",
+            Some("/media/gone.png"),
+            ArtKind::Cover,
+            TextureSize::new(width, width),
+        )
+        .expect("custom key")
+    };
+    let missing = || CoverFailure::Read("entity not found".into());
+    let mut store: CoverStore<()> = CoverStore::new(1000);
+    store.want([custom(10), custom(20)], |_| ());
+
+    // Two tile sizes of one missing file: the first failure is logged, the
+    // second is not, and both show the placeholder.
+    assert_eq!(
+        store.finish(custom(10), Err(missing())).log,
+        Some(missing())
+    );
+    assert_eq!(store.finish(custom(20), Err(missing())).log, None);
+    assert!(matches!(store.state(&custom(10)), CoverState::Missing));
+    assert!(matches!(store.state(&custom(20)), CoverState::Missing));
+
+    // A retry after a resync fails again and stays quiet.
+    store.forget_missing();
+    store.want([custom(10)], |_| ());
+    assert_eq!(store.finish(custom(10), Err(missing())).log, None);
+    assert!(matches!(store.state(&custom(10)), CoverState::Missing));
+}

@@ -12,17 +12,17 @@
 //! [`MAX_CONCURRENT_DECODES`] reads and decodes run at once, in separate
 //! pools so a slow download never holds up covers already on disk, and a
 //! fast scroll cannot fill the blocking pool or stack decode buffers.
-//! Dropping a load's future marks it cancelled: a queued load then never
-//! starts a step it has not reached. A download or decode
-//! already under way runs to completion (core's download cannot be
-//! interrupted) and its result is discarded.
+//! Dropping a load's future cancels it: a queued load then never starts a
+//! step it has not reached, and a download under way is dropped
+//! (`SteamService::fetch_cover_art_cancellable`). A read or decode already
+//! under way runs to completion and its result is discarded.
 
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::AppErrorKind;
@@ -65,7 +65,7 @@ impl AppCoverArt {
 impl CoverSource for AppCoverArt {
     fn load(&self, key: CoverKey) -> LocalFuture<Result<Cover, CoverFailure>> {
         let cancel = CancelOnDrop::default();
-        let flag = cancel.flag();
+        let token = cancel.token();
         let app = self.session.app().clone();
         let colours = self.colours.clone();
         let (resolves, decodes) = (self.resolves.clone(), self.decodes.clone());
@@ -73,13 +73,13 @@ impl CoverSource for AppCoverArt {
             let path = match key.custom_path.clone() {
                 Some(path) => path,
                 None => {
-                    let _permit = acquire(&resolves, &flag).await?;
-                    resolve(&app, key.app_id.clone(), key.kind).await?
+                    let _permit = acquire(&resolves, &token).await?;
+                    resolve(&app, key.app_id.clone(), key.kind, token.clone()).await?
                 }
             };
-            let _permit = acquire(&decodes, &flag).await?;
+            let _permit = acquire(&decodes, &token).await?;
             tokio::task::spawn_blocking(move || {
-                load_file(Path::new(&path), key.size, &flag, &colours)
+                load_file(Path::new(&path), key.size, &token, &colours)
             })
             .await
             .unwrap_or_else(|_| Err(CoverFailure::Read("decode worker panicked".into())))
@@ -102,34 +102,37 @@ impl CoverSource for AppCoverArt {
 /// queued. The pools are never closed.
 async fn acquire(
     pool: &Arc<Semaphore>,
-    cancelled: &AtomicBool,
+    cancelled: &CancellationToken,
 ) -> Result<tokio::sync::OwnedSemaphorePermit, CoverFailure> {
     let permit = pool
         .clone()
         .acquire_owned()
         .await
         .map_err(|_| CoverFailure::Cancelled)?;
-    if cancelled.load(Ordering::Acquire) {
+    if cancelled.is_cancelled() {
         return Err(CoverFailure::Cancelled);
     }
     Ok(permit)
 }
 
-/// The cached art file for `app_id`, downloaded first when needed.
+/// The cached art file for `app_id`, downloaded first when needed; a
+/// download still running when `cancel` fires is dropped.
 async fn resolve(
     app: &BootstrappedApp,
     app_id: String,
     kind: ArtKind,
+    cancel: CancellationToken,
 ) -> Result<String, CoverFailure> {
     match app
         .services()
         .steam
-        .fetch_cover_art(app_id, Some(kind.as_str().to_owned()))
+        .fetch_cover_art_cancellable(app_id, Some(kind.as_str().to_owned()), cancel)
         .await
     {
         Ok(Some(path)) => Ok(path),
         Ok(None) => Err(CoverFailure::Unavailable),
         Err(error) if error.kind() == AppErrorKind::Unavailable => Err(CoverFailure::Unavailable),
+        Err(error) if error.kind() == AppErrorKind::Cancelled => Err(CoverFailure::Cancelled),
         // Core's messages can name cache paths; log only the kind.
         Err(error) => Err(CoverFailure::Fetch(format!("{:?}", error.kind()))),
     }
@@ -140,15 +143,15 @@ async fn resolve(
 fn load_file(
     path: &Path,
     size: TextureSize,
-    cancelled: &AtomicBool,
+    cancelled: &CancellationToken,
     colours: &ColourCache,
 ) -> Result<Cover, CoverFailure> {
     runtime::assert_off_ui_thread();
-    if cancelled.load(Ordering::Acquire) {
+    if cancelled.is_cancelled() {
         return Err(CoverFailure::Cancelled);
     }
     let bytes = read_bounded(path, MAX_ENCODED_BYTES)?;
-    if cancelled.load(Ordering::Acquire) {
+    if cancelled.is_cancelled() {
         return Err(CoverFailure::Cancelled);
     }
     decode_cover(&bytes, size, colours)
@@ -189,122 +192,23 @@ fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, CoverFailure> {
     Ok(bytes)
 }
 
-/// Sets its flag when dropped: the load's future went away.
+/// Cancels its token when dropped: the load's future went away.
 #[derive(Default)]
-struct CancelOnDrop(Arc<AtomicBool>);
+struct CancelOnDrop(CancellationToken);
 
 impl CancelOnDrop {
-    fn flag(&self) -> Arc<AtomicBool> {
+    fn token(&self) -> CancellationToken {
         self.0.clone()
     }
 }
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
+        self.0.cancel();
     }
 }
 
+#[cfg(all(test, feature = "test-support"))]
+mod fixture_tests;
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)] // test fixtures, not UI code
-mod tests {
-    use std::io::Cursor;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    use image::{ImageFormat, Rgba, RgbaImage};
-
-    use super::{load_file, read_bounded, CancelOnDrop};
-    use crate::media::{ColourCache, CoverFailure, DecodeError, TextureSize};
-
-    fn png(width: u32, height: u32) -> Vec<u8> {
-        let mut bytes = Cursor::new(Vec::new());
-        RgbaImage::from_pixel(width, height, Rgba([40, 90, 160, 255]))
-            .write_to(&mut bytes, ImageFormat::Png)
-            .expect("encode");
-        bytes.into_inner()
-    }
-
-    #[test]
-    fn a_cached_file_loads_at_the_requested_size() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("cover.png");
-        std::fs::write(&path, png(30, 45)).expect("write");
-        let cover = load_file(
-            &path,
-            TextureSize::new(20, 30),
-            &AtomicBool::new(false),
-            &ColourCache::default(),
-        )
-        .expect("loads");
-        assert_eq!(cover.bytes, 20 * 30 * 4);
-        assert!(cover.colour.is_some());
-    }
-
-    #[test]
-    fn a_cancelled_load_reads_nothing() {
-        let cancel = CancelOnDrop::default();
-        let flag = cancel.flag();
-        drop(cancel);
-        assert!(flag.load(Ordering::Acquire), "dropping the guard cancels");
-        // The path does not exist: a read would fail with Read, not Cancelled.
-        let result = load_file(
-            std::path::Path::new("/nonexistent/cover.png"),
-            TextureSize::new(1, 1),
-            &flag,
-            &ColourCache::default(),
-        );
-        assert_eq!(result.err(), Some(CoverFailure::Cancelled));
-    }
-
-    #[test]
-    fn reads_are_bounded_and_regular_files_only() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("big.bin");
-        std::fs::write(&path, vec![0u8; 11]).expect("write");
-        assert_eq!(read_bounded(&path, 11).map(|b| b.len()), Ok(11));
-        assert!(matches!(
-            read_bounded(&path, 10),
-            Err(CoverFailure::Read(_))
-        ));
-        assert!(matches!(
-            read_bounded(dir.path(), 10),
-            Err(CoverFailure::Read(_))
-        ));
-        let link = dir.path().join("link.bin");
-        std::os::unix::fs::symlink(&path, &link).expect("symlink");
-        assert!(matches!(
-            read_bounded(&link, 100),
-            Err(CoverFailure::Read(_))
-        ));
-        let missing = read_bounded(&dir.path().join("nope"), 10);
-        assert!(
-            matches!(&missing, Err(CoverFailure::Read(message)) if !message.contains("nope")),
-            "no path in errors: {missing:?}"
-        );
-    }
-
-    #[test]
-    fn a_corrupt_file_fails_as_a_decode_error() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("cover.png");
-        let mut bytes = png(8, 8);
-        bytes.truncate(bytes.len() / 2);
-        std::fs::write(&path, &bytes).expect("write");
-        let result = load_file(
-            &path,
-            TextureSize::new(4, 4),
-            &AtomicBool::new(false),
-            &ColourCache::default(),
-        );
-        assert!(
-            matches!(
-                result,
-                Err(CoverFailure::Decode {
-                    error: DecodeError::Corrupt(_),
-                    ..
-                })
-            ),
-            "{result:?}"
-        );
-    }
-}
+mod tests;
