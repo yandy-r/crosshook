@@ -213,6 +213,7 @@ impl LibraryPort for Fake {
             game_name: "Fixture Game".into(),
             steam_app_id: String::new(),
             custom_cover_art_path: None,
+            custom_portrait_art_path: None,
             is_favorite: false,
             version: None,
         }])))

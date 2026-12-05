@@ -65,6 +65,7 @@ fn card(name: &str, game: &str, app_id: &str) -> ProfileCard {
         game_name: game.into(),
         steam_app_id: app_id.into(),
         custom_cover_art_path: None,
+        custom_portrait_art_path: None,
         is_favorite: false,
         version: None,
     }

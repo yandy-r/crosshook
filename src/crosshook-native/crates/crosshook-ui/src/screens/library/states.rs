@@ -124,7 +124,7 @@ fn items(
             ),
         }
     };
-    want_covers(screen, &state, size, cx);
+    want_covers(screen, &state, mode, size, cx);
 
     let anchor = Rc::new(Cell::new(None));
     let list_bounds = Rc::new(Cell::new(None));
@@ -135,7 +135,7 @@ fn items(
         let state = state.clone();
         let anchor = anchor.clone();
         move |ctx: ItemContext, _: &mut Window, cx: &mut App| -> AnyElement {
-            let Some(tile) = Tile::read(&screen, ctx.index, size, cx) else {
+            let Some(tile) = Tile::read(&screen, ctx.index, mode, size, cx) else {
                 return div().into_any_element();
             };
             let rendered_name = tile.card.name.clone();
@@ -323,6 +323,7 @@ fn cursor_card(
 fn want_covers(
     screen: &Entity<LibraryScreen>,
     state: &VirtualListState,
+    mode: LibraryViewMode,
     size: TextureSize,
     cx: &mut App,
 ) {
@@ -333,7 +334,7 @@ fn want_covers(
         s.tiles.retain(s.vm.view_mode(), range.clone());
         let keys: Vec<_> = range
             .filter_map(|index| s.vm.visible_at(index))
-            .filter_map(|card| card::cover_key(card, size))
+            .filter_map(|card| card::cover_key(card, mode, size))
             .collect();
         (keys, s.covers.clone())
     };
