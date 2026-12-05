@@ -392,7 +392,13 @@ fn tab_reaches_the_banner_controls_before_launch_game(cx: &mut TestAppContext) {
     assert_eq!(sim.find(cx, PLATFORM_STATUS).role(), Some(Role::Status));
 
     // Another tab reads nothing; coming back to Launch options triggers exactly one re-read,
-    // and the session-only dismissal survives it.
+    // and the session-only dismissal survives it. The Tab walk above scrolled the page to
+    // Launch Game, so scroll back up to the tab strip first, as a pointer user would.
+    hero.read_with(cx, |hero, _| {
+        hero.scroll_handle()
+            .set_offset(gpui::point(px(0.0), px(0.0)));
+    });
+    sim.render(cx);
     sim.click(cx, OVERVIEW_TAB);
     assert_eq!(
         calls(&script),

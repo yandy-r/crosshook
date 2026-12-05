@@ -18,6 +18,12 @@
 //!   wake-up ([`SectionAutosave::timer_armed`]). Nothing runs while idle.
 //! - **Conflict.** The runner keeps the flag and publishes every change to the view
 //!   ([`SectionAutosaveHost::set_section_conflict`]).
+//! - **Expected revision.** Every write expects the file as the runner last saw it
+//!   ([`SectionAutosave::base_revision`]): the last load fed to the machine or the
+//!   last own committed write. The machine rebases only on full-profile saves, so a
+//!   dedicated section write (Optimizations, Gamescope, MangoHud, Command
+//!   Arguments) would otherwise leave the next write expecting the file from before
+//!   it, and that write would be refused as an outside change.
 //! - **Settling.** [`SectionAutosaveHost::section_settle_then`] runs its work once
 //!   every edit is on disk, or with `false` when a write failed or a conflict needs
 //!   the user, so a caller never drops edits silently.
@@ -63,6 +69,8 @@ struct InFlightWrite {
 /// The autosave runner of a [`SectionAutosaveHost`]. See the module docs.
 pub struct SectionAutosave {
     machine: ProfileAutosave,
+    /// The file's revision as last loaded or written by this runner.
+    disk: Option<RevisionHash>,
     policy: AutosavePolicy,
     epoch: Instant,
     timer: Option<Task<()>>,
@@ -83,6 +91,7 @@ impl SectionAutosave {
     pub fn new(policy: AutosavePolicy, cx: &App) -> Self {
         Self {
             machine: ProfileAutosave::with_policy(AutosaveScope::default(), None, policy.clone()),
+            disk: None,
             policy,
             epoch: cx.background_executor().now(),
             timer: None,
@@ -120,9 +129,10 @@ impl SectionAutosave {
         !self.in_flight.is_empty()
     }
 
-    /// Revision of the file as the machine last saw it, once one was loaded.
+    /// Revision of the file as the runner last saw it (a load or its own committed
+    /// write), once one was loaded: what the next write expects.
     pub fn base_revision(&self) -> Option<&RevisionHash> {
-        self.machine.base_revision()
+        self.disk.as_ref()
     }
 
     /// Whether the debounce (or saved-hold) timer is armed: tests check that it is not
@@ -157,7 +167,7 @@ impl SectionAutosave {
         SectionSave {
             id,
             profile_name,
-            expected: self.machine.base_revision().cloned(),
+            expected: self.disk.clone(),
             keep_mine,
         }
     }
@@ -168,6 +178,7 @@ impl SectionAutosave {
     fn discard(&mut self) -> Vec<Rc<dyn Fn(bool, &mut App)>> {
         self.machine =
             ProfileAutosave::with_policy(AutosaveScope::default(), None, self.policy.clone());
+        self.disk = None;
         self.timer = None;
         self.in_flight.clear();
         self.keep_mine = false;
@@ -186,6 +197,7 @@ impl SectionAutosave {
         }
         self.machine =
             ProfileAutosave::with_policy(AutosaveScope::default(), None, self.policy.clone());
+        self.disk = None;
         self.timer = None;
         self.keep_mine = false;
         self.pending_reload = None;

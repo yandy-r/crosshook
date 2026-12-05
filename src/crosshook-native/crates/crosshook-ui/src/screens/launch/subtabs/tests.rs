@@ -21,6 +21,7 @@ mod gamescope_drawn;
 mod mangohud;
 mod optimizations;
 mod optimizations_keys;
+mod own_echo;
 mod protondb;
 mod protondb_modal;
 mod protondb_switch;

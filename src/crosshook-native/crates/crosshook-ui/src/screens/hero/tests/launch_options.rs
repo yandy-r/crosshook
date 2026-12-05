@@ -368,3 +368,39 @@ fn the_overview_command_line_follows_the_launch_summary() {
     let shown = command_text(Some(&CommandSummary::Ready("a\nb\u{1b}[31m".into())));
     assert!(!shown.contains(['\n', '\u{1b}']), "{shown:?}");
 }
+
+/// YAN-3032 desktop check: the sub-tab panels run below the fold at 1280x800,
+/// so tabbing into a panel must scroll the Hero page to the focused control
+/// (the page scroller owns `launch.` ids).
+#[gpui::test]
+fn keyboard_moves_into_the_sub_tabs_reveal_them_below_the_fold(cx: &mut TestAppContext) {
+    let (view, cx, _fake) = open_with_options(cx);
+    cx.update(|_, cx| {
+        let options = crosshook_widgets::theme::ThemeOptions {
+            reduced_motion: true,
+            ..crosshook_widgets::theme::ThemeOptions::default()
+        };
+        Theme::set_global(Theme::new(options), cx);
+    });
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    enter_alpha(&view, cx);
+    walk_to_launch_options(&view, cx);
+    let scroll = hero(&view, cx).read_with(cx, |s, _| s.scroll_handle().clone());
+    assert_eq!(f32::from(scroll.offset().y), 0.0);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(focused(&view, cx).as_deref(), Some("launch.tab.0"));
+    let after_enter = f32::from(scroll.offset().y);
+    cx.simulate_keystrokes("tab tab tab tab tab tab");
+    settle(cx);
+    let focused_id = focused(&view, cx).unwrap_or_default();
+    assert!(
+        focused_id.starts_with("launch."),
+        "focus stayed in the panel: {focused_id}"
+    );
+    assert!(
+        f32::from(scroll.offset().y) < after_enter,
+        "tabbing into the panel scrolled the page ({} vs {after_enter})",
+        f32::from(scroll.offset().y)
+    );
+}

@@ -141,7 +141,9 @@ impl Render for Shell {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus.track_scroll(&scroll, |id| {
                 let id = id.as_str();
+                // `launch.`: the Launch options tab's launch section and sub-tabs (YAN-3032).
                 id.starts_with("hero.")
+                    || id.starts_with("launch.")
                     || id.starts_with("profile-editor.")
                     || id.starts_with("profile-workspace.")
             });

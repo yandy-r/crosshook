@@ -14,6 +14,7 @@ use crosshook_view_model::launch::options::{
     MangoHudPreset, MangoHudRecord, OfflineReport, OptimizationEntry, OptimizationsRecord,
     SteamPreview, VerifiedTrainerHash,
 };
+use crosshook_view_model::profile::autosave::RevisionHash;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use crate::bridge::{
@@ -362,15 +363,47 @@ impl LaunchOptionsPort for Fake {
     }
 }
 
+/// The bridge's revision check (`profile_write::checked_disk`): a write that is
+/// not "Keep my changes" is refused when the file's `current` revision is not
+/// the one the write expected, or always while `changed` is set. `Some` is the
+/// revision the refusal reports.
+pub(super) fn refused(
+    changed: bool,
+    expected: Option<&RevisionHash>,
+    keep_mine: bool,
+    current: &RevisionHash,
+) -> Option<RevisionHash> {
+    if keep_mine {
+        return None;
+    }
+    if changed {
+        return Some(RevisionHash::new("disk".to_owned()));
+    }
+    expected
+        .is_some_and(|expected| expected != current)
+        .then(|| current.clone())
+}
+
 impl Fake {
     fn arg_outcome(&self, job: &CommandArgsSaveJob) -> CommandArgsSaveOutcome {
+        let current = command_args_test_load(
+            &self
+                .0
+                .borrow()
+                .args
+                .get(&job.name)
+                .cloned()
+                .unwrap_or_default(),
+        )
+        .revision;
         let mut backend = self.0.borrow_mut();
-        if backend.changed && !job.keep_mine {
-            return CommandArgsSaveOutcome::ChangedOnDisk {
-                revision: crosshook_view_model::profile::autosave::RevisionHash::new(
-                    "disk".to_owned(),
-                ),
-            };
+        if let Some(revision) = refused(
+            backend.changed,
+            job.expected.as_ref(),
+            job.keep_mine,
+            &current,
+        ) {
+            return CommandArgsSaveOutcome::ChangedOnDisk { revision };
         }
         if std::mem::take(&mut backend.fail) {
             return CommandArgsSaveOutcome::Failed(ServiceError::new(
