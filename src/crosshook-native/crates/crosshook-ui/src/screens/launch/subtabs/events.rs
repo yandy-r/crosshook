@@ -160,55 +160,41 @@ impl LaunchSubTabs {
         }
     }
 
+    /// Whether an autosaved tab's last write failed (a conflict aside).
+    pub fn has_failed(&self, cx: &App) -> bool {
+        chip::parts(self, cx).iter().any(failed)
+    }
+
     /// Retries every tab whose last write failed (the window close prompt).
     pub fn retry_failed(&mut self, cx: &mut Context<Self>) {
-        let failed = |tone: AutosaveTone, conflict: bool| tone == AutosaveTone::Error && !conflict;
-        let env = self.environment.read(cx);
-        if failed(env.autosave_status().tone, env.conflict()) {
-            self.environment
-                .update(cx, environment_tab::EnvironmentTab::retry);
-        }
-        let args = self.command_args.read(cx);
-        if failed(args.autosave_status().tone, args.conflict()) {
-            self.command_args
-                .update(cx, command_args_tab::CommandArgsTab::retry);
-        }
-        let optimizations = self.optimizations.read(cx);
-        if failed(
-            optimizations.autosave_status().tone,
-            optimizations.conflict(),
-        ) {
-            self.optimizations
-                .update(cx, optimizations_tab::OptimizationsTab::retry);
-        }
-        let mangohud = self.mangohud.read(cx);
-        if failed(mangohud.autosave_status().tone, mangohud.conflict()) {
-            self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry);
-        }
-        let gamescope = self.gamescope.read(cx);
-        if failed(gamescope.autosave_status().tone, gamescope.conflict()) {
-            self.gamescope
-                .update(cx, gamescope_tab::GamescopeTab::retry);
+        for part in chip::parts(self, cx).iter().filter(|part| failed(part)) {
+            self.retry_section(part.owner, cx);
         }
     }
 
     /// The chip's Retry, for the section that owns the chip.
     pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
-        match chip::read(self, cx).owner {
-            Some(ChipOwner::Environment) => self
+        if let Some(owner) = chip::read(self, cx).owner {
+            self.retry_section(owner, cx);
+        }
+    }
+
+    /// Retries `owner`'s write.
+    fn retry_section(&mut self, owner: ChipOwner, cx: &mut Context<Self>) {
+        match owner {
+            ChipOwner::Environment => self
                 .environment
                 .update(cx, environment_tab::EnvironmentTab::retry),
-            Some(ChipOwner::CommandArguments) => self
+            ChipOwner::CommandArguments => self
                 .command_args
                 .update(cx, command_args_tab::CommandArgsTab::retry),
-            Some(ChipOwner::Optimizations) => self
+            ChipOwner::Optimizations => self
                 .optimizations
                 .update(cx, optimizations_tab::OptimizationsTab::retry),
-            Some(ChipOwner::MangoHud) => self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry),
-            Some(ChipOwner::Gamescope) => self
+            ChipOwner::MangoHud => self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry),
+            ChipOwner::Gamescope => self
                 .gamescope
                 .update(cx, gamescope_tab::GamescopeTab::retry),
-            None => {}
         }
     }
 
@@ -316,4 +302,9 @@ impl LaunchSubTabs {
         self.steam_options
             .update(cx, |tab, cx| tab.sync(request, cx));
     }
+}
+
+/// Whether a chip part is a failed write (not a conflict).
+fn failed(part: &chip::ChipPart) -> bool {
+    part.status.tone == AutosaveTone::Error && !part.conflict
 }

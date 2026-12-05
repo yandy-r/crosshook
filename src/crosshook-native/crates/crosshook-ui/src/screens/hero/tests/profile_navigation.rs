@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange};
+use crosshook_view_model::profile::autosave::{AutosaveTone, ExternalChange, RevisionHash};
 use crosshook_view_model::profile::editor::{
     empty_profile, EditorEffect, LoadState, LoadedProfile, ProfileDraft, ProfileField,
 };
@@ -153,6 +153,22 @@ impl EditorBackend {
 
     pub(super) fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {
         self.respond(expected, success);
+        settle(cx);
+    }
+
+    /// Answers the oldest pending write of `expected`: the file changed on disk.
+    pub(super) fn respond_changed_on_disk(&self, expected: &str, cx: &mut VisualTestContext) {
+        let (job, respond) = self
+            .0
+            .borrow_mut()
+            .pending
+            .pop_front()
+            .unwrap_or_else(|| panic!("no pending write for {expected}"));
+        assert_eq!(job.draft.identity.game_name, expected);
+        let revision = RevisionHash::new("changed on disk".to_owned());
+        respond
+            .send(SaveOutcome::ChangedOnDisk { revision })
+            .expect("editor is still alive");
         settle(cx);
     }
 

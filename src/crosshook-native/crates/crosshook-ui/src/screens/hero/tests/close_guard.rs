@@ -159,3 +159,63 @@ fn a_failed_profile_editor_write_on_close_offers_retry_then_closes(cx: &mut Test
     cx.run_until_parked();
     assert!(!window_open(cx), "the window closed once the retry landed");
 }
+
+#[gpui::test]
+fn a_profile_editor_conflict_on_close_keeps_my_changes_then_closes(cx: &mut TestAppContext) {
+    use super::profile_navigation::{edit, open_editor};
+
+    let (view, editor, backend, cx) = open_editor(cx);
+    edit(&editor, "closing draft", cx);
+    request_close(cx);
+    backend.respond_changed_on_disk("closing draft", cx);
+    assert!(window_open(cx));
+    assert!(editor.read_with(cx, |editor, _| editor.has_conflict()));
+    let top = depth(&view, cx);
+    assert!(top >= 1, "the close prompt opened");
+    press(&view, cx, "keep");
+    // The editor's own conflict dialog closed with the conflict.
+    assert!(!editor.read_with(cx, |editor, _| editor.has_conflict()));
+    assert_eq!(depth(&view, cx), 0, "no dialog is left behind");
+    backend.respond("closing draft", true);
+    cx.run_until_parked();
+    assert!(
+        !window_open(cx),
+        "the window closed once Keep my changes landed"
+    );
+}
+
+#[gpui::test]
+fn a_close_requested_while_writes_settle_still_closes_once(cx: &mut TestAppContext) {
+    let (view, cx, fake) = with_pending_edit(cx);
+    fake.0.borrow_mut().hold = true;
+    request_close(cx);
+    // The write is still running: a second close starts a fresh attempt.
+    request_close(cx);
+    assert_eq!(depth(&view, cx), 0, "no prompt while the write runs");
+    let release = fake.0.borrow_mut().held.remove(0);
+    release.send(()).expect("write waiting");
+    cx.run_until_parked();
+    assert_eq!(
+        fake.0.borrow().saves.last().cloned(),
+        Some(("alpha".to_owned(), subtab_tests::record(&[("A", "1")])))
+    );
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
+fn escape_on_the_close_prompt_keeps_the_window_and_the_next_close_asks(cx: &mut TestAppContext) {
+    let (view, cx, fake) = with_pending_edit(cx);
+    fake.0.borrow_mut().fail = true;
+    request_close(cx);
+    assert_eq!(depth(&view, cx), 1);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(depth(&view, cx), 0);
+    assert!(window_open(cx));
+    // The next close writes again; it fails too, so the prompt comes back.
+    fake.0.borrow_mut().fail = true;
+    request_close(cx);
+    assert_eq!(depth(&view, cx), 1, "the close prompt opened again");
+    press(&view, cx, "retry");
+    assert!(!window_open(cx));
+}

@@ -1,181 +1,60 @@
 //! Closing the window over unsaved Hero edits (YAN-3234).
 //!
-//! The close waits for pending writes of the Hero's launch options and of
-//! its mounted profile editor, then closes. When a write cannot land (a
+//! The close waits for pending writes of the Hero's launch options, its
+//! Trainer tab and its mounted profile editor ([`Targets`]), then closes. When a write cannot land (a
 //! conflict with the file on disk, or a failed write), the close never drops
 //! the edits silently and never hangs: it asks.
 //!
 //! - **Conflict.** Keep my changes (writes them over the newer file),
 //!   Reload from disk (drops them for the file) or Discard and close.
-//! - **Failed write.** Retry or Discard and close.
+//! - **Failed write.** Retry or Discard and close. A write that cannot run
+//!   now (nothing failed to retry, such as a draft the autosave gates)
+//!   offers only Discard and close.
 //! - **Stay open** (the first focus, and Escape) keeps the window and the
 //!   edits; the chip still offers Resolve or Retry, and the next close asks
 //!   again.
 //!
 //! After Keep my changes, Reload or Retry the close runs again, so it
-//! finishes once the choice lands, or asks again if it cannot. gpui keeps one
-//! close handler per window, so this one covers both editors.
+//! finishes once the choice lands, or asks again if it cannot. A close
+//! requested while the writes settle starts a fresh attempt; only the newest
+//! attempt acts on its answer, so a write whose answer never comes cannot
+//! keep the window open for good. gpui keeps one close handler per window,
+//! so this one covers every editor.
 
-use std::cell::{Cell, RefCell};
+mod targets;
+
+use std::cell::Cell;
 use std::rc::Rc;
 
-use crosshook_view_model::profile::autosave::{AutosaveTone, ConflictResolution};
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec, Overlays};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::ButtonVariant;
 use crosshook_widgets::theme::Theme;
-use gpui::{AnyWindowHandle, App, Context, Entity, Window};
+use gpui::{AnyWindowHandle, App, Context, Window};
 
 use super::Shell;
-use crate::screens::hero::HeroScreen;
-use crate::screens::launch::subtabs::LaunchSubTabs;
 use crate::screens::profiles::dialogs;
-use crate::screens::profiles::editor::ProfileEditorView;
+use targets::Targets;
 
 /// The prompt's title for a conflict.
 const CONFLICT_TITLE: &str = "Profile changed on disk";
 /// The prompt's title for a failed write.
 const FAILED_TITLE: &str = "Changes not saved";
+/// The prompt's title when nothing failed that Retry could run again.
+const BLOCKED_TITLE: &str = "Changes cannot be saved now";
 
 /// Where the window's close stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     /// No close is under way.
     Idle,
-    /// Waiting for writes; a close request meanwhile is ignored.
+    /// Waiting for writes.
     Settling,
     /// The prompt is open.
     Asking(ModalId),
-}
-
-/// The editors whose writes the close waits for.
-struct Targets {
-    options: Option<Entity<LaunchSubTabs>>,
-    editor: Option<Entity<ProfileEditorView>>,
-}
-
-impl Targets {
-    fn of(hero: &Entity<HeroScreen>, cx: &App) -> Self {
-        let hero = hero.read(cx);
-        Self {
-            options: hero.launch_options().cloned(),
-            editor: hero
-                .profile_workspace()
-                .map(|workspace| workspace.read(cx).editor().clone()),
-        }
-    }
-
-    /// Whether the close must wait: mounted launch options always settle
-    /// (a row typed without a blur is reported only by the settle), the
-    /// profile editor when it holds edits.
-    fn must_wait(&self, cx: &App) -> bool {
-        self.options.is_some()
-            || self
-                .editor
-                .as_ref()
-                .is_some_and(|editor| editor.read(cx).has_unsaved_changes())
-    }
-
-    /// Whether a conflict with the file on disk waits for the user.
-    fn conflict(&self, cx: &App) -> bool {
-        self.options
-            .as_ref()
-            .is_some_and(|options| options.read(cx).has_conflict(cx))
-            || self
-                .editor
-                .as_ref()
-                .is_some_and(|editor| editor.read(cx).has_conflict())
-    }
-
-    /// The profile the edits belong to, for the prompt's text.
-    fn profile_name(&self, cx: &App) -> Option<String> {
-        self.options
-            .as_ref()
-            .and_then(|options| options.read(cx).profile().map(|p| p.name.clone()))
-            .or_else(|| {
-                self.editor
-                    .as_ref()
-                    .and_then(|editor| editor.read(cx).editor().saved_name().map(str::to_owned))
-            })
-    }
-
-    /// Writes pending edits, then runs `then` with whether every edit is on
-    /// disk: the launch options first, then the profile editor. Deferred:
-    /// a settle can answer at once, inside an update.
-    fn settle_then(self: &Rc<Self>, then: impl FnOnce(bool, &mut App) + 'static, cx: &mut App) {
-        let then = Rc::new(RefCell::new(Some(then)));
-        let targets = self.clone();
-        let after_options = Rc::new(move |options_ok: bool, cx: &mut App| {
-            let (targets, then) = (targets.clone(), then.clone());
-            cx.defer(move |cx| {
-                let finish = move |ok: bool, cx: &mut App| {
-                    if let Some(then) = then.borrow_mut().take() {
-                        cx.defer(move |cx| then(options_ok && ok, cx));
-                    }
-                };
-                match targets.editor.clone() {
-                    Some(editor) if editor.read(cx).has_unsaved_changes() => {
-                        editor.update(cx, |editor, cx| {
-                            editor.settle_then(cx, move |_, saved, cx| finish(saved, cx));
-                        });
-                    }
-                    _ => finish(true, cx),
-                }
-            });
-        });
-        match self.options.clone() {
-            Some(options) => {
-                options.update(cx, |options, cx| options.settle_then(after_options, cx));
-            }
-            None => after_options(true, cx),
-        }
-    }
-
-    /// Resolves every open conflict: `keep_mine` writes the edits over the
-    /// newer file, otherwise the file replaces them.
-    fn resolve(&self, keep_mine: bool, cx: &mut App) {
-        if let Some(options) = &self.options {
-            options.update(cx, |options, cx| options.resolve_conflicts(keep_mine, cx));
-        }
-        if let Some(editor) = &self.editor {
-            if editor.read(cx).has_conflict() {
-                let resolution = if keep_mine {
-                    ConflictResolution::KeepMine
-                } else {
-                    ConflictResolution::ReloadTheirs
-                };
-                editor.update(cx, |editor, cx| editor.resolve_conflict(resolution, cx));
-            }
-        }
-    }
-
-    /// Retries every failed write.
-    fn retry(&self, cx: &mut App) {
-        if let Some(options) = &self.options {
-            options.update(cx, LaunchSubTabs::retry_failed);
-        }
-        if let Some(editor) = &self.editor {
-            let failed = {
-                let editor = editor.read(cx);
-                !editor.has_conflict() && editor.autosave_status().tone == AutosaveTone::Error
-            };
-            if failed {
-                editor.update(cx, ProfileEditorView::retry_autosave);
-            }
-        }
-    }
-
-    /// Drops the profile editor's pending edits and waits for its running
-    /// writes, then runs `then`. The launch options need nothing: no write
-    /// starts once the window is gone.
-    fn discard_then(&self, then: impl FnOnce(&mut App) + 'static, cx: &mut App) {
-        match &self.editor {
-            Some(editor) => editor.update(cx, |editor, cx| {
-                editor.discard_autosave_then(cx, move |_, cx| then(cx));
-            }),
-            None => then(cx),
-        }
-    }
+    /// Discard and close was chosen: waiting for the profile editor's
+    /// running writes. Another close request closes at once.
+    Discarding,
 }
 
 /// One window's close: what it waits for and where it stands.
@@ -183,6 +62,8 @@ struct Close {
     targets: Rc<Targets>,
     overlays: Overlays,
     phase: Rc<Cell<Phase>>,
+    /// Bumped by every attempt: only the newest acts on its answer.
+    attempts: Rc<Cell<u64>>,
     window: AnyWindowHandle,
 }
 
@@ -190,9 +71,14 @@ impl Close {
     /// Waits for the writes, then closes the window or asks.
     fn attempt(self: &Rc<Self>, cx: &mut App) {
         self.phase.set(Phase::Settling);
+        let attempt = self.attempts.get().wrapping_add(1);
+        self.attempts.set(attempt);
         let close = self.clone();
         self.targets.settle_then(
             move |ok, cx| {
+                if close.attempts.get() != attempt || close.phase.get() != Phase::Settling {
+                    return;
+                }
                 if ok {
                     close.finish(cx);
                 } else {
@@ -216,6 +102,7 @@ impl Close {
     /// Opens the prompt for the writes that could not land.
     fn ask(self: &Rc<Self>, cx: &mut App) {
         let conflict = self.targets.conflict(cx);
+        let retryable = conflict || self.targets.failed(cx);
         let name = self.targets.profile_name(cx).map_or_else(
             || "This profile".to_owned(),
             |name| format!("‘{}’", one_line(&name, 80)),
@@ -225,10 +112,15 @@ impl Close {
                 CONFLICT_TITLE,
                 format!("{name} was changed outside this window while you had unsaved edits. Keep my changes writes them over the newer file; Reload from disk drops them for the file; Discard and close drops them. The window then closes."),
             )
-        } else {
+        } else if retryable {
             (
                 FAILED_TITLE,
                 format!("Your latest edits to {name} could not be saved. Retry writes them again; Discard and close drops them. The window then closes."),
+            )
+        } else {
+            (
+                BLOCKED_TITLE,
+                format!("Your latest edits to {name} cannot be saved yet; the status next to them says why. Stay open to finish them, or Discard and close to drop them."),
             )
         };
         let phase = self.phase.clone();
@@ -265,7 +157,7 @@ impl Close {
                 ButtonVariant::Primary,
                 Choice::Keep,
             ));
-        } else {
+        } else if retryable {
             choices.push(("retry", "Retry", ButtonVariant::Primary, Choice::Keep));
         }
         let close = self.clone();
@@ -308,13 +200,15 @@ impl Close {
 
     /// A prompt button.
     fn choose(self: &Rc<Self>, choice: Choice, cx: &mut App) {
-        if let Phase::Asking(id) = self.phase.get() {
-            self.overlays.close(id, cx);
-        }
+        // Only the open prompt's first answer counts (a double press).
+        let Phase::Asking(id) = self.phase.get() else {
+            return;
+        };
+        self.overlays.close(id, cx);
         match choice {
             Choice::Stay => self.phase.set(Phase::Idle),
             Choice::Discard => {
-                self.phase.set(Phase::Settling);
+                self.phase.set(Phase::Discarding);
                 let close = self.clone();
                 self.targets.discard_then(move |cx| close.finish(cx), cx);
             }
@@ -372,6 +266,7 @@ impl Shell {
         let handle = window.window_handle();
         let overlays = self.overlays().clone();
         let phase = Rc::new(Cell::new(Phase::Idle));
+        let attempts = Rc::new(Cell::new(0));
         window.on_window_should_close(cx, move |_, cx| {
             let Some(hero) = shell.upgrade().and_then(|s| s.read(cx).hero.clone()) else {
                 return true;
@@ -380,9 +275,9 @@ impl Shell {
                 return false;
             }
             match phase.get() {
-                Phase::Settling => return false,
+                Phase::Discarding => return true,
                 Phase::Asking(id) if overlays.is_open(id, cx) => return false,
-                Phase::Asking(_) | Phase::Idle => {}
+                Phase::Idle | Phase::Settling | Phase::Asking(_) => {}
             }
             let targets = Targets::of(&hero, cx);
             if !targets.must_wait(cx) {
@@ -393,6 +288,7 @@ impl Shell {
                 targets: Rc::new(targets),
                 overlays: overlays.clone(),
                 phase: phase.clone(),
+                attempts: attempts.clone(),
                 window: handle,
             });
             close.attempt(cx);
