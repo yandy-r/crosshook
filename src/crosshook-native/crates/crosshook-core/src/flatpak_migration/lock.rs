@@ -7,6 +7,10 @@
 //! process open a half-copied `metadata.db`. Every import therefore holds an
 //! exclusive `flock` on one file next to the sandbox data root; the second
 //! process waits, then finds the tree populated and imports nothing.
+//!
+//! The lock does not depend on the instance lock or `XDG_RUNTIME_DIR`: it
+//! lives in the sandbox data root itself. The copier takes an [`ImportLock`]
+//! by reference, so stage cleanup can only run while the lock is held.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -22,9 +26,23 @@ pub(crate) fn lock_path(sandbox_data_root: &Path) -> PathBuf {
     sandbox_data_root.join(LOCK_FILE_NAME)
 }
 
-/// Blocks until this process holds the import lock. The lock is released
-/// when the returned file is dropped (or the process exits).
-pub(crate) fn acquire(sandbox_data_root: &Path) -> io::Result<File> {
+/// Proof that this process holds the import lock. Released on drop (or when
+/// the process exits).
+#[derive(Debug)]
+pub(crate) struct ImportLock {
+    _file: File,
+}
+
+#[cfg(test)]
+impl ImportLock {
+    /// Takes the lock for a scratch data root in unit tests.
+    pub(crate) fn for_test(sandbox_data_root: &Path) -> Self {
+        acquire(sandbox_data_root).expect("take the import lock in a test")
+    }
+}
+
+/// Blocks until this process holds the import lock.
+pub(crate) fn acquire(sandbox_data_root: &Path) -> io::Result<ImportLock> {
     fs::create_dir_all(sandbox_data_root)?;
     let file = OpenOptions::new()
         .read(true)
@@ -35,7 +53,7 @@ pub(crate) fn acquire(sandbox_data_root: &Path) -> io::Result<File> {
         .custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits() | nix::fcntl::OFlag::O_CLOEXEC.bits())
         .open(lock_path(sandbox_data_root))?;
     file.lock()?;
-    Ok(file)
+    Ok(ImportLock { _file: file })
 }
 
 #[cfg(test)]

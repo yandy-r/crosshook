@@ -63,17 +63,11 @@ pub fn run() -> Result<MigrationOutcome, FlatpakMigrationError> {
     let sandbox_config_root = base_dirs.config_dir().join(CONFIG_ROOT_SEGMENT);
     let sandbox_data_root = base_dirs.data_local_dir().to_path_buf();
 
-    // The GUI and the CLI can both start a first run; see `lock`.
-    let _import_lock =
-        lock::acquire(&sandbox_data_root).map_err(|source| FlatpakMigrationError::Io {
-            path: lock::lock_path(&sandbox_data_root),
-            source,
-        })?;
     run_impl(&home, &sandbox_config_root, &sandbox_data_root)
 }
 
 /// Test seam: run the migration with explicit host and sandbox roots for deterministic unit and
-/// integration tests. Kept always-compiled (not `#[cfg(test)]`) so integration tests in
+/// integration tests. Takes the same import lock as [`run`]. Kept always-compiled (not `#[cfg(test)]`) so integration tests in
 /// `crates/*/tests/` can call it across the crate boundary. The `#[doc(hidden)]` attribute
 /// prevents it from appearing in public documentation.
 #[doc(hidden)]
@@ -101,26 +95,37 @@ fn run_impl(
         .expect("host_data_dir always has a parent (.local/share)")
         .to_path_buf();
 
+    // Concurrent first runs (GUI and CLI, or two launches without the instance
+    // lock) serialize here; see `lock`. A lock that cannot be taken fails the
+    // import rather than racing.
+    let import_lock =
+        lock::acquire(sandbox_data_root).map_err(|source| FlatpakMigrationError::Io {
+            path: lock::lock_path(sandbox_data_root),
+            source,
+        })?;
+
     let mut outcome = MigrationOutcome::default();
 
     // Step 1: config root. Copy whole tree if sandbox config is empty and host config exists.
     match detector::needs_first_run(sandbox_config_root, &host_config) {
-        Ok(true) => match copier::copy_tree_or_rollback(&host_config, sandbox_config_root) {
-            Ok(()) => {
-                outcome.imported_config = true;
-                info!(
-                    host = %host_config.display(),
-                    sandbox = %sandbox_config_root.display(),
-                    "imported flatpak host config"
-                );
-                eprintln!("CrossHook: imported host config into sandbox");
+        Ok(true) => {
+            match copier::copy_tree_or_rollback(&host_config, sandbox_config_root, &import_lock) {
+                Ok(()) => {
+                    outcome.imported_config = true;
+                    info!(
+                        host = %host_config.display(),
+                        sandbox = %sandbox_config_root.display(),
+                        "imported flatpak host config"
+                    );
+                    eprintln!("CrossHook: imported host config into sandbox");
+                }
+                Err(err) => {
+                    warn!(error = %err, "flatpak config copy failed");
+                    eprintln!("CrossHook: flatpak config copy failed: {err}");
+                    // Config copy failure is logged but not fatal: data subtrees may still succeed.
+                }
             }
-            Err(err) => {
-                warn!(error = %err, "flatpak config copy failed");
-                eprintln!("CrossHook: flatpak config copy failed: {err}");
-                // Config copy failure is logged but not fatal: data subtrees may still succeed.
-            }
-        },
+        }
         Ok(false) => {
             // No migration needed: host is empty or sandbox is already populated.
         }
@@ -133,7 +138,8 @@ fn run_impl(
     // Step 2: selective data subtrees. Continue-on-error: all failures are collected.
     // `outcome.skipped_subtrees` reports the configured skip-policy
     // (`DATA_SKIP_SUBTREES`), not what happened to exist on the host.
-    let (imported, errors) = copier::copy_data_subtrees(&host_data_parent, sandbox_data_root);
+    let (imported, errors) =
+        copier::copy_data_subtrees(&host_data_parent, sandbox_data_root, &import_lock);
     outcome.imported_subtrees = imported;
     outcome.skipped_subtrees = DATA_SKIP_SUBTREES.to_vec();
 
@@ -238,6 +244,45 @@ mod tests {
             outcome2.imported_subtrees.is_empty(),
             "second run must not re-import subtrees"
         );
+    }
+
+    #[test]
+    fn run_for_roots_waits_for_the_import_lock() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let home = tempdir().unwrap();
+        let sandbox_config = tempdir().unwrap();
+        let sandbox_data = tempdir().unwrap();
+        write(&home.path().join(".config/crosshook/settings.toml"), b"x");
+
+        // Another import (another process, or a launch without the instance
+        // lock) holds the lock.
+        let held = lock::acquire(sandbox_data.path()).unwrap();
+
+        let (tx, rx) = mpsc::channel();
+        let (home_path, config, data) = (
+            home.path().to_path_buf(),
+            sandbox_config.path().join("crosshook"),
+            sandbox_data.path().to_path_buf(),
+        );
+        let racer = std::thread::spawn(move || {
+            tx.send(run_for_roots(&home_path, &config, &data).map(|o| o.imported_config))
+                .unwrap();
+        });
+
+        assert!(
+            rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "the import must wait while another import holds the lock"
+        );
+        assert!(!sandbox_config.path().join("crosshook").exists());
+        drop(held);
+        let imported = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the import runs once the lock is released")
+            .unwrap();
+        assert!(imported);
+        racer.join().unwrap();
     }
 
     #[test]
