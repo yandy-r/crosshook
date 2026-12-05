@@ -17,7 +17,7 @@ use crate::bridge::{
     PrefixDepsPort,
 };
 use crate::platform::clipboard::Clipboard;
-use crate::screens::launch::flow::install_error_text;
+use crate::screens::launch::flow::{install_error_text, MSG_PROTON_BUILD_REQUIRED};
 
 /// The dependency panel embedded in Hero Detail.
 pub struct PrefixDepsPanel {
@@ -168,6 +168,8 @@ impl PrefixDepsPanel {
                         let outcome = result.map(ActionOutcome::Checked).map_err(|error| {
                             if error.kind == (crosshook_view_model::ServiceErrorKind::Validation { field: "steam_app_id" }) {
                                 "Protontricks needs a valid Steam App ID for this profile. You can also install Winetricks on the host."
+                            } else if error.kind == (crosshook_view_model::ServiceErrorKind::Validation { field: "proton_path" }) {
+                                MSG_PROTON_BUILD_REQUIRED
                             } else {
                                 "The dependency check failed. Verify the prefix and host tool, then try again."
                             }.to_owned()

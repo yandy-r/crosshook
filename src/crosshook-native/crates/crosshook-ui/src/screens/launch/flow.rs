@@ -54,7 +54,7 @@ mod summary;
 pub use settle::BeforeLaunch;
 pub use summary::CommandSummary;
 
-pub use gate::install_error_text;
+pub use gate::{install_error_text, MSG_PROTON_BUILD_REQUIRED};
 pub use reports::{PREVIEW_FAILED, PREVIEW_STALE};
 
 /// What the flow needs from outside.

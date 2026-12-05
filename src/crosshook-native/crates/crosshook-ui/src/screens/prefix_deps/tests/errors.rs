@@ -71,3 +71,21 @@ fn a_check_refused_for_the_steam_app_id_names_the_fix(cx: &mut TestAppContext) {
         Some("Protontricks needs a valid Steam App ID for this profile. You can also install Winetricks on the host.")
     );
 }
+
+// YAN-3199: a check refused because the profile has no usable Proton build
+// names the fix, like Classic, with a fixed text (never the service's).
+#[gpui::test]
+fn a_check_refused_for_the_proton_build_names_the_fix(cx: &mut TestAppContext) {
+    let (host, fake, cx) = open(cx);
+    fake.check.replace(Some(Err(ServiceError::validation(
+        "proton_path",
+        "the profile's Proton build has no wine and wineserver binaries",
+    ))));
+    activate(&host, cx, "prefix-deps.check");
+    assert_eq!(
+        error(&host, cx).as_deref(),
+        Some(crate::screens::launch::flow::MSG_PROTON_BUILD_REQUIRED)
+    );
+    assert!(crate::screens::launch::flow::MSG_PROTON_BUILD_REQUIRED
+        .starts_with("winetricks must run with this profile's Proton build"));
+}
