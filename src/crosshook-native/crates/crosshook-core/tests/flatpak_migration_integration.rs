@@ -195,14 +195,13 @@ fn partial_host_tree_imports_only_present_entries() {
     assert!(!sandbox_data.path().join("crosshook/metadata.db").exists());
 }
 
-/// Regression: when `.db` copies successfully but `.db-wal` copy fails (simulated via a
-/// pre-existing unwritable destination file), the atomic trio rollback removes the already-copied
-/// `.db` so the sandbox is left clean, the migration still completes (`run_for_roots` uses
-/// continue-on-error), and the returned outcome does NOT list `crosshook/metadata.db` as
-/// imported.
+/// Regression: when `.db` is staged but the `.db-wal` copy fails (simulated with a directory in
+/// place of the host WAL), the trio rollback removes everything written so far so the sandbox is
+/// left clean, the migration still completes (`run_for_roots` uses continue-on-error), and the
+/// returned outcome does NOT list `crosshook/metadata.db` as imported.
 ///
-/// This pins the invariant introduced by the F002 resolution: idempotency skips all three if any
-/// dst member exists; copy rolls back any trio members written so far on failure.
+/// Only the sandbox `.db` makes the trio count as imported; a `-wal`/`-shm` left without it (here
+/// an unreadable leftover) is removed rather than paired with the imported DB.
 #[cfg(unix)]
 #[test]
 fn wal_trio_partial_failure_rolls_back_and_migration_continues() {
@@ -212,15 +211,13 @@ fn wal_trio_partial_failure_rolls_back_and_migration_continues() {
     let sandbox_config = TempDir::new().unwrap();
     let sandbox_data = TempDir::new().unwrap();
 
-    // Host: full metadata DB trio + one include subtree so migration has work to do.
+    // Host: `.db`, a WAL that cannot be copied, and one include subtree so migration has work.
     write(
         &home.path().join(".local/share/crosshook/metadata.db"),
         b"SQLite format 3\0",
     );
-    write(
-        &home.path().join(".local/share/crosshook/metadata.db-wal"),
-        b"wal",
-    );
+    fs::create_dir_all(home.path().join(".local/share/crosshook/metadata.db-wal"))
+        .expect("directory in place of the host wal");
     write(
         &home.path().join(".local/share/crosshook/metadata.db-shm"),
         b"shm",
@@ -230,24 +227,18 @@ fn wal_trio_partial_failure_rolls_back_and_migration_continues() {
         b"#!/bin/sh\n",
     );
 
-    // Pre-create the sandbox `.db-wal` destination as an unwritable file so that
-    // `fs::copy(src_wal, dst_wal)` fails with a permission error after `.db` has
-    // already been copied.
+    // A leftover, unreadable sandbox `.db-wal` without its `.db`: not an import.
     let dst_wal = sandbox_data.path().join("crosshook/metadata.db-wal");
     fs::create_dir_all(dst_wal.parent().unwrap()).expect("create sandbox crosshook dir");
-    fs::write(&dst_wal, b"blocker").expect("write blocker file");
+    fs::write(&dst_wal, b"leftover").expect("write leftover wal");
     fs::set_permissions(&dst_wal, fs::Permissions::from_mode(0o000))
-        .expect("make dst-wal unwritable");
+        .expect("make leftover wal unreadable");
 
     let sandbox_config_inner = sandbox_config.path().join("crosshook");
 
     // Migration must succeed overall (continue-on-error semantics).
     let outcome = run_for_roots(home.path(), &sandbox_config_inner, sandbox_data.path())
         .expect("run_for_roots must return Ok even when trio copy fails");
-
-    // Restore permissions so TempDir can clean up the blocker file.
-    fs::set_permissions(&dst_wal, fs::Permissions::from_mode(0o644))
-        .expect("restore dst-wal permissions for cleanup");
 
     // The trio must NOT be listed as imported — the failed copy rolled back.
     assert!(
@@ -256,10 +247,15 @@ fn wal_trio_partial_failure_rolls_back_and_migration_continues() {
         outcome.imported_subtrees,
     );
 
-    // The `.db` file must have been rolled back — it must NOT exist in the sandbox.
+    // Nothing of the trio persists: no `.db`, no stale or new companions, no temps.
+    let leftovers: Vec<String> = fs::read_dir(sandbox_data.path().join("crosshook"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("metadata.db"))
+        .collect();
     assert!(
-        !sandbox_data.path().join("crosshook/metadata.db").exists(),
-        "rolled-back .db must not persist in sandbox"
+        leftovers.is_empty(),
+        "rolled-back trio must leave nothing: {leftovers:?}"
     );
 
     // The unrelated subtree (launchers) must still have been imported — continue-on-error.

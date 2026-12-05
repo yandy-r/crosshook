@@ -1,6 +1,8 @@
 //! Tests for the selective data import (`copy_data_subtrees`).
 
 use super::*;
+use std::fs;
+use std::path::PathBuf;
 use tempfile::tempdir;
 
 fn write(path: &Path, content: &[u8]) {
@@ -331,4 +333,44 @@ fn copy_data_subtrees_trio_absent_on_host_is_noop() {
         .path()
         .join("crosshook/metadata.db-wal")
         .exists());
+}
+
+#[test]
+fn trio_left_by_a_killed_import_without_its_db_is_imported_again() {
+    // A run killed after the companions landed (or an old run killed mid
+    // copy) leaves trio members but no `.db`. That is not an import: the next
+    // run must replace the leftovers with the host trio.
+    let host_root = tempdir().unwrap();
+    let sandbox_root = tempdir().unwrap();
+    write(&host_root.path().join("crosshook/metadata.db"), b"host-db");
+    write(
+        &host_root.path().join("crosshook/metadata.db-wal"),
+        b"host-wal",
+    );
+    write(
+        &sandbox_root.path().join("crosshook/metadata.db-wal"),
+        b"trunc",
+    );
+    write(
+        &sandbox_root.path().join("crosshook/metadata.db-shm"),
+        b"stale-shm",
+    );
+
+    let (imported, errors) = copy_data_subtrees(
+        host_root.path(),
+        sandbox_root.path(),
+        &ImportLock::for_test(sandbox_root.path()),
+    );
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    assert!(imported.contains(&"crosshook/metadata.db"));
+    let sandbox = sandbox_root.path().join("crosshook");
+    assert_eq!(fs::read(sandbox.join("metadata.db")).unwrap(), b"host-db");
+    assert_eq!(
+        fs::read(sandbox.join("metadata.db-wal")).unwrap(),
+        b"host-wal"
+    );
+    assert!(
+        !sandbox.join("metadata.db-shm").exists(),
+        "a stale shm must not be paired with the imported db"
+    );
 }

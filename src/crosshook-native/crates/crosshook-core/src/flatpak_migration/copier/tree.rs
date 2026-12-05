@@ -52,7 +52,7 @@ pub(crate) fn copy_tree_or_rollback(
 
     // Clean up leftover stages from prior crashed runs. Safe only because the
     // caller holds the import lock (`_lock`), so no live import owns them.
-    remove_stale_stages(dst);
+    remove_stale_siblings(dst, STAGE_SUFFIX);
 
     // Stage sibling path, unique to this process and call.
     let stage = staging_path(dst);
@@ -150,19 +150,21 @@ fn staging_path(dst: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Removes every sibling of `dst` named `<dst name>.migrating*` (the legacy
-/// fixed stage, per-process stages and their EXDEV `.2` stages). Uses
+/// Removes every sibling of `dst` named `<dst name><suffix>*`: for subtrees
+/// the legacy fixed stage, per-process stages and their EXDEV `.2` stages;
+/// for the metadata DB trio the per-file import temps. Uses
 /// `symlink_metadata` (lstat) so a symlinked stage is removed, not followed.
+/// Callers must hold the import lock, so no live import owns a match.
 ///
 /// Best effort: stage names are unique, so a leftover that cannot be removed
 /// never collides with this import. It is logged and left for a later run
 /// instead of failing the import on every start.
-fn remove_stale_stages(dst: &Path) {
+pub(super) fn remove_stale_siblings(dst: &Path, suffix: &str) {
     let (Some(parent), Some(name)) = (dst.parent(), dst.file_name()) else {
         return;
     };
     let mut prefix = name.to_os_string();
-    prefix.push(STAGE_SUFFIX);
+    prefix.push(suffix);
     let prefix = prefix.as_encoded_bytes();
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,

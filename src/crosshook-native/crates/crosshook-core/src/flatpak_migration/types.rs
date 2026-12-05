@@ -45,7 +45,8 @@ pub const DATA_INCLUDE_SUBTREES: &[&str] = &[
     "crosshook/media",
     "crosshook/launchers",
 ];
-/// Metadata DB trio, copied as one all-or-nothing unit with the `.db` first.
+/// Metadata DB trio, imported as one all-or-nothing unit. The `.db` is first
+/// here and renamed into place last; only it marks the DB as imported.
 pub const DATA_INCLUDE_FILES: &[&str] = &[
     "crosshook/metadata.db",
     "crosshook/metadata.db-wal",

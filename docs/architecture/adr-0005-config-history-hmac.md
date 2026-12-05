@@ -89,9 +89,11 @@ and without making history unusable when the evidence cannot be checked.
    downgrades a database-only attacker could trigger. If the rewrite fails, the lower epoch still applies for the
    session.
 
-6. **Flatpak import.** `DATA_INCLUDE_FILES` stays the DB trio (`.db`, `-wal`, `-shm`), and only the trio decides
-   whether the DB counts as already imported. `crosshook/config_history_hmac.key` is a companion file, handled only
-   when the DB is copied in the same run:
+6. **Flatpak import.** `DATA_INCLUDE_FILES` stays the DB trio (`.db`, `-wal`, `-shm`), and only the trio's `.db`
+   decides whether the DB counts as already imported. Each file is copied to a temp name, fsynced and renamed into
+   place with the `.db` last (the key before it), so an interrupted import leaves no `.db` and the next run imports
+   again. `crosshook/config_history_hmac.key` is a companion file, handled only when the DB is copied in the same
+   run:
    - A leftover sandbox key belongs to a sandbox DB that no longer exists. It is renamed aside to
      `config_history_hmac.key.orphaned-<unix_ts>` and never deleted.
    - The host key that signed the imported DB is then copied, with the destination set to `0600`. If the host has
