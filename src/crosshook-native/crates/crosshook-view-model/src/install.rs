@@ -33,6 +33,7 @@ pub mod launch_draft;
 pub mod lutris;
 pub mod review;
 pub mod run_executable;
+pub mod step;
 pub mod tab;
 pub mod update_form;
 pub mod validation;
@@ -45,6 +46,7 @@ pub use lutris::{
     DIRECTORY_PICKER as LUTRIS_DIRECTORY_PICKER, EMPTY_LIST_MESSAGE as LUTRIS_EMPTY_LIST_MESSAGE,
     ROOT_NOT_FOUND as LUTRIS_ROOT_NOT_FOUND, UNKNOWN_ERROR as LUTRIS_UNKNOWN_ERROR,
 };
+pub use step::InstallStep;
 pub use tab::InstallTab;
 
 #[cfg(feature = "app")]

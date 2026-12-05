@@ -92,12 +92,13 @@ fn the_gate_requires_the_fields_and_the_default_prefix_is_debounced(cx: &mut Tes
 
 #[gpui::test]
 fn the_install_tab_has_an_editable_manual_proton_path(cx: &mut TestAppContext) {
-    let o = open(
+    let mut o = open(
         cx,
         InstallFake::default(),
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(crosshook_view_model::install::InstallStep::Runtime);
     let focused = o.shell.update_in(o.cx, |shell, window, cx| {
         shell.focus_control(&FocusId::from("install.game.proton_path"), window, cx)
     });

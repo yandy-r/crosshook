@@ -21,6 +21,7 @@ mod lutris_panel;
 mod lutris_rows;
 mod render;
 mod render_install;
+mod render_steps;
 mod render_update;
 mod review_modal;
 mod run;
@@ -37,6 +38,8 @@ mod tests_install;
 mod tests_launch;
 #[cfg(test)]
 mod tests_lutris;
+#[cfg(test)]
+mod tests_steps;
 #[cfg(test)]
 mod tests_support;
 #[cfg(test)]

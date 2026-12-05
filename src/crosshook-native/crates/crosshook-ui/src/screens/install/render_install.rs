@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::field_rows::{action_button, proton_row, status_card, ProtonRow, Row, Status};
-use super::render::{scroll_body, section};
+use super::render::scroll_body;
 use super::{Flow, InstallScreen, INSTALL_PREFIX};
 
 const HERO_COPY: &str = "Install a game from its Windows installer through Proton, then review the generated profile before it joins your Library.";
@@ -31,7 +31,6 @@ pub(super) fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let method = screen.read(cx).install_model().form().launch_method();
     let mut children = vec![hero(&theme), hint(screen, cx)];
     children.extend(super::lutris_page::status(
         screen,
@@ -40,29 +39,7 @@ pub(super) fn build(
         cx,
     ));
     children.extend([
-        section(&theme, "Identity", identity(screen, focus, window, cx)),
-        section(
-            &theme,
-            "Runtime",
-            runtime(screen, method, focus, window, cx),
-        ),
-        section(
-            &theme,
-            "Installer media",
-            field(screen, InstallField::InstallerPath, focus, window, cx),
-        ),
-    ]);
-    // The launch preset and environment sections follow the installer
-    // media (Classic's Installer & Review step order).
-    children.extend(super::launch_rows::sections(
-        screen, &theme, focus, window, cx,
-    ));
-    children.extend([
-        section(
-            &theme,
-            "Optional details",
-            optional(screen, method, focus, window, cx),
-        ),
+        super::render_steps::steps(screen, &theme, focus, window, cx),
         status(screen, &theme, focus, window, cx),
         actions(screen, &theme, focus, window, cx),
     ]);
@@ -106,7 +83,7 @@ fn hint(screen: &Entity<InstallScreen>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn identity(
+pub(super) fn identity(
     screen: &Entity<InstallScreen>,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -185,7 +162,7 @@ fn runner_select(
         .into_any_element()
 }
 
-fn runtime(
+pub(super) fn runtime(
     screen: &Entity<InstallScreen>,
     method: LaunchMethod,
     focus: &mut FocusLayer,
@@ -268,41 +245,8 @@ fn proton(
         .into_any_element()
 }
 
-fn optional(
-    screen: &Entity<InstallScreen>,
-    method: LaunchMethod,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let theme = Theme::global(cx).clone();
-    let mut fields = vec![
-        InstallField::InstalledGameExecutablePath,
-        InstallField::WorkingDirectory,
-    ];
-    if method != LaunchMethod::Native {
-        fields.push(InstallField::TrainerPath);
-    }
-    fields.extend([
-        InstallField::LauncherIconPath,
-        InstallField::CustomCoverArtPath,
-        InstallField::CustomPortraitArtPath,
-        InstallField::CustomBackgroundArtPath,
-    ]);
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(14.0))
-        .children(
-            fields
-                .into_iter()
-                .map(|each| field(screen, each, focus, window, cx)),
-        )
-        .into_any_element()
-}
-
 /// One form field row from the catalogue.
-fn field(
+pub(super) fn field(
     screen: &Entity<InstallScreen>,
     field: InstallField,
     focus: &mut FocusLayer,

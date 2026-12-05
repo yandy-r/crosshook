@@ -3,7 +3,7 @@
 //! (Classic `WizardPresetPicker`, `CustomEnvironmentVariablesSection`).
 
 use crosshook_view_model::install::launch_draft::{PRESET_HELP, PRESET_HELP_EMPTY};
-use crosshook_view_model::install::InstallIntent;
+use crosshook_view_model::install::{InstallIntent, InstallStep};
 use crosshook_view_model::launch::options::{BundledPreset, EnvRowError};
 use crosshook_widgets::focus::FocusId;
 use gpui::TestAppContext;
@@ -58,6 +58,7 @@ fn without_presets_the_picker_is_disabled_and_says_so(cx: &mut TestAppContext) {
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     assert_eq!(o.launch_help(), PRESET_HELP_EMPTY);
     assert!(!o.focus_id(PRESET_ID), "a disabled select is no Tab stop");
 }
@@ -70,6 +71,7 @@ fn the_preset_and_env_vars_reach_the_saved_profile(cx: &mut TestAppContext) {
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     assert_eq!(o.launch_help(), PRESET_HELP);
     // Pick the built-in preset from the keyboard.
     assert!(o.focus_id(PRESET_ID));
@@ -117,6 +119,7 @@ fn a_reserved_key_shows_its_error_and_is_not_saved(cx: &mut TestAppContext) {
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     assert!(o.focus_id(&format!("{ENV_ID}.add")));
     o.key("enter");
     o.type_into(&format!("{ENV_ID}.0.key"), "WINEPREFIX");
@@ -145,6 +148,7 @@ fn reset_clears_the_preset_and_the_env_table(cx: &mut TestAppContext) {
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     assert!(o.focus_id(PRESET_ID));
     o.key("enter");
     o.key("enter");
@@ -166,6 +170,7 @@ fn tab_reaches_the_enabled_preset_then_the_env_table_after_the_installer(cx: &mu
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     let installer = format!(
         "{}{}",
         super::INSTALL_PREFIX,
@@ -192,6 +197,7 @@ fn removing_a_middle_env_row_keeps_the_others(cx: &mut TestAppContext) {
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     for (row, key) in ["A_ONE", "B_TWO", "C_THREE"].into_iter().enumerate() {
         assert!(o.focus_id(&format!("{ENV_ID}.add")));
         o.key("enter");
@@ -220,6 +226,7 @@ fn a_launch_edit_during_save_supersedes_its_late_completion(cx: &mut TestAppCont
         UpdateFake::default(),
         ReviewFake::default(),
     );
+    o.step(InstallStep::InstallerReview);
     o.review.0.borrow_mut().hold = true;
     o.fill();
     o.start();

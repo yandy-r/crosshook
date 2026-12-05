@@ -573,6 +573,13 @@ impl Opened<'_> {
         }
     }
 
+    /// Selects an Install form step sub-tab.
+    pub(super) fn step(&mut self, step: crosshook_view_model::install::InstallStep) {
+        self.screen
+            .update(self.cx, |screen, cx| screen.select_install_step(step, cx));
+        self.cx.run_until_parked();
+    }
+
     /// Confirms and starts: validate, then start.
     pub(super) fn start(&mut self) {
         self.send_install(InstallIntent::StartConfirmed);
