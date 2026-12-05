@@ -199,3 +199,81 @@ fn an_env_edit_in_the_review_reaches_the_launch_draft_and_the_save(cx: &mut Test
     let saved = profiles.last().expect("saved").game_profile();
     assert!(saved.launch.custom_env_vars.contains_key("PROTON_LOG"));
 }
+
+#[gpui::test]
+fn the_reviews_executable_reaches_the_editor(cx: &mut TestAppContext) {
+    let app = crate::testing::fixture_app().unwrap();
+    let mut o = open_with_editor(cx, &app);
+    o.finish_install();
+    // A page-side edit of the final executable is mirrored into the editor.
+    o.set(
+        crosshook_view_model::install::InstallField::InstalledGameExecutablePath,
+        "/pfx/drive_c/Game/Other.exe",
+    );
+    o.cx.update(gpui_kit::test::TestWindowExt::render_frame);
+    o.cx.run_until_parked();
+    let editor = o.review_editor().unwrap();
+    let exe = editor.read_with(o.cx, |view, _| {
+        view.editor().draft().identity.executable_path.clone()
+    });
+    assert_eq!(exe, "/pfx/drive_c/Game/Other.exe");
+}
+
+#[gpui::test]
+fn an_env_only_edit_dirties_the_review(cx: &mut TestAppContext) {
+    let app = crate::testing::fixture_app().unwrap();
+    let mut o = open_with_editor(cx, &app);
+    o.finish_install();
+    let dirty = |o: &Opened<'_>| {
+        o.screen
+            .read_with(o.cx, |screen, _| screen.install.review.is_dirty())
+    };
+    assert!(!dirty(&o));
+    o.screen.update(o.cx, |screen, cx| {
+        screen.send_launch(
+            crosshook_view_model::install::launch_draft::InstallLaunchIntent::Env(
+                crosshook_view_model::launch::options::EnvDraftIntent::AddRow,
+            ),
+            cx,
+        );
+        screen.send_launch(
+            crosshook_view_model::install::launch_draft::InstallLaunchIntent::Env(
+                crosshook_view_model::launch::options::EnvDraftIntent::SetKey {
+                    id: crosshook_view_model::launch::options::EnvRowId(0),
+                    key: "PROTON_LOG".to_owned(),
+                },
+            ),
+            cx,
+        );
+    });
+    o.cx.run_until_parked();
+    assert!(
+        dirty(&o),
+        "Classic asks before hiding a review with env edits"
+    );
+}
+
+#[gpui::test]
+fn hiding_drops_an_unedited_editor_and_reseeds_it(cx: &mut TestAppContext) {
+    let app = crate::testing::fixture_app().unwrap();
+    let mut o = open_with_editor(cx, &app);
+    o.finish_install();
+    let first = o.review_editor().unwrap();
+    o.key("escape"); // a clean review hides at once
+    assert!(!o.review_open());
+    assert!(o.review_editor().is_none(), "an unedited editor is dropped");
+    // Reopened, it reseeds from the live form.
+    o.set(
+        crosshook_view_model::install::InstallField::DisplayName,
+        "Renamed Game",
+    );
+    o.send_install(crosshook_view_model::install::InstallIntent::OpenReviewPressed);
+    o.cx.update(gpui_kit::test::TestWindowExt::render_frame);
+    o.cx.run_until_parked();
+    let second = o.review_editor().unwrap();
+    assert_ne!(first.entity_id(), second.entity_id());
+    let game = second.read_with(o.cx, |view, _| {
+        view.editor().draft().identity.game_name.clone()
+    });
+    assert_eq!(game, "Renamed Game");
+}

@@ -42,7 +42,9 @@ impl InstallScreen {
         let before = self.install.launch.launch().clone();
         let effects = self.install.launch.reduce(intent);
         if *self.install.launch.launch() != before {
-            self.install.review.launch_edited();
+            self.install
+                .review
+                .launch_edited(self.install.launch.launch());
         }
         for effect in effects {
             match effect {

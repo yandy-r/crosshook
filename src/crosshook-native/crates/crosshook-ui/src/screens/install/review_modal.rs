@@ -15,6 +15,7 @@ mod review_save;
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
 
+use crosshook_view_model::install::launch_draft::InstallLaunch;
 use crosshook_view_model::install::review::candidate_label;
 use crosshook_view_model::install::{
     InstallField, InstallIntent, InstallReview, InstallReviewPayload, InstallReviewSource,
@@ -75,6 +76,10 @@ pub(super) struct ReviewSession {
     save_attempt: Option<u64>,
     /// The embedded profile editor, built on first draw.
     editor: Option<review_editor::ReviewEditor>,
+    /// The launch draft when the session opened; a different one makes the
+    /// review dirty (its environment table edits the launch draft).
+    launch_at_open: InstallLaunch,
+    launch_dirty: bool,
 }
 
 impl ReviewSession {
@@ -84,6 +89,7 @@ impl ReviewSession {
         self.name.trim() != self.original_name.trim()
             || self.draft.is_dirty()
             || self.editor.as_ref().is_some_and(|editor| editor.dirty)
+            || self.launch_dirty
     }
 
     /// The name field's live error (the store's name rules); an empty name
@@ -110,6 +116,14 @@ impl ReviewSession {
         self.save_error = None;
     }
 
+    /// Hiding keeps an edited editor but drops an unedited one, so the next
+    /// draw reseeds it from the live form instead of a stale snapshot.
+    fn drop_clean_editor(&mut self) {
+        if self.editor.as_ref().is_some_and(|editor| !editor.dirty) {
+            self.editor = None;
+        }
+    }
+
     pub(super) fn edit_name(&mut self, value: String) {
         if self.name == value {
             return;
@@ -130,8 +144,9 @@ impl ReviewSession {
 impl ReviewSlot {
     /// A launch-draft edit (preset, environment rows) changes what the
     /// save writes: like any review edit, it supersedes a pending save.
-    pub(super) fn launch_edited(&self) {
+    pub(super) fn launch_edited(&self, launch: &InstallLaunch) {
         if let Some(session) = self.state.borrow_mut().as_mut() {
+            session.launch_dirty = *launch != session.launch_at_open;
             session.edited();
         }
     }
@@ -300,6 +315,8 @@ impl InstallScreen {
                 saving: false,
                 save_attempt: None,
                 editor: None,
+                launch_at_open: self.install.launch.launch().clone(),
+                launch_dirty: false,
             })
             .and_then(|session| session.modal);
         if let Some(modal) = previous_modal {
@@ -336,6 +353,7 @@ impl InstallScreen {
             .on_dismiss(move |_, _, _, _| {
                 if let Some(session) = dismiss_state.borrow_mut().as_mut() {
                     session.is_open = false;
+                    session.drop_clean_editor();
                 }
             })
             .on_dismiss_request(move |_, _window, cx| {
@@ -411,6 +429,7 @@ impl InstallScreen {
         }
         if let Some(session) = slot.state.borrow_mut().as_mut() {
             session.is_open = false;
+            session.drop_clean_editor();
         }
         cx.notify();
     }

@@ -37,7 +37,12 @@ pub(super) fn review_content(
         }
     };
     let sections = editor.map(|view| {
-        let profile = review_editor::sections(&view, mcx, focus, window, cx);
+        let executable = state
+            .borrow()
+            .as_ref()
+            .map(|session| session.draft.executable_path().to_owned())
+            .unwrap_or_default();
+        let profile = review_editor::sections(&view, &executable, mcx, focus, window, cx);
         // Classic's review also edits the custom environment variables.
         let env = weak.upgrade().map(|screen| {
             focus.with_modal_scope(

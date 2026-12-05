@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crosshook_view_model::profile::editor::{
-    EditorSection, OpenTarget, ProfileDraft, ProfileField,
+    EditorIntent, EditorSection, OpenTarget, ProfileDraft, ProfileField,
 };
 use crosshook_widgets::focus::{FocusLayer, ModalZone};
 use crosshook_widgets::overlay::ModalCx;
@@ -92,7 +92,8 @@ pub(super) fn ensure(
         if let Some(session) = observed_state.borrow_mut().as_mut() {
             if let Some(editor) = session.editor.as_mut() {
                 editor.dirty = dirty;
-                // The first draft seen is the seed; later changes are edits.
+                // Changes after the first notify are edits (the seed load may
+                // count once too, which only clears an absent save state).
                 if editor
                     .last_draft
                     .as_ref()
@@ -119,9 +120,13 @@ pub(super) fn ensure(
     Some(view)
 }
 
-/// The embedded sections, in the modal's focus scope.
+/// The embedded sections, in the modal's focus scope. The review's final
+/// executable is mirrored into the editor first, so editor actions that read
+/// it (Steam Auto-populate) see the review's choice; the save writes the
+/// review's own value over it anyway.
 pub(super) fn sections(
     view: &Entity<ProfileEditorView>,
+    executable: &str,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -129,6 +134,16 @@ pub(super) fn sections(
 ) -> AnyElement {
     focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| {
         view.update(cx, |view, cx| {
+            let loaded = view.editor().base().is_some();
+            if loaded && view.editor().draft().identity.executable_path != executable {
+                view.send(
+                    EditorIntent::SetText {
+                        field: ProfileField::ExecutablePath,
+                        value: executable.to_owned(),
+                    },
+                    cx,
+                );
+            }
             view.build_sections(EditorSection::ALL, &OWN_FIELDS, focus, window, cx)
         })
     })
