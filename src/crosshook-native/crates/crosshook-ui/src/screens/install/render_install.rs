@@ -69,7 +69,7 @@ fn hero(theme: &Theme) -> AnyElement {
 /// The required-field hint (Classic `installRequiredHintId`), or nothing once
 /// the gate is ready.
 fn hint(screen: &Entity<InstallScreen>, cx: &App) -> AnyElement {
-    let hint = screen.read(cx).install_model().required_fields().hint();
+    let hint = screen.read(cx).required_hint();
     div()
         .children((!hint.is_empty()).then(|| {
             styles::text(&Theme::global(cx).clone(), TextRole::Muted)

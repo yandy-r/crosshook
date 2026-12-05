@@ -83,3 +83,55 @@ fn steps_never_gate_and_the_step_survives_reset(cx: &mut TestAppContext) {
         ""
     );
 }
+
+#[gpui::test]
+fn a_field_error_on_a_hidden_step_selects_that_step(cx: &mut TestAppContext) {
+    use crosshook_view_model::install::{InstallValidationError, InstallValidationOutcome};
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.fill();
+    o.step(InstallStep::Media);
+    o.install.0.borrow_mut().validate = Some(InstallValidationOutcome::Invalid(
+        InstallValidationError::InstallerPathNotWindowsExecutable,
+    ));
+    o.start();
+    assert_eq!(o.selected_step(), InstallStep::InstallerReview);
+    assert!(o.drawn(&field_id(InstallField::InstallerPath)));
+    // A later edit elsewhere does not pull the user back.
+    o.step(InstallStep::Media);
+    o.set(InstallField::CustomCoverArtPath, "/art/cover.png");
+    assert_eq!(o.selected_step(), InstallStep::Media);
+}
+
+#[gpui::test]
+fn the_required_hint_names_the_step_of_the_missing_field(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.set(InstallField::ProfileName, "game");
+    o.set(InstallField::DisplayName, "Game");
+    let hint = |o: &Opened<'_>| o.screen.read_with(o.cx, |screen, _| screen.required_hint());
+    let shown = hint(&o);
+    assert!(
+        shown.starts_with("Complete required fields (first missing: "),
+        "{shown}"
+    );
+    assert!(shown.ends_with(" step."), "{shown}");
+    // On the step that holds it, the hint is Classic's text alone.
+    let missing = o.screen.read_with(o.cx, |screen, _| {
+        screen
+            .install_model()
+            .required_fields()
+            .first_missing()
+            .map(|field| field.field)
+    });
+    o.step(InstallStep::of(missing.expect("a field is missing")));
+    assert!(!hint(&o).contains(" step."), "{}", hint(&o));
+}

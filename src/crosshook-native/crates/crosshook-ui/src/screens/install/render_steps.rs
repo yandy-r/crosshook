@@ -36,6 +36,40 @@ impl InstallScreen {
         }
     }
 
+    /// Fields that currently show a validation error, in form order.
+    pub(super) fn install_field_errors(&self) -> Vec<InstallField> {
+        InstallField::ALL
+            .into_iter()
+            .filter(|field| self.install.model.field_error(*field).is_some())
+            .collect()
+    }
+
+    /// Selects the step of the first field error that `before` did not
+    /// have, so an error on a hidden step is never invisible.
+    pub(super) fn reveal_new_field_error(&mut self, before: &[InstallField]) {
+        if let Some(field) = self
+            .install_field_errors()
+            .into_iter()
+            .find(|field| !before.contains(field))
+        {
+            self.install.step = InstallStep::of(field);
+        }
+    }
+
+    /// The required-field hint, naming the step that holds the first
+    /// missing field when another step is shown.
+    pub fn required_hint(&self) -> String {
+        let required = self.install.model.required_fields();
+        let mut hint = required.hint();
+        if let Some(missing) = required.first_missing() {
+            let step = InstallStep::of(missing.field);
+            if step != self.install_step() {
+                hint.push_str(&format!(" It is in the {} step.", step.label()));
+            }
+        }
+        hint
+    }
+
     fn visible_steps(&self) -> Vec<InstallStep> {
         InstallStep::visible(self.install.model.form().launch_method() == LaunchMethod::Native)
     }

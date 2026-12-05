@@ -7,6 +7,8 @@
 //! neighbours renumber. The selected step is runtime-only and not part of
 //! navigation history (Classic keeps it in component state).
 
+use super::validation::InstallField;
+
 /// One step of the Install form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum InstallStep {
@@ -68,6 +70,28 @@ impl InstallStep {
             Self::Trainer => "trainer",
             Self::Media => "media",
             Self::InstallerReview => "installer_review",
+        }
+    }
+
+    /// The step that draws `field`.
+    #[must_use]
+    pub const fn of(field: InstallField) -> Self {
+        match field {
+            InstallField::ProfileName | InstallField::DisplayName | InstallField::RunnerMethod => {
+                Self::Identity
+            }
+            InstallField::ProtonPath
+            | InstallField::PrefixPath
+            | InstallField::SteamAppId
+            | InstallField::WorkingDirectory => Self::Runtime,
+            InstallField::TrainerPath => Self::Trainer,
+            InstallField::LauncherIconPath
+            | InstallField::CustomCoverArtPath
+            | InstallField::CustomPortraitArtPath
+            | InstallField::CustomBackgroundArtPath => Self::Media,
+            InstallField::InstallerPath | InstallField::InstalledGameExecutablePath => {
+                Self::InstallerReview
+            }
         }
     }
 
@@ -141,6 +165,22 @@ mod tests {
         assert_eq!(InstallStep::Runtime.shown(&native), InstallStep::Runtime);
         assert_eq!(InstallStep::Trainer.shown(&[]), InstallStep::Identity);
         let ids: std::collections::HashSet<_> = InstallStep::ALL.iter().map(|s| s.id()).collect();
+        // Every field has a step; Trainer holds only the trainer path.
+        for field in InstallField::ALL {
+            let step = InstallStep::of(field);
+            assert_eq!(
+                step == InstallStep::Trainer,
+                field == InstallField::TrainerPath
+            );
+        }
+        assert_eq!(
+            InstallStep::of(InstallField::WorkingDirectory),
+            InstallStep::Runtime
+        );
+        assert_eq!(
+            InstallStep::of(InstallField::InstalledGameExecutablePath),
+            InstallStep::InstallerReview
+        );
         assert_eq!(ids.len(), 5);
     }
 }
