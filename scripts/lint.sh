@@ -196,10 +196,18 @@ if (( RUN_RUST )); then
   ts_types_in_scope=1
   if (( SCOPED )); then
     ts_types_paths=()
-    # `git status` also reports deleted generated files, which the scoped file lists skip.
+    # The scoped file lists skip deletions, so look up the generated directory directly,
+    # deletions included, in the same scope.
+    generated_rel="src/crosshook-native/src/types/generated"
     mapfile -t ts_types_paths < <(
       list_scoped_repo_paths "$SCOPE" "src/crosshook-native/crates/crosshook-core/" ".rs"
-      git -C "$ROOT_DIR" status --porcelain -- src/crosshook-native/src/types/generated
+      if (( SCOPE_STAGED )); then
+        git -C "$ROOT_DIR" diff --cached --name-only -- "$generated_rel"
+      fi
+      if (( SCOPE_UNSTAGED )); then
+        git -C "$ROOT_DIR" diff --name-only -- "$generated_rel"
+        git -C "$ROOT_DIR" ls-files --others --exclude-standard -- "$generated_rel"
+      fi
     )
     (( ${#ts_types_paths[@]} > 0 )) || ts_types_in_scope=0
   fi
