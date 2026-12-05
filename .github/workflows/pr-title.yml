@@ -58,19 +58,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
 
-          # Read the live title, not the event payload: an `edited` run can
-          # start after a later edit.
-          PR_TITLE="$(gh pr view "$PR_NUMBER" --json title --jq '.title')"
+          # Read the live title and draft state, not the event payload: the PR
+          # can change between the event and this job.
+          pr_json="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
+          PR_TITLE="$(jq -r '.title' <<<"$pr_json")"
+          PR_DRAFT="$(jq -r '.draft' <<<"$pr_json")"
 
           # Pass 1: strip known placeholder leaders, plus any trailing
-          # colon/whitespace. Case-insensitive.
+          # colon/whitespace. Case-insensitive. An unbracketed leader must end
+          # at a space, a colon or the end of the title, so "Drafting …" and
+          # "Wipe …" stay as they are.
           cleaned="$(
             printf '%s' "$PR_TITLE" | sed -E \
-              's/^[[:space:]]*(\[WIP\]|\[Draft\]|WIP|Draft|Initial plan( for #?[0-9]+)?)[[:space:]:]*//I'
+              's/^[[:space:]]*(\[WIP\]|\[Draft\]|(WIP|Draft|Initial plan( for #?[0-9]+)?)([[:space:]:]|$))[[:space:]:]*//I'
           )"
           stripped_placeholder=false
           if [[ "$cleaned" != "$PR_TITLE" ]]; then
@@ -108,13 +111,16 @@ jobs:
             exit 0
           fi
 
+          # Convert to draft before the title edit: if the conversion fails, the
+          # placeholder stays in the title and a re-run still finds it.
+          if [[ "$stripped_placeholder" == "true" && "$PR_DRAFT" != "true" ]]; then
+            gh pr ready "$PR_NUMBER" --undo
+          fi
+
           echo "Rewriting title: '$PR_TITLE' -> '$cleaned'"
-          gh pr edit "$PR_NUMBER" --title "$cleaned"
+          gh api --silent -X PATCH "repos/$GH_REPO/pulls/$PR_NUMBER" -f title="$cleaned"
 
           if [[ "$stripped_placeholder" == "true" ]]; then
-            if [[ "$PR_DRAFT" != "true" ]]; then
-              gh pr ready "$PR_NUMBER" --undo
-            fi
             gh pr comment "$PR_NUMBER" --body \
               "Auto-stripped placeholder prefix and converted to draft. Original: \`$PR_TITLE\` → \`$cleaned\`. Mark ready for review when the title and content are final."
           else
