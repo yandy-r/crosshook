@@ -121,6 +121,7 @@ async fn repair_without_a_requester_on_the_prefix_reports_the_install_profile_bu
         Some(RepairProton {
             source: RepairProtonSource::Missing,
             build_name: None,
+            sets_up_prefix: false,
         })
     );
 }

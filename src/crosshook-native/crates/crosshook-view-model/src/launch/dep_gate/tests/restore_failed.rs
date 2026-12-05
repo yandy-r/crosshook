@@ -8,6 +8,7 @@ fn requesting_build() -> RepairProton {
     RepairProton {
         source: RepairProtonSource::RequestingProfile,
         build_name: Some("GE-Proton11-16".into()),
+        sets_up_prefix: true,
     }
 }
 

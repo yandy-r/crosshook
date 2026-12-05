@@ -12,4 +12,5 @@ mod proton;
 mod proton_errors;
 mod recovery;
 mod repair_proton;
+mod repair_setup;
 mod tools;

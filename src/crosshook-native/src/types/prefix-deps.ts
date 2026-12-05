@@ -59,10 +59,20 @@ export interface RepairProton {
   source: RepairProtonSource;
   /** The build's directory name (never a path); null when `missing`. */
   build_name: string | null;
+  /**
+   * The repair first sets the prefix up with this build, which upgrades the
+   * prefix to it (the build that set up the prefix is gone). Absent from an
+   * older backend.
+   */
+  sets_up_prefix?: boolean;
 }
 
+/** What {@link repairProtonNotice} adds when the repair sets the prefix up first. */
+const SETUP_NOTICE = 'It first sets the prefix up with this build, which upgrades the prefix to it.';
+
 /**
- * One-sentence text naming the Proton build a repair will use (native
+ * Text naming the Proton build a repair will use and, when the repair first
+ * sets the prefix up with it, that this upgrades the prefix (native
  * `RepairProton::notice`, same texts). Null when the status names no build.
  */
 export function repairProtonNotice(status: PrefixVersionRepairStatus): string | null {
@@ -75,8 +85,14 @@ export function repairProtonNotice(status: PrefixVersionRepairStatus): string | 
     case 'prefix_build':
       return `The repair uses the Proton build that set up this prefix${named}.`;
     case 'install_profile':
+      if (proton.sets_up_prefix) {
+        return `The Proton build that set up this prefix is no longer installed, so the repair uses the Proton build of the profile that installed the dependency${named}. ${SETUP_NOTICE}`;
+      }
       return `The repair uses the Proton build of the profile that installed the dependency${named}.`;
     case 'requesting_profile':
+      if (proton.sets_up_prefix) {
+        return `The Proton build that set up this prefix is no longer installed, so the repair uses this profile's Proton build${named}. ${SETUP_NOTICE}`;
+      }
       return `The Proton build that set up this prefix is no longer installed, so the repair uses this profile's Proton build${named}. Wine may update the prefix to this build.`;
     case 'missing':
       return 'No installed Proton build is available for this repair. Set and save a Proton version on this profile, then retry.';

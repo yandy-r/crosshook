@@ -61,6 +61,7 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
         repair_proton: Some(RepairProton {
             source: RepairProtonSource::RequestingProfile,
             build_name: Some("GE-Proton11-16".to_string()),
+            sets_up_prefix: true,
         }),
     };
     let mut expected: serde_json::Value = serde_json::from_str(include_str!(
@@ -77,7 +78,11 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
     assert!(fields
         .insert(
             "repair_proton".to_string(),
-            serde_json::json!({ "source": "requesting_profile", "build_name": "GE-Proton11-16" }),
+            serde_json::json!({
+                "source": "requesting_profile",
+                "build_name": "GE-Proton11-16",
+                "sets_up_prefix": true,
+            }),
         )
         .is_none());
     assert_eq!(serde_json::to_value(&status).unwrap(), expected);

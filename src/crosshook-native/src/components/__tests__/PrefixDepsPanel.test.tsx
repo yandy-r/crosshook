@@ -88,13 +88,13 @@ describe('PrefixDepsPanel', () => {
       required: true,
       state: 'failed',
       last_error: 'restore failed',
-      repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16' },
+      repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16', sets_up_prefix: true },
     });
     render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
 
     const notice = await screen.findByTestId('prefix-deps-repair-proton');
     expect(notice).toHaveTextContent('“GE-Proton11-16”');
-    expect(notice).toHaveTextContent('Wine may update the prefix to this build.');
+    expect(notice).toHaveTextContent('It first sets the prefix up with this build, which upgrades the prefix to it.');
     expect(callCommandMock).toHaveBeenCalledWith('get_prefix_version_repair_status', {
       profileName: 'Ghost',
       prefixPath: '/prefix',

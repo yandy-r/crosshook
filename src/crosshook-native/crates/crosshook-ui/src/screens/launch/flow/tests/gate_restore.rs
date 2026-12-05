@@ -17,6 +17,7 @@ fn a_failed_install_restore_names_the_repair_build_in_the_gate_modal(
     let build = RepairProton {
         source: RepairProtonSource::RequestingProfile,
         build_name: Some("GE-Proton11-16".into()),
+        sets_up_prefix: true,
     };
     o.fake.0.borrow_mut().missing = vec!["vcrun2019".into()];
     o.launch(LaunchAction::Game);

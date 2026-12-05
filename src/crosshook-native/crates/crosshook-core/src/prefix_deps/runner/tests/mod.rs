@@ -12,6 +12,7 @@ mod proton_select;
 mod proton_wine;
 mod restore;
 mod sanitize;
+mod setup;
 mod snapshot;
 
 /// An unscoped winetricks check request with the default timeout.

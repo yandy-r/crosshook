@@ -22,12 +22,21 @@ pub struct RepairProton {
     pub source: RepairProtonSource,
     /// The build's directory name (never a path); `None` when `Missing`.
     pub build_name: Option<String>,
+    /// The repair first sets the prefix up with this build, which upgrades
+    /// the prefix to it (the build that set up the prefix is gone).
+    pub sets_up_prefix: bool,
 }
 
+/// What [`RepairProton::notice`] adds when the repair sets the prefix up
+/// first (core's setup step, YAN-3203).
+const SETUP_NOTICE: &str =
+    "It first sets the prefix up with this build, which upgrades the prefix to it.";
+
 impl RepairProton {
-    /// One-sentence text naming the build the repair will use, and for this
-    /// profile's build that Wine may update the prefix to it. Fixed texts
-    /// around the build's name only (no path).
+    /// Text naming the build the repair will use and, when the repair first
+    /// sets the prefix up with it, that this upgrades the prefix (else, for
+    /// this profile's build, that Wine may update the prefix to it). Fixed
+    /// texts around the build's name only (no path).
     #[must_use]
     pub fn notice(&self) -> String {
         let named = |prefix: &str| {
@@ -40,8 +49,18 @@ impl RepairProton {
                 "The repair uses the Proton build that set up this prefix{}.",
                 named(", ")
             ),
+            RepairProtonSource::InstallProfile if self.sets_up_prefix => format!(
+                "The Proton build that set up this prefix is no longer installed, so the repair \
+                 uses the Proton build of the profile that installed the dependency{}. {SETUP_NOTICE}",
+                named(", ")
+            ),
             RepairProtonSource::InstallProfile => format!(
                 "The repair uses the Proton build of the profile that installed the dependency{}.",
+                named(", ")
+            ),
+            RepairProtonSource::RequestingProfile if self.sets_up_prefix => format!(
+                "The Proton build that set up this prefix is no longer installed, so the repair \
+                 uses this profile's Proton build{}. {SETUP_NOTICE}",
                 named(", ")
             ),
             RepairProtonSource::RequestingProfile => format!(
@@ -64,6 +83,36 @@ mod tests {
         RepairProton {
             source,
             build_name: name.map(str::to_owned),
+            sets_up_prefix: false,
+        }
+    }
+
+    // YAN-3203: the confirm text says plainly that the repair upgrades the
+    // prefix.
+    #[test]
+    fn a_repair_that_sets_the_prefix_up_says_it_upgrades_the_prefix() {
+        for (source, whose) in [
+            (
+                RepairProtonSource::RequestingProfile,
+                "this profile's Proton build",
+            ),
+            (
+                RepairProtonSource::InstallProfile,
+                "the profile that installed the dependency",
+            ),
+        ] {
+            let text = RepairProton {
+                sets_up_prefix: true,
+                ..proton(source, Some("GE-Proton11-16"))
+            }
+            .notice();
+            assert!(text.contains("no longer installed"), "{text}");
+            assert!(text.contains(whose), "{text}");
+            assert!(
+                text.ends_with(&format!("“GE-Proton11-16”. {SETUP_NOTICE}")),
+                "{text}"
+            );
+            assert!(!text.contains("may update"), "{text}");
         }
     }
 

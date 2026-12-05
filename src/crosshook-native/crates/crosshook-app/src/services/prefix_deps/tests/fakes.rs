@@ -167,6 +167,15 @@ impl PrefixVersionRestorer for CountingRestorer {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.inner.restore(plan)
     }
+
+    fn setup_prefix(
+        &self,
+        prefix: String,
+        proton_path: String,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        assert_eq!(prefix, self.expected, "setup of a foreign prefix");
+        self.inner.setup_prefix(prefix, proton_path)
+    }
 }
 
 /// Restorer returning a fixed outcome (fault injection only).
@@ -179,6 +188,14 @@ impl PrefixVersionRestorer for FixedRestorer {
     ) -> BoxFuture<'static, PrefixVersionRestoreOutcome> {
         let outcome = self.0.clone();
         Box::pin(async move { outcome })
+    }
+
+    fn setup_prefix(
+        &self,
+        _prefix: String,
+        _proton_path: String,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
