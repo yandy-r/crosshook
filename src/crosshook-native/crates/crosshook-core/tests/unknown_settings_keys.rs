@@ -138,7 +138,10 @@ fn settings_ipc_merge_uses_disk_extras_and_subscription_identity() {
     assert_eq!(incoming.extra, current.extra);
     assert_eq!(incoming.config_history.extra, current.config_history.extra);
     assert_eq!(incoming.ui.extra, current.ui.extra);
-    assert_eq!(incoming.ui.panes["log"].extra, current.ui.panes["log"].extra);
+    assert_eq!(
+        incoming.ui.panes["log"].extra,
+        current.ui.panes["log"].extra
+    );
     assert!(!current.ui.panes["log"].extra.is_empty());
     assert_eq!(
         incoming.community_taps[0].extra,

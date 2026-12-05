@@ -217,7 +217,11 @@ fn ipc_dto_omits_unknown_keys_of_saved_panes() {
          future_table = { nested = \"pane-secret\" }\n",
     )
     .unwrap();
-    assert_eq!(data.ui.panes["log"].extra.len(), 2, "fixture keeps pane extras");
+    assert_eq!(
+        data.ui.panes["log"].extra.len(),
+        2,
+        "fixture keeps pane extras"
+    );
     let value = serde_json::to_value(ipc_from(data)).unwrap();
     assert_eq!(
         value["ui"]["panes"]["log"],
