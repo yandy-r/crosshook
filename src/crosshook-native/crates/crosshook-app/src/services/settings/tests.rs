@@ -13,7 +13,7 @@ use super::{
     merge_save_request, paths_need_restart_for_profiles, SettingsSaveRequest, SettingsService,
 };
 
-fn make_save_request() -> SettingsSaveRequest {
+pub(super) fn make_save_request() -> SettingsSaveRequest {
     SettingsSaveRequest {
         auto_load_last_profile: false,
         last_used_profile: String::new(),
@@ -375,7 +375,7 @@ fn save_request_serializes_tri_state_as_null() {
     }
 }
 
-fn service_in(dir: &Path, active: PathBuf) -> (SettingsService, SettingsStore) {
+pub(super) fn service_in(dir: &Path, active: PathBuf) -> (SettingsService, SettingsStore) {
     let store = SettingsStore::with_base_path(dir.to_path_buf());
     (SettingsService::new(store.clone(), active), store)
 }

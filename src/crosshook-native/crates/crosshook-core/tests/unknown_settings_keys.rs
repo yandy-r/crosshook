@@ -28,6 +28,7 @@ collapsed = true
 [ui.panes.log]
 size = 120
 collapsed = false
+future_pane = { nested = 2026-10-08T12:30:00Z }
 [config_history]
 max_revisions = 20
 future = { nested = [1, 2] }
@@ -118,6 +119,13 @@ fn settings_ipc_merge_uses_disk_extras_and_subscription_identity() {
         .ui
         .extra
         .insert("injected".into(), "untrusted".into());
+    incoming
+        .ui
+        .panes
+        .get_mut("log")
+        .unwrap()
+        .extra
+        .insert("injected".into(), "untrusted".into());
     incoming.community_taps[0]
         .extra
         .insert("injected".into(), true.into());
@@ -130,6 +138,11 @@ fn settings_ipc_merge_uses_disk_extras_and_subscription_identity() {
     assert_eq!(incoming.extra, current.extra);
     assert_eq!(incoming.config_history.extra, current.config_history.extra);
     assert_eq!(incoming.ui.extra, current.ui.extra);
+    assert_eq!(
+        incoming.ui.panes["log"].extra,
+        current.ui.panes["log"].extra
+    );
+    assert!(!current.ui.panes["log"].extra.is_empty());
     assert_eq!(
         incoming.community_taps[0].extra,
         current.community_taps[0].extra
@@ -145,6 +158,7 @@ fn settings_ipc_merge_uses_disk_extras_and_subscription_identity() {
     assert!(incoming.community_taps[0].extra.is_empty());
     incoming.clear_extra();
     assert!(incoming.ui.extra.is_empty());
+    assert!(incoming.ui.panes["log"].extra.is_empty());
     assert!(!serde_json::to_string(&incoming).unwrap().contains("future"));
 }
 

@@ -299,7 +299,7 @@ impl AppSettingsData {
     pub fn clear_extra(&mut self) {
         self.extra.clear();
         self.config_history.extra.clear();
-        self.ui.extra.clear();
+        self.ui.clear_extra();
         for tap in &mut self.community_taps {
             tap.extra.clear();
         }
@@ -316,7 +316,7 @@ impl AppSettingsData {
         self.config_history
             .extra
             .clone_from(&current.config_history.extra);
-        self.ui.extra.clone_from(&current.ui.extra);
+        self.ui.preserve_extra_from(&current.ui);
         for tap in &mut self.community_taps {
             if let Some(old) = current.community_taps.iter().find(|old| {
                 old.url == tap.url

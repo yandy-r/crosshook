@@ -162,6 +162,26 @@ impl fmt::Debug for UiSettings {
 }
 
 impl UiSettings {
+    /// Removes unknown `[ui]` keys, including those of saved panes, so an IPC
+    /// response never carries them.
+    pub fn clear_extra(&mut self) {
+        self.extra.clear();
+        for pane in self.panes.values_mut() {
+            pane.extra.clear();
+        }
+    }
+
+    /// Replaces unknown `[ui]` keys with `current`'s; saved panes match by id.
+    pub fn preserve_extra_from(&mut self, current: &Self) {
+        self.clear_extra();
+        self.extra.clone_from(&current.extra);
+        for (id, pane) in &mut self.panes {
+            if let Some(old) = current.panes.get(id) {
+                pane.extra.clone_from(&old.extra);
+            }
+        }
+    }
+
     /// Silently clamp numbers, sanitize recent commands and saved panes,
     /// returning whether anything changed.
     pub fn normalize(&mut self) -> bool {

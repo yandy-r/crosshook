@@ -156,3 +156,64 @@ fn test_collection_defaults_update_fails_on_corrupt_row_without_editing() {
     assert!(matches!(result, Err(MetadataStoreError::Corrupt(_))));
     assert!(!ran, "edit never sees a corrupt row");
 }
+
+/// Records how TOML datetime extras survive the `defaults_json` column
+/// (YAN-1005): every TOML datetime form, nested or in an array, is stored as
+/// toml's private `{"$__toml_private_datetime": "<text>"}` JSON object and
+/// read back as the same TOML datetime, so TOML -> SQLite -> TOML is lossless.
+#[test]
+fn test_collection_defaults_datetime_extras_roundtrip_through_json() {
+    const TOML: &str = r#"method = "proton_run"
+future_offset = 2026-10-08T12:30:00.5-04:00
+future_local = 2026-10-08T12:30:00
+future_date = 2026-10-08
+future_time = 07:32:00
+
+[future_table]
+stamp = 2026-10-08T12:30:00Z
+stamps = [2026-10-08, 07:32:00]
+"#;
+    let store = MetadataStore::open_in_memory().unwrap();
+    let id = store.create_collection("Datetimes").unwrap();
+    let defaults: CollectionDefaultsSection = toml::from_str(TOML).unwrap();
+    assert_eq!(defaults.extra.len(), 5, "datetimes land in extras");
+
+    store.set_collection_defaults(&id, Some(&defaults)).unwrap();
+
+    let raw: String = connection(&store)
+        .query_row(
+            "SELECT defaults_json FROM collections WHERE collection_id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let private = |text: &str| serde_json::json!({ "$__toml_private_datetime": text });
+    assert_eq!(
+        json["future_offset"],
+        private("2026-10-08T12:30:00.5-04:00")
+    );
+    assert_eq!(json["future_local"], private("2026-10-08T12:30:00"));
+    assert_eq!(json["future_date"], private("2026-10-08"));
+    assert_eq!(json["future_time"], private("07:32:00"));
+    assert_eq!(
+        json["future_table"]["stamp"],
+        private("2026-10-08T12:30:00Z")
+    );
+    assert_eq!(
+        json["future_table"]["stamps"],
+        serde_json::json!([private("2026-10-08"), private("07:32:00")])
+    );
+
+    let loaded = store.get_collection_defaults(&id).unwrap().unwrap();
+    assert_eq!(loaded, defaults, "datetimes read back as TOML datetimes");
+    assert!(matches!(
+        loaded.extra["future_offset"],
+        toml::Value::Datetime(_)
+    ));
+    assert_eq!(
+        toml::from_str::<toml::Table>(&toml::to_string(&loaded).unwrap()).unwrap(),
+        toml::from_str::<toml::Table>(TOML).unwrap(),
+        "TOML -> SQLite JSON -> TOML is lossless"
+    );
+}

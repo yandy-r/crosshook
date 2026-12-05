@@ -209,3 +209,26 @@ fn ipc_dto_carries_saved_panes_additively() {
         serde_json::json!({ "library.detail": { "size": 360, "collapsed": true } })
     );
 }
+
+#[test]
+fn ipc_dto_omits_unknown_keys_of_saved_panes() {
+    let data: AppSettingsData = toml::from_str(
+        "[ui.panes.log]\nsize = 120\ncollapsed = false\nfuture_pane = 2026-10-08T12:30:00Z\n\
+         future_table = { nested = \"pane-secret\" }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        data.ui.panes["log"].extra.len(),
+        2,
+        "fixture keeps pane extras"
+    );
+    let value = serde_json::to_value(ipc_from(data)).unwrap();
+    assert_eq!(
+        value["ui"]["panes"]["log"],
+        serde_json::json!({ "size": 120, "collapsed": false }),
+        "saved pane extras must not reach the frontend"
+    );
+    let json = value.to_string();
+    assert!(!json.contains("future"), "{json}");
+    assert!(!json.contains("pane-secret"), "{json}");
+}
