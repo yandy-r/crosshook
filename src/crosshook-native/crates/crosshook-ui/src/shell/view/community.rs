@@ -1,3 +1,4 @@
+use crosshook_view_model::install::{LutrisImportIntent, LUTRIS_BUTTON_LABEL};
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus};
@@ -74,7 +75,11 @@ impl Shell {
         });
         let browse = build_community(&screen, &mut self.focus, window, cx);
         let import = self.community_import_control(theme, window, cx);
+        let lutris = self.community_lutris_control(theme, window, cx);
         let export = self.community_export_control(theme, window, cx);
+        let lutris_status = self.install.as_ref().and_then(|install| {
+            crate::screens::install::lutris_status(install, "community.import", theme, cx)
+        });
         Some(
             div()
                 .id("community.page")
@@ -92,8 +97,10 @@ impl Shell {
                         .items_end()
                         .gap(theme.spacing(12.0))
                         .child(import)
+                        .children(lutris)
                         .child(export),
                 )
+                .children(lutris_status)
                 .into_any_element(),
         )
     }
@@ -196,6 +203,54 @@ impl Shell {
                 dirty: false,
             })
             .child(control)
+    }
+
+    /// Classic's "Import from Lutris" beside "Import JSON": opens the
+    /// Lutris import (the Install page's flow and modal) in place, over
+    /// the Community page. Drawn only when the install host has a Lutris
+    /// port; it stays focusable while busy (the modal saves this focus,
+    /// and `Open` is a no-op outside Idle).
+    fn community_lutris_control(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.host.install.as_ref()?.lutris.as_ref()?;
+        let label = self
+            .install
+            .as_ref()
+            .map_or(LUTRIS_BUTTON_LABEL, |install| {
+                install.read(cx).lutris_model().button_label()
+            });
+        let id = "community.import.lutris";
+        let me = self.me.clone();
+        // A JSON import in progress holds the import slot (Classic disables
+        // the button while importing).
+        let disabled = self.community_import.pending || self.community_import.wizard.is_some();
+        let face = styles::button(
+            theme,
+            styles::ButtonVariant::Secondary,
+            styles::ButtonSize::Compact,
+        )
+        .apply(div().id("button-face"), !disabled)
+        .flex()
+        .items_center()
+        .child(label);
+        Some(
+            Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
+                .disabled(disabled)
+                .on_activate(move |window, cx| {
+                    _ = me.update(cx, |shell, cx| {
+                        if let Some(install) = shell.install_screen(window, cx) {
+                            install.update(cx, |install, cx| {
+                                install.send_lutris(LutrisImportIntent::Open, cx);
+                            });
+                        }
+                    });
+                })
+                .build(&mut self.focus, window, cx),
+        )
     }
 
     fn prepare_community_import(

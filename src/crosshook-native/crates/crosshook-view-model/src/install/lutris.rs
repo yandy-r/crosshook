@@ -55,8 +55,9 @@ use std::collections::BTreeSet;
 
 use types::LutrisImportStage as S;
 
-/// The page button's texts (Classic `CommunityProfilesSection`).
-const BUTTON_LABEL: &str = "Import from Lutris";
+/// The page button's texts (Classic `CommunityProfilesSection`): the idle
+/// label, then the busy one.
+pub const BUTTON_LABEL: &str = "Import from Lutris";
 const BUSY_BUTTON_LABEL: &str = "Scanning Lutris\u{2026}";
 
 /// `count` followed by `noun`, pluralized the Classic way (`1`, else `s`).

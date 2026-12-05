@@ -41,9 +41,9 @@ pub use lutris::{
     LutrisImportEffect, LutrisImportEntry, LutrisImportEntryResult, LutrisImportFailure,
     LutrisImportIntent, LutrisImportModel, LutrisImportOutcome, LutrisImportPreview,
     LutrisImportProgress, LutrisImportResult, LutrisImportStage, LutrisImportSummary,
-    LutrisProgressBar, LutrisSelection, DIRECTORY_PICKER as LUTRIS_DIRECTORY_PICKER,
-    EMPTY_LIST_MESSAGE as LUTRIS_EMPTY_LIST_MESSAGE, ROOT_NOT_FOUND as LUTRIS_ROOT_NOT_FOUND,
-    UNKNOWN_ERROR as LUTRIS_UNKNOWN_ERROR,
+    LutrisProgressBar, LutrisSelection, BUTTON_LABEL as LUTRIS_BUTTON_LABEL,
+    DIRECTORY_PICKER as LUTRIS_DIRECTORY_PICKER, EMPTY_LIST_MESSAGE as LUTRIS_EMPTY_LIST_MESSAGE,
+    ROOT_NOT_FOUND as LUTRIS_ROOT_NOT_FOUND, UNKNOWN_ERROR as LUTRIS_UNKNOWN_ERROR,
 };
 pub use tab::InstallTab;
 
