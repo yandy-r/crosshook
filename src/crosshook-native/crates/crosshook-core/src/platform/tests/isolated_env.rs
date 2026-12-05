@@ -72,7 +72,8 @@ pub(crate) fn env_binary() -> String {
 
 /// Writes an executable `sh` script that prints its environment (`env -0`).
 pub(crate) fn write_env_dump_script(path: &Path) -> PathBuf {
-    std::fs::write(path, format!("#!/bin/sh\nexec {} -0\n", env_binary()))
+    let quoted_env = format!("'{}'", env_binary().replace('\'', "'\\''"));
+    std::fs::write(path, format!("#!/bin/sh\nexec {quoted_env} -0\n"))
         .expect("write env dump script");
     #[cfg(unix)]
     {

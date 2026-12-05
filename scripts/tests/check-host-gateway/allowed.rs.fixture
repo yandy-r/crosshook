@@ -24,6 +24,12 @@ fn allowed() {
     let _ = Command::new(
         "bash",
     );
+    let _ = Command::new("/opt//helper");     // `//` inside a literal is not a comment
+    let _ = Command::new(
+        "bash", // helper shell
+    );
+    let _ = Command::new("git"
+    );
     // A comment naming Command::new(program) is not a call.
     /// Docs: build with `Command::new(program)` only in the gateway.
 }

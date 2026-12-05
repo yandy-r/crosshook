@@ -125,7 +125,7 @@ EXPR_PATTERN="(^|[^[:alnum:]_])(Command|StdCommand)${SPACE}::${SPACE}new${SPACE}
 EXPR_CALL_RE='(^|[^[:alnum:]_])(Command|StdCommand)[[:blank:]]*::[[:blank:]]*new[[:blank:]]*(::[[:blank:]]*<[^>]*>[[:blank:]]*)?\((.*)$'
 EXPR_HEAD_RE='^[[:blank:]]*([A-Za-z_][A-Za-z0-9_]*([[:blank:]]*(\.|::)[[:blank:]]*[A-Za-z_][A-Za-z0-9_]*)*)'
 LITERAL_ARG_RE='^[[:blank:]]*"([^"\\]*)"[[:blank:]]*(,[[:blank:]]*)?(\)|$)'
-BLANK_OR_COMMENT_RE='^[[:blank:]]*(//.*)?$'
+BLANK_RE='^[[:blank:]]*$'
 MAX_ARG_LOOKAHEAD=5
 
 is_denylisted_tool() {
@@ -136,26 +136,55 @@ is_denylisted_tool() {
   return 1
 }
 
+# Sets STRIPPED to line $1 without a trailing `//` comment; `//` inside a
+# string literal is kept. Lexical: char literals such as '"' are not parsed.
+strip_line_comment() {
+  local line="$1" ch i quoted=0 escaped=0
+  STRIPPED=""
+  for (( i = 0; i < ${#line}; i++ )); do
+    ch="${line:i:1}"
+    if (( quoted )); then
+      if (( escaped )); then
+        escaped=0
+      elif [[ "$ch" == "\\" ]]; then
+        escaped=1
+      elif [[ "$ch" == '"' ]]; then
+        quoted=0
+      fi
+    elif [[ "$ch" == '"' ]]; then
+      quoted=1
+    elif [[ "$ch" == / && "${line:i+1:1}" == / ]]; then
+      break
+    fi
+    STRIPPED+="$ch"
+  done
+}
+
 # Prints the argument head of each Command::new call on line $3 of file $1
 # (content $2) that is not a plain string literal, one per line: the leading
 # identifier path (blanks removed), `<expression>` when the argument starts
 # with anything else, or `"<tool>"` for a denylisted literal on a later line.
 expression_heads() {
   local file="$1" content="$2" lineno="$3" rest next multiline
-  content="${content%%//*}"
+  strip_line_comment "$content"
+  content="$STRIPPED"
   while [[ "$content" =~ $EXPR_CALL_RE ]]; do
     rest="${BASH_REMATCH[4]}"
     content="$rest"
     next="$lineno"
     multiline=0
-    while [[ "$rest" =~ $BLANK_OR_COMMENT_RE ]] && (( next < lineno + MAX_ARG_LOOKAHEAD )); do
+    while [[ "$rest" =~ $BLANK_RE ]] && (( next < lineno + MAX_ARG_LOOKAHEAD )); do
       next=$((next + 1))
-      rest="$(sed -n "${next}p" -- "$file")"
+      strip_line_comment "$(sed -n "${next}p" -- "$file")"
+      rest="$STRIPPED"
       multiline=1
     done
     if [[ "$rest" =~ ^[[:blank:]]*\& ]]; then rest="${rest#*&}"; fi
     if [[ "$rest" =~ $LITERAL_ARG_RE ]]; then
-      if (( multiline )) && is_denylisted_tool "${BASH_REMATCH[1]}"; then
+      # The single-line literal rule sees only `("<tool>")` on one line; a
+      # literal on a later line or before a moved `)` is checked here.
+      if { (( multiline )) || [[ -z "${BASH_REMATCH[3]}" ]]; } \
+        && is_denylisted_tool "${BASH_REMATCH[1]}"; then
         printf '"%s"\n' "${BASH_REMATCH[1]}"
       fi
       continue

@@ -147,7 +147,7 @@ Suppression: put `# allow: host-gateway` on the offending line with a reason. Do
 ### Limitations
 
 - Mostly single-line matching: `use ... as` aliases (other than `StdCommand`), `Command::new` passed as a function value, and macros are not detected. A `Command::new(` whose argument starts on a later line (up to five lines, skipping comments) is checked by that argument; `const TOOL: &str` indirection and raw strings are flagged as expressions unless allowlisted.
-- Comments and string literals are not parsed: a commented-out literal bypass is flagged (the expression rule ignores text after `//`); `#[cfg(test)]` modules inside `src/` are **not** recognised as test code (use the suppression marker with a reason, or move them under `tests/`).
+- Comments and string literals are not parsed: a commented-out literal bypass is flagged (the expression rule ignores `//` comments, but not `//` inside a string literal); `#[cfg(test)]` modules inside `src/` are **not** recognised as test code (use the suppression marker with a reason, or move them under `tests/`).
 - The expression rule checks where a program comes from, not what it is: an allowlisted head is trusted for any value. Review each new entry.
 - `flatpak-spawn` and `std::process::Command::new("flatpak-spawn")` literals currently live only in `platform/gateway.rs`; new ones elsewhere are rejected.
 

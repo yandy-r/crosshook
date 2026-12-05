@@ -54,7 +54,7 @@ expect "allowed + suppressed pass in all roots" "$r" 0 "passed"
 for d in "${ROOTS[@]}"; do
   r="$(new_repo "ident-${d//\//-}")"
   put "$r" "$d/var.rs" "$HERE/ident.rs.fixture"
-  expect "variable program detected in $d" "$r" 1 "12 violation(s)"
+  expect "variable program detected in $d" "$r" 1 "14 violation(s)"
 done
 r="$(new_repo ident-message)"; put "$r" "$CRATES/crosshook-app/src/var.rs" "$HERE/ident.rs.fixture"
 expect "variable program names the argument" "$r" 1 "Command::new(resolved_tool_path)"
