@@ -106,7 +106,7 @@ async fn a_setup_that_records_no_build_fails() {
 
     let error = f.setup(&f.pfx(), &f.launcher).await.unwrap_err();
 
-    assert!(error.contains("did not finish"), "{error}");
+    assert!(error.contains("does not record this build"), "{error}");
 }
 
 #[tokio::test]
@@ -174,4 +174,25 @@ fn only_another_usable_build_on_a_proton_prefix_sets_it_up() {
         Path::new(&f.pfx()),
         &build(ProtonBuildSource::RequestingProfile, false)
     ));
+
+    // The prefix's build still shows but cannot run (half removed, or its
+    // drive went away): never replaced.
+    fs::write(
+        f.root.join("config_info"),
+        format!("11.0-100\n{}/files/share/fonts/\n", f.build.display()),
+    )
+    .unwrap();
+    fs::remove_dir_all(f.build.join("files/bin")).unwrap();
+    assert!(!other(ProtonBuildSource::RequestingProfile));
+}
+
+#[tokio::test]
+async fn a_setup_that_records_another_build_fails() {
+    let f = Fixture::new(
+        "printf '11.0-100\\n/elsewhere/Proton/files/share/fonts/\\n' > \"$STEAM_COMPAT_DATA_PATH/config_info\"",
+    );
+
+    let error = f.setup(&f.pfx(), &f.launcher).await.unwrap_err();
+
+    assert!(error.contains("does not record this build"), "{error}");
 }

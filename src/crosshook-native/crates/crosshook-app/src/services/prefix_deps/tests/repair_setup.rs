@@ -10,13 +10,20 @@ use std::path::Path;
 use crosshook_core::prefix_deps::MSG_PROTON_REQUIRED;
 use tokio_util::sync::CancellationToken;
 
-use super::super::journal::RecoveryResult;
+use std::sync::Arc;
+
+use crosshook_core::prefix_deps::{PrefixVersionRestoreOutcome, PrefixVersionRestorePlan};
+
+use super::super::journal::{PrefixVersionJournal, RecoveryResult};
+use super::super::seams::{MetadataJournalStore, PrefixVersionRestorer};
 use super::super::{RepairProton, RepairProtonSource};
+use super::fakes::FakeInUse;
 use super::helpers::{
     fail_fake_proton, fake_proton, pending_row, read_calls, read_proton_calls, Harness, ToolScript,
 };
 use super::install::raw_prefix;
 use super::repair_proton::{save_profile, service, stuck_row, uninstall_prefix_build};
+use crate::services::BoxFuture;
 
 /// The profile asking for the repair.
 const REQUESTER: &str = "other-game";
@@ -186,4 +193,45 @@ async fn a_repair_with_the_prefix_build_or_on_a_non_proton_prefix_sets_nothing_u
     let status = service.repair(raw_prefix(&h)).await.unwrap();
     assert!(!status.required, "{status:?}");
     assert!(read_proton_calls(&h.proton).is_empty());
+}
+
+/// Restorer whose setup ends as app shutdown cancels the job; a restore
+/// after it would be a bug.
+struct CancelDuringSetup(CancellationToken);
+
+impl PrefixVersionRestorer for CancelDuringSetup {
+    fn restore(
+        &self,
+        _plan: PrefixVersionRestorePlan,
+    ) -> BoxFuture<'static, PrefixVersionRestoreOutcome> {
+        panic!("restored after the job was cancelled");
+    }
+
+    fn setup_prefix(
+        &self,
+        _prefix: String,
+        _proton_path: String,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        self.0.cancel();
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_during_the_setup_skips_the_restore_and_keeps_the_row() {
+    let h = Harness::new();
+    let tool = h.tool(&ToolScript::default());
+    stuck_row(&h, &tool);
+    let cancel = CancellationToken::new();
+    let journal = PrefixVersionJournal::new(
+        Arc::new(MetadataJournalStore(h.metadata.clone())),
+        Arc::new(CancelDuringSetup(cancel.clone())),
+        Arc::new(FakeInUse::new(false, &h.prefix)),
+    )
+    .with_proton_locator(h.proton_locator());
+
+    let result = journal.repair(&h.prefix, None, &cancel).await;
+
+    assert_eq!(result, RecoveryResult::SkippedCancelled);
+    assert_eq!(h.row().unwrap().state, "failed");
 }

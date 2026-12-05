@@ -321,6 +321,8 @@ impl PrefixVersionJournal {
                     .setup_prefix(plan.prefix_path.clone(), proton_path)
                     .await
                 {
+                    // App shutdown during the setup: leave the row as it was.
+                    Ok(()) if cancel.is_cancelled() => return RecoveryResult::SkippedCancelled,
                     Ok(()) => self.restorer.restore(plan).await,
                     Err(error) => PrefixVersionRestoreOutcome {
                         state: PrefixVersionRestoreState::Failed,
