@@ -125,6 +125,73 @@ impl LaunchSubTabs {
             .update(cx, |tab, cx| tab.settle_then(fifth, cx));
     }
 
+    /// Whether an autosaved tab holds a conflict that waits for the user.
+    pub fn has_conflict(&self, cx: &App) -> bool {
+        self.environment.read(cx).conflict()
+            || self.command_args.read(cx).conflict()
+            || self.optimizations.read(cx).conflict()
+            || self.mangohud.read(cx).conflict()
+            || self.gamescope.read(cx).conflict()
+    }
+
+    /// Resolves every open conflict the same way (the window close prompt):
+    /// `keep_mine` writes the edits over the newer file, otherwise the file
+    /// is reloaded and the edits dropped.
+    pub fn resolve_conflicts(&mut self, keep_mine: bool, cx: &mut Context<Self>) {
+        if self.environment.read(cx).conflict() {
+            self.environment
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx));
+        }
+        if self.command_args.read(cx).conflict() {
+            self.command_args
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx));
+        }
+        if self.optimizations.read(cx).conflict() {
+            self.optimizations
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx));
+        }
+        if self.mangohud.read(cx).conflict() {
+            self.mangohud
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx));
+        }
+        if self.gamescope.read(cx).conflict() {
+            self.gamescope
+                .update(cx, |tab, cx| tab.resolve_conflict(keep_mine, cx));
+        }
+    }
+
+    /// Retries every tab whose last write failed (the window close prompt).
+    pub fn retry_failed(&mut self, cx: &mut Context<Self>) {
+        let failed = |tone: AutosaveTone, conflict: bool| tone == AutosaveTone::Error && !conflict;
+        let env = self.environment.read(cx);
+        if failed(env.autosave_status().tone, env.conflict()) {
+            self.environment
+                .update(cx, environment_tab::EnvironmentTab::retry);
+        }
+        let args = self.command_args.read(cx);
+        if failed(args.autosave_status().tone, args.conflict()) {
+            self.command_args
+                .update(cx, command_args_tab::CommandArgsTab::retry);
+        }
+        let optimizations = self.optimizations.read(cx);
+        if failed(
+            optimizations.autosave_status().tone,
+            optimizations.conflict(),
+        ) {
+            self.optimizations
+                .update(cx, optimizations_tab::OptimizationsTab::retry);
+        }
+        let mangohud = self.mangohud.read(cx);
+        if failed(mangohud.autosave_status().tone, mangohud.conflict()) {
+            self.mangohud.update(cx, mangohud_tab::MangoHudTab::retry);
+        }
+        let gamescope = self.gamescope.read(cx);
+        if failed(gamescope.autosave_status().tone, gamescope.conflict()) {
+            self.gamescope
+                .update(cx, gamescope_tab::GamescopeTab::retry);
+        }
+    }
+
     /// The chip's Retry, for the section that owns the chip.
     pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
         match chip::read(self, cx).owner {

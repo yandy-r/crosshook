@@ -152,6 +152,13 @@ impl EditorBackend {
     }
 
     pub(super) fn answer(&self, expected: &str, success: bool, cx: &mut VisualTestContext) {
+        self.respond(expected, success);
+        settle(cx);
+    }
+
+    /// Answers the oldest pending write of `expected` without drawing a frame (the answer
+    /// may close the window).
+    pub(super) fn respond(&self, expected: &str, success: bool) {
         let mut saves = self.0.borrow_mut();
         let (job, respond) = saves
             .pending
@@ -175,12 +182,10 @@ impl EditorBackend {
             ))
         };
         respond.send(outcome).expect("editor is still alive");
-        drop(saves);
-        settle(cx);
     }
 }
 
-fn open_editor(
+pub(super) fn open_editor(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Shell>,

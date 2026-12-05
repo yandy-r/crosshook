@@ -11,6 +11,7 @@ mod assist_tests;
 mod chrome;
 #[cfg(test)]
 mod chrome_a11y_tests;
+mod close_guard;
 pub(crate) mod collections;
 mod community;
 mod gamepad;

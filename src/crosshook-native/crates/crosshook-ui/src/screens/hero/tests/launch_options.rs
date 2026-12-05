@@ -36,7 +36,7 @@ pub(super) fn open_with_options(
     (view, cx, fake)
 }
 
-fn options(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<LaunchSubTabs> {
+pub(super) fn options(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<LaunchSubTabs> {
     hero(view, cx).read_with(cx, |s, _| s.launch_options().cloned().expect("mounted"))
 }
 
@@ -49,7 +49,7 @@ fn shown_profile(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Str
 }
 
 /// Focuses the Hero strip and walks right to Launch options.
-fn walk_to_launch_options(view: &Entity<Shell>, cx: &mut VisualTestContext) {
+pub(super) fn walk_to_launch_options(view: &Entity<Shell>, cx: &mut VisualTestContext) {
     focus(view, cx, tab_focus_id(0));
     cx.simulate_keystrokes("right right");
     settle(cx);

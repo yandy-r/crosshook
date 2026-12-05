@@ -124,6 +124,11 @@ impl ProfileEditorView {
         }
     }
 
+    /// Whether a conflict with the file on disk waits for the user.
+    pub fn has_conflict(&self) -> bool {
+        self.conflict_details.is_some()
+    }
+
     /// Whether the autosave timer is armed (tests: no timer while idle).
     pub fn autosave_timer_armed(&self) -> bool {
         self.autosave
