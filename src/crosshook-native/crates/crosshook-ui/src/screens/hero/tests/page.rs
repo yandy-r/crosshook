@@ -2,6 +2,7 @@
 //! tab, the Deck layout has no inspector, and no tab overflows the window sideways at the
 //! viewports Classic's smoke suite sweeps.
 
+use crosshook_view_model::library::LibraryIntent;
 use gpui::{point, Bounds, Pixels, ScrollDelta, ScrollEvent};
 
 use super::launch_options::open_with_options;
@@ -265,4 +266,58 @@ fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppCo
     });
     let game = hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned));
     assert_eq!(selected, game, "the inspector shows the open game");
+}
+
+/// History Back and Forward across two games keep the inspector on the open game: the Library
+/// selection follows the restored Hero (review of YAN-3229).
+#[gpui::test]
+fn history_keeps_the_inspector_on_the_restored_game(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    let library = view.read_with(cx, |shell, _| shell.library().cloned().expect("library"));
+    let selected = |cx: &mut VisualTestContext| {
+        library.read_with(cx, |screen, _| {
+            screen.view_model().selected().map(|card| card.name.clone())
+        })
+    };
+    let game = |cx: &mut VisualTestContext| {
+        hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned))
+    };
+    // Hero for alpha, the Library from the sidebar (a new history entry), then Hero for beta.
+    enter_alpha(&view, cx);
+    view.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Library, window, cx)
+    });
+    settle(cx);
+    focus(&view, cx, "library.grid");
+    library.update(cx, |screen, cx| {
+        screen.send(LibraryIntent::Select(Some("beta".to_owned())), cx);
+    });
+    settle(cx);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("beta"));
+
+    // Back twice: the Library, then Hero for alpha.
+    view.update_in(cx, Shell::go_back);
+    settle(cx);
+    view.update_in(cx, Shell::go_back);
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("alpha"));
+    assert_eq!(
+        selected(cx),
+        game(cx),
+        "the inspector shows the restored game"
+    );
+
+    // Forward twice: Hero for beta again.
+    view.update_in(cx, Shell::go_forward);
+    settle(cx);
+    view.update_in(cx, Shell::go_forward);
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("beta"));
+    assert_eq!(
+        selected(cx),
+        game(cx),
+        "the inspector shows the restored game"
+    );
 }

@@ -39,6 +39,8 @@ struct View {
     selected: usize,
     scroll: TabScroll,
     page_wheels: Rc<Cell<usize>>,
+    /// The strip's column width; `None` fills the window.
+    column: Option<f32>,
 }
 
 impl Render for View {
@@ -75,17 +77,28 @@ impl Render for View {
             .flex_col()
             .gap(px(20.))
             .child(before)
-            .child(div().w(px(160.)).child(strip));
+            .child(match self.column {
+                Some(width) => div().w(px(width)).child(strip),
+                None => div().w_full().child(strip),
+            });
         self.focus.install(root, |v: &mut View| &mut v.focus, cx)
     }
 }
 
 fn open_strip(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
-    open(cx, |_, cx| View {
+    open_strip_in(cx, Some(160.))
+}
+
+fn open_strip_in(
+    cx: &mut TestAppContext,
+    column: Option<f32>,
+) -> (Entity<View>, &mut VisualTestContext) {
+    open(cx, move |_, cx| View {
         focus: FocusLayer::new("t", cx),
         selected: 0,
         scroll: TabScroll::default(),
         page_wheels: Rc::default(),
+        column,
     })
 }
 
@@ -189,4 +202,19 @@ fn a_selection_made_elsewhere_is_scrolled_into_view(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_visible(cx, 4);
+}
+
+#[gpui::test]
+fn shrinking_the_window_reveals_the_focused_tab(cx: &mut TestAppContext) {
+    let (view, cx) = open_strip_in(cx, None);
+    cx.simulate_resize(gpui::size(px(1600.), px(400.)));
+    cx.run_until_parked();
+    keys(cx, "tab tab end");
+    assert_eq!(focused(&view, cx, |v| &v.focus).as_deref(), Some("pages.5"));
+    assert_eq!(offset(&view, cx), 0.0, "the strip fits the wide window");
+    cx.simulate_resize(gpui::size(px(200.), px(400.)));
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_visible(cx, 5);
 }

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use gpui::{
     actions, div, prelude::FluentBuilder as _, AnyElement, App, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, ScrollHandle,
+    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -95,15 +95,29 @@ type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 /// turns into a horizontal delta on X11 and Wayland, or a touchpad) scrolls it; a plain
 /// vertical wheel is left to the page around it, as a browser does, and a horizontal scroll the
 /// strip takes does not also reach the page (which would turn it into a vertical scroll).
-/// Whenever
-/// the focused tab or the selection changes, the focused tab (else the selected one) is
-/// scrolled into view. A frame where neither changed leaves the offset alone, so a scroll
-/// the user made sticks. Where the tabs fit there is nothing to scroll and nothing moves.
+///
+/// Whenever the focused tab, the selection, the tab count, the window width or the UI scale
+/// changes, the focused tab (else the selected one) is scrolled into view. A frame where none
+/// changed leaves the offset alone, so a scroll the user made sticks. Where the tabs fit there
+/// is nothing to scroll and nothing moves.
 #[derive(Clone, Default)]
 pub struct TabScroll {
     handle: ScrollHandle,
-    /// `(focused, selected)` tab indexes the last frame revealed for.
-    revealed: Rc<Cell<Option<(Option<usize>, Option<usize>)>>>,
+    /// What the last frame revealed for.
+    revealed: Rc<Cell<Option<RevealKey>>>,
+    /// The strip's offset as last seen by a build or a wheel event; `None` while a reveal is
+    /// pending, whose result is not known yet.
+    seen_x: Rc<Cell<Option<Pixels>>>,
+}
+
+/// The inputs of a reveal: a change in any of them reveals the focused or selected tab again.
+#[derive(Clone, Copy, PartialEq)]
+struct RevealKey {
+    focused: Option<usize>,
+    selected: Option<usize>,
+    tabs: usize,
+    window_width: Pixels,
+    ui_scale: Pixels,
 }
 
 impl TabScroll {
@@ -112,14 +126,31 @@ impl TabScroll {
         &self.handle
     }
 
-    /// Scrolls the focused tab, else the selected one, into view when either changed.
-    fn follow(&self, focused: Option<usize>, selected: Option<usize>) {
-        let key = Some((focused, selected));
-        if self.revealed.replace(key) == key {
+    /// Scrolls the focused tab, else the selected one, into view when `key` changed.
+    fn follow(&self, key: RevealKey) {
+        let target = key.focused.or(key.selected);
+        if self.revealed.replace(Some(key)) == Some(key) || target.is_none() {
+            self.seen_x.set(Some(self.handle.offset().x));
             return;
         }
-        if let Some(index) = focused.or(selected) {
+        if let Some(index) = target {
             self.handle.scroll_to_item(index);
+        }
+        self.seen_x.set(None);
+    }
+
+    /// Whether the strip itself scrolled sideways on a wheel event. Runs after the strip's own
+    /// scroll listener; the delta gpui applied went through its axis lock, so this compares
+    /// offsets, and falls back to the raw delta only right after a reveal.
+    fn took_scroll(&self, delta: gpui::Point<Pixels>) -> bool {
+        let now = self.handle.offset().x;
+        let previous = self.seen_x.replace(Some(now));
+        if delta.x == Pixels::ZERO || self.handle.max_offset().x <= Pixels::ZERO {
+            return false;
+        }
+        match previous {
+            Some(previous) => previous != now,
+            None => delta.x.abs() > delta.y.abs(),
         }
     }
 }
@@ -219,8 +250,13 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
                 .handles
                 .iter()
                 .position(|handle| handle.is_focused(window));
-            let selected = self.tabs.iter().position(|tab| tab.key == self.selected);
-            scroll.follow(focused, selected);
+            scroll.follow(RevealKey {
+                focused,
+                selected: self.tabs.iter().position(|tab| tab.key == self.selected),
+                tabs: self.tabs.len(),
+                window_width: window.viewport_size().width,
+                ui_scale: theme.scaled(1.0),
+            });
         }
         let mut strip = div()
             .id(gpui::ElementId::Name(format!("tabs:{prefix}").into()))
@@ -243,12 +279,11 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
                 strip
                     .overflow_x_scroll()
                     .restrict_scroll_to_axis()
-                    .track_scroll(&scroll.handle)
+                    .track_scroll(&handle)
                     // Runs after the strip's own scroll listener (bubble order is reverse
                     // registration), so the strip has already moved.
                     .on_scroll(move |event, window, cx| {
-                        let delta = event.delta.pixel_delta(window.line_height());
-                        if handle.max_offset().x > gpui::px(0.) && delta.x.abs() > delta.y.abs() {
+                        if scroll.took_scroll(event.delta.pixel_delta(window.line_height())) {
                             cx.stop_propagation();
                         }
                     })
