@@ -21,6 +21,8 @@ const DEFAULT_LOG_FILTER: &str = "info";
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_request_field_tests;
 
 /// Settings read together with the profiles-directory restart state.
 #[derive(Debug, Clone)]
