@@ -192,6 +192,14 @@ pub(crate) fn monotonic_ns() -> u64 {
         + u64::try_from(time.tv_nsec).expect("nonnegative monotonic nanoseconds")
 }
 
+/// Pre-READY window-presentation notice (YAN-2052); a no-op outside bench mode and after READY.
+/// See `crosshook_app::bench::report_presentation`.
+pub(crate) fn report_presentation(presented: bool) {
+    if let Err(error) = bench::report_presentation(presented) {
+        eprintln!("BENCH_ERROR: {error}");
+    }
+}
+
 pub(crate) fn enabled() -> bool {
     bench::bench_enabled()
 }

@@ -506,6 +506,10 @@ export function registerSystem(map: Map<string, Handler>): void {
 
   map.set('bench_clock', async (): Promise<number> => 0);
 
+  map.set('bench_presentation', async (): Promise<void> => {
+    // No-op: the BENCH_WAITING notice only exists in the real backend.
+  });
+
   // --- discovery ---
 
   map.set('discovery_catalog', async (args): Promise<CatalogPage> => {

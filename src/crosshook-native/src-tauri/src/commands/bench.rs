@@ -6,7 +6,8 @@ pub use crosshook_app::bench::bench_enabled;
 
 use crosshook_app::bench::{
     active_scenario, bench_begin as begin_marks, bench_clock as read_clock,
-    bench_mark as write_mark, signal_ready, take_deferred_replay, BenchScenario, ReadyAction,
+    bench_mark as write_mark, report_presentation, signal_ready, take_deferred_replay,
+    BenchScenario, ReadyAction,
 };
 use tauri::AppHandle;
 
@@ -51,4 +52,11 @@ pub async fn bench_mark(
 #[tauri::command]
 pub async fn bench_clock(seq: u32, t_perf_ms: f64) -> IpcResult<u64> {
     read_clock(seq, t_perf_ms)
+}
+
+/// Pre-READY window-presentation report (`document.visibilityState`). No-op unless
+/// `CROSSHOOK_BENCH=1`; writes a `BENCH_WAITING:` line on each change until READY.
+#[tauri::command]
+pub async fn bench_presentation(presented: bool) -> IpcResult<()> {
+    report_presentation(presented)
 }

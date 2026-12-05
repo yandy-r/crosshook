@@ -90,6 +90,7 @@ pub fn run() {
             commands::bench::bench_begin,
             commands::bench::bench_mark,
             commands::bench::bench_clock,
+            commands::bench::bench_presentation,
             commands::startup::get_startup_report,
             commands::export::export_launchers,
             commands::export::validate_launcher_export,

@@ -4,7 +4,7 @@ This document audits all `#[tauri::command]` handlers in `src/crosshook-native/s
 
 ## Enforcement
 
-All **152** `#[tauri::command]` handlers in `src/crosshook-native/src-tauri/src/commands/` are `async fn`.
+All **153** `#[tauri::command]` handlers in `src/crosshook-native/src-tauri/src/commands/` are `async fn`.
 
 - **Zero-sync policy:** [`scripts/check-async-commands.sh`](../../../scripts/check-async-commands.sh) (introduced in YAN-832 and run by `./scripts/lint.sh` and CI, with `--self-test` fixture coverage) rejects any non-async `#[tauri::command]` declaration. Because zero sync handlers are allowed, no Rust sync allowlist (`sync_allowlist.rs`) is needed.
 - **Blocking-pool boundary:** `crosshook-app` offloads blocking filesystem, SQLite, settings, and host-subprocess work onto Tokio's blocking pool via `crosshook_app::services::run_blocking` (`tokio::task::spawn_blocking`, mapping panics and cancellations to sanitized `AppError`s) or supervised `run_job` workers.
@@ -57,7 +57,7 @@ Additional commands named in M0-03's original scope (`get_profile_health`, `comm
 
 ## Synchronous service calls inside `async fn` commands
 
-Of the 152 `async fn` Tauri commands, 138 `.await` a blocking-pool or async service operation (`run_blocking`, `run_job`, `spawn_blocking`, or async I/O such as the document portal). The remaining 14 execute without `.await` because they perform no production disk, SQLite, network, or subprocess I/O:
+Of the 153 `async fn` Tauri commands, 138 `.await` a blocking-pool or async service operation (`run_blocking`, `run_job`, `spawn_blocking`, or async I/O such as the document portal). The remaining 15 execute without `.await` because they perform no production disk, SQLite, network, or subprocess I/O:
 
 | Command                              | Module                       | Reason no `.await` is required                                    |
 | ------------------------------------ | ---------------------------- | ----------------------------------------------------------------- |
@@ -75,6 +75,7 @@ Of the 152 `async fn` Tauri commands, 138 `.await` a blocking-pool or async serv
 | `bench_begin`                        | `commands/bench.rs`          | Benchmark-only (`CROSSHOOK_BENCH=1`); no-op in production         |
 | `bench_mark`                         | `commands/bench.rs`          | Benchmark-only (`CROSSHOOK_BENCH=1`); no-op in production         |
 | `bench_clock`                        | `commands/bench.rs`          | Benchmark-only (`CROSSHOOK_BENCH=1`); no-op in production         |
+| `bench_presentation`                 | `commands/bench.rs`          | Benchmark-only (`CROSSHOOK_BENCH=1`); no-op in production         |
 
 ## Benchmark scope note (G6 / E2-D)
 

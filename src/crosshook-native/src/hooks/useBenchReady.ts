@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { callCommand } from '@/lib/ipc';
+import { watchPresentation } from '@/lib/windowPresentation';
 
 interface BenchReadyResult {
   name: string;
@@ -9,15 +10,33 @@ interface BenchReadyResult {
 // StrictMode double-mounts and page remounts. Warn at most once on rejection.
 let fired = false;
 let warned = false;
+// Stops the pre-READY presentation watch; cleared once READY fires or the hook unmounts.
+let stopWatching: (() => void) | null = null;
 
 /**
  * Startup-benchmark hook. When `ready` first becomes true,
  * waits two animation frames (so the ready paint is committed), then calls the
  * backend `bench_ready` command once per process. No-op outside benchmark mode
  * (the backend returns null unless CROSSHOOK_BENCH=1). When it returns a
- * scenario, lazily loads and starts the bench probe. Renders nothing.
+ * scenario, lazily loads and starts the bench probe. Until then it also reports
+ * whether the page is presented (`watchPresentation`), so a bench run whose window
+ * is hidden says so instead of timing out silently. Renders nothing.
  */
 export function useBenchReady(ready: boolean): void {
+  useEffect(() => {
+    if (fired) {
+      return;
+    }
+    const stop = watchPresentation();
+    stopWatching = stop;
+    return () => {
+      stop();
+      if (stopWatching === stop) {
+        stopWatching = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!ready || fired) {
       return;
@@ -28,6 +47,8 @@ export function useBenchReady(ready: boolean): void {
           return;
         }
         fired = true;
+        stopWatching?.();
+        stopWatching = null;
         callCommand<BenchReadyResult | null | undefined>('bench_ready')
           .then(async (result) => {
             // Production (and every non-bench session) returns null: nothing else happens.

@@ -73,6 +73,7 @@ const EXPLICIT_READ_COMMANDS: ReadonlySet<string> = new Set<string>([
   'bench_begin',
   'bench_mark',
   'bench_clock',
+  'bench_presentation',
 ]);
 
 /**
