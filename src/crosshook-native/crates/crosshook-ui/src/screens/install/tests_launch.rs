@@ -157,3 +157,57 @@ fn reset_clears_the_preset_and_the_env_table(cx: &mut TestAppContext) {
         assert!(launch.env().rows.is_empty());
     });
 }
+
+#[gpui::test]
+fn tab_reaches_the_enabled_preset_then_the_env_table_after_the_installer(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        with_presets(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    let installer = format!(
+        "{}{}",
+        super::INSTALL_PREFIX,
+        crosshook_view_model::install::InstallField::InstallerPath.id()
+    );
+    assert!(o.focus_id(&installer));
+    let mut walk = Vec::new();
+    for _ in 0..4 {
+        o.key("tab");
+        walk.extend(o.focused());
+    }
+    let at = |id: &str| walk.iter().position(|each| each == id);
+    let preset = at(PRESET_ID).unwrap_or_else(|| panic!("preset not reached: {walk:?}"));
+    let add =
+        at(&format!("{ENV_ID}.add")).unwrap_or_else(|| panic!("env add not reached: {walk:?}"));
+    assert!(preset < add, "{walk:?}");
+}
+
+#[gpui::test]
+fn removing_a_middle_env_row_keeps_the_others(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        InstallFake::default(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    for (row, key) in ["A_ONE", "B_TWO", "C_THREE"].into_iter().enumerate() {
+        assert!(o.focus_id(&format!("{ENV_ID}.add")));
+        o.key("enter");
+        o.type_into(&format!("{ENV_ID}.{row}.key"), key);
+        o.type_into(&format!("{ENV_ID}.{row}.value"), "1");
+    }
+    assert!(o.focus_id(&format!("{ENV_ID}.1.remove")));
+    o.key("enter");
+    let keys: Vec<String> = o.screen.read_with(o.cx, |screen, _| {
+        screen
+            .install_launch()
+            .launch()
+            .custom_env_vars
+            .keys()
+            .cloned()
+            .collect()
+    });
+    assert_eq!(keys, ["A_ONE", "C_THREE"]);
+}

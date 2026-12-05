@@ -50,11 +50,9 @@ use crate::screens::profiles::section_autosave::{
 mod conflict;
 mod edits;
 mod host;
-mod rows;
 mod view;
 
-pub(crate) use rows::diff_intents;
-pub(crate) use view::{cell_errors, table_rows};
+use crate::screens::env_rows::diff_intents;
 
 pub(super) use view::build;
 

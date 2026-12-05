@@ -436,11 +436,6 @@ impl InstallScreen {
         let Some(generated) = self.install.generated.clone() else {
             return;
         };
-        let base = review_base(
-            self.install.model.form(),
-            self.install.launch.launch(),
-            &generated,
-        );
         let slot = &mut self.install.review;
         let attempt = slot.next_save_attempt();
         let (name, profile, attempt) = {
@@ -465,6 +460,13 @@ impl InstallScreen {
             session.saving = true;
             session.save_attempt = Some(attempt);
             session.save_error = None;
+            // The live form and launch draft, merged only once the save is
+            // going ahead.
+            let base = review_base(
+                self.install.model.form(),
+                self.install.launch.launch(),
+                &generated,
+            );
             (
                 name,
                 apply_review_draft(&base, session.draft.draft()),

@@ -6,6 +6,7 @@
 
 use crosshook_view_model::install::launch_draft::{
     InstallLaunchEffect, InstallLaunchIntent, InstallLaunchModel, PRESET_LABEL,
+    PRESET_SECTION_TITLE,
 };
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
@@ -18,9 +19,10 @@ use gpui::{
     Window,
 };
 
+use super::render::section;
 use super::InstallScreen;
 use crate::bridge::call;
-use crate::screens::launch::subtabs::{cell_errors, diff_intents, table_rows};
+use crate::screens::env_rows::{cell_errors, diff_intents, table_rows};
 
 /// Focus id of the preset select.
 pub(super) const PRESET_ID: &str = "install.game.preset";
@@ -62,9 +64,31 @@ impl InstallScreen {
     }
 }
 
+/// The "Launch Preset" and "Custom Environment Variables" sections.
+pub(super) fn sections(
+    screen: &Entity<InstallScreen>,
+    theme: &Theme,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) -> [AnyElement; 2] {
+    [
+        section(
+            theme,
+            PRESET_SECTION_TITLE,
+            preset(screen, focus, window, cx),
+        ),
+        section(
+            theme,
+            ENV_TITLE,
+            env_table(screen, theme, focus, window, cx),
+        ),
+    ]
+}
+
 /// The preset select with its help (Classic's "Launch Preset" block). The
 /// select is disabled when no preset is listed.
-pub(super) fn preset(
+fn preset(
     screen: &Entity<InstallScreen>,
     focus: &mut FocusLayer,
     window: &mut Window,
@@ -103,7 +127,7 @@ pub(super) fn preset(
 }
 
 /// The custom environment variables table with Classic's per-row errors.
-pub(super) fn env_table(
+fn env_table(
     screen: &Entity<InstallScreen>,
     theme: &Theme,
     focus: &mut FocusLayer,

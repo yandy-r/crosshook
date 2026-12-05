@@ -3,7 +3,6 @@
 //! card with the streamed installer output, and the actions. All dynamic text
 //! comes from the pure model or the sanitized service stream.
 
-use crosshook_view_model::install::launch_draft::PRESET_SECTION_TITLE;
 use crosshook_view_model::install::{InstallField, InstallIntent, InstallStage};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::editor::{launch_method_id, LAUNCH_METHOD_OPTIONS};
@@ -47,16 +46,13 @@ pub(super) fn build(
             "Installer media",
             field(screen, InstallField::InstallerPath, focus, window, cx),
         ),
-        section(
-            &theme,
-            PRESET_SECTION_TITLE,
-            super::launch_rows::preset(screen, focus, window, cx),
-        ),
-        section(
-            &theme,
-            super::launch_rows::ENV_TITLE,
-            super::launch_rows::env_table(screen, &theme, focus, window, cx),
-        ),
+    ]);
+    // The launch preset and environment sections follow the installer
+    // media (Classic's Installer & Review step order).
+    children.extend(super::launch_rows::sections(
+        screen, &theme, focus, window, cx,
+    ));
+    children.extend([
         section(
             &theme,
             "Optional details",

@@ -6,15 +6,15 @@
 //! `CustomEnvironmentVariablesSection.tsx`. The ProtonDB guidance panel is
 //! deferred to part 2 of YAN-885.
 
-use crosshook_view_model::launch::options::{EnvRowError, EnvVarRow};
 use crosshook_widgets::focus::{FocusLayer, Zone};
-use crosshook_widgets::form::{CellErrors, KeyValueBlur, KeyValueRow, KeyValueTable};
+use crosshook_widgets::form::{KeyValueBlur, KeyValueRow, KeyValueTable};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::TextRole;
 use crosshook_widgets::theme::Theme;
 use gpui::{AnyElement, App, Entity, IntoElement, Window};
 
 use super::EnvironmentTab;
+use crate::screens::env_rows::{cell_errors, table_rows};
 use crate::screens::launch::subtabs::section::{
     alert_line, conflict_choice, status_line, text_line, Section,
 };
@@ -29,39 +29,6 @@ const TABLE_ID: &str = "launch.options.environment.vars";
 /// Classic's help text above the table.
 pub const HELP: &str =
     "Custom variables override built-in launch optimization variables when keys conflict.";
-
-/// The rows of `draft` as the table draws them.
-pub(crate) fn table_rows(rows: &[EnvVarRow]) -> Vec<KeyValueRow> {
-    rows.iter()
-        .map(|row| KeyValueRow::new(row.key.clone(), row.value.clone()))
-        .collect()
-}
-
-/// Classic's `aria-invalid` and its one alert per row: a row's error marks
-/// the value input when the value holds a NUL, else the key input (Classic
-/// decides by the value, whichever error's message is shown).
-pub(crate) fn cell_errors(rows: &[EnvVarRow], errors: &[Option<EnvRowError>]) -> Vec<CellErrors> {
-    rows.iter()
-        .zip(errors)
-        .map(|(row, error)| {
-            let Some(error) = error else {
-                return CellErrors::default();
-            };
-            let message = Some(error.message().to_owned().into());
-            if row.value.contains('\0') {
-                CellErrors {
-                    key: None,
-                    value: message,
-                }
-            } else {
-                CellErrors {
-                    key: message,
-                    value: None,
-                }
-            }
-        })
-        .collect()
-}
 
 /// The Environment section, with `chip` in the header and `protondb` (the
 /// guidance card, when shown) under the table.

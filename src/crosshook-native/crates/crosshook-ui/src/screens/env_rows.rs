@@ -1,8 +1,11 @@
-//! The positional rows the key/value table reports, as edits of the draft's
-//! id-keyed rows.
+//! Glue between [`EnvironmentDraft`](crosshook_view_model::launch::options::EnvironmentDraft)
+//! and the key/value table widget, shared by every custom environment
+//! variables table (Launch › Environment, the Install form): the rows the
+//! table draws, Classic's per-row error placement, and the positional rows
+//! the table reports as edits of the draft's id-keyed rows.
 
-use crosshook_view_model::launch::options::{EnvDraftIntent, EnvVarRow};
-use crosshook_widgets::form::KeyValueRow;
+use crosshook_view_model::launch::options::{EnvDraftIntent, EnvRowError, EnvVarRow};
+use crosshook_widgets::form::{CellErrors, KeyValueRow};
 
 /// The edits that turn `before` into `after`, row for row: the widget reports
 /// positional rows, the draft keeps stable row ids.
@@ -60,4 +63,37 @@ pub(crate) fn diff_intents(before: &[EnvVarRow], after: &[KeyValueRow]) -> Vec<E
             .collect();
     }
     Vec::new()
+}
+
+/// The rows of `draft` as the table draws them.
+pub(crate) fn table_rows(rows: &[EnvVarRow]) -> Vec<KeyValueRow> {
+    rows.iter()
+        .map(|row| KeyValueRow::new(row.key.clone(), row.value.clone()))
+        .collect()
+}
+
+/// Classic's `aria-invalid` and its one alert per row: a row's error marks
+/// the value input when the value holds a NUL, else the key input (Classic
+/// decides by the value, whichever error's message is shown).
+pub(crate) fn cell_errors(rows: &[EnvVarRow], errors: &[Option<EnvRowError>]) -> Vec<CellErrors> {
+    rows.iter()
+        .zip(errors)
+        .map(|(row, error)| {
+            let Some(error) = error else {
+                return CellErrors::default();
+            };
+            let message = Some(error.message().to_owned().into());
+            if row.value.contains('\0') {
+                CellErrors {
+                    key: None,
+                    value: message,
+                }
+            } else {
+                CellErrors {
+                    key: message,
+                    value: None,
+                }
+            }
+        })
+        .collect()
 }
