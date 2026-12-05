@@ -144,19 +144,51 @@ pub(crate) fn read_calls(calls: &Path) -> Vec<String> {
 
 /// A fake Proton build in `dir` (launcher plus executable `files/bin/wine`
 /// and `wineserver`); returns the launcher path.
+///
+/// Like Proton, `proton run …` records this build in the compat data's
+/// `config_info`; every launcher call appends `"$*" STEAM_COMPAT_DATA_PATH`
+/// to `<build>/proton-calls` ([`read_proton_calls`]) and exits with the code
+/// in `<build>/proton-exit` (0 without it).
 pub(crate) fn fake_proton(dir: &Path) -> String {
     let root = dir.join("Proton - Fake");
     let bin = root.join("files/bin");
     fs::create_dir_all(&bin).unwrap();
-    for path in [
-        bin.join("wine"),
-        bin.join("wineserver"),
-        root.join("proton"),
-    ] {
+    for path in [bin.join("wine"), bin.join("wineserver")] {
         fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
         set_mode(&path, 0o755);
     }
-    root.join("proton").to_string_lossy().into_owned()
+    let launcher = root.join("proton");
+    fs::write(&launcher, FAKE_PROTON_LAUNCHER).unwrap();
+    set_mode(&launcher, 0o755);
+    launcher.to_string_lossy().into_owned()
+}
+
+const FAKE_PROTON_LAUNCHER: &str = r#"#!/bin/sh
+build=$(cd "$(dirname "$0")" && pwd)
+printf '%s %s\n' "$*" "$STEAM_COMPAT_DATA_PATH" >> "$build/proton-calls"
+code=$(cat "$build/proton-exit" 2>/dev/null || echo 0)
+if [ "$code" != 0 ]; then
+  echo 'wine: could not load kernel32.dll, status c0000135' >&2
+  exit "$code"
+fi
+if [ "$1" = run ]; then
+  printf '%s\n%s/files/share/fonts/\n' 11.0-100 "$build" > "$STEAM_COMPAT_DATA_PATH/config_info"
+fi
+exit 0
+"#;
+
+/// Calls the fake Proton launcher `proton` recorded; empty when it never ran.
+pub(crate) fn read_proton_calls(proton: &str) -> Vec<String> {
+    read_calls(&Path::new(proton).parent().unwrap().join("proton-calls"))
+}
+
+/// Makes the fake Proton launcher `proton` fail with `code`.
+pub(crate) fn fail_fake_proton(proton: &str, code: i32) {
+    fs::write(
+        Path::new(proton).parent().unwrap().join("proton-exit"),
+        code.to_string(),
+    )
+    .unwrap();
 }
 
 /// A `pending` journal row for `prefix` restoring `win10` with winetricks.

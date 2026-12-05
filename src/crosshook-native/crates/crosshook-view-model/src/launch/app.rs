@@ -248,6 +248,7 @@ impl From<&CoreRepairProton> for RepairProton {
                 CoreRepairProtonSource::Missing => RepairProtonSource::Missing,
             },
             build_name: proton.build_name.clone(),
+            sets_up_prefix: proton.sets_up_prefix,
         }
     }
 }

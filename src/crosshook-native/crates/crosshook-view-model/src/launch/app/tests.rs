@@ -56,6 +56,7 @@ fn repair_status_and_completion_convert_field_by_field() {
         repair_proton: Some(CoreRepairProton {
             source: CoreRepairProtonSource::RequestingProfile,
             build_name: Some("GE-Proton11-16".into()),
+            sets_up_prefix: true,
         }),
     };
     assert_eq!(
@@ -68,6 +69,7 @@ fn repair_status_and_completion_convert_field_by_field() {
             repair_proton: Some(RepairProton {
                 source: RepairProtonSource::RequestingProfile,
                 build_name: Some("GE-Proton11-16".into()),
+                sets_up_prefix: true,
             }),
         }
     );

@@ -14,81 +14,36 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use crosshook_core::metadata::PrefixVersionRestoreJournalRow;
-use crosshook_core::prefix_deps::runner::{normalize_prefix_path, sanitize_output_for_ui};
+use crosshook_core::prefix_deps::runner::{
+    normalize_prefix_path, repair_sets_up_prefix, sanitize_output_for_ui,
+};
 use crosshook_core::prefix_deps::{
     PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
     PrefixVersionRestoreState,
 };
 use tokio_util::sync::CancellationToken;
 
-use super::messages::{
-    msg_cleanup_failed, MSG_REPAIR_REQUIRED, MSG_RESTORE_FAILED, MSG_RESTORE_INVALID_STATE,
-};
+use super::messages::{msg_cleanup_failed, MSG_RESTORE_FAILED, MSG_RESTORE_INVALID_STATE};
 use super::seams::{
     JournalStore, NoProtonLocator, PrefixInUse, PrefixVersionRestorer, ProtonLocator,
 };
 use super::types::{PrefixVersionRepairStatus, RepairProton};
 use super::RecoveryLedger;
 use crate::services::BoxFuture;
-use crate::{AppError, AppErrorKind};
+use crate::AppError;
 
 mod entry;
+mod outcome;
 
 use entry::{parse_tool, tool_name, validate_prefix_path, STATE_FAILED, STATE_PENDING};
 pub(crate) use entry::{JournalEntry, PendingOrFailed};
-
-/// What a restore outcome does to the journal row.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum JournalDecision {
-    Delete,
-    MarkFailed(String),
-    NoMutation,
-}
-
-/// Only a verified restore deletes the row (I2); a failure records its error.
-pub(crate) fn decide(state: PrefixVersionRestoreState, error: Option<&str>) -> JournalDecision {
-    match state {
-        PrefixVersionRestoreState::Succeeded => JournalDecision::Delete,
-        PrefixVersionRestoreState::Failed => {
-            JournalDecision::MarkFailed(error.unwrap_or(MSG_RESTORE_FAILED).to_string())
-        }
-        PrefixVersionRestoreState::NotRequired | PrefixVersionRestoreState::Pending => {
-            JournalDecision::NoMutation
-        }
-    }
-}
+pub(crate) use outcome::{decide, install_gate, JournalDecision, RecoveryResult};
 
 /// Proof that [`PrefixVersionJournal::record`] persisted the `pending` row (I1).
 #[must_use = "resolve the ticket after the install child exits"]
 #[derive(Debug)]
 pub(crate) struct JournalTicket {
     prefix: String,
-}
-
-/// Result of one recovery attempt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum RecoveryResult {
-    /// No row (or it vanished under the key).
-    Clean,
-    /// Verified restore; row deleted.
-    Restored,
-    /// Restore failed; row marked `failed` when possible.
-    RestoreFailed { error: String },
-    /// Verified restore, but the row could not be deleted; row `failed` when possible.
-    CleanupFailed { error: String },
-    /// Row failed validation; marked `failed`, never executed.
-    Corrupt { error: String },
-    /// `failed` row while failed rows are excluded (startup, pre-install).
-    SkippedFailed,
-    /// A live process uses the prefix; row left `pending`.
-    SkippedInUse,
-    /// Another job holds the prefix key.
-    SkippedBusy,
-    /// The job was cancelled (app shutdown) before the restore started, or
-    /// the runtime shut down; the row was left as it was.
-    SkippedCancelled,
-    /// The journal store is unavailable.
-    StoreUnavailable,
 }
 
 /// A journal row for startup recovery: the key it is stored under and the
@@ -98,34 +53,6 @@ pub(crate) enum RecoveryResult {
 pub(crate) struct RecoveryRow {
     pub(crate) stored: String,
     pub(crate) canonical: String,
-}
-
-/// Install gate after pre-install recovery: only a clean or restored prefix
-/// may be mutated.
-///
-/// # Errors
-/// `Unavailable` when the journal store is unavailable; otherwise
-/// `Conflict` [`MSG_REPAIR_REQUIRED`].
-pub(crate) fn install_gate(result: &RecoveryResult) -> Result<(), AppError> {
-    match result {
-        RecoveryResult::Clean | RecoveryResult::Restored => Ok(()),
-        RecoveryResult::StoreUnavailable => Err(AppError::new(
-            AppErrorKind::Unavailable,
-            "metadata database is unavailable",
-        )),
-        RecoveryResult::SkippedCancelled => Err(AppError::new(
-            AppErrorKind::Cancelled,
-            "the prefix job was cancelled",
-        )),
-        RecoveryResult::RestoreFailed { .. }
-        | RecoveryResult::CleanupFailed { .. }
-        | RecoveryResult::Corrupt { .. }
-        | RecoveryResult::SkippedFailed
-        | RecoveryResult::SkippedInUse
-        | RecoveryResult::SkippedBusy => {
-            Err(AppError::new(AppErrorKind::Conflict, MSG_REPAIR_REQUIRED))
-        }
-    }
 }
 
 /// Journal policy over the injectable store, restorer, in-use probe and
@@ -229,11 +156,14 @@ impl PrefixVersionJournal {
         let (tool, state) =
             validated.map_err(|error| AppError::validation("prefix_path", error))?;
         let repair_proton = (resolve_proton && tool == PrefixDepsTool::Winetricks).then(|| {
-            RepairProton::for_build(
-                self.proton
-                    .proton_for(Path::new(canonical), row.profile_id.as_deref(), requester)
-                    .as_ref(),
-            )
+            let prefix = Path::new(canonical);
+            let build = self
+                .proton
+                .proton_for(prefix, row.profile_id.as_deref(), requester);
+            let sets_up = build
+                .as_ref()
+                .is_some_and(|build| repair_sets_up_prefix(prefix, build));
+            RepairProton::for_build(build.as_ref(), sets_up)
         });
         Ok(PrefixVersionRepairStatus {
             required: true,
@@ -314,21 +244,33 @@ impl PrefixVersionJournal {
         check_in_use: bool,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
-        self.recover_keyed(canonical, None, include_failed, check_in_use, None, cancel)
+        let scope = RecoverScope {
+            include_failed,
+            check_in_use,
+            explicit_repair: false,
+        };
+        self.recover_keyed(canonical, None, scope, None, cancel)
             .await
     }
 
     /// Explicit repair of `canonical` (pending or failed row, no in-use
     /// check). A winetricks row whose prefix build and installing profile's
     /// build are gone runs with the Proton of `requester`, the profile asking
-    /// for the repair, when that profile uses this prefix.
+    /// for the repair, when that profile uses this prefix. When the prefix's
+    /// own build is gone, the prefix is first set up with the chosen build
+    /// (YAN-3203; only here, never at startup or before an install).
     pub(crate) async fn repair(
         &self,
         canonical: &str,
         requester: Option<&str>,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
-        self.recover_keyed(canonical, None, true, false, requester, cancel)
+        let scope = RecoverScope {
+            include_failed: true,
+            check_in_use: false,
+            explicit_repair: true,
+        };
+        self.recover_keyed(canonical, None, scope, requester, cancel)
             .await
     }
 
@@ -341,7 +283,12 @@ impl PrefixVersionJournal {
         row: &RecoveryRow,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
-        self.recover_keyed(&row.canonical, Some(&row.stored), false, true, None, cancel)
+        let scope = RecoverScope {
+            include_failed: false,
+            check_in_use: true,
+            explicit_repair: false,
+        };
+        self.recover_keyed(&row.canonical, Some(&row.stored), scope, None, cancel)
             .await
     }
 
@@ -349,8 +296,7 @@ impl PrefixVersionJournal {
         &self,
         canonical: &str,
         stored: Option<&str>,
-        include_failed: bool,
-        check_in_use: bool,
+        scope: RecoverScope,
         requester: Option<&str>,
         cancel: &CancellationToken,
     ) -> RecoveryResult {
@@ -358,21 +304,34 @@ impl PrefixVersionJournal {
         let key = canonical.to_string();
         let stored = stored.map(str::to_string);
         let requester = requester.map(str::to_string);
-        let prepared = blocking(move || {
-            let scope = PrepareScope {
-                include_failed,
-                check_in_use,
-                requester: requester.as_deref(),
-            };
-            journal.prepare(&key, stored.as_deref(), &scope)
-        })
-        .await;
-        let plan = match prepared {
-            Some(Ok(plan)) if !cancel.is_cancelled() => plan,
+        let prepared =
+            blocking(move || journal.prepare(&key, stored.as_deref(), scope, requester.as_deref()))
+                .await;
+        let Prepared { plan, setup } = match prepared {
+            Some(Ok(prepared)) if !cancel.is_cancelled() => prepared,
             Some(Ok(_)) | None => return RecoveryResult::SkippedCancelled,
             Some(Err(result)) => return result,
         };
-        let outcome = self.restorer.restore(plan).await;
+        // Like the restore, the setup is bounded by its own timeout, not the
+        // job token (I8).
+        let outcome = match setup {
+            Some(proton_path) => {
+                match self
+                    .restorer
+                    .setup_prefix(plan.prefix_path.clone(), proton_path)
+                    .await
+                {
+                    // App shutdown during the setup: leave the row as it was.
+                    Ok(()) if cancel.is_cancelled() => return RecoveryResult::SkippedCancelled,
+                    Ok(()) => self.restorer.restore(plan).await,
+                    Err(error) => PrefixVersionRestoreOutcome {
+                        state: PrefixVersionRestoreState::Failed,
+                        error: Some(error),
+                    },
+                }
+            }
+            None => self.restorer.restore(plan).await,
+        };
         let journal = self.clone();
         let key = canonical.to_string();
         blocking(move || journal.finish(&key, outcome))
@@ -380,19 +339,21 @@ impl PrefixVersionJournal {
             .unwrap_or(RecoveryResult::SkippedCancelled)
     }
 
-    /// Blocking part of a recovery up to the restore: re-key, load, validate
-    /// and the in-use check. `Err` is the final result.
+    /// Blocking part of a recovery up to the restore: re-key, load, validate,
+    /// the in-use check and the Proton build (and, for an explicit repair,
+    /// whether the prefix is set up with it first). `Err` is the final result.
     fn prepare(
         &self,
         canonical: &str,
         stored: Option<&str>,
-        scope: &PrepareScope<'_>,
-    ) -> Result<PrefixVersionRestorePlan, RecoveryResult> {
-        let PrepareScope {
+        scope: RecoverScope,
+        requester: Option<&str>,
+    ) -> Result<Prepared, RecoveryResult> {
+        let RecoverScope {
             include_failed,
             check_in_use,
-            requester,
-        } = *scope;
+            explicit_repair,
+        } = scope;
         if !self.store.is_available() {
             return Err(RecoveryResult::StoreUnavailable);
         }
@@ -424,20 +385,33 @@ impl PrefixVersionJournal {
         if check_in_use && self.in_use.in_use(Path::new(canonical)) {
             return Err(RecoveryResult::SkippedInUse);
         }
+        let mut setup = None;
         if entry.plan.tool_type == PrefixDepsTool::Winetricks {
-            let build =
-                self.proton
-                    .proton_for(Path::new(canonical), profile_id.as_deref(), requester);
+            let prefix = Path::new(canonical);
+            let build = self
+                .proton
+                .proton_for(prefix, profile_id.as_deref(), requester);
+            let sets_up = explicit_repair
+                && build
+                    .as_ref()
+                    .is_some_and(|build| repair_sets_up_prefix(prefix, build));
             tracing::info!(
                 source = ?build.as_ref().map(|build| build.source),
                 usable = build.as_ref().is_some_and(|build| build.usable),
+                sets_up,
                 "Windows-version restore replay Proton build"
             );
             // An unusable last candidate still goes into the plan: the restore
             // then fails closed with "no wine and wineserver" before spawning.
             entry.plan.proton_path = build.map(|build| build.path);
+            if sets_up {
+                setup.clone_from(&entry.plan.proton_path);
+            }
         }
-        Ok(entry.plan)
+        Ok(Prepared {
+            plan: entry.plan,
+            setup,
+        })
     }
 
     /// Blocking resolution of the restore `outcome`.
@@ -499,12 +473,20 @@ impl PrefixVersionJournal {
     }
 }
 
-/// Which rows a recovery handles and whose Proton an explicit repair may use.
+/// Which rows a recovery handles, and whether it is an explicit repair (the
+/// only recovery that may set the prefix up with another Proton build).
 #[derive(Debug, Clone, Copy)]
-struct PrepareScope<'a> {
+struct RecoverScope {
     include_failed: bool,
     check_in_use: bool,
-    requester: Option<&'a str>,
+    explicit_repair: bool,
+}
+
+/// A validated restore plan and, when the prefix is set up first, the
+/// Proton build to set it up with.
+struct Prepared {
+    plan: PrefixVersionRestorePlan,
+    setup: Option<String>,
 }
 
 /// Runs `work` on the blocking pool. A panic resumes on the caller (so it

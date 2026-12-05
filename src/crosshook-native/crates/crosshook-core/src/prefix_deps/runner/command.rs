@@ -31,6 +31,10 @@ pub const CHECK_SCOPE_ENV: &str = "CROSSHOOK_PREFIX_CHECK_SCOPE";
 /// check, it must not open the wine-mono or wine-gecko install prompt.
 const CHECK_DLL_OVERRIDES: &str = "mscoree,mshtml=";
 
+/// Turns off winetricks' online latest-version check (protontricks passes it
+/// on to the winetricks it runs).
+const WINETRICKS_VERSION_CHECK_ENV: &str = "WINETRICKS_LATEST_VERSION_CHECK";
+
 /// The tool a prefix dependency command runs and the prefix it runs on.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ToolCommand<'a> {
@@ -68,6 +72,12 @@ pub(super) fn build_prefix_dep_command_with(
         let proton_path = spec.proton_path.ok_or(PrefixDepsError::ProtonRequired)?;
         ProtonWine::resolve(proton_path)?.apply(&mut environment);
     }
+    // winetricks' online "latest version" check prints HTTP headers to
+    // stderr, which then hid the real error of a failed restore (YAN-3203).
+    environment.insert(
+        WINETRICKS_VERSION_CHECK_ENV.to_string(),
+        "disabled".to_string(),
+    );
     if let CommandPurpose::Check { scope } = purpose {
         if spec.tool == PrefixDepsTool::Winetricks {
             environment.insert(

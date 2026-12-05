@@ -17,7 +17,16 @@ use crate::prefix_deps::runner::command::{
 use crate::prefix_deps::runner::CHECK_SCOPE_ENV;
 use crate::prefix_deps::PrefixDepsTool;
 
-const WINETRICKS_KEYS: &[&str] = &["WINE", "WINELOADER", "WINESERVER", "WINEPREFIX"];
+const WINETRICKS_KEYS: &[&str] = &[
+    "WINE",
+    "WINELOADER",
+    "WINESERVER",
+    "WINEPREFIX",
+    VERSION_CHECK_KEY,
+];
+
+/// winetricks' online latest-version check is off for every tool run.
+const VERSION_CHECK_KEY: &str = "WINETRICKS_LATEST_VERSION_CHECK";
 
 #[tokio::test]
 async fn winetricks_mutation_native_child_env_is_isolated() {
@@ -38,6 +47,7 @@ async fn winetricks_mutation_native_child_env_is_isolated() {
 
     let required = [HOST_ENV_KEYS, WINETRICKS_KEYS].concat();
     assert_isolated_job_env(&child_env, &required, OPTIONAL_HOST_ENV_KEYS);
+    assert_eq!(child_env[VERSION_CHECK_KEY], "disabled");
 }
 
 #[tokio::test]
@@ -87,6 +97,6 @@ async fn protontricks_native_child_env_is_isolated() {
     .unwrap();
     let child_env = spawned_env(command).await;
 
-    let required = [HOST_ENV_KEYS, &["WINEPREFIX"]].concat();
+    let required = [HOST_ENV_KEYS, &["WINEPREFIX", VERSION_CHECK_KEY]].concat();
     assert_isolated_job_env(&child_env, &required, OPTIONAL_HOST_ENV_KEYS);
 }

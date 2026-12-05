@@ -22,6 +22,20 @@ describe('repairProtonNotice', () => {
     }
   });
 
+  // YAN-3203: a repair that sets the prefix up says plainly that it upgrades it.
+  it('says the repair upgrades the prefix when it sets the prefix up first', () => {
+    expect(
+      repairProtonNotice(status({ source: 'requesting_profile', build_name: 'GE-Proton11-16', sets_up_prefix: true }))
+    ).toBe(
+      "The Proton build that set up this prefix is no longer installed, so the repair uses this profile's Proton build, “GE-Proton11-16”. It first sets the prefix up with this build, which upgrades the prefix to it."
+    );
+    expect(
+      repairProtonNotice(status({ source: 'install_profile', build_name: 'Proton 9.0', sets_up_prefix: true }))
+    ).toBe(
+      'The Proton build that set up this prefix is no longer installed, so the repair uses the Proton build of the profile that installed the dependency, “Proton 9.0”. It first sets the prefix up with this build, which upgrades the prefix to it.'
+    );
+  });
+
   it('says what to fix when no build is available', () => {
     expect(repairProtonNotice(status({ source: 'missing', build_name: null }))).toBe(
       'No installed Proton build is available for this repair. Set and save a Proton version on this profile, then retry.'

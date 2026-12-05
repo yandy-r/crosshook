@@ -306,7 +306,8 @@ fn pending_repair_checks_the_job_result_and_busy_updates_are_event_driven(cx: &m
     });
 }
 
-// YAN-2843: the confirm names the Proton build the repair runs with.
+// YAN-2843: the confirm names the Proton build the repair runs with; YAN-3203:
+// it says plainly that setting the prefix up with it upgrades the prefix.
 #[test]
 fn repair_confirm_names_the_requesting_profiles_proton_build() {
     let status = RepairStatus {
@@ -315,6 +316,7 @@ fn repair_confirm_names_the_requesting_profiles_proton_build() {
         repair_proton: Some(RepairProton {
             source: RepairProtonSource::RequestingProfile,
             build_name: Some("GE-Proton11-16".into()),
+            sets_up_prefix: true,
         }),
         ..RepairStatus::default()
     };
@@ -322,6 +324,9 @@ fn repair_confirm_names_the_requesting_profiles_proton_build() {
     let spec = super::repair_confirm("Restore", Some(&status));
     let details = spec.details.expect("the build is named");
     assert!(details.contains("GE-Proton11-16"), "{details}");
-    assert!(details.contains("may update the prefix"), "{details}");
+    assert!(
+        details.contains("which upgrades the prefix to it"),
+        "{details}"
+    );
     assert_eq!(super::repair_confirm("Restore", None).details, None);
 }

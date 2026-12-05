@@ -10,7 +10,8 @@ use crosshook_core::prefix_deps::detection::{
     detect_binary, resolve_protontricks_path, resolve_winetricks_path,
 };
 use crosshook_core::prefix_deps::runner::{
-    normalize_prefix_path, resolve_proton_build, restore_prefix_windows_version, ProtonBuild,
+    normalize_prefix_path, resolve_proton_build, restore_prefix_windows_version,
+    setup_prefix_with_proton, ProtonBuild,
 };
 use crosshook_core::prefix_deps::{
     BinaryDetectionResult, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
@@ -55,6 +56,15 @@ pub(crate) trait PrefixVersionRestorer: Send + Sync + 'static {
         &self,
         plan: PrefixVersionRestorePlan,
     ) -> BoxFuture<'static, PrefixVersionRestoreOutcome>;
+
+    /// Sets the Proton prefix `prefix` up with the build at `proton_path`
+    /// before an explicit repair restores it (upgrading the prefix to that
+    /// build); `Err` is the sanitized reason it failed.
+    fn setup_prefix(
+        &self,
+        prefix: String,
+        proton_path: String,
+    ) -> BoxFuture<'static, Result<(), String>>;
 }
 
 /// Whether a live process uses a prefix.
@@ -224,7 +234,8 @@ impl JournalStore for MetadataJournalStore {
     }
 }
 
-/// Core restore + `system.reg` verification (90 s timeout).
+/// Core restore + `system.reg` verification (90 s timeout), and core prefix
+/// setup (120 s timeout).
 pub(crate) struct CoreRestorer;
 
 impl PrefixVersionRestorer for CoreRestorer {
@@ -233,6 +244,14 @@ impl PrefixVersionRestorer for CoreRestorer {
         plan: PrefixVersionRestorePlan,
     ) -> BoxFuture<'static, PrefixVersionRestoreOutcome> {
         Box::pin(async move { restore_prefix_windows_version(&plan).await })
+    }
+
+    fn setup_prefix(
+        &self,
+        prefix: String,
+        proton_path: String,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        Box::pin(async move { setup_prefix_with_proton(&prefix, &proton_path).await })
     }
 }
 

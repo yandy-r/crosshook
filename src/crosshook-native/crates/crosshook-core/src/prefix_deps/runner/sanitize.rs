@@ -57,6 +57,22 @@ pub(super) fn sanitize_stderr(raw: &str) -> String {
     }
 }
 
+/// The sanitized stderr of a failed Wine tool run, led by Wine's own error
+/// lines (`wine: …`, e.g. "could not load kernel32.dll") when it printed any,
+/// so they are not lost behind the tool's other output and the length cap.
+pub(super) fn summarize_tool_stderr(raw: &str) -> String {
+    let wine_errors: Vec<&str> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("wine:"))
+        .collect();
+    if wine_errors.is_empty() {
+        sanitize_stderr(raw)
+    } else {
+        sanitize_stderr(&wine_errors.join("; "))
+    }
+}
+
 /// Sanitize a single runner output line for UI display.
 pub fn sanitize_output_for_ui(raw: &str) -> String {
     sanitize_stderr(raw)

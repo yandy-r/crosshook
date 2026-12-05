@@ -4,7 +4,7 @@ use std::time::Duration;
 use super::bounded::{run_bounded, BoundedError, Limits, DRAIN_GRACE};
 
 use super::command::{build_prefix_dep_mutation_command, ToolCommand};
-use super::sanitize::sanitize_stderr;
+use super::sanitize::{sanitize_stderr, summarize_tool_stderr};
 use super::snapshot::{is_windows_version_verb, snapshot_prefix_windows_version};
 use crate::prefix_deps::{
     PrefixDepsTool, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
@@ -105,7 +105,7 @@ pub(super) async fn restore_prefix_windows_version_with_limits(
     let stderr = output.stderr;
 
     if !status.success() {
-        let stderr = sanitize_stderr(&String::from_utf8_lossy(&stderr));
+        let stderr = summarize_tool_stderr(&String::from_utf8_lossy(&stderr));
         return failed_restore(format!(
             "restoring Windows version {} failed (exit code {:?}): {}",
             plan.restore_verb,

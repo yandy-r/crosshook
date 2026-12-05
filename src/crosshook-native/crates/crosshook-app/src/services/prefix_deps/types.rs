@@ -48,21 +48,28 @@ pub struct RepairProton {
     pub source: RepairProtonSource,
     /// Name of the build's directory (never a path); `None` when `Missing`.
     pub build_name: Option<String>,
+    /// The repair first sets the prefix up with this build (`proton run
+    /// wineboot -u`), which upgrades the prefix to it: the build that set up
+    /// the prefix is gone, and the prefix's Wine DLLs link into it. Additive.
+    #[serde(default)]
+    pub sets_up_prefix: bool,
 }
 
 impl RepairProton {
     /// What a repair would run with, from core's pick: a usable build by its
     /// directory name, else `Missing` (an unusable last candidate cannot run
     /// either). Blocking (host file test under Flatpak).
-    pub(crate) fn for_build(build: Option<&ProtonBuild>) -> Self {
+    pub(crate) fn for_build(build: Option<&ProtonBuild>, sets_up_prefix: bool) -> Self {
         match build.filter(|build| build.usable) {
             Some(build) => Self {
                 source: build.source.into(),
                 build_name: proton_build_name(&build.path),
+                sets_up_prefix,
             },
             None => Self {
                 source: RepairProtonSource::Missing,
                 build_name: None,
+                sets_up_prefix: false,
             },
         }
     }

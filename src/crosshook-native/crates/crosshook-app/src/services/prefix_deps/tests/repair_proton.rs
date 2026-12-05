@@ -118,10 +118,11 @@ fn an_uninstalled_requester_build_is_the_unusable_last_candidate() {
         })
     );
     assert_eq!(
-        RepairProton::for_build(build.as_ref()),
+        RepairProton::for_build(build.as_ref(), true),
         RepairProton {
             source: RepairProtonSource::Missing,
             build_name: None,
+            sets_up_prefix: false,
         }
     );
 }
@@ -214,7 +215,7 @@ pub(super) fn service(h: &Harness, tool: &str) -> PrefixDepsService {
 
 /// A failed winetricks row on a prefix whose own build was uninstalled; the
 /// installing profile was deleted (the metadata store nulls `profile_id`).
-fn stuck_row(h: &Harness, tool: &str) {
+pub(super) fn stuck_row(h: &Harness, tool: &str) {
     uninstall_prefix_build(h);
     h.seed_row(&pending_row(&h.prefix, tool));
     h.fail_row(MSG_PROTON_REQUIRED);
@@ -245,6 +246,7 @@ async fn repair_from_a_profile_on_the_prefix_clears_a_row_stuck_without_proton()
         Some(RepairProton {
             source: RepairProtonSource::RequestingProfile,
             build_name: Some("Proton - Fake".to_string()),
+            sets_up_prefix: true,
         })
     );
 
@@ -280,6 +282,7 @@ async fn repair_from_a_profile_on_another_prefix_stays_failed() {
         Some(RepairProton {
             source: RepairProtonSource::Missing,
             build_name: None,
+            sets_up_prefix: false,
         })
     );
     assert!(read_calls(&h.calls).is_empty(), "winetricks ran");

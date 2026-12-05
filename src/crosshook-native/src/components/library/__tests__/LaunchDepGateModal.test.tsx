@@ -79,7 +79,7 @@ describe('LaunchDepGateModal', () => {
         required: true,
         state: 'failed',
         last_error: null,
-        repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16' },
+        repair_proton: { source: 'requesting_profile', build_name: 'GE-Proton11-16', sets_up_prefix: true },
       },
       depGatePendingAction: 'game',
     });
@@ -92,7 +92,11 @@ describe('LaunchDepGateModal', () => {
       />
     );
 
-    expect(screen.getByText(/“GE-Proton11-16”. Wine may update the prefix to this build./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /“GE-Proton11-16”. It first sets the prefix up with this build, which upgrades the prefix to it./
+      )
+    ).toBeInTheDocument();
   });
 
   it('announces post-install repair verification as a busy state', () => {

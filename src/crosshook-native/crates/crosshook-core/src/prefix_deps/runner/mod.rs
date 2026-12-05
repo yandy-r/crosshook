@@ -12,6 +12,7 @@ mod proton_select;
 mod proton_wine;
 mod restore;
 mod sanitize;
+mod setup;
 mod snapshot;
 
 #[cfg(test)]
@@ -26,4 +27,5 @@ pub use proton_select::{resolve_proton_build, ProtonBuild, ProtonBuildSource, Pr
 pub use proton_wine::{proton_build_is_usable, proton_build_name, proton_path_from_compat_data};
 pub use restore::restore_prefix_windows_version;
 pub use sanitize::sanitize_output_for_ui;
+pub use setup::{repair_sets_up_prefix, setup_prefix_with_proton};
 pub use snapshot::is_windows_version_verb;
