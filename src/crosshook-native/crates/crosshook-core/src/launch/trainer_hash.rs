@@ -5,7 +5,8 @@ use std::path::Path;
 use crate::launch::request::LaunchValidationIssue;
 use crate::metadata::MetadataStore;
 use crate::offline::{
-    trainer_hash_launch_check, TrainerHashBaselineResult, TrainerHashLaunchOutcome,
+    trainer_hash_launch_check, TrainerHashBaselineResult, TrainerHashCache,
+    TrainerHashLaunchOutcome,
 };
 use crate::profile::GameProfile;
 
@@ -55,9 +56,11 @@ pub fn collect_trainer_hash_launch_warnings(
         Some(community)
     };
 
-    let outcome = match metadata.with_sqlite_conn("trainer hash launch check", |conn| {
-        trainer_hash_launch_check(conn, profile_id, path, community_opt)
-    }) {
+    let outcome = match trainer_hash_launch_check(
+        TrainerHashCache::new(metadata, profile_id),
+        path,
+        community_opt,
+    ) {
         Ok(o) => o,
         Err(_) => return Vec::new(),
     };

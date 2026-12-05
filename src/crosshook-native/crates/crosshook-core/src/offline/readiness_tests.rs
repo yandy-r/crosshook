@@ -1,5 +1,3 @@
-use rusqlite::Connection;
-
 use super::hash::{verify_trainer_hash, HashVerifyResult, TrainerHashCache};
 use super::readiness::*;
 use crate::launch::request::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
@@ -42,8 +40,7 @@ fn hash_check(report: &OfflineReadinessReport) -> HealthIssueSeverity {
 #[test]
 fn preflight_uses_runtime_paths_for_proton_run_profiles() {
     let tmp = tempfile::tempdir().expect("temp dir");
-    let db_path = tmp.path().join("meta.db");
-    let conn = Connection::open(db_path).expect("open sqlite");
+    let store = MetadataStore::open_in_memory().expect("open sqlite");
 
     let proton_exec = tmp.path().join("runtime_proton");
     std::fs::write(&proton_exec, b"#!/bin/sh\necho proton").expect("write proton");
@@ -61,8 +58,9 @@ fn preflight_uses_runtime_paths_for_proton_run_profiles() {
     profile.trainer.path.clear();
     profile.game.executable_path = game.to_string_lossy().to_string();
 
-    let report = check_offline_preflight("p", &profile, Some(TrainerHashCache::new(&conn, "id-1")))
-        .expect("preflight");
+    let report =
+        check_offline_preflight("p", &profile, Some(TrainerHashCache::new(&store, "id-1")))
+            .expect("preflight");
     let proton = report
         .checks
         .iter()
@@ -80,8 +78,7 @@ fn preflight_uses_runtime_paths_for_proton_run_profiles() {
 #[test]
 fn preflight_accepts_host_mounted_runtime_paths() {
     let tmp = tempfile::tempdir().expect("temp dir");
-    let db_path = tmp.path().join("meta.db");
-    let conn = Connection::open(db_path).expect("open sqlite");
+    let store = MetadataStore::open_in_memory().expect("open sqlite");
 
     let proton_exec = tmp.path().join("runtime_proton");
     std::fs::write(&proton_exec, b"#!/bin/sh\necho proton").expect("write proton");
@@ -99,9 +96,12 @@ fn preflight_accepts_host_mounted_runtime_paths() {
     profile.trainer.path.clear();
     profile.game.executable_path = format!("/run/host{}", game.to_string_lossy());
 
-    let report =
-        check_offline_preflight("p", &profile, Some(TrainerHashCache::new(&conn, "id-host")))
-            .expect("preflight");
+    let report = check_offline_preflight(
+        "p",
+        &profile,
+        Some(TrainerHashCache::new(&store, "id-host")),
+    )
+    .expect("preflight");
     let proton = report
         .checks
         .iter()
@@ -125,8 +125,7 @@ fn preflight_accepts_host_mounted_runtime_paths() {
 #[test]
 fn preflight_uses_compatdata_for_steam_applaunch_prefix_check() {
     let tmp = tempfile::tempdir().expect("temp dir");
-    let db_path = tmp.path().join("meta.db");
-    let conn = Connection::open(db_path).expect("open sqlite");
+    let store = MetadataStore::open_in_memory().expect("open sqlite");
 
     let steam_proton = tmp.path().join("steam_proton");
     std::fs::write(&steam_proton, b"#!/bin/sh\necho proton").expect("write proton");
@@ -144,8 +143,9 @@ fn preflight_uses_compatdata_for_steam_applaunch_prefix_check() {
     profile.trainer.path.clear();
     profile.game.executable_path = game.to_string_lossy().to_string();
 
-    let report = check_offline_preflight("p", &profile, Some(TrainerHashCache::new(&conn, "id-2")))
-        .expect("preflight");
+    let report =
+        check_offline_preflight("p", &profile, Some(TrainerHashCache::new(&store, "id-2")))
+            .expect("preflight");
     let prefix = report
         .checks
         .iter()
@@ -305,18 +305,17 @@ fn a_read_only_hash_cache_falls_back_to_uncached_results() {
         .expect("observe");
     let profile_id = store.lookup_profile_id("p").expect("lookup").expect("id");
 
-    let (hash, report) = store
-        .with_sqlite_conn("read-only cache test", |conn| {
+    store
+        .with_sqlite_conn("enable query-only cache", |conn| {
             conn.execute_batch("PRAGMA query_only = ON")?;
-            let cache = || Some(TrainerHashCache::new(conn, &profile_id));
-            let hash = verify_trainer_hash(cache(), &trainer);
-            let report = check_offline_preflight("p", &profile, cache());
-            conn.execute_batch("PRAGMA query_only = OFF")?;
-            Ok((hash?, report?))
+            Ok(())
         })
-        .expect("read-only run");
-
-    let hash = hash.expect("hash");
+        .expect("set query-only");
+    let cache = Some(TrainerHashCache::new(&store, &profile_id));
+    let hash = verify_trainer_hash(cache, &trainer)
+        .expect("read-only verify")
+        .expect("hash");
+    let report = check_offline_preflight("p", &profile, cache).expect("read-only preflight");
     assert!(hash.uncached);
     assert!(!hash.from_cache);
     assert!(report.uncached);
@@ -375,16 +374,16 @@ fn health_enrichment_keeps_offline_checks_on_a_read_only_store() {
         checked_at: String::new(),
     };
 
-    let offline = store
-        .with_sqlite_conn("read-only enrich test", |conn| {
+    store
+        .with_sqlite_conn("enable query-only cache", |conn| {
             conn.execute_batch("PRAGMA query_only = ON")?;
-            let offline =
-                enrich_health_report_with_offline(conn, "p", &profile_id, &profile, &mut health);
-            conn.execute_batch("PRAGMA query_only = OFF")?;
-            offline
+            Ok(())
         })
-        .expect("enrich")
-        .expect("offline report");
+        .expect("set query-only");
+    let offline =
+        enrich_health_report_with_offline(&store, "p", &profile_id, &profile, &mut health)
+            .expect("enrich")
+            .expect("offline report");
 
     assert!(offline.uncached);
     assert!(health

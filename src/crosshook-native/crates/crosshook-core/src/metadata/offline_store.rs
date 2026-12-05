@@ -1,7 +1,7 @@
 use super::MetadataStoreError;
 use rusqlite::{params, Connection, OptionalExtension};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrainerHashCacheRow {
     pub cache_id: String,
     pub profile_id: String,

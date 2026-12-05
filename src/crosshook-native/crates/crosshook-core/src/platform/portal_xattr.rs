@@ -124,10 +124,38 @@ pub(crate) fn decode_portal_host_path(raw: &[u8]) -> Option<&str> {
 /// at most the timeout; `None` when the value is absent, unreadable, too
 /// large, timed out, or when a read limit is reached.
 pub(crate) fn read_document_portal_host_path_xattr_bounded(path: &str) -> Option<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(value) = TEST_PORTAL_HOST_PATH.with_borrow(|mapping| {
+        let (portal, host) = mapping.as_ref()?;
+        (portal == path).then(|| host.as_bytes().to_vec())
+    }) {
+        return Some(value);
+    }
     let owned = path.to_string();
     bounded_blocking_read(&XATTR_READ_LIMITS, XATTR_READ_TIMEOUT, move || {
         read_document_portal_host_path_xattr_bytes(&owned)
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_PORTAL_HOST_PATH: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn with_test_portal_host_path(portal: &str, host: &str, check: impl FnOnce()) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_PORTAL_HOST_PATH.replace(None);
+        }
+    }
+
+    assert!(TEST_PORTAL_HOST_PATH
+        .replace(Some((portal.into(), host.into())))
+        .is_none());
+    let _reset = Reset;
+    check();
 }
 
 /// Outcome of one read, shared by the reading thread and its caller so that

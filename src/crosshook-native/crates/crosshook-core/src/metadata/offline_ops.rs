@@ -12,13 +12,12 @@ impl MetadataStore {
         profile_id: &str,
         profile: &GameProfile,
     ) -> Result<crate::offline::OfflineReadinessReport, MetadataStoreError> {
-        self.with_sqlite_conn("check offline readiness", |conn| {
-            crate::offline::check_offline_preflight(
-                profile_name,
-                profile,
-                Some(crate::offline::TrainerHashCache::new(conn, profile_id)),
-            )
-        })
+        crate::offline::check_offline_preflight(
+            profile_name,
+            profile,
+            self.is_available()
+                .then(|| crate::offline::TrainerHashCache::new(self, profile_id)),
+        )
     }
 
     pub fn verify_trainer_hash_for_profile_path(
@@ -26,12 +25,11 @@ impl MetadataStore {
         profile_id: &str,
         trainer_path: &Path,
     ) -> Result<Option<crate::offline::HashVerifyResult>, MetadataStoreError> {
-        self.with_conn("verify trainer hash", |conn| {
-            crate::offline::verify_trainer_hash(
-                Some(crate::offline::TrainerHashCache::new(conn, profile_id)),
-                trainer_path,
-            )
-        })
+        crate::offline::verify_trainer_hash(
+            self.is_available()
+                .then(|| crate::offline::TrainerHashCache::new(self, profile_id)),
+            trainer_path,
+        )
     }
 
     pub fn load_offline_readiness_snapshot_rows(

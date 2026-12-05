@@ -348,7 +348,10 @@ pub fn normalized_path_is_file(path: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
-    let path = Path::new(trimmed);
+    resolved_host_path_is_file(Path::new(trimmed))
+}
+
+pub(crate) fn resolved_host_path_is_file(path: &Path) -> bool {
     if is_allowed_host_system_compat_listing_path(path) {
         host_path_is_file(path)
     } else {

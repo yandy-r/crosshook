@@ -38,6 +38,7 @@ pub use gpu::{
     has_nvidia_gpu, GpuEnvironment, GpuEnvironmentIssue, GpuProbeRoots, GPU_ENV_OVERRIDES,
 };
 pub use host_display::{flatpak_host_x11_display, HostX11Display};
+pub(crate) use host_fs::resolved_host_path_is_file;
 pub use host_fs::{
     host_path_is_dir, host_path_is_file, host_read_dir_names, host_read_file_bytes_if_system_path,
     normalized_path_exists_on_host, normalized_path_is_dir, normalized_path_is_dir_on_host,
@@ -54,6 +55,8 @@ pub(crate) use host_view::{
 pub use picked_path::{
     resolve_picked_host_path_default, resolve_picked_sandbox_path, HostPathError, PickedPathUse,
 };
+#[cfg(test)]
+pub(crate) use portal_xattr::with_test_portal_host_path;
 pub use steam_deck::{
     classify_handheld, is_steam_deck, Handheld, HandheldEnv, HandheldSignal, DECK_PANEL,
 };

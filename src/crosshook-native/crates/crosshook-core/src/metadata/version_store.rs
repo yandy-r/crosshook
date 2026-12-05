@@ -4,8 +4,6 @@ use super::models::{
 use super::MetadataStoreError;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
-use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
 
 pub fn upsert_version_snapshot(
     conn: &Connection,
@@ -205,29 +203,4 @@ pub fn compute_correlation_status(
         (false, true) => VersionCorrelationStatus::TrainerChanged,
         (false, false) => VersionCorrelationStatus::Matched,
     }
-}
-
-/// Stream the file at `path` through SHA-256 and return the lowercase hex
-/// digest, in constant memory. Returns `None` if the file cannot be read for
-/// any reason.
-pub fn hash_trainer_file(path: &std::path::Path) -> Option<String> {
-    use std::io::Read as _;
-
-    let mut file = std::fs::File::open(path).ok()?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 64 * 1024];
-    loop {
-        match file.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => hasher.update(&buf[..n]),
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
-        }
-    }
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    Some(hex)
 }

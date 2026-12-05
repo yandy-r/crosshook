@@ -117,6 +117,24 @@ async fn enabled_metadata_store_scores_readiness_and_caches_the_hash() {
 }
 
 #[tokio::test]
+async fn host_mount_trainer_hash_path_reuses_readiness_baseline() {
+    let root = tempfile::tempdir().unwrap();
+    let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
+    let metadata = MetadataStore::open_in_memory().unwrap();
+    let mut profile = save_profile_with_trainer(&profiles, root.path(), "alpha");
+    profile.trainer.path = format!("/run/host{}", profile.trainer.path);
+    profiles.save("alpha", &profile).unwrap();
+    observe(&metadata, "alpha", &profile);
+    let service = OfflineService::new(profiles, metadata);
+
+    let report = service.check_readiness("alpha".into()).await.unwrap();
+    assert!(hash_verified(&report));
+    let verified = service.verify_trainer_hash("alpha".into()).await.unwrap();
+    assert!(verified.from_cache);
+    assert!(!verified.uncached);
+}
+
+#[tokio::test]
 async fn enabled_metadata_store_without_a_profile_id_scores_uncached() {
     let root = tempfile::tempdir().unwrap();
     let profiles = ProfileStore::with_base_path(root.path().join("profiles"));
