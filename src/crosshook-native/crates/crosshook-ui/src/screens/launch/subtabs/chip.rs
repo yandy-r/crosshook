@@ -55,12 +55,17 @@ pub(super) fn merged(parts: &[ChipPart]) -> MergedChip {
 
 /// The merged chip of the sub-tabs' autosaved sections.
 pub(super) fn read(tabs: &LaunchSubTabs, cx: &App) -> MergedChip {
+    merged(&parts(tabs, cx))
+}
+
+/// Each autosaved section's part of the chip, in section order.
+pub(super) fn parts(tabs: &LaunchSubTabs, cx: &App) -> [ChipPart; 5] {
     let environment = tabs.environment.read(cx);
     let command_args = tabs.command_args.read(cx);
     let optimizations = tabs.optimizations.read(cx);
     let mangohud = tabs.mangohud.read(cx);
     let gamescope = tabs.gamescope.read(cx);
-    merged(&[
+    [
         ChipPart {
             owner: ChipOwner::Environment,
             status: launch_autosave_status(environment.autosave_status(), None),
@@ -94,5 +99,5 @@ pub(super) fn read(tabs: &LaunchSubTabs, cx: &App) -> MergedChip {
             status: launch_autosave_status(&gamescope.autosave_status(), None),
             conflict: gamescope.conflict(),
         },
-    ])
+    ]
 }

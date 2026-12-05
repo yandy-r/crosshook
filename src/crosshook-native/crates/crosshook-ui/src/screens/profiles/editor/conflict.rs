@@ -195,6 +195,16 @@ pub(super) fn reopen(view: &mut ProfileEditorView, cx: &mut Context<ProfileEdito
 }
 
 impl ProfileEditorView {
+    /// Resolves the open conflict from outside its dialog (the window close
+    /// prompt): closes the dialog and clears the conflict, like its buttons.
+    pub fn resolve_open_conflict(
+        &mut self,
+        resolution: ConflictResolution,
+        cx: &mut Context<Self>,
+    ) {
+        self.choose(resolution, cx);
+    }
+
     /// A conflict button: closes the dialog and resolves.
     fn choose(&mut self, resolution: ConflictResolution, cx: &mut Context<Self>) {
         if let Some(host) = self.autosave.as_mut() {
