@@ -293,7 +293,12 @@ impl Shell {
         };
         let library = library_host.map(|library| {
             let overlays = overlays.clone();
-            let screen = cx.new(|cx| LibraryScreen::new(library, overlays, window, cx));
+            let speaker: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
+            let screen = cx.new(|cx| {
+                let mut screen = LibraryScreen::new(library, overlays, window, cx);
+                screen.set_announcer(speaker);
+                screen
+            });
             // `observe_in`: a saved install profile opens its page from here,
             // once the Library lists it, which needs the window.
             cx.observe_in(&screen, window, |shell, screen, window, cx| {

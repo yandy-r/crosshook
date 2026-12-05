@@ -2,7 +2,7 @@
 //! the texts Classic's `SteamImportModal` renders.
 
 use super::types::{
-    SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES,
+    SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES, SCANNING_TEXT,
 };
 use super::{plural, SteamImportModel};
 
@@ -172,6 +172,43 @@ impl SteamImportModel {
                 .iter()
                 .map(|failure| (self.game_label(&failure.app_id), failure.error.clone()))
                 .collect(),
+        })
+    }
+
+    /// The status a screen reader hears for the current stage (Classic's
+    /// `role="status"` line): the scan line, the empty note or the selection
+    /// count on the review, the import line, then the summary. `None` while
+    /// closed and after a failed scan; the error itself is [`Self::error`]
+    /// (Classic's `role="alert"`). The screen speaks each when it changes.
+    #[must_use]
+    pub fn announcement(&self) -> Option<String> {
+        match self.stage {
+            S::Idle => None,
+            S::Scanning => Some(SCANNING_TEXT.to_owned()),
+            S::Reviewing => self
+                .empty_text()
+                .map(str::to_owned)
+                .or_else(|| self.shows_review().then(|| self.selection_text())),
+            S::Importing => Some(self.importing_text()),
+            S::Results => self.summary().map(|summary| summary.line),
+        }
+    }
+
+    /// What a screen reader hears at once (Classic's `role="alert"`): the
+    /// scan or import error, or each game whose profile could not be
+    /// written, as `game: error.` lines. `None` when nothing failed.
+    #[must_use]
+    pub fn alert(&self) -> Option<String> {
+        if let Some(error) = self.error() {
+            return Some(error.to_owned());
+        }
+        let failed = self.summary()?.failed;
+        (!failed.is_empty()).then(|| {
+            failed
+                .iter()
+                .map(|(game, error)| format!("{game}: {error}."))
+                .collect::<Vec<_>>()
+                .join(" ")
         })
     }
 }

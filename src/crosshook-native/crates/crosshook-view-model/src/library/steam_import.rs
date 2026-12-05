@@ -36,6 +36,8 @@ mod types;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_announce;
 
 pub use types::{
     SteamGame, SteamImportEffect, SteamImportFailure, SteamImportIntent, SteamImportResult,

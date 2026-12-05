@@ -12,7 +12,7 @@ use super::{
     SteamSkipReason, SteamSkippedApp, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES,
 };
 
-fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGame {
+pub(super) fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGame {
     SteamGame {
         app_id: app_id.to_owned(),
         name: name.to_owned(),
@@ -23,7 +23,7 @@ fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGame {
 }
 
 /// Classic's mock library: three games in scan order and two skipped apps.
-fn fixture() -> SteamScan {
+pub(super) fn fixture() -> SteamScan {
     SteamScan {
         games: vec![
             game("9999020", "Dev Arena", false, true),
@@ -53,12 +53,12 @@ fn with_one_imported() -> SteamScan {
     scan
 }
 
-fn error(kind: ServiceErrorKind, message: &str) -> ServiceError {
+pub(super) fn error(kind: ServiceErrorKind, message: &str) -> ServiceError {
     ServiceError::new(kind, message)
 }
 
 /// A model on the review of `scan` (scan request 1).
-fn reviewing(scan: SteamScan) -> Script<SteamImportModel> {
+pub(super) fn reviewing(scan: SteamScan) -> Script<SteamImportModel> {
     Script::new(SteamImportModel::new())
         .step(I::Open, [E::Scan { request: 1 }])
         .step(
@@ -70,7 +70,7 @@ fn reviewing(scan: SteamScan) -> Script<SteamImportModel> {
         )
 }
 
-fn ids(values: &[&str]) -> Vec<String> {
+pub(super) fn ids(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 

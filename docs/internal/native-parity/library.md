@@ -80,6 +80,8 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 - [x] Card buttons carry Classic's labels (`Launch …`, `Favorite …`/`Unfavorite …`, `Edit …`, `View details for …`).
 - [x] Menu items are observed widgets with Classic's labels; the menu itself gets a name with YAN-2788.
 - [ ] Screen-reader pass (Orca): YAN-867 (M2-14), YAN-899.
+- [x] Import from Steam status lines (scanning, importing, `N of M selected`, the summary) carry their text as the accessible name, and each stage and selection change is spoken through the shell `Announcer` (polite; a failed scan or import assertive), YAN-3124: `steam_import_a11y` gpui tests, `library::steam_import::tests_announce`.
+- [ ] Orca re-check of the Import from Steam announcements on g7: pending, tracked in YAN-3117 (needs a real GNOME session with Orca).
 
 ## Real display check
 

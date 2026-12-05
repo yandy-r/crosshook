@@ -17,13 +17,15 @@ use crosshook_view_model::library::steam_import::{
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
 use crosshook_widgets::focus::{FocusId, FocusLayer};
-use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec};
+use crosshook_widgets::overlay::{
+    Announcer, DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Politeness,
+};
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, ScrollHandle, StatefulInteractiveElement as _, Styled as _, WeakEntity,
-    Window,
+    ParentElement as _, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, WeakEntity, Window,
 };
 
 use super::states::EMPTY_IMPORT_STEAM_ID as EMPTY_LIBRARY_ID;
@@ -70,6 +72,12 @@ pub(super) struct Slot {
     pub(super) refocus: Option<&'static str>,
     /// The refocus to apply once the overlay has closed and restored its own focus.
     pending_refocus: Option<&'static str>,
+    /// Speaks each stage and selection change (the window's `a11y::Announcer`); `None` is
+    /// silent. gpui has no live-region API, so this stands in for Classic's `role="status"`.
+    announcer: Option<Rc<dyn Announcer>>,
+    /// The status and the error last announced, so an unchanged one says nothing again.
+    announced_status: Option<String>,
+    announced_error: Option<String>,
 }
 
 impl Slot {
@@ -85,6 +93,9 @@ impl Slot {
             opener: None,
             refocus: None,
             pending_refocus: None,
+            announcer: None,
+            announced_status: None,
+            announced_error: None,
         }
     }
 }
@@ -137,11 +148,18 @@ impl LibraryScreen {
         &self.steam_import.model
     }
 
+    /// Speaks the Import from Steam dialog's stages and selection count through `announcer`
+    /// (the shell's polite live region, YAN-3124).
+    pub fn set_announcer(&mut self, announcer: Rc<dyn Announcer>) {
+        self.steam_import.announcer = Some(announcer);
+    }
+
     /// Reduces `intent`, runs its effects and keeps the overlay in step.
     pub(crate) fn send_steam_import(&mut self, intent: SteamImportIntent, cx: &mut Context<Self>) {
         let opening = intent == SteamImportIntent::Open && !self.steam_import.model.dialog_open();
         let stage = self.steam_import.model.stage();
         let effects = self.steam_import.model.reduce(intent);
+        self.announce_steam_import(cx);
         if stage != SteamImportStage::Idle && !self.steam_import.model.dialog_open() {
             let opener = self.steam_import.opener.take();
             if opener == Some(EMPTY_LIBRARY_ID) && !self.vm.has_no_profiles() {
@@ -160,6 +178,33 @@ impl LibraryScreen {
         }
         self.sync_steam_import_modal(cx);
         cx.notify();
+    }
+
+    /// Announces a new error or per-game failure (assertive, Classic `role="alert"`) and a changed status (polite,
+    /// Classic `role="status"`). Rapid toggles do not queue: the shell's announcer shows at most
+    /// one polite message per interval and a newer waiting message replaces the older one.
+    fn announce_steam_import(&mut self, cx: &mut Context<Self>) {
+        let model = &self.steam_import.model;
+        let error = model.alert();
+        let status = model.announcement();
+        let slot = &mut self.steam_import;
+        let new_error = (error != slot.announced_error)
+            .then(|| error.clone())
+            .flatten();
+        let new_status = (status != slot.announced_status)
+            .then(|| status.clone())
+            .flatten();
+        slot.announced_error = error;
+        slot.announced_status = status;
+        let Some(announcer) = slot.announcer.clone() else {
+            return;
+        };
+        if let Some(error) = new_error {
+            announcer.announce(&error, Politeness::Assertive, cx);
+        }
+        if let Some(status) = new_status {
+            announcer.announce(&status, Politeness::Polite, cx);
+        }
     }
 
     fn steam_import_effect(&mut self, effect: SteamImportEffect, cx: &mut Context<Self>) {
@@ -316,14 +361,15 @@ fn content(
 
     let body = match model.stage() {
         SteamImportStage::Scanning => {
-            status(&theme, "library.steam-import.scanning", SCANNING_TEXT)
+            status(&theme, "library.steam-import.scanning", SCANNING_TEXT, cx)
         }
         SteamImportStage::Importing => status(
             &theme,
             "library.steam-import.importing",
-            &model.importing_text(),
+            model.importing_text(),
+            cx,
         ),
-        SteamImportStage::Results => steam_import_rows::summary(&theme, &model),
+        SteamImportStage::Results => steam_import_rows::summary(&theme, &model, cx),
         _ => steam_import_rows::review(weak, &screen, &model, mcx, focus, window, cx),
     };
     let body = div()
@@ -403,16 +449,30 @@ fn content(
         .into_any_element()
 }
 
-/// A polite live status line (Classic `role="status"`).
-fn status(theme: &Theme, id: &'static str, text: &str) -> AnyElement {
-    div()
+/// The scanning or importing line, muted.
+fn status(theme: &Theme, id: &'static str, text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    styles::text(theme, TextRole::Muted)
+        .apply(status_node(id, text, cx))
+        .py(theme.spacing(8.0))
+        .into_any_element()
+}
+
+/// A status line (Classic `role="status"`) named after its text, so a screen reader reads it
+/// when it reaches the node; changes are spoken through the announcer.
+pub(super) fn status_node(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<gpui::Div> {
+    let text = text.into();
+    let element = div()
         .id(id)
         .role(gpui::Role::Status)
-        .py(theme.spacing(8.0))
-        .child(
-            styles::text(theme, TextRole::Muted)
-                .apply(div())
-                .child(text.to_owned()),
-        )
-        .into_any_element()
+        .aria_label(text.clone())
+        .child(text);
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    element
 }

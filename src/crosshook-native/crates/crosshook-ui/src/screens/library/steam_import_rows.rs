@@ -16,7 +16,9 @@ use gpui::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
 };
 
-use super::steam_import::{row_suffix, sender, CLEAR_ALL, DIAGNOSTICS, SELECT_ALL, SKIPPED};
+use super::steam_import::{
+    row_suffix, sender, status_node, CLEAR_ALL, DIAGNOSTICS, SELECT_ALL, SKIPPED,
+};
 use super::LibraryScreen;
 use crate::screens::profiles::dialogs;
 
@@ -140,12 +142,11 @@ fn toolbar(
         .items_center()
         .justify_between()
         .gap(theme.spacing(8.0))
-        .child(
-            div()
-                .id("library.steam-import.selected")
-                .role(gpui::Role::Status)
-                .child(model.selection_text()),
-        )
+        .child(status_node(
+            "library.steam-import.selected",
+            model.selection_text(),
+            cx,
+        ))
         .child(
             div()
                 .flex()
@@ -283,16 +284,19 @@ fn disclosure(
 }
 
 /// Classic's summary: the counts line, the created profiles, then the failures.
-pub(super) fn summary(theme: &Theme, model: &SteamImportModel) -> AnyElement {
+pub(super) fn summary(theme: &Theme, model: &SteamImportModel, cx: &App) -> AnyElement {
     let Some(summary) = model.summary() else {
         return div().into_any_element();
     };
-    let mut out = div().flex().flex_col().gap(theme.spacing(8.0)).child(
-        div()
-            .id("library.steam-import.summary")
-            .role(gpui::Role::Status)
-            .child(summary.line),
-    );
+    let mut out = div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(8.0))
+        .child(status_node(
+            "library.steam-import.summary",
+            summary.line,
+            cx,
+        ));
     for (game, profile) in summary.imported {
         out = out.child(
             div()

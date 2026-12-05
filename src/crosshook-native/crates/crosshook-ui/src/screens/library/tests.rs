@@ -34,6 +34,7 @@ mod motion;
 mod navigation;
 mod scale;
 mod steam_import;
+mod steam_import_a11y;
 mod version;
 
 /// What the fake services saw and answer.
