@@ -301,3 +301,23 @@ fn redact_home_matches_whole_components_and_the_var_home_alias() {
     );
     assert_eq!(redact_home("/home/user/x", "/", "~"), "/home/user/x");
 }
+
+#[test]
+fn redact_home_path_matches_strict_components_only() {
+    let home = "/home/user/";
+    assert_eq!(redact_home_path("/home/user", home, "~"), "~");
+    assert_eq!(redact_home_path("/home/user/x.", home, "~"), "~/x.");
+    assert_eq!(redact_home_path("/var/home/user/x", home, "~"), "~/x");
+    // A dot-final neighbour is a different directory in a path.
+    for neighbour in [
+        "/home/user./x",
+        "/home/user.",
+        "/var/home/user../x",
+        "/home/user2",
+    ] {
+        assert_eq!(redact_home_path(neighbour, home, "~"), neighbour);
+    }
+    assert_eq!(redact_home_path("/home/user./x", "/home/user.", "~"), "~/x");
+    // Free-form text still treats trailing dots as punctuation.
+    assert_eq!(redact_home("see /home/user.", home, "~"), "see ~.");
+}

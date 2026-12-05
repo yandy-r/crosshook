@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crosshook_core::fs_util::{is_path_name_char, redact_home};
+use crosshook_core::fs_util::{is_path_name_char, redact_home, redact_home_path, HomeBoundary};
 use crosshook_core::platform::home_to_tilde;
 
 /// Renders paths inside the current home directory using the legacy `~/`
@@ -49,24 +49,27 @@ pub(crate) fn sanitize_message(message: &str) -> String {
 /// Deterministic core of [`sanitize_message`]: explicit `home` redaction
 /// followed by the generic `/home/<user>` and `/var/home/<user>` scrub.
 pub(crate) fn sanitize_message_with_home(message: &str, home: &str) -> String {
-    scrub_generic_home(&sanitize_with_home(message, home))
+    scrub_generic_home(&sanitize_with_home(message, home), HomeBoundary::Message)
 }
 
 /// Renders `path` for display with `home` redacted to `$HOME`.
 ///
 /// Only whole path components match: a neighbour such as `/home/user2` (or
-/// `/home/userñ`) is left intact when `home` is `/home/user`. A `/home/<user>`
+/// `/home/userñ`, or the dot-final `/home/user.`) is left intact when `home` is
+/// `/home/user`: a dot inside a path is part of the component, never sentence
+/// punctuation as in free-form message sanitizing. A `/home/<user>`
 /// home also covers its canonical Fedora alias `/var/home/<user>`. `None` or
-/// an empty `home` falls back to generic `/home/<user>` scrubbing.
+/// an empty `home` falls back to generic `/home/<user>` scrubbing, which
+/// redacts the whole other-user component, trailing dots included.
 /// Deterministic: no environment access. Lexical: no canonicalization, symlink
 /// resolution, or filesystem access.
 pub fn sanitize_display_path_with_home(path: &Path, home: Option<&Path>) -> String {
     let text = path.to_string_lossy();
     match home {
         Some(home) if !home.as_os_str().is_empty() => {
-            sanitize_with_home(&text, &home.to_string_lossy())
+            redact_home_path(&text, &home.to_string_lossy(), HOME_PLACEHOLDER)
         }
-        _ => scrub_generic_home(&text),
+        _ => scrub_generic_home(&text, HomeBoundary::Path),
     }
 }
 
@@ -77,8 +80,10 @@ pub(crate) fn sanitize_with_home(message: &str, home: &str) -> String {
 }
 
 /// Generic fallback scrubbing `/home/<user>` and its canonical Fedora alias
-/// `/var/home/<user>`: rewrites them to `$HOME`, keeping the suffix.
-fn scrub_generic_home(message: &str) -> String {
+/// `/var/home/<user>`: rewrites them to `$HOME`, keeping the suffix. With
+/// [`HomeBoundary::Message`], trailing dots of the user component are kept as
+/// sentence punctuation; with [`HomeBoundary::Path`] they are redacted with it.
+fn scrub_generic_home(message: &str, boundary: HomeBoundary) -> String {
     const HOME_PREFIX: &str = "/home/";
     const VAR_SEGMENT: &str = "/var";
     let mut out = String::with_capacity(message.len());
@@ -107,11 +112,15 @@ fn scrub_generic_home(message: &str) -> String {
         let name_len = message[name_start..]
             .find(|c: char| !is_path_name_char(c))
             .unwrap_or(message.len() - name_start);
-        // Trailing dots are sentence punctuation, not part of the component.
+        let name = &message[name_start..name_start + name_len];
         let name_end = name_start
-            + message[name_start..name_start + name_len]
-                .trim_end_matches('.')
-                .len();
+            + match boundary {
+                // Trailing dots are sentence punctuation, not part of the component.
+                HomeBoundary::Message => name.trim_end_matches('.').len(),
+                // `.` and `..` are navigation, not a user component.
+                HomeBoundary::Path if matches!(name, "." | "..") => 0,
+                HomeBoundary::Path => name.len(),
+            };
         if name_end == name_start {
             // `/home/` with no user component follows; leave alone.
             out.push_str(&message[cursor..name_start]);
