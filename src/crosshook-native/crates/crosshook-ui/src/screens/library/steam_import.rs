@@ -180,12 +180,12 @@ impl LibraryScreen {
         cx.notify();
     }
 
-    /// Announces a new error (assertive, Classic `role="alert"`) and a changed status (polite,
+    /// Announces a new error or per-game failure (assertive, Classic `role="alert"`) and a changed status (polite,
     /// Classic `role="status"`). Rapid toggles do not queue: the shell's announcer shows at most
     /// one polite message per interval and a newer waiting message replaces the older one.
     fn announce_steam_import(&mut self, cx: &mut Context<Self>) {
         let model = &self.steam_import.model;
-        let error = model.error().map(str::to_owned);
+        let error = model.alert();
         let status = model.announcement();
         let slot = &mut self.steam_import;
         let new_error = (error != slot.announced_error)

@@ -6,8 +6,8 @@ use crate::ServiceErrorKind;
 
 use super::tests::{error, fixture, ids, reviewing};
 use super::{
-    SteamImportEffect as E, SteamImportIntent as I, SteamImportModel, SteamImportResult,
-    SteamImportedProfile, SteamScan, NO_GAMES_FOUND, SCANNING_TEXT,
+    SteamImportEffect as E, SteamImportFailure, SteamImportIntent as I, SteamImportModel,
+    SteamImportResult, SteamImportedProfile, SteamScan, NO_GAMES_FOUND, SCANNING_TEXT,
 };
 
 fn said(text: &str) -> Option<String> {
@@ -130,5 +130,58 @@ fn after_a_failed_import_the_count_is_still_announced() {
                 "the kept error does not mask the count"
             );
         })
+        .into_inner();
+}
+
+#[test]
+fn the_alert_is_the_error_or_the_per_game_failures() {
+    reviewing(fixture())
+        .assert_state(|m| assert_eq!(m.alert(), None))
+        .step(
+            I::ConfirmImport,
+            [E::Import {
+                request: 2,
+                app_ids: ids(&["9999020", "9999030", "9999010"]),
+            }],
+        )
+        .step(
+            I::Imported {
+                request: 2,
+                result: Ok(SteamImportResult {
+                    imported: Vec::new(),
+                    skipped: 0,
+                    failed: vec![
+                        SteamImportFailure {
+                            app_id: "9999020".to_owned(),
+                            error: "profile already exists".to_owned(),
+                        },
+                        SteamImportFailure {
+                            app_id: "42".to_owned(),
+                            error: "invalid Steam App ID".to_owned(),
+                        },
+                    ],
+                }),
+            },
+            [],
+        )
+        .assert_state(|m| {
+            assert_eq!(m.error(), None);
+            assert_eq!(
+                m.alert().as_deref(),
+                Some("Dev Arena: profile already exists. 42: invalid Steam App ID."),
+                "per-game failures are alerts, as Classic's role=\"alert\" rows"
+            );
+        })
+        .into_inner();
+    Script::new(SteamImportModel::new())
+        .step(I::Open, [E::Scan { request: 1 }])
+        .step(
+            I::Scanned {
+                request: 1,
+                result: Err(error(ServiceErrorKind::Internal, "scan task failed")),
+            },
+            [],
+        )
+        .assert_state(|m| assert_eq!(m.alert().as_deref(), Some("scan task failed")))
         .into_inner();
 }

@@ -193,4 +193,22 @@ impl SteamImportModel {
             S::Results => self.summary().map(|summary| summary.line),
         }
     }
+
+    /// What a screen reader hears at once (Classic's `role="alert"`): the
+    /// scan or import error, or each game whose profile could not be
+    /// written, as `game: error.` lines. `None` when nothing failed.
+    #[must_use]
+    pub fn alert(&self) -> Option<String> {
+        if let Some(error) = self.error() {
+            return Some(error.to_owned());
+        }
+        let failed = self.summary()?.failed;
+        (!failed.is_empty()).then(|| {
+            failed
+                .iter()
+                .map(|(game, error)| format!("{game}: {error}."))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    }
 }
