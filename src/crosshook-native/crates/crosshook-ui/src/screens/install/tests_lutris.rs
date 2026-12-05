@@ -491,3 +491,6 @@ fn lutris_escape_closes_selection_and_returns_focus(cx: &mut TestAppContext) {
         "the overlay returns focus to its trigger"
     );
 }
+
+#[cfg(feature = "test-support")]
+mod community;

@@ -2,11 +2,12 @@
 
 use crosshook_view_model::install::LutrisImportIntent;
 use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::parts::observed;
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    div, AnyElement, App, Entity, InteractiveElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -43,8 +44,12 @@ pub(super) fn action(
     )
 }
 
-pub(super) fn status(
+/// The Lutris prepare error or import outcome, as an Alert or Status line
+/// with ids `<prefix>.lutris-error` / `<prefix>.lutris-notice` (drawn by
+/// the Install page and the Community page).
+pub(crate) fn status(
     screen: &Entity<InstallScreen>,
+    prefix: &str,
     theme: &Theme,
     cx: &App,
 ) -> Option<AnyElement> {
@@ -56,29 +61,33 @@ pub(super) fn status(
         )
     };
     if let Some(error) = error {
-        return Some(
+        let text = one_line(&error, 300);
+        return Some(observed(
             div()
-                .id("install.game.lutris-error")
+                .id(SharedString::from(format!("{prefix}.lutris-error")))
                 .role(gpui::Role::Alert)
+                .aria_label(text.clone())
                 .child(
                     styles::text(theme, TextRole::Body)
                         .apply(div())
                         .text_color(theme.color(ColorToken::Danger))
-                        .child(one_line(&error, 300)),
-                )
-                .into_any_element(),
-        );
+                        .child(text),
+                ),
+        ));
     }
     notice.map(|notice| {
-        div()
-            .id("install.game.lutris-notice")
-            .role(gpui::Role::Status)
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .text_color(theme.color(ColorToken::Success))
-                    .child(one_line(&notice, 300)),
-            )
-            .into_any_element()
+        let text = one_line(&notice, 300);
+        observed(
+            div()
+                .id(SharedString::from(format!("{prefix}.lutris-notice")))
+                .role(gpui::Role::Status)
+                .aria_label(text.clone())
+                .child(
+                    styles::text(theme, TextRole::Body)
+                        .apply(div())
+                        .text_color(theme.color(ColorToken::Success))
+                        .child(text),
+                ),
+        )
     })
 }

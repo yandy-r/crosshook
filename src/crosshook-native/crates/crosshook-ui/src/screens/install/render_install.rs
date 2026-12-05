@@ -33,7 +33,12 @@ pub(super) fn build(
     let theme = Theme::global(cx).clone();
     let method = screen.read(cx).install_model().form().launch_method();
     let mut children = vec![hero(&theme), hint(screen, cx)];
-    children.extend(super::lutris_page::status(screen, &theme, cx));
+    children.extend(super::lutris_page::status(
+        screen,
+        "install.game",
+        &theme,
+        cx,
+    ));
     children.extend([
         section(&theme, "Identity", identity(screen, focus, window, cx)),
         section(

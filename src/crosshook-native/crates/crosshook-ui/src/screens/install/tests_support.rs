@@ -442,6 +442,27 @@ pub(super) fn open(
     update: UpdateFake,
     review: ReviewFake,
 ) -> Opened<'_> {
+    let host = shell_host(&install, &update, &review);
+    let (shell, cx) = open_shell(cx, host, Route::Install);
+    let screen = shell
+        .read_with(cx, |shell, _| shell.install().cloned())
+        .expect("the native Install screen is built on its first visit");
+    Opened {
+        shell,
+        screen,
+        install,
+        update,
+        review,
+        cx,
+    }
+}
+
+/// Opens the real shell over `host` on `route` (keys bound, desk width).
+pub(super) fn open_shell(
+    cx: &mut TestAppContext,
+    host: ShellHost,
+    route: Route,
+) -> (Entity<Shell>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_component::init(cx);
         Theme::set_global(Theme::default(), cx);
@@ -451,8 +472,23 @@ pub(super) fn open(
         crosshook_widgets::form::bind_keys(cx);
         crate::shell::actions::bind_keys(cx);
     });
+    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    shell.update_in(cx, |shell, window, cx| {
+        shell.navigate(route, window, cx);
+    });
+    cx.run_until_parked();
+    (shell, cx)
+}
+
+/// The shell host with only the Install & Run page's fakes.
+pub(super) fn shell_host(
+    install: &InstallFake,
+    update: &UpdateFake,
+    review: &ReviewFake,
+) -> ShellHost {
     let clipboard = Rc::new(MemoryClipboard::default());
-    let host = ShellHost {
+    ShellHost {
         prefs: LayoutPrefs {
             sidebar_collapsed: false,
             inspector_width: 320,
@@ -482,7 +518,7 @@ pub(super) fn open(
             review: Rc::new(review.clone()),
             lutris: None,
             chooser: Rc::new(Chooser(INSTALLER)),
-            clipboard: clipboard.clone(),
+            clipboard,
             on_tab: None,
             on_saved: None,
         }),
@@ -491,23 +527,6 @@ pub(super) fn open(
         controller_mode: false,
         collections: None,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
-    };
-    let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
-    cx.simulate_resize(size(px(1440.), px(900.)));
-    shell.update_in(cx, |shell, window, cx| {
-        shell.navigate(Route::Install, window, cx);
-    });
-    cx.run_until_parked();
-    let screen = shell
-        .read_with(cx, |shell, _| shell.install().cloned())
-        .expect("the native Install screen is built on its first visit");
-    Opened {
-        shell,
-        screen,
-        install,
-        update,
-        review,
-        cx,
     }
 }
 

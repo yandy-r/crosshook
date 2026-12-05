@@ -514,20 +514,34 @@ impl Shell {
 
     /// Builds the Install & Run page the first time its route is shown.
     fn ensure_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Install || self.install.is_some() {
-            return;
+        if self.route() == Route::Install {
+            self.install_screen(window, cx);
         }
-        if let Some(host) = self.host.install.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Install {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.install = Some(screen);
+    }
+
+    /// The Install & Run screen, built on first use: its route, or the
+    /// Community page's Lutris import, which drives the same Lutris flow
+    /// on the shared overlays (Classic opens it from Community).
+    pub(super) fn install_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<InstallScreen>> {
+        if let Some(screen) = &self.install {
+            return Some(screen.clone());
         }
+        let host = self.host.install.clone()?;
+        let overlays = self.overlays.clone();
+        let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
+        cx.observe(&screen, |shell, _, cx| {
+            // Community draws the Lutris button and outcome from it too.
+            if matches!(shell.route(), Route::Install | Route::Community) {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.install = Some(screen.clone());
+        Some(screen)
     }
 
     /// Whether the current route draws its native page (a ported route whose host was given).

@@ -15,6 +15,7 @@ mod fields;
 mod install_panel;
 mod lutris_modal;
 mod lutris_page;
+pub(crate) use lutris_page::status as lutris_status;
 mod lutris_panel;
 mod lutris_rows;
 mod render;
