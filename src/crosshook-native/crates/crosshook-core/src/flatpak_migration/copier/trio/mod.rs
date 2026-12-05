@@ -301,8 +301,8 @@ impl Transaction {
         mode: Option<u32>,
     ) -> Result<PathBuf, FlatpakMigrationError> {
         let temp = temp_path(dst);
-        self.temps.push(temp.clone());
         copy_durable(src, &temp, mode).map_err(|err| io_error(&temp, err))?;
+        self.temps.push(temp.clone());
         Ok(temp)
     }
 
@@ -332,24 +332,23 @@ impl Transaction {
 }
 
 /// Copies `src` into a new file at `dst` (never through a symlink) and
-/// fsyncs it. A partial `dst` is removed on failure.
+/// fsyncs it. A partial `dst` this call created is removed on failure; an
+/// entry that already existed at `dst` is left alone.
 fn copy_durable(src: &Path, dst: &Path, mode: Option<u32>) -> io::Result<()> {
-    let result = (|| {
-        let mut input = fs::File::open(src)?;
-        let mode = match mode {
-            Some(mode) => mode,
-            None => input.metadata()?.permissions().mode() & 0o777,
-        };
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits())
-            .open(dst)?;
-        io::copy(&mut input, &mut output)?;
-        output.set_permissions(fs::Permissions::from_mode(mode))?;
-        output.sync_all()
-    })();
+    let mut input = fs::File::open(src)?;
+    let mode = match mode {
+        Some(mode) => mode,
+        None => input.metadata()?.permissions().mode() & 0o777,
+    };
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits())
+        .open(dst)?;
+    let result = io::copy(&mut input, &mut output)
+        .and_then(|_| output.set_permissions(fs::Permissions::from_mode(mode)))
+        .and_then(|()| output.sync_all());
     if result.is_err() {
         let _ = fs::remove_file(dst);
     }
