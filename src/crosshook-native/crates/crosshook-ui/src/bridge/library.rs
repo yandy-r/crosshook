@@ -35,9 +35,11 @@ use view_mode::ViewModeWriter;
 mod crud;
 mod host;
 mod selection;
+mod steam_import;
 mod view_mode;
 
 pub use host::library_host;
+pub use steam_import::{AppSteamImport, SteamImportPort};
 
 /// The service calls the Library needs. Every future resolves off the
 /// foreground thread's critical path (the production port runs the work on

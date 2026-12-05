@@ -183,7 +183,7 @@ pub(super) fn build(
             IMPORT_STEAM_ID,
             "Import from Steam",
             ButtonVariant::Secondary,
-            None,
+            super::steam_import::open_action(screen, IMPORT_STEAM_ID, cx),
         ),
         (ADD_GAME_ID, "Add game", ButtonVariant::Primary, add_game),
     ]
@@ -213,8 +213,8 @@ pub(super) fn build(
 }
 
 /// One of the Library's entry buttons, in the toolbar and in the empty library. With an
-/// `action` it runs it (Add game opens the wizard); without, it is a disabled seam for a
-/// feature that is not ported yet (Import from Steam), with the tooltip saying so.
+/// `action` it runs it (Add game opens the wizard, Import from Steam its dialog); without (a
+/// host that does not provide the feature), it is disabled, with the tooltip saying so.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn entry_button(
     id: &'static str,

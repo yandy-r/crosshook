@@ -44,6 +44,7 @@ mod reduce;
 pub mod select;
 pub mod selection;
 mod sessions;
+pub mod steam_import;
 
 #[cfg(feature = "app")]
 pub use app::{running_snapshot, session_event};

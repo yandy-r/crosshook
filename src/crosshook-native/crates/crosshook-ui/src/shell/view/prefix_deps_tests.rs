@@ -294,6 +294,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         selection: None,
         collections: None,
         auto_load: None,
+        steam_import: None,
     });
     host.hero = Some(HeroHost {
         runner: HeroEffects::runner(fake.clone()),

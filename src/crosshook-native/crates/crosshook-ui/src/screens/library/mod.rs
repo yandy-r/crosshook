@@ -20,8 +20,10 @@
 //!   only from Hero Detail's Launch Game button.
 //! - Add game (toolbar and empty library) opens the onboarding wizard in create mode through
 //!   [`LibraryHost::add_game`], which the shell fills; a profile it creates becomes the selection
-//!   ([`LibraryScreen::select_created`], Classic `handleAddGameComplete`). Steam import (and
-//!   the command palette, M4-10) are later issues: their controls are disabled with a tooltip.
+//!   ([`LibraryScreen::select_created`], Classic `handleAddGameComplete`).
+//! - Import from Steam (toolbar and empty library) opens the Steam import dialog
+//!   (`steam_import`) when the host gives a [`LibraryHost::steam_import`] port; without one the
+//!   buttons stay disabled with a tooltip.
 //! - The startup report's auto-load profile is selected once the list has loaded
 //!   ([`auto_load`], Classic `ProfileContext.tsx`).
 
@@ -38,6 +40,8 @@ mod menu;
 mod new_collection;
 mod rails;
 mod states;
+mod steam_import;
+mod steam_import_rows;
 mod tiles;
 mod toolbar;
 
@@ -64,7 +68,7 @@ pub use actions::{bind_keys, ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 pub use auto_load::AutoLoadFn;
 pub use toolbar::SEARCH_ID;
 
-use crate::bridge::{self, CollectionsPort, EffectRunner, UiEvent};
+use crate::bridge::{self, CollectionsPort, EffectRunner, SteamImportPort, UiEvent};
 use crate::media::{CoverArt, CoverSource};
 
 /// Subscribes the screen to app events (the bridge maps them to library intents). The task is
@@ -116,6 +120,8 @@ pub struct LibraryHost {
     pub collections: Option<Rc<dyn CollectionsPort>>,
     /// Reads the startup report's auto-load profile once, at mount. `None` selects nothing.
     pub auto_load: Option<AutoLoadFn>,
+    /// The Steam library scan and import. `None` keeps Import from Steam disabled.
+    pub steam_import: Option<Rc<dyn SteamImportPort>>,
 }
 
 /// The Library page's state: the view-model, the search field, the two virtual lists and the
@@ -132,6 +138,7 @@ pub struct LibraryScreen {
     /// watches it to refresh the sidebar (YAN-800).
     collections_revision: u64,
     new_collection: new_collection::DialogSlot,
+    steam_import: steam_import::Slot,
     rails: rails::Rails,
     tiles: tiles::Tiles,
     overlays: Overlays,
@@ -178,6 +185,7 @@ impl LibraryScreen {
             collections: host.collections,
             collections_revision: 0,
             new_collection: new_collection::DialogSlot::new(window, cx),
+            steam_import: steam_import::Slot::new(host.steam_import),
             rails: rails::Rails::new(host.selection),
             tiles: tiles::Tiles::default(),
             overlays,
@@ -430,6 +438,7 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
+    steam_import::apply_refocus(screen, focus, window, cx);
     let toolbar = toolbar::build(screen, &theme, focus, window, cx);
     let body = states::body(screen, &theme, focus, window, cx);
     div()

@@ -207,6 +207,7 @@ fn shell_host() -> (ShellHost, Harness) {
         selection: None,
         collections: None,
         auto_load: None,
+        steam_import: None,
     };
     let hero = HeroHost {
         runner: HeroEffects::runner(fake),
