@@ -30,6 +30,7 @@ pub(crate) fn open(options: WindowOptions, session: &Session, cx: &mut App) -> a
     let hardware = bench::hardware_scenario();
 
     gpui_kit::open_window(options, cx, move |window, cx| {
+        watch_presentation(window);
         cx.new(|cx| {
             cx.spawn_in(window, async move |view, cx| {
                 let mut batch = Vec::new();
@@ -80,6 +81,19 @@ pub(crate) fn open(options: WindowOptions, session: &Session, cx: &mut App) -> a
         })
     })?;
     Ok(())
+}
+
+/// Report the window's presentation to the bench runner until READY (YAN-2052): the state now,
+/// then every change. gpui reports `Hidden` while no frame is presented (on Wayland the
+/// xdg-shell v6 `suspended` state: minimized, another virtual desktop), the case where the
+/// presented-frame READY never comes. A compositor without that state never reports `Hidden`.
+pub(crate) fn watch_presentation(window: &mut Window) {
+    bench::report_presentation(window.is_visible());
+    window
+        .observe_window_visibility(|visibility, _, _| {
+            bench::report_presentation(visibility.is_visible());
+        })
+        .detach();
 }
 
 /// Observe the production shell for G3/G7, including its actual subscriptions.

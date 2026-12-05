@@ -206,6 +206,7 @@ fn open_main_window(
             let opened_software = Rc::clone(&software_adapter);
             let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
                 if let Some(presentation) = idle_probe {
+                    crate::bench::watch_presentation(window);
                     crate::bench::attach_idle(presentation, window, cx);
                 }
                 opened_software.set(window.gpu_specs().map(|specs| specs.is_software_emulated));

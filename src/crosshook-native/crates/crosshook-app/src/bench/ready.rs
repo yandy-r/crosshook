@@ -12,6 +12,11 @@ use super::util::{claim, monotonic_ns, write_line};
 
 static READY_FIRED: AtomicBool = AtomicBool::new(false);
 
+/// Whether the READY marker was claimed in this process (it is written right after).
+pub(super) fn ready_fired() -> bool {
+    READY_FIRED.load(Ordering::Acquire)
+}
+
 /// What the shell does after the READY marker was written.
 #[derive(Debug)]
 pub enum ReadyAction {

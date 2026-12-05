@@ -4,6 +4,10 @@ READY fires after the frontend's double requestAnimationFrame. WebKitGTK only
 runs animation frames and paints while the compositor presents the window, so
 a locked session, a display that is off or a minimized window leaves the
 webview blank and READY never arrives (YAN-1985). These probes are read-only.
+
+The app itself reports what the runner cannot probe (a display that is off without a lock,
+a minimized window, another virtual desktop): in bench mode it writes `BENCH_WAITING:` lines
+while its window is not presented before READY (YAN-2052).
 """
 from __future__ import annotations
 
@@ -23,6 +27,19 @@ SCREENSAVER_ACTIVE = ["gdbus", "call", "--session", "--dest", "org.freedesktop.S
 
 PRESENTATION_HINT = ("READY waits for two painted frames, so the app window must be presented: "
                      "unlock the session, keep the display on and do not minimize the window")
+
+# The app's presentation notices, written only in bench mode and only before READY.
+WINDOW_NOT_PRESENTED = "BENCH_WAITING: window not presented"
+WINDOW_PRESENTED = "BENCH_WAITING: window presented again"
+
+
+def presentation_notice(line: str) -> bool | None:
+    """True for a not-presented notice, False for a presented-again one, None for any other line."""
+    if line == WINDOW_NOT_PRESENTED:
+        return True
+    if line == WINDOW_PRESENTED:
+        return False
+    return None
 
 
 def _probe(command: list[str]) -> str | None:
@@ -79,3 +96,9 @@ def session_locked() -> bool | None:
 def locked_error(context: str) -> str:
     """The SESSION_LOCKED failure text; `bench.py` matches error codes by prefix."""
     return f"SESSION_LOCKED: the session is locked {context}; {PRESENTATION_HINT}"
+
+
+def hidden_error(timeout: float) -> str:
+    """The WINDOW_HIDDEN failure text: READY timed out while the app's last notice said hidden."""
+    return (f"WINDOW_HIDDEN: no READY within {timeout:g} s and the app reported its window not "
+            f"presented; {PRESENTATION_HINT}")

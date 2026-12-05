@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from bench_flatpak import FlatpakSandboxScope, extract_app_id
-from bench_session import PRESENTATION_HINT, locked_error, session_locked
+from bench_session import PRESENTATION_HINT, hidden_error, locked_error, presentation_notice, session_locked
 
 
 class CaptureError(RuntimeError):
@@ -184,6 +184,7 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
         pending = b""
         app_markers = b""  # app markers seen before READY, handed to the EventReader
         recent: list[str] = []
+        window_hidden = False  # the app's last BENCH_WAITING notice said its window is not presented
         with selectors.DefaultSelector() as selector:
             selector.register(proc.stderr, selectors.EVENT_READ)
             deadline = time.monotonic() + timeout
@@ -200,6 +201,9 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
                         recent = recent[-5:]
                         if text.startswith("BENCH_ERROR:"):
                             raise CaptureError(text)
+                        notice = presentation_notice(text)
+                        if notice is not None:
+                            window_hidden = notice
                         if events and text.startswith(APP_MARKERS):
                             app_markers += line + b"\n"
                             if len(app_markers) > APP_MARKERS_CAP:  # dropping them would look like an app that sent none
@@ -230,6 +234,8 @@ def ready(command: list[str], env: dict[str, str], timeout: float,
                         raise CaptureError("UNBOUNDED_STDERR_LINE")
         if session_locked():
             raise CaptureError(locked_error("after waiting for READY"))
+        if window_hidden:
+            raise CaptureError(hidden_error(timeout) + ". Last stderr: " + " | ".join(recent[-5:]))
         raise CaptureError(f"READY_TIMEOUT: no READY within {timeout:g} s; {PRESENTATION_HINT}. "
                            "Last stderr: " + " | ".join(recent[-5:]))
     except BaseException:

@@ -119,8 +119,9 @@ describe('useBenchReady', () => {
     expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('makes no other call and registers nothing when bench_ready returns null', async () => {
+  it('makes no other call and leaves nothing registered when bench_ready returns null', async () => {
     const addDocument = vi.spyOn(document, 'addEventListener');
+    const removeDocument = vi.spyOn(document, 'removeEventListener');
     const addWindow = vi.spyOn(window, 'addEventListener');
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
     const observerSpy = vi.fn();
@@ -145,7 +146,9 @@ describe('useBenchReady', () => {
     expect(callCommandMock.mock.calls).toEqual([['bench_ready']]);
     expect(startBenchProbeMock).not.toHaveBeenCalled();
     expect(healthModuleLoaded).not.toHaveBeenCalled(); // the health probes stay unloaded in production
-    expect(addDocument).not.toHaveBeenCalled();
+    // Only the pre-READY presentation watch, removed again when READY fired.
+    expect(addDocument.mock.calls.map(([type]) => type)).toEqual(['visibilitychange']);
+    expect(removeDocument).toHaveBeenCalledWith('visibilitychange', addDocument.mock.calls[0][1]);
     expect(addWindow).not.toHaveBeenCalled();
     expect(observerSpy).not.toHaveBeenCalled();
     // Only the two ready-paint frames that existed before the probe.
@@ -198,5 +201,31 @@ describe('useBenchReady', () => {
 
     expect(startBenchProbeMock).not.toHaveBeenCalled(); // the mocked probe is out of the way
     expect(healthModuleLoaded).toHaveBeenCalledWith('healthScrollProbe');
+  });
+
+  it('reports a hidden page before READY and stops watching once READY fired', async () => {
+    let visibility: DocumentVisibilityState = 'hidden';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    const useBenchReady = await importHook();
+    renderHook(() => useBenchReady(true));
+    await act(async () => {});
+    expect(callCommandMock.mock.calls.map(([name]) => name)).toEqual(['bench_presentation']);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(benchReadyCalls()).toHaveLength(1);
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => {});
+    expect(callCommandMock.mock.calls.map(([name]) => name)).toEqual(['bench_presentation', 'bench_ready']);
+  });
+
+  it('stops watching when unmounted before READY', async () => {
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const useBenchReady = await importHook();
+    const view = renderHook(() => useBenchReady(false));
+    view.unmount();
+    expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
   });
 });

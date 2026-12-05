@@ -44,6 +44,10 @@
 //!   or wrong go line writes one `BENCH_ERROR: GO_SIGNAL_FAILED: <reason>` and replays nothing.
 //!   Without the scenario (G4 `console`) the replay still starts at READY and writes no
 //!   `BENCH_REPLAY` lines.
+//! - [`report_presentation`] (YAN-2052): until READY, writes `BENCH_WAITING: window not presented`
+//!   when the shell reports its window is not presented (hidden page, gpui `Hidden`) and
+//!   `BENCH_WAITING: window presented again` when it comes back after that; changes only, one
+//!   line each. The runner reports a READY timeout after a not-presented notice as `WINDOW_HIDDEN`.
 //! - Marks and clock samples are each capped at 100_000 per process: one
 //!   `BENCH_ERROR: marker cap reached`, then further samples are dropped with `Ok`.
 
@@ -52,6 +56,7 @@ mod env;
 mod go;
 mod mark;
 mod plan;
+mod presentation;
 mod ready;
 mod replay;
 mod scenario;
@@ -61,6 +66,7 @@ pub use deferred::take_deferred_replay;
 pub use env::bench_enabled;
 pub use mark::{bench_begin, bench_clock, bench_mark};
 pub use plan::ReplayPlan;
+pub use presentation::{report_presentation, WINDOW_NOT_PRESENTED, WINDOW_PRESENTED_AGAIN};
 pub use ready::{signal_presented_ready, signal_ready, ReadyAction};
 pub use replay::{replay_after_go, replay_log};
 pub use scenario::{active_scenario, BenchScenario};
