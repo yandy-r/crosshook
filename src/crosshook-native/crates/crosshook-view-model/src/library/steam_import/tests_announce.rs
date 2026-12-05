@@ -185,3 +185,44 @@ fn the_alert_is_the_error_or_the_per_game_failures() {
         .assert_state(|m| assert_eq!(m.alert().as_deref(), Some("scan task failed")))
         .into_inner();
 }
+
+#[test]
+fn a_failure_that_already_ends_a_sentence_is_not_read_with_a_double_period() {
+    // The app's save error is a full sentence ("Could not save the profile."); found by
+    // Orca on g7 (YAN-3117), which read "profile.." for every failed game.
+    reviewing(fixture())
+        .step(
+            I::ConfirmImport,
+            [E::Import {
+                request: 2,
+                app_ids: ids(&["9999020", "9999030", "9999010"]),
+            }],
+        )
+        .step(
+            I::Imported {
+                request: 2,
+                result: Ok(SteamImportResult {
+                    imported: Vec::new(),
+                    skipped: 0,
+                    failed: vec![
+                        SteamImportFailure {
+                            app_id: "9999020".to_owned(),
+                            error: "Could not save the profile.".to_owned(),
+                        },
+                        SteamImportFailure {
+                            app_id: "42".to_owned(),
+                            error: "invalid Steam App ID".to_owned(),
+                        },
+                    ],
+                }),
+            },
+            [],
+        )
+        .assert_state(|m| {
+            assert_eq!(
+                m.alert().as_deref(),
+                Some("Dev Arena: Could not save the profile. 42: invalid Steam App ID.")
+            );
+        })
+        .into_inner();
+}

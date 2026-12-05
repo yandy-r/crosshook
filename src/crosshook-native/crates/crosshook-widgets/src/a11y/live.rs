@@ -10,6 +10,11 @@
 //! - **Rate limiting.** A region shows at most one message per [`LiveConfig::min_interval`]. A
 //!   message that comes sooner waits; a later one replaces it, so a burst speaks its first and
 //!   its last message and nothing in between.
+//! - **Region gap.** A message is not shown within [`LiveConfig::region_gap`] of the other
+//!   region's last message; it waits instead. Orca drops a second announcement from one
+//!   application that arrives within 100 ms of the first, so an alert raised right after a
+//!   status (an import's failures after "Importing…") would otherwise never be spoken. When both
+//!   regions have a message waiting, the assertive one is shown first.
 //! - **Expiry.** A shown message is removed after [`LiveConfig::clear_after`], so a stale line is
 //!   not left for a screen reader's review mode. Removing a node is never spoken.
 //!
@@ -31,6 +36,8 @@ pub struct LiveConfig {
     pub dedup_window: Duration,
     /// The minimum time between two messages shown in one region.
     pub min_interval: Duration,
+    /// The minimum time between two messages shown in different regions.
+    pub region_gap: Duration,
     /// How long a shown message stays in the tree.
     pub clear_after: Duration,
 }
@@ -40,6 +47,7 @@ impl Default for LiveConfig {
         Self {
             dedup_window: Duration::from_millis(2_000),
             min_interval: Duration::from_millis(500),
+            region_gap: Duration::from_millis(150),
             clear_after: Duration::from_secs(10),
         }
     }
@@ -89,6 +97,13 @@ impl Region {
     }
 }
 
+fn other(politeness: Politeness) -> Politeness {
+    match politeness {
+        Politeness::Polite => Politeness::Assertive,
+        Politeness::Assertive => Politeness::Polite,
+    }
+}
+
 /// The two live regions of one window.
 #[derive(Debug)]
 pub struct LiveRegions {
@@ -128,6 +143,17 @@ impl LiveRegions {
         }
     }
 
+    /// When `politeness`'s region may next show a message: its own interval after its last
+    /// message and the region gap after the other region's last message. `None` when neither
+    /// region has shown anything.
+    fn ready_at(&self, politeness: Politeness) -> Option<Instant> {
+        let own = self.region(politeness).free_at(self.config.min_interval);
+        let gap = self
+            .region(other(politeness))
+            .free_at(self.config.region_gap);
+        own.max(gap)
+    }
+
     /// The sequence numbers of the messages both regions show, to tell whether a call changed
     /// what is drawn.
     pub fn shown(&self) -> (Option<u64>, Option<u64>) {
@@ -150,6 +176,7 @@ impl LiveRegions {
         }
         self.advance(now);
         let config = self.config;
+        let ready_at = self.ready_at(politeness);
         let region = self.region_mut(politeness);
         if region.repeats(&text, now, config.dedup_window) {
             // Back to what the region already shows: a message still waiting is stale now.
@@ -158,9 +185,7 @@ impl LiveRegions {
             }
             return Outcome::Duplicate;
         }
-        let ready = region
-            .free_at(config.min_interval)
-            .is_none_or(|free| now >= free);
+        let ready = ready_at.is_none_or(|free| now >= free);
         if ready {
             self.show(politeness, text, now);
             Outcome::Shown
@@ -185,9 +210,9 @@ impl LiveRegions {
         let mut changed = false;
         for politeness in [Politeness::Assertive, Politeness::Polite] {
             let config = self.config;
+            let ready_at = self.ready_at(politeness);
             let region = self.region_mut(politeness);
-            let free = region.free_at(config.min_interval);
-            if region.pending.is_some() && free.is_none_or(|free| now >= free) {
+            if region.pending.is_some() && ready_at.is_none_or(|free| now >= free) {
                 let text = region.pending.take().unwrap_or_default();
                 self.show(politeness, text, now);
                 changed = true;
@@ -208,17 +233,19 @@ impl LiveRegions {
     /// When [`Self::advance`] next has work: a waiting message to show or a message to remove.
     /// `None` when both regions are idle, so no timer runs.
     pub fn next_deadline(&self) -> Option<Instant> {
-        [&self.polite, &self.assertive]
+        [Politeness::Polite, Politeness::Assertive]
             .into_iter()
-            .filter_map(|region| {
-                let at = region.shown_at?;
+            .filter_map(|politeness| {
+                let region = self.region(politeness);
                 if region.pending.is_some() {
-                    Some(at + self.config.min_interval)
-                } else if region.current.is_some() {
-                    Some(at + self.config.clear_after)
-                } else {
-                    None
+                    // A region that never showed anything can wait for the other's gap.
+                    return self.ready_at(politeness);
                 }
+                let at = region.shown_at?;
+                region
+                    .current
+                    .as_ref()
+                    .map(|_| at + self.config.clear_after)
             })
             .min()
     }
