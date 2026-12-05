@@ -285,7 +285,7 @@ fn history_keeps_the_inspector_on_the_restored_game(cx: &mut TestAppContext) {
     // Hero for alpha, the Library from the sidebar (a new history entry), then Hero for beta.
     enter_alpha(&view, cx);
     view.update_in(cx, |shell, window, cx| {
-        shell.navigate(Route::Library, window, cx)
+        shell.navigate(Route::Library, window, cx);
     });
     settle(cx);
     focus(&view, cx, "library.grid");
