@@ -1,0 +1,22 @@
+fn variable_programs() {
+    let _ = Command::new(program);
+    let _ = std::process::Command::new(&tool);
+    let _ = StdCommand::new(tool_name.as_str());
+    let _ = tokio::process::Command :: new ( path );
+    let _ = Command::new::<&str>(name);
+    let _ = Command::new(r"proton");
+    let _ = Command::new(format!("{}", x));
+    let _ = Command::new(PROTON);
+    let _ = Command::new(
+        resolved_tool_path,
+    );
+    let _ = Command::new(*boxed);
+    let _ = Command::new("proton".to_string());
+    let _ = Command::new(
+        // a comment before the argument
+        "winetricks",
+    );
+    let _ = Command::new("proton"
+    );
+    let url = "https://example.org"; let _ = Command::new(program);
+}

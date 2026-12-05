@@ -9,6 +9,8 @@ pub use runner::{prepare_run_executable, PreparedRunExecutable};
 pub use validation::validate_run_executable_request;
 
 #[cfg(test)]
+mod env_isolation_tests;
+#[cfg(test)]
 mod host_view_tests;
 #[cfg(test)]
 mod tests;

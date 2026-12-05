@@ -6,7 +6,7 @@ use tokio::process::Command;
 use crate::launch::request::LaunchRequest;
 use crate::platform::{
     host_command_with_env_and_directory, host_command_with_env_and_directory_inner,
-    host_command_with_env_and_directory_lifecycle_inner, normalize_flatpak_host_path,
+    host_command_with_isolated_env_lifecycle_inner, normalize_flatpak_host_path,
 };
 use crate::profile::{GamescopeConfig, GamescopeFilter, TrainerLoadingMode};
 
@@ -160,7 +160,8 @@ pub fn build_direct_proton_command_with_wrappers_in_directory(
 /// Uses the lifecycle host-command builder, so inside Flatpak the proxy is
 /// `flatpak-spawn --host --watch-bus --clear-env …` and the host Proton
 /// process dies with the proxy on cancel, timeout or app exit. Outside
-/// Flatpak `env` is applied directly to the command. The caller sets stdio,
+/// Flatpak the child gets the same isolated environment: `env` plus the
+/// session allow-list, nothing else inherited (YAN-1757). The caller sets stdio,
 /// `process_group(0)` and `kill_on_drop(true)` before spawning.
 pub(crate) fn build_direct_proton_command_lifecycle_with(
     proton_path: &str,
@@ -169,12 +170,11 @@ pub(crate) fn build_direct_proton_command_lifecycle_with(
     flatpak: bool,
 ) -> Command {
     let trimmed_proton = normalize_host_command_entry(proton_path);
-    let mut command = host_command_with_env_and_directory_lifecycle_inner(
+    let mut command = host_command_with_isolated_env_lifecycle_inner(
         trimmed_proton.as_str(),
         env,
         working_directory,
         flatpak,
-        &BTreeMap::new(),
     );
     command.arg("run");
     command

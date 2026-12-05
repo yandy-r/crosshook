@@ -9,6 +9,7 @@ use tokio::process::Command;
 use uuid::Uuid;
 
 use super::detect::{is_flatpak, normalize_flatpak_host_path};
+use super::host_env_policy::native_session_passthrough;
 use super::host_fs::is_executable_file_sync;
 
 /// Creates a [`tokio::process::Command`] that executes on the host when
@@ -61,7 +62,11 @@ pub fn host_command_with_env_and_directory(
 /// [`host_command_with_env_and_directory`].
 ///
 /// Supervised or cancellable jobs (`crosshook_app::jobs::supervise_child`)
-/// MUST build host commands with this function.
+/// MUST build host commands with this function or, for jobs that run game
+/// tools (Proton, winetricks, protontricks), with the crate's isolated-env
+/// variant, which also clears the native child's environment (YAN-1757).
+/// Natively this function's child inherits CrossHook's environment, which
+/// `git` needs for SSH agents, proxies and its own configuration.
 pub fn host_command_with_env_and_directory_lifecycle(
     program: &str,
     envs: &BTreeMap<String, String>,
@@ -145,6 +150,61 @@ pub(crate) fn host_command_with_env_and_directory_lifecycle_inner(
         custom_env_vars,
         true,
     )
+}
+
+/// Lifecycle-bound host command whose child gets only `envs` plus the
+/// documented session allow-list ([`super::host_env_policy`]).
+///
+/// Inside Flatpak it is identical to
+/// [`host_command_with_env_and_directory_lifecycle_inner`] with no custom env
+/// (`flatpak-spawn --host --watch-bus --clear-env --env=…`). Outside Flatpak
+/// the environment is cleared, then the allow-listed session variables of
+/// this process and `envs` (which win) are set, so the native child matches
+/// the Flatpak one instead of inheriting CrossHook's whole environment.
+///
+/// Supervised jobs that run host tools (install, update, run-executable,
+/// prefix dependencies) MUST build their commands with this function.
+pub(crate) fn host_command_with_isolated_env_lifecycle_inner(
+    program: &str,
+    envs: &BTreeMap<String, String>,
+    directory: Option<&str>,
+    flatpak: bool,
+) -> Command {
+    host_command_with_isolated_env_lifecycle_with(
+        program,
+        envs,
+        directory,
+        flatpak,
+        std::env::vars_os(),
+    )
+}
+
+/// [`host_command_with_isolated_env_lifecycle_inner`] with an explicit parent
+/// environment (read only outside Flatpak).
+pub(crate) fn host_command_with_isolated_env_lifecycle_with(
+    program: &str,
+    envs: &BTreeMap<String, String>,
+    directory: Option<&str>,
+    flatpak: bool,
+    parent_env: impl IntoIterator<Item = (OsString, OsString)>,
+) -> Command {
+    if flatpak {
+        return host_command_with_env_and_directory_lifecycle_inner(
+            program,
+            envs,
+            directory,
+            true,
+            &BTreeMap::new(),
+        );
+    }
+    let mut cmd = Command::new(program);
+    cmd.env_clear();
+    cmd.envs(native_session_passthrough(parent_env));
+    cmd.envs(envs);
+    if let Some(directory) = normalize_host_working_directory(directory) {
+        cmd.current_dir(directory);
+    }
+    cmd
 }
 
 fn host_command_with_env_and_directory_mode_inner(

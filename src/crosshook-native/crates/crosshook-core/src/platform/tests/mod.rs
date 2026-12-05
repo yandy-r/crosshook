@@ -6,6 +6,7 @@ mod host_display;
 mod host_display_liveness;
 mod host_fs;
 mod host_view;
+pub(crate) mod isolated_env;
 mod persisted_path_normalization;
 mod picked_path;
 mod picked_path_normalization;

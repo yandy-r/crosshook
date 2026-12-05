@@ -5,6 +5,7 @@ use std::path::Path;
 
 mod bounded;
 mod check;
+mod env_isolation;
 mod install;
 mod normalize;
 mod proton_select;

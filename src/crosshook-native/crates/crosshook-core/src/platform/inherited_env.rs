@@ -15,8 +15,10 @@
 //! A variable the command sets or removes explicitly is left alone, so profile
 //! `custom_env_vars`, optimization env and builder-provided values still win.
 //! A recorded value is set even after `env_clear()` (std offers no stable way
-//! to see that), so a command that needs an empty environment must remove the
-//! recorded keys itself; no CrossHook command clears its environment today.
+//! to see that). The native supervised-job commands that clear their
+//! environment (install, update, run-executable, prefix dependencies;
+//! YAN-1757) therefore still get the user's own original value of a recorded
+//! variable: it is the user's session value, not one CrossHook set.
 //!
 //! The restore runs at the spawn points, not in the `host_command*` builders,
 //! because builders' callers keep adding env after construction. A new spawn

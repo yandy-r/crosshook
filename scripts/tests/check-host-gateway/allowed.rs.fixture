@@ -6,8 +6,6 @@ fn allowed() {
     let _ = Command::new("unshare");
     let _ = Command::new("getent");
     let _ = Command::new("lspci");
-    let _ = Command::new(normalized_path);
-    let _ = Command::new(&game_path);
     let _ = StdCommand::new("ls");
     let _ = zbus_proxy.call("org.freedesktop.portal.OpenURI").await;
     let _ = ashpd::desktop::open::OpenDirectoryRequest::request().await;
@@ -18,4 +16,20 @@ fn allowed() {
     let _ = opener::opener_custom("x");
     let _ = links.open_url_with_portal(url);  // different method name
     let _ = open_url("x");                    // free function, not gpui's method
+    let _ = Command::new("bash",);            // literal of a non-denylisted tool
+    let _ = Command :: new ( "git" );
+    let _ = command_builder::new(program);    // not Command::new
+    let _ = MyCommand::new(program);          // identifier prefix must not match
+    let _ = Command::newer(program);          // different associated function
+    let _ = Command::new(
+        "bash",
+    );
+    let _ = Command::new("/opt//helper");     // `//` inside a literal is not a comment
+    let _ = Command::new(
+        "bash", // helper shell
+    );
+    let _ = Command::new("git"
+    );
+    // A comment naming Command::new(program) is not a call.
+    /// Docs: build with `Command::new(program)` only in the gateway.
 }
