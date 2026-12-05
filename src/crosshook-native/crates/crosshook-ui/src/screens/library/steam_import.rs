@@ -13,8 +13,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crosshook_view_model::library::steam_import::{
-    SteamImportAnnouncement, SteamImportEffect, SteamImportIntent, SteamImportModel,
-    SteamImportStage, SCANNING_TEXT, TITLE,
+    SteamImportEffect, SteamImportIntent, SteamImportModel, SteamImportStage, SCANNING_TEXT, TITLE,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
 use crosshook_widgets::focus::{FocusId, FocusLayer};
@@ -76,8 +75,9 @@ pub(super) struct Slot {
     /// Speaks each stage and selection change (the window's `a11y::Announcer`); `None` is
     /// silent. gpui has no live-region API, so this stands in for Classic's `role="status"`.
     announcer: Option<Rc<dyn Announcer>>,
-    /// The last announcement made, so a redraw or an unchanged count says nothing again.
-    announced: Option<SteamImportAnnouncement>,
+    /// The status and the error last announced, so an unchanged one says nothing again.
+    announced_status: Option<String>,
+    announced_error: Option<String>,
 }
 
 impl Slot {
@@ -94,7 +94,8 @@ impl Slot {
             refocus: None,
             pending_refocus: None,
             announcer: None,
-            announced: None,
+            announced_status: None,
+            announced_error: None,
         }
     }
 }
@@ -179,22 +180,30 @@ impl LibraryScreen {
         cx.notify();
     }
 
-    /// Announces the flow's status when it changed. Rapid toggles are not queued: the shell's
-    /// announcer shows one message per interval and replaces a waiting one with the newest, so
-    /// a burst speaks its first and last count only.
+    /// Announces a new error (assertive, Classic `role="alert"`) and a changed status (polite,
+    /// Classic `role="status"`). Rapid toggles do not queue: the shell's announcer shows at most
+    /// one polite message per interval and a newer waiting message replaces the older one.
     fn announce_steam_import(&mut self, cx: &mut Context<Self>) {
-        let next = self.steam_import.model.announcement();
-        if next == self.steam_import.announced {
+        let model = &self.steam_import.model;
+        let error = model.error().map(str::to_owned);
+        let status = model.announcement();
+        let slot = &mut self.steam_import;
+        let new_error = (error != slot.announced_error)
+            .then(|| error.clone())
+            .flatten();
+        let new_status = (status != slot.announced_status)
+            .then(|| status.clone())
+            .flatten();
+        slot.announced_error = error;
+        slot.announced_status = status;
+        let Some(announcer) = slot.announcer.clone() else {
             return;
+        };
+        if let Some(error) = new_error {
+            announcer.announce(&error, Politeness::Assertive, cx);
         }
-        self.steam_import.announced = next.clone();
-        if let (Some(announcer), Some(next)) = (self.steam_import.announcer.as_ref(), next) {
-            let politeness = if next.assertive {
-                Politeness::Assertive
-            } else {
-                Politeness::Polite
-            };
-            announcer.announce(&next.text, politeness, cx);
+        if let Some(status) = new_status {
+            announcer.announce(&status, Politeness::Polite, cx);
         }
     }
 

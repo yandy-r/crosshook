@@ -2,8 +2,7 @@
 //! the texts Classic's `SteamImportModal` renders.
 
 use super::types::{
-    SteamImportAnnouncement, SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND,
-    NO_IMPORTABLE_GAMES, SCANNING_TEXT,
+    SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES, SCANNING_TEXT,
 };
 use super::{plural, SteamImportModel};
 
@@ -176,29 +175,22 @@ impl SteamImportModel {
         })
     }
 
-    /// What a screen reader hears for the current stage (Classic's live
-    /// regions): the scan line, the error, the empty note or the selection
+    /// The status a screen reader hears for the current stage (Classic's
+    /// `role="status"` line): the scan line, the empty note or the selection
     /// count on the review, the import line, then the summary. `None` while
-    /// closed. The screen speaks it whenever it changes.
+    /// closed and after a failed scan; the error itself is [`Self::error`]
+    /// (Classic's `role="alert"`). The screen speaks each when it changes.
     #[must_use]
-    pub fn announcement(&self) -> Option<SteamImportAnnouncement> {
+    pub fn announcement(&self) -> Option<String> {
         match self.stage {
             S::Idle => None,
-            S::Scanning => Some(SteamImportAnnouncement::polite(SCANNING_TEXT)),
-            S::Reviewing => {
-                if let Some(error) = self.error() {
-                    Some(SteamImportAnnouncement::assertive(error))
-                } else if let Some(empty) = self.empty_text() {
-                    Some(SteamImportAnnouncement::polite(empty))
-                } else {
-                    self.shows_review()
-                        .then(|| SteamImportAnnouncement::polite(self.selection_text()))
-                }
-            }
-            S::Importing => Some(SteamImportAnnouncement::polite(self.importing_text())),
-            S::Results => self
-                .summary()
-                .map(|summary| SteamImportAnnouncement::polite(summary.line)),
+            S::Scanning => Some(SCANNING_TEXT.to_owned()),
+            S::Reviewing => self
+                .empty_text()
+                .map(str::to_owned)
+                .or_else(|| self.shows_review().then(|| self.selection_text())),
+            S::Importing => Some(self.importing_text()),
+            S::Results => self.summary().map(|summary| summary.line),
         }
     }
 }

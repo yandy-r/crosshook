@@ -1,17 +1,24 @@
-//! `SteamImportModel::announcement`: what a screen reader hears at each stage (YAN-3124), the
-//! text Classic's `role="status"` and `role="alert"` regions hold.
+//! `SteamImportModel::announcement`: the status a screen reader hears at each stage
+//! (YAN-3124), the text Classic's `role="status"` line holds. Errors are `error()`.
 
 use crate::testing::Script;
 use crate::ServiceErrorKind;
 
 use super::tests::{error, fixture, ids, reviewing};
 use super::{
-    SteamImportAnnouncement as A, SteamImportEffect as E, SteamImportIntent as I, SteamImportModel,
-    SteamImportResult, SteamImportedProfile, SteamScan, NO_GAMES_FOUND, SCANNING_TEXT,
+    SteamImportEffect as E, SteamImportIntent as I, SteamImportModel, SteamImportResult,
+    SteamImportedProfile, SteamScan, NO_GAMES_FOUND, SCANNING_TEXT,
 };
 
-fn polite(text: &str) -> Option<A> {
-    Some(A::polite(text))
+fn said(text: &str) -> Option<String> {
+    Some(text.to_owned())
+}
+
+fn uncheck(app_id: &str) -> I {
+    I::SetChecked {
+        app_id: app_id.to_owned(),
+        checked: false,
+    }
 }
 
 #[test]
@@ -24,10 +31,10 @@ fn a_closed_dialog_announces_nothing() {
 }
 
 #[test]
-fn each_stage_announces_its_status_politely() {
+fn each_stage_announces_its_status() {
     Script::new(SteamImportModel::new())
         .step(I::Open, [E::Scan { request: 1 }])
-        .assert_state(|m| assert_eq!(m.announcement(), polite(SCANNING_TEXT)))
+        .assert_state(|m| assert_eq!(m.announcement(), said(SCANNING_TEXT)))
         .step(
             I::Scanned {
                 request: 1,
@@ -35,15 +42,9 @@ fn each_stage_announces_its_status_politely() {
             },
             [],
         )
-        .assert_state(|m| assert_eq!(m.announcement(), polite("3 of 3 selected")))
-        .step(
-            I::SetChecked {
-                app_id: "9999030".to_owned(),
-                checked: false,
-            },
-            [],
-        )
-        .assert_state(|m| assert_eq!(m.announcement(), polite("2 of 3 selected")))
+        .assert_state(|m| assert_eq!(m.announcement(), said("3 of 3 selected")))
+        .step(uncheck("9999030"), [])
+        .assert_state(|m| assert_eq!(m.announcement(), said("2 of 3 selected")))
         .step(
             I::ConfirmImport,
             [E::Import {
@@ -51,7 +52,7 @@ fn each_stage_announces_its_status_politely() {
                 app_ids: ids(&["9999020", "9999010"]),
             }],
         )
-        .assert_state(|m| assert_eq!(m.announcement(), polite("Importing 2 games\u{2026}")))
+        .assert_state(|m| assert_eq!(m.announcement(), said("Importing 2 games\u{2026}")))
         .step(
             I::Imported {
                 request: 2,
@@ -69,7 +70,7 @@ fn each_stage_announces_its_status_politely() {
         .assert_state(|m| {
             assert_eq!(
                 m.announcement(),
-                polite("Created 1 profile, skipped 1, failed 0.")
+                said("Created 1 profile, skipped 1, failed 0.")
             );
         })
         .into_inner();
@@ -78,12 +79,12 @@ fn each_stage_announces_its_status_politely() {
 #[test]
 fn an_empty_scan_announces_why_there_is_nothing_to_import() {
     reviewing(SteamScan::default())
-        .assert_state(|m| assert_eq!(m.announcement(), polite(NO_GAMES_FOUND)))
+        .assert_state(|m| assert_eq!(m.announcement(), said(NO_GAMES_FOUND)))
         .into_inner();
 }
 
 #[test]
-fn errors_are_announced_assertively() {
+fn a_failed_scan_has_no_status_only_its_error() {
     Script::new(SteamImportModel::new())
         .step(I::Open, [E::Scan { request: 1 }])
         .step(
@@ -94,9 +95,14 @@ fn errors_are_announced_assertively() {
             [],
         )
         .assert_state(|m| {
-            assert_eq!(m.announcement(), Some(A::assertive("scan task failed")));
+            assert_eq!(m.announcement(), None);
+            assert_eq!(m.error(), Some("scan task failed"));
         })
         .into_inner();
+}
+
+#[test]
+fn after_a_failed_import_the_count_is_still_announced() {
     reviewing(fixture())
         .step(
             I::ConfirmImport,
@@ -113,10 +119,15 @@ fn errors_are_announced_assertively() {
             [],
         )
         .assert_state(|m| {
+            assert_eq!(m.error(), Some("invalid Steam App ID"));
+            assert_eq!(m.announcement(), said("3 of 3 selected"));
+        })
+        .step(uncheck("9999020"), [])
+        .assert_state(|m| {
             assert_eq!(
                 m.announcement(),
-                Some(A::assertive("invalid Steam App ID")),
-                "a failed import speaks its error, not the kept selection"
+                said("2 of 3 selected"),
+                "the kept error does not mask the count"
             );
         })
         .into_inner();

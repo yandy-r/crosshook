@@ -68,6 +68,8 @@ pub(super) struct SteamBackend {
     imports: Vec<Vec<String>>,
     /// Holds the next import open until the test answers it.
     pub(super) hold_import: bool,
+    /// Leaves every scan unanswered, so the dialog stays on Scanning.
+    pub(super) hold_scan: bool,
     pub(super) held: Option<oneshot::Sender<Result<SteamImportResult, ServiceError>>>,
 }
 
@@ -80,6 +82,9 @@ impl SteamImportPort for SteamFake {
     fn scan(&self) -> LocalFuture<Result<SteamScan, ServiceError>> {
         let mut backend = self.0.borrow_mut();
         backend.scan_calls += 1;
+        if backend.hold_scan {
+            return Box::pin(std::future::pending());
+        }
         let scan = backend
             .scans
             .pop_front()

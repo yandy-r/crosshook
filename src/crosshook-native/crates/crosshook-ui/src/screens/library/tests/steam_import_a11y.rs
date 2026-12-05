@@ -17,6 +17,7 @@ use crate::screens::a11y_names::{named, recorded};
 use crate::screens::library::steam_import::{row_suffix, CLEAR_ALL, CONFIRM};
 use crate::shell::Shell;
 
+const SCANNING: &str = "library.steam-import.scanning";
 const SELECTED: &str = "library.steam-import.selected";
 const IMPORTING: &str = "library.steam-import.importing";
 const SUMMARY: &str = "library.steam-import.summary";
@@ -103,6 +104,19 @@ fn the_status_lines_are_named_after_their_text(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_scanning_line_is_named_after_its_text(cx: &mut TestAppContext) {
+    cx.update(crate::a11y_support::record);
+    let fake = SteamFake::default();
+    fake.0.borrow_mut().hold_scan = true;
+    let (view, cx, _) = open_recorded(cx, fake);
+    assert_eq!(stage(&view, cx), SteamImportStage::Scanning);
+    assert_eq!(
+        named(&recorded(cx), SCANNING),
+        (Role::Status, SCANNING_TEXT.to_owned())
+    );
+}
+
+#[gpui::test]
 fn every_stage_and_selection_change_is_announced_politely(cx: &mut TestAppContext) {
     let fake = SteamFake::default();
     let (view, cx, recording) = open_recorded(cx, fake);
@@ -154,6 +168,72 @@ fn a_failed_scan_is_announced_assertively(cx: &mut TestAppContext) {
             polite(SCANNING_TEXT),
             ("scan task failed".to_owned(), Politeness::Assertive),
         ]
+    );
+}
+
+#[gpui::test]
+fn a_failed_import_announces_its_error_and_then_the_count_again(cx: &mut TestAppContext) {
+    let fake = SteamFake::default();
+    fake.0.borrow_mut().hold_import = true;
+    let (view, cx, recording) = open_recorded(cx, fake.clone());
+    let prefix = dialog_prefix(&view, cx);
+    assert!(press(&view, cx, &prefix, CONFIRM));
+    let held = fake.0.borrow_mut().held.take().expect("a held import");
+    held.send(Err(ServiceError::new(
+        ServiceErrorKind::Unavailable,
+        "profile store is unavailable",
+    )))
+    .unwrap();
+    cx.run_until_parked();
+    assert!(press(&view, cx, &prefix, &row_suffix("9999030")));
+
+    assert_eq!(
+        recording.said()[2..],
+        [
+            polite("Importing 3 games\u{2026}"),
+            (
+                "profile store is unavailable".to_owned(),
+                Politeness::Assertive
+            ),
+            polite("3 of 3 selected"),
+            polite("2 of 3 selected"),
+        ]
+    );
+}
+
+/// Rapid toggles through the shell's own announcer leave no backlog: the polite region shows
+/// one message per interval and keeps only the newest waiting one.
+#[gpui::test]
+fn rapid_toggles_speak_only_the_latest_count(cx: &mut TestAppContext) {
+    let (view, cx, _) = open_with(cx, library_backend(), SteamFake::default());
+    focus(&view, cx, TOOLBAR);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let prefix = dialog_prefix(&view, cx);
+    for app_id in ["9999020", "9999030", "9999010"] {
+        assert!(press(&view, cx, &prefix, &row_suffix(app_id)));
+    }
+    let shown = |view: &Entity<Shell>, cx: &mut VisualTestContext| {
+        view.read_with(cx, Shell::polite_announcement)
+    };
+    assert_eq!(
+        shown(&view, cx).as_deref(),
+        Some(SCANNING_TEXT),
+        "the burst waits for the interval"
+    );
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert_eq!(
+        shown(&view, cx).as_deref(),
+        Some("0 of 3 selected"),
+        "only the newest count is spoken"
+    );
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert_eq!(
+        shown(&view, cx).as_deref(),
+        Some("0 of 3 selected"),
+        "nothing older was left queued"
     );
 }
 

@@ -169,35 +169,6 @@ pub struct SteamImportResult {
     pub failed: Vec<SteamImportFailure>,
 }
 
-/// What a screen reader hears for the dialog's current stage
-/// ([`SteamImportModel::announcement`](super::SteamImportModel::announcement)): the text of
-/// Classic's `role="status"` line, or of its `role="alert"` error.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SteamImportAnnouncement {
-    /// The path-free text to speak.
-    pub text: String,
-    /// An error, spoken at once; every status is spoken politely.
-    pub assertive: bool,
-}
-
-impl SteamImportAnnouncement {
-    /// A status, spoken once the screen reader is idle.
-    pub fn polite(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            assertive: false,
-        }
-    }
-
-    /// An error, interrupting the screen reader.
-    pub fn assertive(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            assertive: true,
-        }
-    }
-}
-
 /// The results stage as Classic's summary block shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SteamImportSummary {

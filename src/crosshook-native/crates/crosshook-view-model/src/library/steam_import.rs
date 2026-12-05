@@ -40,9 +40,9 @@ mod tests;
 mod tests_announce;
 
 pub use types::{
-    SteamGame, SteamImportAnnouncement, SteamImportEffect, SteamImportFailure, SteamImportIntent,
-    SteamImportResult, SteamImportStage, SteamImportSummary, SteamImportedProfile, SteamScan,
-    SteamSkipReason, SteamSkippedApp, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES, SCANNING_TEXT, TITLE,
+    SteamGame, SteamImportEffect, SteamImportFailure, SteamImportIntent, SteamImportResult,
+    SteamImportStage, SteamImportSummary, SteamImportedProfile, SteamScan, SteamSkipReason,
+    SteamSkippedApp, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES, SCANNING_TEXT, TITLE,
 };
 
 use std::collections::BTreeSet;
