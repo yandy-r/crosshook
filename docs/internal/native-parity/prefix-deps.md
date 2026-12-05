@@ -78,6 +78,7 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 - [ ] Real controller through the panel and the confirms: needs hardware run.
 - [ ] Steam Deck Game Mode ([YAN-2493](https://linear.app/itcn/issue/YAN-2493)): needs hardware run.
 - [ ] Real Flatpak prefix install, interrupt and recovery (PR [#894](https://github.com/yandy-r/crosshook/pull/894) manual steps): needs hardware run.
+- [x] Real Proton Wine re-check of the check, install, restore replay, repair and hung-check cleanup on g7, Classic, native and Flatpak (YAN-2839, 2026-12-05): see [m2-prefix-deps-recheck.md](../native-desktop-e1/m2-prefix-deps-recheck.md). The native check now names the missing Proton build (YAN-3199). A repair with the requesting profile's build fails once the prefix's own build is uninstalled (YAN-3203).
 
 ## Snapshots
 
