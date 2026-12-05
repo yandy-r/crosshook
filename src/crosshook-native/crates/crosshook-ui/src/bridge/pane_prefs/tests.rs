@@ -213,6 +213,98 @@ fn dropping_the_last_writer_flushes_pending_saves_without_waiting() {
 }
 
 #[test]
+fn flush_writes_a_save_still_inside_the_debounce_window() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = SettingsStore::with_base_path(dir.path().to_path_buf());
+    let rt = runtime();
+    // A debounce no test would wait out: only the flush can write the save.
+    let writer = PaneWriter::spawn_with(
+        settings_write(service(&store, &dir)),
+        rt.handle(),
+        BTreeMap::new(),
+        Duration::from_secs(3600),
+    );
+    writer.save("library.split", state(320, false));
+    rt.block_on(writer.flush());
+    let want = BTreeMap::from([("library.split".to_owned(), state(320, false))]);
+    assert_eq!(pane_prefs(&store.load().expect("load")), want);
+    assert!(pending(&writer).is_empty());
+
+    // The writer keeps running after a flush: a later save is flushed too.
+    writer.save("library.split", state(280, true));
+    rt.block_on(writer.flush());
+    let want = BTreeMap::from([("library.split".to_owned(), state(280, true))]);
+    assert_eq!(pane_prefs(&store.load().expect("load")), want);
+}
+
+#[test]
+fn a_flush_during_a_write_waits_for_the_write_that_covers_later_saves() {
+    let rt = runtime();
+    let batches = Arc::new(Mutex::new(Vec::new()));
+    let began = Arc::new(tokio::sync::Semaphore::new(0));
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let write: WriteBatch = {
+        let (batches, began, gate) = (batches.clone(), began.clone(), gate.clone());
+        Arc::new(move |batch| {
+            let (batches, began, gate) = (batches.clone(), began.clone(), gate.clone());
+            Box::pin(async move {
+                batches.lock().unwrap().push(batch);
+                began.add_permits(1);
+                gate.acquire().await.expect("gate").forget();
+                Ok(())
+            })
+        })
+    };
+    let writer = PaneWriter::spawn_with(
+        write,
+        rt.handle(),
+        BTreeMap::new(),
+        Duration::from_secs(3600),
+    );
+    let wait_began = || rt.block_on(async { began.acquire().await.expect("began").forget() });
+
+    writer.save("a", state(100, false));
+    let first = rt.spawn(writer.flush());
+    wait_began(); // batch {a} is being written
+    writer.save("b", state(200, false));
+    let second = rt.spawn(writer.flush());
+    std::thread::sleep(SHORT);
+    assert!(!first.is_finished() && !second.is_finished());
+
+    gate.add_permits(1); // {a} lands
+    rt.block_on(first).expect("first flush");
+    wait_began(); // batch {b} is being written
+    assert!(
+        !second.is_finished(),
+        "the write of {{a}} answered a flush made after b was saved"
+    );
+
+    gate.add_permits(1); // {b} lands
+    rt.block_on(second).expect("second flush");
+    assert_eq!(
+        *batches.lock().unwrap(),
+        [
+            BTreeMap::from([("a".to_owned(), state(100, false))]),
+            BTreeMap::from([("b".to_owned(), state(200, false))]),
+        ]
+    );
+}
+
+#[test]
+fn flush_with_nothing_pending_resolves_without_writing() {
+    let rt = runtime();
+    let recorder = Recorder::default();
+    let writer = PaneWriter::spawn_with(
+        recorder.write(),
+        rt.handle(),
+        BTreeMap::new(),
+        Duration::from_secs(3600),
+    );
+    rt.block_on(writer.flush());
+    assert_eq!(recorder.count(), 0);
+}
+
+#[test]
 fn a_failed_pane_write_is_logged_and_later_writes_still_run() {
     let rt = runtime();
     let recorder = Recorder::failing_first(1);

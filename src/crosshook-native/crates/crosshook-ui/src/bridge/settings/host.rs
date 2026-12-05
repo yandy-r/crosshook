@@ -91,6 +91,7 @@ fn density_to(c: DensityChoice) -> Density {
 }
 
 /// Restarts the app so a new renderer or profiles directory applies:
+/// pending layout and pane sizes are written (bounded, as on quit) during the
 /// bounded shutdown, then re-exec of this binary with the same
 /// arguments and the instance handoff (the fallback relaunch pattern,
 /// without a fallback marker). Shutdown and exec run on the Tokio
@@ -100,8 +101,13 @@ pub fn restart_app(session: &Session) {
     let app = session.app().clone();
     let plan = session.plan().clone();
     let handle = session.handle().clone();
+    let layout_writer = session.layout_writer().clone();
+    let pane_writer = session.pane_writer().clone();
     handle.spawn(async move {
-        super::super::session::shutdown_app(&app).await;
+        tokio::join!(
+            super::super::ui_flush::flush_ui_writers(&layout_writer, &pane_writer),
+            super::super::session::shutdown_app(&app)
+        );
         drop(app);
         // A restart the user asked for is not a renderer crash (M5-03).
         let _ = tokio::task::spawn_blocking(super::super::renderer_breaker::disarm).await;

@@ -1,5 +1,7 @@
 //! Turns `SIGINT`/`SIGTERM`/`SIGHUP` into a normal exit: gpui's loop quits,
-//! then `Started::finish` cancels jobs within its bound (as Classic does).
+//! then `Started::finish` saves pending layout and pane sizes and cancels jobs
+//! within its bounds (as Classic does). The handler only wakes a tokio task;
+//! no work runs in signal context.
 
 use tokio::signal::unix::{signal, Signal, SignalKind};
 
@@ -49,4 +51,26 @@ pub fn quit_on_termination(cx: &mut gpui::App) {
         Err(error) => tracing::warn!(%error, "termination signal listener stopped"),
     })
     .detach();
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)] // #[tokio::test] drives the runtime from a test thread, never a UI thread
+mod tests {
+    use super::Termination;
+
+    #[tokio::test]
+    async fn termination_signals_are_caught_instead_of_killing_the_process() {
+        let mut termination = Termination::install().expect("install signal listeners");
+        // Without the listeners these would terminate the test process.
+        for (signal, name) in [
+            (libc::SIGHUP, "SIGHUP"),
+            (libc::SIGTERM, "SIGTERM"),
+            (libc::SIGINT, "SIGINT"),
+        ] {
+            // SAFETY: `raise` only delivers a signal to this thread; tokio's
+            // handler records it and wakes the listener.
+            assert_eq!(unsafe { libc::raise(signal) }, 0, "raise {name}");
+            assert_eq!(termination.recv().await, name);
+        }
+    }
 }

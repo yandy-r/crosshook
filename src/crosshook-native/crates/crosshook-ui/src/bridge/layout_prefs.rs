@@ -5,7 +5,8 @@
 //! Writes are coalesced: [`LayoutWriter::save`] only replaces the latest pending value, and one
 //! task writes whatever is newest when it gets to it, so a burst of changes (keyboard resizing)
 //! costs one or two writes and the last change always wins. A failed write is logged; the
-//! layout still applies for the session.
+//! layout still applies for the session. On quit, [`LayoutWriter::flush`] waits (bounded by the
+//! exit path) for the last queued layout and palette writes.
 
 use crosshook_app::services::SettingsService;
 use crosshook_core::settings::{
@@ -35,9 +36,13 @@ pub fn layout_limits() -> LayoutLimits {
 }
 
 /// Persists layout changes from the UI thread without blocking it. Cheap to clone.
+///
+/// Each queue carries a revision that its task reports back once the write for it was
+/// attempted, so [`LayoutWriter::flush`] can wait for exactly the saves queued before it.
 #[derive(Clone)]
 pub struct LayoutWriter {
-    pending: watch::Sender<Option<LayoutPrefs>>,
+    pending: watch::Sender<(u64, Option<LayoutPrefs>)>,
+    written_layout: watch::Receiver<u64>,
     palette: watch::Sender<(u64, Vec<String>)>,
     written_palette: watch::Receiver<u64>,
 }
@@ -45,14 +50,16 @@ pub struct LayoutWriter {
 impl LayoutWriter {
     /// Starts the writer tasks on `handle`. They end when the writers are dropped.
     pub(super) fn spawn(settings: SettingsService, handle: &tokio::runtime::Handle) -> Self {
-        let (pending, mut latest) = watch::channel::<Option<LayoutPrefs>>(None);
+        let (pending, mut latest) = watch::channel::<(u64, Option<LayoutPrefs>)>((0, None));
+        let (written, written_layout) = watch::channel(0);
         let layout_settings = settings.clone();
         handle.spawn(async move {
             while latest.changed().await.is_ok() {
-                let Some(prefs) = *latest.borrow_and_update() else {
-                    continue;
-                };
-                write(&layout_settings, prefs).await;
+                let (revision, prefs) = *latest.borrow_and_update();
+                if let Some(prefs) = prefs {
+                    write(&layout_settings, prefs).await;
+                }
+                written.send_replace(revision);
             }
         });
         let (palette, mut latest) = watch::channel((0, Vec::new()));
@@ -66,6 +73,7 @@ impl LayoutWriter {
         });
         Self {
             pending,
+            written_layout,
             palette,
             written_palette,
         }
@@ -73,7 +81,10 @@ impl LayoutWriter {
 
     /// Queues `prefs` for writing, replacing any value not yet written.
     pub fn save(&self, prefs: LayoutPrefs) {
-        self.pending.send_replace(Some(prefs));
+        self.pending.send_modify(|(revision, pending)| {
+            *revision += 1;
+            *pending = Some(prefs);
+        });
     }
 
     /// Queues the latest palette recency without blocking the UI thread.
@@ -84,19 +95,19 @@ impl LayoutWriter {
         });
     }
 
-    /// Waits for the final palette write attempt after the UI event loop ends.
-    pub(super) async fn flush_palette(&self) {
-        let wanted = self.palette.borrow().0;
-        let mut written = self.written_palette.clone();
-        let flushed = tokio::time::timeout(
-            std::time::Duration::from_secs(1),
-            written.wait_for(|revision| *revision >= wanted),
-        )
-        .await;
-        if !matches!(flushed, Ok(Ok(_))) {
-            tracing::warn!("palette recency could not be flushed before shutdown");
-        }
+    /// Resolves once the layout and palette saves queued before this call were written (or
+    /// their write failed and was logged). Unbounded: the exit path wraps it in
+    /// [`super::ui_flush::flush_ui_writers`]'s time limit.
+    pub(super) async fn flush(&self) {
+        let layout = written_up_to(self.pending.borrow().0, self.written_layout.clone());
+        let palette = written_up_to(self.palette.borrow().0, self.written_palette.clone());
+        tokio::join!(layout, palette);
     }
+}
+
+/// Waits until `written` reports `wanted`; returns early if the writer task is gone.
+async fn written_up_to(wanted: u64, mut written: watch::Receiver<u64>) {
+    let _ = written.wait_for(|revision| *revision >= wanted).await;
 }
 
 async fn write_palette(settings: &SettingsService, recent: Vec<String>) {
@@ -187,6 +198,29 @@ mod tests {
     }
 
     #[test]
+    fn flush_writes_a_layout_saved_just_before_quit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SettingsStore::with_base_path(dir.path().to_path_buf());
+        let rt = runtime();
+        let writer = LayoutWriter::spawn(
+            SettingsService::new(store.clone(), dir.path().join("profiles")),
+            rt.handle(),
+        );
+        let changed = LayoutPrefs {
+            sidebar_collapsed: true,
+            inspector_width: 420,
+            console_drawer_height: 260,
+        };
+        writer.save(changed);
+        // No polling: the flush alone guarantees the write landed.
+        rt.block_on(writer.flush());
+        assert_eq!(read_startup_prefs_from(&store).layout, changed);
+
+        // Nothing pending: resolves at once.
+        rt.block_on(writer.flush());
+    }
+
+    #[test]
     fn palette_recency_survives_restart_and_preserves_unknown_settings() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = SettingsStore::with_base_path(dir.path().to_path_buf());
@@ -207,14 +241,14 @@ mod tests {
         let writer = LayoutWriter::spawn(service, rt.handle());
         writer.save_palette(vec!["route:settings".into()]);
         writer.save_palette(expected.clone());
-        rt.block_on(writer.flush_palette());
+        rt.block_on(writer.flush());
         assert_eq!(read_startup_prefs_from(&store).palette_recent, expected);
         assert!(std::fs::read_to_string(store.settings_path())
             .unwrap()
             .contains("future_key = true"));
 
         writer.save_palette(Vec::new());
-        rt.block_on(writer.flush_palette());
+        rt.block_on(writer.flush());
         assert!(read_startup_prefs_from(&store).palette_recent.is_empty());
     }
 
