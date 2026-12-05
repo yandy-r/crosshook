@@ -1,6 +1,6 @@
 # M2 desktop verification on E1
 
-The target release is **crosshook v0.7.0-alpha.2**. These checks ran on 2026-12-02 on E1: Omarchy (Arch Linux), kernel `7.2.15-4-omarchy`, AMD Radeon RX 9070 XT, two 3840×2160 displays at scale 1. They cover [YAN-2700](https://linear.app/itcn/issue/YAN-2700), [YAN-2702](https://linear.app/itcn/issue/YAN-2702), [YAN-2707](https://linear.app/itcn/issue/YAN-2707), [YAN-2723](https://linear.app/itcn/issue/YAN-2723) and [YAN-2696](https://linear.app/itcn/issue/YAN-2696). Steps that need a physical gamepad, a Steam Deck, a Plasma login or an ultrawide monitor are listed under [Needs Yandy](#needs-yandy).
+The target release is **crosshook v0.7.0-alpha.2**. These checks ran on 2026-12-02 on E1: Omarchy (Arch Linux), kernel `7.2.15-4-omarchy`, AMD Radeon RX 9070 XT, two 3840×2160 displays at scale 1. They cover [YAN-2700](https://linear.app/itcn/issue/YAN-2700), [YAN-2702](https://linear.app/itcn/issue/YAN-2702), [YAN-2707](https://linear.app/itcn/issue/YAN-2707), [YAN-2723](https://linear.app/itcn/issue/YAN-2723) and [YAN-2696](https://linear.app/itcn/issue/YAN-2696). Steps that need a physical gamepad, a Steam Deck, a Plasma login or an ultrawide monitor are listed under [Needs Yandy](#needs-yandy). The prefix dependency re-check (YAN-2839) is in [m2-prefix-deps-recheck.md](m2-prefix-deps-recheck.md).
 
 ## Setup
 
