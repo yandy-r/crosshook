@@ -81,7 +81,7 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 - [x] Menu items are observed widgets with Classic's labels; the menu itself gets a name with YAN-2788.
 - [ ] Screen-reader pass (Orca): YAN-867 (M2-14), YAN-899.
 - [x] Import from Steam status lines (scanning, importing, `N of M selected`, the summary) carry their text as the accessible name, and each stage and selection change is spoken through the shell `Announcer` (polite; a failed scan or import assertive), YAN-3124: `steam_import_a11y` gpui tests, `library::steam_import::tests_announce`.
-- [ ] Orca re-check of the Import from Steam announcements on g7: pending, tracked in YAN-3117 (needs a real GNOME session with Orca).
+- [x] Orca re-check of the Import from Steam announcements on g7 (YAN-3117, 2026-12-05; Orca 51.1 in a private headless GNOME Shell 51 session, real Steam library): opening speaks "Scanning Steam libraries…" then "9 of 9 selected"; a row toggle, Select all and Clear all speak the new count once, and five toggles within about 50 ms speak only the last count; Import speaks "Importing 9 games…" then the summary; the status node is named after its text and is read once. The per-game failures alert was dropped: Orca ignores a second `object:announcement` from one application within 100 ms, and the alert followed "Importing…" by 22 ms. The `Announcer` now keeps 150 ms between messages of its two regions (`LiveConfig::region_gap`), and the alert no longer reads "profile.."; after the fix Orca speaks it assertively. A failed scan cannot be produced with a real library; `tests_announce` covers its alert.
 
 ## Real display check
 

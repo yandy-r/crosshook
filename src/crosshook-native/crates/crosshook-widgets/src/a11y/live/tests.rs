@@ -16,10 +16,11 @@ fn shown(regions: &LiveRegions, politeness: crate::overlay::Politeness) -> Optio
 #[test]
 fn a_message_shows_at_once_with_a_fresh_sequence_number() {
     let t = Instant::now();
+    let gap = LiveConfig::default().region_gap;
     let mut regions = LiveRegions::default();
     assert_eq!(regions.announce("Profile saved", Polite, t), Outcome::Shown);
     assert_eq!(
-        regions.announce("Launch failed", Assertive, t),
+        regions.announce("Launch failed", Assertive, t + gap),
         Outcome::Shown
     );
     assert_eq!(shown(&regions, Polite), Some((0, "Profile saved")));
@@ -37,7 +38,10 @@ fn the_same_text_is_not_repeated_within_the_dedup_window() {
         Outcome::Duplicate
     );
     // The other region is separate.
-    assert_eq!(regions.announce("Saved", Assertive, t), Outcome::Shown);
+    assert_eq!(
+        regions.announce("Saved", Assertive, t + config.region_gap),
+        Outcome::Shown
+    );
     // After the window, the same text speaks again, as a new node.
     assert_eq!(
         regions.announce("Saved", Polite, t + config.dedup_window),
@@ -116,7 +120,7 @@ fn text_is_made_one_line_bounded_and_never_empty() {
     regions.announce("Line one\nline\ttwo", Assertive, t);
     assert_eq!(shown(&regions, Assertive), Some((0, "Line one line two")));
     let long = "x".repeat(MAX_MESSAGE_CHARS * 2);
-    regions.announce(&long, Polite, t);
+    regions.announce(&long, Polite, t + LiveConfig::default().region_gap);
     let text = &regions.current(Polite).expect("shown").text;
     assert!(
         text.chars().count() <= MAX_MESSAGE_CHARS + 1,
@@ -148,6 +152,87 @@ fn shown_tracks_both_regions() {
     let mut regions = LiveRegions::default();
     assert_eq!(regions.shown(), (None, None));
     regions.announce("A", Polite, t);
-    regions.announce("B", Assertive, t);
+    regions.announce("B", Assertive, t + LiveConfig::default().region_gap);
     assert_eq!(regions.shown(), (Some(0), Some(1)));
+}
+
+/// Orca drops a second `object:announcement` from one application that arrives within 100 ms
+/// of the first (`event_manager.py`, "multiple instances in short time"), whichever region
+/// sent it.
+const ORCA_SPAM_WINDOW: Duration = Duration::from_millis(100);
+
+#[test]
+fn the_region_gap_clears_orcas_spam_window() {
+    assert!(LiveConfig::default().region_gap > ORCA_SPAM_WINDOW);
+}
+
+#[test]
+fn a_message_in_the_other_region_waits_for_the_region_gap() {
+    // The Import from Steam failure path: the polite "Importing" line, then the per-game
+    // failures as an alert 20 ms later, then the polite summary.
+    let t = Instant::now();
+    let config = LiveConfig::default();
+    let mut regions = LiveRegions::new(config);
+    assert_eq!(
+        regions.announce("Importing 9 games…", Polite, t),
+        Outcome::Shown
+    );
+    assert_eq!(
+        regions.announce(
+            "Crimson Desert: could not save the profile.",
+            Assertive,
+            t + ms(20)
+        ),
+        Outcome::Queued
+    );
+    assert_eq!(regions.next_deadline(), Some(t + config.region_gap));
+    assert!(!regions.advance(t + config.region_gap - ms(1)));
+    assert_eq!(regions.current(Assertive), None);
+    assert!(regions.advance(t + config.region_gap));
+    assert_eq!(
+        shown(&regions, Assertive),
+        Some((1, "Crimson Desert: could not save the profile."))
+    );
+    // The summary waits for its own region's interval, which is later than the gap.
+    assert_eq!(
+        regions.announce(
+            "Created 0 profiles, skipped 0, failed 9.",
+            Polite,
+            t + ms(400)
+        ),
+        Outcome::Queued
+    );
+    assert_eq!(regions.next_deadline(), Some(t + config.min_interval));
+    assert!(regions.advance(t + config.min_interval));
+    assert_eq!(
+        shown(&regions, Polite),
+        Some((2, "Created 0 profiles, skipped 0, failed 9."))
+    );
+}
+
+#[test]
+fn when_both_regions_wait_the_alert_shows_first_and_the_status_after_the_gap() {
+    let t = Instant::now();
+    let config = LiveConfig::default();
+    let mut regions = LiveRegions::new(config);
+    regions.announce("Scanning", Polite, t);
+    regions.announce("Scan failed", Assertive, t + config.region_gap);
+    assert_eq!(
+        regions.announce("0 of 0 selected", Polite, t + ms(200)),
+        Outcome::Queued
+    );
+    assert_eq!(
+        regions.announce("Steam library unreadable", Assertive, t + ms(210)),
+        Outcome::Queued
+    );
+    let both_free = t + config.region_gap + config.min_interval;
+    assert!(regions.advance(both_free));
+    assert_eq!(
+        shown(&regions, Assertive),
+        Some((2, "Steam library unreadable"))
+    );
+    assert_eq!(shown(&regions, Polite), Some((0, "Scanning")));
+    assert_eq!(regions.next_deadline(), Some(both_free + config.region_gap));
+    assert!(regions.advance(both_free + config.region_gap));
+    assert_eq!(shown(&regions, Polite), Some((3, "0 of 0 selected")));
 }

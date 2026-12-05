@@ -196,7 +196,8 @@ impl SteamImportModel {
 
     /// What a screen reader hears at once (Classic's `role="alert"`): the
     /// scan or import error, or each game whose profile could not be
-    /// written, as `game: error.` lines. `None` when nothing failed.
+    /// written, as `game: error.` lines (one period, also when the error
+    /// already ends with one). `None` when nothing failed.
     #[must_use]
     pub fn alert(&self) -> Option<String> {
         if let Some(error) = self.error() {
@@ -206,7 +207,7 @@ impl SteamImportModel {
         (!failed.is_empty()).then(|| {
             failed
                 .iter()
-                .map(|(game, error)| format!("{game}: {error}."))
+                .map(|(game, error)| format!("{game}: {}.", error.trim_end_matches('.')))
                 .collect::<Vec<_>>()
                 .join(" ")
         })
