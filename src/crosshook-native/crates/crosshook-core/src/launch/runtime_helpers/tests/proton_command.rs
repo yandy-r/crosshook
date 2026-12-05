@@ -322,7 +322,19 @@ fn lifecycle_proton_command_native_runs_proton_with_env_applied() {
 
     assert_eq!(command.as_std().get_program(), "/opt/proton/proton");
     assert_eq!(command_args(&command), vec!["run".to_string()]);
-    assert_eq!(command_envs(&command), env);
+    // The child env is cleared (YAN-1757): explicit envs are the builder's
+    // plus allow-listed session variables only; see
+    // `platform::tests::isolated_env` for the exact spawned environment.
+    let explicit = command_envs(&command);
+    for (key, value) in &env {
+        assert_eq!(explicit.get(key), Some(value), "builder env {key}");
+    }
+    for key in explicit.keys().filter(|key| !env.contains_key(*key)) {
+        assert!(
+            crate::platform::tests::isolated_env::is_session_passthrough_key(key),
+            "unexpected explicit env {key}"
+        );
+    }
     assert_eq!(command.as_std().get_current_dir(), None);
 }
 

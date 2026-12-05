@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -7,7 +6,7 @@ use tokio::process::Command;
 use super::proton_wine::ProtonWine;
 use crate::launch::runtime_helpers::{host_environment_map, resolve_wine_prefix_path};
 use crate::platform::{
-    host_command_with_env_and_directory_lifecycle_inner, is_flatpak, normalize_flatpak_host_path,
+    host_command_with_isolated_env_lifecycle_inner, is_flatpak, normalize_flatpak_host_path,
 };
 use crate::prefix_deps::{PrefixDepsError, PrefixDepsTool};
 
@@ -84,12 +83,11 @@ pub(super) fn build_prefix_dep_command_with(
         "WINEPREFIX".to_string(),
         resolved_prefix.to_string_lossy().into_owned(),
     );
-    let command = host_command_with_env_and_directory_lifecycle_inner(
+    let command = host_command_with_isolated_env_lifecycle_inner(
         &normalized_binary,
         &environment,
         None,
         flatpak,
-        &BTreeMap::new(),
     );
     Ok((command, resolved_prefix))
 }

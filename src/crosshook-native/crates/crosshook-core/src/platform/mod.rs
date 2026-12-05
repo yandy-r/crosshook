@@ -16,6 +16,7 @@ mod env;
 mod gateway;
 mod gpu;
 mod host_display;
+mod host_env_policy;
 mod host_fs;
 mod host_view;
 pub mod inherited_env;
@@ -63,8 +64,10 @@ pub use steam_deck::{
 pub use xdg::override_xdg_for_flatpak_host_access;
 
 pub(crate) use env::{EnvSink, SystemEnv};
+#[cfg(test)]
+pub(crate) use gateway::host_command_with_env_and_directory_lifecycle_inner;
 pub(crate) use gateway::{
-    host_command_with_env_and_directory_inner, host_command_with_env_and_directory_lifecycle_inner,
+    host_command_with_env_and_directory_inner, host_command_with_isolated_env_lifecycle_inner,
     host_std_command_lifecycle_with, is_safe_host_path_lookup_name,
 };
 pub(crate) use host_fs::{host_read_file_bytes_bounded, run_bounded};

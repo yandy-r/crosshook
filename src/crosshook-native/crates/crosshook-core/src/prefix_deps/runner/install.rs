@@ -42,7 +42,8 @@ impl PreparedPrefixDependencyInstall {
 /// - validate_protontricks_verbs() called first
 /// - Per-verb .arg() calls (never joined)
 /// - Flag-like and malformed verbs rejected before argv construction
-/// - apply_host_environment() used (NOT env_clear())
+/// - Isolated host environment (`host_command_with_isolated_env_lifecycle_inner`:
+///   builder env plus the session allow-list, nothing else inherited)
 /// - .kill_on_drop(true)
 /// - Prefix path normalized via resolve_wine_prefix_path()
 /// - pfx/ existence check

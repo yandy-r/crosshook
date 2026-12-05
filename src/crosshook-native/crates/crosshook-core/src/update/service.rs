@@ -148,6 +148,10 @@ fn is_windows_executable(path: &Path) -> bool {
 mod host_view_tests;
 
 #[cfg(test)]
+#[path = "env_isolation_tests.rs"]
+mod env_isolation_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;

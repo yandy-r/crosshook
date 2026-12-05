@@ -406,3 +406,27 @@ fn resolve_prefix_root_without_override_falls_through_to_base_dirs() {
         result.display()
     );
 }
+
+#[tokio::test]
+async fn install_command_native_child_env_is_isolated() {
+    use crate::platform::tests::isolated_env::{
+        assert_isolated_job_env, spawned_env, write_env_dump_script, HOST_ENV_KEYS,
+        OPTIONAL_HOST_ENV_KEYS,
+    };
+    let temp_dir = tempdir().expect("temp dir");
+    let mut request = valid_request(temp_dir.path());
+    request.proton_path = write_env_dump_script(&temp_dir.path().join("env-proton"))
+        .to_string_lossy()
+        .into_owned();
+    let prefix_path = PathBuf::from(&request.prefix_path);
+
+    let child_env = spawned_env(build_install_command(&request, &prefix_path, false)).await;
+
+    let required = [HOST_ENV_KEYS, &["WINEPREFIX", "STEAM_COMPAT_DATA_PATH"]].concat();
+    let optional = [
+        OPTIONAL_HOST_ENV_KEYS,
+        &["STEAM_COMPAT_CLIENT_INSTALL_PATH"],
+    ]
+    .concat();
+    assert_isolated_job_env(&child_env, &required, &optional);
+}
