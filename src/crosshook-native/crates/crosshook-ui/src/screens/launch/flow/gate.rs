@@ -175,6 +175,10 @@ impl LaunchFlow {
     }
 }
 
+/// Path-free text for a check or install that winetricks cannot run because
+/// the profile has no usable Proton build (`Validation { field: "proton_path" }`).
+pub const MSG_PROTON_BUILD_REQUIRED: &str = "winetricks must run with this profile's Proton build, never the system Wine. Set this profile's Proton path to an installed Proton build, then try again.";
+
 /// Path-free text for an install that did not start.
 pub fn install_error_text(refusal: InstallRefusal) -> &'static str {
     match refusal {
@@ -186,6 +190,7 @@ pub fn install_error_text(refusal: InstallRefusal) -> &'static str {
         InstallRefusal::NoTool => {
             "No dependency install tool (winetricks or protontricks) is available."
         }
+        InstallRefusal::NoProtonBuild => MSG_PROTON_BUILD_REQUIRED,
         InstallRefusal::Other => "The dependency install could not start.",
     }
 }

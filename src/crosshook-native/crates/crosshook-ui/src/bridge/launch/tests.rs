@@ -90,6 +90,13 @@ fn install_errors_are_classified_without_their_text() {
         InstallRefusal::NoTool
     );
     assert_eq!(
+        install_refusal(&ServiceError::validation(
+            "proton_path",
+            "winetricks must run with this profile's Proton build"
+        )),
+        InstallRefusal::NoProtonBuild
+    );
+    assert_eq!(
         install_refusal(&error(ServiceErrorKind::Io, "spawn failed")),
         InstallRefusal::Other
     );

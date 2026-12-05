@@ -186,6 +186,9 @@ pub enum InstallRefusal {
     Offline,
     /// No winetricks or protontricks binary is available.
     NoTool,
+    /// winetricks has no usable Proton build: the profile's Proton path is
+    /// empty or names a build without `wine` and `wineserver`.
+    NoProtonBuild,
     /// Anything else.
     Other,
 }
@@ -205,6 +208,9 @@ pub fn install_refusal(error: &ServiceError) -> InstallRefusal {
         {
             InstallRefusal::NoTool
         }
+        K::Validation {
+            field: "proton_path",
+        } => InstallRefusal::NoProtonBuild,
         _ => InstallRefusal::Other,
     }
 }
