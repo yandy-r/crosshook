@@ -61,6 +61,8 @@ A bundle built from this branch (`./scripts/build-flatpak.sh --rebuild --strict`
 
 The remaining `/home/yandy/…` paths are the real user's Steam library, the throwaway prefixes and umu candidates that the probe builds from `$USER`. They are outside the test `HOME`, so they would be redacted in a normal install, where `HOME` is the user's home.
 
+The review follow-up that moved redaction into the bundle writer (every entry, after secret scrubbing) was checked by the `crosshook-core` diagnostics tests only; the bundle above was built before it.
+
 ## Tools installed
 
 `python-pyfuse3` (Arch `extra`, with `python-trio`) for the slow FUSE prefixes. The NVIDIA 615.78.08 GL extension was copied from the user Flatpak installation into the isolated `FLATPAK_USER_DIR`.
