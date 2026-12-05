@@ -405,3 +405,34 @@ fn the_controller_opens_reviews_and_cancels_the_dialog(cx: &mut TestAppContext) 
     assert_eq!(focused(&view, cx).as_deref(), Some(TOOLBAR));
     assert!(fake.0.borrow().imports.is_empty());
 }
+
+/// Importing from the empty library replaces the empty state with the new card, so the button
+/// that opened the dialog is gone when it closes; focus must still land on a live Library
+/// control (Classic falls back to the toolbar's Import from Steam).
+#[gpui::test]
+fn closing_after_an_import_from_the_empty_library_keeps_focus_on_the_page(cx: &mut TestAppContext) {
+    let fake = SteamFake::default();
+    let (view, cx, harness) = open_with(cx, Backend::default(), fake.clone());
+    focus(&view, cx, EMPTY);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let prefix = dialog_prefix(&view, cx);
+    assert!(press(&view, cx, &prefix, CONFIRM));
+    assert_eq!(stage(&view, cx), SteamImportStage::Results);
+    harness
+        .backend
+        .borrow_mut()
+        .cards
+        .push(card("steam-9999010", "Synthetic Odyssey", "9999010"));
+    harness
+        .events
+        .send(UiEvent::ProfilesChanged {
+            names: Vec::new(),
+            favorite_only: false,
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(press(&view, cx, &prefix, CLOSE));
+    assert_eq!(depth(&view, cx), 0);
+    assert_eq!(focused(&view, cx).as_deref(), Some(TOOLBAR));
+}

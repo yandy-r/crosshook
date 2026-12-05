@@ -63,7 +63,8 @@ pub(super) fn body(
                     let screen = screen.read(cx);
                     (screen.overlays.clone(), screen.add_game.clone())
                 };
-                let import_steam = super::steam_import::open_action(screen, cx);
+                let import_steam =
+                    super::steam_import::open_action(screen, EMPTY_IMPORT_STEAM_ID, cx);
                 empty_library(theme, &overlays, add_game, import_steam, focus, window, cx)
             } else if len == 0 {
                 message(theme, "No games match your search or filters.")
@@ -377,6 +378,9 @@ fn message(theme: &Theme, text: &'static str) -> AnyElement {
         .into_any_element()
 }
 
+/// Focus id of the empty library's Import from Steam button.
+pub(super) const EMPTY_IMPORT_STEAM_ID: &str = "library.empty.import-steam";
+
 /// "Add your first game" (Classic `crosshook-library-empty`).
 fn empty_library(
     theme: &Theme,
@@ -395,7 +399,7 @@ fn empty_library(
             add_game,
         ),
         (
-            "library.empty.import-steam",
+            EMPTY_IMPORT_STEAM_ID,
             "Import from Steam",
             ButtonVariant::Secondary,
             import_steam,

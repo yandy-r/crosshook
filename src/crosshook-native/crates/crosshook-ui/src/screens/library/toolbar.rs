@@ -183,7 +183,7 @@ pub(super) fn build(
             IMPORT_STEAM_ID,
             "Import from Steam",
             ButtonVariant::Secondary,
-            super::steam_import::open_action(screen, cx),
+            super::steam_import::open_action(screen, IMPORT_STEAM_ID, cx),
         ),
         (ADD_GAME_ID, "Add game", ButtonVariant::Primary, add_game),
     ]

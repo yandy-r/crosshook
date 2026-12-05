@@ -16,7 +16,7 @@ use crosshook_view_model::library::steam_import::{
     SteamImportEffect, SteamImportIntent, SteamImportModel, SteamImportStage, SCANNING_TEXT, TITLE,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
-use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec};
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
@@ -26,6 +26,8 @@ use gpui::{
     Window,
 };
 
+use super::states::EMPTY_IMPORT_STEAM_ID as EMPTY_LIBRARY_ID;
+use super::toolbar::IMPORT_STEAM_ID;
 use super::{steam_import_rows, AddGameFn, LibraryScreen};
 use crate::bridge::{call, SteamImportPort};
 use crate::screens::profiles::dialogs;
@@ -60,6 +62,14 @@ pub(super) struct Slot {
     pub(super) diagnostics_open: Rc<Cell<bool>>,
     /// Whether this stage already asked for one frame to put focus back on Cancel or Close.
     focus_retry: Rc<Cell<bool>>,
+    /// The button that opened the dialog.
+    opener: Option<&'static str>,
+    /// A control to focus on the next frame: the toolbar's Import from Steam, when the empty
+    /// library's button opened the dialog and is gone once it closes (Classic
+    /// `importButtonRef` fallback).
+    pub(super) refocus: Option<&'static str>,
+    /// The refocus to apply once the overlay has closed and restored its own focus.
+    pending_refocus: Option<&'static str>,
 }
 
 impl Slot {
@@ -72,21 +82,46 @@ impl Slot {
             skipped_open: Rc::default(),
             diagnostics_open: Rc::default(),
             focus_retry: Rc::default(),
+            opener: None,
+            refocus: None,
+            pending_refocus: None,
         }
     }
 }
 
-/// The action of an Import from Steam button: opens the dialog. `None` (a disabled seam) when
-/// the host gave the Library no port.
-pub(super) fn open_action(screen: &Entity<LibraryScreen>, cx: &App) -> Option<AddGameFn> {
+/// The action of the Import from Steam button `opener`: opens the dialog. `None` (a disabled
+/// seam) when the host gave the Library no port.
+pub(super) fn open_action(
+    screen: &Entity<LibraryScreen>,
+    opener: &'static str,
+    cx: &App,
+) -> Option<AddGameFn> {
     screen.read(cx).steam_import.port.as_ref()?;
     let weak = screen.downgrade();
     Some(Rc::new(move |_, cx| {
         weak.update(cx, |screen, cx| {
+            if !screen.steam_import.model.dialog_open() {
+                screen.steam_import.opener = Some(opener);
+            }
             screen.send_steam_import(SteamImportIntent::Open, cx);
         })
         .ok();
     }))
+}
+
+/// Applies a pending refocus (see [`Slot::refocus`]) on the frame being built. The focus layer
+/// runs a request at the start of the next frame, so one more frame is asked for.
+pub(super) fn apply_refocus(
+    screen: &Entity<LibraryScreen>,
+    focus: &mut FocusLayer,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let pending = screen.update(cx, |screen, _| screen.steam_import.refocus.take());
+    if let Some(id) = pending {
+        focus.request_focus_and_reveal(FocusId::from(id));
+        window.defer(cx, |window, _| window.refresh());
+    }
 }
 
 fn unavailable() -> ServiceError {
@@ -107,6 +142,12 @@ impl LibraryScreen {
         let opening = intent == SteamImportIntent::Open && !self.steam_import.model.dialog_open();
         let stage = self.steam_import.model.stage();
         let effects = self.steam_import.model.reduce(intent);
+        if stage != SteamImportStage::Idle && !self.steam_import.model.dialog_open() {
+            let opener = self.steam_import.opener.take();
+            if opener == Some(EMPTY_LIBRARY_ID) && !self.vm.has_no_profiles() {
+                self.steam_import.pending_refocus = Some(IMPORT_STEAM_ID);
+            }
+        }
         if opening {
             self.steam_import.skipped_open.set(false);
             self.steam_import.diagnostics_open.set(false);
@@ -160,7 +201,24 @@ impl LibraryScreen {
             (false, Some(id)) => {
                 self.steam_import.modal = None;
                 let overlays = self.overlays.clone();
-                cx.defer(move |cx| overlays.close(id, cx));
+                let refocus = self.steam_import.pending_refocus.take();
+                let weak = cx.weak_entity();
+                cx.defer(move |cx| {
+                    overlays.close(id, cx);
+                    if refocus.is_some() {
+                        weak.update(cx, |screen, cx| {
+                            screen.steam_import.refocus = refocus;
+                            cx.notify();
+                        })
+                        .ok();
+                    }
+                });
+            }
+            // The overlay host closed it already (and restored its focus).
+            (false, None) => {
+                if let Some(refocus) = self.steam_import.pending_refocus.take() {
+                    self.steam_import.refocus = Some(refocus);
+                }
             }
             _ => {}
         }
@@ -182,9 +240,14 @@ impl LibraryScreen {
                     })
                     .ok();
             })
-            .on_dismiss(move |_, _, _, cx| {
+            .on_dismiss(move |id, _, _, cx| {
                 dismiss
                     .update(cx, |screen, cx| {
+                        // A dismissal reported after the flow closed and reopened belongs to
+                        // the old overlay: it must not close the new one.
+                        if screen.steam_import.modal != Some(id) {
+                            return;
+                        }
                         screen.steam_import.modal = None;
                         screen.send_steam_import(SteamImportIntent::Close, cx);
                     })

@@ -438,6 +438,7 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
+    steam_import::apply_refocus(screen, focus, window, cx);
     let toolbar = toolbar::build(screen, &theme, focus, window, cx);
     let body = states::body(screen, &theme, focus, window, cx);
     div()
