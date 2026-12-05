@@ -1,13 +1,15 @@
 //! Prefix Dependencies defaults (Classic `PrefixDependenciesSection`):
 //! winetricks/protontricks binary and first-launch auto-install.
 
+use crosshook_view_model::settings::live_lists::protontricks_status;
 use crosshook_view_model::settings::{PageIntent, SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
-use crosshook_widgets::theme::Theme;
+use crosshook_widgets::parts::{observed, text_line};
+use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
+use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, Window,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::SettingsScreen;
@@ -48,8 +50,26 @@ impl SettingsScreen {
             .child(div().flex_1().child(input))
             .child(browse)
             .into_any_element();
-        let rows = vec![
-            path_row,
+        let mut rows = vec![path_row];
+        // Classic's detection line: shown once detection answers, hidden
+        // when it failed.
+        if let Some((found, text)) = protontricks_status(self.vm.live()) {
+            let token = if found {
+                ColorToken::Success
+            } else {
+                ColorToken::Warning
+            };
+            // `aria-live="polite"` in Classic: a named Status line.
+            rows.push(observed(
+                div()
+                    .id("settings.prefix-deps.detection")
+                    .role(gpui::Role::Status)
+                    .aria_label(text.clone())
+                    .text_color(theme.color(token))
+                    .child(text_line(theme, TextRole::Caption, &text)),
+            ));
+        }
+        rows.push(
             self.checkbox_row(
                 "settings.prefix-deps.auto-install",
                 "Auto-install prefix dependencies on first launch",
@@ -61,7 +81,7 @@ impl SettingsScreen {
                 window,
                 cx,
             ),
-        ];
+        );
         self.section_card(
             theme,
             "Prefix Dependencies",

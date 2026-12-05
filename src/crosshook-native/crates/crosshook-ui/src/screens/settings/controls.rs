@@ -3,6 +3,7 @@
 //! builder reads the current draft value and turns the primitive's
 //! change into a `PageIntent::Edit` dispatch.
 
+use crosshook_view_model::settings::live_lists::ChoiceList;
 use crosshook_view_model::settings::{PageIntent, SettingsEdit};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, Select, SelectOption, TextInput};
@@ -87,6 +88,56 @@ impl SettingsScreen {
             frame = frame.help(help);
         }
         frame.child(select).into_any_element()
+    }
+
+    /// A select over a live [`ChoiceList`] (Proton Manager defaults):
+    /// string values, per-option and whole-select disabling, and the
+    /// list's "currently unavailable" note under the control.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn live_select_row(
+        &mut self,
+        id: &'static str,
+        label: &'static str,
+        list: ChoiceList,
+        saved: &str,
+        help: &'static str,
+        make_edit: fn(String) -> SettingsEdit,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = list.selected(saved.trim());
+        let options: Vec<SelectOption<String>> = list
+            .options
+            .iter()
+            .map(|c| SelectOption::new(c.value.clone(), c.label.clone()).disabled(c.disabled))
+            .collect();
+        let selected = selected.map(|i| options[i].value.clone());
+        let state = self.selects[id].clone();
+        let view = cx.weak_entity();
+        let select = Select::new(id, &state, options, selected.as_ref())
+            .label(label)
+            .disabled(list.disabled)
+            .on_change(move |value: &String, _, cx| {
+                let value = value.clone();
+                view.update(cx, |view, cx| view.edit(make_edit(value), cx))
+                    .ok();
+            })
+            .build(focus, window, cx);
+        let mut frame = Field::new(id, label);
+        if !help.is_empty() {
+            frame = frame.help(help);
+        }
+        let mut frame = frame.child(select);
+        if let Some(note) = list.note {
+            let theme = Theme::global(cx);
+            frame = frame.child(crosshook_widgets::parts::text_line(
+                theme,
+                TextRole::Caption,
+                note,
+            ));
+        }
+        frame.into_any_element()
     }
 
     /// A checkbox row with the label and help under the box (Classic's
@@ -250,11 +301,11 @@ impl SettingsScreen {
                     .min_w(theme.spacing(160.0))
                     .child(label),
             )
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .child(SharedString::from(value)),
-            )
+            .child(crosshook_widgets::parts::text_line(
+                theme,
+                TextRole::Body,
+                &value,
+            ))
             .into_any_element()
     }
 

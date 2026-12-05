@@ -13,6 +13,7 @@
 
 pub mod diagnostics;
 pub mod launchers;
+pub mod live_lists;
 pub mod page;
 pub mod page_model;
 pub mod page_patch;

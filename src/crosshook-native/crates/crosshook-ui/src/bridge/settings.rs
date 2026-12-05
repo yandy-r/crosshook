@@ -19,6 +19,7 @@ use crosshook_core::settings::{
     ControllerMode, HighContrastPreference, ReducedMotionPreference, UmuDatabaseLookupPreference,
     UmuPreference, UI_CONSOLE_DRAWER_HEIGHT_DEFAULT, UI_INSPECTOR_WIDTH_DEFAULT,
 };
+use crosshook_view_model::settings::live_lists::LiveData;
 use crosshook_view_model::settings::{
     ContrastChoice, ControllerChoice, DensityChoice, LogFilter, MotionChoice, PageEffect,
     PageIntent, RecentFiles, RendererChoice, RendererInfo, RendererSource, RunnerChoice, SaveId,
@@ -36,6 +37,7 @@ use crate::platform::renderer::{Renderer, RequestSource};
 mod diagnostics;
 mod host;
 mod launchers;
+mod live;
 mod storage;
 mod writer;
 
@@ -65,6 +67,8 @@ pub trait SettingsPort: 'static {
     fn clear_recent(&self) -> LocalFuture<Result<(), ServiceError>>;
     /// Clears only the `[ui]` layout keys.
     fn reset_layout(&self) -> LocalFuture<Result<(), ServiceError>>;
+    /// Runtime-only lists: Proton providers, install roots, detection.
+    fn live_data(&self) -> LocalFuture<LiveData>;
 }
 
 /// Production [`SettingsPort`] over the bootstrapped app.
@@ -80,6 +84,12 @@ impl AppSettings {
 }
 
 impl SettingsPort for AppSettings {
+    fn live_data(&self) -> LocalFuture<LiveData> {
+        let work = self.session.run(live::load_live_data(self.session.clone()));
+        // A shut-down runtime answers with every list unknown.
+        Box::pin(async move { work.await.unwrap_or_default() })
+    }
+
     fn load(&self) -> LocalFuture<Result<SettingsSnapshot, ServiceError>> {
         let work = self.session.run(load_snapshot(self.session.clone()));
         Box::pin(async move { work.await? })
@@ -527,6 +537,10 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
             PageEffect::ClearRecentFiles => {
                 let clear = self.port.clear_recent();
                 Box::pin(async move { Some(PageIntent::RecentCleared(clear.await)) })
+            }
+            PageEffect::LoadLiveData => {
+                let live = self.port.live_data();
+                Box::pin(async move { Some(PageIntent::LiveDataLoaded(live.await)) })
             }
             PageEffect::ResetLayout => {
                 let reset = self.port.reset_layout();

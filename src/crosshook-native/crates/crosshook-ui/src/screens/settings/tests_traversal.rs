@@ -34,6 +34,7 @@ const APPEARANCE: &[&str] = &[
     "settings.appearance.log-filter",
     "settings.appearance.console-expanded",
     "settings.appearance.recent-limit",
+    "settings.appearance.refresh-recent",
     "settings.appearance.clear-recent",
     "settings.appearance.reset-layout",
 ];

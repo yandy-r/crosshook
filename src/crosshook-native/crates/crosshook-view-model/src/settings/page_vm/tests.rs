@@ -384,3 +384,31 @@ fn gameid_lookup_saves_and_rebaselines_in_advanced() {
         .reduce(PageIntent::Edit(SettingsEdit::UmuLookup(true)))
         .is_empty());
 }
+
+#[test]
+fn refresh_reloads_settings_and_live_lists_and_keeps_the_last_live_answer() {
+    use super::super::live_lists::{LiveData, ToolDetection};
+    let mut vm = loaded_vm();
+    assert_eq!(vm.live(), None);
+    assert_eq!(
+        vm.reduce(PageIntent::Refresh),
+        vec![PageEffect::Load, PageEffect::LoadLiveData]
+    );
+    let data = LiveData {
+        providers: Some(Vec::new()),
+        roots: None,
+        protontricks: Some(ToolDetection::NotFound),
+    };
+    assert!(vm
+        .reduce(PageIntent::LiveDataLoaded(data.clone()))
+        .is_empty());
+    assert_eq!(vm.live(), Some(&data));
+    // A settings reload never drops the live lists.
+    vm.reduce(PageIntent::Loaded(snapshot()));
+    assert_eq!(vm.live(), Some(&data));
+    // Live answers carry no save: the drafts stay pristine.
+    assert_eq!(
+        vm.save_state(SettingsSection::ProtonDefaults),
+        SectionSave::Idle
+    );
+}

@@ -3,6 +3,7 @@
 //! debounce) lives in the bridge, which coalesces the
 //! [`PageEffect::SaveSection`] effects this model emits immediately.
 
+use super::live_lists::LiveData;
 use super::page::{
     ContrastChoice, ControllerChoice, DensityChoice, MotionChoice, RendererChoice, RendererSource,
     RunnerChoice, SettingsSection,
@@ -509,6 +510,11 @@ pub enum PageIntent {
     SteamKeyFinished(Result<bool, ServiceError>, Secret),
     /// Clear the recent-files lists.
     ClearRecentFiles,
+    /// Reload the settings, recent files and live lists (Classic's
+    /// Refresh button).
+    Refresh,
+    /// Result of [`PageEffect::LoadLiveData`] (runtime-only lists).
+    LiveDataLoaded(LiveData),
     /// Result of [`PageEffect::ClearRecentFiles`].
     RecentCleared(Result<(), ServiceError>),
     /// Reset layout preferences (layout keys only).
@@ -566,6 +572,10 @@ pub enum PageEffect {
     },
     /// Clear every recent-files list.
     ClearRecentFiles,
+    /// Fetch the runtime-only lists: Proton providers, install roots and
+    /// winetricks/protontricks detection; answer with
+    /// [`PageIntent::LiveDataLoaded`].
+    LoadLiveData,
     /// Clear only the `[ui]` layout keys (widths, sidebar, palette,
     /// panes); every other key is preserved.
     ResetLayout,

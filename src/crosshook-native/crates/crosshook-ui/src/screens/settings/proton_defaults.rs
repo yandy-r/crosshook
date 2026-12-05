@@ -1,7 +1,10 @@
 //! Proton Manager defaults (Classic `ProtonManagerDefaultsSection`):
-//! provider, install root and catalog behaviour. Provider/root lists
-//! come from settings text here; the Manager page owns live catalogs.
+//! provider, install root and catalog behaviour. The provider and
+//! install-root selects list the live catalog and trusted roots the
+//! page fetched (runtime-only), with Classic's Auto entries and
+//! "saved but unavailable" fallback.
 
+use crosshook_view_model::settings::live_lists::{install_root_choices, provider_choices};
 use crosshook_view_model::settings::{SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::theme::Theme;
@@ -18,26 +21,26 @@ impl SettingsScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let draft = self.vm.draft().clone();
+        let live_data = self.vm.live().cloned();
+        let live = live_data.as_ref();
         let rows = vec![
-            self.text_row(
+            self.live_select_row(
                 "settings.proton.provider",
                 "Default provider",
-                draft.proton_provider.clone(),
-                "ge-proton",
+                provider_choices(live, &draft.proton_provider),
+                &draft.proton_provider,
                 "These settings control the native Proton download manager. They do not affect the legacy ProtonUp-Qt advisory suggestions.",
-                None,
                 SettingsEdit::ProtonProvider,
                 focus,
                 window,
                 cx,
             ),
-            self.text_row(
+            self.live_select_row(
                 "settings.proton.install-root",
                 "Default install root",
-                draft.proton_install_root.clone(),
-                "Empty = auto-pick writable root",
+                install_root_choices(live, &draft.proton_install_root),
+                &draft.proton_install_root,
                 "",
-                None,
                 SettingsEdit::ProtonInstallRoot,
                 focus,
                 window,

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use super::live_lists::LiveData;
 use super::page::SettingsSection;
 use super::page_model::{
     PageEffect, PageIntent, SaveId, SectionSave, SettingsDraft, SettingsEdit, SettingsPatch,
@@ -37,6 +38,8 @@ pub struct SettingsPageModel {
     notice: Option<String>,
     load_error: Option<String>,
     loaded: bool,
+    /// Latest live lists (runtime-only); `None` before the first answer.
+    live: Option<LiveData>,
 }
 
 impl Default for SettingsPageModel {
@@ -64,6 +67,7 @@ impl SettingsPageModel {
             notice: None,
             load_error: None,
             loaded: false,
+            live: None,
         }
     }
 
@@ -90,6 +94,11 @@ impl SettingsPageModel {
     /// Load failure banner text, when loading failed.
     pub fn load_error(&self) -> Option<&str> {
         self.load_error.as_deref()
+    }
+
+    /// Live provider/root lists and detection, once fetched.
+    pub fn live(&self) -> Option<&LiveData> {
+        self.live.as_ref()
     }
 
     /// Transient page notice (layout reset, recent files cleared).
@@ -316,6 +325,11 @@ impl ViewModel for SettingsPageModel {
                 Vec::new()
             }
             PageIntent::ClearRecentFiles => vec![PageEffect::ClearRecentFiles],
+            PageIntent::Refresh => vec![PageEffect::Load, PageEffect::LoadLiveData],
+            PageIntent::LiveDataLoaded(data) => {
+                self.live = Some(data);
+                Vec::new()
+            }
             PageIntent::RecentCleared(result) => {
                 match result {
                     Ok(()) => {

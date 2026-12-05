@@ -7,6 +7,7 @@ use std::future::ready;
 use std::rc::Rc;
 
 use crosshook_view_model::error::{ServiceError, ServiceErrorKind};
+use crosshook_view_model::settings::live_lists::LiveData;
 use crosshook_view_model::settings::{
     ContrastChoice, ControllerChoice, MotionChoice, PageEffect, PageIntent, RendererChoice,
     RunnerChoice, SectionSave, SettingsPageModel, SettingsPatch, SettingsSection, SettingsSnapshot,
@@ -30,6 +31,8 @@ pub(super) struct PageLog {
     pub(super) load_fail: Option<&'static str>,
     /// Snapshot returned by loads and successful section saves.
     pub(super) snapshot: SettingsSnapshot,
+    /// Live lists answer; `None` answers with the shared fixture.
+    pub(super) live: Option<LiveData>,
 }
 
 /// The page's effect runner: loads defaults and answers each section save
@@ -55,6 +58,9 @@ impl EffectRunner<SettingsPageModel> for FakeService {
                     None => Ok(log.snapshot.clone()),
                 },
             }),
+            PageEffect::LoadLiveData => Some(PageIntent::LiveDataLoaded(
+                log.live.clone().unwrap_or_else(super::tests::live_fixture),
+            )),
             PageEffect::SaveSteamKey { ref key } => Some(PageIntent::SteamKeyFinished(
                 Ok(key.is_some()),
                 key.clone().unwrap_or_default(),
@@ -90,7 +96,7 @@ pub(super) fn open_page_with(
 }
 
 /// The patches of every save the page sent for `section`, in order.
-fn patches(log: &Rc<RefCell<PageLog>>, wanted: SettingsSection) -> Vec<SettingsPatch> {
+pub(super) fn patches(log: &Rc<RefCell<PageLog>>, wanted: SettingsSection) -> Vec<SettingsPatch> {
     log.borrow()
         .effects
         .iter()
@@ -115,12 +121,12 @@ fn section(view: &Entity<Shell>, cx: &mut VisualTestContext) -> SettingsSection 
     page(view, cx).read_with(cx, |s, _| s.view_model().section())
 }
 
-fn drawn(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &str) -> bool {
+pub(super) fn drawn(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &str) -> bool {
     let id = FocusId::from(id.to_owned());
     view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx))
 }
 
-fn pick_select(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &'static str) {
+pub(super) fn pick_select(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &'static str) {
     press(view, cx, id);
     cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
@@ -137,7 +143,10 @@ fn replace_text(view: &Entity<Shell>, cx: &mut VisualTestContext, id: &str, text
 #[gpui::test]
 fn edits_through_the_controls_send_each_sections_patch(cx: &mut TestAppContext) {
     let (view, cx, log) = open_page(cx, SettingsSection::General);
-    assert_eq!(log.borrow().effects, [PageEffect::Load]);
+    assert_eq!(
+        log.borrow().effects,
+        [PageEffect::Load, PageEffect::LoadLiveData]
+    );
 
     // General: Enter on the auto-load checkbox saves only that field.
     press(&view, cx, "settings.general.auto-load");

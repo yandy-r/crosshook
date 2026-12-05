@@ -267,13 +267,17 @@ impl SettingsScreen {
     }
 
     fn run_load(&mut self, cx: &mut Context<Self>) {
-        let runner = self.runner.clone();
-        crate::bridge::call(cx, runner.run(PageEffect::Load), |view, answer, cx| {
-            if let Some(intent) = answer {
-                view.dispatch(intent, cx);
-            }
-        })
-        .detach();
+        // Settings first, then the runtime-only lists (Classic loads the
+        // Proton lists and detection when the sections mount).
+        for effect in [PageEffect::Load, PageEffect::LoadLiveData] {
+            let runner = self.runner.clone();
+            crate::bridge::call(cx, runner.run(effect), |view, answer, cx| {
+                if let Some(intent) = answer {
+                    view.dispatch(intent, cx);
+                }
+            })
+            .detach();
+        }
     }
 
     /// Reduces `intent` and runs its effects, applying live theme and
@@ -432,8 +436,6 @@ impl SettingsScreen {
 const TEXT_IDS: &[&str] = &[
     "settings.general.proton-path",
     "settings.general.preset-id",
-    "settings.proton.provider",
-    "settings.proton.install-root",
     "settings.proton.binary-path",
     "settings.appearance.scale",
     "settings.appearance.recent-limit",
@@ -447,6 +449,8 @@ const SELECT_IDS: &[&str] = &[
     "settings.general.launch-method",
     "settings.general.trainer-mode",
     "settings.runner.preference",
+    "settings.proton.provider",
+    "settings.proton.install-root",
     "settings.advanced.coverage-profile",
     "settings.appearance.density",
     "settings.appearance.renderer",
@@ -466,6 +470,8 @@ mod tests_a11y;
 mod tests_frame_budget;
 #[cfg(test)]
 mod tests_launchers;
+#[cfg(test)]
+mod tests_live;
 #[cfg(test)]
 mod tests_sections;
 #[cfg(test)]
