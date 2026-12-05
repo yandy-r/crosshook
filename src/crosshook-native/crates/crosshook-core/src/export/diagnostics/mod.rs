@@ -47,7 +47,7 @@ use self::system_info::collect_system_info;
 #[derive(Debug, Clone, Default)]
 pub struct DiagnosticBundleOptions {
     /// When `true`, replaces the user's home directory with `~` in profile TOML
-    /// content and settings.
+    /// content, settings, the app and launch logs and the extra files.
     pub redact_paths: bool,
     /// Override the output directory. Defaults to the system temp directory.
     pub output_dir: Option<PathBuf>,
@@ -58,7 +58,8 @@ pub struct DiagnosticBundleOptions {
     pub metadata_backup_files: Vec<PathBuf>,
     /// Caller-supplied files written under the bundle's
     /// [`DIAGNOSTIC_BUNDLE_EXTRA_FILES_DIR`] subdirectory. Each name must pass
-    /// [`is_valid_bundle_file_name`]; contents are archived verbatim.
+    /// [`is_valid_bundle_file_name`]; contents are archived verbatim apart
+    /// from secret scrubbing and, with `redact_paths`, home-path redaction.
     pub extra_files: Vec<DiagnosticBundleFile>,
     /// Recent-files TOML path. When `Some`, that file is never exported as a
     /// profile if it sits in the profiles directory, like the settings file.
@@ -285,21 +286,29 @@ fn write_bundle<W: io::Write>(
         bundle.append_text(&format!("profiles/{name}.toml"), content)?;
     }
 
+    let redact_log = |data: &[u8]| -> Vec<u8> {
+        if options.redact_paths {
+            redact_log_home_paths(data)
+        } else {
+            data.to_vec()
+        }
+    };
+
     let app_logs = collect_app_logs();
     for (filename, data) in &app_logs {
-        bundle.append_bytes(&format!("logs/app/{filename}"), data)?;
+        bundle.append_bytes(&format!("logs/app/{filename}"), &redact_log(data))?;
     }
 
     let launch_logs = collect_launch_logs();
     for (entry_path, data) in &launch_logs {
-        bundle.append_bytes(entry_path, data)?;
+        bundle.append_bytes(entry_path, &redact_log(data))?;
     }
 
     let log_file_count = app_logs.len() + launch_logs.len();
 
     for file in &options.extra_files {
         let entry_path = format!("{DIAGNOSTIC_BUNDLE_EXTRA_FILES_DIR}/{}", file.name);
-        bundle.append_bytes(&entry_path, &file.contents)?;
+        bundle.append_bytes(&entry_path, &redact_log(&file.contents))?;
     }
 
     // Finalize the archive.
@@ -328,7 +337,30 @@ fn write_bundle<W: io::Write>(
 }
 
 fn redact_home_paths(text: &str) -> String {
-    redact_home(text, &env::var("HOME").unwrap_or_default(), "~")
+    let home = env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return text.to_string();
+    }
+    // Under Flatpak the host's view of the home directory is mounted at
+    // `/run/host<HOME>`; it names the same directory, so it is redacted too.
+    let host_view = redact_home(text, &format!("{FLATPAK_HOST_ROOT}{home}"), "~");
+    redact_home(&host_view, home, "~")
+}
+
+/// Where Flatpak mounts the host's root file system inside the sandbox.
+const FLATPAK_HOST_ROOT: &str = "/run/host";
+
+/// [`redact_home_paths`] over log bytes: each valid UTF-8 run is redacted and
+/// any invalid byte is kept as it is, so a log with a stray non-UTF-8 byte is
+/// still redacted and otherwise unchanged.
+fn redact_log_home_paths(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    for chunk in data.utf8_chunks() {
+        out.extend_from_slice(redact_home_paths(chunk.valid()).as_bytes());
+        out.extend_from_slice(chunk.invalid());
+    }
+    out
 }
 
 /// Archive writer that scrubs configured secret values from every entry.

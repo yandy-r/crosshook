@@ -245,3 +245,41 @@ fn export_rejects_invalid_extra_file_name_without_writing() {
     assert!(export_diagnostic_bundle(&profile_store, &settings_store, &options).is_err());
     assert!(!output_dir.exists());
 }
+
+#[test]
+fn export_redacts_home_paths_in_log_entries_only_when_asked() {
+    let home = env::var("HOME").unwrap();
+    let home = home.trim_end_matches('/');
+    let ui_log = format!(
+        "log_path={home}/.local/share/crosshook/logs/crosshook.log\n\
+         candidate=/run/host{home}/.local/bin/umu-run\n"
+    );
+    let extra_files = vec![DiagnosticBundleFile {
+        name: "ui.log".to_string(),
+        contents: ui_log.clone().into_bytes(),
+    }];
+
+    let redacted = export_entries("", true, extra_files.clone());
+    assert_eq!(
+        entry(&redacted, "/app/ui.log"),
+        "log_path=~/.local/share/crosshook/logs/crosshook.log\n\
+         candidate=~/.local/bin/umu-run\n"
+    );
+
+    let verbatim = export_entries("", false, extra_files);
+    assert_eq!(entry(&verbatim, "/app/ui.log"), ui_log);
+}
+
+#[test]
+fn redact_log_home_paths_keeps_bytes_that_are_not_utf8() {
+    let home = env::var("HOME").unwrap();
+    let home = home.trim_end_matches('/');
+    let mut data = b"bad \xff byte ".to_vec();
+    data.extend_from_slice(format!("{home}/games/x.exe\n").as_bytes());
+
+    let redacted = redact_log_home_paths(&data);
+
+    let mut expected = b"bad \xff byte ".to_vec();
+    expected.extend_from_slice(b"~/games/x.exe\n");
+    assert_eq!(redacted, expected);
+}
