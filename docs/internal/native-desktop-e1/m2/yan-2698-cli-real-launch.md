@@ -1,10 +1,12 @@
 # CrossHook CLI real-game verification on g7
 
-[YAN-2698](https://linear.app/itcn/issue/YAN-2698/testcli-verify-crosshook-launch-with-real-games) · [GitHub #1197](https://github.com/yandy-r/crosshook/issues/1197) · target v0.7.0-alpha.2
+[YAN-2698](https://linear.app/itcn/issue/YAN-2698/testcli-verify-crosshook-launch-with-real-games) · [GitHub #1197](https://github.com/yandy-r/crosshook/issues/1197)
 
 ## Setup
 
-December 5, 2026, on g7 (E1), Omarchy with Hyprland 0.56.2, AMD RX 9070 XT and NVIDIA RTX 5070 Laptop GPU. Tested source revision `616ea81b` with isolated CrossHook settings and metadata. Direct Proton and umu used copies of Steam's compatdata directories. Steam launches used the installed Steam copy of METAL GEAR SOLID V: THE PHANTOM PAIN (MGSV, app 287700). The trainer configured in the matrix was the FLiNG God of War Ragnarök v1.0 Plus 26 Trainer. The CLI starts the game only.
+December 5, 2026, on g7 (E1), Omarchy with Hyprland 0.56.2, AMD RX 9070 XT and NVIDIA RTX 5070 Laptop GPU. Both builds came from source revision `616ea81b`, which declares CrossHook version `0.6.1`. The Linear issue tracks this verification toward `v0.7.0-alpha.2`.
+
+The runs used isolated CrossHook settings and metadata. Direct Proton and umu used copies of Steam's compatdata directories. Steam launches used the installed Steam copy of METAL GEAR SOLID V: THE PHANTOM PAIN (MGSV, app 287700). The trainer configured in the matrix was the FLiNG God of War Ragnarök v1.0 Plus 26 Trainer. The CLI starts the game only.
 
 Proton Experimental `experimental-11.0-20261203b-x86_64`, GE-Proton 11-15, and umu-launcher 1.4.4 with Steam Runtime 4 `4.0.20261110.268882` were used.
 
@@ -13,6 +15,8 @@ The host CLI came from `cargo build --locked --release --manifest-path src/cross
 `./scripts/build-flatpak.sh --rebuild --strict` produced bundle SHA-256 `dc6a65e2f2fc1c23df72c32dbb1f4aadb1aed93d00d04748881c36d29bb9ba77` and deployed commit `dae5199e16924d25567695a2f4650ba211e89787b7c4a682a4a44bf91d28acfc`. Flatpak 1.18.4 ran it on `org.gnome.Platform//50`, with a separate installation, launcher home and per-app data tree. The test filesystem grants gave the sandbox access to that tree and the existing Steam client paths. `flatpak run --command=crosshook dev.crosshook.CrossHook` used the bundled CLI and helpers.
 
 ## Host matrix
+
+CrossHook CLI `0.6.1` built from `616ea81b`.
 
 | Launch method     | Profile                                        | Observation                                                                                                                                                |
 | ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,7 +31,7 @@ The Steam runs used the real Steam client. The backed-up MGSV prefix registries 
 
 ## Flatpak matrix
 
-The bundled Native Preview opened before the launch rows. The installed CLI reported `crosshook 0.6.1`. Dry runs selected the expected launch methods and resolved the host X11 display under Hyprland without a socket override. With `CROSSHOOK_FLATPAK_HOST_XDG=1`, `profile list` showed the isolated host profiles.
+CrossHook Flatpak built from `616ea81b`. The bundled Native Preview opened before the launch rows, and the installed CLI reported `crosshook 0.6.1`. Dry runs selected the expected launch methods and resolved the host X11 display under Hyprland without a socket override. With `CROSSHOOK_FLATPAK_HOST_XDG=1`, `profile list` showed the isolated host profiles.
 
 | Launch method     | Profile                                        | Observation                                                                                                                                                                                                      |
 | ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
