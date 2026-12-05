@@ -94,25 +94,38 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
   // Show consent dialog if feature is disabled
   const showConsent = !settings.discovery_enabled && pendingConsent;
 
+  // Only the latest consent attempt may settle the dialog; Cancel or a new
+  // attempt makes an in-flight save stale.
+  const consentRequestRef = useRef(0);
+
   const handleEnableClick = useCallback(() => {
+    consentRequestRef.current += 1;
+    setConsentError(null);
     setPendingConsent(true);
   }, []);
 
   const handleConsentAccept = useCallback(() => {
+    const request = ++consentRequestRef.current;
+    const isCurrent = () => request === consentRequestRef.current;
     setConsentError(null);
     // The dialog reports a failed save itself and stays open, so keep it out of
     // the shared Settings banner.
     void persistSettings({ discovery_enabled: true }, { reportInSettings: false }).then(
       () => {
-        setPendingConsent(false);
+        if (isCurrent()) {
+          setPendingConsent(false);
+        }
       },
       (error: unknown) => {
-        setConsentError(formatInvokeError(error));
+        if (isCurrent()) {
+          setConsentError(formatInvokeError(error));
+        }
       }
     );
   }, [persistSettings]);
 
   const handleConsentCancel = useCallback(() => {
+    consentRequestRef.current += 1;
     setConsentError(null);
     setPendingConsent(false);
   }, []);

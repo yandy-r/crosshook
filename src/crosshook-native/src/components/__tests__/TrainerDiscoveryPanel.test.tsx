@@ -298,4 +298,28 @@ describe('TrainerDiscoveryPanel', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
+
+  it('ignores a consent save that fails after the dialog was cancelled', async () => {
+    const user = userEvent.setup();
+    let rejectSave: (error: Error) => void = () => {};
+    const persistSettings = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectSave = reject;
+        })
+    );
+    usePreferencesContextMock.mockReturnValue({ ...buildPreferencesState(), persistSettings });
+    render(<TrainerDiscoveryPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Enable Trainer Discovery' }));
+    await user.click(screen.getByRole('button', { name: 'I Understand' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => {
+      rejectSave(new Error('failed to write settings'));
+    });
+    await user.click(screen.getByRole('button', { name: 'Enable Trainer Discovery' }));
+
+    expect(screen.getByRole('dialog', { name: 'Trainer Discovery' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

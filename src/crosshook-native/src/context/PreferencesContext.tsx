@@ -182,7 +182,7 @@ export function PreferencesProvider({ children, activeProfileName }: Preferences
         setSettingsError(null);
       } catch (error) {
         // The save went through; keep what was written and report only the reload.
-        applyLoadedSettings(merged, loadStartSettleSequence);
+        setSettings((previous) => ({ ...previous, ...patch }));
         if (reportInSettings) {
           setSettingsError(`Settings were saved, but reloading them failed: ${formatError(error)}`);
         } else {
