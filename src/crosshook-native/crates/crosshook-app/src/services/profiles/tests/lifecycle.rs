@@ -13,6 +13,7 @@ use crosshook_core::settings::AppSettingsData;
 use super::helpers::{steam_profile, Harness, Metadata};
 use crate::services::launcher_export::derive_launcher_name;
 use crate::services::profiles::launcher_cleanup::cleanup_launchers_for_profile_delete;
+use crate::services::SettingsService;
 use crate::{AppEvent, ProfileChangeReason};
 
 fn changed(reason: ProfileChangeReason, name: &str) -> AppEvent {
@@ -163,6 +164,37 @@ async fn delete_succeeds_when_launcher_cleanup_cannot_load_the_profile() {
         harness.next_event().await,
         Some(changed(ProfileChangeReason::Deleted, "Broken"))
     );
+}
+
+#[tokio::test]
+async fn delete_clears_only_the_last_used_profile_and_a_late_save_cannot_restore_it() {
+    let harness = Harness::new(Metadata::Disabled);
+    for name in ["Alpha", "Beta"] {
+        harness
+            .profiles
+            .save_without_companion(name, &GameProfile::default())
+            .unwrap();
+    }
+    let settings =
+        SettingsService::new(harness.settings.clone(), harness.profiles.base_path.clone());
+    settings
+        .record_last_used_profile("Alpha".into())
+        .await
+        .unwrap();
+
+    harness.writer.delete("Beta".into()).await.unwrap();
+    assert_eq!(harness.settings.load().unwrap().last_used_profile, "Alpha");
+    harness.writer.delete("Alpha".into()).await.unwrap();
+    settings
+        .record_last_used_profile("Alpha".into())
+        .await
+        .unwrap();
+    assert!(harness
+        .settings
+        .load()
+        .unwrap()
+        .last_used_profile
+        .is_empty());
 }
 
 #[tokio::test]

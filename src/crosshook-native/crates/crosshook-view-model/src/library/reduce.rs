@@ -207,7 +207,13 @@ impl ViewModel for LibraryViewModel {
                     self.notify(LibraryNotice::ViewModeNotSaved(error));
                 }
             }
-            LibraryIntent::Select(name) => self.selected = name,
+            LibraryIntent::Select(name) => {
+                self.selected.clone_from(&name);
+                return name
+                    .map(LibraryEffect::RecordLastUsedProfile)
+                    .into_iter()
+                    .collect();
+            }
             LibraryIntent::SetFavoritesAvailable(available) => {
                 self.favorites_available = available;
                 if !available && self.filter == LibraryFilter::Favorites {

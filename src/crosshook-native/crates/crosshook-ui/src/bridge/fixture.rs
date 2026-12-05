@@ -49,6 +49,12 @@ impl FixtureApp {
         self.root.path()
     }
 
+    /// Boots a fresh app with this fixture's persisted settings and the same seed profiles.
+    pub fn reopen_settings(&self) -> Result<Self> {
+        let settings = fs::read(self.app.stores().settings.settings_path())?;
+        fixture_app_with_settings(&settings)
+    }
+
     /// Finishes a launch recorded by a History tab test.
     #[cfg(test)]
     pub(crate) fn finish_launch(&self, operation_id: &str, method: &str) {
@@ -171,6 +177,10 @@ impl Drop for FixtureApp {
 /// Startup only touches the fixture roots. Each invocation owns its runtime
 /// and can run alongside other tests without changing process environment.
 pub fn fixture_app() -> Result<FixtureApp> {
+    fixture_app_with_settings(b"offline_mode = true\n")
+}
+
+fn fixture_app_with_settings(settings: &[u8]) -> Result<FixtureApp> {
     let root = tempfile::tempdir().context("create native UI fixture root")?;
     let config_dir = root.path().join("config/crosshook");
     let data_dir = root.path().join("data/crosshook");
@@ -186,7 +196,7 @@ pub fn fixture_app() -> Result<FixtureApp> {
     for (name, source) in PROFILES {
         fs::write(profiles.join(name), source.replace(BENCH_ROOT, &path))?;
     }
-    fs::write(config_dir.join("settings.toml"), "offline_mode = true\n")?;
+    fs::write(config_dir.join("settings.toml"), settings)?;
     fs::write(
         root.path().join("launch.log"),
         include_str!("../../tests/fixtures/m0-01/launch.txt"),

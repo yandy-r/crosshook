@@ -1,8 +1,7 @@
-//! Exit-time flush of the `[ui]` writers that persist in the background (YAN-2713, YAN-1626).
+//! Exit-time flush of the settings writers that persist in the background.
 //!
-//! [`super::LayoutWriter`] and [`super::pane_prefs::PaneWriter`] write after the UI thread moved
-//! on (the pane writer only after a 300 ms quiet period), and [`super::Session`] keeps both for
-//! the whole run. [`flush_ui_writers`] runs on the exit path, beside the bounded app shutdown,
+//! The layout, pane and last-used profile writers persist after the UI thread moves on.
+//! [`flush_ui_writers`] runs on the exit path, beside the bounded app shutdown,
 //! for every way the event loop ends: a window close, Quit, or a termination signal
 //! ([`super::signals`] turns `SIGINT`/`SIGTERM`/`SIGHUP` into a normal quit), and before the
 //! Settings restart re-execs (`super::settings::restart_app`). It waits at most
@@ -10,25 +9,30 @@
 
 use std::time::Duration;
 
+use super::last_used_profile::LastUsedProfileWriter;
 use super::layout_prefs::LayoutWriter;
 use super::pane_prefs::PaneWriter;
 use super::runtime;
 
-/// The longest quitting waits for pending `[ui]` writes.
+/// The longest quitting waits for pending UI settings writes.
 pub(super) const UI_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Writes what the layout and pane writers still hold and waits for it, at most
+/// Writes what the settings writers still hold and waits for it, at most
 /// [`UI_FLUSH_TIMEOUT`]. Returns whether every write was attempted in time. Must run on a tokio
 /// worker.
-pub(super) async fn flush_ui_writers(layout: &LayoutWriter, panes: &PaneWriter) -> bool {
+pub(super) async fn flush_ui_writers(
+    layout: &LayoutWriter,
+    panes: &PaneWriter,
+    last_used_profile: &LastUsedProfileWriter,
+) -> bool {
     runtime::assert_off_ui_thread();
     let flushed = tokio::time::timeout(UI_FLUSH_TIMEOUT, async {
-        tokio::join!(layout.flush(), panes.flush());
+        tokio::join!(layout.flush(), panes.flush(), last_used_profile.flush());
     })
     .await
     .is_ok();
     if !flushed {
-        tracing::warn!("pending layout and pane sizes could not be saved before shutdown");
+        tracing::warn!("pending UI settings could not be saved before shutdown");
     }
     flushed
 }
@@ -55,13 +59,24 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-    async fn quitting_saves_pane_and_layout_changes_still_pending() {
+    async fn quitting_saves_pending_ui_settings_including_the_last_selection() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (store, layout) = layout_writer(&dir);
         let panes = PaneWriter::spawn(
             SettingsService::new(store.clone(), dir.path().join("profiles")),
             &tokio::runtime::Handle::current(),
             BTreeMap::new(),
+        );
+        let profiles = dir.path().join("profiles");
+        let profile_store = crosshook_core::profile::ProfileStore::with_base_path(profiles.clone());
+        for name in ["first", "last"] {
+            profile_store
+                .save_without_companion(name, &Default::default())
+                .unwrap();
+        }
+        let last_used_profile = LastUsedProfileWriter::spawn(
+            SettingsService::new(store.clone(), profiles),
+            &tokio::runtime::Handle::current(),
         );
         let prefs = LayoutPrefs {
             sidebar_collapsed: true,
@@ -77,10 +92,13 @@ mod tests {
                 collapsed: false,
             },
         );
+        last_used_profile.record("first".into());
+        last_used_profile.record("last".into());
 
-        assert!(flush_ui_writers(&layout, &panes).await);
+        assert!(flush_ui_writers(&layout, &panes, &last_used_profile).await);
 
         let saved = read_startup_prefs_from(&store);
+        assert_eq!(store.load().unwrap().last_used_profile, "last");
         assert_eq!(saved.layout, prefs);
         assert_eq!(
             saved.panes.get("library.split"),
@@ -94,13 +112,17 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn a_write_that_never_finishes_cannot_hold_up_quitting() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let (_store, layout) = layout_writer(&dir);
+        let (store, layout) = layout_writer(&dir);
         let stuck: WriteBatch = Arc::new(|_| Box::pin(std::future::pending()));
         let panes = PaneWriter::spawn_with(
             stuck,
             &tokio::runtime::Handle::current(),
             BTreeMap::new(),
             Duration::from_secs(3600),
+        );
+        let last_used_profile = LastUsedProfileWriter::spawn(
+            SettingsService::new(store, dir.path().join("profiles")),
+            &tokio::runtime::Handle::current(),
         );
         panes.save(
             "library.split",
@@ -111,7 +133,7 @@ mod tests {
         );
 
         let started = std::time::Instant::now();
-        assert!(!flush_ui_writers(&layout, &panes).await);
+        assert!(!flush_ui_writers(&layout, &panes, &last_used_profile).await);
         let waited = started.elapsed();
         assert!(
             waited >= UI_FLUSH_TIMEOUT && waited < UI_FLUSH_TIMEOUT * 3,

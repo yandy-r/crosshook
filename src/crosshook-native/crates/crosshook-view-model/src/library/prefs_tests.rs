@@ -161,7 +161,10 @@ fn no_matches_is_not_an_empty_library() {
 #[test]
 fn selection_is_kept_by_name_across_filters_and_reloads() {
     loaded(&["alpha", "beta"])
-        .step(Intent::Select(Some("beta".into())), [])
+        .step(
+            Intent::Select(Some("beta".into())),
+            [Effect::RecordLastUsedProfile("beta".into())],
+        )
         .assert_state(|vm| {
             assert_eq!(vm.selected().map(|c| c.name.as_str()), Some("beta"));
             assert_eq!(vm.selected_index(), Some(1));

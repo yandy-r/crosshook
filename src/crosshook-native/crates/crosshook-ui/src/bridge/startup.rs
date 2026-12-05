@@ -89,7 +89,7 @@ impl Started {
     }
 
     /// Bounded shutdown after the event loop returned (a window close, Quit, or a
-    /// termination signal): writes the pending layout and pane sizes (at most
+    /// termination signal): writes pending UI settings (at most
     /// [`super::ui_flush::UI_FLUSH_TIMEOUT`]) while it cancels and waits for jobs on a tokio
     /// worker, then stops the runtime so no thread outlives `main`. Returns whether every job
     /// finished in time.
@@ -98,13 +98,14 @@ impl Started {
         let app = session.app().clone();
         let layout_writer = session.layout_writer().clone();
         let pane_writer = session.pane_writer().clone();
+        let last_used_profile = session.last_used_profile().clone();
         drop(session);
         // Main thread, after gpui's event loop returned: nothing renders now.
         #[allow(clippy::disallowed_methods)]
         let finished = runtime
             .block_on(runtime.spawn(async move {
                 let (_, finished) = tokio::join!(
-                    flush_ui_writers(&layout_writer, &pane_writer),
+                    flush_ui_writers(&layout_writer, &pane_writer, &last_used_profile),
                     shutdown_app(&app)
                 );
                 // A clean exit is not a renderer crash (M5-03).

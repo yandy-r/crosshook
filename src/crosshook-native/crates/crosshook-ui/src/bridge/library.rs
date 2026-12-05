@@ -45,6 +45,8 @@ pub use steam_import::{AppSteamImport, SteamImportPort};
 /// foreground thread's critical path (the production port runs the work on
 /// the app runtime).
 pub trait LibraryPort: 'static {
+    /// Queues the selection's settings write without waiting.
+    fn record_last_used_profile(&self, _name: String) {}
     /// Profile cards with their favorite flags.
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>>;
     /// Persists one favorite flag.
@@ -91,6 +93,10 @@ impl<P: LibraryPort> LibraryEffects<P> {
 impl<P: LibraryPort> EffectRunner<LibraryViewModel> for LibraryEffects<P> {
     fn run(&self, effect: LibraryEffect) -> LocalFuture<Option<LibraryIntent>> {
         match effect {
+            LibraryEffect::RecordLastUsedProfile(name) => {
+                self.port.record_last_used_profile(name);
+                Box::pin(std::future::ready(None))
+            }
             LibraryEffect::LoadProfiles => {
                 let generation = self.load_generation.get() + 1;
                 self.load_generation.set(generation);
@@ -249,6 +255,10 @@ impl AppLibrary {
 }
 
 impl LibraryPort for AppLibrary {
+    fn record_last_used_profile(&self, name: String) {
+        self.session.last_used_profile().record(name);
+    }
+
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
         let app = self.session.app().clone();
         let work = self.session.run(async move {

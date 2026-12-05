@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crosshook_core::community::CommunityTapSubscription;
 use crosshook_core::discovery::ExternalTrainerSourceSubscription;
+use crosshook_core::profile::{ProfileStore, ProfileStoreError};
 use crosshook_core::settings::{
     clamp_config_history_max_revisions, clamp_recent_files_limit,
     resolve_profiles_directory_from_config, AppSettingsData, ConfigHistorySettings,
@@ -275,6 +276,32 @@ impl SettingsService {
     ) -> Result<AppSettingsData, AppError> {
         self.update(move |settings| {
             *settings = merge_save_request(request, settings.clone());
+        })
+        .await
+    }
+
+    /// Remembers a selected profile if it can still be loaded from the active directory.
+    /// The check shares the settings lock with delete and rename cleanup so a late
+    /// selection cannot put a removed name back.
+    pub async fn record_last_used_profile(&self, name: String) -> Result<(), AppError> {
+        let store = self.store.clone();
+        let profiles = ProfileStore::with_base_path(self.active_profiles_dir.clone());
+        run_blocking(move || {
+            let outcome = store.update(|data| {
+                if data.last_used_profile == name {
+                    return Err(None);
+                }
+                profiles.load(&name).map_err(|error| match error {
+                    ProfileStoreError::NotFound(_) => None,
+                    error => Some(AppError::from(error)),
+                })?;
+                data.last_used_profile = name;
+                Ok(())
+            })?;
+            match outcome {
+                Ok(()) | Err(None) => Ok(()),
+                Err(Some(error)) => Err(error),
+            }
         })
         .await
     }

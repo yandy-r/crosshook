@@ -189,6 +189,25 @@ fn context_menu_duplicate_and_delete_match_classic(cx: &mut TestAppContext) {
     assert_eq!(listing(&h.dir()), listing(&profiles_dir(&twin)));
 }
 
+#[gpui::test]
+fn deleting_the_last_selected_profile_clears_the_startup_setting(cx: &mut TestAppContext) {
+    let h = open(cx);
+    classic_delete(h.app(), OTHER);
+    h.settle(cx, |shell, cx| visible_names(shell, cx) == [PROFILE]);
+
+    h.context_menu(cx, PROFILE, "Delete");
+    let settings = &h.app().stores().settings;
+    h.settle(cx, |shell, cx| {
+        shell.overlays().depth(cx) == 1 && settings.load().unwrap().last_used_profile == PROFILE
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    h.sim.tap_key(cx, "tab");
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |shell, cx| visible_names(shell, cx).is_empty());
+    assert!(settings.load().unwrap().last_used_profile.is_empty());
+}
+
 /// YAN-2791 (decided to match Classic; #865). Classic's `handleLaunch`,
 /// behind the card button and the context menu, selects the profile and opens
 /// Hero Detail on the Launch options tab; nothing starts until Launch Game is
