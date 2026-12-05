@@ -198,6 +198,16 @@ as you want it to appear in the changelog**.
 type(scope): concise description
 ```
 
+### Pull request titles
+
+Merges are squash-only, so the PR title becomes the commit subject. The **PR title** workflow
+([`pr-title.yml`](.github/workflows/pr-title.yml)) checks every PR title against this format and
+rejects placeholder prefixes such as `[WIP]`, `Draft:` or `Initial plan`; use GitHub's draft status
+instead. On PRs from a branch in this repository it first normalizes the title: it strips a
+placeholder prefix (and converts the PR to draft) and rewrites `Fix thing` or `Fix: thing` as
+`fix: thing`. Fork PRs are only checked, never edited; if the check fails, edit the title and the
+workflow runs again.
+
 ### Common types
 
 | Type       | When to use                                |
