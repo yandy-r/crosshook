@@ -341,4 +341,17 @@ fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
     assert_eq!(h.field(cx, "New Name").value(), Some(copy.as_str()));
     h.click_widget(cx, "Cancel");
     h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 0);
+
+    let renamed = "Renamed in Hero";
+    h.sim.click(cx, "profile-workspace.rename");
+    h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 1);
+    h.replace_focused_text(cx, renamed);
+    h.sim.tap_key(cx, "enter");
+    h.settle(cx, |shell, cx| {
+        shell.hero().unwrap().read(cx).view_model().active_profile() == Some(renamed)
+    });
+    assert_eq!(
+        h.app().stores().settings.load().unwrap().last_used_profile,
+        renamed
+    );
 }

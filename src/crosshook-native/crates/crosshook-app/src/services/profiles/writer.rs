@@ -250,7 +250,11 @@ fn replace_last_used_profile(settings: &SettingsStore, old_name: &str, new_name:
         }
     });
     if let Err(error) = outcome {
-        tracing::warn!(%error, %old_name, "last-used profile cleanup failed");
+        tracing::warn!(
+            error = error.redacted_summary(),
+            %old_name,
+            "last-used profile cleanup failed"
+        );
     }
 }
 

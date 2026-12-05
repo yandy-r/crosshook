@@ -9,12 +9,10 @@
 //! duplicate picks `"<name> (Copy)"`; delete cleans up exported launchers
 //! first, best effort.
 
-use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::profile::ProfileStore;
 use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
-use super::session::run_on;
 use super::Session;
 
 /// Shown under the rename field for a name the store refuses.
@@ -45,37 +43,35 @@ pub trait ProfileActionsPort: 'static {
 /// The production port over `crosshook-app`.
 #[derive(Clone)]
 pub struct AppProfileActions {
-    app: BootstrappedApp,
+    session: Session,
 }
 
 impl AppProfileActions {
     /// A port over the session's app.
     pub fn new(session: &Session) -> Self {
         Self {
-            app: session.app().clone(),
+            session: session.clone(),
         }
     }
 
     /// A port over a test fixture's app.
     #[cfg(feature = "test-support")]
     pub fn for_fixture(fixture: &super::fixture::FixtureApp) -> Self {
-        Self {
-            app: fixture.app().clone(),
-        }
+        Self::new(&super::fixture::fixture_session(fixture))
     }
 
     fn run<T: Send + 'static>(
         &self,
         work: impl std::future::Future<Output = Result<T, crosshook_app::AppError>> + Send + 'static,
     ) -> LocalFuture<Result<T, ServiceError>> {
-        let spawned = run_on(&self.app, work);
+        let spawned = self.session.run(work);
         Box::pin(async move { Ok(spawned.await??) })
     }
 }
 
 impl ProfileActionsPort for AppProfileActions {
     fn list(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
-        let app = self.app.clone();
+        let app = self.session.app().clone();
         self.run(async move {
             let mut names = app.services().profiles.list().await?;
             names.sort();
@@ -84,15 +80,19 @@ impl ProfileActionsPort for AppProfileActions {
     }
 
     fn rename(&self, old: String, new: String) -> LocalFuture<Result<bool, ServiceError>> {
-        let app = self.app.clone();
+        let app = self.session.app().clone();
+        let last_used_profile = self.session.last_used_profile().clone();
         self.run(async move {
+            // Record queued selections while the old profile name still exists.
+            // ProfileWriter then moves the setting only if it names that profile.
+            last_used_profile.flush().await;
             let commit = app.services().profiles.rename(old, new).await?;
             Ok(commit.into_output())
         })
     }
 
     fn duplicate(&self, name: String) -> LocalFuture<Result<String, ServiceError>> {
-        let app = self.app.clone();
+        let app = self.session.app().clone();
         self.run(async move {
             let commit = app.services().profiles.duplicate(name).await?;
             Ok(commit.into_output().name)
@@ -100,7 +100,7 @@ impl ProfileActionsPort for AppProfileActions {
     }
 
     fn delete(&self, name: String) -> LocalFuture<Result<(), ServiceError>> {
-        let app = self.app.clone();
+        let app = self.session.app().clone();
         self.run(async move {
             app.services().profiles.delete(name).await?;
             Ok(())
@@ -108,7 +108,7 @@ impl ProfileActionsPort for AppProfileActions {
     }
 
     fn has_launcher(&self, name: String) -> LocalFuture<Result<bool, ServiceError>> {
-        let app = self.app.clone();
+        let app = self.session.app().clone();
         self.run(async move {
             let info = app
                 .services()
