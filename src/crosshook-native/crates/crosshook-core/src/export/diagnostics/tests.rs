@@ -271,15 +271,34 @@ fn export_redacts_home_paths_in_log_entries_only_when_asked() {
 }
 
 #[test]
-fn redact_log_home_paths_keeps_bytes_that_are_not_utf8() {
-    let home = env::var("HOME").unwrap();
-    let home = home.trim_end_matches('/');
-    let mut data = b"bad \xff byte ".to_vec();
-    data.extend_from_slice(format!("{home}/games/x.exe\n").as_bytes());
+fn redact_bytes_home_paths_keeps_bytes_that_are_not_utf8() {
+    let data = b"bad \xff byte /home/u/games/x.exe\n\xff/home/u/y /home/u\xff";
+    assert_eq!(
+        redact_bytes_home_paths(data, "/home/u").as_ref(),
+        b"bad \xff byte ~/games/x.exe\n\xff~/y ~\xff"
+    );
+}
 
-    let redacted = redact_log_home_paths(&data);
+#[test]
+fn redact_bytes_home_paths_borrows_data_without_the_home() {
+    let data = b"nothing to see in /opt/games\n";
+    assert!(matches!(
+        redact_bytes_home_paths(data, "/home/u"),
+        Cow::Borrowed(_)
+    ));
+}
 
-    let mut expected = b"bad \xff byte ".to_vec();
-    expected.extend_from_slice(b"~/games/x.exe\n");
-    assert_eq!(redacted, expected);
+#[test]
+fn redact_home_paths_in_covers_the_flatpak_host_view_and_keeps_neighbours() {
+    let text = "a=/run/host/home/u/x b=/home/u/y c=/home/u2/z d=/run/host/home/u2/w e=/home/u.";
+    let expected = "a=~/x b=~/y c=/home/u2/z d=/run/host/home/u2/w e=~.";
+    assert_eq!(redact_home_paths_in(text, "/home/u"), expected);
+    assert_eq!(redact_home_paths_in(text, "/home/u/"), expected);
+}
+
+#[test]
+fn redact_home_paths_in_redacts_nothing_for_an_empty_or_root_home() {
+    let text = "path=/home/u/x";
+    assert_eq!(redact_home_paths_in(text, ""), text);
+    assert_eq!(redact_home_paths_in(text, "/"), text);
 }

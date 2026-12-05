@@ -15,6 +15,7 @@ mod url_credentials;
 mod gamepads;
 pub use gamepads::{gamepads_json, GamepadClass, GamepadDiagnostic};
 
+use std::borrow::Cow;
 use std::env;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
@@ -25,6 +26,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use memchr::memmem;
 use serde::{Deserialize, Serialize};
 use tar::Builder;
 
@@ -46,8 +48,9 @@ use self::system_info::collect_system_info;
 /// Options controlling diagnostic bundle generation.
 #[derive(Debug, Clone, Default)]
 pub struct DiagnosticBundleOptions {
-    /// When `true`, replaces the user's home directory with `~` in profile TOML
-    /// content, settings, the app and launch logs and the extra files.
+    /// When `true`, replaces the user's home directory with `~` in every entry
+    /// (profiles, settings, logs, Steam diagnostics, the health summary and the
+    /// extra files).
     pub redact_paths: bool,
     /// Override the output directory. Defaults to the system temp directory.
     pub output_dir: Option<PathBuf>,
@@ -256,6 +259,9 @@ fn write_bundle<W: io::Write>(
         tar: Builder::new(encoder),
         prefix: prefix.to_owned(),
         scrubber,
+        redact_home: options
+            .redact_paths
+            .then(|| env::var("HOME").unwrap_or_default()),
     };
 
     // -- Collect and add each section --
@@ -286,29 +292,21 @@ fn write_bundle<W: io::Write>(
         bundle.append_text(&format!("profiles/{name}.toml"), content)?;
     }
 
-    let redact_log = |data: &[u8]| -> Vec<u8> {
-        if options.redact_paths {
-            redact_log_home_paths(data)
-        } else {
-            data.to_vec()
-        }
-    };
-
     let app_logs = collect_app_logs();
     for (filename, data) in &app_logs {
-        bundle.append_bytes(&format!("logs/app/{filename}"), &redact_log(data))?;
+        bundle.append_bytes(&format!("logs/app/{filename}"), data)?;
     }
 
     let launch_logs = collect_launch_logs();
     for (entry_path, data) in &launch_logs {
-        bundle.append_bytes(entry_path, &redact_log(data))?;
+        bundle.append_bytes(entry_path, data)?;
     }
 
     let log_file_count = app_logs.len() + launch_logs.len();
 
     for file in &options.extra_files {
         let entry_path = format!("{DIAGNOSTIC_BUNDLE_EXTRA_FILES_DIR}/{}", file.name);
-        bundle.append_bytes(&entry_path, &redact_log(&file.contents))?;
+        bundle.append_bytes(&entry_path, &file.contents)?;
     }
 
     // Finalize the archive.
@@ -337,13 +335,19 @@ fn write_bundle<W: io::Write>(
 }
 
 fn redact_home_paths(text: &str) -> String {
-    let home = env::var("HOME").unwrap_or_default();
+    redact_home_paths_in(text, &env::var("HOME").unwrap_or_default())
+}
+
+/// Replaces `home`, and the Flatpak host view of it (`/run/host<home>`),
+/// with `~` in `text`. An empty or root `home` redacts nothing.
+fn redact_home_paths_in(text: &str, home: &str) -> String {
     let home = home.trim_end_matches('/');
     if home.is_empty() {
         return text.to_string();
     }
-    // Under Flatpak the host's view of the home directory is mounted at
-    // `/run/host<HOME>`; it names the same directory, so it is redacted too.
+    // Under Flatpak the host's root is mounted at `/run/host`, so
+    // `/run/host<HOME>` names the same directory. It goes first: the plain
+    // pass would not match it (the `t` before `<HOME>` is not a boundary).
     let host_view = redact_home(text, &format!("{FLATPAK_HOST_ROOT}{home}"), "~");
     redact_home(&host_view, home, "~")
 }
@@ -351,23 +355,30 @@ fn redact_home_paths(text: &str) -> String {
 /// Where Flatpak mounts the host's root file system inside the sandbox.
 const FLATPAK_HOST_ROOT: &str = "/run/host";
 
-/// [`redact_home_paths`] over log bytes: each valid UTF-8 run is redacted and
-/// any invalid byte is kept as it is, so a log with a stray non-UTF-8 byte is
-/// still redacted and otherwise unchanged.
-fn redact_log_home_paths(data: &[u8]) -> Vec<u8> {
+/// [`redact_home_paths_in`] over raw entry bytes: each valid UTF-8 run is
+/// redacted and every invalid byte is kept as it is. Data that does not
+/// contain `home` at all is returned unchanged without being copied.
+fn redact_bytes_home_paths<'a>(data: &'a [u8], home: &str) -> Cow<'a, [u8]> {
+    let trimmed = home.trim_end_matches('/');
+    if trimmed.is_empty() || memmem::find(data, trimmed.as_bytes()).is_none() {
+        return Cow::Borrowed(data);
+    }
     let mut out = Vec::with_capacity(data.len());
     for chunk in data.utf8_chunks() {
-        out.extend_from_slice(redact_home_paths(chunk.valid()).as_bytes());
+        out.extend_from_slice(redact_home_paths_in(chunk.valid(), trimmed).as_bytes());
         out.extend_from_slice(chunk.invalid());
     }
-    out
+    Cow::Owned(out)
 }
 
-/// Archive writer that scrubs configured secret values from every entry.
+/// Archive writer that scrubs configured secret values from every entry and,
+/// when `redact_home` is set, then replaces that home directory with `~`.
+/// Scrubbing runs first so a secret whose value is a home path still matches.
 struct BundleWriter<W: io::Write> {
     tar: Builder<W>,
     prefix: String,
     scrubber: SecretScrubber,
+    redact_home: Option<String>,
 }
 
 impl<W: io::Write> BundleWriter<W> {
@@ -381,7 +392,14 @@ impl<W: io::Write> BundleWriter<W> {
 
     fn append_bytes(&mut self, entry_path: &str, data: &[u8]) -> Result<(), DiagnosticBundleError> {
         let full_path = format!("{}/{entry_path}", self.prefix);
-        let data = self.scrubber.scrub(data);
+        let scrubbed = self.scrubber.scrub(data);
+        let redacted = self.redact_home.as_deref().and_then(|home| {
+            match redact_bytes_home_paths(&scrubbed, home) {
+                Cow::Owned(redacted) => Some(redacted),
+                Cow::Borrowed(_) => None,
+            }
+        });
+        let data = redacted.map_or(scrubbed, Cow::Owned);
 
         let mut header = tar::Header::new_gnu();
         header.set_size(data.len() as u64);
