@@ -403,3 +403,33 @@ fn a_foreign_profile_row_does_not_claim_the_tail_session(cx: &mut TestAppContext
         .read_with(cx, |tab, _| tab.log().shown_text())
         .contains("own row"));
 }
+
+#[gpui::test]
+fn rows_received_before_the_tab_is_first_shown_survive_its_first_profile(cx: &mut TestAppContext) {
+    // The tab is fed from launch start, but only learns its profile when it
+    // first renders (the user opens the Trainer tab after the run).
+    let tab = tab_with(Fake::default(), cx);
+    tab.update(cx, |tab, cx| {
+        tab.on_session_update("trainer-a", &injection("Alpha", "foreign row"), cx);
+        tab.on_session_update(
+            "trainer-b",
+            &injection("Beta", "Trainer session teardown was recorded."),
+            cx,
+        );
+    });
+    tab.update(cx, |tab, cx| {
+        tab.sync_profile("Beta", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), 1);
+    tab.update(cx, |tab, _| tab.log.flush());
+    let text = tab.read_with(cx, |tab, _| tab.log().shown_text());
+    assert!(text.contains("Trainer session teardown was recorded."));
+    assert!(!text.contains("foreign row"));
+    // A later switch to another profile still drops the outgoing rows.
+    tab.update(cx, |tab, cx| {
+        tab.sync_profile("Gamma", LaunchMethod::ProtonRun, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(tab.read_with(cx, |tab, _| tab.tail_len()), 0);
+}

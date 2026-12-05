@@ -412,9 +412,12 @@ impl TrainerTail {
         self.rows.is_empty()
     }
 
-    /// Drops every row (a profile switch; Classic clears on scope change).
-    pub fn clear(&mut self) {
-        self.rows.clear();
+    /// Keeps only the rows of `profile`, in order. A tab that learns its
+    /// profile after rows arrived (it was fed before it was first shown)
+    /// keeps that profile's rows instead of dropping them.
+    pub fn retain_profile(&mut self, profile: &str) {
+        let profile = profile.trim();
+        self.rows.retain(|row| row.profile_name.trim() == profile);
     }
 
     /// Whether `row` (without an assigned id) falls in `scope`, as

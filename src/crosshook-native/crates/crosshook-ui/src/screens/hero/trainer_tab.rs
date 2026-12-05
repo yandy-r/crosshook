@@ -292,11 +292,23 @@ impl TrainerTab {
     /// profile's settings editable under the new name.
     fn switch_to(&mut self, profile: String, method: LaunchMethod, cx: &mut Context<Self>) {
         if self.tail_profile != profile {
-            self.tail.clear();
+            // Rows fed before the tab first learned its profile (it is fed
+            // from launch start but only syncs when shown) stay when they
+            // belong to `profile`; the outgoing profile's rows go.
+            self.tail.retain_profile(&profile);
             self.log = LogViewState::new(LogRing::new(
                 MAX_TAIL_ROWS,
                 crosshook_widgets::r#virtual::ring::DEFAULT_MAX_BYTES,
             ));
+            let lines: Vec<String> = self
+                .tail
+                .rows()
+                .iter()
+                .map(crosshook_view_model::hero::InjectionRow::line_text)
+                .collect();
+            if !lines.is_empty() {
+                self.log.push(LogChunk::Lines(lines));
+            }
             self.tail_profile = profile.clone();
             self.trainer_session = None;
             self.open_hook = None;
@@ -520,7 +532,9 @@ impl TrainerTab {
             return;
         }
         // The first matching injection names its (trainer) session live.
-        if self.trainer_session.is_none() {
+        // Before the tab knows its profile any row matches, so none may pin
+        // the session: another profile's trainer would hide this one's rows.
+        if self.trainer_session.is_none() && !self.tail_profile.is_empty() {
             self.trainer_session = Some(session_id.to_owned());
         }
         let scope = TailScope {
