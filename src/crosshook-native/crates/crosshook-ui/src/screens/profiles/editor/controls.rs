@@ -242,7 +242,10 @@ impl ProfileEditorView {
         let label = label.into();
         let theme = crosshook_widgets::theme::Theme::global(cx).clone();
         let face = styles::button(&theme, variant, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), enabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |face| face.opacity(0.5))
             .child(label.clone());
         let view = cx.weak_entity();

@@ -7,8 +7,8 @@ use crosshook_widgets::overlay::ModalCx;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, IntoElement, ParentElement as _,
-    Styled as _, Window,
+    div, prelude::FluentBuilder as _, AnyElement, App, InteractiveElement as _, IntoElement,
+    ParentElement as _, Styled as _, Window,
 };
 
 /// A dialog button with focus id `overlay.<id>.<suffix>`.
@@ -57,7 +57,10 @@ pub fn button_described(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let face = styles::button(&theme, variant, ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center())
+        .apply(div().id("button-face"), enabled)
+        .flex()
+        .items_center()
+        .justify_center()
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.to_owned());
     mcx.focusable(suffix, a11y, face)

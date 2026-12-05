@@ -236,7 +236,9 @@ fn chip(
 
 fn button(theme: &Theme, id: &str, label: &str, enabled: bool) -> Focusable {
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().flex().items_center())
+        .apply(div().id("button-face"), enabled)
+        .flex()
+        .items_center()
         .min_h(theme.length(LengthToken::TouchTargetMin))
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.to_owned());

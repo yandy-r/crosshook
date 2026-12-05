@@ -234,7 +234,7 @@ pub(super) struct Ui<'a> {
 }
 
 impl Ui<'_> {
-    fn focusable(&self, suffix: &str, a11y: A11y, face: gpui::Div) -> Focusable {
+    fn focusable(&self, suffix: &str, a11y: A11y, face: impl gpui::IntoElement) -> Focusable {
         Focusable::new(self.mcx.focus_id(suffix), Zone::Overlay, a11y, face).layer(self.mcx.layer)
     }
 
@@ -298,7 +298,7 @@ impl Ui<'_> {
         cx: &mut App,
     ) -> AnyElement {
         let face = styles::button(self.theme, variant, ButtonSize::Compact)
-            .apply(div())
+            .apply(div().id("button-face"), !disabled)
             .flex()
             .items_center()
             .min_h(self.theme.length(LengthToken::TouchTargetMin))

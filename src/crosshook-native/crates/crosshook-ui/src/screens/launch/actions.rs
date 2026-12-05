@@ -342,7 +342,7 @@ fn button(
     cx: &mut App,
 ) -> AnyElement {
     let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), enabled)
         .flex()
         .items_center()
         .gap(theme.spacing(6.0))

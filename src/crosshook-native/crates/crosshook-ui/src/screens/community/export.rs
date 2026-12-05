@@ -133,7 +133,7 @@ impl ExportPicker {
                         "cancel",
                         A11y::new(Role::Button, "Cancel"),
                         styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                            .apply(div())
+                            .apply(div().id("button-face"), true)
                             .child("Cancel"),
                     )
                     .on_activate({

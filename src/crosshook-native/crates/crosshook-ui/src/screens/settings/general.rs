@@ -8,7 +8,10 @@ use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone}
 use crosshook_widgets::form::SelectOption;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window};
+use gpui::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
+};
 
 use super::SettingsScreen;
 use crate::screens::nag_board::NagBoard;
@@ -41,7 +44,10 @@ impl SettingsScreen {
         let open = self.setup_wizard.clone()?;
         const LABEL: &str = "Run setup wizard";
         let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), true)
+            .flex()
+            .items_center()
+            .justify_center()
             .child(LABEL);
         let button = Focusable::new(
             FocusId::from(SETUP_WIZARD_ID),

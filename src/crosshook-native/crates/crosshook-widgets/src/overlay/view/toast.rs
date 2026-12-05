@@ -172,10 +172,12 @@ fn render_card(
         let style = button(theme, ButtonVariant::Secondary, ButtonSize::Compact);
         let label = style.apply(
             div()
+                .id("button-face")
                 .flex()
                 .items_center()
                 .justify_center()
                 .child(action.label.clone()),
+            true,
         );
         Focusable::new(
             action_id(id),
@@ -195,12 +197,18 @@ fn render_card(
         Zone::Content,
         A11y::new(FocusRole::Button, DISMISS_LABEL),
         dismiss_style.apply(
-            div().flex().items_center().justify_center().child(
-                Icon::X
-                    .element()
-                    .size(theme.scaled(IconSize::Sm.logical()))
-                    .text_color(dismiss_style.foreground),
-            ),
+            div()
+                .id("button-face")
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Icon::X
+                        .element()
+                        .size(theme.scaled(IconSize::Sm.logical()))
+                        .text_color(dismiss_style.foreground),
+                ),
+            true,
         ),
     )
     .layer(0)

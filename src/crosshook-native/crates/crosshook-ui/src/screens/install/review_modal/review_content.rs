@@ -155,7 +155,11 @@ fn build_body(
         let index = candidate.index;
         let is_selected = shown.selected == Some(index);
         let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().flex_col().items_start().text_left())
+            .apply(div().id("button-face"), !shown.saving)
+            .flex()
+            .flex_col()
+            .items_start()
+            .text_left()
             .when(is_selected, |face| {
                 face.border_color(theme.color(ColorToken::Accent))
             })

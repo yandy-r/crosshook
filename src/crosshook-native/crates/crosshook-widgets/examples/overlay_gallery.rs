@@ -33,9 +33,9 @@ use crosshook_widgets::theme::styles::{
 };
 use crosshook_widgets::theme::{fonts, Theme, ThemeOptions};
 use gpui::{
-    div, px, size, AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, IntoElement,
-    ParentElement as _, Pixels, Render, Styled as _, WeakEntity, Window, WindowBounds,
-    WindowOptions,
+    div, px, size, AnyElement, App, AppContext as _, Bounds, Context, Div, Entity,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Styled as _,
+    WeakEntity, Window, WindowBounds, WindowOptions,
 };
 
 /// Gap between controls and rows, in logical pixels.
@@ -85,14 +85,16 @@ impl<'a> Ui<'a> {
         }
     }
 
-    fn face(&self, variant: ButtonVariant, label: &str) -> Div {
+    fn face(&self, variant: ButtonVariant, label: &str) -> gpui::Stateful<Div> {
         button(&self.theme, variant, ButtonSize::Regular).apply(
             div()
+                .id("button-face")
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .child(label.to_owned()),
+            true,
         )
     }
 

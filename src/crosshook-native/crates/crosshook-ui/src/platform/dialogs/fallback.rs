@@ -19,8 +19,9 @@ use crosshook_widgets::ime::guard_composition;
 use crosshook_widgets::overlay::{
     ConfirmSpec, ModalId, ModalSpec, Overlays, ToastSpec, WeakOverlays,
 };
+use crosshook_widgets::parts::button_face;
 use crosshook_widgets::theme::styles::{
-    button, input as input_style, text, ButtonSize, ButtonVariant, TextRole,
+    input as input_style, text, ButtonSize, ButtonVariant, TextRole,
 };
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
@@ -486,9 +487,8 @@ fn accept(
     on_done(paths, mode, cx);
 }
 
-fn face(theme: &Theme, variant: ButtonVariant, label: &'static str) -> gpui::Div {
-    button(theme, variant, ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center().child(label))
+fn face(theme: &Theme, variant: ButtonVariant, label: &'static str) -> gpui::Stateful<gpui::Div> {
+    button_face(theme, variant, ButtonSize::Regular, true, label)
 }
 
 #[cfg(test)]

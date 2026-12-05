@@ -77,7 +77,10 @@ pub(super) fn text_row(
     if picker.is_some() {
         let weak = screen.downgrade();
         let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), editable)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!editable, |face| face.opacity(0.5))
             .child(format!("Browse for {label}"));
         let browse = Focusable::new(
@@ -196,9 +199,13 @@ pub(super) fn proton_row(
     })
     .build(focus, window, cx);
     let weak = screen.downgrade();
+    let enabled = row.editable && !row.loading;
     let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().flex().items_center().justify_center())
-        .when(!row.editable || row.loading, |face| face.opacity(0.5))
+        .apply(div().id("button-face"), enabled)
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(!enabled, |face| face.opacity(0.5))
         .child("Detect again");
     let reload = Focusable::new(
         format!("{}.reload", row.id_prefix),
@@ -206,7 +213,7 @@ pub(super) fn proton_row(
         A11y::new(Role::Button, "Detect again"),
         face,
     )
-    .disabled(!row.editable || row.loading)
+    .disabled(!enabled)
     .on_activate(move |_, cx| {
         weak.update(cx, |screen, cx| on_reload(screen, cx)).ok();
     })
@@ -252,7 +259,10 @@ pub(super) fn action_button(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let face = styles::button(&theme, variant, ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center())
+        .apply(div().id("button-face"), enabled)
+        .flex()
+        .items_center()
+        .justify_center()
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.clone());
     let weak = screen.downgrade();

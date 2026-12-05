@@ -9,8 +9,8 @@ use crosshook_widgets::form::{Field, FieldStatus, Select, SelectOption, TextInpu
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, Context, IntoElement as _, ParentElement as _,
-    SharedString, Styled as _, Window,
+    div, prelude::FluentBuilder as _, AnyElement, Context, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, SharedString, Styled as _, Window,
 };
 
 use super::SettingsScreen;
@@ -180,7 +180,10 @@ impl SettingsScreen {
     ) -> AnyElement {
         let theme = Theme::global(cx).clone();
         let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), enabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |face| face.opacity(0.5))
             .child(label);
         let view = cx.weak_entity();
@@ -213,7 +216,10 @@ impl SettingsScreen {
     ) -> AnyElement {
         let theme = Theme::global(cx).clone();
         let face = styles::button(&theme, variant, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), enabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |face| face.opacity(0.5))
             .child(SharedString::from(label.clone()));
         let view = cx.weak_entity();

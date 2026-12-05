@@ -104,7 +104,7 @@ impl LogView {
 /// A compact toolbar button, built into a [`Focusable`].
 struct ToolButton {
     label: SharedString,
-    el: gpui::Div,
+    el: gpui::Stateful<gpui::Div>,
     id: Option<(FocusId, Zone)>,
     a11y: Option<A11y>,
     on_activate: Option<Box<dyn Fn(&mut Window, &mut App)>>,
@@ -118,7 +118,7 @@ fn tool_button(
     let label = label.into();
     let style = button(theme, variant, ButtonSize::Compact);
     let el = style
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .child(label.clone());

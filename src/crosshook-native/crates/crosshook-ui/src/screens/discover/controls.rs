@@ -5,8 +5,8 @@ use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, Div, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
+    div, prelude::FluentBuilder as _, AnyElement, Div, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
 };
 
 /// A text button.
@@ -20,7 +20,7 @@ pub(crate) fn button(
     let id = id.into();
     let label = label.into();
     let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), !disabled)
         .flex()
         .items_center()
         .justify_center()

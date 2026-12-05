@@ -389,14 +389,14 @@ fn button_face(
     active: bool,
     enabled: bool,
     variant: ButtonVariant,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
     let variant = if active {
         ButtonVariant::Primary
     } else {
         variant
     };
     styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), enabled)
         .when(!enabled, |el| el.opacity(0.5))
         .child(label)
 }

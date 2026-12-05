@@ -194,30 +194,27 @@ pub(super) fn launch_button(
 ) -> Stateful<Div> {
     let name = display_name(&tile.card).to_owned();
     let on_click = open(screen, &tile.card.name, DetailTab::LaunchOptions);
-    // The primary button's colours: white on the accent fails WCAG AA (4.3:1, 2.7:1 on hover).
     let primary = styles::button(theme, ButtonVariant::Primary, ButtonSize::Compact);
-    control(
+    let face = control(
         ElementId::NamedInteger("library.launch".into(), tile.index as u64),
         tile,
         "launch",
         format!("Launch {name}"),
         on_click,
         cx,
-    )
-    .h(theme.scaled(32.0))
-    .px(theme.spacing(14.0))
-    .flex()
-    .items_center()
-    .rounded(theme.length(LengthToken::RadiusMd))
-    .bg(primary.background)
-    .hover(|el| {
-        el.bg(primary.background_hover)
-            .text_color(primary.foreground_hover)
-    })
-    .text_color(primary.foreground)
-    .text_size(theme.scaled(13.0))
-    .font_weight(gpui::FontWeight::SEMIBOLD)
-    .child("Launch")
+    );
+    primary
+        .apply_hover(face)
+        .h(theme.scaled(32.0))
+        .px(theme.spacing(14.0))
+        .flex()
+        .items_center()
+        .rounded(theme.length(LengthToken::RadiusMd))
+        .bg(primary.background)
+        .text_color(primary.foreground)
+        .text_size(theme.scaled(13.0))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .child("Launch")
 }
 
 /// The favorite toggle (filled heart when favorite). Inert without a metadata store.

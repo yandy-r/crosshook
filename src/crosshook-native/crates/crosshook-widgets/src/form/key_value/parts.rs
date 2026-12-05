@@ -100,11 +100,11 @@ impl TextCell<'_> {
     }
 }
 
-/// A compact ghost button face with element id `id` (gpui needs one for hover). Wrap it in a
-/// [`Focusable`] for focus and activation.
+/// A compact ghost button face. Wrap it in a [`Focusable`] for focus and activation.
 pub(in crate::form) fn ghost_button(
     theme: &Theme,
     id: impl Into<ElementId>,
+    enabled: bool,
     content: impl IntoElement,
 ) -> Stateful<Div> {
     // Controller mode needs full-size touch targets.
@@ -115,15 +115,10 @@ pub(in crate::form) fn ghost_button(
     };
     let style = styles::button(theme, ButtonVariant::Ghost, size);
     style
-        .apply(div())
-        .id(id)
+        .apply(div().id(id), enabled)
         .flex()
         .items_center()
         .justify_center()
         .gap(theme.spacing(6.0))
-        .hover(move |el| {
-            el.bg(style.background_hover)
-                .text_color(style.foreground_hover)
-        })
         .child(content)
 }

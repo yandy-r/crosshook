@@ -42,7 +42,7 @@ pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
         "Open in Classic UI"
     };
     let button = styles::button(theme, ButtonVariant::Primary, ButtonSize::Regular)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
@@ -74,7 +74,7 @@ pub(super) fn instance_warning(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     }
     let me = shell.me.clone();
     let button = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .child("Dismiss");

@@ -1,6 +1,6 @@
 //! Buttons and inputs.
 
-use gpui::{FontWeight, Hsla, Pixels, Styled};
+use gpui::{FontWeight, Hsla, Pixels, StatefulInteractiveElement, Styled};
 
 use super::{
     fade, BORDER, BUTTON_COMPACT_PADDING_X, BUTTON_PADDING_X, INPUT_PADDING_X, PRIMARY_BORDER,
@@ -57,11 +57,10 @@ pub struct ButtonStyle {
 }
 
 impl ButtonStyle {
-    /// Sets background, border, text colour, radius, height and padding (not hover: gpui
-    /// needs the element's id for that; use `background_hover` and `foreground_hover` in
-    /// `.hover()`).
-    pub fn apply<E: Styled>(&self, element: E) -> E {
-        element
+    /// Styles the button face and applies its hover colours while `enabled`.
+    /// GPUI uses the element's ID to track pointer entry and exit across frames.
+    pub fn apply<E: Styled + StatefulInteractiveElement>(&self, element: E, enabled: bool) -> E {
+        let face = element
             .bg(self.background)
             .border_color(self.border)
             .border(self.border_width)
@@ -70,7 +69,21 @@ impl ButtonStyle {
             .min_h(self.min_height)
             .px(self.padding_x)
             .text_size(self.text_size)
-            .font_weight(self.weight)
+            .font_weight(self.weight);
+        if enabled {
+            self.apply_hover(face)
+        } else {
+            face
+        }
+    }
+
+    /// Applies the hover colours to an enabled button with custom rest styling or dimensions.
+    pub fn apply_hover<E: StatefulInteractiveElement>(&self, face: E) -> E {
+        face.hover(|style| {
+            style
+                .bg(self.background_hover)
+                .text_color(self.foreground_hover)
+        })
     }
 }
 

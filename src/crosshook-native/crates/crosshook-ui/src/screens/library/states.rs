@@ -436,7 +436,7 @@ fn retry(
     cx: &mut App,
 ) -> AnyElement {
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .gap(theme.spacing(6.0))

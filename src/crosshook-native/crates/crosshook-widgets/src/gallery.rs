@@ -57,7 +57,10 @@ fn switch(
     cx: &mut App,
 ) -> AnyElement {
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().flex().items_center().cursor_pointer())
+        .apply(div().id("button-face"), true)
+        .flex()
+        .items_center()
+        .cursor_pointer()
         .child(label.clone());
     Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
         .on_activate(move |_, cx| toggle(cx))
@@ -165,7 +168,15 @@ impl Render for ThemeGallery {
             |row, &variant| {
                 row.child(
                     styles::button(&theme, variant, ButtonSize::Regular)
-                        .apply(div().flex().items_center())
+                        .apply(
+                            div()
+                                .id(gpui::SharedString::from(format!(
+                                    "gallery.button.{variant:?}"
+                                )))
+                                .flex()
+                                .items_center(),
+                            true,
+                        )
                         .child(format!("{variant:?}")),
                 )
             },

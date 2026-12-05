@@ -530,7 +530,7 @@ fn button(
 ) -> Focusable {
     let label = label.into();
     let element = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .gap(theme.spacing(6.0))

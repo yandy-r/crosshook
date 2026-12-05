@@ -178,10 +178,13 @@ fn item(
     let target = screen.clone();
     let key = row.version.key.clone();
     let install = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().id(gpui::ElementId::NamedInteger(
-            "proton-manager.install".into(),
-            ctx.index as u64,
-        )))
+        .apply(
+            div().id(gpui::ElementId::NamedInteger(
+                "proton-manager.install".into(),
+                ctx.index as u64,
+            )),
+            enabled,
+        )
         .flex_none()
         .flex()
         .items_center()

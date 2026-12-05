@@ -215,7 +215,7 @@ fn action(
     theme: &Theme,
 ) -> Focusable {
     let face = styles::button(theme, variant, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .child(text);

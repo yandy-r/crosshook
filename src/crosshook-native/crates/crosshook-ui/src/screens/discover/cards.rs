@@ -274,10 +274,13 @@ fn item(
             ButtonVariant::Secondary,
             crosshook_widgets::theme::styles::ButtonSize::Compact,
         )
-        .apply(div().id(gpui::ElementId::NamedInteger(
-            "discover.get-trainer".into(),
-            ctx.index as u64,
-        )))
+        .apply(
+            div().id(gpui::ElementId::NamedInteger(
+                "discover.get-trainer".into(),
+                ctx.index as u64,
+            )),
+            true,
+        )
         .flex()
         .items_center()
         .on_click(move |_, window, cx| {
@@ -296,10 +299,13 @@ fn item(
             ButtonVariant::Primary,
             crosshook_widgets::theme::styles::ButtonSize::Compact,
         )
-        .apply(div().id(gpui::ElementId::NamedInteger(
-            "discover.select".into(),
-            ctx.index as u64,
-        )))
+        .apply(
+            div().id(gpui::ElementId::NamedInteger(
+                "discover.select".into(),
+                ctx.index as u64,
+            )),
+            true,
+        )
         .flex()
         .items_center()
         .on_click(move |_, _, cx| {

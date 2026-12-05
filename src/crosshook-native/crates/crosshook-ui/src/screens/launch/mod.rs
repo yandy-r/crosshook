@@ -24,8 +24,8 @@ use crosshook_widgets::overlay::Overlays;
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, App, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Task, Window,
+    div, App, Context, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
+    Styled as _, Task, Window,
 };
 
 use crate::bridge::{stream, EventSource, SessionUpdate, UiEvent};
@@ -355,7 +355,6 @@ impl Render for LaunchPanel {
             self.detail.as_ref(),
             self.detail_open,
             move |face, enabled| {
-                let face = face.id(detail::TOGGLE_ID);
                 if !enabled {
                     return face.into_any_element();
                 }
@@ -370,11 +369,10 @@ impl Render for LaunchPanel {
                 self.copy_status.as_deref(),
                 |index, face| {
                     let entity = entity.clone();
-                    face.id((detail::COPY_PREFIX, index))
-                        .on_click(move |_, _, cx| {
-                            entity.update(cx, |panel, cx| panel.copy_group(index, cx));
-                        })
-                        .into_any_element()
+                    face.on_click(move |_, _, cx| {
+                        entity.update(cx, |panel, cx| panel.copy_group(index, cx));
+                    })
+                    .into_any_element()
                 },
             ));
         }

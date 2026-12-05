@@ -380,7 +380,9 @@ fn control(
 ) -> AnyElement {
     let target = target.clone();
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().flex().items_center())
+        .apply(div().id("button-face"), !disabled)
+        .flex()
+        .items_center()
         .when(disabled, |el| el.opacity(0.5))
         .child(label);
     modal

@@ -107,7 +107,7 @@ pub fn gamescope(
     }
     let me = board.clone();
     let face = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .child("Dismiss");

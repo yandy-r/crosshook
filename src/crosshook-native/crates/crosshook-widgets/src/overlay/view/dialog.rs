@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    canvas, div, App, ClickEvent, IntoElement, ParentElement as _, Styled as _, TouchDragEvent,
-    TouchPhase, Window,
+    canvas, div, App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, TouchDragEvent, TouchPhase, Window,
 };
 
 use crate::focus::{A11y, Role as FocusRole};
@@ -264,7 +264,7 @@ pub(crate) fn confirm_content(
             .focusable(
                 CANCEL_SUFFIX,
                 A11y::new(FocusRole::Button, spec.cancel_label.clone()),
-                button_label(&theme, styles.cancel, &spec.cancel_label),
+                button_label(&theme, styles.cancel, &spec.cancel_label, true),
             )
             .on_activate(move |window, cx| on_cancel(false, window, cx))
             .build(focus, window, cx);
@@ -288,9 +288,10 @@ pub(crate) fn confirm_content(
             },
         )
         .absolute();
+        let enabled = armed(opened_at, cx.background_executor().now());
         let mut confirm_label =
-            button_label(&theme, styles.confirm, &spec.confirm_label).child(touch_probe);
-        if !armed(opened_at, cx.background_executor().now()) {
+            button_label(&theme, styles.confirm, &spec.confirm_label, enabled).child(touch_probe);
+        if !enabled {
             confirm_label = confirm_label.opacity(UNARMED_OPACITY);
         }
         let confirm = mcx
@@ -354,7 +355,7 @@ pub(crate) fn alert_content(spec: AlertSpec, on_result: ResultFn) -> ContentFn {
             .focusable(
                 OK_SUFFIX,
                 A11y::new(FocusRole::Button, spec.ok_label.clone()),
-                button_label(&theme, ButtonVariant::Primary, &spec.ok_label),
+                button_label(&theme, ButtonVariant::Primary, &spec.ok_label, true),
             )
             .on_activate(move |window, cx| on_ok(true, window, cx))
             .build(focus, window, cx);
@@ -371,13 +372,20 @@ pub(crate) fn alert_content(spec: AlertSpec, on_result: ResultFn) -> ContentFn {
 }
 
 /// A button face: the styled, centred label that a focus target wraps.
-fn button_label(theme: &Theme, variant: ButtonVariant, label: &str) -> gpui::Div {
+fn button_label(
+    theme: &Theme,
+    variant: ButtonVariant,
+    label: &str,
+    enabled: bool,
+) -> gpui::Stateful<gpui::Div> {
     button(theme, variant, ButtonSize::Regular).apply(
         div()
+            .id("button-face")
             .flex()
             .items_center()
             .justify_center()
             .child(label.to_owned()),
+        enabled,
     )
 }
 
