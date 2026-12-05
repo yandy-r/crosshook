@@ -1,5 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use std::sync::Arc;
+
+use tokio_util::sync::CancellationToken;
+
+use super::cancel::check_cancelled;
 use super::errors::{map_io_err, InstallError};
 
 /// Return the first non-`.` normal path segment, or `None` if the path has
@@ -208,30 +213,6 @@ pub(super) fn extract_tar_read_sync<R: std::io::Read>(
     top_level_dir.ok_or_else(|| InstallError::Unknown("archive appears to be empty".into()))
 }
 
-fn extract_tar_gz_sync(archive_path: &Path, dest_dir: &Path) -> Result<String, InstallError> {
-    use flate2::read::GzDecoder;
-
-    let file = std::fs::File::open(archive_path).map_err(|error| {
-        map_io_err(
-            error,
-            &format!("failed to open archive {}", archive_path.display()),
-        )
-    })?;
-    extract_tar_read_sync(GzDecoder::new(file), dest_dir)
-}
-
-fn extract_tar_xz_sync(archive_path: &Path, dest_dir: &Path) -> Result<String, InstallError> {
-    use xz2::read::XzDecoder;
-
-    let file = std::fs::File::open(archive_path).map_err(|error| {
-        map_io_err(
-            error,
-            &format!("failed to open archive {}", archive_path.display()),
-        )
-    })?;
-    extract_tar_read_sync(XzDecoder::new(file), dest_dir)
-}
-
 pub(super) fn peek_tar_read_top_level_sync<R: std::io::Read>(
     read: R,
 ) -> Result<String, InstallError> {
@@ -274,42 +255,20 @@ fn enrich_peek_err(archive_path: &Path, err: InstallError) -> InstallError {
     }
 }
 
-fn peek_tar_gz_top_level_sync(archive_path: &Path) -> Result<String, InstallError> {
-    use flate2::read::GzDecoder;
-
-    let file = std::fs::File::open(archive_path).map_err(|error| {
-        map_io_err(
-            error,
-            &format!("failed to open archive {}", archive_path.display()),
-        )
-    })?;
-    peek_tar_read_top_level_sync(GzDecoder::new(file))
-        .map_err(|error| enrich_peek_err(archive_path, error))
-}
-
-fn peek_tar_xz_top_level_sync(archive_path: &Path) -> Result<String, InstallError> {
-    use xz2::read::XzDecoder;
-
-    let file = std::fs::File::open(archive_path).map_err(|error| {
-        map_io_err(
-            error,
-            &format!("failed to open archive {}", archive_path.display()),
-        )
-    })?;
-    peek_tar_read_top_level_sync(XzDecoder::new(file))
-        .map_err(|error| enrich_peek_err(archive_path, error))
-}
-
-fn archive_peek_sync(archive_path: &Path) -> Result<String, InstallError> {
-    let name = archive_path
+fn open_archive(path: &Path) -> Result<Box<dyn std::io::Read>, InstallError> {
+    let name = path
         .file_name()
         .and_then(|segment| segment.to_str())
         .unwrap_or("");
-
+    let open = || {
+        std::fs::File::open(path).map_err(|error| {
+            map_io_err(error, &format!("failed to open archive {}", path.display()))
+        })
+    };
     if name.ends_with(".tar.xz") {
-        peek_tar_xz_top_level_sync(archive_path)
+        Ok(Box::new(xz2::read::XzDecoder::new(open()?)))
     } else if name.ends_with(".tar.gz") {
-        peek_tar_gz_top_level_sync(archive_path)
+        Ok(Box::new(flate2::read::GzDecoder::new(open()?)))
     } else {
         Err(InstallError::Unknown(format!(
             "unsupported archive format (expected .tar.gz or .tar.xz): {name}"
@@ -317,41 +276,56 @@ fn archive_peek_sync(archive_path: &Path) -> Result<String, InstallError> {
     }
 }
 
-fn archive_extract_sync(archive_path: &Path, dest_dir: &Path) -> Result<String, InstallError> {
-    let name = archive_path
-        .file_name()
-        .and_then(|segment| segment.to_str())
-        .unwrap_or("");
+/// Interrupt tar reads even partway through a large entry. Use a terminal
+/// error because standard I/O helpers retry the Interrupted error kind.
+struct CancelRead<'a, R> {
+    inner: R,
+    cancel: Option<&'a CancellationToken>,
+}
 
-    if name.ends_with(".tar.xz") {
-        extract_tar_xz_sync(archive_path, dest_dir)
-    } else if name.ends_with(".tar.gz") {
-        extract_tar_gz_sync(archive_path, dest_dir)
-    } else {
-        Err(InstallError::Unknown(format!(
-            "unsupported archive format (expected .tar.gz or .tar.xz): {name}"
-        )))
+impl<R: std::io::Read> std::io::Read for CancelRead<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        check_cancelled(self.cancel).map_err(|error| std::io::Error::other(error.to_string()))?;
+        self.inner.read(buffer)
     }
 }
 
-pub(super) async fn peek_archive(archive_path: PathBuf) -> Result<String, InstallError> {
-    tokio::task::spawn_blocking(move || archive_peek_sync(&archive_path))
-        .await
-        .map_err(|error| InstallError::Unknown(format!("peek task panicked: {error}")))?
+pub(super) async fn peek_archive(
+    archive_path: PathBuf,
+    cancel: Option<CancellationToken>,
+) -> Result<String, InstallError> {
+    tokio::task::spawn_blocking(move || {
+        check_cancelled(cancel.as_ref())?;
+        let read = CancelRead {
+            inner: open_archive(&archive_path)?,
+            cancel: cancel.as_ref(),
+        };
+        let result = peek_tar_read_top_level_sync(read);
+        check_cancelled(cancel.as_ref())?;
+        result.map_err(|error| enrich_peek_err(&archive_path, error))
+    })
+    .await
+    .map_err(|error| InstallError::Unknown(format!("peek task panicked: {error}")))?
 }
 
 pub(super) async fn extract_archive(
     archive_path: PathBuf,
     dest_dir: PathBuf,
+    staging: Arc<tempfile::TempDir>,
+    cancel: Option<CancellationToken>,
 ) -> Result<String, InstallError> {
-    tokio::task::spawn_blocking(move || archive_extract_sync(&archive_path, &dest_dir))
-        .await
-        .map_err(|error| InstallError::Unknown(format!("extraction task panicked: {error}")))?
-}
-
-pub(super) fn best_effort_cleanup(temp_path: &Path, partial_dir: Option<&Path>) {
-    let _ = std::fs::remove_file(temp_path);
-    if let Some(dir) = partial_dir {
-        let _ = std::fs::remove_dir_all(dir);
-    }
+    tokio::task::spawn_blocking(move || {
+        // If the caller is dropped, staging survives until the writer exits.
+        let _staging = staging;
+        check_cancelled(cancel.as_ref())?;
+        let read = CancelRead {
+            inner: open_archive(&archive_path)?,
+            cancel: cancel.as_ref(),
+        };
+        let result = extract_tar_read_sync(read, &dest_dir);
+        check_cancelled(cancel.as_ref())?;
+        result
+    })
+    .await
+    .map_err(|error| InstallError::Unknown(format!("extraction task panicked: {error}")))?
 }

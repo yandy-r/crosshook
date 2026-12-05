@@ -33,7 +33,7 @@ enum End {
 
 impl ProtonUpService {
     /// Installs a catalog version and waits for it to finish (legacy
-    /// synchronous entry point; no progress, not cancellable).
+    /// synchronous entry point; no progress or caller-owned cancel handle).
     ///
     /// Every failure is reported in the returned result with a fixed,
     /// path-free message; the installed entry is always the catalog's and
@@ -75,20 +75,21 @@ impl ProtonUpService {
             ));
         };
         // The same job key as `start_install`, so the two entry points can
-        // never install one version (and share its temp archive) at once.
+        // never install one version at once.
         let entry = entry.clone();
         let installer = Arc::clone(&self.installer);
         let (result_tx, result_rx) = oneshot::channel();
         let spec = JobSpec::new(PROTONUP_INSTALL_JOB_KIND).with_key(install_key(&entry));
         let job_request = request;
-        let handle = match self.jobs.start(spec, move |_ctx| async move {
-            let result = installer.install(&job_request, &entry, None, None).await;
-            let outcome = match &result {
-                Ok(done) if done.success => Outcome::Succeeded,
-                Ok(_) | Err(_) => {
-                    Outcome::Failed(AppError::new(AppErrorKind::Io, MSG_INSTALL_FAILED))
-                }
+        let handle = match self.jobs.start(spec, move |ctx| async move {
+            let result = if ctx.is_cancelled() {
+                Err(InstallError::Cancelled)
+            } else {
+                installer
+                    .install(&job_request, &entry, None, Some(ctx.cancel_token().clone()))
+                    .await
             };
+            let outcome = End::from_result(&result).outcome();
             let _ = result_tx.send(result);
             outcome
         }) {
@@ -245,13 +246,7 @@ async fn run_install(
         forward_progress(core_rx, out_emitter.clone()),
     );
 
-    let end = match &result {
-        Ok(done) if done.success => End::Done,
-        Ok(done) if done.error_kind == Some(ProtonUpInstallErrorKind::Cancelled) => End::Cancelled,
-        Ok(_) => End::Failed,
-        Err(InstallError::Cancelled) => End::Cancelled,
-        Err(_) => End::Failed,
-    };
+    let end = End::from_result(&result);
     match &result {
         Ok(done) if !done.success => {
             tracing::warn!(kind = ?done.error_kind, "proton install did not succeed");
@@ -276,10 +271,28 @@ async fn run_install(
             }
         }
     }
-    match end {
-        End::Done => Outcome::Succeeded,
-        End::Cancelled => Outcome::Cancelled,
-        End::Failed => Outcome::Failed(AppError::new(AppErrorKind::Io, MSG_INSTALL_FAILED)),
+    end.outcome()
+}
+
+impl End {
+    fn from_result(result: &Result<ProtonUpInstallResult, InstallError>) -> Self {
+        match result {
+            Ok(done) if done.success => Self::Done,
+            Ok(done) if done.error_kind == Some(ProtonUpInstallErrorKind::Cancelled) => {
+                Self::Cancelled
+            }
+            Ok(_) => Self::Failed,
+            Err(InstallError::Cancelled) => Self::Cancelled,
+            Err(_) => Self::Failed,
+        }
+    }
+
+    fn outcome(self) -> Outcome {
+        match self {
+            Self::Done => Outcome::Succeeded,
+            Self::Cancelled => Outcome::Cancelled,
+            Self::Failed => Outcome::Failed(AppError::new(AppErrorKind::Io, MSG_INSTALL_FAILED)),
+        }
     }
 }
 

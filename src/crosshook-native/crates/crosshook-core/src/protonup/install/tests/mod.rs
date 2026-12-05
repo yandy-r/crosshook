@@ -1,4 +1,5 @@
 mod archive;
+mod cancellation;
 mod download;
 mod orchestrator;
 mod redirect;

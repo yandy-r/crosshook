@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::protonup::progress::{Phase, ProgressEmitter};
 
+use super::cancel::until_cancelled;
 use super::errors::{map_io_err, network_err, InstallError};
 use super::validation::validate_release_url;
 
@@ -67,11 +68,14 @@ pub(super) async fn download_to_file(
     cancel: Option<&CancellationToken>,
     content_length: Option<u64>,
 ) -> Result<(Vec<u8>, Vec<u8>), InstallError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| request_err("download", url, &error))?;
+    let response = until_cancelled(cancel, async {
+        client
+            .get(url)
+            .send()
+            .await
+            .map_err(|error| request_err("download", url, &error))
+    })
+    .await?;
 
     if !response.status().is_success() {
         return Err(network_err(format!(

@@ -1,6 +1,7 @@
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
 
-use tokio::fs;
 use tokio_util::sync::CancellationToken;
 
 use crate::protonup::install_root::{pick_default_install_root, resolve_install_root_candidates};
@@ -8,11 +9,13 @@ use crate::protonup::progress::{Phase, ProgressEmitter};
 use crate::protonup::providers::{self, ChecksumKind};
 use crate::protonup::{ProtonUpAvailableVersion, ProtonUpInstallRequest, ProtonUpInstallResult};
 
-use super::archive::{best_effort_cleanup, extract_archive, peek_archive};
+use super::archive::{extract_archive, peek_archive};
+use super::cancel::{check_cancelled, until_cancelled};
 use super::download::{
     download_to_file, fetch_sha256_manifest, fetch_sha512_sidecar, hex_encode, release_client,
 };
-use super::errors::InstallError;
+use super::errors::{map_io_err, InstallError};
+use super::publish::publish_install;
 use super::validation::{
     validate_archive_filename, validate_install_destination, validate_release_url,
 };
@@ -25,19 +28,46 @@ use super::validation::{
 /// 3. Validate install destination.
 /// 4. Download archive with per-chunk progress and cancellation checks.
 /// 5. Verify checksum (dispatch by provider's `ChecksumKind`).
-/// 6. Peek archive top-level dir; check `AlreadyInstalled` unless `force`.
-/// 7. Extract archive.
-/// 8. Verify the extracted directory contains a `proton` executable.
-/// 9. Clean up the temp archive.
+/// 6. Check the archive layout and extract into a private staging directory.
+/// 7. Verify the Proton executable and publish the complete directory.
 pub async fn install_version_with_progress(
     request: &ProtonUpInstallRequest,
     version_info: &ProtonUpAvailableVersion,
     emitter: Option<ProgressEmitter>,
     cancel: Option<CancellationToken>,
 ) -> Result<ProtonUpInstallResult, InstallError> {
-    let em = emitter.as_ref();
-    emit(em, Phase::Resolving, None);
+    let emitter = emitter.as_ref();
+    emit(emitter, Phase::Resolving, None);
+    match install(request, version_info, emitter, cancel.as_ref()).await {
+        Ok(result) => {
+            emit(emitter, Phase::Done, None);
+            Ok(result)
+        }
+        Err(StepError {
+            error,
+            progress_message,
+        }) => {
+            match &error {
+                InstallError::Cancelled => emit(emitter, Phase::Cancelled, None),
+                InstallError::AlreadyInstalled { .. } => {}
+                _ => emit(
+                    emitter,
+                    Phase::Failed,
+                    Some(progress_message.unwrap_or_else(|| error.to_string())),
+                ),
+            }
+            Err(error)
+        }
+    }
+}
 
+async fn install(
+    request: &ProtonUpInstallRequest,
+    version_info: &ProtonUpAvailableVersion,
+    emitter: Option<&ProgressEmitter>,
+    cancel: Option<&CancellationToken>,
+) -> Result<ProtonUpInstallResult, StepError> {
+    check_cancelled(cancel)?;
     let checksum_kind = resolve_checksum_kind(request, version_info)?;
     let effective_root = resolve_target_root(request)?;
     let dest_dir = validate_install_destination(&effective_root)?;
@@ -51,153 +81,92 @@ pub async fn install_version_with_progress(
                     version_info.version
                 ),
             })?;
-
     validate_release_url(download_url)?;
-
     let archive_filename = download_url
         .rsplit('/')
         .next()
-        .unwrap_or("proton-archive.tar.gz")
-        .to_string();
-    validate_archive_filename(&archive_filename)?;
-    let temp_path = dest_dir.join(format!(".tmp.{archive_filename}"));
+        .unwrap_or("proton-archive.tar.gz");
+    validate_archive_filename(archive_filename)?;
     let client = release_client()?;
 
-    if cancellation_requested(cancel.as_ref()) {
-        return cancel_with_cleanup(&temp_path, None, em, None);
-    }
-
-    let (sha512_digest, sha256_digest) = match download_to_file(
+    // Staging under the install root keeps publication on the same filesystem.
+    // Discovery only sees the outer directory, which contains no Proton binary.
+    let staging = Arc::new(
+        tempfile::Builder::new()
+            .prefix(".crosshook-proton-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(&dest_dir)
+            .map_err(|error| map_io_err(error, "failed to create Proton staging directory"))?,
+    );
+    let archive_path = staging.path().join(format!(".tmp.{archive_filename}"));
+    let (sha512_digest, sha256_digest) = download_to_file(
         &client,
         download_url,
-        &temp_path,
-        em,
-        cancel.as_ref(),
+        &archive_path,
+        emitter,
+        cancel,
         version_info.asset_size,
     )
-    .await
-    {
-        Ok(digests) => digests,
-        Err(InstallError::Cancelled) => return cancel_with_cleanup(&temp_path, None, em, None),
-        Err(error) => return fail_with_cleanup(&temp_path, None, em, error),
-    };
+    .await?;
 
-    if cancellation_requested(cancel.as_ref()) {
-        return cancel_with_cleanup(&temp_path, None, em, None);
-    }
-
-    emit(em, Phase::Verifying, None);
-    if let Err(error) = verify_checksum(
-        checksum_kind,
-        &client,
-        version_info,
-        &archive_filename,
-        &temp_path,
-        em,
-        &sha512_digest,
-        &sha256_digest,
+    check_cancelled(cancel)?;
+    emit(emitter, Phase::Verifying, None);
+    until_cancelled(
+        cancel,
+        verify_checksum(
+            checksum_kind,
+            &client,
+            version_info,
+            archive_filename,
+            emitter,
+            &sha512_digest,
+            &sha256_digest,
+        ),
     )
-    .await
-    {
-        return fail_with_cleanup_message(
-            &temp_path,
-            None,
-            em,
-            error.error,
-            error.progress_message,
-        );
-    }
+    .await?;
 
-    if cancellation_requested(cancel.as_ref()) {
-        return cancel_with_cleanup(&temp_path, None, em, None);
-    }
-
-    let top_level_dir = match peek_archive(temp_path.clone()).await {
-        Ok(dir) => dir,
-        Err(error) => return fail_with_cleanup(&temp_path, None, em, error),
-    };
-    if let Err((error, progress_message)) = validate_archive_top_level(version_info, &top_level_dir)
-    {
-        return fail_with_cleanup_message(&temp_path, None, em, error, Some(progress_message));
-    }
-
+    let top_level_dir = peek_archive(archive_path.clone(), cancel.cloned()).await?;
+    validate_archive_top_level(version_info, &top_level_dir)
+        .map_err(|(error, message)| StepError::with_progress_message(error, message))?;
     let installed_dir = dest_dir.join(&top_level_dir);
-    if installed_dir.exists() {
-        if !request.force {
-            best_effort_cleanup(&temp_path, None);
-            return Err(InstallError::AlreadyInstalled {
-                path: installed_dir,
-            });
+    if !request.force && installed_dir.symlink_metadata().is_ok() {
+        return Err(InstallError::AlreadyInstalled {
+            path: installed_dir,
         }
-        if let Err((error, progress_message)) = remove_existing_install_dir(&installed_dir).await {
-            return fail_with_cleanup_message(&temp_path, None, em, error, Some(progress_message));
-        }
+        .into());
     }
 
-    emit(em, Phase::Extracting, None);
-    if cancellation_requested(cancel.as_ref()) {
-        return cancel_with_cleanup(&temp_path, None, em, None);
-    }
-
-    let extracted_top = match extract_archive(temp_path.clone(), dest_dir.clone()).await {
-        Ok(dir) => dir,
-        Err(error) => return fail_with_cleanup(&temp_path, Some(&installed_dir), em, error),
-    };
-
-    if cancellation_requested(cancel.as_ref()) {
-        return cancel_with_cleanup(
-            &temp_path,
-            Some(&installed_dir),
-            em,
-            Some("cancelled during extraction".to_string()),
-        );
-    }
+    check_cancelled(cancel)?;
+    let payload = staging.path().join("payload");
+    std::fs::create_dir(&payload)
+        .map_err(|error| map_io_err(error, "failed to create Proton extraction directory"))?;
+    emit(emitter, Phase::Extracting, None);
+    let extracted_top = extract_archive(
+        archive_path,
+        payload.clone(),
+        Arc::clone(&staging),
+        cancel.cloned(),
+    )
+    .await?;
 
     if extracted_top != top_level_dir {
-        let message = format!(
+        return Err(InstallError::Unknown(format!(
             "archive top-level directory changed between peek and extract (peek: {top_level_dir}, extract: {extracted_top})"
-        );
-        return fail_with_cleanup_message(
-            &temp_path,
-            Some(&installed_dir),
-            em,
-            InstallError::Unknown(message.clone()),
-            Some(message),
-        );
+        )).into());
     }
 
-    emit(em, Phase::Finalizing, None);
-
-    if let Err(error) = fs::remove_file(&temp_path).await {
-        tracing::warn!(
-            path = %temp_path.display(),
-            error = %error,
-            "failed to remove temp archive after extraction"
-        );
-    }
-
-    if let Err(error) = validate_proton_binary(&installed_dir) {
-        let _ = std::fs::remove_dir_all(&installed_dir);
-        let progress_message = match &error {
-            InstallError::Unknown(message) => Some(message.clone()),
-            _ => None,
-        };
-        return fail_with_cleanup_message(
-            &temp_path,
-            Some(&installed_dir),
-            em,
-            error,
-            progress_message,
-        );
-    }
+    emit(emitter, Phase::Finalizing, None);
+    let staged_dir = payload.join(top_level_dir);
+    validate_proton_binary(&staged_dir)?;
+    check_cancelled(cancel)?;
+    // Publication is the commit point. A later cancellation cannot undo it.
+    publish_install(&staged_dir, &installed_dir, request.force)?;
 
     tracing::info!(
         version = %version_info.version,
         path = %installed_dir.display(),
         "Proton version installed successfully"
     );
-    emit(em, Phase::Done, None);
-
     Ok(ProtonUpInstallResult {
         success: true,
         installed_path: Some(installed_dir.to_string_lossy().to_string()),
@@ -210,10 +179,6 @@ fn emit(emitter: Option<&ProgressEmitter>, phase: Phase, message: Option<String>
     if let Some(emitter) = emitter {
         emitter.emit(phase, 0, None, message);
     }
-}
-
-fn cancellation_requested(cancel: Option<&CancellationToken>) -> bool {
-    cancel.is_some_and(CancellationToken::is_cancelled)
 }
 
 fn resolve_checksum_kind(
@@ -282,7 +247,6 @@ async fn verify_checksum(
     client: &reqwest::Client,
     version_info: &ProtonUpAvailableVersion,
     archive_filename: &str,
-    temp_path: &Path,
     emitter: Option<&ProgressEmitter>,
     sha512_digest: &[u8],
     sha256_digest: &[u8],
@@ -359,7 +323,6 @@ async fn verify_checksum(
                 version = %version_info.version,
                 "provider does not publish checksums; skipping verification"
             );
-            let _ = temp_path;
             emit(
                 emitter,
                 Phase::Verifying,
@@ -390,22 +353,6 @@ fn validate_archive_top_level(
     Ok(())
 }
 
-async fn remove_existing_install_dir(installed_dir: &Path) -> Result<(), (InstallError, String)> {
-    if let Err(error) = fs::remove_dir_all(installed_dir).await {
-        let message = format!(
-            "failed to remove existing install directory '{}' before forced reinstall: {error}",
-            installed_dir.display()
-        );
-        return if error.kind() == std::io::ErrorKind::PermissionDenied {
-            Err((InstallError::PermissionDenied(message.clone()), message))
-        } else {
-            Err((InstallError::Unknown(message.clone()), message))
-        };
-    }
-
-    Ok(())
-}
-
 fn validate_proton_binary(installed_dir: &Path) -> Result<(), InstallError> {
     let proton_bin = installed_dir.join("proton");
     if !proton_bin.is_file() {
@@ -416,42 +363,6 @@ fn validate_proton_binary(installed_dir: &Path) -> Result<(), InstallError> {
     }
 
     Ok(())
-}
-
-fn fail_with_cleanup<T>(
-    temp_path: &Path,
-    partial_dir: Option<&Path>,
-    emitter: Option<&ProgressEmitter>,
-    error: InstallError,
-) -> Result<T, InstallError> {
-    fail_with_cleanup_message(temp_path, partial_dir, emitter, error, None)
-}
-
-fn fail_with_cleanup_message<T>(
-    temp_path: &Path,
-    partial_dir: Option<&Path>,
-    emitter: Option<&ProgressEmitter>,
-    error: InstallError,
-    progress_message: Option<String>,
-) -> Result<T, InstallError> {
-    best_effort_cleanup(temp_path, partial_dir);
-    emit(
-        emitter,
-        Phase::Failed,
-        Some(progress_message.unwrap_or_else(|| error.to_string())),
-    );
-    Err(error)
-}
-
-fn cancel_with_cleanup<T>(
-    temp_path: &Path,
-    partial_dir: Option<&Path>,
-    emitter: Option<&ProgressEmitter>,
-    message: Option<String>,
-) -> Result<T, InstallError> {
-    best_effort_cleanup(temp_path, partial_dir);
-    emit(emitter, Phase::Cancelled, message);
-    Err(InstallError::Cancelled)
 }
 
 #[cfg(test)]

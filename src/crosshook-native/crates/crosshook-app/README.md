@@ -658,7 +658,9 @@ the `protonup:install:progress` event payload are unchanged.
   after broadcast lag and supplies a terminal failure when the installer
   fails without emitting one. Legacy `install_version` runs as a job under the
   same key (a concurrent duplicate returns `success:false` with
-  `this Proton version is already being installed`) and is not cancellable.
+  `this Proton version is already being installed`). App shutdown cancels
+  both install jobs. Downloads and archive reads observe the job token, and
+  only a validated build is moved from private staging into the install path.
 - **Game suggestion.** `suggestion_for_game(game_name, steam_client_install_path)`
   looks the game up in the persisted community index off the async executor
   (first row wins; the name is matched trimmed and Unicode-lowercased, as
@@ -679,8 +681,8 @@ the `protonup:install:progress` event payload are unchanged.
   `install_version` with an empty target and `force: false`, so the offline
   gate, root authority and the shared job key stay in one place; in offline
   mode it reads no catalog and returns the same refusal. Neither
-  `suggestion_for_game` nor `install_recommended` takes an `InstallOwner`,
-  and the install is not cancellable.
+  `suggestion_for_game` nor `install_recommended` takes an `InstallOwner`.
+  App shutdown cancels the recommended install through the legacy job.
 - **Cancel ownership.** A shared runtime-only owner ledger records the
   install before `start_install` returns and removes it when the job ends.
   The adapter derives `InstallOwner` from the injected webview label, never a
@@ -962,8 +964,8 @@ waits on `wait_idle()` up to `timeout` and returns whether every job finished;
 plus `SWEEP_GRACE` plus one second (9 s), so cancelled process groups are
 reaped and their prefixes swept before exit.
 Quitting while a job runs can delay the exit by up to that bound; a job that
-ignores cancel (a legacy `protonup_install_version`, a restore already
-running) is left behind when it elapses. `src-tauri` calls it on
+ignores cancel (such as a restore already running) is left behind when it
+elapses. `src-tauri` calls it on
 `RunEvent::Exit`, after the `[ui]` flush. The startup scans,
 umu refresh and background portal requests run as jobs scheduled by
 `App::bootstrap` (`startup-scans`, `startup-umu-refresh`,
