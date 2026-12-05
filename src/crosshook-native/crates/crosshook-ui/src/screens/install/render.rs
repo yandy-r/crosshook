@@ -362,7 +362,10 @@ fn action_button(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let face = styles::button(&theme, variant, ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center())
+        .apply(div().id("button-face"), enabled)
+        .flex()
+        .items_center()
+        .justify_center()
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.clone());
     let weak = screen.downgrade();

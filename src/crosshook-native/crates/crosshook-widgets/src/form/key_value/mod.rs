@@ -338,6 +338,7 @@ impl KeyValueTable {
         let face = ghost_button(
             theme,
             ElementId::Name(format!("{}.{index}.remove-face", self.id).into()),
+            !self.disabled,
             styles::icon(theme, Icon::X, IconSize::Sm, ColorToken::TextMuted),
         );
         let state = self.state.clone();
@@ -371,6 +372,7 @@ impl KeyValueTable {
         let face = ghost_button(
             theme,
             ElementId::Name(format!("{}.add-face", self.id).into()),
+            !self.disabled,
             self.add_label.clone(),
         );
         let state = self.state.clone();

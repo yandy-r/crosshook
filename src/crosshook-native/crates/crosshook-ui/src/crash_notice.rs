@@ -9,7 +9,8 @@ use std::rc::Rc;
 
 use crosshook_widgets::focus::{A11y, Role};
 use crosshook_widgets::overlay::{DialogRole, ModalSpec, Overlays};
-use crosshook_widgets::theme::styles::{button, text, ButtonSize, ButtonVariant, TextRole};
+use crosshook_widgets::parts::button_face;
+use crosshook_widgets::theme::styles::{text, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{div, App, ClipboardItem, IntoElement as _, ParentElement as _, Styled as _, Window};
 
@@ -126,9 +127,8 @@ fn body(notice: &CrashNotice) -> &'static str {
     }
 }
 
-fn face(theme: &Theme, variant: ButtonVariant, label: &'static str) -> gpui::Div {
-    button(theme, variant, ButtonSize::Regular)
-        .apply(div().flex().items_center().justify_center().child(label))
+fn face(theme: &Theme, variant: ButtonVariant, label: &'static str) -> gpui::Stateful<gpui::Div> {
+    button_face(theme, variant, ButtonSize::Regular, true, label)
 }
 
 #[cfg(test)]

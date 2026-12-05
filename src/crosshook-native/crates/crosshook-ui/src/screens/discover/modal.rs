@@ -19,7 +19,8 @@ use crosshook_widgets::text::sanitize;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, App, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _, Styled as _,
+    div, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Styled as _,
 };
 
 use crate::bridge::{self, EffectRunner};
@@ -110,7 +111,7 @@ pub fn open_trainer_discovery(
                 let select_selected = on_selected.clone();
                 let modal_id = modal_cx.id;
                 let button = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                    .apply(div())
+                    .apply(div().id("button-face"), true)
                     .flex()
                     .items_center()
                     .child(label.clone());
@@ -143,7 +144,7 @@ pub fn open_trainer_discovery(
                     ButtonVariant::Secondary,
                     ButtonSize::Compact,
                 )
-                .apply(div())
+                .apply(div().id("button-face"), true)
                 .flex()
                 .items_center()
                 .child("Show more");
@@ -165,7 +166,7 @@ pub fn open_trainer_discovery(
             let close_overlays = weak_overlays.clone();
             let modal_id = modal_cx.id;
             let close = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Compact)
-                .apply(div())
+                .apply(div().id("button-face"), true)
                 .flex()
                 .items_center()
                 .child("Close");

@@ -257,6 +257,7 @@ impl SecretInput {
             ghost_button(
                 &theme,
                 ElementId::Name(format!("{}.reveal-face", self.id).into()),
+                !self.disabled,
                 text,
             ),
         )

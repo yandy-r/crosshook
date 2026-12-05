@@ -14,8 +14,8 @@ use crosshook_widgets::overlay::{Announcer, Overlays, Politeness};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, Window,
+    div, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Styled as _, TestAppContext, Window,
 };
 
 use super::{nags, platform_banner};
@@ -113,7 +113,7 @@ impl Render for Harness {
         }
         // The page's own first control, built after the banners.
         let face = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Regular)
-            .apply(div())
+            .apply(div().id("button-face"), true)
             .flex()
             .items_center()
             .child("Page action");

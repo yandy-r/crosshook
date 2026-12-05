@@ -27,8 +27,8 @@ use crosshook_widgets::r#virtual::{LogChunk, LogView, LogViewState};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, px, AnyElement, App, Context, Div, Entity, IntoElement as _, ParentElement as _,
-    SharedString, Styled as _, Window,
+    div, px, AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, Styled as _, Window,
 };
 
 use crate::bridge::{LogUpdate, SessionUpdate};
@@ -322,7 +322,7 @@ fn toggle_button(
 ) -> AnyElement {
     let label = if open { "Hide" } else { "Show" };
     let element = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id("button-face"), true)
         .flex()
         .items_center()
         .child(label);

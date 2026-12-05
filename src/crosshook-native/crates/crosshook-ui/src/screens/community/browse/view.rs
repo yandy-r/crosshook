@@ -175,7 +175,10 @@ fn action(
     disabled: bool,
 ) -> Focusable {
     let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(div().flex().items_center().justify_center())
+        .apply(div().id("button-face"), !disabled)
+        .flex()
+        .items_center()
+        .justify_center()
         .min_h(theme.length(LengthToken::TouchTargetMin))
         .when(disabled, |el| el.opacity(0.5))
         .child(label);
@@ -340,8 +343,9 @@ fn row(profile: &Row, ctx: ItemContext, total: usize, theme: &Theme) -> AnyEleme
                 )
                 .when(importable, |row| {
                     row.child(
+                        // A label, not a control: the row itself activates the import.
                         styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                            .apply(div())
+                            .apply(div().id("button-face"), false)
                             .child("Import"),
                     )
                 }),

@@ -105,12 +105,15 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = "Export profile…";
+        let disabled = self.community_export.is_some();
         let face = styles::button(
             theme,
             styles::ButtonVariant::Secondary,
             styles::ButtonSize::Compact,
         )
-        .apply(div().flex().items_center())
+        .apply(div().id("button-face"), !disabled)
+        .flex()
+        .items_center()
         .child(label);
         let me = self.me.clone();
         Focusable::new(
@@ -119,7 +122,7 @@ impl Shell {
             A11y::new(Role::Button, label),
             face,
         )
-        .disabled(self.community_export.is_some())
+        .disabled(disabled)
         .on_activate(move |_, cx| {
             _ = me.update(cx, |shell, cx| {
                 if let Some(port) = &shell.host.community {
@@ -162,15 +165,18 @@ impl Shell {
         let label = "Import from JSON";
         let id = "community.import.file";
         let me = self.me.clone();
+        let disabled = self.community_import.pending || self.community_import.wizard.is_some();
         let face = styles::button(
             theme,
             styles::ButtonVariant::Secondary,
             styles::ButtonSize::Compact,
         )
-        .apply(div().flex().items_center())
+        .apply(div().id("button-face"), !disabled)
+        .flex()
+        .items_center()
         .child(label);
         let control = Focusable::new(id, Zone::Content, A11y::new(Role::Button, label), face)
-            .disabled(self.community_import.pending || self.community_import.wizard.is_some())
+            .disabled(disabled)
             .on_activate(move |window, cx| {
                 _ = me.update(cx, |shell, cx| {
                     if let Some(port) = &shell.host.community {

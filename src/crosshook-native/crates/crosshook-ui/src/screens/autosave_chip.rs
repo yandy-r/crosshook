@@ -119,7 +119,10 @@ impl AutosaveChip {
         let action = action.and_then(|(label, run)| {
             run.map(|run| {
                 let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                    .apply(div().flex().items_center().justify_center())
+                    .apply(div().id("button-face"), true)
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .child(label);
                 Focusable::new(
                     Self::action_id(&prefix),

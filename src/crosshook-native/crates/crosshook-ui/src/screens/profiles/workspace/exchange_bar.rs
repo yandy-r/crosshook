@@ -9,7 +9,7 @@ use crosshook_widgets::overlay::Tooltip;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, ParentElement as _,
+    div, prelude::FluentBuilder as _, AnyElement, App, InteractiveElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
 };
 
@@ -78,7 +78,10 @@ pub(super) fn exchange_buttons(
                     focus: &mut FocusLayer,
                     cx: &mut App| {
         let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), !disabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(disabled, |face| face.opacity(0.5))
             .child(label);
         let view = view.clone();

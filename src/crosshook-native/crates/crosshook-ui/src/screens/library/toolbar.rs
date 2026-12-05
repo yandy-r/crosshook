@@ -9,9 +9,9 @@ use crosshook_widgets::overlay::{Overlays, Tooltip};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, App, Entity, Focusable as _, IntoElement as _,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
-    Window,
+    div, prelude::FluentBuilder as _, AnyElement, App, Entity, Focusable as _,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Toggled, Window,
 };
 use gpui_component::input::Input;
 
@@ -229,7 +229,7 @@ pub(super) fn entry_button(
 ) -> AnyElement {
     let live = action.is_some();
     let face = styles::button(theme, variant, ButtonSize::Regular)
-        .apply(div())
+        .apply(div().id("button-face"), live)
         .flex()
         .items_center()
         .when(!live, |face| face.opacity(0.5))

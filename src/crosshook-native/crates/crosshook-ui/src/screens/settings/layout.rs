@@ -205,7 +205,10 @@ fn restart_banner(
         );
     if let Some(restart) = restart {
         let face = styles::button(theme, ButtonVariant::Primary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), true)
+            .flex()
+            .items_center()
+            .justify_center()
             .child("Restart now");
         let button = Focusable::new(
             FocusId::from("settings.restart"),
@@ -246,7 +249,10 @@ pub(super) fn save_chip(
         SectionSave::Failed(message) => {
             let target = cx.weak_entity();
             let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-                .apply(div().flex().items_center().justify_center())
+                .apply(div().id("button-face"), true)
+                .flex()
+                .items_center()
+                .justify_center()
                 .child("Retry");
             let retry = Focusable::new(
                 FocusId::from(format!("settings.{}.retry", section.id())),

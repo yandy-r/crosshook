@@ -5,8 +5,8 @@
 
 use crosshook_view_model::{Form, FormModel, Secret, SubmitId};
 use gpui::{
-    div, AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Window,
+    div, AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, Window,
 };
 
 use super::{
@@ -246,7 +246,9 @@ impl FormGallery {
     fn save_button(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = super::theme(cx);
         let face = styles::button(&theme, ButtonVariant::Primary, ButtonSize::Regular)
-            .apply(div().flex().items_center())
+            .apply(div().id("button-face"), true)
+            .flex()
+            .items_center()
             .child("Save");
         let view = cx.weak_entity();
         Focusable::new("save", Zone::Content, A11y::new(Role::Button, "Save"), face)

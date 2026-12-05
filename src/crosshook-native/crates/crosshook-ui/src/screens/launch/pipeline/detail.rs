@@ -12,7 +12,7 @@ use crosshook_widgets::theme::styles::{
     self, ButtonSize, ButtonVariant, IconSize, SurfaceKind, TextRole,
 };
 use crosshook_widgets::theme::{ColorToken, Theme};
-use gpui::{div, AnyElement, Div, ParentElement as _, Styled as _};
+use gpui::{div, AnyElement, Div, InteractiveElement as _, ParentElement as _, Styled as _};
 
 /// What the detail panel shows for one preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +79,7 @@ pub fn toggle(
     theme: &Theme,
     model: Option<&DetailModel>,
     open: bool,
-    control: impl FnOnce(Div, bool) -> AnyElement,
+    control: impl FnOnce(gpui::Stateful<Div>, bool) -> AnyElement,
 ) -> Div {
     // The disclosure chevron comes from the embedded icon set, like the node
     // status marks (YAN-2794): a text triangle falls back to a system font.
@@ -89,7 +89,7 @@ pub fn toggle(
         Icon::ChevronRight
     };
     let mut face = styles::button(theme, ButtonVariant::Ghost, ButtonSize::Compact)
-        .apply(div())
+        .apply(div().id(TOGGLE_ID), model.is_some())
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
@@ -125,7 +125,7 @@ pub fn panel(
     theme: &Theme,
     model: &DetailModel,
     copy_status: Option<&str>,
-    mut copy: impl FnMut(usize, Div) -> AnyElement,
+    mut copy: impl FnMut(usize, gpui::Stateful<Div>) -> AnyElement,
 ) -> Div {
     let mut panel = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
@@ -156,7 +156,7 @@ pub fn panel(
     }
     for (index, group) in model.groups.iter().enumerate() {
         let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div())
+            .apply(div().id((COPY_PREFIX, index)), true)
             .child("Copy");
         panel = panel.child(env_group(theme, group, copy(index, face)));
     }

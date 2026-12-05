@@ -5,7 +5,10 @@ use crosshook_view_model::settings::{PageIntent, SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window};
+use gpui::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
+};
 
 use super::SettingsScreen;
 use crate::platform::dialogs::FileDialogRequest;
@@ -82,7 +85,10 @@ impl SettingsScreen {
     ) -> AnyElement {
         let theme = Theme::global(cx).clone();
         let face = styles::button(&theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), true)
+            .flex()
+            .items_center()
+            .justify_center()
             .child("Browse…");
         let dialogs = self.dialogs.clone();
         let overlays = self.overlays.clone();

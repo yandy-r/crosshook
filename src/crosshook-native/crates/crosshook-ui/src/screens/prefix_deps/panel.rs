@@ -327,7 +327,7 @@ impl Panel<'_> {
     ) -> AnyElement {
         let label = one_line(label, 100);
         let face = styles::button(self.theme, ButtonVariant::Secondary, ButtonSize::Regular)
-            .apply(div())
+            .apply(div().id("button-face"), enabled)
             .when(!enabled, |face| face.opacity(0.55))
             .child(label.clone());
         Focusable::new(

@@ -311,7 +311,10 @@ fn actions_bar(
                   focus: &mut FocusLayer,
                   cx: &mut App| {
         let face = styles::button(&theme, variant, ButtonSize::Compact)
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), enabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |face| face.opacity(0.5))
             .child(label);
         let view = view.clone();

@@ -8,7 +8,10 @@ use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Field, SecretInput};
 use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::Theme;
-use gpui::{div, AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window};
+use gpui::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
+};
 
 use super::SettingsScreen;
 use crate::platform::links::open_link;
@@ -110,7 +113,10 @@ impl SettingsScreen {
                 crosshook_widgets::theme::styles::ButtonVariant::Secondary,
                 crosshook_widgets::theme::styles::ButtonSize::Compact,
             )
-            .apply(div().flex().items_center().justify_center())
+            .apply(div().id("button-face"), true)
+            .flex()
+            .items_center()
+            .justify_center()
             .child("Get API Key at steamgriddb.com ↗");
             crosshook_widgets::focus::Focusable::new(
                 crosshook_widgets::focus::FocusId::from("settings.steamgriddb.get-key"),

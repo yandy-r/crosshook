@@ -145,9 +145,9 @@ pub fn button_face(
     size: ButtonSize,
     enabled: bool,
     label: &str,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
     styles::button(theme, variant, size)
-        .apply(div())
+        .apply(div().id("button-face"), enabled)
         .flex()
         .items_center()
         .justify_center()
