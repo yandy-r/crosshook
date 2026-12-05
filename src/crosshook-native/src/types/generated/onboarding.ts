@@ -17,6 +17,20 @@ export type Capability = {
 export type CapabilityState = 'available' | 'degraded' | 'unavailable';
 
 /**
+ * Host distribution family for install guidance (from `/etc/os-release` on the host).
+ */
+export type HostDistroFamily =
+  | 'Arch'
+  | 'Nobara'
+  | 'Fedora'
+  | 'Debian'
+  | 'Nix'
+  | 'Unknown'
+  | 'SteamOS'
+  | 'GamingImmutable'
+  | 'BareImmutable';
+
+/**
  * Result row for one host tool probe (onboarding / generalized readiness).
  */
 export type HostToolCheckResult = {

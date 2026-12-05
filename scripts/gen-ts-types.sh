@@ -51,6 +51,25 @@ if (( ${#raw_files[@]} == 0 )); then
   exit 1
 fi
 
+# Every type annotated `ts(export, ...)` in crosshook-core must reach the output, so a newly
+# annotated type cannot be left out of the exporter's hand-written list.
+annotated="$(
+  find "$NATIVE_DIR/crates/crosshook-core/src" -name '*.rs' -print0 |
+    xargs -0 awk '
+      /ts\(export/ { pending = 1; next }
+      pending && match($0, /pub (struct|enum) [A-Za-z0-9_]+/) {
+        n = split(substr($0, RSTART, RLENGTH), w, " "); print w[n]; pending = 0
+      }
+    ' | sort -u
+)"
+exported="$(sed -n 's/^export type \([A-Za-z0-9_]*\).*/\1/p' "${raw_files[@]}" | sort -u)"
+missing="$(comm -23 <(printf '%s\n' "$annotated") <(printf '%s\n' "$exported"))"
+if [[ -n "$missing" ]]; then
+  echo "error: types annotated ts(export) but not exported; add them to crosshook-core/src/ts_rs_exports.rs:" >&2
+  printf '  %s\n' $missing >&2
+  exit 1
+fi
+
 # Format through stdin under the real path so the repository's biome.json applies.
 for f in "${raw_files[@]}"; do
   name="$(basename "$f")"

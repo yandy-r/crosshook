@@ -191,9 +191,25 @@ if (( RUN_RUST )); then
   echo "=== Rust: widget icon pin ==="
   "$ROOT_DIR/scripts/gen-widget-icons.sh" --check-pin || EXIT_CODE=1
 
-  # Needs cargo and the frontend's Biome, so it also rides with the Rust checks.
-  echo "=== Rust: ts-rs generated types ==="
-  "$ROOT_DIR/scripts/gen-ts-types.sh" --check || EXIT_CODE=1
+  # Needs cargo and the frontend's Biome, so it also rides with the Rust checks. Scoped
+  # runs skip it unless crosshook-core Rust or the generated types are in scope.
+  ts_types_in_scope=1
+  if (( SCOPED )); then
+    ts_types_paths=()
+    mapfile -t ts_types_paths < <(
+      list_scoped_repo_paths "$SCOPE" "src/crosshook-native/crates/crosshook-core/" ".rs"
+      list_scoped_repo_paths "$SCOPE" "src/crosshook-native/src/types/generated/" ".ts"
+    )
+    (( ${#ts_types_paths[@]} > 0 )) || ts_types_in_scope=0
+  fi
+  if (( ts_types_in_scope )); then
+    echo "=== Rust: ts-rs generated types ==="
+    if (( FIX )); then
+      "$ROOT_DIR/scripts/gen-ts-types.sh" || EXIT_CODE=1
+    else
+      "$ROOT_DIR/scripts/gen-ts-types.sh" --check || EXIT_CODE=1
+    fi
+  fi
 fi
 
 if (( RUN_DENY )); then

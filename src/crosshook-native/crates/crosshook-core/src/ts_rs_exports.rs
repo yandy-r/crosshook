@@ -6,11 +6,13 @@ use ts_rs::{Config, TS};
 
 use crate::{
     onboarding::{
-        Capability, CapabilityState, HostToolCheckResult, HostToolDetails, HostToolInstallCommand,
-        ReadinessCheckResult, SteamDeckCaveats, TrainerGuidanceContent, TrainerGuidanceEntry,
-        UmuInstallGuidance,
+        Capability, CapabilityState, HostDistroFamily, HostToolCheckResult, HostToolDetails,
+        HostToolInstallCommand, ReadinessCheckResult, SteamDeckCaveats, TrainerGuidanceContent,
+        TrainerGuidanceEntry, UmuInstallGuidance,
     },
-    profile::health::{HealthIssue, HealthIssueSeverity},
+    profile::health::{
+        HealthCheckSummary, HealthIssue, HealthIssueSeverity, HealthStatus, ProfileHealthReport,
+    },
 };
 
 const GENERATED_BASE: &str = "../../src/types";
@@ -33,11 +35,13 @@ pub fn export_ts_types(base: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::new().with_out_dir(base);
 
     export_onboarding(&cfg)?;
+    export_health(&cfg)?;
     export_launch_hooks(&cfg)?;
     Ok(())
 }
 
 fn export_onboarding(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
+    HostDistroFamily::export(cfg)?;
     HostToolInstallCommand::export(cfg)?;
     HostToolCheckResult::export(cfg)?;
     UmuInstallGuidance::export(cfg)?;
@@ -45,11 +49,18 @@ fn export_onboarding(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     HostToolDetails::export(cfg)?;
     CapabilityState::export(cfg)?;
     Capability::export(cfg)?;
-    HealthIssueSeverity::export(cfg)?;
-    HealthIssue::export(cfg)?;
     ReadinessCheckResult::export(cfg)?;
     TrainerGuidanceEntry::export(cfg)?;
     TrainerGuidanceContent::export(cfg)?;
+    Ok(())
+}
+
+fn export_health(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
+    HealthStatus::export(cfg)?;
+    HealthIssueSeverity::export(cfg)?;
+    HealthIssue::export(cfg)?;
+    ProfileHealthReport::export(cfg)?;
+    HealthCheckSummary::export(cfg)?;
     Ok(())
 }
 
