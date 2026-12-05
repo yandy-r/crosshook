@@ -37,7 +37,12 @@ const ENV_HELP: &str =
 impl InstallScreen {
     /// Reduces a launch-draft intent and runs its effects.
     pub(super) fn send_launch(&mut self, intent: InstallLaunchIntent, cx: &mut Context<Self>) {
-        for effect in self.install.launch.reduce(intent) {
+        let before = self.install.launch.launch().clone();
+        let effects = self.install.launch.reduce(intent);
+        if *self.install.launch.launch() != before {
+            self.install.review.launch_edited();
+        }
+        for effect in effects {
             match effect {
                 InstallLaunchEffect::LoadBundledPresets => {
                     let work = self.host.install.bundled_presets();

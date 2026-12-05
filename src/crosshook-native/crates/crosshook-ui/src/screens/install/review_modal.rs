@@ -118,6 +118,14 @@ impl ReviewSession {
 }
 
 impl ReviewSlot {
+    /// A launch-draft edit (preset, environment rows) changes what the
+    /// save writes: like any review edit, it supersedes a pending save.
+    pub(super) fn launch_edited(&self) {
+        if let Some(session) = self.state.borrow_mut().as_mut() {
+            session.edited();
+        }
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<InstallScreen>) -> Self {
         Self {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),

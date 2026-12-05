@@ -211,3 +211,45 @@ fn removing_a_middle_env_row_keeps_the_others(cx: &mut TestAppContext) {
     });
     assert_eq!(keys, ["A_ONE", "C_THREE"]);
 }
+
+#[gpui::test]
+fn a_launch_edit_during_save_supersedes_its_late_completion(cx: &mut TestAppContext) {
+    let mut o = open(
+        cx,
+        with_presets(),
+        UpdateFake::default(),
+        ReviewFake::default(),
+    );
+    o.review.0.borrow_mut().hold = true;
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    o.key("enter");
+    assert_eq!(o.review.calls(), ["save:game"]);
+    // Change the preset while the save is in flight.
+    o.screen.update(o.cx, |screen, cx| {
+        screen.send_launch(
+            crosshook_view_model::install::launch_draft::InstallLaunchIntent::ChoosePreset(
+                "bundled/nvidia_perf".into(),
+            ),
+            cx,
+        );
+    });
+    o.review.resolve(0);
+    o.cx.run_until_parked();
+    assert!(
+        o.review_open(),
+        "the superseded save must not close the review with a newer launch draft"
+    );
+    o.screen
+        .update(o.cx, super::InstallScreen::save_review_for_test);
+    o.review.resolve(1);
+    o.cx.run_until_parked();
+    assert!(!o.review_open());
+    let profiles = o.review.0.borrow().profiles.clone();
+    assert_eq!(
+        profiles.last().unwrap().game_profile().launch.active_preset,
+        "bundled/nvidia_perf"
+    );
+}
