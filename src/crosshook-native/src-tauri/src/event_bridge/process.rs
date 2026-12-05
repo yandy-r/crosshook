@@ -49,8 +49,8 @@ pub(crate) fn relay_prefix_deps(
     prefix_path: String,
     run: ProcessRun<DepInstallCompletion>,
 ) {
-    relay_run(handle, run, move |_, event| {
-        prefix_deps::wire_events(&profile_name, &prefix_path, event)
+    relay_run(handle, run, move |job_id, event| {
+        prefix_deps::wire_events(job_id, &profile_name, &prefix_path, event)
     });
 }
 

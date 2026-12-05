@@ -56,6 +56,7 @@ function emitPrefixDepComplete(overrides: Partial<PrefixDepCompletePayload> = {}
   for (const handler of eventHandlers) {
     handler({
       payload: {
+        job_id: 'job-1',
         profile_name: 'Synthetic Quest',
         prefix_path: '/mock/pfx',
         succeeded: true,
@@ -234,7 +235,7 @@ describe('useLaunchDepGate', () => {
 
   it('keeps launch blocked and preserves the pending action when restoration fails', async () => {
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
 
     const { result } = renderHook(() =>
       useLaunchDepGate({
@@ -260,6 +261,7 @@ describe('useLaunchDepGate', () => {
       for (const handler of eventHandlers) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Synthetic Quest',
             prefix_path: '/mock/pfx',
             succeeded: false,
@@ -281,7 +283,7 @@ describe('useLaunchDepGate', () => {
 
   it('does not launch when installation fails after compatibility restoration succeeds', async () => {
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
 
     const { result } = renderHook(() =>
       useLaunchDepGate({
@@ -306,6 +308,7 @@ describe('useLaunchDepGate', () => {
       for (const handler of eventHandlers) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Synthetic Quest',
             prefix_path: '/mock/pfx',
             succeeded: false,
@@ -329,6 +332,7 @@ describe('useLaunchDepGate', () => {
       for (const handler of eventHandlers) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Synthetic Quest',
             prefix_path: '/mock/pfx',
             succeeded: true,
@@ -340,6 +344,7 @@ describe('useLaunchDepGate', () => {
           },
         });
       }
+      return { job_id: 'job-1' };
     });
 
     const { result } = renderHook(() =>
@@ -440,7 +445,7 @@ describe('useLaunchDepGate', () => {
         : CLEAN_REPAIR_STATUS
     );
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
 
     const { result } = renderHook(() =>
       useLaunchDepGate({
@@ -478,7 +483,7 @@ describe('useLaunchDepGate', () => {
       .mockResolvedValueOnce(CLEAN_REPAIR_STATUS)
       .mockReturnValueOnce(verification.promise);
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
 
     const { result } = renderHook(() =>
       useLaunchDepGate({
@@ -517,7 +522,7 @@ describe('useLaunchDepGate', () => {
       .mockResolvedValueOnce(CLEAN_REPAIR_STATUS)
       .mockReturnValueOnce(verification.promise);
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
     const profileA = makeProfileDraft({
       trainer: { required_protontricks: ['dotnet48'] },
       runtime: { prefix_path: '/prefix/a' },
@@ -535,6 +540,7 @@ describe('useLaunchDepGate', () => {
       for (const handler of eventHandlers) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Profile A',
             prefix_path: '/prefix/a',
             succeeded: true,
@@ -565,7 +571,7 @@ describe('useLaunchDepGate', () => {
       .mockResolvedValueOnce(CLEAN_REPAIR_STATUS)
       .mockReturnValueOnce(verification.promise);
     getDependencyStatusMock.mockResolvedValue([]);
-    installPrefixDependencyMock.mockResolvedValue(undefined);
+    installPrefixDependencyMock.mockResolvedValue({ job_id: 'job-1' });
 
     const { result, unmount } = renderHook(() =>
       useLaunchDepGate({
@@ -703,7 +709,7 @@ describe('useLaunchDepGate', () => {
     const firstInstall = new Promise<void>((_resolve, reject) => {
       rejectFirstInstall = reject;
     });
-    installPrefixDependencyMock.mockReturnValueOnce(firstInstall).mockResolvedValueOnce(undefined);
+    installPrefixDependencyMock.mockReturnValueOnce(firstInstall).mockResolvedValueOnce({ job_id: 'job-1' });
     getDependencyStatusMock.mockResolvedValue([]);
     const profileA = makeProfileDraft({
       trainer: { required_protontricks: ['dotnet48'] },
@@ -743,6 +749,7 @@ describe('useLaunchDepGate', () => {
       for (const handler of eventHandlers) {
         handler({
           payload: {
+            job_id: 'job-1',
             profile_name: 'Profile B',
             prefix_path: '/prefix/b',
             succeeded: true,

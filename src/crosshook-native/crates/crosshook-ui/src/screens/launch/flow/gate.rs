@@ -75,11 +75,20 @@ impl LaunchFlow {
                     .start_install(profile_name, prefix_path, packages);
                 call(cx, work, move |flow, result, cx| match result {
                     Ok(feed) => {
-                        flow.install_started(feed, cx);
                         flow.gate_intent(
-                            GateIntent::InstallRequestFinished { op, result: Ok(()) },
+                            GateIntent::InstallRequestFinished {
+                                op,
+                                result: Ok(feed.job_id().to_owned()),
+                            },
                             cx,
                         );
+                        if matches!(
+                            flow.gate.state(),
+                            GateState::Installing { job_id: Some(job_id), .. }
+                                if job_id == feed.job_id()
+                        ) {
+                            flow.install_started(feed, cx);
+                        }
                     }
                     Err(error) => {
                         flow.install_failed_to_start(&error, cx);
@@ -101,15 +110,17 @@ impl LaunchFlow {
     fn install_started(&mut self, feed: InstallFeed, cx: &mut Context<Self>) {
         let log = LogViewState::default();
         self.install_log = Some(log.clone());
+        let job_id = feed.job_id().to_owned();
         let task = job_subscription(cx, feed, move |flow: &mut Self, update, cx| match update {
             InstallUpdate::Log(update) => {
                 log.push(log_chunk(update));
                 cx.notify();
             }
-            InstallUpdate::Completed(completion) => {
+            InstallUpdate::Completed(completion) if completion.job_id == job_id => {
                 flow.install_task = None;
                 flow.gate_intent(GateIntent::InstallCompleted(completion), cx);
             }
+            InstallUpdate::Completed(_) => {}
         });
         self.install_task = Some(task);
     }

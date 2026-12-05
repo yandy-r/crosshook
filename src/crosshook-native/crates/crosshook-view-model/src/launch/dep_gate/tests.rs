@@ -109,6 +109,7 @@ fn completed(
     restore_error: Option<&str>,
 ) -> GateIntent {
     GateIntent::InstallCompleted(InstallCompletion {
+        job_id: "job-1".into(),
         profile_name: NAME.into(),
         prefix_path: PFX.into(),
         install_succeeded,
@@ -128,13 +129,14 @@ fn at_package_check(script: Script<DepGate>, action: LaunchAction) -> Script<Dep
 fn auto_installing(action: LaunchAction) -> Script<DepGate> {
     at_package_check(gate(&["dotnet48"], true), action)
         .step(deps_loaded(1, Ok(vec![])), [install(1, &["dotnet48"])])
-        .step(
-            GateIntent::InstallRequestFinished {
-                op: op(1),
-                result: Ok(()),
-            },
-            [],
-        )
+        .step(install_started(1), [])
+}
+
+fn install_started(seq: u64) -> GateIntent {
+    GateIntent::InstallRequestFinished {
+        op: op(seq),
+        result: Ok("job-1".into()),
+    }
 }
 
 fn is_idle(vm: &DepGate) {
@@ -256,9 +258,23 @@ fn vitest_does_not_launch_when_installation_fails_after_compatibility_restoratio
 }
 
 #[test]
-fn vitest_resumes_the_remembered_action_when_completion_arrives_during_the_install_ipc_call() {
+fn install_completion_requires_the_started_job_id() {
     at_package_check(gate(&["dotnet48"], true), LaunchAction::Trainer)
         .step(deps_loaded(1, Ok(vec![])), [install(1, &["dotnet48"])])
+        .step(completed(true, RestoreState::NotRequired, None), [])
+        .step(install_started(1), [])
+        .step(
+            GateIntent::InstallCompleted(InstallCompletion {
+                job_id: "foreign-job".into(),
+                profile_name: NAME.into(),
+                prefix_path: PFX.into(),
+                install_succeeded: true,
+                restore_state: RestoreState::NotRequired,
+                restore_error: None,
+            }),
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.pending_action(), Some(LaunchAction::Trainer)))
         .step(
             completed(true, RestoreState::Succeeded, None),
             [check_repair(1)],
@@ -267,13 +283,6 @@ fn vitest_resumes_the_remembered_action_when_completion_arrives_during_the_insta
         .step(
             deps_loaded(1, Ok(vec![dep("dotnet48", DependencyState::Installed)])),
             [GateEffect::Launch(LaunchAction::Trainer)],
-        )
-        .step(
-            GateIntent::InstallRequestFinished {
-                op: op(1),
-                result: Ok(()),
-            },
-            [],
         )
         .assert_state(is_idle)
         .into_inner();
@@ -497,8 +506,10 @@ fn vitest_ignores_an_older_install_rejection_without_clearing_the_newer_profile_
             ));
             assert_eq!(vm.missing_packages(), Some(&["dotnet48".to_owned()][..]));
         })
+        .step(install_started(2), [])
         .step(
             GateIntent::InstallCompleted(InstallCompletion {
+                job_id: "job-1".into(),
                 profile_name: "Profile B".into(),
                 prefix_path: "/prefix/b".into(),
                 install_succeeded: true,

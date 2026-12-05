@@ -69,6 +69,7 @@ impl DepGatePort for Fake {
         self.install.replace(Some(tx));
         Box::pin(async move {
             Ok(InstallFeed::new(
+                "job-1".into(),
                 stream::unfold(rx, |mut rx| async move {
                     rx.recv().await.map(|item| (item, rx))
                 })
@@ -235,6 +236,7 @@ fn install_confirmation_can_be_cancelled_and_completion_refreshes(cx: &mut TestA
     fake.snapshot.borrow_mut().packages[0].status.state = DependencyState::Installed;
     let reads = fake.reads.get();
     tx.send(InstallUpdate::Completed(InstallCompletion {
+        job_id: "job-1".into(),
         profile_name: PROFILE.into(),
         prefix_path: PREFIX.into(),
         install_succeeded: true,

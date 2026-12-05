@@ -36,6 +36,7 @@ fn a_failed_install_restore_names_the_repair_build_in_the_gate_modal(
     let reads_before = o.repair_status_reads();
     install
         .send(InstallUpdate::Completed(InstallCompletion {
+            job_id: "job-1".into(),
             profile_name: PROFILE.into(),
             prefix_path: PREFIX.into(),
             install_succeeded: true,

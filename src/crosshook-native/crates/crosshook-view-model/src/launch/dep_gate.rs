@@ -283,6 +283,7 @@ impl DepGate {
             action,
             packages: packages.clone(),
             auto,
+            job_id: None,
             verifying: false,
         };
         vec![GateEffect::InstallDependencies {
@@ -402,19 +403,22 @@ impl DepGate {
     fn on_install_request_finished(
         &mut self,
         op: OpId,
-        result: Result<(), ServiceError>,
+        result: Result<String, ServiceError>,
     ) -> Vec<GateEffect> {
-        if result.is_ok() || self.op != Some(op) {
+        if self.op != Some(op) {
             return Vec::new();
         }
         if let GateState::Installing {
             action,
             packages,
             auto,
+            job_id: job_id @ None,
             verifying: false,
-        } = &self.state
+        } = &mut self.state
         {
-            if *auto {
+            if let Ok(started_id) = result {
+                *job_id = Some(started_id);
+            } else if *auto {
                 self.reset();
             } else {
                 self.state = GateState::Missing {
@@ -429,13 +433,14 @@ impl DepGate {
     fn on_install_completed(&mut self, done: InstallCompletion) -> Vec<GateEffect> {
         let GateState::Installing {
             action,
+            job_id: Some(ref job_id),
             verifying: false,
             ..
         } = self.state
         else {
             return Vec::new();
         };
-        if self.op.is_none()
+        if done.job_id != *job_id
             || done.profile_name != self.scope.profile_name
             || done.prefix_path != self.scope.prefix_path
         {

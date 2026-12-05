@@ -40,7 +40,7 @@ export interface DepGateState {
   /** Re-checks the pending launch (after a busy prefix) and launches when allowed. */
   retryPendingLaunch: () => Promise<void>;
   repairPrefixVersion: () => Promise<void>;
-  installPrefixDependency: ReturnType<typeof useLaunchPrefixDependencyGate>['installPrefixDependency'];
+  installPrefixDependency: (profileName: string, prefixPath: string, packages: string[]) => Promise<void>;
 }
 
 function normalizeError(error: unknown): string {
@@ -155,15 +155,13 @@ export function useLaunchDepGate({
       packages: string[],
       operation: GateOperationToken | null = activeOperationRef.current
     ) => {
+      if (!operation || !isOperationCurrent(operation)) return;
       clearPrefixDepListener();
-      const unlisten = await subscribeEvent<PrefixDepCompletePayload>('prefix-dep-complete', (event) => {
-        if (event.payload.profile_name !== profileName || event.payload.prefix_path !== prefixPath) {
-          return;
-        }
-        if (!operation || !isOperationCurrent(operation)) return;
 
+      const onCompletion = (payload: PrefixDepCompletePayload) => {
+        if (unlistenPrefixDepRef.current !== unlisten) return;
         clearPrefixDepListener();
-        const restoreState = event.payload.restore_state;
+        const restoreState = payload.restore_state;
         // `pending`: the restore never completed (spawn failure or the job
         // ended without a result), so the prefix needs repair like `failed`.
         if (restoreState === 'failed' || restoreState === 'pending') {
@@ -173,17 +171,17 @@ export function useLaunchDepGate({
           blockForKnownRepair(prefixPath, {
             required: true,
             state: restoreState,
-            last_error: event.payload.restore_error,
+            last_error: payload.restore_error,
             in_progress: false,
             last_recovery: null,
           });
           return;
         }
-        if (event.payload.restore_state === 'succeeded') {
+        if (restoreState === 'succeeded') {
           setDepGateVerifying(true);
         }
         void (async () => {
-          if (event.payload.restore_state === 'succeeded') {
+          if (restoreState === 'succeeded') {
             try {
               const status = await getPrefixVersionRepairStatus(profileName, prefixPath);
               if (!isOperationCurrent(operation)) return;
@@ -216,7 +214,7 @@ export function useLaunchDepGate({
           }
 
           if (!isOperationCurrent(operation)) return;
-          if (!event.payload.install_succeeded) {
+          if (!payload.install_succeeded) {
             setDepGateInstalling(false);
             setDepGateVerifying(false);
             setDepGatePackages(null);
@@ -234,13 +232,43 @@ export function useLaunchDepGate({
           activeOperationRef.current = null;
           launchPendingAction(action);
         })();
+      };
+
+      let jobId: string | undefined;
+      // Tauri can deliver completion before the invoke reply. Keep candidates
+      // until the reply identifies the only completion that can resolve the gate.
+      const earlyCompletions = new Map<string, PrefixDepCompletePayload>();
+      const unlisten = await subscribeEvent<PrefixDepCompletePayload>('prefix-dep-complete', ({ payload }) => {
+        if (
+          payload.profile_name !== profileName ||
+          payload.prefix_path !== prefixPath ||
+          !isOperationCurrent(operation)
+        ) {
+          return;
+        }
+        if (jobId === undefined) earlyCompletions.set(payload.job_id, payload);
+        else if (payload.job_id === jobId) onCompletion(payload);
       });
-      if (!operation || !isOperationCurrent(operation)) {
+      if (!isOperationCurrent(operation)) {
         unlisten();
         return;
       }
       unlistenPrefixDepRef.current = unlisten;
-      await installPrefixDependency(profileName, prefixPath, packages);
+      try {
+        const started = await installPrefixDependency(profileName, prefixPath, packages);
+        if (!isOperationCurrent(operation) || unlistenPrefixDepRef.current !== unlisten) return;
+        if (typeof started?.job_id !== 'string' || started.job_id === '') {
+          throw new Error('Dependency install did not return a job ID');
+        }
+        jobId = started.job_id;
+        const earlyCompletion = earlyCompletions.get(jobId);
+        if (earlyCompletion) onCompletion(earlyCompletion);
+      } catch (error) {
+        if (unlistenPrefixDepRef.current === unlisten) clearPrefixDepListener();
+        throw error;
+      } finally {
+        earlyCompletions.clear();
+      }
     },
     [
       blockForKnownRepair,

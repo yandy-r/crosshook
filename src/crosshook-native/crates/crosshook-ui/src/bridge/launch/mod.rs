@@ -117,12 +117,20 @@ pub enum InstallUpdate {
 }
 
 /// A dependency install's event stream, subscribed when the job started.
-pub struct InstallFeed(LocalBoxStream<'static, InstallUpdate>);
+pub struct InstallFeed {
+    job_id: String,
+    updates: LocalBoxStream<'static, InstallUpdate>,
+}
 
 impl InstallFeed {
     /// Wraps any stream of install updates.
-    pub fn new(stream: LocalBoxStream<'static, InstallUpdate>) -> Self {
-        Self(stream)
+    pub fn new(job_id: String, updates: LocalBoxStream<'static, InstallUpdate>) -> Self {
+        Self { job_id, updates }
+    }
+
+    /// Registry ID of the install that owns this feed.
+    pub fn job_id(&self) -> &str {
+        &self.job_id
     }
 }
 
@@ -130,7 +138,7 @@ impl EventSource for InstallFeed {
     type Item = InstallUpdate;
 
     async fn next(&mut self) -> Option<InstallUpdate> {
-        self.0.next().await
+        self.updates.next().await
     }
 }
 

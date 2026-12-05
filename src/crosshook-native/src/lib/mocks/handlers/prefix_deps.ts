@@ -2,10 +2,13 @@ import type {
   BinaryDetectionResult,
   PrefixDepCompletePayload,
   PrefixDependencyStatus,
+  PrefixDepInstallStarted,
   PrefixVersionRepairStatus,
 } from '../../../types/prefix-deps';
 import { emitMockEvent } from '../eventBus';
 import type { Handler } from './types';
+
+let nextPrefixDepJob = 0;
 
 const MOCK_BINARY_DETECTION: BinaryDetectionResult = {
   found: true,
@@ -50,7 +53,8 @@ export function registerPrefixDeps(map: Map<string, Handler>): void {
     }));
   });
 
-  map.set('install_prefix_dependency', async (args): Promise<void> => {
+  map.set('install_prefix_dependency', async (args): Promise<PrefixDepInstallStarted> => {
+    const jobId = `mock-prefix-deps-${++nextPrefixDepJob}`;
     const { profileName, prefixPath, packages } = args as {
       profileName: string;
       prefixPath: string;
@@ -71,6 +75,7 @@ export function registerPrefixDeps(map: Map<string, Handler>): void {
     schedulePrefixDepTimeout(
       () => {
         const payload: PrefixDepCompletePayload = {
+          job_id: jobId,
           profile_name: profileName,
           prefix_path: prefixPath,
           succeeded: true,
@@ -84,6 +89,7 @@ export function registerPrefixDeps(map: Map<string, Handler>): void {
       },
       PREFIX_DEP_LINE_INTERVAL_MS * (lines.length + 1)
     );
+    return { job_id: jobId };
   });
 
   map.set('get_dependency_status', async (_args): Promise<PrefixDependencyStatus[]> => {

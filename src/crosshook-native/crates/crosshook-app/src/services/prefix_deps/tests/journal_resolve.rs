@@ -91,7 +91,7 @@ fn j4b_delete_failure_after_verified_restore_marks_failed() {
     assert_eq!(row.state, "failed");
     assert_eq!(row.last_error.as_deref(), Some(error.as_str()));
 
-    let payload = completion_payload("profile", "/raw/prefix", install_outcome(outcome));
+    let payload = completion_payload("job-1", "profile", "/raw/prefix", install_outcome(outcome));
     assert!(!payload.succeeded);
     assert!(payload.install_succeeded);
 }
@@ -367,6 +367,7 @@ fn install_outcome(restore: PrefixVersionRestoreOutcome) -> PrefixDependencyInst
 #[test]
 fn completion_payload_preserves_legacy_success_semantics() {
     let restored = completion_payload(
+        "job-1",
         "profile",
         "/games/example/pfx",
         install_outcome(succeeded()),
@@ -377,6 +378,7 @@ fn completion_payload_preserves_legacy_success_semantics() {
     assert_eq!(restored.prefix_path, "/games/example/pfx");
 
     let degraded = completion_payload(
+        "job-1",
         "profile",
         "/games/example/pfx",
         install_outcome(PrefixVersionRestoreOutcome {
@@ -387,6 +389,7 @@ fn completion_payload_preserves_legacy_success_semantics() {
     assert!(!degraded.succeeded && degraded.install_succeeded);
 
     let intentional = completion_payload(
+        "job-1",
         "profile",
         "/games/example/pfx",
         install_outcome(PrefixVersionRestoreOutcome {

@@ -129,6 +129,8 @@ pub struct DepLogPayload {
 /// Payload of a `prefix-dep-complete` event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DepCompletePayload {
+    /// Registry ID of the install job.
+    pub job_id: String,
     /// Profile name as requested.
     pub profile_name: String,
     /// Prefix path exactly as requested (listeners match on it).
@@ -157,6 +159,7 @@ pub struct DepInstallCompletion {
 /// Builds the completion payload: `succeeded` requires a successful install
 /// and a prefix whose Windows version is safe (`NotRequired` or `Succeeded`).
 pub fn completion_payload(
+    job_id: impl Into<String>,
     profile_name: impl Into<String>,
     raw_prefix_path: impl Into<String>,
     outcome: PrefixDependencyInstallOutcome,
@@ -166,6 +169,7 @@ pub fn completion_payload(
         PrefixVersionRestoreState::NotRequired | PrefixVersionRestoreState::Succeeded
     );
     DepCompletePayload {
+        job_id: job_id.into(),
         profile_name: profile_name.into(),
         prefix_path: raw_prefix_path.into(),
         succeeded: outcome.install_succeeded && restore_safe,

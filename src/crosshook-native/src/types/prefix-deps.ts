@@ -106,8 +106,14 @@ export interface PrefixDepLogPayload {
   line: string;
 }
 
+/** Returned when a prefix dependency install starts. */
+export interface PrefixDepInstallStarted {
+  job_id: string;
+}
+
 /** Payload emitted when dependency installation and compatibility restoration finish. */
 export interface PrefixDepCompletePayload {
+  job_id: string;
   profile_name: string;
   prefix_path: string;
   /** Safe overall success retained for compatibility with older consumers. */
