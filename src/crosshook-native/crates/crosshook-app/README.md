@@ -940,14 +940,15 @@ requires Windows version repair before installing dependencies.` while one
   prefix, and the text says so. A Proton prefix's Wine DLLs are links into
   the build that set it up, so no other build can start Wine in it once that
   build is uninstalled (YAN-3203). When the prefix's `config_info` names a
-  build that is no longer usable and the repair picked another usable build
+  build whose directory is gone (a build that still shows but cannot run is
+  never replaced) and the repair picked another usable build
   (the installing or the requesting profile's), an explicit repair (never
   startup or pre-install recovery) first sets the prefix up with that build:
   core's `setup_prefix_with_proton` runs `proton run wineboot -u` through the
   lifecycle Proton builder (`STEAM_COMPAT_DATA_PATH` is the `pfx`'s
   compat-data root, own process group, 120 s timeout), which upgrades the
-  prefix to that build, then checks that `config_info` records a usable
-  build. A failed setup marks the row `failed` with a path-free error naming
+  prefix to that build, then checks that `config_info` records that
+  build. App shutdown during the setup skips the restore and leaves the row. A failed setup marks the row `failed` with a path-free error naming
   the build, and winetricks never runs. `repair_proton.sets_up_prefix`
   (additive) tells Classic and native to say plainly that the repair upgrades
   the prefix. winetricks runs with `WINETRICKS_LATEST_VERSION_CHECK=disabled`
