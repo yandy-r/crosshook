@@ -54,11 +54,11 @@ export function LibraryListRow({
     return () => obs.disconnect();
   }, []);
 
-  // Use landscape/cover art for list view (wider aspect ratio fits better)
+  // List rows use the landscape `cover` art (Steam `header.jpg`), matching the native list rows.
   const { coverArtUrl, loading } = useGameCoverArt(
     visible ? profile.steamAppId : undefined,
     profile.customCoverArtPath,
-    'landscape'
+    'cover'
   );
 
   const [imgFailed, setImgFailed] = useState(false);

@@ -6,6 +6,9 @@ function normalizeAppId(appId: string): string {
   return appId.trim();
 }
 
+/** Art types `fetch_game_cover_art` accepts (`crosshook-app` `parse_image_type`). */
+export type GameImageType = 'cover' | 'hero' | 'capsule' | 'portrait' | 'background';
+
 interface UseGameCoverArtResult {
   coverArtUrl: string | null;
   loading: boolean;
@@ -14,7 +17,7 @@ interface UseGameCoverArtResult {
 export function useGameCoverArt(
   steamAppId: string | undefined,
   customCoverArtPath?: string,
-  imageType?: string
+  imageType?: GameImageType
 ): UseGameCoverArtResult {
   const normalizedAppId = useMemo(() => normalizeAppId(steamAppId ?? ''), [steamAppId]);
   const [coverArtUrl, setCoverArtUrl] = useState<string | null>(null);
