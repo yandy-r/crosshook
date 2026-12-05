@@ -11,14 +11,27 @@ import type { AppSettingsData, RecentFilesData } from '../types';
 import type { LibraryViewMode } from '../types/library';
 import { DEFAULT_APP_SETTINGS, toSettingsSaveRequest } from '../types/settings';
 
+export interface PersistSettingsOptions {
+  /**
+   * Show failures in the shared Settings banner (`settingsError`). Default
+   * true. Callers that report the failure themselves pass false so the banner
+   * does not show a stale error on the next Settings visit.
+   */
+  reportInSettings?: boolean;
+}
+
 interface PreferencesContextValue {
   settings: AppSettingsData;
   recentFiles: RecentFilesData;
   settingsError: string | null;
   defaultSteamClientInstallPath: string;
   refreshPreferences: () => Promise<void>;
-  /** Merge partial settings, save to settings.toml, reload computed IPC fields. */
-  persistSettings: (patch: Partial<AppSettingsData>) => Promise<void>;
+  /**
+   * Merges `patch`, saves it to settings.toml and reloads computed IPC fields. Rejects only when the save fails; a
+   * failed reload after a successful save resolves. Failures show in
+   * `settingsError` unless `reportInSettings` is false.
+   */
+  persistSettings: (patch: Partial<AppSettingsData>, options?: PersistSettingsOptions) => Promise<void>;
   handleAutoLoadChange: (enabled: boolean) => Promise<void>;
   handleSteamGridDbApiKeyChange: (key: string) => Promise<void>;
   clearRecentFiles: () => Promise<void>;
@@ -149,19 +162,32 @@ export function PreferencesProvider({ children, activeProfileName }: Preferences
   }, [applyLoadedPreferences]);
 
   const persistSettings = useCallback(
-    async (patch: Partial<AppSettingsData>) => {
+    async (patch: Partial<AppSettingsData>, options: PersistSettingsOptions = {}) => {
+      const reportInSettings = options.reportInSettings ?? true;
       const merged: AppSettingsData = { ...settings, ...patch };
       try {
         await callCommand('settings_save', { data: toSettingsSaveRequest(merged) });
-        const loadStartSettleSequence = settledViewModeRequestRef.current;
-        const loaded = await callCommand<AppSettingsData>('settings_load');
-        applyLoadedSettings(loaded, loadStartSettleSequence);
-        setSettingsError(null);
       } catch (error) {
         // Most Settings controls fire and forget this promise; the banner is
         // their only failure report (for example a full disk).
-        setSettingsError(formatError(error));
+        if (reportInSettings) {
+          setSettingsError(formatError(error));
+        }
         throw error;
+      }
+
+      const loadStartSettleSequence = settledViewModeRequestRef.current;
+      try {
+        applyLoadedSettings(await callCommand<AppSettingsData>('settings_load'), loadStartSettleSequence);
+        setSettingsError(null);
+      } catch (error) {
+        // The save went through; keep what was written and report only the reload.
+        applyLoadedSettings(merged, loadStartSettleSequence);
+        if (reportInSettings) {
+          setSettingsError(`Settings were saved, but reloading them failed: ${formatError(error)}`);
+        } else {
+          console.error('Settings were saved, but reloading them failed', error);
+        }
       }
     },
     [applyLoadedSettings, settings]

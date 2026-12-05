@@ -18,11 +18,12 @@ interface TrainerDiscoveryPanelProps {
 // ---------------------------------------------------------------------------
 
 interface ConsentDialogProps {
+  error: string | null;
   onAccept: () => void;
   onCancel: () => void;
 }
 
-function ConsentDialog({ onAccept, onCancel }: ConsentDialogProps) {
+function ConsentDialog({ error, onAccept, onCancel }: ConsentDialogProps) {
   return (
     <div
       className="crosshook-discovery-consent"
@@ -45,6 +46,11 @@ function ConsentDialog({ onAccept, onCancel }: ConsentDialogProps) {
         </p>
         <p>By enabling Trainer Discovery you acknowledge that you have read and understood the above.</p>
       </div>
+      {error && (
+        <div className="crosshook-error-banner crosshook-error-banner--section" role="alert">
+          {error}
+        </div>
+      )}
       <div className="crosshook-discovery-consent__actions">
         <button type="button" className="crosshook-button crosshook-button--secondary" onClick={onCancel}>
           Cancel
@@ -68,6 +74,7 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [pendingConsent, setPendingConsent] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   const catalog = useCommunityCatalog({ enabled: settings.discovery_enabled });
   const externalSearch = useExternalTrainerSearch(settings.discovery_enabled ? catalog.searchText : '');
@@ -92,12 +99,21 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
   }, []);
 
   const handleConsentAccept = useCallback(() => {
-    void persistSettings({ discovery_enabled: true }).then(() => {
-      setPendingConsent(false);
-    });
+    setConsentError(null);
+    // The dialog reports a failed save itself and stays open, so keep it out of
+    // the shared Settings banner.
+    void persistSettings({ discovery_enabled: true }, { reportInSettings: false }).then(
+      () => {
+        setPendingConsent(false);
+      },
+      (error: unknown) => {
+        setConsentError(formatInvokeError(error));
+      }
+    );
   }, [persistSettings]);
 
   const handleConsentCancel = useCallback(() => {
+    setConsentError(null);
     setPendingConsent(false);
   }, []);
 
@@ -150,7 +166,9 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
           </div>
         )}
 
-        {showConsent && <ConsentDialog onAccept={handleConsentAccept} onCancel={handleConsentCancel} />}
+        {showConsent && (
+          <ConsentDialog error={consentError} onAccept={handleConsentAccept} onCancel={handleConsentCancel} />
+        )}
       </DashboardPanelSection>
 
       {settings.discovery_enabled && (

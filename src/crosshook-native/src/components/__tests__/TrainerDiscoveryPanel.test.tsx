@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommunityImportResult } from '@/hooks/useCommunityProfiles';
@@ -273,5 +273,29 @@ describe('TrainerDiscoveryPanel', () => {
 
     const results = await axe(container);
     expect(results).toHaveNoViolations();
+  });
+
+  // YAN-3121: a failed consent save is reported in the dialog, which stays open,
+  // and is kept out of the shared Settings banner.
+  it('shows a failed consent save in the dialog and keeps it out of the Settings banner', async () => {
+    const user = userEvent.setup();
+    const persistSettings = vi
+      .fn()
+      .mockRejectedValue(new Error('failed to write settings: No space left on device (os error 28)'));
+    usePreferencesContextMock.mockReturnValue({ ...buildPreferencesState(), persistSettings });
+    render(<TrainerDiscoveryPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Enable Trainer Discovery' }));
+    await user.click(screen.getByRole('button', { name: 'I Understand' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Trainer Discovery' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No space left on device');
+    expect(persistSettings).toHaveBeenCalledWith({ discovery_enabled: true }, { reportInSettings: false });
+
+    persistSettings.mockResolvedValue(undefined);
+    await user.click(within(dialog).getByRole('button', { name: 'I Understand' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 });
