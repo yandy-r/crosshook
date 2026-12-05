@@ -83,7 +83,8 @@ Notes:
   no further commit has arrived for 300 ms (each commit restarts the wait),
   so a held arrow key costs one write after it is released. All panes changed
   in that time go out in one write. A commit still inside that 300 ms window
-  when CrossHook quits may be lost. A pane with no entry uses its split's
+  when CrossHook quits or restarts is written before it exits (waiting at
+  most one second). A pane with no entry uses its split's
   default size. Pane ids are 1–64 bytes of `a`–`z`, `0`–`9`, `_`, `.` and
   `-`, and at most 64 panes are kept: once 64 are saved, a new pane's size
   applies until exit but is not written (a warning gives only the count), and
@@ -144,14 +145,14 @@ successful import, the Library toggle reads and writes
 ## Degraded behaviour
 
 If the settings file is not writable, `[ui]` changes still apply in memory for
-the rest of the session but are not persisted. A single error notification is
-shown per session when a Classic `[ui]` write fails; the first failed write publishes
-an event and logs an error, and later failures are only logged.
-Writes are spaced at least one second apart: the first change after an idle
-window is written immediately (leading write), and every change made inside
-the following one-second window coalesces into a single trailing write. A
-burst of rapid changes — for example a window resize — produces one leading
-write plus at most one trailing write.
+the rest of the session but are not persisted. When Classic fails to save the
+Library view mode, the toggle returns to the last saved mode.
+
+Classic writes `[ui]` changes immediately; nothing is held back for later.
+The native UI coalesces layout and palette-recency changes and writes pane
+sizes 300 ms after the last change. When it quits (window close, Quit, or
+`SIGINT`/`SIGTERM`/`SIGHUP`) it writes whatever is still pending and waits
+at most one second for it; a failed write is logged.
 
 Native command palette recency uses its own coalesced writer. If that save
 fails, CrossHook logs the error and keeps the recent commands for the rest
@@ -173,8 +174,8 @@ the native UI keeps them in memory. Neither writes them to `settings.toml`.
   next save from that older build.
 - `window_width` / `window_height` are only written by the native shell on
   resize end; Classic never sets them.
-- The exit-time flush of pending writes only happens on a graceful exit.
-  Changes made in the last second before a non-graceful exit (SIGTERM/`kill`,
-  session logout) can be lost with their trailing write.
+- Pending native UI writes are saved on a normal quit and on
+  `SIGINT`/`SIGTERM`/`SIGHUP`, within a one-second limit. `SIGKILL`, a crash,
+  or a write still running at that limit can lose the last change.
 - The WebKit import refuses a symlinked database file or `-wal` sidecar.
   Symlinked parent directories (for example `~/.local/share`) are allowed.

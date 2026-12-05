@@ -18,6 +18,7 @@ use crosshook_core::platform::trace;
 use super::renderer_policy::{read_startup_prefs_defaults, StartupEnvPolicy, StartupUi};
 use super::runtime;
 use super::session::{shutdown_app, Session};
+use super::ui_flush::flush_ui_writers;
 use crate::platform::cli::CliArgs;
 use crate::platform::logging;
 use crate::platform::renderer::{Renderer, RendererPlan, RequestSource};
@@ -87,20 +88,25 @@ impl Started {
         &self.session
     }
 
-    /// Bounded shutdown after the event loop returned: cancels and waits for
-    /// jobs on a tokio worker, then stops the runtime so no thread outlives
-    /// `main`. Returns whether every job finished in time.
+    /// Bounded shutdown after the event loop returned (a window close, Quit, or a
+    /// termination signal): writes the pending layout and pane sizes (at most
+    /// [`super::ui_flush::UI_FLUSH_TIMEOUT`]) while it cancels and waits for jobs on a tokio
+    /// worker, then stops the runtime so no thread outlives `main`. Returns whether every job
+    /// finished in time.
     pub fn finish(self) -> bool {
         let Self { session, runtime } = self;
         let app = session.app().clone();
-        let settings_writer = session.layout_writer().clone();
+        let layout_writer = session.layout_writer().clone();
+        let pane_writer = session.pane_writer().clone();
         drop(session);
         // Main thread, after gpui's event loop returned: nothing renders now.
         #[allow(clippy::disallowed_methods)]
         let finished = runtime
             .block_on(runtime.spawn(async move {
-                let (_, finished) =
-                    tokio::join!(settings_writer.flush_palette(), shutdown_app(&app));
+                let (_, finished) = tokio::join!(
+                    flush_ui_writers(&layout_writer, &pane_writer),
+                    shutdown_app(&app)
+                );
                 // A clean exit is not a renderer crash (M5-03).
                 let _ = tokio::task::spawn_blocking(super::renderer_breaker::disarm).await;
                 finished

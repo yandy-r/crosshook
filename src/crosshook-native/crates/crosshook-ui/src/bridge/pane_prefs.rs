@@ -15,9 +15,10 @@
 //! (warned, without ids or values). A failed write is logged. Either way the session keeps its
 //! in-memory sizes ([`PaneWriter::get`]) until exit.
 //!
-//! When the last [`PaneWriter`] is dropped the task writes what is still pending at once. Nothing
-//! waits for that write at exit, so a save still inside the debounce window when the app quits
-//! may be lost (an app-shutdown flush is follow-up work).
+//! [`PaneWriter::flush`] writes what is pending at once and resolves when that write was
+//! attempted; the app's exit path awaits it with a time limit, so a save still inside the
+//! debounce window when the app quits still reaches `settings.toml`. When the last
+//! [`PaneWriter`] is dropped the task also writes what is still pending, without anyone waiting.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -29,7 +30,7 @@ use crosshook_app::services::SettingsService;
 use crosshook_core::settings::{
     clamp_pane_size, is_valid_pane_id, AppSettingsData, PanePrefs, UI_PANES_MAX,
 };
-use tokio::sync::watch;
+use tokio::sync::{mpsc, oneshot, watch};
 
 use super::runtime;
 
@@ -113,6 +114,7 @@ struct Panes {
 pub struct PaneWriter {
     panes: Arc<Mutex<Panes>>,
     wake: watch::Sender<()>,
+    flushes: mpsc::UnboundedSender<oneshot::Sender<()>>,
 }
 
 impl PaneWriter {
@@ -144,8 +146,19 @@ impl PaneWriter {
             pending: BTreeMap::new(),
         }));
         let (wake, woken) = watch::channel(());
-        handle.spawn(run_writer(Arc::clone(&panes), woken, write, debounce));
-        Self { panes, wake }
+        let (flushes, flush_queue) = mpsc::unbounded_channel();
+        handle.spawn(run_writer(
+            Arc::clone(&panes),
+            woken,
+            flush_queue,
+            write,
+            debounce,
+        ));
+        Self {
+            panes,
+            wake,
+            flushes,
+        }
     }
 
     /// The pane's newest value this session, or `None` when it was never saved (use the
@@ -176,30 +189,65 @@ impl PaneWriter {
             );
         }
     }
+
+    /// Writes every pending save now, skipping the debounce wait, and resolves once that write
+    /// was attempted (a failure is logged). Resolves at once when nothing is pending or the
+    /// writer task is gone. Unbounded: the exit path wraps it in a time limit.
+    pub(super) fn flush(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (ack, done) = oneshot::channel();
+        let queued = self.flushes.send(ack).is_ok();
+        async move {
+            if queued {
+                let _ = done.await;
+            }
+        }
+    }
 }
 
-/// The writer task: per burst of saves, wait for a quiet `debounce`, then write the batch.
+/// The writer task: per burst of saves, wait for a quiet `debounce`, then write the batch. A
+/// flush request cuts the wait short and is answered after the write. Writes never overlap, so
+/// an older batch cannot land after a newer one.
 async fn run_writer(
     panes: Arc<Mutex<Panes>>,
     mut woken: watch::Receiver<()>,
+    mut flushes: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
     write: WriteBatch,
     debounce: Duration,
 ) {
     let mut open = true;
-    while open && woken.changed().await.is_ok() {
-        // Each save during the wait restarts it; the last writer dropped ends it early.
-        loop {
-            woken.borrow_and_update();
-            match tokio::time::timeout(debounce, woken.changed()).await {
-                Ok(Ok(())) => {}
-                Ok(Err(_closed)) => {
-                    open = false;
+    while open {
+        let mut acks = Vec::new();
+        tokio::select! {
+            changed = woken.changed() => {
+                if changed.is_err() {
                     break;
                 }
-                Err(_quiet) => break,
+                // Each save during the wait restarts it; a flush or the last writer dropped
+                // ends it early.
+                loop {
+                    woken.borrow_and_update();
+                    tokio::select! {
+                        changed = tokio::time::timeout(debounce, woken.changed()) => match changed {
+                            Ok(Ok(())) => {}
+                            Ok(Err(_closed)) => {
+                                open = false;
+                                break;
+                            }
+                            Err(_quiet) => break,
+                        },
+                        Some(ack) = flushes.recv() => {
+                            acks.push(ack);
+                            break;
+                        }
+                    }
+                }
             }
+            Some(ack) = flushes.recv() => acks.push(ack),
         }
         write_pending(&panes, &write).await;
+        for ack in acks {
+            let _ = ack.send(());
+        }
     }
     // Every writer is gone: flush a save that raced the close.
     write_pending(&panes, &write).await;

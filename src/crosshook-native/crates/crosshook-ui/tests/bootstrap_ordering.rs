@@ -7,7 +7,9 @@
 //! thread exists when Phase A mutates the environment.
 //!
 //! The same child then drives the async bridge (YAN-814) against the real
-//! bootstrapped app, with its main thread marked as gpui's foreground thread.
+//! bootstrapped app, with its main thread marked as gpui's foreground thread,
+//! and quits with layout and pane saves still pending: `Started::finish`
+//! must write them to `settings.toml` (YAN-2713).
 
 // The test driver prepares fixtures with std::fs and awaits bridge futures
 // with block_on on a thread that is not a UI thread.
@@ -17,10 +19,11 @@ use std::process::Command;
 
 use crosshook_core::platform::trace::{self, TraceEvent};
 use crosshook_ui::bridge::{
-    self, AppLibrary, LibraryPort, Session, StartOptions, StartupJob, BOOTSTRAP_DONE_MARK,
-    EVENT_LOOP_MARK, PLATFORM_DONE_MARK,
+    self, AppLibrary, LibraryPort, PaneState, Session, StartOptions, StartupJob,
+    BOOTSTRAP_DONE_MARK, EVENT_LOOP_MARK, PLATFORM_DONE_MARK,
 };
 use crosshook_ui::platform::cli::CliArgs;
+use crosshook_ui::shell::LayoutPrefs;
 
 const TEST_NAME: &str = "bootstrap_ordering";
 const SCENARIO_FLAG: &str = "--ui-ordering-scenario";
@@ -136,8 +139,62 @@ fn child() -> Result<(), String> {
     }
     check_order(&events)?;
     check_bridge(started.session())?;
-    if !started.finish() {
+    queue_unsaved_prefs(started.session());
+    // Views keep `Session` clones (and with them the writers) alive while
+    // quitting, so the writers' flush-on-drop cannot be what saves the prefs.
+    let held_by_views = started.session().clone();
+    let finished = started.finish();
+    drop(held_by_views);
+    if !finished {
         return Err("shutdown did not finish its jobs in time".into());
+    }
+    check_prefs_saved(&config.join("crosshook/settings.toml"))
+}
+
+const QUIT_LAYOUT: LayoutPrefs = LayoutPrefs {
+    sidebar_collapsed: true,
+    inspector_width: 404,
+    console_drawer_height: 242,
+};
+const QUIT_PANE_ID: &str = "quit.split";
+const QUIT_PANE: PaneState = PaneState {
+    size: 321,
+    collapsed: true,
+};
+
+/// Saves made right before quitting: the pane save is well inside its
+/// 300 ms debounce window when `finish` runs.
+fn queue_unsaved_prefs(session: &Session) {
+    session.layout_writer().save(QUIT_LAYOUT);
+    session.pane_writer().save(QUIT_PANE_ID, QUIT_PANE);
+}
+
+/// After `finish`, the file holds both saves and the earlier keys.
+fn check_prefs_saved(path: &std::path::Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let file: toml::Table = toml::from_str(&text).map_err(|e| e.to_string())?;
+    let ui = file
+        .get("ui")
+        .and_then(toml::Value::as_table)
+        .ok_or("settings.toml has no [ui] table after quit")?;
+    let int = |key: &str| ui.get(key).and_then(toml::Value::as_integer);
+    if ui.get("sidebar_collapsed").and_then(toml::Value::as_bool) != Some(true)
+        || int("inspector_width") != Some(404)
+        || int("console_drawer_height") != Some(242)
+    {
+        return Err(format!("layout saved before quit was lost: {ui:?}"));
+    }
+    let pane = ui
+        .get("panes")
+        .and_then(|panes| panes.get(QUIT_PANE_ID))
+        .ok_or_else(|| format!("pane saved before quit was lost: {ui:?}"))?;
+    if pane.get("size").and_then(toml::Value::as_integer) != Some(321)
+        || pane.get("collapsed").and_then(toml::Value::as_bool) != Some(true)
+    {
+        return Err(format!("pane saved before quit has wrong values: {pane:?}"));
+    }
+    if ui.get("renderer").and_then(toml::Value::as_str) != Some("gl") {
+        return Err(format!("quit flush dropped existing [ui] keys: {ui:?}"));
     }
     Ok(())
 }

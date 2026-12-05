@@ -122,9 +122,15 @@ handoff, which `app.rs` fills from the bridge.
   changes only `size` and `collapsed` of an existing entry (other keys stay)
   and adds no new pane once 64 are saved (warned; the size applies until
   exit). A failed write is logged and the in-memory size applies until exit.
-  Dropping the last writer writes what is pending at once, but nothing waits
-  for it at exit, so a save still inside the 300 ms window when the app quits
-  may be lost.
+  Dropping the last writer also writes what is pending at once.
+- **Quit flush.** `Started::finish` writes what `LayoutWriter` and
+  `PaneWriter` still hold (layout, palette recency, a pane save still inside
+  its 300 ms window) and waits for it at most 1 s
+  (`bridge::ui_flush::UI_FLUSH_TIMEOUT`), concurrently with the bounded job
+  shutdown. It runs however the event loop ends: a window close, Quit, or
+  `SIGINT`/`SIGTERM`/`SIGHUP` (`bridge::signals` turns them into a normal
+  quit from a tokio task; nothing runs in signal context). A failed write is
+  logged; a write still running at the limit is abandoned with a warning.
 - **History.** `NavHistory` keeps up to 50 entries back and 50 forward,
   runtime-only. Alt+Left/Alt+Right, mouse buttons 4/5 and the header buttons
   move through it. The gamepad's B is the overlay layer's `DismissOverlayBack` (sent by the

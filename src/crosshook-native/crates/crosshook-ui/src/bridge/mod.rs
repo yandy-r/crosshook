@@ -79,6 +79,7 @@ pub mod startup;
 mod startup_report;
 mod streams;
 mod theme_prefs;
+mod ui_flush;
 mod version;
 
 pub(crate) use crosshook_app::instance_lock::APP_ID;
