@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use crosshook_view_model::install::launch_draft::InstallLaunchModel;
+use crosshook_view_model::install::InstallStep;
 use crosshook_view_model::install::{
     InstallEffect, InstallField, InstallGameModel, InstallIntent, InstallStart,
 };
@@ -60,6 +61,9 @@ pub(super) struct InstallPanel {
     pub launch: InstallLaunchModel,
     pub preset_select: Entity<SelectState>,
     pub env_table: Entity<KeyValueTableState>,
+    /// The selected step sub-tab (runtime-only, kept across Reset as in
+    /// Classic).
+    pub step: InstallStep,
 }
 
 impl InstallPanel {
@@ -83,6 +87,7 @@ impl InstallPanel {
             launch: InstallLaunchModel::new(),
             preset_select: cx.new(|_| SelectState::new()),
             env_table: cx.new(|cx| KeyValueTableState::new(window, cx)),
+            step: InstallStep::default(),
         }
     }
 }

@@ -21,6 +21,7 @@ mod lutris_panel;
 mod lutris_rows;
 mod render;
 mod render_install;
+mod render_steps;
 mod render_update;
 mod review_modal;
 mod run;
@@ -37,6 +38,8 @@ mod tests_install;
 mod tests_launch;
 #[cfg(test)]
 mod tests_lutris;
+#[cfg(test)]
+mod tests_steps;
 #[cfg(test)]
 mod tests_support;
 #[cfg(test)]
@@ -300,6 +303,7 @@ impl InstallScreen {
 
     /// Reduces an Install intent and runs every effect in order.
     pub fn send_install(&mut self, intent: InstallIntent, cx: &mut Context<Self>) {
+        let errors_before = self.install_field_errors();
         let clear_run = matches!(intent, InstallIntent::StartConfirmed | InstallIntent::Reset);
         if clear_run {
             self.install.runs = Keyed::default();
@@ -336,6 +340,7 @@ impl InstallScreen {
                 self.sync_review_edits(&InstallIntent::SetField { field, value });
             }
         }
+        self.reveal_new_field_error(&errors_before);
         for effect in effects {
             self.install_effect(effect, cx);
         }

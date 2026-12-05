@@ -2,7 +2,7 @@
 //! Browse button, select and action carries the name a screen reader reads.
 
 use crosshook_view_model::install::{
-    InstallField, InstallTab, RunField, UpdateField, UpdateIntent,
+    InstallField, InstallStep, InstallTab, RunField, UpdateField, UpdateIntent,
 };
 use gpui::{accesskit::Role, TestAppContext};
 
@@ -39,37 +39,74 @@ fn every_install_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
         ReviewFake::default(),
     );
     o.fill();
-    let nodes = names(o.cx);
-    // The `proton_run` form: identity, runtime, media and the optional details.
-    for field in [
-        InstallField::ProfileName,
-        InstallField::DisplayName,
-        InstallField::ProtonPath,
-        InstallField::PrefixPath,
-        InstallField::InstallerPath,
-        InstallField::InstalledGameExecutablePath,
-        InstallField::WorkingDirectory,
-        InstallField::TrainerPath,
-        InstallField::LauncherIconPath,
-        InstallField::CustomCoverArtPath,
-        InstallField::CustomPortraitArtPath,
-        InstallField::CustomBackgroundArtPath,
-    ] {
-        assert_text_field(
-            &nodes,
-            &format!("{INSTALL_PREFIX}{}", field.id()),
-            field.label(),
-            field.picker().is_some(),
-        );
+    // The `proton_run` form, step by step (only the selected step is drawn).
+    let steps = [
+        (
+            InstallStep::Identity,
+            vec![InstallField::ProfileName, InstallField::DisplayName],
+        ),
+        (
+            InstallStep::Runtime,
+            vec![
+                InstallField::ProtonPath,
+                InstallField::PrefixPath,
+                InstallField::WorkingDirectory,
+            ],
+        ),
+        (InstallStep::Trainer, vec![InstallField::TrainerPath]),
+        (
+            InstallStep::Media,
+            vec![
+                InstallField::CustomCoverArtPath,
+                InstallField::CustomPortraitArtPath,
+                InstallField::CustomBackgroundArtPath,
+                InstallField::LauncherIconPath,
+            ],
+        ),
+        (
+            InstallStep::InstallerReview,
+            vec![
+                InstallField::InstallerPath,
+                InstallField::InstalledGameExecutablePath,
+            ],
+        ),
+    ];
+    let mut named_total = 0;
+    let mut nodes = names(o.cx);
+    for (step, fields) in steps {
+        o.step(step);
+        nodes = names(o.cx);
+        for field in fields {
+            assert_text_field(
+                &nodes,
+                &format!("{INSTALL_PREFIX}{}", field.id()),
+                field.label(),
+                field.picker().is_some(),
+            );
+        }
+        let controls: &[(&str, Role, &str)] = match step {
+            InstallStep::Identity => &[("runner_method", Role::ComboBox, "Runner Method")],
+            InstallStep::Runtime => &[
+                (
+                    "proton_path.installs",
+                    Role::ComboBox,
+                    "Detected Proton install",
+                ),
+                ("proton_path.reload", Role::Button, "Detect again"),
+            ],
+            _ => &[],
+        };
+        for (key, role, name) in controls {
+            let key = format!("{INSTALL_PREFIX}{key}");
+            assert_eq!(named(&nodes, &key), (*role, (*name).to_owned()), "{key}");
+        }
+        for (index, label) in steps_labels() {
+            let id = format!("install.game.steps.{index}");
+            assert_eq!(named(&nodes, &id), (Role::Tab, label.to_owned()), "{id}");
+        }
+        named_total += assert_all_named(&nodes, INSTALL_PREFIX);
     }
     for (key, role, name) in [
-        ("runner_method", Role::ComboBox, "Runner Method"),
-        (
-            "proton_path.installs",
-            Role::ComboBox,
-            "Detected Proton install",
-        ),
-        ("proton_path.reload", Role::Button, "Detect again"),
         ("cancel", Role::Button, "Cancel"),
         ("review", Role::Button, "Open Review"),
         ("reset", Role::Button, "Reset Form"),
@@ -88,7 +125,16 @@ fn every_install_form_control_has_an_accessible_name(cx: &mut TestAppContext) {
         named(&nodes, &format!("{INSTALL_PREFIX}lutris")).0,
         Role::Button
     );
-    assert!(assert_all_named(&nodes, INSTALL_PREFIX) >= 30);
+    assert!(named_total >= 30);
+}
+
+/// The step tabs' focus index and label, in strip order.
+fn steps_labels() -> Vec<(usize, &'static str)> {
+    InstallStep::ALL
+        .iter()
+        .enumerate()
+        .map(|(index, step)| (index, step.label()))
+        .collect()
 }
 
 #[gpui::test]
@@ -204,8 +250,12 @@ fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
     let update = UpdateFake::default();
     update.0.borrow_mut().list = vec!["alpha".to_owned()];
     let mut o = open(cx, InstallFake::default(), update, ReviewFake::default());
+    for step in InstallStep::ALL {
+        o.step(step);
+        audit(o.cx, Some(INSTALL_PREFIX)).assert_clean();
+    }
     for (tab, scope, controls) in [
-        (InstallTab::Install, INSTALL_PREFIX, 15),
+        (InstallTab::Install, INSTALL_PREFIX, 8),
         (InstallTab::Update, UPDATE_PREFIX, 6),
         (InstallTab::RunExecutable, FOCUS_PREFIX, 12),
     ] {

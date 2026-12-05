@@ -2,7 +2,7 @@
 //! confirmation and review (YAN-905).
 
 use crosshook_view_model::install::{
-    InstallField, InstallIntent, InstallStage, InstallTab, UpdateField, UpdateIntent,
+    InstallField, InstallIntent, InstallStage, InstallStep, InstallTab, UpdateField, UpdateIntent,
 };
 use crosshook_widgets::focus::FocusId;
 use crosshook_widgets::overlay::DismissOverlayBack;
@@ -67,52 +67,69 @@ fn tab_walks_every_install_form_control(cx: &mut TestAppContext) {
         ReviewFake::default(),
     );
     o.fill();
-    let mut expected = Vec::new();
-    for field in [
-        InstallField::ProfileName,
-        InstallField::DisplayName,
-        InstallField::ProtonPath,
-        InstallField::PrefixPath,
-        InstallField::InstallerPath,
-        InstallField::InstalledGameExecutablePath,
-        InstallField::WorkingDirectory,
-        InstallField::TrainerPath,
-        InstallField::LauncherIconPath,
-        InstallField::CustomCoverArtPath,
-        InstallField::CustomPortraitArtPath,
-        InstallField::CustomBackgroundArtPath,
-    ] {
-        expected.extend(field_ids(
-            INSTALL_PREFIX,
-            field.id(),
-            field.picker().is_some(),
-        ));
+    // Each step's fields, then the strip-independent footer actions.
+    let steps = [
+        (
+            InstallStep::Identity,
+            vec![InstallField::ProfileName, InstallField::DisplayName],
+            vec!["runner_method"],
+        ),
+        (
+            InstallStep::Runtime,
+            vec![
+                InstallField::ProtonPath,
+                InstallField::PrefixPath,
+                InstallField::WorkingDirectory,
+            ],
+            vec!["proton_path.installs", "proton_path.reload"],
+        ),
+        (
+            InstallStep::Trainer,
+            vec![InstallField::TrainerPath],
+            vec![],
+        ),
+        (
+            InstallStep::Media,
+            vec![
+                InstallField::CustomCoverArtPath,
+                InstallField::CustomPortraitArtPath,
+                InstallField::CustomBackgroundArtPath,
+                InstallField::LauncherIconPath,
+            ],
+            vec![],
+        ),
+        (
+            InstallStep::InstallerReview,
+            vec![
+                InstallField::InstallerPath,
+                InstallField::InstalledGameExecutablePath,
+            ],
+            vec!["env.add"],
+        ),
+    ];
+    let mut walk = Vec::new();
+    for (index, (step, fields, controls)) in steps.into_iter().enumerate() {
+        o.step(step);
+        let mut expected = Vec::new();
+        for field in fields {
+            expected.extend(field_ids(
+                INSTALL_PREFIX,
+                field.id(),
+                field.picker().is_some(),
+            ));
+        }
+        expected.extend(controls.iter().map(|c| format!("{INSTALL_PREFIX}{c}")));
+        expected.extend(["start", "reset"].map(|c| format!("{INSTALL_PREFIX}{c}")));
+        // From the selected step tab, Tab enters the step, then the footer.
+        walk = o.tab_walk(&format!("install.game.steps.{index}"), expected.len() + 4);
+        assert_reached(&walk, &expected);
+        // Disabled actions (no run to cancel or review, no Lutris port) are no Tab stops.
+        for idle in ["cancel", "review", "lutris"] {
+            let id = format!("{INSTALL_PREFIX}{idle}");
+            assert!(!walk.contains(&id), "{id} is disabled: {walk:?}");
+        }
     }
-    for control in [
-        "runner_method",
-        "proton_path.installs",
-        "proton_path.reload",
-        "env.add",
-        "start",
-        "reset",
-    ] {
-        expected.push(format!("{INSTALL_PREFIX}{control}"));
-    }
-    let first = format!("{INSTALL_PREFIX}{}", InstallField::ProfileName.id());
-    let walk = o.tab_walk(&first, expected.len() + 4);
-    assert_reached(&walk, &expected);
-    // Disabled actions (no run to cancel or review, no Lutris port) are no Tab stops.
-    for idle in ["cancel", "review", "lutris"] {
-        let id = format!("{INSTALL_PREFIX}{idle}");
-        assert!(!walk.contains(&id), "{id} is disabled: {walk:?}");
-    }
-    // The walk follows the form: name, game, runner, then the runtime fields.
     let at = |id: &str| walk.iter().position(|each| each == id).unwrap();
-    assert!(at(&first) < at(&format!("{INSTALL_PREFIX}display_name")));
-    assert!(
-        at(&format!("{INSTALL_PREFIX}runner_method"))
-            < at(&format!("{INSTALL_PREFIX}proton_path.installs"))
-    );
     assert!(at(&format!("{INSTALL_PREFIX}start")) < at(&format!("{INSTALL_PREFIX}reset")));
     // Shift+Tab walks back.
     o.key("shift-tab");
