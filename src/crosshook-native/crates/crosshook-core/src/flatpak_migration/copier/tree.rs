@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::flatpak_migration::lock::ImportLock;
 use crate::flatpak_migration::types::FlatpakMigrationError;
@@ -52,7 +52,7 @@ pub(crate) fn copy_tree_or_rollback(
 
     // Clean up leftover stages from prior crashed runs. Safe only because the
     // caller holds the import lock (`_lock`), so no live import owns them.
-    remove_stale_stages(dst)?;
+    remove_stale_stages(dst);
 
     // Stage sibling path, unique to this process and call.
     let stage = staging_path(dst);
@@ -140,7 +140,9 @@ fn libc_exdev() -> i32 {
     -1
 }
 
-/// `<dst>.migrating-<pid>-<seq>`: never shared with another process or call.
+/// `<dst>.migrating-<pid>-<seq>`: unique per call in this process. PIDs can
+/// repeat across Flatpak sandboxes (separate PID namespaces), so the import
+/// lock, not the name, is what keeps concurrent processes apart.
 fn staging_path(dst: &Path) -> PathBuf {
     let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
     let mut s = dst.as_os_str().to_os_string();
@@ -151,28 +153,26 @@ fn staging_path(dst: &Path) -> PathBuf {
 /// Removes every sibling of `dst` named `<dst name>.migrating*` (the legacy
 /// fixed stage, per-process stages and their EXDEV `.2` stages). Uses
 /// `symlink_metadata` (lstat) so a symlinked stage is removed, not followed.
-fn remove_stale_stages(dst: &Path) -> Result<(), FlatpakMigrationError> {
+///
+/// Best effort: stage names are unique, so a leftover that cannot be removed
+/// never collides with this import. It is logged and left for a later run
+/// instead of failing the import on every start.
+fn remove_stale_stages(dst: &Path) {
     let (Some(parent), Some(name)) = (dst.parent(), dst.file_name()) else {
-        return Ok(());
+        return;
     };
     let mut prefix = name.to_os_string();
     prefix.push(STAGE_SUFFIX);
     let prefix = prefix.as_encoded_bytes();
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
         Err(err) => {
-            return Err(FlatpakMigrationError::Io {
-                path: parent.to_path_buf(),
-                source: err,
-            })
+            warn!(dir = %parent.display(), error = %err, "could not scan for stale flatpak migration stages");
+            return;
         }
     };
-    for entry in entries {
-        let entry = entry.map_err(|source| FlatpakMigrationError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+    for entry in entries.flatten() {
         if !entry.file_name().as_encoded_bytes().starts_with(prefix) {
             continue;
         }
@@ -180,15 +180,16 @@ fn remove_stale_stages(dst: &Path) -> Result<(), FlatpakMigrationError> {
         let removed = match path.symlink_metadata() {
             Ok(meta) if meta.is_dir() => fs::remove_dir_all(&path),
             Ok(_) => fs::remove_file(&path),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err),
         };
-        if let Err(source) = removed {
-            return Err(FlatpakMigrationError::Io { path, source });
+        match removed {
+            Ok(()) => debug!(stage = %path.display(), "removed stale flatpak migration stage"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => {
+                warn!(stage = %path.display(), error = %err, "could not remove stale flatpak migration stage");
+            }
         }
-        debug!(stage = %path.display(), "removed stale flatpak migration stage");
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -290,6 +291,23 @@ mod tests {
         );
         assert!(dst_root.path().join("other.migrating/keep.txt").exists());
         assert!(dst_root.path().join("tomato/keep.txt").exists());
+    }
+
+    #[test]
+    fn copy_tree_or_rollback_removes_its_stage_when_the_copy_fails() {
+        let src_root = tempdir().unwrap();
+        let dst_root = tempdir().unwrap();
+        let src = src_root.path().join("from");
+        let dst = dst_root.path().join("to");
+        write(&src.join("ok.txt"), b"ok");
+        // `copy_dir_recursive` refuses absolute symlink targets.
+        std::os::unix::fs::symlink("/etc/passwd", src.join("unsafe")).unwrap();
+        assert!(matches!(
+            copy_tree_or_rollback(&src, &dst, &test_lock()),
+            Err(FlatpakMigrationError::Io { .. })
+        ));
+        assert!(!dst.exists(), "a failed copy leaves no partial destination");
+        assert!(stage_siblings(dst_root.path(), "to").is_empty());
     }
 
     #[test]
