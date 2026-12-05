@@ -3,7 +3,8 @@
 //! The capture file is written by the launch script inside the sandbox-visible
 //! runtime directory, so its content is untrusted: it is read once, removed
 //! immediately, strictly parsed, and the PID is only used after it matches a
-//! `gamescope` process in the host process table.
+//! gamescope process (`gamescope` or `gamescope-wl`) of the current user in
+//! the host process table.
 
 use std::fs;
 use std::io::{ErrorKind, Read};
@@ -12,11 +13,11 @@ use std::path::Path;
 use crate::runtime_files::{open_private_read, RuntimeDirError};
 
 use super::host::HostProcessEntry;
+use super::process::is_gamescope_comm;
 
 /// Longest capture file accepted; a `u32` PID has at most 10 digits plus a newline.
 const MAX_CAPTURE_BYTES: u64 = 32;
 const MAX_PID_DIGITS: usize = 10;
-const GAMESCOPE_COMM: &str = "gamescope";
 
 /// Result of one attempt to consume the capture file.
 #[derive(Debug, PartialEq, Eq)]
@@ -137,7 +138,7 @@ pub(super) fn match_captured_pid(
 ) -> CapturedPidMatch {
     let Some(entry) = entries
         .iter()
-        .find(|entry| pid > 1 && entry.pid == pid && entry.comm == GAMESCOPE_COMM)
+        .find(|entry| pid > 1 && entry.pid == pid && is_gamescope_comm(&entry.comm))
     else {
         return CapturedPidMatch::NotYet;
     };
@@ -177,6 +178,38 @@ mod tests {
         assert!(owned(&entries, 200));
         assert!(!owned(&entries, 100));
         assert!(!owned(&entries, 300));
+    }
+
+    /// gamescope 3.13+ renames its main thread to `gamescope-wl` right after
+    /// start, so host `ps -o comm=` reports that name (YAN-3218).
+    #[test]
+    fn predicate_accepts_renamed_gamescope_main_thread() {
+        let entries = [entry(200, 1000, "gamescope-wl")];
+        assert!(owned(&entries, 200));
+    }
+
+    #[test]
+    fn predicate_rejects_other_gamescope_like_names() {
+        for comm in [
+            "gamescope-xwm",
+            "gamescopereaper",
+            "gamescope-wl2",
+            "gamescope-",
+            "xgamescope",
+            "Gamescope",
+        ] {
+            let entries = [entry(200, 1000, comm)];
+            assert!(!owned(&entries, 200), "comm {comm:?}");
+        }
+    }
+
+    #[test]
+    fn renamed_gamescope_of_another_user_is_not_yet() {
+        let entries = [entry(200, 1001, "gamescope-wl")];
+        assert_eq!(
+            match_captured_pid(&entries, 200, OWNER),
+            CapturedPidMatch::NotYet
+        );
     }
 
     #[test]

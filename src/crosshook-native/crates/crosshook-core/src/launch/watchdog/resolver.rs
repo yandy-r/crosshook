@@ -11,7 +11,7 @@ use super::{
         CapturedPidMatch,
     },
     host::{collect_host_process_entries, host_process_entry_matches_candidates, HostProcessEntry},
-    process::{is_pid_alive, process_name_candidates},
+    process::{is_gamescope_comm, is_pid_alive, process_name_candidates},
     ShutdownTarget, GAMESCOPE_HOST_PID_CAPTURE_WAIT_INTERVAL,
     GAMESCOPE_HOST_PID_CAPTURE_WAIT_ITERATIONS,
 };
@@ -28,29 +28,33 @@ pub(super) fn resolve_watchdog_target_by_host_ancestor_search(
     exe_name: &str,
 ) -> (Option<ShutdownTarget>, Vec<u32>) {
     let entries = collect_host_process_entries();
-    if entries.is_empty() {
-        return (None, Vec::new());
-    }
-
     let exe_candidates = process_name_candidates(exe_name);
-    if exe_candidates.is_empty() {
-        return (None, Vec::new());
-    }
+    resolve_host_ancestor_target(&entries, |entry| {
+        host_process_entry_matches_candidates(entry, &exe_candidates)
+    })
+}
 
+/// Finds the one gamescope (`gamescope` or `gamescope-wl`) that is a host
+/// ancestor of every process `is_game` matches, with its descendants. No
+/// target when nothing matches or the matches sit under different gamescopes.
+pub(super) fn resolve_host_ancestor_target(
+    entries: &[HostProcessEntry],
+    is_game: impl Fn(&HostProcessEntry) -> bool,
+) -> (Option<ShutdownTarget>, Vec<u32>) {
     let mut parent_by_pid = HashMap::new();
     let mut children_map: HashMap<u32, Vec<u32>> = HashMap::new();
     let mut gamescope_pids = Vec::new();
     let mut matching_game_pids = Vec::new();
 
-    for entry in &entries {
+    for entry in entries {
         parent_by_pid.insert(entry.pid, entry.ppid);
         children_map.entry(entry.ppid).or_default().push(entry.pid);
 
-        if entry.comm == "gamescope" {
+        if is_gamescope_comm(&entry.comm) {
             gamescope_pids.push(entry.pid);
         }
 
-        if host_process_entry_matches_candidates(entry, &exe_candidates) {
+        if is_game(entry) {
             matching_game_pids.push(entry.pid);
         }
     }
@@ -371,6 +375,73 @@ mod tests {
             })
         );
         assert!(!path.exists());
+    }
+
+    /// YAN-3218: host gamescope 3.16 reports `gamescope-wl` once its main
+    /// thread is renamed; the captured PID must still validate.
+    #[tokio::test]
+    async fn renamed_gamescope_main_thread_becomes_host_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pid");
+        fs::write(&path, "4242").unwrap();
+        let snapshot = || {
+            vec![HostProcessEntry {
+                pid: 4242,
+                ppid: 1,
+                uid: Some(1000),
+                comm: "gamescope-wl".to_string(),
+            }]
+        };
+        assert_eq!(
+            await_with(&path, snapshot).await,
+            Some(ShutdownTarget {
+                pid: 4242,
+                host_namespace: true,
+            })
+        );
+    }
+
+    fn host(pid: u32, ppid: u32, comm: &str) -> HostProcessEntry {
+        HostProcessEntry {
+            pid,
+            ppid,
+            uid: Some(1000),
+            comm: comm.to_string(),
+        }
+    }
+
+    /// YAN-3218: the host ancestor fallback must also find a gamescope whose
+    /// main thread was renamed to `gamescope-wl`.
+    #[test]
+    fn host_ancestor_search_finds_renamed_gamescope() {
+        let entries = [
+            host(100, 1, "gamescope-wl"),
+            host(101, 100, "gamescopereaper"),
+            host(102, 101, "trainer.exe"),
+            host(200, 1, "gamescope-xwm"),
+        ];
+        let (target, descendants) =
+            resolve_host_ancestor_target(&entries, |entry| entry.comm == "trainer.exe");
+        assert_eq!(
+            target,
+            Some(ShutdownTarget {
+                pid: 100,
+                host_namespace: true,
+            })
+        );
+        assert_eq!(descendants, vec![101, 102]);
+    }
+
+    #[test]
+    fn host_ancestor_search_ignores_gamescope_helper_names() {
+        let entries = [
+            host(101, 1, "gamescopereaper"),
+            host(102, 101, "trainer.exe"),
+        ];
+        let (target, descendants) =
+            resolve_host_ancestor_target(&entries, |entry| entry.comm == "trainer.exe");
+        assert_eq!(target, None);
+        assert!(descendants.is_empty());
     }
 
     #[tokio::test]
