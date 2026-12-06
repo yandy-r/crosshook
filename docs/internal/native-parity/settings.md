@@ -112,6 +112,7 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 ## Hardware
 
+- [x] Manage Launchers on a real GNOME session with the Flatpak (YAN-3078, [m4-launchers-and-version.md](../native-desktop-e1/m4-launchers-and-version.md)): stale flags, Re-export, Re-export stale, Delete, Delete all and the confirm (Cancel, Escape, B) work. Found: a profile with no saved launcher name is never flagged stale (YAN-3254); the rows are not readable by Orca (YAN-3256); focus after a delete and B in the section (YAN-3260).
 - [ ] Screen reader (Orca) pass over the nav, each section and the cleanup confirm: needs hardware run.
 - [ ] Real controller through the nav, sections and confirm: needs hardware run.
 - [ ] Steam Deck Game Mode, top nav at Deck width ([YAN-2493](https://linear.app/itcn/issue/YAN-2493)): needs hardware run.

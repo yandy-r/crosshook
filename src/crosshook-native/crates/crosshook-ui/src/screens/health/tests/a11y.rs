@@ -177,3 +177,25 @@ fn the_offline_badge_has_an_authored_name_and_opens_a_named_dialog(cx: &mut Test
     let nodes = recorded(&mut vcx);
     assert!(assert_all_named(&nodes, &prefix) > 0);
 }
+
+/// Orca on a real display (YAN-3080): gpui exposes no plain text, so the startup version scan
+/// line is a Status node named by its caption, or a screen reader reads nothing there.
+#[gpui::test]
+fn the_startup_version_scan_line_is_a_named_status(cx: &mut TestAppContext) {
+    cx.update(record);
+    let mut backend = startup(vec![report("a", Status::Healthy, 0)]);
+    backend.startup_versions = Some(StartupVersionScan::Complete {
+        scanned: 3,
+        mismatches: 2,
+    });
+    let o = open(cx, backend);
+    let mut vcx = visual(&o, cx);
+    let nodes = recorded(&mut vcx);
+    assert_eq!(
+        named(&nodes, "health.version-scan"),
+        (
+            Role::Status,
+            "Startup version scan: 3 checked, 2 with a game or trainer change.".to_owned()
+        )
+    );
+}

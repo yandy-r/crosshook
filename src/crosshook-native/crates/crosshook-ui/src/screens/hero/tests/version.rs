@@ -288,3 +288,21 @@ fn a_session_exit_re_checks_the_shown_profile(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(fake.0.borrow().checks.len(), 2);
 }
+
+/// Orca on a real display (YAN-3080): gpui exposes no plain text, so the badge and its kind
+/// text are one Status node named "<status>: <kind>", or a screen reader cannot read them.
+#[gpui::test]
+fn the_version_status_is_a_named_status_for_screen_readers(cx: &mut TestAppContext) {
+    cx.update(crate::a11y_support::record);
+    let fake = FakeVersion::default();
+    fake.0.borrow_mut().stored = Some(VersionStatus::GameUpdated);
+    let (_view, cx, _harness) = open_trainer(cx, &fake);
+    let nodes = crate::screens::a11y_names::recorded(cx);
+    assert_eq!(
+        crate::screens::a11y_names::named(&nodes, "hero.trainer.version.status"),
+        (
+            gpui::accesskit::Role::Status,
+            "Game Updated: Version mismatch".to_owned()
+        )
+    );
+}

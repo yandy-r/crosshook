@@ -13,7 +13,7 @@ use gpui::{
     IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::{field_of, HealthScreen, RECHECK_ALL_ID, TABLE_HEIGHT, TABLE_ID};
+use super::{field_of, HealthScreen, RECHECK_ALL_ID, TABLE_HEIGHT, TABLE_ID, VERSION_SCAN_ID};
 use crate::shell::Route;
 use crosshook_widgets::text::sanitize;
 
@@ -431,11 +431,22 @@ fn live_section(
                 .and_then(StartupVersionScan::caption)
                 .map(|caption| {
                     // The startup scan's progress and result (M4-15), from the startup report
-                    // and its finished event; nothing polls.
-                    muted(theme, caption)
-                        .id("health.version-scan")
+                    // and its finished event; nothing polls. Named by its caption: gpui exposes
+                    // no plain text to a screen reader (YAN-3080).
+                    let line = muted(theme, caption.clone())
+                        .id(VERSION_SCAN_ID)
                         .role(gpui::Role::Status)
-                        .debug_selector(|| "health.version-scan".to_owned())
+                        .aria_label(caption)
+                        .debug_selector(|| VERSION_SCAN_ID.to_owned());
+                    #[cfg(any(test, feature = "test-support"))]
+                    crosshook_widgets::a11y::snapshot::record_element(
+                        VERSION_SCAN_ID.to_owned(),
+                        None,
+                        &line,
+                        false,
+                        cx,
+                    );
+                    line
                 }),
         )
         .child(wide(theme, "health.table.scroll", TABLE_HEIGHT, table))
