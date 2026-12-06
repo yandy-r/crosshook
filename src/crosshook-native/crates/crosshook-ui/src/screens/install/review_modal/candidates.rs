@@ -2,6 +2,7 @@
 
 use crosshook_widgets::focus::ModalZone;
 use crosshook_widgets::r#virtual::{ItemContext, VirtualList};
+use gpui::StatefulInteractiveElement as _;
 
 use super::review_content::Shown;
 use super::*;
