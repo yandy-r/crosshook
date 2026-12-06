@@ -30,6 +30,7 @@ pub(super) mod context;
 /// The controller's route contract against the real page, on this module's harness.
 mod gamepad;
 mod instance_warning;
+mod menu_anchor;
 mod motion;
 mod navigation;
 mod scale;

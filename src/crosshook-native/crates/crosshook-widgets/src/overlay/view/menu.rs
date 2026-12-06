@@ -147,6 +147,9 @@ fn raised(
     motion::enter_surface(element, (name, mcx.id.get()), animation, gpui::px(0.))
 }
 
+/// Debug selector of a menu's surface: headless tests read its drawn bounds.
+pub const MENU_SURFACE: &str = "overlay.menu";
+
 /// Draws one menu: an elevated surface of `items` placed below `anchor` (flipping when it does not
 /// fit). A menu view styled as a list box draws with the list box role, its rows as list box
 /// options (the selected one bold and announced selected), at least its trigger's width.
@@ -255,7 +258,8 @@ pub(crate) fn render_menu(
         menu_room,
         animation,
         move |base| {
-            base.min_w(min_width.min(room_width))
+            base.debug_selector(|| MENU_SURFACE.to_owned())
+                .min_w(min_width.min(room_width))
                 .track_scroll(&menu_view.scroll)
                 .flex()
                 .flex_col()

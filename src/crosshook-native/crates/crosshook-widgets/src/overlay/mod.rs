@@ -95,7 +95,7 @@ pub use triggers::context_menu::context_menu;
 pub use triggers::tooltip::Tooltip;
 pub use view::dialog::{AlertSpec, ConfirmSpec, CONFIRM_ARM_DELAY};
 pub use view::listbox::{ListboxOption, ListboxSpec};
-pub use view::menu::SelectFn;
+pub use view::menu::{SelectFn, MENU_SURFACE};
 pub use view::menu_item::{MenuItem, MAX_MENU_ITEMS};
 pub use view::modal::{
     ContentFn, DismissFn, DismissRequestFn, ModalCx, ModalSpec, BACKDROP, DEFAULT_MODAL_LABEL,
