@@ -50,7 +50,10 @@ Notes:
   The window size is saved on resize end by the native shell, not by Classic.
 - `renderer` steers the Vulkan and EGL loaders (gpui ignores `WGPU_BACKEND`):
   `vulkan` changes nothing, `gl` hides every Vulkan driver, `lavapipe` and
-  `llvmpipe-gl` select Mesa's CPU drivers. `--renderer` and the
+  `llvmpipe-gl` select Mesa's CPU drivers (`lavapipe` also makes OpenGL
+  software, or hides it, so a GPU's OpenGL driver cannot take over). If a CPU
+  renderer still opens on a GPU, a toast says software rendering is not in
+  effect. `--renderer` and the
   `CROSSHOOK_RENDERER` environment variable override it, and a loader variable
   you export yourself (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`,
   `__EGL_VENDOR_LIBRARY_FILENAMES`, `LIBGL_ALWAYS_SOFTWARE`, `ZED_DEVICE_ID`)

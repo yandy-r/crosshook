@@ -281,3 +281,70 @@ fn a_cpu_retry_keeps_the_original_gl_request() {
     assert_eq!(plan.requested, Renderer::Gl);
     assert_eq!(plan.request_source, RequestSource::Flag);
 }
+
+fn lavapipe_only() -> Files {
+    let arch = std::env::consts::ARCH;
+    Files(
+        [format!("/usr/share/vulkan/icd.d/lvp_icd.{arch}.json")]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect(),
+    )
+}
+
+#[test]
+fn lavapipe_makes_gl_software_from_the_flag_and_the_env_var() {
+    // A hardware GL adapter outranks a CPU Vulkan one in gpui, so a lavapipe
+    // request must leave only Mesa's software GL behind (YAN-2851).
+    for (flag, env_value) in [(Some("lavapipe"), None), (None, Some("lavapipe"))] {
+        let mut env = Env::with(
+            &env_value
+                .map(|v| (RENDERER_ENV, v))
+                .into_iter()
+                .collect::<Vec<_>>(),
+        );
+        let plan = apply(&inputs(flag, None), &mut env, &mesa());
+        assert_eq!(plan.renderer, Renderer::Lavapipe);
+        assert_eq!(
+            env.value(EGL_VENDOR_FILES),
+            Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+        );
+        assert_eq!(env.value(LIBGL_ALWAYS_SOFTWARE), Some("1"));
+        assert!(plan.applied.contains(&EGL_VENDOR_FILES));
+    }
+}
+
+#[test]
+fn lavapipe_without_mesa_egl_hides_hardware_gl() {
+    let mut env = Env::with(&[(RENDERER_ENV, "lavapipe")]);
+    let plan = apply(&inputs(None, None), &mut env, &lavapipe_only());
+    assert_eq!(plan.renderer, Renderer::Lavapipe);
+    assert!(plan.warnings.is_empty());
+    assert_eq!(env.value(EGL_VENDOR_FILES), Some("/dev/null"));
+    assert_eq!(
+        plan.applied,
+        [
+            VK_DRIVER_FILES,
+            VK_ICD_FILENAMES,
+            EGL_VENDOR_FILES,
+            LIBGL_ALWAYS_SOFTWARE
+        ]
+    );
+    // Children get the user's (unset) GL environment back.
+    assert!(originals(&plan).contains(&(EGL_VENDOR_FILES, None)));
+}
+
+#[test]
+fn a_forced_lavapipe_fallback_replaces_an_exported_gl_vendor() {
+    let mut env = Env::with(&[
+        (FALLBACK_ATTEMPT_ENV, "lavapipe"),
+        (
+            EGL_VENDOR_FILES,
+            "/usr/share/glvnd/egl_vendor.d/10_nvidia.json",
+        ),
+    ]);
+    let plan = apply(&inputs(None, None), &mut env, &lavapipe_only());
+    assert_eq!(plan.renderer, Renderer::Lavapipe);
+    assert_eq!(env.value(EGL_VENDOR_FILES), Some("/dev/null"));
+    assert!(plan.kept_explicit.is_empty());
+}

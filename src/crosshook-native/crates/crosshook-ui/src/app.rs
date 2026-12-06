@@ -293,6 +293,17 @@ fn describe_window(
     crash::record_adapter(&adapter);
     crash::record_scale_factor(window.scale_factor());
     tracing::info!(renderer = %plan.renderer, %adapter, "window opened");
+    if plan.renderer.is_cpu()
+        && window
+            .gpu_specs()
+            .is_some_and(|specs| !specs.is_software_emulated)
+    {
+        tracing::warn!(
+            renderer = %plan.renderer,
+            kept_explicit = ?plan.kept_explicit,
+            "a CPU renderer was requested, but the window opened on a hardware adapter"
+        );
+    }
     adapter
 }
 
