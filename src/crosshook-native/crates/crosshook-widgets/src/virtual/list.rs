@@ -180,12 +180,12 @@ impl VirtualList {
                     let state = state.clone();
                     let item = item.clone();
                     let scroll = state.0.borrow().scroll.clone();
-                    uniform_list(list_id, count, move |range, window, cx| {
+                    vertical_only(uniform_list(list_id, count, move |range, window, cx| {
                         state.0.borrow_mut().visible = range.clone();
                         range
                             .map(|ix| item(ix, window, cx).h(height).w_full().into_any_element())
                             .collect::<Vec<_>>()
-                    })
+                    }))
                     .track_scroll(&scroll)
                     .size_full()
                     .into_any_element()
@@ -195,7 +195,7 @@ impl VirtualList {
                     let item = item.clone();
                     let scroll = state.0.borrow().scroll.clone();
                     let rows = cursor::row_count(count, columns);
-                    uniform_list(list_id, rows, move |rows, window, cx| {
+                    vertical_only(uniform_list(list_id, rows, move |rows, window, cx| {
                         let items = cursor::items_in_rows(rows.clone(), columns, count);
                         state.0.borrow_mut().visible = items;
                         rows.map(|row| {
@@ -211,7 +211,7 @@ impl VirtualList {
                                 .into_any_element()
                         })
                         .collect::<Vec<_>>()
-                    })
+                    }))
                     .track_scroll(&scroll)
                     .size_full()
                     .into_any_element()
@@ -381,4 +381,13 @@ impl VirtualList {
         .fill()
         .build(focus, window, cx)
     }
+}
+
+/// Keeps a horizontal scroll from scrolling the list down: gpui turns a horizontal delta into a
+/// vertical one for a vertical-only container unless it is restricted to the gesture's axis. A
+/// sideways scroll over a list then reaches what scrolls sideways around it (a
+/// [`VirtualTable::min_width`](super::VirtualTable::min_width) box), as in a browser (YAN-3244).
+fn vertical_only(mut list: gpui::UniformList) -> gpui::UniformList {
+    gpui::Styled::style(&mut list).restrict_scroll_to_axis = Some(true);
+    list
 }

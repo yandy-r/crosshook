@@ -15,6 +15,8 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use crate::side_scroll::SideScroll;
+
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::theme::styles::{self, TextRole};
 use crate::theme::{ColorToken, LengthToken};
@@ -91,11 +93,10 @@ type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 /// Sideways scrolling for a horizontal [`TabStrip`] in a column narrower than its tabs. The
 /// screen keeps one per strip and passes it every frame with [`TabStrip::scroll`].
 ///
-/// The strip becomes its own scroll container. Horizontal scrolling (shift+wheel, which gpui
-/// turns into a horizontal delta on X11 and Wayland, or a touchpad) scrolls it; a plain
-/// vertical wheel is left to the page around it, as a browser does, and a horizontal scroll over
-/// it never reaches the page (which would turn it into a vertical scroll), not even at either
-/// end of the strip.
+/// The strip becomes its own sideways scroll box (shared with
+/// [`VirtualTable::min_width`](crate::virtual::VirtualTable::min_width)): horizontal scrolling
+/// (shift+wheel or a touchpad) scrolls it, a plain vertical wheel is left to the page around
+/// it, and a horizontal scroll over it never reaches the page, not even at either end.
 ///
 /// Whenever the focused tab, the selection, the tab count, the window width or the UI scale
 /// changes, the focused tab (else the selected one) is scrolled into view. A frame where none
@@ -103,12 +104,9 @@ type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 /// is nothing to scroll and nothing moves.
 #[derive(Clone, Default)]
 pub struct TabScroll {
-    handle: ScrollHandle,
+    side: SideScroll,
     /// What the last frame revealed for.
     revealed: Rc<Cell<Option<RevealKey>>>,
-    /// The strip's offset as last seen by a build or a wheel event; `None` while a reveal is
-    /// pending, whose result is not known yet.
-    seen_x: Rc<Cell<Option<Pixels>>>,
 }
 
 /// The inputs of a reveal: a change in any of them reveals the focused or selected tab again.
@@ -124,34 +122,20 @@ struct RevealKey {
 impl TabScroll {
     /// The strip's scroll handle (its offset and extent).
     pub fn handle(&self) -> &ScrollHandle {
-        &self.handle
+        self.side.handle()
     }
 
     /// Scrolls the focused tab, else the selected one, into view when `key` changed.
     fn follow(&self, key: RevealKey) {
         let target = key.focused.or(key.selected);
         if self.revealed.replace(Some(key)) == Some(key) || target.is_none() {
-            self.seen_x.set(Some(self.handle.offset().x));
+            self.side.settle();
             return;
         }
         if let Some(index) = target {
-            self.handle.scroll_to_item(index);
+            self.side.handle().scroll_to_item(index);
         }
-        self.seen_x.set(None);
-    }
-
-    /// Whether a wheel event over a strip that can scroll is the strip's: it moved the strip, or
-    /// it is a sideways scroll. A sideways scroll at either end of the strip moves nothing but
-    /// is still kept from the page, which would turn it into a vertical scroll. Runs after the
-    /// strip's own scroll listener; the delta gpui applied went through its axis lock, so this
-    /// also compares offsets.
-    fn took_scroll(&self, delta: gpui::Point<Pixels>) -> bool {
-        let now = self.handle.offset().x;
-        let previous = self.seen_x.replace(Some(now));
-        if delta.x == Pixels::ZERO || self.handle.max_offset().x <= Pixels::ZERO {
-            return false;
-        }
-        previous.is_some_and(|previous| previous != now) || delta.x.abs() > delta.y.abs()
+        self.side.pend();
     }
 }
 
@@ -274,20 +258,7 @@ impl<K: Clone + PartialEq + 'static> TabStrip<K> {
             .flex()
             .when(vertical, gpui::Styled::flex_col)
             .gap(theme.spacing(4.0))
-            .when_some(scroll, |strip, scroll| {
-                let handle = scroll.handle.clone();
-                strip
-                    .overflow_x_scroll()
-                    .restrict_scroll_to_axis()
-                    .track_scroll(&handle)
-                    // Runs after the strip's own scroll listener (bubble order is reverse
-                    // registration), so the strip has already moved.
-                    .on_scroll(move |event, window, cx| {
-                        if scroll.took_scroll(event.delta.pixel_delta(window.line_height())) {
-                            cx.stop_propagation();
-                        }
-                    })
-            });
+            .when_some(scroll, |strip, scroll| scroll.side.install(strip));
         let (prev, next, first, last) = (mover.clone(), mover.clone(), mover.clone(), mover);
         strip = strip
             .on_action(move |_: &PrevTab, window, cx| prev.go(Move::By(-1), window, cx))

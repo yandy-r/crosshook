@@ -372,7 +372,10 @@ fn live_section(
         })
         .build(focus, window, cx);
 
+    // Below this width the table scrolls sideways so Name stays readable at the narrowest
+    // window; the table keeps a horizontal scroll from the page and reveals a focused header.
     let table = VirtualTable::new(TABLE_ID, "Profile health status", &state)
+        .min_width(theme.scaled(super::table::MIN_TABLE_WIDTH))
         .on_sort({
             let screen = screen.downgrade();
             move |column, _, cx| {
@@ -452,7 +455,14 @@ fn live_section(
                     line
                 }),
         )
-        .child(wide(theme, "health.table.scroll", TABLE_HEIGHT, table))
+        .child(
+            div()
+                .id("health.table.scroll")
+                .flex_none()
+                .w_full()
+                .h(theme.scaled(TABLE_HEIGHT))
+                .child(table),
+        )
         .when(shown == 0 && total > 0, |el| {
             el.child(muted(theme, "No profiles match the current filter."))
         })
@@ -488,22 +498,6 @@ fn cached_section(
         .child(
             div()
                 .h(theme.scaled(36. * (rows.min(10) as f32 + 1.)))
-                .child(table),
-        )
-        .into_any_element()
-}
-
-/// A table box `height` tall that scrolls sideways below [`super::table::MIN_TABLE_WIDTH`],
-/// so the Name column stays readable at the narrowest window.
-fn wide(theme: &Theme, id: &'static str, height: f32, table: AnyElement) -> AnyElement {
-    div()
-        .id(id)
-        .w_full()
-        .overflow_x_scroll()
-        .child(
-            div()
-                .min_w(theme.scaled(super::table::MIN_TABLE_WIDTH))
-                .h(theme.scaled(height))
                 .child(table),
         )
         .into_any_element()

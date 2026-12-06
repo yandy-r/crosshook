@@ -24,6 +24,7 @@ mod keys;
 mod list;
 pub mod log_view;
 pub mod ring;
+mod side;
 pub mod sort;
 mod state;
 pub mod table;
@@ -37,3 +38,5 @@ pub use table::{Column, ColumnWidth, VirtualTable, VirtualTableState};
 
 #[cfg(test)]
 mod gpui_tests;
+#[cfg(test)]
+mod side_scroll_tests;
