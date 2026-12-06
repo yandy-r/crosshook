@@ -146,9 +146,21 @@ async fn request_background_inner(
     autostart: bool,
 ) -> Result<BackgroundGrant, BackgroundError> {
     let connection = zbus::Connection::session().await?;
+    request_background_on(&connection, PORTAL_DESKTOP_BUS, reason, autostart).await?;
+    Ok(BackgroundGrant {
+        _connection: connection,
+    })
+}
+
+async fn request_background_on(
+    connection: &zbus::Connection,
+    portal_name: &str,
+    reason: &str,
+    autostart: bool,
+) -> Result<(), BackgroundError> {
     let proxy = zbus::Proxy::new(
-        &connection,
-        PORTAL_DESKTOP_BUS,
+        connection,
+        portal_name,
         PORTAL_DESKTOP_PATH,
         PORTAL_BACKGROUND_INTERFACE,
     )
@@ -161,14 +173,24 @@ async fn request_background_inner(
     let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
     options.insert("reason", Variant::from(reason));
     options.insert("autostart", Variant::from(autostart));
+    let token = format!("crosshook_background_{}", uuid::Uuid::new_v4().simple());
+    options.insert("handle_token", Variant::from(token.as_str()));
     // Do not pass a commandline — the portal infers CrossHook's from its
     // .desktop entry. Do not request dbus-activatable (false default).
 
-    // Obtain the Request object path first; then subscribe to its Response
-    // signal. Per the xdg-desktop-portal spec the portal holds the Response
-    // until a consumer exists, so subscribing immediately after the method
-    // call is safe for all portal implementations CrossHook targets.
+    // Subscribe to the predicted request path before calling the portal. A
+    // stored grant can produce a Response before the method reply arrives.
+    let sender = connection
+        .unique_name()
+        .ok_or_else(|| zbus::Error::Failure("session bus did not assign a unique name".into()))?;
+    let sender_segment = sender.as_str().trim_start_matches(':').replace('.', "_");
+    let expected_path = format!("{PORTAL_DESKTOP_PATH}/request/{sender_segment}/{token}");
+    let mut stream = background_responses(connection, portal_name, &expected_path).await?;
     let request_path: OwnedObjectPath = proxy.call("RequestBackground", &("", &options)).await?;
+    // Older portals can ignore handle_token. Follow the returned handle.
+    if request_path.as_str() != expected_path {
+        stream = background_responses(connection, portal_name, request_path.as_str()).await?;
+    }
 
     tracing::debug!(
         reason,
@@ -176,16 +198,6 @@ async fn request_background_inner(
         request_path = %request_path.as_str(),
         "background portal: RequestBackground submitted; awaiting Response signal"
     );
-
-    // Subscribe to the Response signal on the returned Request handle.
-    let req_proxy = zbus::Proxy::new(
-        &connection,
-        PORTAL_DESKTOP_BUS,
-        request_path.as_str(),
-        PORTAL_REQUEST_INTERFACE,
-    )
-    .await?;
-    let mut stream = req_proxy.receive_signal("Response").await?;
 
     // Await the Response signal with a bounded timeout.
     // On timeout we treat the request as denied — the user dismissed the
@@ -206,9 +218,18 @@ async fn request_background_inner(
         "background portal: grant confirmed; watchdog protection active"
     );
 
-    Ok(BackgroundGrant {
-        _connection: connection,
-    })
+    Ok(())
+}
+
+async fn background_responses(
+    connection: &zbus::Connection,
+    portal_name: &str,
+    path: &str,
+) -> Result<zbus::proxy::SignalStream<'static>, zbus::Error> {
+    zbus::Proxy::new(connection, portal_name, path, PORTAL_REQUEST_INTERFACE)
+        .await?
+        .receive_signal("Response")
+        .await
 }
 
 /// RAII handle to an outstanding `RequestBackground` grant. Dropping the
@@ -308,6 +329,66 @@ pub fn parse_response_payload(
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    struct ImmediatePortal;
+
+    #[zbus::interface(name = "org.freedesktop.portal.Background")]
+    impl ImmediatePortal {
+        async fn request_background(
+            &self,
+            _parent: &str,
+            options: HashMap<String, OwnedVariant>,
+            #[zbus(header)] header: zbus::message::Header<'_>,
+            #[zbus(connection)] connection: &zbus::Connection,
+        ) -> OwnedObjectPath {
+            let sender = header.sender().unwrap();
+            let sender_segment = sender.as_str().trim_start_matches(':').replace('.', "_");
+            let token = options
+                .get("handle_token")
+                .and_then(|token| String::try_from(token.clone()).ok())
+                .unwrap_or_else(|| "t".to_owned());
+            let path = OwnedObjectPath::try_from(format!(
+                "/org/freedesktop/portal/desktop/request/{sender_segment}/{token}"
+            ))
+            .unwrap();
+            let results = HashMap::from([("background", Variant::from(true))]);
+            // Send the directed signal before returning the request handle.
+            connection
+                .emit_signal(
+                    Some(sender.as_str()),
+                    path.as_str(),
+                    PORTAL_REQUEST_INTERFACE,
+                    "Response",
+                    &(0u32, results),
+                )
+                .await
+                .unwrap();
+            path
+        }
+    }
+
+    /// Run under `dbus-run-session` when a test environment has no session bus.
+    #[tokio::test]
+    async fn receives_grant_emitted_before_request_reply() {
+        let Ok(server) = zbus::Connection::session().await else {
+            eprintln!("skip: no session bus");
+            return;
+        };
+        server
+            .object_server()
+            .at(PORTAL_DESKTOP_PATH, ImmediatePortal)
+            .await
+            .unwrap();
+        let client = zbus::Connection::session().await.unwrap();
+        let portal = server.unique_name().unwrap().as_str();
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            request_background_on(&client, portal, "integration test", false),
+        )
+        .await
+        .expect("the Background portal replied before returning the handle")
+        .expect("Background grant should succeed");
+    }
 
     #[test]
     fn background_supported_matches_is_flatpak() {
