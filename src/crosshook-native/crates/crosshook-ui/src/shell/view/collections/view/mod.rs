@@ -273,12 +273,15 @@ impl Shell {
                 for (index, error) in [members_error, error].into_iter().flatten().enumerate() {
                     let error = one_line(&error, 200);
                     let id = format!("collections.view.error.{index}");
-                    let selector = id.clone();
                     body.push(
                         Region::Alert
                             .named(
                                 styles::text(&theme, TextRole::Body)
-                                    .apply(div().id(id).debug_selector(move || selector.clone()))
+                                    .apply(
+                                        div()
+                                            .id(id)
+                                            .debug_selector(|| "collections.view.error".into()),
+                                    )
                                     .text_color(theme.color(ColorToken::Danger))
                                     .child(error.clone()),
                                 error,
