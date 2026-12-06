@@ -193,6 +193,7 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
       if (request !== importRequestRef.current) return;
       setImportError(formatInvokeError(error));
       setImportingKey(null);
+      restoreImportFocus(trigger);
     }
   }
 

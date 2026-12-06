@@ -6,8 +6,23 @@ import { makeCommunityImportResult, makeProfileDraft } from '@/test/fixtures';
 import { mockCallCommand, renderWithMocks } from '@/test/render';
 import { axe } from '@/test/setup';
 import { CommunityImportWizardModal } from '../CommunityImportWizardModal';
+import type { SteamAutoPopulateResult } from '../community-import/types';
 
 vi.mock('@/lib/ipc', () => ({ callCommand: mockCallCommand }));
+
+function makeDraft(sourcePath: string, customEnvVars: Record<string, string>): CommunityImportPreview {
+  const profile = makeProfileDraft();
+  profile.game.executable_path = '/example/game.exe';
+  profile.launch.custom_env_vars = customEnvVars;
+  const { manifest } = makeCommunityImportResult({ profile });
+  return {
+    profile_name: 'example-game',
+    source_path: sourcePath,
+    profile,
+    manifest,
+    required_prefix_deps: [],
+  };
+}
 
 async function openFinalStep(
   sourcePath: string,
@@ -15,17 +30,7 @@ async function openFinalStep(
   handlerOverrides: NonNullable<Parameters<typeof renderWithMocks>[1]>['handlerOverrides'] = {}
 ) {
   const user = userEvent.setup();
-  const profile = makeProfileDraft();
-  profile.game.executable_path = '/example/game.exe';
-  profile.launch.custom_env_vars = customEnvVars;
-  const { manifest } = makeCommunityImportResult({ profile });
-  const draft: CommunityImportPreview = {
-    profile_name: 'example-game',
-    source_path: sourcePath,
-    profile,
-    manifest,
-    required_prefix_deps: [],
-  };
+  const draft = makeDraft(sourcePath, customEnvVars);
   const onSave = vi.fn().mockResolvedValue(undefined);
   const onClose = vi.fn();
   const { baseElement } = renderWithMocks(
@@ -102,6 +107,50 @@ it('does not save if Escape closes the wizard while the final validation is runn
   await act(async () => validation.resolve(null));
 
   expect(onClose).toHaveBeenCalledOnce();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+it('discards Steam discovery results from a canceled draft after opening another import', async () => {
+  const firstDraft = makeDraft('/mock/tap/first.json', {});
+  const secondDraft = makeDraft('/mock/tap/second.json', {});
+  secondDraft.profile.game.executable_path = '/mock/games/second.exe';
+  const firstDiscovery = Promise.withResolvers<SteamAutoPopulateResult>();
+  const discover = vi.fn(async (args: unknown) => {
+    const { request } = args as { request: { game_path: string } };
+    if (request.game_path === firstDraft.profile.game.executable_path) return firstDiscovery.promise;
+    throw new Error('No Steam discovery for the second profile');
+  });
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const onClose = vi.fn();
+  const wizard = (draft: CommunityImportPreview | null) => (
+    <CommunityImportWizardModal open={draft !== null} draft={draft} saving={false} onSave={onSave} onClose={onClose} />
+  );
+  const { rerender } = renderWithMocks(wizard(firstDraft), { handlerOverrides: { auto_populate_steam: discover } });
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(discover).toHaveBeenCalled());
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  rerender(wizard(null));
+  rerender(wizard(secondDraft));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+
+  const steamAppId = screen.getByRole('textbox', { name: 'Steam App ID' });
+  expect(steamAppId).toHaveValue('');
+  await act(async () =>
+    firstDiscovery.resolve({
+      app_id_state: 'Found',
+      app_id: '1234',
+      compatdata_state: 'NotFound',
+      compatdata_path: '',
+      proton_state: 'NotFound',
+      proton_path: '',
+      diagnostics: [],
+      manual_hints: [],
+    })
+  );
+
+  expect(steamAppId).toHaveValue('');
   expect(onSave).not.toHaveBeenCalled();
 });
 
